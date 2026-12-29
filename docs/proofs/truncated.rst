@@ -7,11 +7,15 @@ Proofs for Fits to Truncated Data
    surpyval/utils/theorems.py
 
 **Checked by Lean in part.** In Lean: Theorems 1, 2, 3, 4, 4a, 5, 6, 7, 7a, 7b, 7c, 7d,
-7e, 8, 8a, 11, 13, 14, 16, 17, 19, 20 and 21; Lemmas 1, 2 and 3; Corollaries 1, 2 and 3.
-In Lean with limits: Theorem 9 (left out: Theorem 6 for such data: its proof finds
-members above the limit and then uses Theorem 2, which is here). Everything else is
-worked out here, and Lean has not checked it, also where this page calls it proven.
-:doc:`/What Is Proven` says what the difference is.
+7e, 8, 8a, 9a, 10, 11, 13, 14, 15, 16, 17, 19, 20 and 21; Lemmas 1, E1, 2, E2 and 3;
+Corollaries 1, 2 and 3. In Lean with limits: Theorem 9 (left out: Theorem 6 for such
+data: its proof finds members above the limit and then uses Theorem 2, which is here);
+Theorem 12 (left out: part: that what the page writes down for a box, for steep members
+and for the tails are ceilings. The numbers, and the digits that the special functions
+are off by, are the program's); Theorem 18 (left out: part: as Theorem 12; that the
+planes of the triangles are ceilings is Theorem 17. The numbers are the program's).
+Everything else is worked out here, and Lean has not checked it, also where this page
+calls it proven. :doc:`/What Is Proven` says what the difference is.
 
 .. (the end of what Lean has)
 
@@ -1864,7 +1868,7 @@ failure. As the parameters leave every closed and bounded set of* :math:`u, v > 
 4. :math:`u = v = 0`: *half at 0 and half after every age, and in a window with two
    limits a law of the density* :math:`(1 + c / x) / \sqrt{x}`, *with any*
    :math:`c = v / u` *from 0 to* :math:`\infty`. *A row with two finite ends, or an
-   exact failure, in a window that is open on one side rules it out.*
+   exact failure, in a window that is open on one side or on both rules it out.*
 
 *There is a highest point if and only if some member is at least as good as the best.
 (b) Theorems 3 and 4 hold.*

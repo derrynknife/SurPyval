@@ -17,12 +17,12 @@
      - Condition checked (proven: :doc:`Theorem 2 </Proofs That a Fit Has a Solution>`); fit shown to be the best (proven: :doc:`Theorem 4 </proofs/weibull_one_way>`, :doc:`Theorem 4 </proofs/logistic_solved>`, :doc:`Theorem 5 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 6 </Proofs That a Fit Has a Solution>`)
      - Condition checked (proven: :doc:`Theorem 3 </Proofs That a Fit Has a Solution>`); fit shown to be the best (proven: :doc:`Theorem 4 </proofs/weibull_one_way>`, :doc:`Theorem 4 </proofs/logistic_solved>`, :doc:`Theorem 5 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 6 </Proofs That a Fit Has a Solution>`)
    * - Gumbel, GumbelLEV
-     - Condition checked (proven: :doc:`Theorem 2 </Proofs That a Fit Has a Solution>`); fit shown to be the best (worked out, not checked by Lean: :doc:`Theorem 4 </proofs/weibull_one_way>`, :doc:`Theorem 5 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 6 </Proofs That a Fit Has a Solution>`)
-     - Condition checked (proven: :doc:`Theorem 2 </Proofs That a Fit Has a Solution>`); fit shown to be the best (worked out, not checked by Lean: :doc:`Theorem 4 </proofs/weibull_one_way>`, :doc:`Theorem 5 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 6 </Proofs That a Fit Has a Solution>`)
-     - Condition checked (proven: :doc:`Theorem 2 </Proofs That a Fit Has a Solution>`); fit shown to be the best (worked out, not checked by Lean: :doc:`Theorem 4 </proofs/weibull_one_way>`, :doc:`Theorem 5 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 6 </Proofs That a Fit Has a Solution>`)
+     - Condition checked (proven: :doc:`Theorem 2 </Proofs That a Fit Has a Solution>`); fit shown to be the best (proven: :doc:`Theorem 4 </proofs/weibull_one_way>`, :doc:`Theorem 5 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 6 </Proofs That a Fit Has a Solution>`)
+     - Condition checked (proven: :doc:`Theorem 2 </Proofs That a Fit Has a Solution>`); fit shown to be the best (proven: :doc:`Theorem 4 </proofs/weibull_one_way>`, :doc:`Theorem 5 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 6 </Proofs That a Fit Has a Solution>`)
+     - Condition checked (proven: :doc:`Theorem 2 </Proofs That a Fit Has a Solution>`); fit shown to be the best (proven: :doc:`Theorem 4 </proofs/weibull_one_way>`, :doc:`Theorem 5 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 6 </Proofs That a Fit Has a Solution>`)
      - Condition checked (proven: :doc:`Theorem 3 </Proofs That a Fit Has a Solution>`); fit shown to be the best (proven: :doc:`Theorem 5 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 6 </Proofs That a Fit Has a Solution>`)
    * - LogNormal, Normal
-     - Condition checked (proven: :doc:`Theorem 2 </Proofs That a Fit Has a Solution>`); fit shown to be the best (worked out, not checked by Lean: :doc:`Theorem 3 </proofs/normal_direct>`, :doc:`Theorem 1 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 5 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 6 </Proofs That a Fit Has a Solution>`)
+     - Condition checked (proven: :doc:`Theorem 2 </Proofs That a Fit Has a Solution>`); fit shown to be the best (proven: :doc:`Theorem 3 </proofs/normal_direct>`, :doc:`Theorem 1 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 5 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 6 </Proofs That a Fit Has a Solution>`)
      - Condition checked (proven: :doc:`Theorem 2 </Proofs That a Fit Has a Solution>`); fit shown to be the best (proven: :doc:`Theorem 3 </proofs/normal_direct>`, :doc:`Corollary 1 </proofs/normal_direct>`, :doc:`Theorem 5 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 6 </Proofs That a Fit Has a Solution>`)
      - Condition checked (proven: :doc:`Theorem 2 </Proofs That a Fit Has a Solution>`); fit shown to be the best (proven: :doc:`Theorem 3 </proofs/normal_direct>`, :doc:`Corollary 1 </proofs/normal_direct>`, :doc:`Theorem 5 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 6 </Proofs That a Fit Has a Solution>`)
      - Condition checked (proven: :doc:`Theorem 3 </Proofs That a Fit Has a Solution>`); fit shown to be the best (proven: :doc:`Theorem 3 </proofs/normal_direct>`, :doc:`Corollary 1 </proofs/normal_direct>`, :doc:`Theorem 5 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 6 </Proofs That a Fit Has a Solution>`)
@@ -63,18 +63,18 @@
      - Condition mostly checked (worked out, not checked by Lean: :doc:`Theorem 1 </proofs/gamma_beta_gompertz>`, :doc:`Theorem 3 </proofs/gamma_beta_gompertz>`); fit shown to be the best (worked out, not checked by Lean: :doc:`Theorem 10 </proofs/gamma_beta_gompertz>`, :doc:`Theorem 12 </proofs/gamma_beta_gompertz>`, :doc:`Theorem 16 </proofs/gamma_beta_gompertz>`)
    * - GeneralizedGamma
      - Condition checked (argued); fit shown to be the best (argued) (but for near ties with a limit, and with weights)
-     - Condition mostly checked (worked out, not checked by Lean: :doc:`Theorem 1 </proofs/larger_families>`, :doc:`Theorem 2 </proofs/larger_families>`)
-     - Condition mostly checked (worked out, not checked by Lean: :doc:`Theorem 1 </proofs/larger_families>`, :doc:`Theorem 2 </proofs/larger_families>`)
+     - Condition mostly checked (proven: :doc:`Theorem 1 </proofs/larger_families>`, :doc:`Theorem 2 </proofs/larger_families>`)
+     - Condition mostly checked (proven: :doc:`Theorem 1 </proofs/larger_families>`, :doc:`Theorem 2 </proofs/larger_families>`)
      - Open
    * - ExpoWeibull
-     - Condition mostly checked (worked out, not checked by Lean: :doc:`Theorem 1 </proofs/larger_families>`, :doc:`Theorem 2 </proofs/larger_families>`)
-     - Condition mostly checked (worked out, not checked by Lean: :doc:`Theorem 1 </proofs/larger_families>`, :doc:`Theorem 2 </proofs/larger_families>`)
-     - Condition mostly checked (worked out, not checked by Lean: :doc:`Theorem 1 </proofs/larger_families>`, :doc:`Theorem 2 </proofs/larger_families>`)
+     - Condition mostly checked (proven: :doc:`Theorem 1 </proofs/larger_families>`, :doc:`Theorem 2 </proofs/larger_families>`)
+     - Condition mostly checked (proven: :doc:`Theorem 1 </proofs/larger_families>`, :doc:`Theorem 2 </proofs/larger_families>`)
+     - Condition mostly checked (proven: :doc:`Theorem 1 </proofs/larger_families>`, :doc:`Theorem 2 </proofs/larger_families>`)
      - Open
    * - Beta4
-     - No solution (worked out, not checked by Lean: :doc:`Theorem 14 </proofs/larger_families>`)
-     - No solution (worked out, not checked by Lean: :doc:`Theorem 14 </proofs/larger_families>`)
-     - No solution (worked out, not checked by Lean: :doc:`Theorem 14 </proofs/larger_families>`) (but where a unit is known to have failed before the first exact failure and one to have lasted past the last)
+     - No solution (proven: :doc:`Theorem 14 </proofs/larger_families>`)
+     - No solution (proven: :doc:`Theorem 14 </proofs/larger_families>`)
+     - No solution (proven: :doc:`Theorem 14 </proofs/larger_families>`) (but where a unit is known to have failed before the first exact failure and one to have lasted past the last)
      - Open
    * - Hypoexponential, two stages
      - Condition checked (proven: :doc:`Theorem 10 </proofs/counts>`); fit shown to be the best (proven: :doc:`Theorem 15c </proofs/counts>`)

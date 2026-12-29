@@ -6,7 +6,9 @@ The Best Gompertz Where There Are Several Peaks
 .. What Lean has, written by scripts/proof_record.py: edit LEAN in
    surpyval/utils/theorems.py
 
-**Not checked by Lean.** What this page shows is worked out here, and Lean has not
+**Checked by Lean in part.** In Lean: Lemmas 1 and 2; Theorem 1. In Lean with limits:
+Theorem 2 (left out: where the best shape is: with the package's own ceilings it needs
+``L > B^∞``, as on the first page). Everything else is worked out here, and Lean has not
 checked it, also where this page calls it proven. :doc:`/What Is Proven` says what the
 difference is.
 

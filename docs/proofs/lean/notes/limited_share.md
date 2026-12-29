@@ -1,8 +1,8 @@
 # limited_share.rst in Lean
 
-Read: READY at dbac43ce9
+Read: READY at 7c2b469b7
 
-*A Limited Share That Can Fail* (`lfp=True`). Every lemma and theorem of the page is proven, with weights above 0. Theorem 8 is conditional, as on the page: it supposes something of the Gamma and the Beta without a limited share.
+*A Limited Share That Can Fail* (`lfp=True`). Every lemma and theorem of the page is proven, with weights above 0. Theorem 8 supposes nothing any more: what the Gamma and the Beta do on the ways out is Theorem 2 of `gamma_beta_gompertz.rst` (`gamma_ways_out`, `beta_ways_out`).
 A member has `0 < p ≤ 1`. The seven families of Theorems 1, 2 and 9 are those of `FirstPageMembers.lean` (Weibull, LogNormal, LogLogistic, Normal, Logistic, Gumbel, GumbelLEV), through the law of the line at `b y - a`.
 
 | Of the page | In one sentence | Data | Lean theorem | File | What is left out |
@@ -20,11 +20,11 @@ A member has `0 < p ≤ 1`. The seven families of Theorems 1, 2 and 9 are those 
 | "With no running row" | A share below 1 is worse than `p = 1`, and there the log-likelihood is strictly concave in `θ`. | exact failures | `limited_share_none_running` | `LimitedShareOwn` | – |
 | Theorem 6 | No member is more than `Δ + (n_F - W) abs φ₁ + abs(s (φ₁ - φ₀))` above the numbers of a search. | exact failures and running units | `limited_share_gap` | `LimitedShareGap` | (`Δ` is a hypothesis, as on the page; the rounding) |
 | Theorem 7 | The bound on a triangle of `(a, b)`. | all rows of the page | `limited_share_triangle` | `LimitedShareGap` | – |
-| Theorem 8 | Gamma, Beta: as Theorem 1, *if* `C` goes to minus infinity on every way out of the parameters. | all rows of the page, and for the Beta ranges that end at 1 | `limited_share_gamma_iff`, `limited_share_gamma_exists`, `limited_share_beta_iff`, `limited_share_beta_exists` | `LimitedShareGather`, `LimitedShareGammaBeta` | (What is supposed is the hypothesis `WaysOut`) |
+| Theorem 8 | Gamma, Beta: as Theorem 1. | all rows of the page, and for the Beta ranges that end at 1 | `limited_share_gamma_best`, `limited_share_beta_best`; on the way `gamma_all_ways_out`, `beta_ways_out`, `limited_share_gamma_iff`, `limited_share_gamma_exists`, `limited_share_beta_iff`, `limited_share_beta_exists` | `LimitedShareSolved`, `GammaBetaGompertzBetaWays`, `LimitedShareGather`, `LimitedShareGammaBeta` | |
 | Theorem 9 | No member is as high as the best of all masses with three ends or more; with two and with one, exactly when the page says so. | rows without an exact failure | `limited_share_three`, `limited_share_two`, `limited_share_one` | `LimitedShareLevel` | – |
 | "How the code knows that no choice is above `S`" | None is, if no slope is above the weight of all rows, and only then. | rows without an exact failure | `limited_share_no_law`, `limited_share_moved` | `LimitedShareAnyLaw` | The rounding |
 
-**Read exactly.** In Theorem 3, "there is no failed row" has to mean that some row is left: with no rows at all the log-likelihood is 0 everywhere, and every member is a highest point. In Theorem 8 "leaves every closed and bounded set of parameters" is said as: outside some closed and bounded set of parameters `C` is below any given number.
+**Read exactly.** In Theorem 3, "there is no failed row" has to mean that some row is left: with no rows at all the log-likelihood is 0 everywhere, and every member is a highest point. In Theorem 2 of `gamma_beta_gompertz.rst` (`WaysOut`) "leaves every closed and bounded set of parameters" is said as: outside some closed and bounded set of parameters `C` is below any given number.
 
 **Proofs that are not the page's.** The second half of Theorem 8: that a Gamma or a Beta can gather at `t` with half failed by `t` comes from the mean and the variance (Chebyshev's inequality) and from the density having one hill, and not from the log-concavity of the chance. That the InverseGaussian's density has the total 1 is proven from its chance, `Φ(u) + e^(2 λ / μ) Φ(v)`.
 
@@ -34,3 +34,5 @@ A member has `0 < p ≤ 1`. The seven families of Theorems 1, 2 and 9 are those 
 package's `one_step`: 122 random samples, at most 3e-16 apart, and on 25 more both have no step.
 
 **Found wrong on the page:** nothing, but for the words "some row is left" in Theorem 3.
+
+**The ways out of a Beta** (`GammaBetaGompertzBetaWays.lean`) are not the page's proof: the chance on the far side of an age comes from the mean of a power of the age, with an exponent that grows with `a + b`, and the density at an age from the chance of a short range around it.

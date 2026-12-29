@@ -44,9 +44,7 @@ NAME = re.compile(
 #: What a cell says where nothing is left out, with a remark or without
 NOTHING = re.compile(r"(?i)nothing(?:\.? \([^()]*(?:\([^()]*\)[^()]*)*\))?")
 #: Theorems whose rows nobody has read yet, of notes that somebody has
-HELD = {
-    "larger_families": ("Lemma 4", "Lemma 7", "Theorem 5", "Theorem 6"),
-}
+HELD: "dict[str, tuple[str, ...]]" = {}
 #: Notes that are left out for now, and why
 WAITS = {
     "truncated_open_bounds": "its corollary is not on the page yet",

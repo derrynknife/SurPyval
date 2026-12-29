@@ -1,6 +1,6 @@
 # uniform_any.rst in Lean
 
-Read: READY at 5e98aa45b
+Read: READY at 847cc23d7
 
 Every numbered statement of the page is a theorem of Lean. The rows, the law and the likelihood are in `UniformAnyDefinitions.lean`; the page's `(u, v)`, its formula (1), `α`, `β` and the triangle in `UniformAnyLines.lean`.
 
@@ -31,12 +31,13 @@ Every numbered statement of the page is a theorem of Lean. The rows, the law and
 | Theorem 10 (a) | Beyond all ends every law is below its limit for `b → ∞` where each window without an end is that of a unit still running, one of them after `α`; and the mirror image. | any rows, `α < β` | `below_far_limit`, `below_far_limit'` | `UniformAnyNone`, `UniformAnyMirror` | |
 | Theorem 10 (b) | Next to `a = α` every law of the box is below its limit where the slopes add up; and the mirror image. | any rows, `α < β` | `below_start_limit`, `below_start_limit'` | `UniformAnyNone`, `UniformAnyMirror` | |
 | Theorem 10 (c) | If every law is below some limit, there is no best answer. | any rows, `α < β` | `none_best` | `UniformAnyNone` | |
+| When all agree with one age, with windows | If one age explains every row and a unit failed at it, the likelihood has no upper limit, so there is no best answer; failures at one age alone have none. If ranges alone hold a stretch of ages, every law on it has the likelihood 1, the highest, and there are many. | any rows, in any windows | `one_age_windows_no_limit`, `one_age_windows_none`, `failures_one_age_none`, `one_age_windows_level`, `one_age_windows_many` | `UniformOneAgeWindows` | (With windows, no known age, and no room between a start and an end, Theorem 5 says when there is one.) |
 
 Not numbered on the page, and not in Lean:
 
 * the remark after Theorem 4 that its mirror image is for failures and units found failed;
 * the two examples with numbers (3, 5, 9 and a unit running at 12; the data with two peaks);
-* *What* `Λ` *is* and *When all agree with one age* where some unit has a window. (Without windows the second is Theorem 3 (a) and (b).)
+* *What* `Λ` *is*; and of *When all agree with one age* where some unit has a window the case without a known age in which a range begins and one ends at that age. (Without windows it is Theorem 3 (b).)
 * under *Between two ends*, that the triangle with the corners `(0, 0)` and the points of `(a₁, b₁)` and `(a₂, b₁)` holds the box;
 * the paragraph *Where a figure has the whole side* `u = 0`;
 * *The search*: that a program which drops every figure whose ceiling is below `L* + ε`, until none is left, has looked at every law. That it covers them all is about the program.

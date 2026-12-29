@@ -459,19 +459,15 @@ Here a failed range may also end where the support does (at 1, for the Beta): th
 time after :math:`l_i`. It is not a running row, as a unit that never fails is no part of it. In
 :math:`C`, where every unit can fail, it is the row of a unit running at :math:`l_i`.
 
-**Theorem 8.** *Let the family be the Gamma or the Beta, and suppose of it that* :math:`C \to -\infty`
-*along every sequence that leaves every closed and bounded set of parameters, if some failed row is an
-exact failure or a range with both ends inside the support, and no single time explains every failed
-row. Let some failed row be an exact failure. Then there is a highest point if and only if no single
-time explains every failed row. If no failed row is an exact failure, but some is a range with both ends
-inside the support, there is one if no single time explains every failed row.*
+**Theorem 8.** *Let the family be the Gamma or the Beta. Let some failed row be an exact failure. Then there
+is a highest point if and only if no single time explains every failed row. If no failed row is an exact
+failure, but some is a range with both ends inside the support, there is one if no single time explains
+every failed row.*
 
-(What is supposed is a statement about the family without a limited share. It belongs on the family's own
-page, and until it stands there Theorem 8 settles nothing by itself.)
-
-*Proof that there is one if no time does.* The first half of the proof of Theorem 1 uses only that
-:math:`C` is continuous and goes to :math:`-\infty` in that way, that no running row adds more than 0,
-and that :math:`p \le 1`. So it holds here word for word.
+*Proof that there is one if no time does.* Then :math:`C \to -\infty` along every sequence that leaves every
+closed and bounded set of parameters: Theorem 2 of :doc:`/proofs/gamma_beta_gompertz`, *The ways out*, on
+the failed rows alone. The first half of the proof of Theorem 1 uses only that, that :math:`C` is
+continuous, that no running row adds more than 0, and that :math:`p \le 1`. So it holds here word for word.
 
 *Proof that there is none if a time* :math:`t` *explains every failed row, one of them an exact
 failure.* The exact failure is at :math:`t`, inside the support. Hold :math:`p = 1/2`, and take members
@@ -557,8 +553,6 @@ the fit is compared with :math:`S`.
 What is not proven here
 -----------------------
 
-- *The Gamma and Beta: what Theorem 8 supposes of them,* that :math:`C \to -\infty` on every way out when
-  no time explains the failed rows.
 - *The Gompertz: which data have a best answer.* Both that, and that a law can gather at a time with the
   density there growing without end, are to be proven for it.
 - *The InverseGaussian: which data have a best answer.* Nothing is said.

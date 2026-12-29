@@ -53,37 +53,37 @@ section Facts
 
 variable {p : JointParameters ι κ μ ρ Λ ζ ο} {own : ι → μ} {ofs : κ → μ}
 
-theorem squares_nonneg (p : JointParameters ι κ μ ρ Λ ζ ο) (i : JointItem ι κ μ ρ Λ ζ ο)
+lemma squares_nonneg (p : JointParameters ι κ μ ρ Λ ζ ο) (i : JointItem ι κ μ ρ Λ ζ ο)
     (θ : ι → ℝ) : 0 ≤ squares p i θ := Finset.sum_nonneg fun _ _ => sq_nonneg _
 
-theorem inverses_pos (hp : p.Valid) (i : JointItem ι κ μ ρ Λ ζ ο) : 0 < inverses p i :=
+lemma inverses_pos (hp : p.Valid) (i : JointItem ι κ μ ρ Λ ζ ο) : 0 < inverses p i :=
   Finset.prod_pos fun _ _ => inv_pos.2 (hp.noise _)
 
-theorem noises_nonneg (hp : p.Valid) : 0 ≤ noises p := Finset.sum_nonneg fun l _ => (hp.noise l).le
+lemma noises_nonneg (hp : p.Valid) : 0 ≤ noises p := Finset.sum_nonneg fun l _ => (hp.noise l).le
 
-theorem noise_le (hp : p.Valid) (l : μ) : p.noise l ≤ noises p :=
+lemma noise_le (hp : p.Valid) (l : μ) : p.noise l ≤ noises p :=
   Finset.single_le_sum (f := p.noise) (fun l _ => (hp.noise l).le) (Finset.mem_univ l)
 
-theorem sharedSize_nonneg (hp : p.Valid) : 0 ≤ sharedSize ofs p :=
+lemma sharedSize_nonneg (hp : p.Valid) : 0 ≤ sharedSize ofs p :=
   Finset.sum_nonneg fun _ _ => div_nonneg (abs_nonneg _) (hp.noise _).le
 
-theorem cov_nonneg (hp : p.Valid) (j : ι) : 0 ≤ p.cov j j := hp.cov.diag_nonneg
+lemma cov_nonneg (hp : p.Valid) (j : ι) : 0 ≤ p.cov j j := hp.cov.diag_nonneg
 
-theorem one_le_spread (hp : p.Valid) : 1 ≤ spread own p :=
+lemma one_le_spread (hp : p.Valid) : 1 ≤ spread own p :=
   le_add_of_nonneg_right (Finset.sum_nonneg fun j _ =>
     div_nonneg (cov_nonneg hp j) (sq_nonneg _))
 
-theorem cov_le_spread (hp : p.Valid) (j : ι) :
+lemma cov_le_spread (hp : p.Valid) (j : ι) :
     p.cov j j / p.noise (own j) ^ 2 ≤ spread own p := by
   have := Finset.single_le_sum (f := fun j => p.cov j j / p.noise (own j) ^ 2)
     (fun j _ => div_nonneg (cov_nonneg hp j) (sq_nonneg _)) (Finset.mem_univ j)
   simp only [spread]; linarith
 
-theorem offCentre_nonneg (p : JointParameters ι κ μ ρ Λ ζ ο) (i : JointItem ι κ μ ρ Λ ζ ο)
+lemma offCentre_nonneg (p : JointParameters ι κ μ ρ Λ ζ ο) (i : JointItem ι κ μ ρ Λ ζ ο)
     (c : ι → ℝ) : 0 ≤ offCentre own p i c :=
   div_nonneg (Finset.sum_nonneg fun _ _ => abs_nonneg _) (Real.sqrt_nonneg _)
 
-theorem shared_le (hp : p.Valid) : ‖p.shared‖ ≤ noises p * sharedSize ofs p := by
+lemma shared_le (hp : p.Valid) : ‖p.shared‖ ≤ noises p * sharedSize ofs p := by
   refine (pi_norm_le_iff_of_nonneg (mul_nonneg (noises_nonneg hp) (sharedSize_nonneg hp))).2
     fun j => ?_
   have h1 := hp.noise (ofs j)
@@ -95,7 +95,7 @@ theorem shared_le (hp : p.Valid) : ‖p.shared‖ ≤ noises p * sharedSize ofs 
     _ ≤ _ := mul_le_mul (noise_le hp _) h2 (by positivity) (noises_nonneg hp)
 
 /-- The readings' density by the squares. -/
-theorem readings_le (hp : p.Valid) (i : JointItem ι κ μ ρ Λ ζ ο) (θ : ι → ℝ) :
+lemma readings_le (hp : p.Valid) (i : JointItem ι κ μ ρ Λ ζ ο) (θ : ι → ℝ) :
     jointReadings p i θ ≤ inverses p i * Real.exp (-(squares p i θ / 2)) := by
   have h1 : inverses p i * Real.exp (-(squares p i θ / 2))
       = ∏ r, ((p.noise (i.reading r).marker)⁻¹ * Real.exp (-(left p i θ r ^ 2 / 2))) := by
@@ -120,11 +120,11 @@ theorem readings_le (hp : p.Valid) (i : JointItem ι κ μ ρ Λ ζ ο) (θ : ι
 noncomputable def least (p : JointParameters ι κ μ ρ Λ ζ ο) (i : JointItem ι κ μ ρ Λ ζ ο) : ℝ :=
   ⨅ θ, squares p i θ
 
-theorem least_le (p : JointParameters ι κ μ ρ Λ ζ ο) (i : JointItem ι κ μ ρ Λ ζ ο) (θ : ι → ℝ) :
+lemma least_le (p : JointParameters ι κ μ ρ Λ ζ ο) (i : JointItem ι κ μ ρ Λ ζ ο) (θ : ι → ℝ) :
     least p i ≤ squares p i θ :=
   ciInf_le ⟨0, by rintro _ ⟨θ, rfl⟩; exact squares_nonneg p i θ⟩ θ
 
-theorem readings_le' (hp : p.Valid) (i : JointItem ι κ μ ρ Λ ζ ο) (θ : ι → ℝ) :
+lemma readings_le' (hp : p.Valid) (i : JointItem ι κ μ ρ Λ ζ ο) (θ : ι → ℝ) :
     jointReadings p i θ
       ≤ inverses p i * Real.exp (-(least p i / 4)) * Real.exp (-(squares p i θ / 4)) := by
   refine (readings_le hp i θ).trans ?_
@@ -152,7 +152,7 @@ def Noisy {I : Type*} (d : I → JointItem ι κ μ ρ Λ ζ ο) (l : μ) : Prop
   ¬ ∃ (θ : I → ι → ℝ) (C : κ → ℝ), ∀ i r, ((d i).reading r).marker = l →
     ((d i).reading r).value = ((d i).reading r).own ⬝ᵥ θ i + ((d i).reading r).shared ⬝ᵥ C
 
-theorem marker_holds {I : Type*} [Fintype I] (d : I → JointItem ι κ μ ρ Λ ζ ο) (ofs : κ → μ) (l : μ)
+lemma marker_holds {I : Type*} [Fintype I] (d : I → JointItem ι κ μ ρ Λ ζ ο) (ofs : κ → μ) (l : μ)
     (h1 : FixesShared d ofs l) (h2 : Noisy d l) :
     ∃ G : ℝ, 0 < G ∧ ∀ (θ : I → ι → ℝ) (C : κ → ℝ),
       1 + ∑ j, (if ofs j = l then C j ^ 2 else 0)
@@ -236,7 +236,7 @@ theorem marker_holds {I : Type*} [Fintype I] (d : I → JointItem ι κ μ ρ Λ
   nlinarith
 
 /-- All items' least squares together. -/
-theorem least_ge {I : Type*} [Fintype I] (d : I → JointItem ι κ μ ρ Λ ζ ο) (ofs : κ → μ)
+lemma least_ge {I : Type*} [Fintype I] (d : I → JointItem ι κ μ ρ Λ ζ ο) (ofs : κ → μ)
     (h1 : ∀ l, FixesShared d ofs l) (h2 : ∀ l, Noisy d l) :
     ∃ a : ℝ, 0 < a ∧ ∀ p : JointParameters ι κ μ ρ Λ ζ ο, p.Valid →
       a * (∑ l, (p.noise l)⁻¹ ^ 2 + sharedSize ofs p ^ 2) ≤ ∑ i, least p (d i) := by
@@ -301,7 +301,7 @@ theorem least_ge {I : Type*} [Fintype I] (d : I → JointItem ι κ μ ρ Λ ζ 
 def Determined (own : ι → μ) (i : JointItem ι κ μ ρ Λ ζ ο) : Prop :=
   ∀ (j : ι) (θ : ι → ℝ), (∀ r, (i.reading r).marker = own j → (i.reading r).own ⬝ᵥ θ = 0) → θ j = 0
 
-theorem centre_exists (own : ι → μ) {i : JointItem ι κ μ ρ Λ ζ ο} (h : Determined own i) :
+lemma centre_exists (own : ι → μ) {i : JointItem ι κ μ ρ Λ ζ ο} (h : Determined own i) :
     ∃ (G c₀ : ℝ) (c : (κ → ℝ) → ι → ℝ), 0 < G ∧ 0 ≤ c₀ ∧ (∀ C, ‖c C‖ ≤ c₀ * (1 + ‖C‖)) ∧
       ∀ p : JointParameters ι κ μ ρ Λ ζ ο, p.Valid → ∀ θ j,
         ((θ j - c p.shared j) / p.noise (own j)) ^ 2 ≤ G * squares p i θ := by

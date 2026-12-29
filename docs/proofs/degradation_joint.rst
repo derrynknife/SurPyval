@@ -7,19 +7,17 @@ Proofs: Degradation and Joint Models
    surpyval/utils/theorems.py
 
 **Checked by Lean in part.** In Lean: Lemmas 1, 2, 3, 4, 5, 6 and 7; Theorems 1, 4, 5,
-6, 7, 8, 10, 12, 13, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24 and 25. In Lean with limits:
-Theorem 2 (left out: (b): the numbers of the page's own example, which are a
+6, 7, 8, 10, 11, 12, 13, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24 and 25. In Lean with
+limits: Theorem 2 (left out: (b): the numbers of the page's own example, which are a
 computation; those of Lean are other data, on which two answers are the best); Theorem 3
-(left out: the climb is in ``(log alpha, log beta)``); Theorem 9 (left out: that two can
-be equally good, which on the page is a computation); Theorem 11 (left out: peaks and
-convergence: that a climb with ``b > 0`` arrives (not in Lean yet); the fit in hand: all
-of it: see the page of P5 and P6); Theorem 26 (left out: the text under it: convergence:
-all of it (not in Lean yet); in plain words: all of it (not in Lean yet);
-``positive_weibull_if_rises`` and ``positive_three_none`` are the rule by ``D_e``);
-Theorem 14 (left out: the numbers of the example (1.0028 at 2.87, and the peak at 0),
-which are a computation). Everything else is worked out here, and Lean has not checked
-it, also where this page calls it proven. :doc:`/What Is Proven` says what the
-difference is.
+(left out: the climb is in ``(log alpha, log beta)``); Theorem 9 (left out: the page's
+number 21.8926, a computation: Lean says that there is such a number between 12 and 60);
+Theorem 26 (left out: the text under it: convergence: the climb is in ``(a, c, b)`` with
+``a + c φ = -b log α``, which is the page's ``(-b log α₁, -b log α₂, b)`` but for a
+linear change); Theorem 14 (left out: the numbers of the example (1.0028 at 2.87, and
+the peak at 0), which are a computation). Everything else is worked out here, and Lean
+has not checked it, also where this page calls it proven. :doc:`/What Is Proven` says
+what the difference is.
 
 .. (the end of what Lean has)
 
@@ -653,7 +651,15 @@ at most :math:`X |v_i - \mu|`, and the length at most :math:`X` times that of :m
 :math:`v - \mu` is continued by that of :math:`x`. :math:`\blacksquare`
 
 *What the code does (a computation).* It covers all :math:`c` up to where :math:`v` is within :math:`10^{-10}` of its limits by intervals, on
-each of which :math:`\vartheta` is at least its value at the middle less :math:`\Lambda` times half the length. *A climb* can end at a lower
+each of which :math:`\vartheta` is at least its value at the middle less :math:`\Lambda` times half the length. *Beyond them*, where every reading
+not at the limit has a share of at most :math:`\delta = 10^{-10}` of the greatest, :math:`\vartheta` is off its value at the limit :math:`f` by at
+most :math:`\arcsin(\delta \sqrt k / |f|)`, :math:`k` the number of those readings (:math:`f` is 1 at the last, or first, time and 0 at the
+others, less its mean for the offset path); for a Michaelis-Menten path, :math:`b` at most :math:`\delta` times the first time or at least
+:math:`1 / \delta` times the last, by at most :math:`\arcsin \delta`. For the sine of the angle between :math:`f` and :math:`w` is at most
+:math:`|f - w| / |f|`. *So*, with :math:`m \ge 0` at most the least of all these, no path of the model has a sum of squares below :math:`|y|^2 \sin^2 m`, and
+with :math:`m > 0` none has a log-likelihood more than :math:`n \log(h / \sin m)` above that of the fit, whose sum of squares is
+:math:`h^2 |y|^2`. Where the fit's angle is below those at both limits by more than the above, and for the offset path below that of the
+straight line, there is a best path. (:math:`y` less its mean for the offset path.) *A climb* can end at a lower
 peak where there are two of different heights, as there are for an exponential path when one reading of the example under Theorem 14 is moved a little. With one peak, as
 with :math:`m = 2` for the exponential path, it cannot.
 

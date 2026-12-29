@@ -6,22 +6,14 @@ Proofs: the Larger Families
 .. What Lean has, written by scripts/proof_record.py: edit LEAN in
    surpyval/utils/theorems.py
 
-**Checked by Lean in part.** In Lean: Lemmas 2 and 3; Theorems 8, 9, 10 and 11. In Lean
-with limits: Lemma 1 (left out: the GeneralizedF); Theorem 1 (left out: the
-GeneralizedF. For the other two nothing: the limit laws are written out in the theorem);
-Theorem 2 (left out: shown of any set of laws that is closed under moving and stretching
-the log age; that the GeneralizedGamma (every ``Q``) and the ExpoWeibull are such sets
-is ``gg_laws`` and ``ew_laws`` (``LargerFamiliesLaws``). The GeneralizedF is not shown
-yet); Theorem 3 (left out: the GeneralizedF); Theorem 4 (left out: the formula ``c'' = 1
-/ k - ψ'(k + 1)``); Lemma 5 (left out: the value at ``Q = 0`` itself (the formula
-divides by ``Q``). It is shown for all other ``Q`` up to 1 in size, where the page has
-1/4); Lemma 6 (left out: the series of ``g`` (its integral is what is used), and that of
-``c_w''`` in the sum); Theorem 7 (left out: the mirrored case (the Pareto law, ``Q <
-0``) is this one on the reversed ages and is not written out. That the program's rate is
-the best one is an assumption (``LastLaw.rate``); the page's step for a rate known to a
-part in 10⁷ is not in); Theorem 12 (left out: the same step for the rate). Everything
-else is worked out here, and Lean has not checked it, also where this page calls it
-proven. :doc:`/What Is Proven` says what the difference is.
+**Checked by Lean in part.** In Lean: Lemmas 1, 2, 3, 4 and 7; Theorems 1, 2, 3, 5, 6,
+7, 8, 9, 10, 11, 12, 13 and 14. In Lean with limits: Theorem 4 (left out: the formula
+``c'' = 1 / k - ψ'(k + 1)``); Lemma 5 (left out: the value at ``Q = 0`` itself (the
+formula divides by ``Q``). It is shown for all other ``Q`` up to 1 in size, where the
+page has 1/4); Lemma 6 (left out: the series of ``g`` (its integral is what is used),
+and that of ``c_w''`` in the sum). Everything else is worked out here, and Lean has not
+checked it, also where this page calls it proven. :doc:`/What Is Proven` says what the
+difference is.
 
 .. (the end of what Lean has)
 
@@ -529,7 +521,7 @@ x) / m_2`. :math:`w_1 < w_2 \le 0` is the same from the other side, with
 :math:`e^{Q w} \le 1`. The sign of :math:`m_1 + m_2` tells the two apart.
 :math:`\blacksquare`
 
-**Theorem 6.** (The ceiling.) *If the bounds of Lemma 3 on* :math:`|Q| \ge 1/4`,
+**Theorem 6.** (The ceiling.) *Let no one age explain every row. If the bounds of Lemma 3 on* :math:`|Q| \ge 1/4`,
 *down to* :math:`k = 0` *on both sides, and those of Theorem 5 on a cover of*
 :math:`|Q| \le 1/4`, *are all at most* :math:`\ell(\text{fit}) + \epsilon`, *then no
 parameter values are above the fit by more than* :math:`\epsilon`. *If the fit is

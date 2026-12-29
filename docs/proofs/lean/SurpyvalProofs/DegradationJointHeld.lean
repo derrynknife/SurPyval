@@ -41,7 +41,7 @@ noncomputable def at' (x : Places ι κ μ ρ Λ ζ ο) : JointParameters ι κ 
   effect := x.2.2.2.2.2.2.1
   link := x.2.2.2.2.2.2.2
 
-theorem at'_valid {x : Places ι κ μ ρ Λ ζ ο} (h1 : ∀ l, 0 < x.2.2.2.1 l)
+lemma at'_valid {x : Places ι κ μ ρ Λ ζ ο} (h1 : ∀ l, 0 < x.2.2.2.1 l)
     (h2 : ∀ o, 0 < x.2.2.2.2.1 o) (h3 : ∀ o, 0 < x.2.2.2.2.2.1 o) : (at' x).Valid where
   cov := by
     have h := Matrix.posSemidef_self_mul_conjTranspose (of x.2.1)
@@ -51,7 +51,7 @@ theorem at'_valid {x : Places ι κ μ ρ Λ ζ ο} (h1 : ∀ l, 0 < x.2.2.2.1 l
   shape := h3
 
 /-- Every covariance has a factor, whose entries are at most the root of its variances. -/
-theorem place_exists (p : JointParameters ι κ μ ρ Λ ζ ο) (hp : p.Valid) :
+lemma place_exists (p : JointParameters ι κ μ ρ Λ ζ ο) (hp : p.Valid) :
     ∃ A : ι → ι → ℝ, at' (p.mean, A, p.shared, p.noise, lifeOf p) = p ∧
       ∀ j k, |A j k| ≤ Real.sqrt (p.cov j j) := by
   obtain ⟨A, hA'⟩ : ∃ A : Matrix ι ι ℝ, p.cov = Aᵀ * Aᵀᵀ := by
@@ -75,13 +75,13 @@ theorem place_exists (p : JointParameters ι κ μ ρ Λ ζ ο) (hp : p.Valid) :
 noncomputable def pathAt (x : Places ι κ μ ρ Λ ζ ο) (z : ρ → ℝ) (v : ι → ℝ) : ι → ℝ :=
   (of x.1) *ᵥ z + (of x.2.1) *ᵥ v
 
-theorem pathAt_continuous (z : ρ → ℝ) (v : ι → ℝ) :
+lemma pathAt_continuous (z : ρ → ℝ) (v : ι → ℝ) :
     Continuous fun x : Places ι κ μ ρ Λ ζ ο => pathAt x z v := by
   refine continuous_pi fun j => ?_
   simp only [pathAt, Matrix.mulVec, dotProduct, Pi.add_apply]
   fun_prop
 
-theorem seen_at (w : JointWay) {i : JointItem ι κ μ ρ Λ ζ ο} (hst : JointItem.Steady i)
+lemma seen_at (w : JointWay) {i : JointItem ι κ μ ρ Λ ζ ο} (hst : JointItem.Steady i)
     (x : Places ι κ μ ρ Λ ζ ο) :
     jointSeen w (at' x) i = ∫⁻ v, ENNReal.ofReal (jointReadings (at' x) i (pathAt x i.who v)
       * jointLifeTerm w (at' x).scale (at' x).shape (jointExponent (at' x) i (pathAt x i.who v))
@@ -96,7 +96,7 @@ theorem seen_at (w : JointWay) {i : JointItem ι κ μ ρ Λ ζ ο} (hst : Joint
   refine (lintegral_map (hf0.comp (by fun_prop)) (by fun_prop)).trans ?_
   rfl
 
-theorem integrand_meas (w : JointWay) {i : JointItem ι κ μ ρ Λ ζ ο} (hst : JointItem.Steady i)
+lemma integrand_meas (w : JointWay) {i : JointItem ι κ μ ρ Λ ζ ο} (hst : JointItem.Steady i)
     (x : Places ι κ μ ρ Λ ζ ο) :
     Measurable fun v => ENNReal.ofReal (jointReadings (at' x) i (pathAt x i.who v)
       * jointLifeTerm w (at' x).scale (at' x).shape (jointExponent (at' x) i (pathAt x i.who v))
@@ -111,7 +111,7 @@ theorem integrand_meas (w : JointWay) {i : JointItem ι κ μ ρ Λ ζ ο} (hst 
   exact hf0.comp this
 
 /-- A bound of the exponent up to an age, continuous in the place. -/
-theorem exponent_bound {i : JointItem ι κ μ ρ Λ ζ ο} (hst : JointItem.Steady i) (T : ℝ) (v : ι → ℝ)
+lemma exponent_bound {i : JointItem ι κ μ ρ Λ ζ ο} (hst : JointItem.Steady i) (T : ℝ) (v : ι → ℝ)
     (o : ο) :
     ∃ M : Places ι κ μ ρ Λ ζ ο → ℝ, Continuous M ∧ ∀ x t, 0 ≤ t → t ≤ T →
       |jointExponent (at' x) i (pathAt x i.who v) o t| ≤ M x := by
@@ -131,7 +131,7 @@ theorem exponent_bound {i : JointItem ι κ μ ρ Λ ζ ο} (hst : JointItem.Ste
     · exact dot_le fun a => hK' l t a h0 h1
 
 /-- What is integrated is continuous in the place, for each `v`. -/
-theorem integrand_tendsto (w : JointWay) {i : JointItem ι κ μ ρ Λ ζ ο} (hst : JointItem.Steady i)
+lemma integrand_tendsto (w : JointWay) {i : JointItem ι κ μ ρ Λ ζ ο} (hst : JointItem.Steady i)
     (hi : i.Sound) {x₀ : Places ι κ μ ρ Λ ζ ο} (hx₀ : (at' x₀).Valid) (v : ι → ℝ) :
     Tendsto (fun x : Places ι κ μ ρ Λ ζ ο => ENNReal.ofReal
       (jointReadings (at' x) i (pathAt x i.who v)
@@ -205,7 +205,7 @@ theorem integrand_tendsto (w : JointWay) {i : JointItem ι κ μ ρ Λ ζ ο} (h
 
 /-- One item's chance is continuous in the place, over a set on which everything is bounded and the
 noises stay off 0. -/
-theorem seen_continuousOn (w : JointWay) {i : JointItem ι κ μ ρ Λ ζ ο} (hst : JointItem.Steady i)
+lemma seen_continuousOn (w : JointWay) {i : JointItem ι κ μ ρ Λ ζ ο} (hst : JointItem.Steady i)
     (hi : i.Sound) (hset : ∀ T m, i.life = .failed T m → Settles i T)
     {S : Set (Places ι κ μ ρ Λ ζ ο)} {R B : ℝ} (hR : 0 < R) (hv : ∀ x ∈ S, (at' x).Valid)
     (hB : ∀ x ∈ S, Boxed B (at' x)) (hb : ∀ x ∈ S, (∀ l, R⁻¹ ≤ x.2.2.2.1 l) ∧

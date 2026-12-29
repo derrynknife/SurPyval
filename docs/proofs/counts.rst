@@ -7,11 +7,12 @@ Proofs for the Count Models
    surpyval/utils/theorems.py
 
 **Checked by Lean in part.** In Lean: Lemmas 1, 2, 3, 4 and 5; Theorems 1, 2, 3, 4, 5,
-5a, 7, 8, 9, 10, 11, 13, 14, 15, 15a, 15b and 15c. In Lean with limits: Theorem 6 (left
-out: (b): the Geometric with ``p = 1`` and ``N_0``, ``N_1``, under which the data are
-impossible); Theorem 12 (left out: the two log-likelihoods of the example, -55.29 and
--53.31). Everything else is worked out here, and Lean has not checked it, also where
-this page calls it proven. :doc:`/What Is Proven` says what the difference is.
+5a, 7, 8, 9, 10, 11, 13, 14, 15, 15a, 15b, 15c, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25,
+26, 26a, 27, 28, 29, 30 and 31. In Lean with limits: Theorem 6 (left out: (b): the
+Geometric with ``p = 1`` and ``N_0``, ``N_1``, under which the data are impossible);
+Theorem 12 (left out: the two log-likelihoods of the example, -55.29 and -53.31).
+Everything else is worked out here, and Lean has not checked it, also where this page
+calls it proven. :doc:`/What Is Proven` says what the difference is.
 
 .. (the end of what Lean has)
 
@@ -1437,6 +1438,8 @@ survival is :math:`e^{-H(k)}` with :math:`H(k) = e^a k^b`, :math:`b > 0`:
 .. math::
 
     \log \frac{1 - S(k)}{S(k)} = \beta^{\mathsf T} z + c(k) , \qquad c(k) = \log(e^{H(k)} - 1) .
+
+(SurPyval's coefficients are :math:`-\beta`: there a positive one makes a failure less likely.)
 
 **Theorem 30. One peak at each baseline.** *At a given* :math:`(a, b)` *the log-likelihood is concave in* :math:`\beta`, *for rows of any censoring without
 windows. It is strictly concave if the* :math:`z` *of the rows that say something span the space.*

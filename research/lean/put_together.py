@@ -123,6 +123,8 @@ def look(page, rows):
         for theorem in re.findall(r"`([A-Za-z0-9_.']+)`", row[3]):
             if not known or not re.search("[_.]", theorem):
                 continue  # ("The same" files, or a symbol)
+            if re.match(r"[._]|\w_", theorem) or theorem.endswith(".lean"):
+                continue  # (part of a name, a symbol, a file)
             if theorem.rsplit(".", 1)[-1] not in known:
                 yield f"{page}: {row[0][:40]}: {theorem} is not in {row[4]}"
 

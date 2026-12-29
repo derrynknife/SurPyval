@@ -6,13 +6,9 @@ How Many Peaks a Likelihood Can Have
 .. What Lean has, written by scripts/proof_record.py: edit LEAN in
    surpyval/utils/theorems.py
 
-**Checked by Lean in part.** In Lean: Lemma 1; Theorem 4. In Lean with limits: Lemma 2
-(left out: rests on (K4), as ``RolleClosed``); Lemma 3 (left out: ``Φ_n`` for ``n ≥ 2``;
-rests on (K3), (K4)); Theorem 1 (left out: rests on (K1), a hypothesis); Theorem 2 (left
-out: 1: rests on (K3); 2: rests on (K3); 3: ``Φ_n`` for ``n ≥ 2``; rests on (K3), (K4);
-4: rests on (K3), (K4); 5: rests on (K3)); Theorem 3 (left out: (a), (b), (c): rests on
-(K1), (K5)). Everything else is worked out here, and Lean has not checked it, also where
-this page calls it proven. :doc:`/What Is Proven` says what the difference is.
+**Not checked by Lean.** What this page shows is worked out here, and Lean has not
+checked it, also where this page calls it proven. :doc:`/What Is Proven` says what the
+difference is.
 
 .. (the end of what Lean has)
 

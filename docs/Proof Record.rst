@@ -32,23 +32,23 @@ The models of the conformance suite, on the data that each is registered with. T
      - Argued
      - Open
    * - Is there a best answer?
-     - 138
-     - 58
+     - 143
+     - 53
      - 59
      - 46
    * - How many peaks?
-     - 93
-     - 40
+     - 102
+     - 31
      - 18
      - 150
    * - Does a climb with halved steps reach it?
-     - 31
-     - 39
+     - 33
+     - 37
      - 15
      - 216
    * - Is the fit in hand it?
-     - 96
-     - 63
+     - 107
+     - 52
      - 78
      - 64
 
@@ -81,7 +81,7 @@ One sample, by maximum likelihood
      - Exact condition, *proven*: :doc:`Theorem 2 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 3 </Proofs That a Fit Has a Solution>`
      - One, for data that are fitted, *proven*: :doc:`Theorem 1 </Proofs That a Fit Has a Solution>`
      - Yes, from any start, or, with only units found failed or still running, from one better than every flat law, *proven*: :doc:`Theorem 4 </Proofs That a Fit Has a Solution>`
-     - At the fit, *worked out, not checked by Lean*: :doc:`Theorem 4 </proofs/weibull_one_way>`, :doc:`Theorem 5 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 6 </Proofs That a Fit Has a Solution>`
+     - At the fit, *proven*: :doc:`Theorem 4 </proofs/weibull_one_way>`, :doc:`Theorem 5 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 6 </Proofs That a Fit Has a Solution>`
      - ``univariate/parametric/_maximum_exists.py``, ``univariate/parametric/fitters/concave.py``, ``univariate/parametric/fitters/direct_shape.py``, :doc:`Parametric Estimation`
    * - LogNormal, Normal
      - Without windows, any censoring
@@ -89,7 +89,7 @@ One sample, by maximum likelihood
      - Exact condition, *proven*: :doc:`Theorem 2 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 3 </Proofs That a Fit Has a Solution>`
      - One, for data that are fitted, *proven*: :doc:`Theorem 1 </Proofs That a Fit Has a Solution>`
      - Yes, from any start, or, with only units found failed or still running, from one better than every flat law, *proven*: :doc:`Theorem 4 </Proofs That a Fit Has a Solution>`
-     - At the fit, *worked out, not checked by Lean*: :doc:`Theorem 3 </proofs/normal_direct>`, :doc:`Theorem 1 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 5 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 6 </Proofs That a Fit Has a Solution>`, :doc:`Corollary 1 </proofs/normal_direct>`
+     - At the fit, *proven*: :doc:`Theorem 3 </proofs/normal_direct>`, :doc:`Theorem 1 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 5 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 6 </Proofs That a Fit Has a Solution>`, :doc:`Corollary 1 </proofs/normal_direct>`
      - ``univariate/parametric/_maximum_exists.py``, ``univariate/parametric/fitters/concave.py``, ``univariate/parametric/fitters/direct_normal.py``, ``univariate/parametric/fitters/direct_shape.py``, :doc:`Parametric Estimation`
    * - Exponential, Rayleigh
      - Without windows, any censoring
@@ -209,7 +209,7 @@ One sample, by maximum likelihood
      - Exact condition, *proven*: :doc:`Theorem 1 </proofs/larger_families>`, :doc:`Theorem 2 </proofs/larger_families>`, :doc:`Theorem 3 </proofs/larger_families>`
      - More than one, the most not known, *argued*
      - No, *argued*
-     - At the fit; on request: Wherever there is a best answer, but near a tie, in about the time of the fit, *worked out, not checked by Lean*: :doc:`Theorem 4 </proofs/larger_families>`, :doc:`Theorem 5 </proofs/larger_families>`, :doc:`Theorem 6 </proofs/larger_families>` (with ``solve=True``, wherever there is a best answer, but near a tie)
+     - At the fit; on request: Wherever there is a best answer, but near a tie, in about the time of the fit, *proven*: :doc:`Theorem 4 </proofs/larger_families>`, :doc:`Theorem 5 </proofs/larger_families>`, :doc:`Theorem 6 </proofs/larger_families>` (with ``solve=True``, wherever there is a best answer, but near a tie)
      - ``univariate/parametric/_solved_shapes.py``, ``univariate/parametric/_generalized_gamma_censored.py``, ``univariate/parametric/_power_law_limit.py``, ``univariate/parametric/_shape_profile.py``
    * - NegativeBinomial
      - Failures at known counts, without windows
@@ -230,10 +230,10 @@ One sample, by maximum likelihood
    * - NegativeBinomial
      - With left or right truncation or both, any censoring
      - Likelihood
-     - Exact condition, *worked out, not checked by Lean*: :doc:`Theorem 17 </proofs/counts>`
+     - Exact condition, *proven*: :doc:`Theorem 17 </proofs/counts>`
      - Open
      - Open
-     - At the fit; on request: with ``r`` and ``p`` both fitted, but for counts above 3,000 and fits very near an edge, *worked out, not checked by Lean*: :doc:`Theorem 18 </proofs/counts>`, :doc:`Theorem 19 </proofs/counts>`, :doc:`Theorem 20 </proofs/counts>` (when asked, by ``model.maximum_check()`` (about as long as the fit); with weights too; not for counts above 3,000, weights that add up to millions, nor where the likelihood is so level, or the fit so near an edge, that the boxes run out)
+     - At the fit; on request: with ``r`` and ``p`` both fitted, but for counts above 3,000 and fits very near an edge, *proven*: :doc:`Theorem 18 </proofs/counts>`, :doc:`Theorem 19 </proofs/counts>`, :doc:`Theorem 20 </proofs/counts>` (when asked, by ``model.maximum_check()`` (about as long as the fit); with weights too; not for counts above 3,000, weights that add up to millions, nor where the likelihood is so level, or the fit so near an edge, that the boxes run out)
      - ``univariate/parametric/_negative_binomial_windows.py``, ``univariate/parametric/_maximum_exists.py``
    * - BetaGeometric
      - Any censoring, with or without left truncation
@@ -246,10 +246,10 @@ One sample, by maximum likelihood
    * - BetaGeometric
      - With right truncation, with or without left; any censoring
      - Likelihood
-     - Exact condition, *worked out, not checked by Lean*: :doc:`Theorem 27 </proofs/counts>`
+     - Exact condition, *proven*: :doc:`Theorem 27 </proofs/counts>`
      - Open
      - Open
-     - At the fit, *worked out, not checked by Lean*: :doc:`Theorem 28 </proofs/counts>`, :doc:`Theorem 29 </proofs/counts>` (with weights too; not for counts above 3,000, nor with zeros, a limited share or a fixed parameter; for counts in the hundreds when asked (``model.maximum_check()``))
+     - At the fit, *proven*: :doc:`Theorem 28 </proofs/counts>`, :doc:`Theorem 29 </proofs/counts>` (with weights too; not for counts above 3,000, nor with zeros, a limited share or a fixed parameter; for counts in the hundreds when asked (``model.maximum_check()``))
      - :doc:`proofs/counts`, ``univariate/parametric/_beta_geometric_windows.py``, ``univariate/parametric/_maximum_exists.py``
    * - Hypoexponential, two stages
      - Without windows, any censoring
@@ -318,18 +318,18 @@ One sample, by maximum likelihood
    * - PromotionTime of a Gamma, LogNormal, Rayleigh or InverseGaussian
      - Failures and right censored rows
      - Likelihood
-     - Exact condition, *worked out, not checked by Lean*: :doc:`Theorem 22 </proofs/counts>`, :doc:`Theorem 25 </proofs/counts>`
-     - One, *worked out, not checked by Lean*: :doc:`Theorem 21 </proofs/counts>`
+     - Exact condition, *proven*: :doc:`Theorem 22 </proofs/counts>`, :doc:`Theorem 25 </proofs/counts>`
+     - One, *proven*: :doc:`Theorem 21 </proofs/counts>`
      - Yes, from any start better than the law whose hazard never levels off, for units watched from new, *worked out, not checked by Lean*: :doc:`Lemma 2 </proofs/counts>`, :doc:`Theorem 21 </proofs/counts>`
-     - At the fit, *worked out, not checked by Lean*: :doc:`Theorem 21 </proofs/counts>`, :doc:`Theorem 5 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 6 </Proofs That a Fit Has a Solution>` (with weights and zeros too; with left truncation too)
+     - At the fit, *proven*: :doc:`Theorem 21 </proofs/counts>`, :doc:`Theorem 5 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 6 </Proofs That a Fit Has a Solution>` (with weights and zeros too; with left truncation too)
      - :doc:`proofs/counts`, ``univariate/parametric/fitters/promotion_time_proof.py``, ``univariate/parametric/_maximum_exists.py``
    * - PromotionTime of a Weibull
      - Failures and right censored rows
      - Likelihood
-     - Exact condition, *worked out, not checked by Lean*: :doc:`Theorem 23 </proofs/counts>`, :doc:`Theorem 25 </proofs/counts>`
+     - Exact condition, *proven*: :doc:`Theorem 23 </proofs/counts>`, :doc:`Theorem 25 </proofs/counts>`
      - Open
      - Open
-     - At the fit, *worked out, not checked by Lean*: :doc:`Theorem 23 </proofs/counts>`, :doc:`Theorem 24 </proofs/counts>` (with weights and zeros too)
+     - At the fit, *proven*: :doc:`Theorem 23 </proofs/counts>`, :doc:`Theorem 24 </proofs/counts>` (with weights and zeros too)
      - :doc:`proofs/counts`, ``univariate/parametric/fitters/promotion_time_proof.py``, ``univariate/parametric/_maximum_exists.py``
    * - PromotionTime of a LogLogistic, BirnbaumSaunders, GeneralizedGamma or ExpoWeibull
      - Without windows, any censoring
@@ -350,7 +350,7 @@ One sample, by maximum likelihood
    * - Uniform
      - Failures, with or without truncation
      - Likelihood
-     - Exact condition, *worked out, not checked by Lean*: :doc:`Theorem 1 </proofs/uniform_any>`
+     - Exact condition, *proven*: :doc:`Theorem 1 </proofs/uniform_any>`
      - Open
      - Open
      - At the fit, *proven*: :doc:`Theorem 1 </proofs/uniform_any>`
@@ -409,7 +409,7 @@ One sample, by maximum likelihood
      - Open
      - No limit, on units found failed or still running, with windows shut at both ends among them, *proven*: :doc:`Theorem 8 </proofs/counting_peaks>`
      - Open
-     - At the fit, *worked out, not checked by Lean*: :doc:`Theorem 1 </proofs/solved_many_peaks>`, :doc:`Theorem 10a </proofs/counting_peaks>` (up to about 10,000 different rows, unless the work runs out)
+     - At the fit, *proven*: :doc:`Theorem 1 </proofs/solved_many_peaks>`, :doc:`Theorem 10a </proofs/counting_peaks>`, :doc:`Theorem 10b </proofs/counting_peaks>`, :doc:`Theorem 11 </proofs/counting_peaks>` (up to about 10,000 different rows, unless the work runs out)
      - ``univariate/parametric/fitters/_curve_ceiling.py``, ``univariate/parametric/fitters/solved_peaks.py``, ``univariate/parametric/fitters/direct_shape.py``, ``univariate/parametric/fitters/_truncated_maximum.py``, ``univariate/parametric/fitters/one_peak.py``, ``univariate/parametric/fitters/windowed_proof.py``, ``univariate/parametric/fitters/concave.py``, :doc:`Parametric Estimation`
    * - Gumbel, GumbelLEV
      - With truncation, any censoring
@@ -463,7 +463,7 @@ One sample, by maximum likelihood
      - With truncation, other than above
      - Likelihood
      - Enough, *proven*: :doc:`Theorem 16 </proofs/truncated>`
-     - More than one, the most not known, *worked out, not checked by Lean*: :doc:`Theorem 9a </proofs/truncated>`
+     - More than one, the most not known, *proven*: :doc:`Theorem 9a </proofs/truncated>`
      - Open
      - At the fit; on request: any, *worked out, not checked by Lean*: :doc:`Theorem 18 </proofs/truncated>`, :doc:`Theorem 10 </proofs/gamma_beta_gompertz>`, :doc:`Theorem 12 </proofs/gamma_beta_gompertz>`, :doc:`Theorem 16 </proofs/gamma_beta_gompertz>`, :doc:`Theorem 10a </proofs/counting_peaks>`, :doc:`Theorem 10b </proofs/counting_peaks>`, :doc:`Theorem 11 </proofs/counting_peaks>`, :doc:`Theorem 12 </proofs/counting_peaks>`, :doc:`Theorem 1 </proofs/solved_gompertz>` (with left truncation alone, any rows with a failure at a known age or an interval among them; any others, up to about 50 different rows, where the ceiling over all the other laws comes out below the fit)
      - ``univariate/parametric/fitters/gompertz_proof.py``, ``univariate/parametric/fitters/_curve_ceiling.py``, ``univariate/parametric/fitters/solved_peaks.py``, ``univariate/parametric/fitters/windowed_gompertz.py``, :doc:`Parametric Estimation`
@@ -471,7 +471,7 @@ One sample, by maximum likelihood
      - With truncation
      - Likelihood
      - Enough, *proven*: :doc:`Theorem 13 </proofs/truncated>`
-     - More than one, the most not known, One at most: failures alone, *worked out, not checked by Lean*: :doc:`Theorem 9a </proofs/truncated>`
+     - More than one, the most not known, One at most: failures alone, *proven*: :doc:`Theorem 9a </proofs/truncated>`, :doc:`Theorem 13 </proofs/truncated>`
      - Open
      - On request: any, *worked out, not checked by Lean*: :doc:`Theorem 18 </proofs/truncated>`
      - ``univariate/parametric/fitters/_truncated_maximum.py``, ``univariate/parametric/fitters/windowed_natural.py``
@@ -479,7 +479,7 @@ One sample, by maximum likelihood
      - With truncation
      - Likelihood
      - None on some data, *argued*
-     - More than one, the most not known, One at most: failures alone, for the InverseGaussian, *worked out, not checked by Lean*: :doc:`Theorem 9a </proofs/truncated>`
+     - More than one, the most not known, One at most: failures alone, for the InverseGaussian, *proven*: :doc:`Theorem 9a </proofs/truncated>`, :doc:`Theorem 14 </proofs/truncated>`
      - Open
      - On request: any, *worked out, not checked by Lean*: :doc:`Theorem 18 </proofs/truncated>`
      - ``univariate/parametric/fitters/_truncated_maximum.py``, ``univariate/parametric/fitters/windowed_natural.py``, ``univariate/parametric/fitters/windowed_birnbaum_saunders.py``
@@ -616,20 +616,20 @@ One sample, by maximum likelihood
 
 - **NegativeBinomial** (With left or right truncation or both, any censoring)
 
-  - *Exactly when:* (*worked out, not checked by Lean*: :doc:`Theorem 17 </proofs/counts>`) Some NegativeBinomial is at least as likely, seen through the same windows, as the best law at each edge of the family: the Poisson of x - 1; the law of x - 1 with chances in proportion to q**y / y, where every unit entered after 1 or may have failed at 1; and, where the data allow them, p = 0 (every failure seen through a window that ends) and a share that never fails (no failure known after 1 in a window without an end).
-  - *There is none where:* (*worked out, not checked by Lean*: :doc:`Theorem 16 </proofs/counts>`) Every observation allows the first value of its window, or every one the last.
+  - *Exactly when:* (*proven*: :doc:`Theorem 17 </proofs/counts>`) Some NegativeBinomial is at least as likely, seen through the same windows, as the best law at each edge of the family: the Poisson of x - 1; the law of x - 1 with chances in proportion to q**y / y, where every unit entered after 1 or may have failed at 1; and, where the data allow them, p = 0 (every failure seen through a window that ends) and a share that never fails (no failure known after 1 in a window without an end).
+  - *There is none where:* (*proven*: :doc:`Theorem 16 </proofs/counts>`) Every observation allows the first value of its window, or every one the last.
 
 - **BetaGeometric** (Any censoring, with or without left truncation)
 
   - *Exactly when:* (*proven*: :doc:`Theorem 6 </proofs/counts>`, :doc:`Theorem 7 </proofs/counts>`) Some BetaGeometric is at least as likely as the best Geometric and, where no unit is known to have failed after 1, as the best law whose units fail at 1 or never: the two laws that the family runs to. (Where some unit seen from the start outlived its first trial.) On failures alone a variance of x (divided by n) above m (m - 1), with m its mean, is enough, but not necessary.
-  - *There is none where:* (*worked out, not checked by Lean*: :doc:`Theorem 2 </proofs/counts>`) No exact failure and no interval, and a share found failed that is never below its value over all ages.
+  - *There is none where:* (*proven*: :doc:`Theorem 2 </proofs/counts>`, :doc:`Theorem 26 </proofs/counts>`) No exact failure and no interval, and a share found failed that is never below its value over all ages.
   - *Just enough:* ``sp.BetaGeometric.fit([1, 1, 1, 9])``
   - *Just short:* ``sp.BetaGeometric.fit([5, 5, 2], c=[-1, 1, -1])``
 
 - **BetaGeometric** (With right truncation, with or without left; any censoring)
 
-  - *Exactly when:* (*worked out, not checked by Lean*: :doc:`Theorem 27 </proofs/counts>`) Some BetaGeometric is at least as likely, seen through the same windows, as the best law at each edge of the family: the Geometric; the law with a = 0, whose chances are in proportion to 1 / (b + x - 1) in a window that ends; the one with b = 0, under which every unit seen from the start fails on its first trial; and, for units seen from the start in a window without an end, the one under which a unit fails on its first trial or never.
-  - *There is none where:* (*worked out, not checked by Lean*: :doc:`Theorem 26 </proofs/counts>`) Every row allows the first value of its window; or every unit is still running, or was seen only as it failed (from the start) and may have failed on its first trial; or every unit seen from the start may have failed on its first trial, and every one that entered later is still running.
+  - *Exactly when:* (*proven*: :doc:`Theorem 27 </proofs/counts>`) Some BetaGeometric is at least as likely, seen through the same windows, as the best law at each edge of the family: the Geometric; the law with a = 0, whose chances are in proportion to 1 / (b + x - 1) in a window that ends; the one with b = 0, under which every unit seen from the start fails on its first trial; and, for units seen from the start in a window without an end, the one under which a unit fails on its first trial or never.
+  - *There is none where:* (*proven*: :doc:`Theorem 26 </proofs/counts>`) Every row allows the first value of its window; or every unit is still running, or was seen only as it failed (from the start) and may have failed on its first trial; or every unit seen from the start may have failed on its first trial, and every one that entered later is still running.
   - *Just enough:* ``sp.BetaGeometric.fit([1, 1, 1, 1, 2, 2, 3, 5, 9, 14], tr=15)``
   - *Just short:* ``sp.BetaGeometric.fit([1, 1, 2, 3], tl=[0, 0, 1, 2], tr=9)``
 
@@ -663,7 +663,7 @@ One sample, by maximum likelihood
 
 - **Beta4** (Without windows: failures, with or without right censored rows)
 
-  - *There is none where:* (*worked out, not checked by Lean*: :doc:`Theorem 14 </proofs/larger_families>`) Some failure is at a known age. Only one kind of data with such a failure has an upper limit: a unit is known to have failed before the first of them, and another to have lasted past the last. Whether that limit is reached is not known, nor is it for data with no failure at a known age.
+  - *There is none where:* (*proven*: :doc:`Theorem 14 </proofs/larger_families>`) Some failure is at a known age. Only one kind of data with such a failure has an upper limit: a unit is known to have failed before the first of them, and another to have lasted past the last. Whether that limit is reached is not known, nor is it for data with no failure at a known age.
   - *Still refused by a count:* all
 
 - **Discretize of an Exponential, Rayleigh or BirnbaumSaunders** (Without windows, any censoring (and any truncation for an Exponential or a Rayleigh))
@@ -680,13 +680,13 @@ One sample, by maximum likelihood
 
 - **PromotionTime of a Gamma, LogNormal, Rayleigh or InverseGaussian** (Failures and right censored rows)
 
-  - *Exactly when:* (*worked out, not checked by Lean*: :doc:`Theorem 22 </proofs/counts>`, :doc:`Theorem 25 </proofs/counts>`) Failures at two different ages (one, for a Rayleigh) that die down before the units still running were last seen. Exactly: fit the law whose hazard never levels off (a Weibull; for a Rayleigh, a Rayleigh; for an InverseGaussian, F0 with an infinite mean) and add up g over the ages of the failures, with g the square of the age (Rayleigh), of its log (LogNormal) or the age itself (Gamma, InverseGaussian). The sum has to be below what that law expects of it by the ages at which the units were last seen.
+  - *Exactly when:* (*proven*: :doc:`Theorem 22 </proofs/counts>`, :doc:`Theorem 25 </proofs/counts>`) Failures at two different ages (one, for a Rayleigh) that die down before the units still running were last seen. Exactly: fit the law whose hazard never levels off (a Weibull; for a Rayleigh, a Rayleigh; for an InverseGaussian, F0 with an infinite mean) and add up g over the ages of the failures, with g the square of the age (Rayleigh), of its log (LogNormal) or the age itself (Gamma, InverseGaussian). The sum has to be below what that law expects of it by the ages at which the units were last seen.
   - *Just enough:* ``sp.PromotionTime(sp.Gamma).fit([2, 2.5, 9, 9], c=[0, 0, 1, 1])``
   - *Just short:* ``sp.PromotionTime(sp.Gamma).fit([1, 2, 3, 4, 5, 5], c=[0, 0, 0, 0, 0, 1])``
 
 - **PromotionTime of a Weibull** (Failures and right censored rows)
 
-  - *Exactly when:* (*worked out, not checked by Lean*: :doc:`Theorem 23 </proofs/counts>`, :doc:`Theorem 25 </proofs/counts>`) Failures at two different ages that die down before the units still running were last seen. It is enough that, with b the shape of the best Weibull, the sum of the ages to the power b over the failures is below what that Weibull expects of it by the ages at which the units were last seen. Where it is not so, there can be a best answer at another shape, and the shapes are searched.
+  - *Exactly when:* (*proven*: :doc:`Theorem 23 </proofs/counts>`, :doc:`Theorem 25 </proofs/counts>`) Failures at two different ages that die down before the units still running were last seen. It is enough that, with b the shape of the best Weibull, the sum of the ages to the power b over the failures is below what that Weibull expects of it by the ages at which the units were last seen. Where it is not so, there can be a best answer at another shape, and the shapes are searched.
   - *Just enough:* ``sp.PromotionTime(sp.Weibull).fit([2, 2.5, 9, 9], c=[0, 0, 1, 1])``
   - *Just short:* ``sp.PromotionTime(sp.Weibull).fit([4, 4, 9], c=[0, 0, 1])``
 
@@ -702,7 +702,7 @@ One sample, by maximum likelihood
 
 - **Uniform** (Failures, with or without truncation)
 
-  - *Exactly when:* (*worked out, not checked by Lean*: :doc:`Theorem 1 </proofs/uniform_any>`) Failures at two different ages. With right truncation, also no first failure exactly at its own tr.
+  - *Exactly when:* (*proven*: :doc:`Theorem 1 </proofs/uniform_any>`) Failures at two different ages. With right truncation, also no first failure exactly at its own tr.
   - *Just enough:* ``sp.Uniform.fit([4, 5])``
   - *Just short:* ``sp.Uniform.fit([5, 5])``, ``sp.Uniform.fit([4, 5], tr=[4, 6])``
 
@@ -793,7 +793,7 @@ One sample, by maximum likelihood
 
 - **BirnbaumSaunders, InverseGaussian** (With truncation)
 
-  - *There is none where:* (*worked out, not checked by Lean*: :doc:`Theorem 14 </proofs/truncated>`, :doc:`Theorem 15 </proofs/truncated>`) One failure time explains every row, with an exact failure at it or some room about it; or ranges only touch at one age and one window does at least as well as each of theirs.
+  - *There is none where:* (*proven*: :doc:`Theorem 14 </proofs/truncated>`, :doc:`Theorem 15 </proofs/truncated>`) One failure time explains every row, with an exact failure at it or some room about it; or ranges only touch at one age and one window does at least as well as each of theirs.
   - *Just short:* ``sp.InverseGaussian.fit([5, 5], tl=[0, 1])``
 
 - **The other families** (With truncation)
@@ -814,14 +814,14 @@ One sample, by maximum likelihood
   - *Is there a best answer?* ``family_best_iff``, ``family_looked_iff``
   - *How many peaks?* ``family_only_peak``
   - *Does a climb with halved steps reach it?* ``family_climb``, ``family_climb_looked``
-  - *Is the fit in hand it?* In part only. Lean has it (``fit_gap``, ``family_gap``) but for the fits that are solved as a Weibull is, with all weights alike: a Gumbel on failures and units still running, and a GumbelLEV on failures and units found failed. That these are a Weibull's on another scale is on paper.
+  - *Is the fit in hand it?* ``gumbel_stop_bound``, ``lev_stop_bound``, ``fit_gap``, ``family_gap``
 
 - **LogNormal, Normal** (Without windows, any censoring)
 
   - *Is there a best answer?* ``family_best_iff``, ``family_looked_iff``
   - *How many peaks?* ``family_only_peak``
   - *Does a climb with halved steps reach it?* ``family_climb``, ``family_climb_looked``
-  - *Is the fit in hand it?* In part only. Lean has it (``normal_verified``, ``normal_verified_far``, ``fit_gap``, ``family_gap``) but for failures alone with weights alike, where the fit is a mean and a spread by their formulas.
+  - *Is the fit in hand it?* ``normal_failures_best``, ``lognormal_failures_best``, ``normal_verified``, ``normal_verified_far``, ``lognormal_verified``, ``lognormal_verified_far``, ``fit_gap``, ``family_gap``
 
 - **Exponential, Rayleigh** (Without windows, any censoring)
 
@@ -875,6 +875,7 @@ One sample, by maximum likelihood
 - **GeneralizedGamma** (Any other)
 
   - *Is there a best answer?* ``gg_best_iff``, ``families_no_best_of_one_age``, ``families_best_of_one_age``, ``gg_best_iff_one_sided``, ``families_no_best_one_sided``
+  - *Is the fit in hand it?* ``ggamma_near_normal``, ``ggamma_ceiling``, ``ggamma_exists``
 
 - **NegativeBinomial** (Failures at known counts, without windows)
 
@@ -888,11 +889,23 @@ One sample, by maximum likelihood
   - *Is the fit in hand it?* ``negBin_verified``
   - *Which data have none?* ``flat_negBin_none``
 
+- **NegativeBinomial** (With left or right truncation or both, any censoring)
+
+  - *Is there a best answer?* ``negBin_window_best_iff``
+  - *Is the fit in hand it?* ``negBin_window_two_convex``, ``negBin_shut_two_convex``, ``negBin_window_ceiling_plane``, ``negBin_window_ceiling_edge_a``, ``negBin_window_ceiling_edge_q``, ``negBin_window_ceiling_ends``, ``negBin_window_ceiling_low``, ``negBin_window_cover``
+  - *Which data have none?* ``negBin_window_none``
+
 - **BetaGeometric** (Any censoring, with or without left truncation)
 
   - *Is there a best answer?* ``betaGeo_best_iff``, ``betaGeo_none_certain``, ``betaGeo_seen``
   - *Is the fit in hand it?* ``betaGeo_ceiling``
-  - *Which data have none?* In part only. Lean has it without late entry (``flat_betaGeo_none``).
+  - *Which data have none?* ``flat_betaGeo_none``, ``betaGeo_window_none``
+
+- **BetaGeometric** (With right truncation, with or without left; any censoring)
+
+  - *Is there a best answer?* ``betaGeo_window_best_iff``
+  - *Is the fit in hand it?* ``betaGeo_G_convex``, ``betaGeo_box_corners``, ``betaGeo_ceiling_plane``, ``betaGeo_ceiling_edge_u``, ``betaGeo_ceiling_edge_v``, ``betaGeo_ceiling_ends``, ``betaGeo_ceiling_corner``, ``betaGeo_window_cover``
+  - *Which data have none?* ``betaGeo_window_none``
 
 - **Hypoexponential, two stages** (Without windows, any censoring)
 
@@ -917,9 +930,25 @@ One sample, by maximum likelihood
   - *Is there a best answer?* ``ew_best_iff``, ``families_no_best_of_one_age``, ``families_best_of_one_age``, ``ew_best_iff_one_sided``, ``families_no_best_one_sided``
   - *Is the fit in hand it?* ``expow_profile_bends``, ``expow_beyond``, ``expow_ceiling``, ``expow_exists``
 
+- **Beta4** (Without windows: failures, with or without right censored rows)
+
+  - *Which data have none?* ``beta4_no_limit_iff``
+
+- **PromotionTime of a Gamma, LogNormal, Rayleigh or InverseGaussian** (Failures and right censored rows)
+
+  - *Is there a best answer?* ``promotion_gamma_exists``, ``promotion_lognormal_exists``, ``promotion_rayleigh_exists``, ``promotion_inverse_gaussian_exists``, ``promotion_one_age``
+  - *How many peaks?* ``promotion_one_peak``, ``promotion_flat_best``, ``promotion_four_one_peak``
+  - *Does a climb with halved steps reach it?* In part only. Lean has that there is one peak and one flat place (``promotion_flat_best``), and that a climb arrives from such a start where the likelihood has a limit at every end (``CountsEdges.climb_converges``), and not the two put together.
+  - *Is the fit in hand it?* ``promotion_concave``, ``fit_gap``
+
+- **PromotionTime of a Weibull** (Failures and right censored rows)
+
+  - *Is there a best answer?* ``promotion_weibull_best``, ``promotion_weibull_none``, ``promotion_one_age``
+  - *Is the fit in hand it?* ``promotion_weibull_bound_one``, ``promotion_weibull_bound_two``, ``promotion_weibull_ends``, ``promotion_weibull_chord``, ``promotion_weibull_cover``, ``promotion_weibull_edge_test``
+
 - **Uniform** (Failures, with or without truncation)
 
-  - *Is there a best answer?* In part only. Lean has it for failures at two different ages or more (``failures_best``, ``failures_no_limit``), and that failures at one age alone have none where there are no windows (``UniformAnyOneAge.one_age_no_limit``).
+  - *Is there a best answer?* ``failures_best``, ``failures_no_limit``, ``failures_one_age_none``
   - *Is the fit in hand it?* ``failures_best``
 
 - **Uniform** (Any censoring, without truncation)
@@ -930,7 +959,7 @@ One sample, by maximum likelihood
 
 - **Uniform** (Any censoring, with truncation)
 
-  - *Is there a best answer?* In part only. Lean has it (``best_iff_above_limits``, ``below_far_limit``, ``below_start_limit``) but for a failure at the end of its own window, and for rows that one age explains.
+  - *Is there a best answer?* In part only. Lean has it (``best_iff_above_limits``, ``below_far_limit``, ``below_start_limit``, ``one_age_windows_none``, ``one_age_windows_many``) but for a failure at the end of its own window among other rows, and for ranges that one age explains, one of which begins and one ends there, where some unit has a window.
   - *Is the fit in hand it?* In part only. Lean has every ceiling that the search uses (``uniform_ceiling``, ``corner_ceiling_both``, ``uniform_below_tangent``), and not that the parts it looks at leave no Uniform out.
 
 - **Weibull** (Failures and right censored rows, with left truncation, all weights alike)
@@ -954,12 +983,12 @@ One sample, by maximum likelihood
 - **Weibull, with solve=True** (With truncation, any censoring)
 
   - *How many peaks?* ``many_peaks``
-  - *Is the fit in hand it?* In part only. Lean has every ceiling that the method uses (``ceiling_over_strip``, ``ceiling_small_shapes``, ``ceiling_from_worse_rows``, ``ceiling_large_shapes``) and that they leave no shape out (``walk_covers``), and not that the method ends.
+  - *Is the fit in hand it?* ``weibull_solved``, ``method_ends``, ``ceiling_over_strip``, ``ceiling_small_shapes``, ``ceiling_from_worse_rows``, ``ceiling_large_shapes``, ``walk_covers``
 
 - **Gumbel, GumbelLEV** (With truncation, any censoring)
 
   - *Is there a best answer?* ``families_four_things``, ``four_things_at_ends``
-  - *Is the fit in hand it?* In part only. Lean has it for failures and units still running that entered late, and for a GumbelLEV that turned round (``gumbel_look_start``, ``gumbel_look_late``, ``lev_is_gumbel``).
+  - *Is the fit in hand it?* In part only. Lean has it for failures and units still running that entered late, and for a GumbelLEV that turned round (``gumbel_look_start``, ``gumbel_look_late``, ``lev_is_gumbel``), and for the method of ``solve=True`` (``line_right_and_ends``), and not the other arguments.
   - *Which data have none?* ``families_no_best_of_one_time``, ``no_upper_limit``, ``near_zero_never_there``, ``families_touch``, ``touch_best_iff``, ``no_best_of_flat``, ``gumbel_exists_late``, ``lev_best_iff``, ``no_upper_limit_at_ends``
 
 - **LogNormal, Normal** (With truncation, any censoring)
@@ -971,7 +1000,7 @@ One sample, by maximum likelihood
 - **LogLogistic, Logistic** (With truncation, any censoring)
 
   - *Is there a best answer?* ``families_four_things``
-  - *How many peaks?* In part only. On those data Lean has that there is one at most (``LogisticEntry.logistic_flat_best``, ``loglogistic_flat_best``).
+  - *How many peaks?* In part only. Lean has that there can be any number for a Logistic (``logistic_many_peaks``), and on those data one at most (``LogisticEntry.logistic_flat_best``, ``loglogistic_flat_best``). That a LogLogistic is a Logistic of the log ages is on paper.
   - *Is the fit in hand it?* In part only. Lean has every ceiling, and that they are enough on parts that leave no member out (``logisticPeaks_ceiling``), and not that the parts of a fit leave none out.
   - *Which data have none?* ``families_no_best_of_one_time``, ``no_upper_limit``, ``near_zero_never_there``, ``families_touch``, ``touch_best_iff``, ``no_best_of_flat``, ``logistic_best_iff_page``, ``loglogistic_best_iff_page``
 
@@ -989,17 +1018,22 @@ One sample, by maximum likelihood
 - **Gompertz** (With truncation, other than above)
 
   - *Is there a best answer?* ``gompertz_best_of_open_row``, ``gompertz_limits``
-  - *Is the fit in hand it?* In part only. Lean has the ceilings over a strip of shapes and for steep falls (``gompertz_ceiling_over_strip``, ``gompertz_ceiling_steep_down``, ``gompertz_is_weibull``), and not the other arguments.
+  - *How many peaks?* ``every_family_two_peaks``
+  - *Is the fit in hand it?* In part only. Lean has it for the method of ``solve=True`` (``gomp_solved``), and the ceilings over a strip of shapes and for steep falls (``gompertz_ceiling_over_strip``, ``gompertz_ceiling_steep_down``, ``gompertz_is_weibull``), and not the other arguments.
   - *Which data have none?* ``gompertz_window_one_time``, ``gompertz_limits``
 
 - **Gamma, Beta** (With truncation)
 
   - *Is there a best answer?* ``gamma_beta_four_things``
+  - *How many peaks?* ``every_family_two_peaks``, ``gamma_beta_known_concave``
+  - *Is the fit in hand it?* In part only. Lean has that ceilings on parts that leave no member out are enough (``ceilings_prove_other_fits``), and not that those the package writes down are.
   - *Which data have none?* ``gamma_beta_one_time``, ``gamma_beta_touch``
 
 - **BirnbaumSaunders, InverseGaussian** (With truncation)
 
-  - *Which data have none?* In part only. Lean has it for the InverseGaussian (``inverse_one_time``, ``inverse_touch``).
+  - *How many peaks?* ``every_family_two_peaks``, ``inverse_known``
+  - *Is the fit in hand it?* In part only. Lean has that ceilings on parts that leave no member out are enough (``ceilings_prove_other_fits``), and not that those the package writes down are.
+  - *Which data have none?* ``inverse_one_time``, ``inverse_touch``, ``saunders_window_one_time``, ``saunders_window_touch``
 
 One sample, with an option
 --------------------------
@@ -1067,7 +1101,7 @@ One sample, with an option
    * - With a limited share: Gamma, Beta
      - Failures at known ages and units still running, without windows
      - Likelihood
-     - Exact condition, *worked out, not checked by Lean*: :doc:`Theorem 18 </proofs/gamma_beta_gompertz>`
+     - Exact condition, *proven*: :doc:`Theorem 18 </proofs/gamma_beta_gompertz>`, :doc:`Theorem 8 </proofs/limited_share>`
      - One, *proven*: :doc:`Theorem 5 </proofs/limited_share>`
      - Open
      - At the fit, *proven*: :doc:`Theorem 6 </proofs/limited_share>`, :doc:`Theorem 5 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 6 </Proofs That a Fit Has a Solution>`
@@ -1083,7 +1117,7 @@ One sample, with an option
    * - With a limited share: Gompertz; and the Gamma and Beta with units found failed or intervals
      - Any other mix with a failure at a known age, without windows
      - Likelihood
-     - Exact condition, *worked out, not checked by Lean*: :doc:`Theorem 18 </proofs/gamma_beta_gompertz>`
+     - Exact condition, *worked out, not checked by Lean*: :doc:`Theorem 18 </proofs/gamma_beta_gompertz>`, :doc:`Theorem 8 </proofs/limited_share>`
      - Open
      - Open
      - Open
@@ -1091,7 +1125,7 @@ One sample, with an option
    * - With a limited share: Gamma, Beta, Gompertz
      - No failure at a known age, without windows
      - Likelihood
-     - Exact condition, *worked out, not checked by Lean*: :doc:`Theorem 18 </proofs/gamma_beta_gompertz>`
+     - Exact condition, *worked out, not checked by Lean*: :doc:`Theorem 18 </proofs/gamma_beta_gompertz>`, :doc:`Theorem 8 </proofs/limited_share>`
      - Open
      - Open
      - Open
@@ -1267,7 +1301,7 @@ One sample, with an option
 
 - **With a limited share: Gamma, Beta** (Failures at known ages and units still running, without windows)
 
-  - *Exactly when:* (*worked out, not checked by Lean*: :doc:`Theorem 18 </proofs/gamma_beta_gompertz>`) Failures at two different ages.
+  - *Exactly when:* (*proven*: :doc:`Theorem 18 </proofs/gamma_beta_gompertz>`, :doc:`Theorem 8 </proofs/limited_share>`) Failures at two different ages.
   - *Just enough:* ``sp.Gamma.fit([4, 5, 20], c=[0, 0, 1], lfp=True)``
   - *Just short:* ``sp.Gamma.fit([5, 5, 20], c=[0, 0, 1], lfp=True)``
 
@@ -1277,13 +1311,13 @@ One sample, with an option
 
 - **With a limited share: Gompertz; and the Gamma and Beta with units found failed or intervals** (Any other mix with a failure at a known age, without windows)
 
-  - *Exactly when:* (*worked out, not checked by Lean*: :doc:`Theorem 18 </proofs/gamma_beta_gompertz>`) No single failure time explains every unit that failed.
+  - *Exactly when:* (*worked out, not checked by Lean*: :doc:`Theorem 18 </proofs/gamma_beta_gompertz>`, :doc:`Theorem 8 </proofs/limited_share>`) No single failure time explains every unit that failed.
   - *Just enough:* ``sp.Gompertz.fit([4, 5, 20], c=[0, 0, 1], lfp=True)``
   - *Just short:* ``sp.Gompertz.fit([5, 5, 20], c=[0, 0, 1], lfp=True)``
 
 - **With a limited share: Gamma, Beta, Gompertz** (No failure at a known age, without windows)
 
-  - *Exactly when:* (*worked out, not checked by Lean*: :doc:`Theorem 18 </proofs/gamma_beta_gompertz>`) Some member of the family is at least as likely as the best law whose units all fail at one age or never. A fit at an ordinary peak below that law is kept, and says "local maximum". One at no such peak is refused where it can be shown that no law of any kind is more likely than that one, and else says "no finite maximum". (Not for a Beta where some unit is only known to have failed after an age.)
+  - *Exactly when:* (*worked out, not checked by Lean*: :doc:`Theorem 18 </proofs/gamma_beta_gompertz>`, :doc:`Theorem 8 </proofs/limited_share>`) Some member of the family is at least as likely as the best law whose units all fail at one age or never. A fit at an ordinary peak below that law is kept, and says "local maximum". One at no such peak is refused where it can be shown that no law of any kind is more likely than that one, and else says "no finite maximum". (Not for a Beta where some unit is only known to have failed after an age.)
   - *There is none where:* (*argued*) No law of any kind, of the family or not, is more likely than the best one whose units all fail at one age or never, on data of three ages or more.
   - *Just enough:* ``sp.Gamma.fit([[1, 3], [4, 6], [20, 20]], c=[2, 2, 1], lfp=True)``
   - *Just short:* ``sp.Gamma.fit([[1, 3], [2, 6], [20, 20]], c=[2, 2, 1], lfp=True)``
@@ -1414,6 +1448,7 @@ One sample, with an option
 
 - **With a limited share: Gamma, Beta** (Failures at known ages and units still running, without windows)
 
+  - *Is there a best answer?* ``limited_share_gamma_best``, ``limited_share_beta_best``
   - *How many peaks?* ``limited_share_only_peak``, ``limited_share_own_peak``
   - *Is the fit in hand it?* ``limited_share_gap``, ``fit_gap``
 
@@ -1421,6 +1456,14 @@ One sample, with an option
 
   - *How many peaks?* ``limited_share_only_peak``, ``limited_share_own_peak``
   - *Is the fit in hand it?* ``limited_share_gap``, ``fit_gap``
+
+- **With a limited share: Gompertz; and the Gamma and Beta with units found failed or intervals** (Any other mix with a failure at a known age, without windows)
+
+  - *Is there a best answer?* In part only. Lean has it for the Gamma and the Beta (``limited_share_gamma_best``, ``limited_share_beta_best``), and not for the Gompertz.
+
+- **With a limited share: Gamma, Beta, Gompertz** (No failure at a known age, without windows)
+
+  - *Is there a best answer?* In part only. Lean has it for the Gamma and the Beta (``limited_share_gamma_best``, ``limited_share_beta_best``), and not for the Gompertz.
 
 - **With an offset: Weibull, LogLogistic, LogNormal** (Without windows, any censoring)
 
@@ -1713,8 +1756,8 @@ Parametric regression
      - Any
      - Likelihood
      - None on some data, *argued*
-     - More than one, the most not known, *worked out, not checked by Lean*: :doc:`Theorem 31 </proofs/counts>`
-     - No, *worked out, not checked by Lean*: :doc:`Theorem 31 </proofs/counts>`
+     - More than one, the most not known, *proven*: :doc:`Theorem 31 </proofs/counts>`
+     - No, *proven*: :doc:`Theorem 31 </proofs/counts>`
      - Open
      - :doc:`proofs/counts`, ``univariate/regression/_no_maximum.py``
    * - ``ExponentialAH``, ``AH(Rayleigh)``
@@ -2339,6 +2382,11 @@ Parametric regression
 
   - *Is there a best answer?* ``haz_model_best``, ``haz_model_no_limit``, ``model_separated``
   - *Is the fit in hand it?* In part only. Lean has it for rows other than failures between two ages (``cell_square``, ``cell_at_zero``, ``wedge_ceiling``, ``cover_within``, ``cover_exists``).
+
+- **PO(DiscreteWeibull)** (Any)
+
+  - *How many peaks?* ``odds_two_peaks``
+  - *Does a climb with halved steps reach it?* ``odds_two_peaks``
 
 - **ExponentialAH, AH(Rayleigh)** (Any censoring, with or without left truncation)
 
@@ -3626,10 +3674,10 @@ Competing risks and multi-state
    * - ``ParametricCompetingRisks``
      - Interval or left censored, two causes or more, a cause with a shape of its own
      - Likelihood
-     - Enough, *worked out, not checked by Lean*: :doc:`Theorem 19 </proofs/multistate>`, :doc:`Theorem 20 </proofs/multistate>`, :doc:`Theorem 25 </proofs/multistate>`, :doc:`Theorem 26 </proofs/multistate>`
+     - Enough, *proven*: :doc:`Theorem 19 </proofs/multistate>`, :doc:`Theorem 20 </proofs/multistate>`, :doc:`Theorem 25 </proofs/multistate>`, :doc:`Theorem 26 </proofs/multistate>`
      - Open
      - Open
-     - On request: two causes, every cause known, no late entry (gives up on some), *worked out, not checked by Lean*: :doc:`Theorem 22 </proofs/multistate>`, :doc:`Theorem 23 </proofs/multistate>`
+     - On request: two causes, every cause known, no late entry (gives up on some), *proven*: :doc:`Theorem 22 </proofs/multistate>`, :doc:`Theorem 23 </proofs/multistate>`
      - ``univariate/competing_risks/_alone.py``, ``univariate/competing_risks/_shape_ratio_proof.py``
    * - ``ParametricCompetingRisksRegression``
      - Interval or left censored, any other
@@ -3637,31 +3685,31 @@ Competing risks and multi-state
      - Open
      - Open
      - Open
-     - On request: two causes, every cause known, no late entry, covariates that act linearly (gives up on some), *worked out, not checked by Lean*: :doc:`Theorem 22 </proofs/multistate>`, :doc:`Theorem 23 </proofs/multistate>`
+     - On request: two causes, every cause known, no late entry, covariates that act linearly (gives up on some), *proven*: :doc:`Theorem 22 </proofs/multistate>`, :doc:`Theorem 23 </proofs/multistate>`
      - ``univariate/competing_risks/_shape_ratio_proof.py``
    * - ``ParametricMultiState``
      - Moves known only to lie between two times, constant hazards
      - Likelihood
-     - Enough, *worked out, not checked by Lean*: :doc:`Theorem 17 </proofs/multistate>`
-     - More than one, the most not known, *worked out, not checked by Lean*: :doc:`Theorem 17 </proofs/multistate>`
+     - Enough, *proven*: :doc:`Theorem 17 </proofs/multistate>`
+     - More than one, the most not known, *proven*: :doc:`Theorem 17 </proofs/multistate>`
      - No, *worked out, not checked by Lean*: :doc:`Theorem 17 </proofs/multistate>`
-     - At the fit, *worked out, not checked by Lean*: :doc:`Theorem 2 </proofs/multistate>`, :doc:`Theorem 17 </proofs/multistate>` (up to three states tied by such moves)
+     - At the fit, *proven*: :doc:`Theorem 2 </proofs/multistate>`, :doc:`Theorem 17 </proofs/multistate>` (up to three states tied by such moves)
      - ``multistate/_unknown_times_proof.py``
    * - ``ParametricMultiState``
      - Units seen only because they reached a state in time, constant hazards, one way there
      - Likelihood
-     - Enough, *worked out, not checked by Lean*: :doc:`Theorem 18 </proofs/multistate>`
-     - One, *worked out, not checked by Lean*: :doc:`Theorem 18 </proofs/multistate>`
+     - Enough, *proven*: :doc:`Theorem 18 </proofs/multistate>`
+     - One, *proven*: :doc:`Theorem 18 </proofs/multistate>`
      - Open
-     - At the fit, *worked out, not checked by Lean*: :doc:`Theorem 18 </proofs/multistate>`, :doc:`Theorem 5 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 6 </Proofs That a Fit Has a Solution>` (a best hazard that is not 0)
+     - At the fit, *proven*: :doc:`Theorem 18 </proofs/multistate>`, :doc:`Theorem 5 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 6 </Proofs That a Fit Has a Solution>` (a best hazard that is not 0)
      - ``multistate/_truncated_times_proof.py``
    * - ``ParametricMultiState``, ``ParametricPanelMultiState``
      - Units that leave one state for good, by several ways with a shape each: moves known only to lie between two times, or visits
      - Likelihood
-     - Enough, *worked out, not checked by Lean*: :doc:`Theorem 19 </proofs/multistate>`, :doc:`Theorem 20 </proofs/multistate>`, :doc:`Theorem 25 </proofs/multistate>`, :doc:`Theorem 26 </proofs/multistate>`
+     - Enough, *proven*: :doc:`Theorem 19 </proofs/multistate>`, :doc:`Theorem 20 </proofs/multistate>`, :doc:`Theorem 25 </proofs/multistate>`, :doc:`Theorem 26 </proofs/multistate>`
      - Open
      - Open
-     - On request: two ways, no late entry (gives up on some), *worked out, not checked by Lean*: :doc:`Theorem 22 </proofs/multistate>`, :doc:`Theorem 23 </proofs/multistate>`
+     - On request: two ways, no late entry (gives up on some), *proven*: :doc:`Theorem 22 </proofs/multistate>`, :doc:`Theorem 23 </proofs/multistate>`
      - ``multistate/_answers.py``, ``univariate/competing_risks/_alone.py``, ``univariate/competing_risks/_shape_ratio_proof.py``
    * - ``ParametricMultiState``, ``ParametricMultiStateRegression``
      - Moves between two times, or units seen only because they reached a state, any other: with covariates, shapes or several ways
@@ -3674,42 +3722,42 @@ Competing risks and multi-state
    * - ``PanelMultiState``
      - Every move into a state that is never left
      - Likelihood
-     - Exact condition, *worked out, not checked by Lean*: :doc:`Theorem 5 </proofs/multistate>`
-     - One, but for the rates out of a state in which no gap starts, which are free, *worked out, not checked by Lean*: :doc:`Theorem 1 </proofs/multistate>`, :doc:`Theorem 5 </proofs/multistate>`
+     - Exact condition, *proven*: :doc:`Theorem 5 </proofs/multistate>`
+     - One, but for the rates out of a state in which no gap starts, which are free, *proven*: :doc:`Theorem 1 </proofs/multistate>`, :doc:`Theorem 5 </proofs/multistate>`
      - Yes, *worked out, not checked by Lean*: :doc:`Theorem 1 </proofs/multistate>`
-     - At the fit, *worked out, not checked by Lean*: :doc:`Theorem 2 </proofs/multistate>`, :doc:`Theorem 5 </proofs/multistate>`, :doc:`Theorem 6 </Proofs That a Fit Has a Solution>`
+     - At the fit, *proven*: :doc:`Theorem 2 </proofs/multistate>`, :doc:`Theorem 5 </proofs/multistate>`, :doc:`Theorem 6 </Proofs That a Fit Has a Solution>`
      - ``multistate/_constant_rates.py``, ``utils/constant_rates_proof.py``
    * - ``PanelMultiState``
      - No state that can be come back to
      - Likelihood
-     - Enough, *worked out, not checked by Lean*: :doc:`Theorem 7 </proofs/multistate>`, :doc:`Theorem 8 </proofs/multistate>`
-     - More than one, the most not known, *worked out, not checked by Lean*: :doc:`Theorem 14 </proofs/multistate>`
+     - Enough, *proven*: :doc:`Theorem 7 </proofs/multistate>`, :doc:`Theorem 8 </proofs/multistate>`
+     - More than one, the most not known, *proven*: :doc:`Theorem 14 </proofs/multistate>`
      - No, *worked out, not checked by Lean*: :doc:`Theorem 14 </proofs/multistate>`
-     - At the fit; on request: healthy, ill and dead, *worked out, not checked by Lean*: :doc:`Theorem 6 </proofs/multistate>`, :doc:`Theorem 15 </proofs/multistate>`, :doc:`Theorem 16 </proofs/multistate>` (where the rates give the shares of the moves seen)
+     - At the fit; on request: healthy, ill and dead, *proven*: :doc:`Theorem 6 </proofs/multistate>`, :doc:`Theorem 15 </proofs/multistate>`, :doc:`Theorem 16 </proofs/multistate>` (where the rates give the shares of the moves seen)
      - ``multistate/_constant_rates.py``, ``multistate/_illness_proof.py``
    * - ``PanelMultiState``
      - Two states, each left for the other, visits at equal gaps, with visits to each state that are followed by another
      - Likelihood
-     - Exact condition, *worked out, not checked by Lean*: :doc:`Theorem 9 </proofs/multistate>`
-     - One, *worked out, not checked by Lean*: :doc:`Theorem 9 </proofs/multistate>`
+     - Exact condition, *proven*: :doc:`Theorem 9 </proofs/multistate>`
+     - One, *proven*: :doc:`Theorem 9 </proofs/multistate>`
      - Yes, *worked out, not checked by Lean*: :doc:`Theorem 9 </proofs/multistate>`
-     - At the fit, *worked out, not checked by Lean*: :doc:`Theorem 6 </proofs/multistate>`
+     - At the fit, *proven*: :doc:`Theorem 6 </proofs/multistate>`
      - ``multistate/_constant_rates.py``
    * - ``PanelMultiState``
      - Two states, each left for the other, visits at any gaps
      - Likelihood
-     - Enough, *worked out, not checked by Lean*: :doc:`Theorem 10 </proofs/multistate>`, :doc:`Theorem 13 </proofs/multistate>`
-     - No limit, *worked out, not checked by Lean*: :doc:`Theorem 11 </proofs/multistate>`
+     - Enough, *proven*: :doc:`Theorem 10 </proofs/multistate>`, :doc:`Theorem 13 </proofs/multistate>`
+     - No limit, *proven*: :doc:`Theorem 11 </proofs/multistate>`
      - No, *worked out, not checked by Lean*: :doc:`Theorem 11 </proofs/multistate>`
-     - On request: most data; the cover can give up, *worked out, not checked by Lean*: :doc:`Theorem 12 </proofs/multistate>`
+     - On request: most data; the cover can give up, *proven*: :doc:`Theorem 12 </proofs/multistate>`
      - ``multistate/_two_way_proof.py``
    * - ``PanelMultiStateRegression``
      - Every move into a state that is never left, no move seen across a change of the rates
      - Likelihood
-     - Exact condition, *worked out, not checked by Lean*: :doc:`Theorem 4 </proofs/multistate>`, :doc:`Theorem 5 </proofs/multistate>`
-     - One, *worked out, not checked by Lean*: :doc:`Theorem 3 </proofs/multistate>`
+     - Exact condition, *proven*: :doc:`Theorem 4 </proofs/multistate>`, :doc:`Theorem 5 </proofs/multistate>`
+     - One, *proven*: :doc:`Theorem 3 </proofs/multistate>`
      - Open
-     - At the fit, *worked out, not checked by Lean*: :doc:`Theorem 3 </proofs/multistate>`, :doc:`Theorem 5 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 6 </Proofs That a Fit Has a Solution>`
+     - At the fit, *proven*: :doc:`Theorem 3 </proofs/multistate>`, :doc:`Theorem 5 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 6 </Proofs That a Fit Has a Solution>`
      - ``multistate/_constant_rates.py``, ``utils/constant_rates_proof.py``
    * - ``CompetingRisksProportionalHazards``, ``FineGray``, with strata, late entry and weights
      - Any that they take
@@ -3755,7 +3803,7 @@ Competing risks and multi-state
      - Any other: states with a way back, covariates and moves out of a state that is moved into, a distribution for each move
      - Likelihood
      - Open
-     - More than one, the most not known, *worked out, not checked by Lean*: :doc:`Theorem 11 </proofs/multistate>`, :doc:`Theorem 14 </proofs/multistate>`
+     - More than one, the most not known, *proven*: :doc:`Theorem 11 </proofs/multistate>`, :doc:`Theorem 14 </proofs/multistate>`
      - No, *worked out, not checked by Lean*: :doc:`Theorem 11 </proofs/multistate>`
      - Open
      - ``multistate/_constant_rates.py``
@@ -3763,7 +3811,7 @@ Competing risks and multi-state
      - States that can be recorded wrongly: two states that can be exchanged have every peak twice
      - Likelihood
      - Open
-     - More than one, the most not known, *worked out, not checked by Lean*: :doc:`Theorem 24 </proofs/multistate>`
+     - More than one, the most not known, *proven*: :doc:`Theorem 24 </proofs/multistate>`
      - No, *worked out, not checked by Lean*: :doc:`Theorem 24 </proofs/multistate>`
      - Open
      -
@@ -3790,55 +3838,55 @@ Competing risks and multi-state
 
 - **ParametricCompetingRisks** (Interval or left censored, two causes or more, a cause with a shape of its own)
 
-  - *Enough:* (*worked out, not checked by Lean*: :doc:`Theorem 19 </proofs/multistate>`, :doc:`Theorem 20 </proofs/multistate>`, :doc:`Theorem 25 </proofs/multistate>`, :doc:`Theorem 26 </proofs/multistate>`) Take each cause by itself, its own failures as they are and every other unit as still running when it was last seen working. The cause then needs a failure at a known age, or in a window that opens after the start, and no one age may fit every one of these units, and no unit entered after the start.
+  - *Enough:* (*proven*: :doc:`Theorem 19 </proofs/multistate>`, :doc:`Theorem 20 </proofs/multistate>`, :doc:`Theorem 25 </proofs/multistate>`, :doc:`Theorem 26 </proofs/multistate>`) Take each cause by itself, its own failures as they are and every other unit as still running when it was last seen working. The cause then needs a failure at a known age, or in a window that opens after the start, and no one age may fit every one of these units, and no unit entered after the start.
   - *There is none where:* (*argued*) Every failure from a cause was in windows that all open at one age, by when every other unit was last known to be working and every other cause's window had ended; or at one known age that every unit allows; or, where no unit entered after the start: one age is inside the window of every unit; or every unit was seen at one age only, and none is running, or some law can begin before the window; or, of two causes, all the failures of one were in the last window, by the opening of which every other unit was last known to be working or had failed, but for those that failed in that same window
   - *Just enough:* ``sp.ParametricCompetingRisks.fit([[1, 2], [2, 4], [3, 3], [5, 6], [6, 6], [7, 9], [9, 9]], ["a", "b", "a", "b", "b", "a", None], c=[2, 2, 0, 2, 0, 2, 1], dist=sp.Weibull)``
   - *Just short:* ``sp.ParametricCompetingRisks.fit([[1, 2], [3, 4], [5, 6]], ["a", "a", "b"], c=[2, 2, 2], dist=sp.Weibull)``
 
 - **ParametricMultiState** (Moves known only to lie between two times, constant hazards)
 
-  - *Enough:* (*worked out, not checked by Lean*: :doc:`Theorem 17 </proofs/multistate>`) In every state that is left, some unit is known to have spent some time.
+  - *Enough:* (*proven*: :doc:`Theorem 17 </proofs/multistate>`) In every state that is left, some unit is known to have spent some time.
 
 - **ParametricMultiState** (Units seen only because they reached a state in time, constant hazards, one way there)
 
-  - *Enough:* (*worked out, not checked by Lean*: :doc:`Theorem 18 </proofs/multistate>`) Every move was made by one unit more than those that had to make it to be seen.
+  - *Enough:* (*proven*: :doc:`Theorem 18 </proofs/multistate>`) Every move was made by one unit more than those that had to make it to be seen.
 
 - **ParametricMultiState, ParametricPanelMultiState** (Units that leave one state for good, by several ways with a shape each: moves known only to lie between two times, or visits)
 
-  - *Enough:* (*worked out, not checked by Lean*: :doc:`Theorem 19 </proofs/multistate>`, :doc:`Theorem 20 </proofs/multistate>`, :doc:`Theorem 25 </proofs/multistate>`, :doc:`Theorem 26 </proofs/multistate>`) What ``ParametricCompetingRisks`` needs of the same units, each way out as a cause.
+  - *Enough:* (*proven*: :doc:`Theorem 19 </proofs/multistate>`, :doc:`Theorem 20 </proofs/multistate>`, :doc:`Theorem 25 </proofs/multistate>`, :doc:`Theorem 26 </proofs/multistate>`) What ``ParametricCompetingRisks`` needs of the same units, each way out as a cause.
   - *There is none where:* (*argued*) It is so for ``ParametricCompetingRisks``
   - *Just enough:* ``sp.ParametricMultiState.fit([[1, 2], [2, 4], [3, 3], [5, 6], [6, 6], [7, 9], [9, 9]], ["b", "d", "b", "d", "d", "b", None], ["a"] * 7, dist=sp.Weibull)``
   - *Just short:* ``sp.ParametricMultiState.fit([[1, 2], [3, 4], [5, 6]], ["b", "b", "d"], ["a"] * 3, dist=sp.Weibull)``
 
 - **PanelMultiState** (Every move into a state that is never left)
 
-  - *Exactly when:* (*worked out, not checked by Lean*: :doc:`Theorem 5 </proofs/multistate>`) In every state that a unit was seen to leave, some unit was seen to stay from one visit to the next, or left it at a known time.
+  - *Exactly when:* (*proven*: :doc:`Theorem 5 </proofs/multistate>`) In every state that a unit was seen to leave, some unit was seen to stay from one visit to the next, or left it at a known time.
   - *Just enough:* ``sp.PanelMultiState.fit([0, 1, 0, 2, 0, 1], ["a", "a", "a", "d", "a", "w"], [0, 0, 1, 1, 2, 2], transitions=[("a", "d"), ("a", "w")])``
   - *Just short:* ``sp.PanelMultiState.fit([0, 2, 0, 1], ["a", "d", "a", "w"], [0, 0, 1, 1], transitions=[("a", "d"), ("a", "w")])``
 
 - **PanelMultiState** (No state that can be come back to)
 
-  - *Enough:* (*worked out, not checked by Lean*: :doc:`Theorem 7 </proofs/multistate>`, :doc:`Theorem 8 </proofs/multistate>`) Every state that is left was seen at some visit that is not its unit's first, with no move at a known time and no change of the rates.
+  - *Enough:* (*proven*: :doc:`Theorem 7 </proofs/multistate>`, :doc:`Theorem 8 </proofs/multistate>`) Every state that is left was seen at some visit that is not its unit's first, with no move at a known time and no change of the rates.
   - *There is none where:* (*argued*) No visit but a unit's first saw a state that is left only for final states, and a unit must have left it
   - *Just enough:* ``sp.PanelMultiState.fit([0, 1, 0, 1, 0, 1], ["a", "a", "a", "b", "b", "d"], [0, 0, 1, 1, 2, 2], transitions=[("a", "b"), ("a", "d"), ("b", "d")])``
   - *Just short:* ``sp.PanelMultiState.fit([0, 1, 0, 1, 0, 1], ["a", "a", "a", "d", "b", "d"], [0, 0, 1, 1, 2, 2], transitions=[("a", "b"), ("a", "d"), ("b", "d")])``
 
 - **PanelMultiState** (Two states, each left for the other, visits at equal gaps, with visits to each state that are followed by another)
 
-  - *Exactly when:* (*worked out, not checked by Lean*: :doc:`Theorem 9 </proofs/multistate>`) The share of the units found in the other state at the next visit, from the one state and from the other, add to less than 1.
+  - *Exactly when:* (*proven*: :doc:`Theorem 9 </proofs/multistate>`) The share of the units found in the other state at the next visit, from the one state and from the other, add to less than 1.
   - *Just enough:* ``sp.PanelMultiState.fit([0, 1, 0, 1, 0, 1], ["a", "b", "a", "a", "b", "b"], [0, 0, 1, 1, 2, 2], transitions=[("a", "b"), ("b", "a")])``
   - *Just short:* ``sp.PanelMultiState.fit([0, 1, 0, 1, 0, 1], ["a", "b", "a", "b", "b", "b"], [0, 0, 1, 1, 2, 2], transitions=[("a", "b"), ("b", "a")])``
 
 - **PanelMultiState** (Two states, each left for the other, visits at any gaps)
 
-  - *Enough:* (*worked out, not checked by Lean*: :doc:`Theorem 10 </proofs/multistate>`, :doc:`Theorem 13 </proofs/multistate>`) After the shortest gap the units found in the state they were in, each counted with the odds of being found in the other, outnumber those that moved.
+  - *Enough:* (*proven*: :doc:`Theorem 10 </proofs/multistate>`, :doc:`Theorem 13 </proofs/multistate>`) After the shortest gap the units found in the state they were in, each counted with the odds of being found in the other, outnumber those that moved.
   - *There is none where:* (*argued*) Every visit after a unit's first saw the same state, and a unit moved
   - *Just enough:* ``sp.PanelMultiState.fit([0, 1, 0, 1, 0, 2], ["a", "b", "a", "a", "b", "b"], [0, 0, 1, 1, 2, 2], transitions=[("a", "b"), ("b", "a")])``
   - *Just short:* ``sp.PanelMultiState.fit([0, 1, 0, 2], ["a", "b", "b", "b"], [0, 0, 1, 1], transitions=[("a", "b"), ("b", "a")])``
 
 - **PanelMultiStateRegression** (Every move into a state that is never left, no move seen across a change of the rates)
 
-  - *Exactly when:* (*worked out, not checked by Lean*: :doc:`Theorem 4 </proofs/multistate>`, :doc:`Theorem 5 </proofs/multistate>`) No way to move the coefficients so that no unit becomes less likely and one becomes more so. For a covariate that marks two groups: in each group every move seen, and a unit seen to stay.
+  - *Exactly when:* (*proven*: :doc:`Theorem 4 </proofs/multistate>`, :doc:`Theorem 5 </proofs/multistate>`) No way to move the coefficients so that no unit becomes less likely and one becomes more so. For a covariate that marks two groups: in each group every move seen, and a unit seen to stay.
 
 - **CompetingRisksProportionalHazards, FineGray, with strata, late entry and weights** (Any that they take)
 
@@ -3859,6 +3907,77 @@ Competing risks and multi-state
 
 *What Lean has checked*
 
+- **ParametricCompetingRisks** (Interval or left censored, every cause Exponential, or every one Rayleigh)
+
+  - *Is there a best answer?* In part only. Lean has it for Exponentials (``causes_constant_best_iff``, ``causes_one_zero_slope``). That a Rayleigh is an Exponential of the squares of the ages is on paper.
+  - *How many peaks?* In part only. Lean has it for Exponentials (``causes_constant_best_iff``, ``causes_one_zero_slope``). That a Rayleigh is an Exponential of the squares of the ages is on paper.
+  - *Is the fit in hand it?* In part only. Lean has it for Exponentials (``causes_ceiling``). That a Rayleigh is an Exponential of the squares of the ages is on paper.
+
+- **ParametricCompetingRisksRegression** (Interval or left censored, every cause Exponential (or every one Rayleigh) with proportional hazards or accelerated life, the cause of every window known)
+
+  - *Is there a best answer?* In part only. Lean has it for Exponentials (``causes_covariates_best_iff``). That a Rayleigh is an Exponential of the squares of the ages is on paper.
+  - *How many peaks?* In part only. Lean has it for Exponentials (``causes_covariates_concave``). That a Rayleigh is an Exponential of the squares of the ages is on paper.
+  - *Is the fit in hand it?* In part only. Lean has it for Exponentials (``causes_covariates_concave``, ``ceiling_of_slopes``, ``fit_gap``). That a Rayleigh is an Exponential of the squares of the ages is on paper.
+
+- **ParametricCompetingRisks** (Interval or left censored, two causes or more, a cause with a shape of its own)
+
+  - *Is there a best answer?* ``causes_best_of_alone``, ``causes_none_one_age``, ``causes_none_after_look``, ``gathering_none_after_look``, ``causes_none_flat``, ``causes_none_at_once``, ``causes_none_stretched``, ``looked_once_none``, ``looked_once_best``, ``looked_once_many``, ``one_window_none``, ``causes_none_last_window``, ``gathering_none_last_window``
+  - *Is the fit in hand it?* ``ratio_range_concave``, ``ratio_range_above``, ``ratio_range_multiplier``, ``near_fit_window``, ``near_fit_concave``, ``near_fit_verified``
+
+- **ParametricCompetingRisksRegression** (Interval or left censored, any other)
+
+  - *Is the fit in hand it?* ``ratio_range_concave``, ``ratio_range_above``, ``ratio_range_multiplier``, ``near_fit_window``, ``near_fit_concave``, ``near_fit_verified``
+
+- **ParametricMultiState** (Moves known only to lie between two times, constant hazards)
+
+  - *Is there a best answer?* ``intervals_best_exists``
+  - *How many peaks?* ``intervals_one_peak``, ``intervals_two_best``
+  - *Does a climb with halved steps reach it?* In part only. Lean has two best answers, one as good as the other (``intervals_two_best``), and not a peak that is lower.
+  - *Is the fit in hand it?* ``causes_ceiling``, ``intervals_split``, ``intervals_box_near``, ``intervals_box_any``
+
+- **ParametricMultiState** (Units seen only because they reached a state in time, constant hazards, one way there)
+
+  - *Is there a best answer?* ``reached_best_exists``
+  - *How many peaks?* ``reached_concave``, ``reached_only_best``
+  - *Is the fit in hand it?* ``reached_concave``, ``ceiling_of_slopes``, ``fit_gap``
+
+- **ParametricMultiState, ParametricPanelMultiState** (Units that leave one state for good, by several ways with a shape each: moves known only to lie between two times, or visits)
+
+  - *Is there a best answer?* ``causes_best_of_alone``, ``causes_none_one_age``, ``causes_none_after_look``, ``gathering_none_after_look``, ``causes_none_flat``, ``causes_none_at_once``, ``causes_none_stretched``, ``looked_once_none``, ``looked_once_best``, ``looked_once_many``, ``one_window_none``, ``causes_none_last_window``, ``gathering_none_last_window``
+  - *Is the fit in hand it?* ``ratio_range_concave``, ``ratio_range_above``, ``ratio_range_multiplier``, ``near_fit_window``, ``near_fit_concave``, ``near_fit_verified``
+
+- **PanelMultiState** (Every move into a state that is never left)
+
+  - *Is there a best answer?* ``visits_final_best_iff``
+  - *How many peaks?* ``causes_one_zero_slope``, ``visits_final_unseen_zero``, ``visits_final_free``
+  - *Is the fit in hand it?* ``causes_ceiling``, ``visits_final_best_iff``
+
+- **PanelMultiState** (No state that can be come back to)
+
+  - *Is there a best answer?* ``visits_no_return_best_exists``, ``records_none_first_visits``
+  - *How many peaks?* ``illness_two_best``
+  - *Does a climb with halved steps reach it?* In part only. Lean has two best answers, one as good as the other (``illness_two_best``), and not a peak that is lower.
+  - *Is the fit in hand it?* ``visits_shares_ceiling``, ``illness_box_near``, ``illness_box_sizes``, ``illness_box_one``, ``illness_box_second``, ``illness_box_last``, ``illness_box_rate``, ``illness_box_density``, ``illness_box_density_split``, ``illness_box_density_far``
+
+- **PanelMultiState** (Two states, each left for the other, visits at equal gaps, with visits to each state that are followed by another)
+
+  - *Is there a best answer?* ``two_way_one_length``
+  - *How many peaks?* ``two_way_one_length``
+  - *Is the fit in hand it?* ``visits_shares_ceiling``
+
+- **PanelMultiState** (Two states, each left for the other, visits at any gaps)
+
+  - *Is there a best answer?* ``two_way_best_iff``, ``two_way_best_of_shortest``, ``two_way_none_same_end``, ``two_way_none``
+  - *How many peaks?* ``two_way_many_peaks``, ``two_way_two_best``
+  - *Does a climb with halved steps reach it?* In part only. Lean has that there can be any number of peaks (``two_way_many_peaks``), and not that one of them is lower.
+  - *Is the fit in hand it?* ``two_way_ceiling_range``, ``two_way_ceiling_above``, ``two_way_ceiling_below``
+
+- **PanelMultiStateRegression** (Every move into a state that is never left, no move seen across a change of the rates)
+
+  - *Is there a best answer?* ``causes_covariates_best_iff``, ``visits_final_best_iff``
+  - *How many peaks?* ``causes_covariates_concave``
+  - *Is the fit in hand it?* ``causes_covariates_concave``, ``ceiling_of_slopes``, ``fit_gap``
+
 - **CompetingRisksProportionalHazards, FineGray, with strata, late entry and weights** (Any that they take)
 
   - *Is there a best answer?* ``fits_by_cause``, ``fits_fine_gray``, ``fits_fine_gray_weights``
@@ -3876,6 +3995,16 @@ Competing risks and multi-state
   - *Is there a best answer?* ``FrailtyEnd.gamma_best``
   - *Is the fit in hand it?* ``FrailtyLevels.gamma_split``, ``gammaC_concave``, ``gammaP_convex``, ``gamma_end``, ``gamma_end_sharp``, ``frailty_near_zero``, ``FrailtyLevels.gamma_ceiling``, ``regions_cover``
   - *Which data have none?* ``frailty_unbounded``
+
+- **PanelMultiState, PanelMultiStateRegression, ParametricPanelMultiState, ParametricPanelMultiStateRegression** (Any other: states with a way back, covariates and moves out of a state that is moved into, a distribution for each move)
+
+  - *How many peaks?* ``two_way_many_peaks``, ``illness_two_best``
+  - *Does a climb with halved steps reach it?* In part only. Lean has that there can be any number of peaks (``two_way_many_peaks``), and not that one of them is lower.
+
+- **PanelMultiState, PanelMultiStateRegression** (States that can be recorded wrongly: two states that can be exchanged have every peak twice)
+
+  - *How many peaks?* ``hidden_states_every_peak_twice``
+  - *Does a climb with halved steps reach it?* In part only. Lean has that every peak has a twin as high as itself (``hidden_states_every_peak_twice``), and not a peak that is lower.
 
 Copulas and other multivariate models
 -------------------------------------
@@ -4081,7 +4210,7 @@ Degradation and joint models
      - Likelihood
      - Exact condition, *proven*: :doc:`Theorem 11 </proofs/degradation_joint>`
      - One, for data that are fitted, *proven*: :doc:`Theorem 11 </proofs/degradation_joint>`
-     - Yes, from any start, or, with only censored readings, from one better than every flat law, *worked out, not checked by Lean*: :doc:`Theorem 4 </Proofs That a Fit Has a Solution>`
+     - Yes, from any start, or, with only censored readings, from one better than every flat law, *proven*: :doc:`Theorem 4 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 11 </proofs/degradation_joint>`
      - At the fit, *proven*: :doc:`Theorem 5 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 6 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 11 </proofs/degradation_joint>`
      - ``degradation/_destructive_proof.py``
    * - ``DestructiveDegradation``
@@ -4176,8 +4305,8 @@ Degradation and joint models
 - **GammaProcess** (With stresses)
 
   - *Is there a best answer?* ``DegradationGammaBest.gamma_best_iff``
-  - *How many peaks?* ``gamma_two_peaks``
-  - *Does a climb with halved steps reach it?* In part only. Lean has data with two peaks, both of them best (``gamma_two_peaks``), and not that one can be lower.
+  - *How many peaks?* ``DegradationGammaPeaks.gamma_two_peaks``
+  - *Does a climb with halved steps reach it?* In part only. Lean has data with two peaks, both of them best (``DegradationGammaPeaks.gamma_two_peaks``), and not that one can be lower.
   - *Is the fit in hand it?* ``gamma_cover_whole``, ``gamma_cover_outside``
 
 - **WienerProcess** (Without stresses)
@@ -4197,6 +4326,7 @@ Degradation and joint models
 
   - *Is there a best answer?* ``breaks_best_iff``, ``breaks_censored_best_iff``, ``breaks_never_single``, ``breaks_two_rows``
   - *How many peaks?* ``breaks_concave``, ``breaks_best_unique``, ``breaks_censored_unique``
+  - *Does a climb with halved steps reach it?* ``breaks_climb_arrives``, ``breaks_censored_climb_arrives``
   - *Is the fit in hand it?* ``breaks_concave``, ``fit_gap``
 
 - **DestructiveDegradation** (A Weibull or LogLogistic response)
@@ -4330,7 +4460,7 @@ Other measures
    * - Normal, Logistic, Gumbel, GumbelLEV, Uniform, LogNormal, Gamma, InverseGaussian, Beta, Weibull, LogLogistic, Exponential, Rayleigh, with ``how="MOM"``
      - Failures
      - MOM
-     - Exact condition, *worked out, not checked by Lean*: :doc:`Theorem 4 </proofs/other_measures>`, :doc:`Theorem 7 </proofs/direct_moments_and_spacings>`
+     - Exact condition, *proven*: :doc:`Theorem 4 </proofs/other_measures>`, :doc:`Theorem 7 </proofs/direct_moments_and_spacings>`
      - One, *proven*: :doc:`Theorem 4 </proofs/other_measures>`, :doc:`Theorem 7 </proofs/direct_moments_and_spacings>`
      - Open
      - At the fit, *argued*
@@ -4582,7 +4712,7 @@ Other measures
 
 - **Normal, Logistic, Gumbel, GumbelLEV, Uniform, LogNormal, Gamma, InverseGaussian, Beta, Weibull, LogLogistic, Exponential, Rayleigh, with how="MOM"** (Failures)
 
-  - *Exactly when:* (*worked out, not checked by Lean*: :doc:`Theorem 4 </proofs/other_measures>`, :doc:`Theorem 7 </proofs/direct_moments_and_spacings>`) Two different ages; one for the Exponential and the Rayleigh.
+  - *Exactly when:* (*proven*: :doc:`Theorem 4 </proofs/other_measures>`, :doc:`Theorem 7 </proofs/direct_moments_and_spacings>`) Two different ages; one for the Exponential and the Rayleigh.
   - *Just enough:* ``sp.Weibull.fit([4, 5], how="MOM")``
   - *Just short:* ``sp.Weibull.fit([4, 4], how="MOM")``
 
@@ -4686,7 +4816,7 @@ Other measures
 
 - **Normal, Logistic, Gumbel, GumbelLEV, Uniform, LogNormal, Gamma, InverseGaussian, Beta, Weibull, LogLogistic, Exponential, Rayleigh, with how="MOM"** (Failures)
 
-  - *Is there a best answer?* In part only. Lean has when a pair of moments has a member of each family (``weibull_one_member`` and its like), and not that ages between 0 and 1 have the moments of a Beta.
+  - *Is there a best answer?* ``normal_one_member``, ``logistic_one_member``, ``gumbel_one_member``, ``gumbel_lev_one_member``, ``uniform_one_member``, ``lognormal_one_member``, ``gamma_one_member``, ``inverse_gaussian_one_member``, ``beta_variance_room``, ``beta_one_member``, ``weibull_one_member``, ``loglogistic_one_member``, ``exponential_one_member``, ``rayleigh_one_member``
   - *How many peaks?* ``normal_one_member``, ``logistic_one_member``, ``gumbel_one_member``, ``gumbel_lev_one_member``, ``uniform_one_member``, ``lognormal_one_member``, ``gamma_one_member``, ``inverse_gaussian_one_member``, ``beta_one_member``, ``weibull_one_member``, ``loglogistic_one_member``, ``exponential_one_member``, ``rayleigh_one_member``
 
 - **BirnbaumSaunders, with how="MOM"** (Failures)

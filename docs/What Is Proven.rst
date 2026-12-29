@@ -84,13 +84,11 @@ Checked by Lean, for any data of the kind named:
      - The same
    * - Gumbel; and GumbelLEV on failures and units found failed
      - The same; for a GumbelLEV watched up to an age of their own
-     - The same, but for the number that a fit without late entry gives for how much
-       better any other can be: that it is the Weibull's is on paper
+     - The same
    * - Normal, LogNormal
      - Any censoring
      - That the method ends at the best answer; and how much better any other can be when
-       it stops. For failures alone the fit is a plain formula, and that this is the best
-       is on paper.
+       it stops. For failures alone the fit is a plain formula, and is the best.
    * - Normal, LogNormal
      - Failures at known ages, each seen through any window of its own
      - That the method ends at the best answer where there is one, that it finds out by one
@@ -102,12 +100,11 @@ Checked by Lean, for any data of the kind named:
        that the method ends at it; and how much better any other parameters can be
    * - GeneralizedGamma, ExpoWeibull
      - Any censoring
-     - Exactly which data have a best answer; and for an ExpoWeibull the limits that no
-       likelihood on a part of the shapes can pass, by which the best answer is known with
-       ``solve=True``
+     - Exactly which data have a best answer; and the limits that no likelihood on a part of
+       the shapes can pass, by which the best answer is known with ``solve=True``
    * - Uniform
      - Failures, with any truncation
-     - That it goes from the first failure to the last
+     - Which data have a best answer, and that it goes from the first failure to the last
    * - Uniform
      - Any censoring
      - Which data have a best answer; that there is only one; with truncation, that there
@@ -143,7 +140,7 @@ Checked by Lean, for any data of the kind named:
      - That there is one best answer, and that the method ends at it
    * - Fits by moments, ``how="MOM"``
      - Failures
-     - For each of 14 distributions, that one member has the mean and the variance of the
+     - For each of 14 distributions, that there is an answer and only one: one member has the mean and the variance of the
        ages, or, with one parameter, their mean; and for a Weibull and a LogLogistic that a
        few steps give it
    * - ``WeibullPH``, ``WeibullAFT``, ``LogNormalAFT`` and ``AFT(LogLogistic)`` by moments
@@ -152,7 +149,8 @@ Checked by Lean, for any data of the kind named:
    * - Weibull, LogNormal, LogLogistic, Normal, Logistic, Gumbel, GumbelLEV, Gamma, Beta
      - Any censoring, any truncation
      - Four things that are enough for a best answer, and data that have none
-   * - The seven of a position and a spread, with a limited share, ``lfp=True``
+   * - The seven of a position and a spread, a Gamma and a Beta, with a limited share,
+       ``lfp=True``
      - Any censoring
      - Which data have a best answer: known from the rows with a failure at a known age, else
        exactly where some member is as good as the best single step
@@ -184,6 +182,13 @@ Checked by Lean, for any data of the kind named:
      - Which data have a best answer; for the Poisson, the Geometric and ``Discretize`` that
        there is only one; for the others (a Hypoexponential of two stages) that a fit shown
        to be the best is so
+   * - NegativeBinomial, BetaGeometric
+     - Any censoring, any truncation
+     - Which data have a best answer; and that a fit shown to be the best is so
+   * - ``PromotionTime`` of a Gamma, a LogNormal, a Rayleigh, an InverseGaussian or a Weibull
+     - Failures and units still running
+     - Which data have a best answer; that there is only one, and no lower peak (not of a
+       Weibull); and how much better any other can be than a fit in hand
    * - ``ExponentialAH``, ``AH(Rayleigh)``
      - Any censoring, entered late or not
      - Which data have a best answer, that every peak is one, and how much better any other
@@ -211,13 +216,10 @@ Checked by Lean, for any data of the kind named:
      - That a Weibull, a LogNormal, a LogLogistic and a Gamma have no best answer then: the
        likelihood grows without end; and which data have one for an Exponential, a Rayleigh
        and a Gompertz
-   * - Weibull with ``solve=True``
+   * - Weibull, Gompertz, Gumbel and GumbelLEV with ``solve=True``
      - Any censoring, any truncation
-     - The limits that no likelihood on a piece of the shapes can pass, by which the best
-       of several peaks is known
-   * - Gompertz with ``solve=True``
-     - Any censoring, any truncation
-     - The same limits, over a strip of shapes and for hazards that fall steeply
+     - That the method ends, as near as one likes to the most that the likelihood can be; and
+       the limits that no likelihood on a piece of the shapes can pass
    * - Exponential, Rayleigh
      - Any censoring, any truncation
      - That there is one peak at most
@@ -244,6 +246,15 @@ Checked by Lean, for any data of the kind named:
    * - ``MultiState``
      - Moves between states at known times and units still in one, entered late or not
      - That there is always a best answer, and that the fit is one
+   * - ``ParametricCompetingRisks`` with units found failed, or failures between two ages
+     - A law of a position and a spread, an Exponential or a Rayleigh for each cause
+     - What is enough for a best answer, and data that have none; and the limits that no
+       likelihood on a part of the parameters can pass
+   * - ``PanelMultiState`` and ``ParametricMultiState`` with constant rates
+     - States seen at visits; or moves known only to lie between two times
+     - What is enough for a best answer, and data that have none; that with a way back there
+       can be any number of peaks; and the limits that no likelihood on a part of the rates
+       can pass
    * - Aalen-Johansen (competing risks)
      - Failures of known causes and units still running, entered late or not
      - Which data have a best answer, and that the incidences are then the most likely
@@ -271,10 +282,10 @@ could be:
 
 - Normal and LogNormal, on failures and units still running that entered late;
 - Uniform, on any censoring and any truncation (much of it is proven, as above);
-- ``fit(..., solve=True)`` for a Gumbel and a GumbelLEV; and, without truncation, for an
-  ExpoWeibull and a GeneralizedGamma, where there is a best answer clearly above the
-  simpler laws that the family comes near to. Else the fit is that of the search, and says
-  so. Every ``solve=True`` gives up after about half a minute.
+- ``fit(..., solve=True)``, without truncation, for an ExpoWeibull and a GeneralizedGamma,
+  where there is a best answer clearly above the simpler laws that the family comes near
+  to (the limits it uses are proven, as above). Else the fit is that of the search, and
+  says so. Every ``solve=True`` gives up after about half a minute.
 
 All other fits are searched for. Many of them are looked at afterwards in the same way,
 and say ``"verified"`` where nothing can be better. For some of these the argument is not

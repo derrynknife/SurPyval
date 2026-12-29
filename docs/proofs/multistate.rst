@@ -6,9 +6,19 @@ Proofs: Competing Risks and Multi-State Models
 .. What Lean has, written by scripts/proof_record.py: edit LEAN in
    surpyval/utils/theorems.py
 
-**Not checked by Lean.** What this page shows is worked out here, and Lean has not
-checked it, also where this page calls it proven. :doc:`/What Is Proven` says what the
-difference is.
+**Checked by Lean in part.** In Lean: Theorems 2, 5, 6, 7, 8, 9, 10, 11, 13, 14, 15, 16,
+17, 18, 21, 22, 23, 24 and 26; Lemmas 1 and 2. In Lean with limits: Theorem 1 (left out:
+after it: the climb; that a late entry is counted from the entry; that the Rayleigh is
+the Exponential in the squares of the ages); Theorem 3 (left out: the remark that it is
+false with a way out not known); Theorem 4 (left out: the climb; that the code's linear
+programme finds the direction); Theorem 12 (left out: rounding, and the search for the
+highest point in the share); Theorem 19 (left out: windows without an end (the package
+refuses them, and the page's proof asks for an end too)); Theorem 20 (left out: part 1:
+the Beta, the Beta4 and the Uniform (see below); part 2: as part 1); Theorem 25 (left
+out: part 2: laws whose support starts at an age that the move changes (an offset), and
+laws with a density of 0 in the middle of their support; part 3: as part 2). Everything
+else is worked out here, and Lean has not checked it, also where this page calls it
+proven. :doc:`/What Is Proven` says what the difference is.
 
 .. (the end of what Lean has)
 
@@ -261,7 +271,8 @@ allowed ends in a final state.
 **Theorem 5.** *Let the rates be the same for every unit at every time. There is a best
 answer if and only if, for every state that a unit was seen to leave, some unit was seen to
 stay in it from one visit to the next or left it at a known time after a visit. A rate whose
-move was never seen is 0 in it.*
+move was never seen is 0 in it; but if no gap starts in a state, the rates out of it enter no
+chance: any values of them are as good, and they are 0 in some best answers, not in all.*
 
 *Proof.* A gap between visits that starts in a final state has the chance 1. One that starts
 in the state :math:`r` has a chance that depends only on the rates out of :math:`r`, and is
@@ -706,8 +717,8 @@ in :math:`r`.
 
 *(b) If every* :math:`D_r > 0` *and every* :math:`T_r > 0` *there is a best answer.*
 
-*(c) If every interval ends in a final state,* :math:`\ell` *has one peak, by Theorem 1. If not it can have more than one: two best answers that are equally
-good are possible, with every* :math:`T_r > 0`.
+*(c) With the conditions of (b), and if every interval ends in a final state,* :math:`\ell` *has one peak, by Theorem 1. If some do not it can have more than
+one: two best answers that are equally good are possible, with every* :math:`D_r > 0` *and* :math:`T_r > 0`.
 
 *(d) In a box of the* :math:`\Lambda_r` *with the middle* :math:`c` *and the half widths* :math:`\rho_r` *the part after the first sum is at most its value at*
 :math:`c`, *and* :math:`\sum_r |\partial_r| \rho_r`, *and* :math:`\sum_k (\rho_{r_k} + \rho_{s_k})^2 w_k^2 / 24`. *In any box it is at most* :math:`\sum_r
@@ -808,7 +819,7 @@ another cause's window. SurPyval says that there is none only by
 
 **Theorem 20.** (None.) *There is no best answer if, for some cause* :math:`k` *with a slope of its own, one of these holds:*
 
-1. *its failures at a known age are all at one age* :math:`\tau` *inside the support, every row alone allows* :math:`\tau`, *a window of a cause not known allows it, and no window
+1. *its failures at a known age are all at one age* :math:`\tau` *inside the support of every cause, every row alone allows* :math:`\tau`, *a window of a cause not known allows it, and no window
    of another cause opens at* :math:`\tau` *or later;*
 2. *it has no failure at a known age, all its windows open at one age* :math:`\tau_0`, *and there is a* :math:`\tau > \tau_0` *that all its windows hold, and those of a cause not
    known, which open at* :math:`\tau_0` *or before, hold too, while every other unit was last known to be running, or had its window end, at* :math:`\tau_0` *or before;*

@@ -41,34 +41,34 @@ structure Gathers (w : JointWay) (A B : ο → ℝ) (E : ο → ℝ → ℝ) (o 
 /-- The number of the other modes. -/
 noncomputable def others (o : ο) : ℝ := ((Finset.univ.erase o).card : ℝ)
 
-theorem others_nonneg (o : ο) : 0 ≤ others o := Nat.cast_nonneg _
+lemma others_nonneg (o : ο) : 0 ≤ others o := Nat.cast_nonneg _
 
-theorem others_pos (h : ∃ q, q ≠ o) : 0 < others o := by
+lemma others_pos (h : ∃ q, q ≠ o) : 0 < others o := by
   obtain ⟨q, hq⟩ := h
   exact Nat.cast_pos.2 (Finset.card_pos.2 ⟨q, by simp [hq]⟩)
 
-theorem Gathers.surv (h : Gathers w A B E o m β) {t : ℝ} (ht : 0 ≤ t) :
+lemma Gathers.surv (h : Gathers w A B E o m β) {t : ℝ} (ht : 0 ≤ t) :
     jointSurv w A B E t = Real.exp (-(t / m) ^ β) * Real.exp (-(others o * t)) := by
   rw [jointSurv, ← Real.exp_add, ← Finset.add_sum_erase _ _ (Finset.mem_univ o), h.cum t ht,
     Finset.sum_congr rfl fun q hq => h.cum' q (Finset.ne_of_mem_erase hq) t ht,
     Finset.sum_const, nsmul_eq_mul, others]
   congr 1; ring
 
-theorem Gathers.surv_ge (h : Gathers w A B E o m β) (hm : 0 < m) (hβ : 1 ≤ β) {t : ℝ} (ht : 0 ≤ t)
+lemma Gathers.surv_ge (h : Gathers w A B E o m β) (hm : 0 < m) (hβ : 1 ≤ β) {t : ℝ} (ht : 0 ≤ t)
     (htm : t ≤ m) : Real.exp (-1) * Real.exp (-(others o * t)) ≤ jointSurv w A B E t := by
   rw [h.surv ht]
   gcongr
   exact Real.rpow_le_one (by positivity) ((div_le_one hm).2 htm) (by linarith)
 
 omit [Fintype ο] in
-theorem Gathers.haz_nonneg (h : Gathers w A B E o m β) (hm : 0 < m) (hβ : 1 ≤ β) (q : ο) {t : ℝ}
+lemma Gathers.haz_nonneg (h : Gathers w A B E o m β) (hm : 0 < m) (hβ : 1 ≤ β) (q : ο) {t : ℝ}
     (ht : 0 ≤ t) : 0 ≤ jointHaz w (A q) (B q) (E q) t := by
   by_cases hq : q = o
   · subst hq; rw [h.haz t ht]; positivity
   · rw [h.haz' q hq t ht]; exact zero_le_one
 
 /-- The chance of mode `o` alone to fail in an interval that holds `m` stays above 0. -/
-theorem alone (hm : 0 < m) {l u : ℝ} (hl : 0 ≤ l) (hlu : l < u) (h1 : l ≤ m) (h2 : m ≤ u) :
+lemma alone (hm : 0 < m) {l u : ℝ} (hl : 0 ≤ l) (hlu : l < u) (h1 : l ≤ m) (h2 : m ≤ u) :
     ∃ c : ℝ, 0 < c ∧ ∀ β : ℝ, 1 ≤ β →
       c ≤ Real.exp (-(l / m) ^ β) - Real.exp (-(u / m) ^ β) := by
   rcases h1.eq_or_lt with rfl | h1
@@ -87,7 +87,7 @@ theorem alone (hm : 0 < m) {l u : ℝ} (hl : 0 ≤ l) (hlu : l < u) (h1 : l ≤ 
       have h4 : 1 ≤ (u / m) ^ β := Real.one_le_rpow ((one_le_div hm).2 h2) (by linarith)
       gcongr
 
-theorem integral_alone (hβ : 1 ≤ β) (l u : ℝ) :
+lemma integral_alone (hβ : 1 ≤ β) (l u : ℝ) :
     ∫ x in l..u, β / m * (x / m) ^ (β - 1) * Real.exp (-(x / m) ^ β)
       = Real.exp (-(l / m) ^ β) - Real.exp (-(u / m) ^ β) := by
   have h1 : ∀ x : ℝ, HasDerivAt (fun x : ℝ => -Real.exp (-(x / m) ^ β))
@@ -108,7 +108,7 @@ theorem integral_alone (hβ : 1 ≤ β) (l u : ℝ) :
 
 /-- On the way what a life adds stays above a number above 0, and grows with `β` where the item
 failed at the law's own age. -/
-theorem life_gathers (o : ο) (hm : 0 < m) {life : JointLife ο} (hl : LifeSound life)
+lemma life_gathers (o : ο) (hm : 0 < m) {life : JointLife ο} (hl : LifeSound life)
     (hf : Fits o m life) :
     ∃ c : ℝ, 0 < c ∧ ∀ (w : JointWay) (A B : ο → ℝ) (E : ο → ℝ → ℝ) (β : ℝ), 1 ≤ β →
       Gathers w A B E o m β → c ≤ jointLifeTerm w A B E life ∧
@@ -289,7 +289,7 @@ noncomputable def gathered (w : JointWay) (p : JointParameters ι κ μ ρ Λ ζ
     link := fun _ _ => 0 }
 
 omit [DecidableEq ι] [Fintype ρ] [Fintype ο] in
-theorem gathered_gathers (w : JointWay) (p : JointParameters ι κ μ ρ Λ ζ ο) (o : ο) (a : ℝ)
+lemma gathered_gathers (w : JointWay) (p : JointParameters ι κ μ ρ Λ ζ ο) (o : ο) (a : ℝ)
     (δ : ζ → ℝ) {β : ℝ} (hβ : 1 ≤ β) (i : JointItem ι κ μ ρ Λ ζ ο) (θ : ι → ℝ) :
     Gathers w (gathered w p o a δ β).scale (gathered w p o a δ β).shape
       (jointExponent (gathered w p o a δ β) i θ) o
@@ -346,7 +346,7 @@ theorem gathered_gathers (w : JointWay) (p : JointParameters ι κ μ ρ Λ ζ �
     cases w <;> simp [jointCum, jointHaz]
 
 omit [Fintype ι] [DecidableEq ι] [Fintype κ] [Fintype ρ] [Fintype Λ] [Fintype ζ] [Fintype ο] in
-theorem gathered_valid (w : JointWay) {p : JointParameters ι κ μ ρ Λ ζ ο} (hp : p.Valid) (o : ο)
+lemma gathered_valid (w : JointWay) {p : JointParameters ι κ μ ρ Λ ζ ο} (hp : p.Valid) (o : ο)
     (a : ℝ) (δ : ζ → ℝ) {β : ℝ} (hβ : 1 ≤ β) : (gathered w p o a δ β).Valid := by
   refine ⟨hp.cov, hp.noise, fun q => ?_, fun q => ?_⟩
   · by_cases h : q = o
@@ -358,7 +358,7 @@ theorem gathered_valid (w : JointWay) {p : JointParameters ι κ μ ρ Λ ζ ο}
 
 /-- A product whose factors stay above numbers above 0, and one of which grows with `β`, has no
 upper limit. -/
-theorem prod_grows {I : Type*} [Fintype I] {F : ℝ → I → ℝ≥0∞} {c : I → ℝ≥0∞} {g : I → Prop}
+lemma prod_grows {I : Type*} [Fintype I] {F : ℝ → I → ℝ≥0∞} {c : I → ℝ≥0∞} {g : I → Prop}
     (hc : ∀ i, c i ≠ 0) (h : ∀ β, 1 ≤ β → ∀ i, c i ≤ F β i)
     (h' : ∀ β, 1 ≤ β → ∀ i, g i → c i * ENNReal.ofReal β ≤ F β i) (hg : ∃ i, g i) (M : ℝ≥0∞)
     (hM : M < ⊤) : ∃ β : ℝ, 1 ≤ β ∧ M < ∏ i, F β i := by

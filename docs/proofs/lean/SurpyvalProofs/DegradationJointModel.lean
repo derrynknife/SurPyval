@@ -84,7 +84,7 @@ structure JointParameters.Valid (p : JointParameters ι κ μ ρ Λ ζ ο) : Pro
   shape : ∀ o, 0 < p.shape o
 
 omit [Fintype ι] [Fintype κ] [Fintype ρ] [Fintype Λ] [Fintype ζ] [Fintype ο] [DecidableEq ι] in
-theorem JointParameters.Inside.valid {p : JointParameters ι κ μ ρ Λ ζ ο} (h : p.Inside) :
+lemma JointParameters.Inside.valid {p : JointParameters ι κ μ ρ Λ ζ ο} (h : p.Inside) :
     p.Valid :=
   ⟨h.cov.posSemidef, h.noise, h.scale, h.shape⟩
 
@@ -168,7 +168,7 @@ structure JointItem.Sound (i : JointItem ι κ μ ρ Λ ζ ο) : Prop where
 
 /-! ### First facts -/
 
-theorem jointCum_nonneg (w : JointWay) {α β : ℝ} (hα : 0 < α) (hβ : 0 < β) (η : ℝ → ℝ) {t : ℝ}
+lemma jointCum_nonneg (w : JointWay) {α β : ℝ} (hα : 0 < α) (hβ : 0 < β) (η : ℝ → ℝ) {t : ℝ}
     (ht : 0 ≤ t) : 0 ≤ jointCum w α β η t := by
   cases w
   · refine intervalIntegral.integral_nonneg ht fun x hx => ?_
@@ -179,7 +179,7 @@ theorem jointCum_nonneg (w : JointWay) {α β : ℝ} (hα : 0 < α) (hβ : 0 < �
     simp only [jointCum]
     positivity
 
-theorem jointHaz_nonneg (w : JointWay) {α β : ℝ} (hα : 0 < α) (hβ : 0 < β) (η : ℝ → ℝ) {t : ℝ}
+lemma jointHaz_nonneg (w : JointWay) {α β : ℝ} (hα : 0 < α) (hβ : 0 < β) (η : ℝ → ℝ) {t : ℝ}
     (ht : 0 ≤ t) : 0 ≤ jointHaz w α β η t := by
   cases w
   · simp only [jointHaz]
@@ -189,10 +189,10 @@ theorem jointHaz_nonneg (w : JointWay) {α β : ℝ} (hα : 0 < α) (hβ : 0 < �
     simp only [jointHaz]
     positivity
 
-theorem jointSurv_pos (w : JointWay) (α β : ο → ℝ) (η : ο → ℝ → ℝ) (t : ℝ) :
+lemma jointSurv_pos (w : JointWay) (α β : ο → ℝ) (η : ο → ℝ → ℝ) (t : ℝ) :
     0 < jointSurv w α β η t := Real.exp_pos _
 
-theorem jointSurv_le_one (w : JointWay) {α β : ο → ℝ} (hα : ∀ o, 0 < α o) (hβ : ∀ o, 0 < β o)
+lemma jointSurv_le_one (w : JointWay) {α β : ο → ℝ} (hα : ∀ o, 0 < α o) (hβ : ∀ o, 0 < β o)
     (η : ο → ℝ → ℝ) {t : ℝ} (ht : 0 ≤ t) : jointSurv w α β η t ≤ 1 := by
   rw [jointSurv, Real.exp_le_one_iff, neg_nonpos]
   exact Finset.sum_nonneg fun o _ => jointCum_nonneg w (hα o) (hβ o) _ ht
@@ -202,7 +202,7 @@ instance (p : JointParameters ι κ μ ρ Λ ζ ο) (i : JointItem ι κ μ ρ �
   unfold jointPaths; infer_instance
 
 /-- The chance of being in the data is at most 1. -/
-theorem jointChance_le_one (w : JointWay) {p : JointParameters ι κ μ ρ Λ ζ ο} (hp : p.Valid)
+lemma jointChance_le_one (w : JointWay) {p : JointParameters ι κ μ ρ Λ ζ ο} (hp : p.Valid)
     {i : JointItem ι κ μ ρ Λ ζ ο} (hi : i.Sound) : jointChance w p i ≤ 1 := by
   calc jointChance w p i ≤ ∫⁻ _, 1 ∂(jointPaths p i) := by
         refine lintegral_mono fun θ => ENNReal.ofReal_le_one.2 ?_
@@ -216,13 +216,13 @@ theorem jointChance_le_one (w : JointWay) {p : JointParameters ι κ μ ρ Λ ζ
     _ = 1 := by simp
 
 /-- Late entry and right truncation only divide by a number that is at most 1. -/
-theorem jointSeen_le (w : JointWay) {p : JointParameters ι κ μ ρ Λ ζ ο} (hp : p.Valid)
+lemma jointSeen_le (w : JointWay) {p : JointParameters ι κ μ ρ Λ ζ ο} (hp : p.Valid)
     {i : JointItem ι κ μ ρ Λ ζ ο} (hi : i.Sound) :
     jointSeen w p i ≤ jointSeen w p i / jointChance w p i := by
   calc jointSeen w p i = jointSeen w p i / 1 := by simp
     _ ≤ _ := ENNReal.div_le_div_left (jointChance_le_one w hp hi) _
 
-theorem prod_jointSeen_le {I : Type*} [Fintype I] (w : JointWay)
+lemma prod_jointSeen_le {I : Type*} [Fintype I] (w : JointWay)
     {d : I → JointItem ι κ μ ρ Λ ζ ο} (hd : ∀ i, (d i).Sound)
     {p : JointParameters ι κ μ ρ Λ ζ ο} (hp : p.Valid) :
     ∏ i, jointSeen w p (d i) ≤ jointLikelihood w d p :=
@@ -269,7 +269,7 @@ theorem multivariateGaussian_eq_map (m : ι → ℝ) (A : Matrix ι ι ℝ) :
   simp only [id, hm]
 
 /-- An integral over the paths of an item whose covariance is `A Aᵀ`. -/
-theorem lintegral_jointPaths {p : JointParameters ι κ μ ρ Λ ζ ο} (i : JointItem ι κ μ ρ Λ ζ ο)
+lemma lintegral_jointPaths {p : JointParameters ι κ μ ρ Λ ζ ο} (i : JointItem ι κ μ ρ Λ ζ ο)
     {A : Matrix ι ι ℝ} (hA : p.cov = A * Aᵀ) (hi : Function.Injective A.mulVec) (f : EuclideanSpace ℝ ι → ℝ≥0∞) :
     ∫⁻ θ, f θ ∂(jointPaths p i)
       = ∫⁻ x, f (toLp 2 (p.mean *ᵥ i.who + A *ᵥ x)) ∂(independents ι) := by
