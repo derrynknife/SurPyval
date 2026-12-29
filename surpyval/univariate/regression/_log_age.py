@@ -81,7 +81,9 @@ def name_of_ours(dist: Any) -> str:
     >>> from surpyval.univariate.regression._log_age import name_of_ours
     >>> class Mine(type(surv.Weibull)):
     ...     __module__ = "mine"
-    >>> name_of_ours(surv.Weibull), name_of_ours(Mine("Weibull"))
+    ...     def Hf(self, x, *p):
+    ...         return super().Hf(x, *p) / 2
+    >>> name_of_ours(surv.Weibull), name_of_ours(Mine("Mine"))
     ('Weibull', '')
     """
     if not is_own(dist):
@@ -99,8 +101,10 @@ def shown_name(dist: Any) -> str:
     >>> from surpyval.univariate.regression._log_age import shown_name
     >>> class Mine(type(surv.Weibull)):
     ...     __module__ = "mine"
-    >>> shown_name(surv.Weibull), shown_name(Mine("Weibull"))
-    ('Weibull', 'Weibull (of your own)')
+    ...     def Hf(self, x, *p):
+    ...         return super().Hf(x, *p) / 2
+    >>> shown_name(surv.Weibull), shown_name(Mine("Mine"))
+    ('Weibull', 'Mine (of your own)')
     """
     name = str(getattr(dist, "name", dist))
     return name if is_own(dist) else f"{name} (of your own)"

@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 
 import surpyval as sp
-from surpyval.univariate.parametric.distributions.weibull import Weibull_
+from surpyval.tests._helpers import a_law_of_ones_own
 
 GIVEN = "given mean and standard deviation"
 LIVES = ("Weibull", "LogNormal", "Gamma", "InverseGaussian")
@@ -162,11 +162,9 @@ def test_other_families_say_why_not(law, why):
 
 
 def test_a_family_of_the_users_own_is_refused():
-    class Weibull(Weibull_):
-        """With a law that could be any."""
-
+    mine = a_law_of_ones_own(sp.Weibull)
     with pytest.raises(ValueError, match="a distribution of your own"):
-        Weibull("Weibull").from_moments(mean=100, sd=40)
+        mine.from_moments(mean=100, sd=40)
 
 
 @pytest.mark.parametrize(
