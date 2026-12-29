@@ -15,7 +15,7 @@ namespace Surpyval.RegressionsByMomentsHowFar
 variable {ι : Type*} [Fintype ι] {p : ℕ}
 
 /-- The slope of `Q`: the page's `g`, minus the left side of (1). -/
-noncomputable def slope (n x : ι → ℝ) (z : ι → Fin p → ℝ) (theta : Fin (p + 1) → ℝ) :
+noncomputable def costSlope (n x : ι → ℝ) (z : ι → Fin p → ℝ) (theta : Fin (p + 1) → ℝ) :
     Fin (p + 1) → ℝ := -∑ i, (n i * (ratio x z theta i - 1)) • withOne (z i)
 
 /-- The matrix of the second slopes of `Q`: the page's `A = ∑ n i r i u i u i'`. -/
@@ -25,7 +25,7 @@ noncomputable def bend (n x : ι → ℝ) (z : ι → Fin p → ℝ) (theta : Fi
 
 /-- The page's `λ = √(g' A⁻¹ g)`. -/
 noncomputable def lam (n x : ι → ℝ) (z : ι → Fin p → ℝ) (theta : Fin (p + 1) → ℝ) : ℝ :=
-  √(slope n x z theta ⬝ᵥ (bend n x z theta)⁻¹ *ᵥ slope n x z theta)
+  √(costSlope n x z theta ⬝ᵥ (bend n x z theta)⁻¹ *ᵥ costSlope n x z theta)
 
 /-- The page's `K`, the largest `√(u i' A⁻¹ u i)`. -/
 noncomputable def wide (n x : ι → ℝ) (z : ι → Fin p → ℝ) (theta : Fin (p + 1) → ℝ) : ℝ :=
@@ -37,7 +37,7 @@ noncomputable def off (n x : ι → ℝ) (z : ι → Fin p → ℝ) (theta : Fin
 
 /-- Newton's step: the page's `d = - A⁻¹ g`. -/
 noncomputable def newton (n x : ι → ℝ) (z : ι → Fin p → ℝ) (theta : Fin (p + 1) → ℝ) :
-    Fin (p + 1) → ℝ := -((bend n x z theta)⁻¹ *ᵥ slope n x z theta)
+    Fin (p + 1) → ℝ := -((bend n x z theta)⁻¹ *ᵥ costSlope n x z theta)
 
 /-! ## Two inequalities in one number -/
 
@@ -125,7 +125,7 @@ lemma bend_posDef (hn : ∀ i, 0 < n i) (hx : ∀ i, 0 < x i) (hR : FullRank z)
 
 lemma lam_sq (hn : ∀ i, 0 < n i) (hx : ∀ i, 0 < x i) (hR : FullRank z)
     (theta : Fin (p + 1) → ℝ) :
-    lam n x z theta ^ 2 = slopeSq (bend n x z theta) (slope n x z theta) :=
+    lam n x z theta ^ 2 = slopeSq (bend n x z theta) (costSlope n x z theta) :=
   sq_sqrt (slopeSq_nonneg (bend_posDef hn hx hR theta) _)
 
 lemma lam_nonneg (theta : Fin (p + 1) → ℝ) : 0 ≤ lam n x z theta := sqrt_nonneg _
@@ -163,7 +163,7 @@ lemma abs_eta_le (hn : ∀ i, 0 < n i) (hx : ∀ i, 0 < x i) (hR : FullRank z)
 lemma newton_facts (hn : ∀ i, 0 < n i) (hx : ∀ i, 0 < x i) (hR : FullRank z)
     (theta : Fin (p + 1) → ℝ) :
     stepSq (bend n x z theta) (newton n x z theta) = lam n x z theta ^ 2 ∧
-      slope n x z theta ⬝ᵥ newton n x z theta = -lam n x z theta ^ 2 := by
+      costSlope n x z theta ⬝ᵥ newton n x z theta = -lam n x z theta ^ 2 := by
   have hA := bend_posDef hn hx hR theta
   constructor
   · rw [lam_sq hn hx hR, slopeSq_eq hA, newton, stepSq, stepSq, mulVec_neg, neg_dotProduct,
@@ -171,10 +171,10 @@ lemma newton_facts (hn : ∀ i, 0 < n i) (hx : ∀ i, 0 < x i) (hR : FullRank z)
   · rw [lam_sq hn hx hR, newton, dotProduct_neg, slopeSq]
 
 /-- What the slope of `Q` along a step `v` is at its end. -/
-lemma slope_add (n x : ι → ℝ) (z : ι → Fin p → ℝ) (theta d v : Fin (p + 1) → ℝ) :
-    slope n x z (theta + d) ⬝ᵥ v = slope n x z theta ⬝ᵥ v +
+lemma costSlope_add (n x : ι → ℝ) (z : ι → Fin p → ℝ) (theta d v : Fin (p + 1) → ℝ) :
+    costSlope n x z (theta + d) ⬝ᵥ v = costSlope n x z theta ⬝ᵥ v +
       ∑ i, n i * ratio x z theta i * (1 - exp (-eta z d i)) * eta z v i := by
-  simp only [slope, neg_dotProduct, sum_dotProduct, smul_dotProduct, smul_eq_mul]
+  simp only [costSlope, neg_dotProduct, sum_dotProduct, smul_dotProduct, smul_eq_mul]
   rw [neg_add_eq_sub, ← Finset.sum_sub_distrib, ← Finset.sum_neg_distrib]
   refine Finset.sum_congr rfl fun i _ => ?_
   rw [ratio_add]
@@ -196,11 +196,11 @@ lemma length_le (hn : ∀ i, 0 < n i) (hx : ∀ i, 0 < x i) (hR : FullRank z)
     have := log_nonpos hlog.le (by linarith [off_nonneg (n := n) (x := x) (z := z) theta])
     linarith
   -- the slope along the step is 0 at its end
-  have h1 := slope_add n x z theta (best - theta) (best - theta)
-  have h2 : slope n x z (theta + (best - theta)) = 0 := by
-    rw [add_sub_cancel, slope, hb, neg_zero]
+  have h1 := costSlope_add n x z theta (best - theta) (best - theta)
+  have h2 : costSlope n x z (theta + (best - theta)) = 0 := by
+    rw [add_sub_cancel, costSlope, hb, neg_zero]
   rw [h2, zero_dotProduct] at h1
-  have h3 : -(slope n x z theta ⬝ᵥ (best - theta)) ≤ lam n x z theta * L := by
+  have h3 : -(costSlope n x z theta ⬝ᵥ (best - theta)) ≤ lam n x z theta * L := by
     refine (neg_le_abs _).trans (abs_le_of_sq_le_sq ?_ (mul_nonneg (lam_nonneg theta) hL0))
     rw [mul_pow, lam_sq hn hx hR, hL, sq_sqrt (stepSq_nonneg hA _)]
     exact sq_le hA _ _
