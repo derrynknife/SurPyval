@@ -19,6 +19,7 @@ from surpyval.univariate._lr_outline import (
     RegionValleys,
     subtraction_lost,
 )
+from surpyval.univariate.parametric import _likelihood_ratio
 from surpyval.univariate.regression._likelihood_ratio import (
     LikelihoodRegion,
     RegressionLikelihoodRatio,
@@ -170,7 +171,12 @@ def test_issue_2100_a_shape_with_no_lower_end(monkeypatch):
 
     # One whose profile still climbs at 50 digits is not known to be open:
     # 2.69 where the doubles read a crossing, and 0.05 more for each unit of
-    # the log of beta from there
+    # the log of beta from there. (Asked where the family's own limit, the
+    # exponential law of ``_lr_tails``, does not settle it.)
+    monkeypatch.setattr(
+        _likelihood_ratio, "tail_limit_nlls", lambda *_, **__: {}
+    )
+
     def climbs(neg_ll, theta, *args):
         return 2.69 + 0.05 * (np.log(0.00637) - np.log(theta[1]))
 
