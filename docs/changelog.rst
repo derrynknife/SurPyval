@@ -562,11 +562,16 @@ v0.37 (unreleased)
   Exponential, a Rayleigh, a Weibull or a Gompertz baseline: about a fifth of it over 336
   bounds of random samples, with ends the same to a millionth of the interval's width
   (#2521).
-- **Likelihood-ratio bounds of joint models and of repair processes take less time**, and no
-  bound changes. ``cb`` of a joint model looks 5 to 7 times less often at the function that
-  it bounds: one bound on a cumulative incidence takes 36 s where it took 86 s. Bounds on a
-  repair model's next failure take about half the time: 44 of them on 12 samples took 340 s
-  for 673 s (#2521).
+- **Likelihood-ratio bounds of joint models take much less time.** They are found by
+  Newton's method: ``param_cb`` is about 10 to 15 times faster (35 s became 3.4 s on one
+  fit), ``cb`` and ``quantile_cb`` 2 to 3 times. Where the method cannot vouch for an end
+  (some small samples, high levels, and fits by the Laplace approximation) the search of
+  before is used. With a fading exposure (``weight=``) every likelihood is faster too, and a
+  bound that took 450 to 670 s takes 8 to 26 s. Two kinds of end that were wrong are right:
+  the upper bound on a fading exposure's effect could come out infinite, and the lower bound
+  on a correlation could stop short of -1 where the data leave it open (#2525).
+- **Likelihood-ratio bounds on a repair model's next failure take about half the time**, and
+  no bound changes: 44 of them on 12 samples took 340 s for 673 s (#2521).
 - **Likelihood-ratio bounds of a copula fitted with its margins take less time**
   (``how="MLE"``), about a fifth of it where units entered late: the bound on the dependence
   took 7.0 s for 8.9 s, the median of 20 fits, with the same ends (#2521).
