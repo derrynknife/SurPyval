@@ -3,6 +3,15 @@
 Likelihood-Ratio Bounds of a Model With an Offset
 =================================================
 
+.. What Lean has, written by scripts/proof_record.py: edit LEAN in
+   surpyval/utils/theorems.py
+
+**Not checked by Lean.** What this page shows is worked out here, and Lean has not
+checked it, also where this page calls it proven. :doc:`/What Is Proven` says what the
+difference is.
+
+.. (the end of what Lean has)
+
 *In plain words.* A likelihood-ratio bound is the furthest that a quantity goes among the members of a family that fit nearly as well as the best one. With an offset those members are no longer a convex set. But at each offset they are one, and for what is bounded here one number is left there once the quantity is held. So the question whether any member goes further than the end that was found is a question about a line, the offsets, and a line can be covered: this page shows a floor under what a member loses on each piece of it (Theorem 2). Two offsets that no member has are the ends of the line (Theorem 1). And a path of members from the estimate to the end shows that the end is of the same piece of the set as the estimate (Theorem 3). A bound is given only where all three were worked out, with every rounding counted. How the end was found does not matter.
 
 *What is known already.* That the log-likelihood at one offset is concave: Burridge (1981) and Pratt (1981), as in :doc:`/proofs/direct_lr_bounds`. The coordinates and the ranges are those of the proof that an offset's fit is the highest (:doc:`/proofs/offsets_mixtures`, Theorem 18).

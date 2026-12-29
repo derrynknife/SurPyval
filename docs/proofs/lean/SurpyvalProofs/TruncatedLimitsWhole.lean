@@ -75,9 +75,9 @@ lemma no_time_rows (hD : Data D) (hN : NoTime D) : ∃ i j, ∃ p q : ℝ, q ≤
       · exact absurd eq (EReal.coe_ne_bot _)
       · exact absurd eq (by simp)
 
-/-- Members that get steeper, stay at `-M` or above and are on their way along an ultrafilter. -/
-lemma steep_case {u : Filter ℕ} [u.NeBot] {a b : ℕ → ℝ} (hT : Tame L) (hO : SteepFalls L D) (hD : Data D) (hN : NoTime D) (h0 : ∀ k, 0 < a k) (ha : Tendsto a u atTop)
-    {M : ℝ} (hM : ∀ k, M ≤ L.lik D (a k) (b k)) : (M : EReal) ≤ limitTop D := by
+/-- Members that get steeper, stay at `M` or above and are on their way along an ultrafilter: one time is touched, and they end no higher than `T`. -/
+lemma steep_split {u : Filter ℕ} [u.NeBot] {a b : ℕ → ℝ} (hT : Tame L) (hO : SteepFalls L D) (hD : Data D) (hN : NoTime D) (h0 : ∀ k, 0 < a k) (ha : Tendsto a u atTop)
+    {M : ℝ} (hM : ∀ k, M ≤ L.lik D (a k) (b k)) : ∃ c, Touched D c ∧ M ≤ split (endWeight D c) (startWeight D c) := by
   obtain ⟨i, j, p, q, hqp, hp, hlp, hq, hqr, hN⟩ := no_time_rows hD hN
   rcases hN with hN | ⟨rfl, hc⟩
   · obtain ⟨A, hA⟩ := hO hN (-M)
@@ -105,7 +105,7 @@ lemma steep_case {u : Filter ℕ} [u.NeBot] {a b : ℕ → ℝ} (hT : Tame L) (h
       have h1 : a k * min x v ≤ a k * x := mul_le_mul_of_nonneg_left (min_le_left _ _) (h0 k).le
       have := hX (a k) (b k) (min x v) (h0 k) (by linarith) ((EReal.coe_le_coe_iff.mpr (min_le_right _ _)).trans hvr.le) (by linarith) (by rw [neg_neg]; exact hM k)
       rw [div_lt_iff₀ (sub_pos.mpr hw)] at hk; linarith
-    refine le_limitTop (.inl (.inl ⟨p, hc, rfl⟩)) (gather_ceiling (u := u) hD hc (.of_forall h0) (fun x hx => ?_) (fun x hx => ?_) (.of_forall hM))
+    refine ⟨p, hc, gather_ceiling (u := u) hD hc (.of_forall h0) (fun x hx => ?_) (fun x hx => ?_) (.of_forall hM)⟩
     · have := (ha.const_mul_atTop_of_neg (show (x - p) / 2 < 0 by linarith))
       refine tendsto_atBot_mono' u ?_ this
       filter_upwards [low ((x + p) / 2) (by linarith)] with k hk
@@ -114,6 +114,11 @@ lemma steep_case {u : Filter ℕ} [u.NeBot] {a b : ℕ → ℝ} (hT : Tame L) (h
       refine tendsto_atTop_mono' u ?_ this
       filter_upwards [high ((x + p) / 2) (by linarith)] with k hk
       linarith
+
+lemma steep_case {u : Filter ℕ} [u.NeBot] {a b : ℕ → ℝ} (hT : Tame L) (hO : SteepFalls L D) (hD : Data D) (hN : NoTime D) (h0 : ∀ k, 0 < a k) (ha : Tendsto a u atTop)
+    {M : ℝ} (hM : ∀ k, M ≤ L.lik D (a k) (b k)) : (M : EReal) ≤ limitTop D := by
+  obtain ⟨c, hc, h⟩ := steep_split hT hO hD hN h0 ha hM
+  exact le_limitTop (.inl (.inl ⟨c, hc, rfl⟩)) h
 
 /-- The top goes far below every age. -/
 lemma right_case {u : Ultrafilter ℕ} {a b : ℕ → ℝ} (hU : Usual L) (hD : Data D) (hN : NoTime D) (h0 : ∀ k, 0 < a k) {A : ℝ} (hA : ∀ᶠ k in u, a k ≤ A)

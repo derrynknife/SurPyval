@@ -3,6 +3,15 @@
 Proofs: Additive and Excess Hazards, Spreads on Covariates, Lives on a Line
 ===========================================================================
 
+.. What Lean has, written by scripts/proof_record.py: edit LEAN in
+   surpyval/utils/theorems.py
+
+**Not checked by Lean.** What this page shows is worked out here, and Lean has not
+checked it, also where this page calls it proven. :doc:`/What Is Proven` says what the
+difference is.
+
+.. (the end of what Lean has)
+
 What is proven of the additive hazards models, of ``ExcessHazard``, of
 ``Distributional`` with covariates on the spread, and of ``AcceleratedLife`` with
 a life that is a line in the stress, for maximum likelihood, in the four parts of :doc:`../Proofs That a Fit Has a
