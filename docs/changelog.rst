@@ -540,6 +540,11 @@ v0.37 (unreleased)
   bound with late entry, a limited share or zeros beside the offset, or more than 5,000
   rows, and those where the region comes up to the first failure. The proof is in
   :doc:`/proofs/offset_bounds` (#2521).
+- **And those of a** ``GeneralizedGamma`` **and an** ``ExpoWeibull``, on ``sf``, ``ff``,
+  ``Hf`` and the quantiles, for up to 1,000 rows without late entry or windows. They are
+  given without a search where they can be shown to be the furthest that the data allow,
+  typically in about a second where the search took ten or more; the others are searched
+  for as before. The proof is in :doc:`/proofs/quick_shapes` (#2521).
 - **Likelihood-ratio bounds at many times on a large sample** are about eight times faster
   again: with 100,000 units, ``sf`` of a ``Weibull`` at 50 times takes about 0.09 s, where
   the direct bounds alone took 0.66 s. From 10,000 different rows of data on, without
@@ -629,6 +634,11 @@ v0.37 (unreleased)
 - **A likelihood-ratio bound whose search ends at the smallest number the computer holds is
   open, with a warning.** It could be a finite number with none: the lower bound of a
   ``JointFrailty``'s ``terminal_shape`` was 0.0095 on twelve units, where it is 0 (#2521).
+- **The likelihood-ratio bounds of a** ``GeneralizedGamma`` on ``sf``, ``ff``, ``Hf`` and
+  the quantiles could stop short of their end without a word where the data allow a
+  distribution close to a power law, and in a few cases go far past it. With the lives
+  2.4, 5.1, 6, 6.5 and 10.3 and three units still running at 11.3, the upper 95% bound on
+  the survival at 11.3 was 0.711; it is 0.748 (#2534).
 - **An upper bound on a cumulative hazard of a** ``CompetingRisksFrailty`` **could be
   finite where it has no end**, without a warning: with ``entry_selects="groups"``, a
   ``Weibull`` or an ``Exponential`` baseline and a covariate that is the same for all of a
