@@ -46,7 +46,6 @@ built.
 from __future__ import annotations
 
 import copy
-import itertools
 import warnings
 from dataclasses import dataclass
 from functools import partial
@@ -211,17 +210,9 @@ from ._no_maximum import WORDS, refuse_separated_cause
 from ._shared_frailty_bounds import SharedFrailtyLifeBoundsMixin
 from ._shared_frailty_engine import Curves, Given, Likelihood, Population
 
-#: The steps on the way to hazards without bound, in the log hazard: at
-#: the last the likelihood is its limit to the floats' accuracy.
-_RAISED = (1.0, 3.0, 8.0, 40.0)
-
-#: The frailty variances that the search for that limit starts from besides
-#: the fit's.
-_THETAS = (0.05, 1.0, 20.0)
-
-#: How little the log-likelihood changes, where hazards that are all as large
-#: as that grow on, by the same factor.
-_LEVEL = 1e-6
+#: The frailty variances that a search for the likelihood's limit, of hazards
+#: without bound, starts from besides the fit's.
+_THETAS = (1.0, 0.05, 20.0)
 
 #: How far below the fit, in deviance, the likelihood's limit is to be for
 #: the walks to be told of it.
@@ -580,9 +571,8 @@ class CompetingRisksFrailty(
     _KEPT = (
         "_region",
         "_limit",
-        "_limit_is_level",
-        "_limits_of_groups",
-        "_ways_are_all",
+        "_limits_kept",
+        "_ways_kept",
         "_refit_bounds",
         "_aic",
         "_bic",
@@ -1047,21 +1037,29 @@ class CompetingRisksFrailty(
                 return float(np.ravel(out)[0])
 
             out = np.empty((t.size, 2) if bound == "two-sided" else t.size)
-            is_open = self._open_at(rows, alpha_ci, bound)
-            for curve, some in (
-                (lr_curve, np.flatnonzero(~is_open)),
-                (self._open_lr_curve, np.flatnonzero(is_open)),
-            ):
-                if some.size:
-                    out[some] = curve(
-                        self,
-                        region,
-                        on,
-                        est[some],
-                        lambda m, j, some=some: value_at(m, some[j]),
-                        alpha_ci,
-                        bound,
+            is_open, deviance = self._open_at(rows, alpha_ci, bound)
+            asked = (self, region, on)
+            for state in (False, True):
+                some = np.flatnonzero(is_open == state)
+                if not some.size:
+                    continue
+                if state:
+                    self._warn_open_region(
+                        deviance,
+                        (
+                            "The bounds on the incidence are nan."
+                            if on == "cif"
+                            else "The failure probability has no upper bound "
+                            "short of 1."
+                        ),
                     )
+                out[some] = (self._open_lr_curve if state else lr_curve)(
+                    *asked,
+                    est[some],
+                    lambda m, j, some=some: value_at(m, some[j]),
+                    alpha_ci,
+                    bound,
+                )
             return restore(out)
         if method != "wald":
 
@@ -1270,12 +1268,9 @@ class CompetingRisksFrailty(
         (``_lr_walk``): there the profile is level, and further out no double
         holds the hazards. None where the likelihood does not level off, or
         levels off at the fit's own height, nor where the limit is that of a
-        larger family than the model (``Likelihood.scaled``) or of hazards
-        that grow in some of the groups alone, which a baseline's scale need
-        not take part in."""
+        larger family than the model (``Likelihood.scaled``)."""
         lik, deviance = self._data("Likelihood-ratio"), self._limit_deviance()
-        known = lik.scaled and self.__dict__.get("_limit_is_level", False)
-        known = known and not self._held()
+        known = lik.scaled and not self._held()
         if not (known and _SHOWN_BELOW < deviance < np.inf):
             return {}
         assert self._neg_ll is not None
@@ -1295,116 +1290,104 @@ class CompetingRisksFrailty(
         model's own: a region that it shows closed is closed to such hazards,
         and one that it leaves open need not be open. Hazards that grow in
         some of the groups alone, with a covariate that is the same in all of
-        a group, are :meth:`_limits_of_some`'s."""
+        a group, are :meth:`_limit_on`'s."""
         lik = self._data("Likelihood-ratio")
         if not lik.levels_off:
             return np.inf
         kept = self.__dict__.get("_limit")
         if kept is None:
-            kept, level = self._least_raised(1.0, _RAISED)
-            self.__dict__["_limit"] = kept
-            self.__dict__["_limit_is_level"] = level
+            every = np.ones((len(lik.parts), lik.x.size))
+            kept = self.__dict__["_limit"] = self._least_grown(every)
         return kept
 
-    def _least_raised(
-        self, by: Any, steps: tuple[float, ...] = ()
-    ) -> tuple[float, bool]:
-        """The least deviance with every log hazard raised by ``by`` (or by
-        what it has for each cause and row) times the last of ``_RAISED``,
-        and whether it stays that as they are raised on. From the fit
-        ``steps`` are taken to there, if any."""
+    def _least_grown(self, rate: npt.NDArray) -> float:
+        """The least deviance of hazards that grow without bound, each
+        cause's and row's at its ``rate`` (``Likelihood.neg_ll_grown``)."""
         lik = self._data("Likelihood-ratio")
-        positive, top = lik.positive(), _RAISED[-1]
+        positive = lik.positive()
         at = self.params[~np.isnan(self.params)]
         fit = np.where(positive, np.log(np.maximum(at, 1e-3)), at)
 
-        def neg_ll(u: Any, raised: float) -> Any:
-            xp = AUTOGRAD_OPS.np
-            v = xp.array(
-                [
-                    xp.exp(u[j]) if pos else u[j]
-                    for j, pos in enumerate(positive)
-                ]
-            )
-            return lik.neg_ll(v, AUTOGRAD_OPS, raised * by)
+        def neg_ll(u: Any) -> Any:
+            v = _natural(positive, u)
+            return lik.neg_ll_grown(v, AUTOGRAD_OPS, rate)
 
-        # (theta is the last. Next to 0 the search can stay where it starts,
-        # far above the least)
-        starts: list[tuple[npt.NDArray, tuple[float, ...]]] = [
-            (np.r_[fit[:-1], np.log(theta)], (top,)) for theta in _THETAS
-        ]
-        if steps:
-            starts.insert(0, (fit, steps))
-        least, level = np.inf, False
+        least = np.inf
         with np.errstate(all="ignore"), ignoring_warnings():
-            for u, way in starts:
-                for raised in way:
-                    res = optimise_ph(
-                        lambda v, r=raised: neg_ll(v, r), u, quiet=True
-                    )
-                    u = np.asarray(res.x, dtype=float)
-                if res.fun < least:
-                    least = float(res.fun)
-                    higher = float(neg_ll(u, 1.5 * top))
-                    level = abs(higher - least) < _LEVEL
+            # (theta is the last. Next to 0 the search can stay where it
+            # starts, far above the least. Two that agree are enough)
+            for theta in (fit[-1], *np.log(_THETAS)):
+                u = np.r_[fit[:-1], theta]
+                res = optimise_ph(neg_ll, u, quiet=True)
+                agree = abs(res.fun - least) < 1e-6
+                least = min(least, float(np.nan_to_num(res.fun, nan=np.inf)))
+                if agree:
+                    break
         assert self._neg_ll is not None
-        return 2 * (least - self._neg_ll), level
+        return 2 * (least - self._neg_ll)
 
-    def _least_level(self, by: npt.NDArray) -> float:
-        """:meth:`_least_raised`'s deviance, ``inf`` where it does not stay
-        that."""
-        deviance, level = self._least_raised(by)
-        return deviance if level else np.inf
-
-    def _limits_of_some(self) -> list[tuple[Growth, float]]:
-        """The ways for the hazards of some of the groups alone to grow
-        without bound (``ways_to_grow``), each with the deviance that it
-        tends to; of baselines that no parameter scales that of a larger
-        family, as :meth:`_limit_deviance`."""
-        kept = self.__dict__.get("_limits_of_groups")
+    def _ways(self) -> tuple[list[Growth], bool]:
+        """``ways_to_grow``, kept."""
+        kept = self.__dict__.get("_ways_kept")
         if kept is None:
-            lik = self._data("Likelihood-ratio")
-            ways, every = ways_to_grow(lik)
-            by = [way.at(lik.Z) for way in ways]
-            least = [self._least_level(one) for one in by]
-            # (a way's limit can be on the way of another too: one and then
-            # the other. Beside the likeliest ones, as they can be many)
-            order = np.argsort(least)[:3].tolist()
-            for j, k in itertools.combinations(range(len(by)), 2):
-                if j in order or k in order:
-                    both = self._least_level(by[j] + by[k])
-                    least[j], least[k] = min(least[j], both), min(
-                        least[k], both
-                    )
-            kept = [
-                (way, deviance)
-                for way, deviance in zip(ways, least)
-                if deviance < np.inf
-            ]
-            self.__dict__["_limits_of_groups"] = kept
-            self.__dict__["_ways_are_all"] = every
+            kept = ways_to_grow(self._data("Likelihood-ratio"))
+            self.__dict__["_ways_kept"] = kept
         return kept
+
+    def _limit_on(self, *which: int) -> float:
+        """The deviance that the hazards tend to on the way of that number
+        (:meth:`_ways`), or on the ways of several together; of baselines
+        that no parameter scales that of a larger family, as
+        :meth:`_limit_deviance`."""
+        kept = self.__dict__.setdefault("_limits_kept", {})
+        if which not in kept:
+            rows, ways = self._data("Likelihood-ratio").Z, self._ways()[0]
+            kept[which] = self._least_grown(
+                np.sum([ways[j].at(rows) for j in which], axis=0)
+            )
+        return kept[which]
 
     def _open_at(
         self, rows: npt.NDArray, alpha_ci: float, bound: str
-    ) -> npt.NDArray:
+    ) -> tuple[npt.NDArray, float]:
         """Whether the likelihood region at this level holds hazards of
-        any size at each of the covariate ``rows``: of all the groups
-        (:meth:`_limit_deviance`), or of some of them
-        (:meth:`_limits_of_some`) and of a unit with those covariates. So it
-        is taken to be where the ways for some to grow are too many to look
-        at each."""
+        any size at each of the covariate ``rows``, and the least deviance
+        that these tend to: of all the groups (:meth:`_limit_deviance`), or
+        of some of them (:meth:`_ways`) and of a unit with those covariates.
+        So it is taken to be where the ways for some to grow are too many
+        (with a deviance of ``nan``)."""
         sides = 1 if bound == "two-sided" else 2
         out = np.zeros(len(rows), dtype=bool)
         if sides * alpha_ci >= 1:
-            return out
+            return out, np.inf
         crit = chi2.ppf(1 - sides * alpha_ci, 1)
         if self._limit_deviance() <= crit:
-            return ~out
-        for way, deviance in self._limits_of_some():
-            if deviance <= crit:
-                out |= (way.at(rows) > 1e-7).any(axis=0)
-        return out if self.__dict__["_ways_are_all"] else ~np.zeros_like(out)
+            return ~out, self._limit_deviance()
+        ways, every = self._ways()
+        if not every:
+            return ~out, np.nan
+        grow = [(way.at(rows) > 0).any(axis=0) for way in ways]
+        least, inside = np.inf, []
+
+        def look(some: list[int], *beside: int) -> None:
+            nonlocal least, out
+            for j in some:
+                if (grow[j] & ~out).any():
+                    deviance = self._limit_on(*sorted((j, *beside)))
+                    if deviance <= crit:
+                        least = min(least, deviance)
+                        out |= grow[j]
+
+        look(list(range(len(ways))))
+        # A way's limit can be on the way of another too, one and then the
+        # other, where a search from the fit does not come to it: that is no
+        # lower than the other's own, which has to be inside then
+        above = [j for j in range(len(ways)) if (grow[j] & ~out).any()]
+        if above:
+            inside = [j for j in range(len(ways)) if self._limit_on(j) <= crit]
+        for k in inside:
+            look(above, k)
+        return out, least
 
     def _open_lr_curve(
         self,
@@ -1420,11 +1403,6 @@ class CompetingRisksFrailty(
         cumulative hazard has no upper bound, its lower one is searched
         for, and an incidence, whose extreme is somewhere on the way to
         that limit or in it, has none (``nan``)."""
-        self._warn_open_region(
-            "The bounds on the incidence are nan."
-            if on == "cif"
-            else "The failure probability has no upper bound short of 1."
-        )
         certain = (est == 0) | (est == (1.0 if on == "cif" else np.inf))
         two = bound == "two-sided"
         # (the side of ``on`` the hazards' limit is on, and its value)

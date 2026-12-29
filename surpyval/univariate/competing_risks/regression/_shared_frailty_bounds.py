@@ -159,7 +159,7 @@ class SharedFrailtyLifeBoundsMixin:
             return np.stack([never, never], axis=1) if two else never
         if method != "lr":
             return bounds(alpha_ci, bound)
-        is_open = self._open_at(rows, alpha_ci, bound)
+        is_open, deviance = self._open_at(rows, alpha_ci, bound)
         if not is_open.any():
             return bounds(alpha_ci, bound)
         if not is_open.all():
@@ -169,7 +169,9 @@ class SharedFrailtyLifeBoundsMixin:
                     u[at], rows[at], alpha_ci, bound, "lr", frailty=frailty
                 ),
             )
-        self._warn_open_region("The quantile has no lower bound above 0.")
+        self._warn_open_region(
+            deviance, "The quantile has no lower bound above 0."
+        )
         none = np.where(np.isnan(u), np.nan, 0.0)
         if bound == "lower":
             return none
@@ -228,9 +230,11 @@ class SharedFrailtyLifeBoundsMixin:
         t, rows = self._pairs(np.asarray(x, dtype=float).reshape(-1), Z)
         Zt = rows if rows.shape[1] else None
         if method == "lr" and t.size:
-            is_open = self._open_at(rows, alpha_ci, bound)
+            is_open, deviance = self._open_at(rows, alpha_ci, bound)
             if is_open.all():
-                self._warn_open_region("The bounds on the rate are nan.")
+                self._warn_open_region(
+                    deviance, "The bounds on the rate are nan."
+                )
                 shape = (t.size, 2)[: 1 + (bound == "two-sided")]
                 return np.full(shape, np.nan)
             if is_open.any():
@@ -280,16 +284,15 @@ class SharedFrailtyLifeBoundsMixin:
             f"{what} at a value of the frailty."
         )
 
-    def _warn_open_region(self: Any, so: str) -> None:
+    def _warn_open_region(self: Any, deviance: float, so: str) -> None:
         """Say that the likelihood-ratio region holds hazards of any size,
-        or is not shown to have an end, and ``so`` what the bounds are."""
-        lik = self._data("Likelihood-ratio")
-        of_all = self._limit_deviance()
-        of_some = [d for _, d in self.__dict__.get("_limits_of_groups") or []]
-        deviance = min([of_all, *of_some])
-        some = deviance < of_all
+        whose ``deviance`` that is, or is not shown to have an end, and
+        ``so`` what the bounds are."""
+        lik, some = self._data("Likelihood-ratio"), True
+        if deviance == self._limit_deviance():
+            some = False
         which = " in those groups" if some else ""
-        if not self.__dict__.get("_ways_are_all", True):
+        if np.isnan(deviance):
             how = (
                 "is not shown to have an end",
                 "the hazards of some groups alone can grow in more ways than "

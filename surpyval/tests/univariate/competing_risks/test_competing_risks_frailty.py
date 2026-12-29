@@ -8,6 +8,7 @@ simulated from a known truth. Every seed, size and tolerance was fixed
 before the result was seen.
 """
 
+import itertools
 import warnings
 
 import numpy as np
@@ -981,8 +982,11 @@ def test_the_hazards_of_some_groups_alone_can_have_no_end():
     for _ in range(3):
         best = minimize(deviance, start, method="Nelder-Mead", tol=1e-8)
         start = best.x
-    ((_, limit),) = [
-        (way, d) for way, d in model._limits_of_some() if way.level[0] > 0
+    ways, _ = model._ways()
+    (limit,) = [
+        model._limit_on(j)
+        for j, way in enumerate(ways)
+        if (way.at(np.zeros((1, 1))) > 0).any()
     ]
     np.testing.assert_allclose(best.fun, limit, atol=1e-3)
     assert limit < chi2.ppf(0.95, 1)
@@ -1012,7 +1016,7 @@ def test_twelve_units_of_which_two_groups_have_no_end():
         distribution=Exponential,
     )
     np.testing.assert_allclose(model._limit_deviance(), 4.739, atol=1e-3)
-    least = min(deviance for _, deviance in model._limits_of_some())
+    least = min(model._limit_on(j) for j in range(len(model._ways()[0])))
     np.testing.assert_allclose(least, 0.6627, atol=1e-4)
     with pytest.warns(UserWarning, match="every group of some covariates"):
         lower, upper = model.cb(5.0, [0], on="Hf", method="lr")
@@ -1030,9 +1034,7 @@ def test_the_ways_for_the_hazards_of_some_groups_to_grow(late):
     ways, every = ways_to_grow(CompetingRisksFrailty.fit(**rows)._lik)
     assert every
     grown = {
-        tuple(
-            bool(rate > 1e-7) for rate in way.at(np.array([[0.0], [1.0]]))[0]
-        )
+        tuple(bool(rate > 0) for rate in way.at(np.array([[0.0], [1.0]]))[0])
         for way in ways
     }
     assert grown == {(z == 0, z == 1) for z in late}
@@ -1088,11 +1090,18 @@ def test_every_set_of_groups_that_can_grow_by_itself(seed, limits):
         warnings.simplefilter("ignore")
         model = _two_covariates(seed)
     patterns = np.array([[0, 0], [0, 1], [1, 0], [1, 1]])
+    ways, every = model._ways()
+    alone = [model._limit_on(j) for j in range(4)]
     found = {}
-    for way, deviance in model._limits_of_some():
-        grow = patterns[(way.at(patterns) > 1e-7).any(axis=0)]
-        found[" ".join(f"{a}{b}" for a, b in grow)] = deviance
-    assert found.keys() == limits.keys()
+    for j, way in enumerate(ways):
+        grow = patterns[(way.at(patterns) > 0).any(axis=0)]
+        beside = [
+            model._limit_on(*sorted((j, k)))
+            for k in range(4)
+            if alone[k] < alone[j]
+        ]
+        found[" ".join(f"{a}{b}" for a, b in grow)] = min([alone[j], *beside])
+    assert every and found.keys() == limits.keys()
     for some, limit in limits.items():
         np.testing.assert_allclose(found[some], limit, atol=1e-3)
     if seed == 0:
@@ -1101,12 +1110,79 @@ def test_every_set_of_groups_that_can_grow_by_itself(seed, limits):
         assert np.isinf(upper).tolist() == [False, True, True, True]
 
 
+def test_a_covariate_of_many_values_that_is_the_same_for_a_group():
+    """Of its two ways one grows from its least value on and the other from
+    its greatest down: ten to two hundred times as fast in one group as in
+    another."""
+    r = np.random.default_rng([88, 3, 1, 1, 12])
+    g = np.repeat(np.arange(12), 3)
+    Z = r.normal(size=(12, 1)).round(2)[g]
+    slopes = 0.4 * r.normal(size=(2, 1))
+    u = r.gamma(2, 0.5, 12)[g]
+    x = 10 * r.exponential(size=36) / (u * np.exp(Z @ slopes[0]))
+    y = 12 * r.exponential(size=36) / (u * np.exp(Z @ slopes[1]))
+    e = np.where(x < y, "a", "b").astype(object)
+    x = np.minimum(x, y)
+    late = r.uniform(size=36) < 0.5
+    late[::3] = True
+    tl = np.where(late, x * r.uniform(0.2, 0.9, 36), 0)
+    e[x > 25] = None
+    x = np.where(x > 25, np.maximum(25, tl * 1.1), x)
+    model = CompetingRisksFrailty.fit(
+        x,
+        Z,
+        e=e,
+        groups=g,
+        tl=tl,
+        entry_selects="groups",
+        distribution=Exponential,
+    )
+    ways, every = model._ways()
+    assert every and len(ways) == 2
+    at_ends = np.array([[Z.min()], [Z.max()]])
+    for way in ways:
+        rates = way.at(at_ends)[0]
+        assert sorted(rates) == pytest.approx([0.0, 1.0], abs=1e-12)
+    # (by a likelihood written for them)
+    limits = sorted(model._limit_on(j) for j in range(2))
+    np.testing.assert_allclose(limits, [2.798, 4.342], atol=1e-3)
+    with pytest.warns(UserWarning, match="has no end"):
+        upper = model.cb(5.0, [Z.min()], on="Hf", method="lr")[1]
+    assert upper == np.inf
+
+
+def test_extreme_rays_against_every_choice_of_equalities():
+    from surpyval.univariate.competing_risks.regression._growing_groups import (  # noqa: E501
+        extreme_rays,
+    )
+
+    rng = np.random.default_rng(20261229)
+    for q, m in ((2, 9), (3, 12), (4, 14), (5, 12)):
+        for whole in (False, True):
+            # (whole numbers: many equalities at one ray)
+            M = rng.normal(size=(m, q))
+            if whole:
+                M = rng.integers(0, 2, (m, q)).astype(float)
+            M[:, 0] = 1.0
+            M = np.vstack([M, np.eye(q)[:1], np.eye(q)])
+            rays, every = extreme_rays(M)
+            by_choice = set()
+            for some in itertools.combinations(range(len(M)), q - 1):
+                _, sizes, V = np.linalg.svd(M[list(some)])
+                if sizes[-1] > 1e-9:
+                    for y in (V[-1], -V[-1]):
+                        if (M @ y > -1e-9).all():
+                            by_choice.add(tuple(np.round(y, 6) + 0.0))
+            assert every
+            assert {tuple(np.round(y, 6) + 0.0) for y in rays} == by_choice
+
+
 def test_more_ways_than_are_looked_at_leave_the_end_open(monkeypatch):
     from surpyval.univariate.competing_risks.regression import (
         _growing_groups,
     )
 
-    monkeypatch.setattr(_growing_groups, "_MOST", 3)
+    monkeypatch.setattr(_growing_groups, "_MOST", 2)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         model = _two_covariates(2)
