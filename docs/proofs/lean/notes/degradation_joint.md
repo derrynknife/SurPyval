@@ -1,6 +1,6 @@
 # degradation_joint.rst in Lean
 
-Read: READY at d2d0968ea
+Read: READY at d2d0968ea, but for the rows of the joint models (Theorems 18 to 20 and 22 to 25 and Lemma 7), which are later and not yet read.
 
 Files `SurpyvalProofs/Degradation*.lean`, each with the namespace `Surpyval.<File>`. `ι` is the set of rows, `Fin q → ℝ` a point of
 the stresses or of their coefficients, `⬝ᵥ` their product.
@@ -92,8 +92,8 @@ of the paths, without the determinants.
 - on 1355 destructive samples with whole numbers the package's answer for a Normal response is that of Theorem 11 (b) each time, and for a Weibull one that of
   Theorem 26 (a) to (c) each time (1247 samples; 108 have an open end);
 - on 300 random populations `remlCost` is twice the package's `neg_reml` to 7.6e-15; `Λ` of Theorem 16 is `_Curve.speed` of `_path_proof.py`, read side by side;
-- on JOINTN random joint models of 14 items (both ways, links on the value, the slope and the area, two failure modes, late entry, right truncation, intervals) at random parameters `jointLikelihood`, by
-  quadrature of its own, is the package's log-likelihood to JOINTE.
+- on 19 random joint models of 14 items (both ways, links on the value, the slope and the area, two failure modes, late entry, right truncation, intervals) at random parameters `jointLikelihood`, by
+  quadrature of its own, is the package's log-likelihood to 2.1e-8 at worst and 2.2e-12 at the middle one.
 
 **Found wrong on the page:** Theorem 12 (c) asked for no exact reading. Without one there can be a whole curve of highest points: "at least 5" and
 "at most 5" at one time, "at least 3" and "at most 3" at the other. The page now says "and an exact reading". No answer of the package rests on it
