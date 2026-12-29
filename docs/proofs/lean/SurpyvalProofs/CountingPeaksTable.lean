@@ -275,24 +275,26 @@ theorem weibull_oneWay {rows : List Row} (h : ∀ row ∈ rows, row.Legal) (hs :
   refine oneWay_congr (fun alpha ha => ?_) (oneWay_comp f (Or.inr fun x hx y _ hxy => rpow_lt_rpow_of_neg hx hxy (by linarith)) r)
   simp only [Function.comp, rateLik]; rw [scaleAt_rate ha hb]
 
+/-- A row that says something still does on the cumulative hazards of a Gompertz. -/
+lemma flat_says {row : Row} (l : row.Legal) (hs : row.Says) (b : ℝ) : (SolvedGompertzCurve.flat b row).Says := by
+  obtain ⟨seen, l', r, n⟩ := row
+  obtain ⟨-, -, l⟩ := l
+  have up : ∀ {x : ℝ}, l' ≤ x → (x : WithTop ℝ) < r → ((ageSize l' x b : ℝ) : WithTop ℝ) < r.map fun r => ageSize l' r b := fun {x} hx hr => by
+    induction r with
+    | top => exact WithTop.coe_lt_top _
+    | coe r => exact WithTop.coe_lt_coe.mpr (SolvedGompertzCurve.ageSize_less hx (WithTop.coe_lt_coe.mp hr) b)
+  cases seen with
+  | failedAt x => trivial
+  | running x => exact ageSize_pos hs b
+  | failedBy x => exact up l.1.le hs
+  | failedBetween x y => exact hs.imp (fun c => ageSize_pos c b) fun c => up (l.1.trans l.2.1.le) c
+
 /-- **The Gompertz, any shape held**, below 0, 0 or above: any rows in any windows, one of which says something, leave one best rate at most. -/
 theorem gompertz_oneWay {rows : List Row} (h : ∀ row ∈ rows, row.Legal) (hs : ∃ row ∈ rows, row.Says) (b : ℝ) : OneWay (fun k => gompLogLik rows b k) (Ioi 0) := by
   have hL := SolvedGompertzCurve.flat_rows_legal h b
   have hsay : ∃ row ∈ rows.map (SolvedGompertzCurve.flat b), row.Says := by
     obtain ⟨row, hr, hs⟩ := hs
-    refine ⟨_, List.mem_map_of_mem hr, ?_⟩
-    have l := h row hr
-    obtain ⟨seen, l', r, n⟩ := row
-    obtain ⟨-, -, l⟩ := l
-    have up : ∀ {x : ℝ}, l' ≤ x → (x : WithTop ℝ) < r → ((ageSize l' x b : ℝ) : WithTop ℝ) < r.map fun r => ageSize l' r b := fun {x} hx hr => by
-      induction r with
-      | top => exact WithTop.coe_lt_top _
-      | coe r => exact WithTop.coe_lt_coe.mpr (SolvedGompertzCurve.ageSize_less hx (WithTop.coe_lt_coe.mp hr) b)
-    cases seen with
-    | failedAt x => trivial
-    | running x => exact ageSize_pos hs b
-    | failedBy x => exact up l.1.le hs
-    | failedBetween x y => exact hs.imp (fun c => ageSize_pos c b) fun c => up (l.1.trans l.2.1.le) c
+    exact ⟨_, List.mem_map_of_mem hr, flat_says (h row hr) hs b⟩
   have r := hasRidge_rateLik hL hsay 1 (mem_Ioi.mpr one_pos)
   refine oneWay_congr (fun k hk => ?_) (oneWay_add (sumRows rows fun row => row.n * (row.exact * (b * row.aliveAt))) r)
   have hk : 0 < k := hk
