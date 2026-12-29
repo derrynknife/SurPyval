@@ -11,10 +11,13 @@ its atoms and failures (`Data`). *Every law* means any probability law above 0.
 | Theorem 2 | Where none does there is a best answer over each compact set of variances (each range, each one variance) | failures and running units | `frailty_exists_best`, `good_bounded`; `gamma_best_bounded`, `lognormal_best_bounded`, `invGauss_best_bounded`, `stable_best_bounded` | `FrailtyExists` and the files of the laws | |
 | Lemma 2 | Without a gathering direction `A` is bounded above | failures and running units | `gathered_bounded` (`limit_system` for Farkas' lemma) | `FrailtyEnd` | |
 | Theorem 3 | Without either kind of direction there is a best answer over all variances | failures and running units | `gamma_best`, `lognormal_best`, `stable_best` | `FrailtyEnd`, `FrailtyStable` | |
+| Theorem 4 | With a gathering direction, a rising shape for every cause with a failure, and more failures than groups with one, the likelihood has no upper limit | failures and running units, with a level | `frailty_unbounded` | `FrailtyUnbounded` | |
 | Theorem 5 | The inverse Gaussian needs no more than that no direction separates | failures and running units, with a level | `invGauss_best` | `FrailtyInvGaussAll` | |
+| Theorem 6 | With one group every fit with a frailty is lower than one without | failures and running units, with a level; the four laws | `frailty_one_group` | `FrailtyOneGroup` | |
 | Theorem 7 | At one variance the log-likelihood is strictly concave: one best answer, no other peak, no other place with a slope of 0 | failures and running units | `gamma_strict`, `lognormal_strict`, `invGauss_strict`, `frailty_one_best` | `FrailtyConcave` | The text after it, on the positive stable |
 | Prékopa's theorem | The inequality of Prékopa and Leindler on the line, which Theorems 7 and 15 use | | `prekopa_leindler` | `FrailtyPrekopa` | |
 | Theorem 15 | With units inspected the log-likelihood at one variance is concave | failures, running, found between two ages, found failed | `gamma_inspected`, `lognormal_inspected`, `invGauss_inspected` | `FrailtyInspected` | |
+| Theorem 8 | Where no direction separates a climb at one variance converges to the best parameters from any start | failures and running units | `gamma_climb`, `lognormal_climb`, `invGauss_climb`; the climb is `FirstPageClimb.IsClimb` | `FrailtyClimb` | |
 | Theorem 9 | The best at `1 / ν` is a concave `C(ν)` plus a convex `P(ν)`, with the functions of the table | failures and running units, with a level | `gamma_split`, `gammaC_concave`, `gammaP_convex`; the other two laws by `frailty_split` | `FrailtyLevels`, `FrailtyCeiling` | The second pair for the inverse Gaussian, in `ν²`, but for its form (`mass_half`) |
 | Theorem 9a | The same for any baseline and any likelihood of a group given its frailty | any, units inspected among them | `frailty_split`, `gamma_mixes`, `lognormal_mixes`, `invGauss_mixes`, `concaveOn_gamma`, `gamma_any_baseline` | `FrailtyCeiling`, `FrailtyLevels`, `FrailtyAnyBaseline` | |
 | Corollary | Bounds at two variances and one tangent bound every variance between | as Theorems 9 and 9a | `frailty_corollary`, `frailty_ceiling`, `gamma_ceiling`, `cox_ceiling` | `FrailtyCeiling`, `FrailtyLevels`, `FrailtyCoxFit` | |
@@ -26,7 +29,9 @@ its atoms and failures (`Data`). *Every law* means any probability law above 0.
 | Breslow's ties | With the best jumps the likelihood is the criterion of Theorem 11, plus a constant | Cox, Breslow | `breslow_le`, `breslow_ge` | `FrailtyModels` | |
 | Theorem 11 | The Cox criterion: concave in `(β, ω)`; `P` convex, falling, at most 0; `C` concave, rising to 0; the two forms agree; when there is a best answer | Cox, Breslow or Efron, strata and late entry in the risk sets | `coxP_concave`, `coxSup_facts`, `coxC_facts`, `cox_forms_agree`, `cox_best`, `cox_none_if_separated` | `FrailtyCox`, `FrailtyCoxFit` | |
 | Theorem 12 | A bound on `P` next to a variance of 0, and that it is convex | as Theorem 11 | `cox_near_zero`, `cox_near_zero_convex` | `FrailtyCoxFit` | The remarks after it |
+| Theorem 13 | The Laplace criterion of one random intercept: at each `s` one best point; and a highest value at a finite `s`, if some failure has units of two groups at risk | Cox, Breslow or Efron, strata and late entry in the risk sets | `laplace_best`, `best_exists_unique`; `PL_along` and `slope_along` for the matrix, minus the second derivative | `FrailtyLaplace`, `FrailtyLaplaceBest` | |
 | Theorem 13a | Where a combination of the covariates separates there is no fit, with any penalty and random effects of any kind | Cox, Breslow or Efron, strata and late entry in the risk sets | `cox_none_if_separated`, `cox_none_any_effects` | `FrailtyCox`, `FrailtyAnyBaseline` | |
+| Theorem 14 | For every `K` there are `2 K` groups with `K` peaks over the variance, each a peak over all parameters | groups of failures, Exponential; gamma, lognormal, inverse Gaussian | `any_number_of_peaks`; `group_limit` for the limit | `FrailtyPeaks`, `FrailtyPeaksLimit` | The computed table before it |
 | Theorem 16 (a) | With units inspected, where a direction separates one step along it is better | failures, running, inspected | `inspected_none_if_separated` | `FrailtyInspectedBest` | |
 | Theorem 16 (b) | Where none does, and for a Weibull the data say something of the shape, there is a best answer over each compact set of variances | the same | `inspected_exists_best`, `gamma_inspected_best`, `lognormal_inspected_best`, `invGauss_inspected_best` | `FrailtyInspectedBest` | |
 | Theorem 17 | Without a gathering direction, and with a held group, there is one over all variances | the same | `gamma_inspected_all`, `lognormal_inspected_all` | `FrailtyInspectedEnd` | |
@@ -49,7 +54,6 @@ its atoms and failures (`Data`). *Every law* means any probability law above 0.
 | Theorem 23 (b) | The ways are a cone of linear inequalities, made by finitely many rays; the condition on the late entries goes over to them | the same | `cone_forms`, `ways_rays`, `late_of_sum` (`minkowski_weyl` for Minkowski and Weyl) | `FrailtyRays`, `FrailtyCone` | |
 | Theorem 23 (c) | The limit along a way is not above that along one of its rays | the same | `ways_sup`, `grows_on_ray` | `FrailtyRays` | |
 | Theorem 24 | The incidence where the hazards at some covariates grow | several Weibull or Exponential causes, any law | `incidence_limit` | `FrailtyIncidence` | |
-| Theorems 4, 6, 8, 13, 14 | | | *not yet* | | |
 
 The theorems on failures and running units are on any such data, so also for a Weibull for one cause beside an
 Exponential for another; `FrailtyModels` writes the tie out for causes that are all of one kind.
@@ -60,11 +64,13 @@ The positive stable law is taken as any law with `E[exp(-s u)] = exp(-s^α)`; th
 
 `research/lean/check_frailty.py` writes the definitions out in Python. At the package's own fits of random samples the
 log-likelihoods agree to 1e-13: Weibull with the gamma, lognormal and inverse Gaussian, with and without units
-inspected, Weibull and Exponential with late entry by groups, and the Cox criterion with Breslow's and Efron's ties. The lognormal differs by up to 6e-10 at a variance of
+inspected, Weibull and Exponential with late entry by groups, and the Cox criterion with Breslow's and Efron's ties.
+The Laplace criterion of one random intercept agrees to 2e-8, the best effects being those of a general minimiser there. The lognormal differs by up to 6e-10 at a variance of
 1.4, from the 30 Gauss-Hermite nodes of its fit, as the page says.
 
 ## Found on the page
 
-Nothing false so far. One place says less than its proof: Theorem 23 (b) has the ways "that meet the conditions of (a)
-in the groups with a failure, those on `A'_g` left out". The proof takes `G_g = 0` in such a group without a late
-entry, which is what is left there of the condition on `A'_g`; the Lean cone has it too.
+Nothing false. Theorem 23 (b) said less than its proof: in a group with a failure and no late entry the proof takes
+`G_g = 0`, which is what is left there of the condition on `A'_g`. The page now says it.
+
+Theorem 13 is for data in which no coefficient is aliased, as Theorem 11: with one that is there are many best points.
