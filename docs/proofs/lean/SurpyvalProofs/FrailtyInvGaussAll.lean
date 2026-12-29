@@ -198,11 +198,11 @@ lemma quarter_moments : IntegrableOn (fun y => halfDensity y * (y ^ (1 / 4 : ℝ
     have := halfDensity_pos hy
     rw [Real.norm_of_nonneg (by positivity)]; exact hK y hy
 
-/-- The bounds of Lemma 1 for all `κ` in `[0, 1]`: the variances from 1 on, their end included. -/
-lemma far_tails (N : ℕ) : ∃ C, ∀ κ ∈ Icc (0 : ℝ) 1, Tails (farLaw κ) N C (1 / 4) := by
+/-- The quarter powers have bounded means for all `κ` in `[0, 1]`: the variances from 1 on, their end
+included. -/
+lemma far_moments : ∃ B, 1 ≤ B ∧ ∀ κ ∈ Icc (0 : ℝ) 1, Moments (farLaw κ) (1 / 4) B := by
   set B := max 1 (exp 1 * ∫ y in Ioi 0, halfDensity y * (y ^ (1 / 4 : ℝ) + y ^ (-(1 / 4) : ℝ)))
-  refine ⟨_, fun κ hκ => tails_of_moments (farLaw_isFrailty hκ.1) (B := B) (by norm_num) (by norm_num)
-    (le_max_left _ _) ?_ N⟩
+  refine ⟨B, le_max_left _ _, fun κ hκ => ?_⟩
   have key (f : ℝ → ℝ) (hf : Measurable f) (h : ∀ y, 0 < y → 0 ≤ f y ∧ f y ≤ y ^ (1 / 4 : ℝ) + y ^ (-(1 / 4) : ℝ)) :
       Integrable f (farLaw κ) ∧ ∫ y, f y ∂(farLaw κ) ≤ B := by
     have b : ∀ y ∈ Ioi (0 : ℝ), farDensity κ y * f y ≤
@@ -232,6 +232,11 @@ lemma far_tails (N : ℕ) : ∃ C, ∀ κ ∈ Icc (0 : ℝ) 1, Tails (farLaw κ)
   obtain ⟨a3, a4⟩ := key (fun y => y ^ (-(1 / 4) : ℝ)) (by fun_prop) fun y hy =>
     ⟨(p _ hy).le, by linarith [p (1 / 4) hy]⟩
   exact ⟨a1, a2, a3, a4⟩
+
+/-- The bounds of Lemma 1 for all `κ` in `[0, 1]`. -/
+lemma far_tails (N : ℕ) : ∃ C, ∀ κ ∈ Icc (0 : ℝ) 1, Tails (farLaw κ) N C (1 / 4) := by
+  obtain ⟨B, hB, h⟩ := far_moments
+  exact ⟨_, fun κ hκ => tails_of_moments (farLaw_isFrailty hκ.1) (by norm_num) (by norm_num) hB (h κ hκ) N⟩
 
 lemma far_continuous (D : ℕ) {T : ℝ} (hT : 0 < T) : Continuous fun κ => mass (farLaw κ) D T := by
   simp only [mass_far]
