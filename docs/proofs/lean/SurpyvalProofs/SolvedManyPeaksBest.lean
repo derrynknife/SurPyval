@@ -276,10 +276,10 @@ lemma sum_neg {F : Row → ℝ} (h : ∀ row ∈ rows, F row ≤ 0) (hs : ∃ ro
     · linarith
     · linarith [ih ht ⟨row, hrow, hneg⟩]
 
-/-- **Minus the second slope in the rate is above 0**, at every rate above 0, and at a rate of 0 where that is in the domain. -/
-theorem inRate_bends_down (h : ∀ row ∈ rows, row.Legal) (hD : Apart rows) {b k : ℝ} (hb : 0 < b) (hk : 0 ≤ k)
+/-- Minus the second slope in the rate is above 0 if the range of some row ends before its window does. -/
+lemma bends_down_early (h : ∀ row ∈ rows, row.Legal) (hE : ∃ row ∈ rows, ∃ e, Row.EarlyAt e row) {b k : ℝ} (hb : 0 < b) (hk : 0 ≤ k)
     (hz : (b, k) ∈ domain rows) : inRate (inRate (inTwo rows)) (b, k) < 0 := by
-  obtain ⟨-, e, -, ⟨row, hr, he⟩, -⟩ := hD
+  obtain ⟨row, hr, e, he⟩ := hE
   rcases hk.eq_or_lt with rfl | hk
   · -- at a rate of 0
     have h0 : SolvedManyPeaksRows.openFound rows = 0 := hz.2.resolve_right (lt_irrefl _)
@@ -321,6 +321,12 @@ theorem inRate_bends_down (h : ∀ row ∈ rows, row.Legal) (hD : Apart rows) {b
       exact (inTwo_deriv h (mem_domain hb hk')).1.unique (first k' hk')
     rw [(inTwo_deriv h hz).2.unique second]
     exact div_neg_of_neg_of_pos (div_neg_of_neg_of_pos ((hf _ (hb' k hk)).2.2.2 trivial) hb) hb
+
+/-- **Minus the second slope in the rate is above 0**, at every rate above 0, and at a rate of 0 where that is in the domain. -/
+theorem inRate_bends_down (h : ∀ row ∈ rows, row.Legal) (hD : Apart rows) {b k : ℝ} (hb : 0 < b) (hk : 0 ≤ k)
+    (hz : (b, k) ∈ domain rows) : inRate (inRate (inTwo rows)) (b, k) < 0 := by
+  obtain ⟨-, e, -, ⟨row, hr, he⟩, -⟩ := hD
+  exact bends_down_early h ⟨row, hr, e, he⟩ hb hk hz
 
 end Surpyval.SolvedManyPeaksBest
 
