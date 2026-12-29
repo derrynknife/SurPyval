@@ -218,13 +218,13 @@ lemma add_le_ceiling (hT : Touch D c lw rw) {a : ℝ} (ha : 0 < a) (b : ℝ) (i 
 lemma sum_ceiling (w : ℝ) : ∑ i, ceiling c w (D i) = endWeight D c * log w + startWeight D c * log (1 - w) := by
   simp only [ceiling, Finset.sum_add_distrib, ← Finset.sum_mul, endWeight, startWeight]
 
-lemma weights_pos (hT : Touch D c lw rw) : 0 < endWeight D c ∧ 0 < startWeight D c := by
+lemma both_weights_pos (hD : Data D) (hs : lastStart D = c) (he : firstEnd D = c) : 0 < endWeight D c ∧ 0 < startWeight D c := by
   classical
-  haveI := hT.data.nonempty
-  have hn : ∀ i, 0 < (D i).n := fun i => (hT.data.legal i).1
+  haveI := hD.nonempty
+  have hn : ∀ i, 0 < (D i).n := fun i => (hD.legal i).1
   constructor
   · obtain ⟨i, hi⟩ := exists_eq_ciInf_of_finite (f := fun i => insideEnd (D i))
-    have h : insideEnd (D i) = c := hi.trans hT.stop
+    have h : insideEnd (D i) = c := hi.trans he
     have : (D i).EndsAt c := by
       unfold insideEnd at h
       split_ifs at h with h1
@@ -232,13 +232,15 @@ lemma weights_pos (hT : Touch D c lw rw) : 0 < endWeight D c ∧ 0 < startWeight
       · exact absurd h (by simp)
     exact Finset.sum_pos' (fun j _ => by split_ifs; exacts [(hn j).le, le_rfl]) ⟨i, Finset.mem_univ i, by simp [this, hn i]⟩
   · obtain ⟨i, hi⟩ := exists_eq_ciSup_of_finite (f := fun i => insideStart (D i))
-    have h : insideStart (D i) = c := hi.trans hT.start
+    have h : insideStart (D i) = c := hi.trans hs
     have : (D i).StartsAt c := by
       unfold insideStart at h
       split_ifs at h with h1
       · exact ⟨h, h ▸ h1⟩
       · exact absurd h (by simp)
     exact Finset.sum_pos' (fun j _ => by split_ifs; exacts [(hn j).le, le_rfl]) ⟨i, Finset.mem_univ i, by simp [this, hn i]⟩
+
+lemma weights_pos (hT : Touch D c lw rw) : 0 < endWeight D c ∧ 0 < startWeight D c := both_weights_pos hT.data hT.start hT.stop
 
 /-! ## Theorem 4 -/
 
@@ -263,8 +265,8 @@ lemma touch_lt (L : Law) (hT : Touch D c lw rw) (hf : ¬ ∀ i, Fills c lw rw (D
     _ ≤ _ := (split_best hu hv hw.1 hw.2).1
 
 /-- **`T` is reached in the limit** (also a part of Theorem 1): wherever ranges touch at `c` from both sides and no row is a failure at a known time. -/
-theorem touch_near (hL : L.Steep) (hD : Data D) (h0 : ¬ SomeKnown D) (hx : Explains D c) (hu : 0 < endWeight D c) (hv : 0 < startWeight D c) {e : ℝ} (he : 0 < e) :
-    ∃ a b, 0 < a ∧ split (endWeight D c) (startWeight D c) - e < L.lik D a b := by
+theorem touch_tends (hL : L.Steep) (hD : Data D) (h0 : ¬ SomeKnown D) (hx : Explains D c) (hu : 0 < endWeight D c) (hv : 0 < startWeight D c) :
+    ∃ z, Tendsto (fun a => L.lik D a (shift z c a)) atTop (𝓝 (split (endWeight D c) (startWeight D c))) := by
   classical
   set u := endWeight D c with hu'
   set v := startWeight D c with hv'
@@ -305,7 +307,12 @@ theorem touch_near (hL : L.Steep) (hD : Data D) (h0 : ¬ SomeKnown D) (hx : Expl
   have e1 : 1 - u / (u + v) = v / (u + v) := by have : u + v ≠ 0 := by positivity
                                                 field_simp; ring
   rw [e1] at sum
-  obtain ⟨a, ha, h5⟩ := ((eventually_gt_atTop 0).and (sum.eventually_const_lt (show split u v - e < _ from sub_lt_self _ he))).exists
+  exact ⟨z, sum⟩
+
+theorem touch_near (hL : L.Steep) (hD : Data D) (h0 : ¬ SomeKnown D) (hx : Explains D c) (hu : 0 < endWeight D c) (hv : 0 < startWeight D c) {e : ℝ} (he : 0 < e) :
+    ∃ a b, 0 < a ∧ split (endWeight D c) (startWeight D c) - e < L.lik D a b := by
+  obtain ⟨z, sum⟩ := touch_tends hL hD h0 hx hu hv
+  obtain ⟨a, ha, h5⟩ := ((eventually_gt_atTop 0).and (sum.eventually_const_lt (sub_lt_self _ he))).exists
   exact ⟨a, _, ha, h5⟩
 
 lemma Touch.explains (hT : Touch D c lw rw) : Explains D c := ⟨hT.start.le, hT.stop.ge⟩
