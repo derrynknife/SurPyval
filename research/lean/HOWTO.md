@@ -45,6 +45,8 @@ the rest follows.
 | A slope that crosses 0 once, downwards, without concavity | `GeneralBest` | `one_root_of_anti`, `risesFalls_of_slope`, `risesFalls_highest`, `risesFalls_top` |
 | A parameter and its log, or any other parameters | `GeneralBest` | `highest_exp`, `isPeakOf_exp`, `isPeakOf_exp_fst`, `isPeakOf_exp_both`, `highest_comp`, `isPeakOf_comp` |
 | The log of `f`, `F`, `S` and, jointly in both ends, of `F b - F a` is concave, for any law with a log-concave density | `GeneralLogConcave` | `LogConcaveLaw`, `of_density`, `log_range_strictConcave`; the laws `normal_law`, `sev_law` (Weibull), `logistic_law`, `log_gamma_law` |
+| The inequality of Prekopa and Leindler in any number of variables; an integral over some of the variables of a log-concave function is log-concave | `GeneralLeindler` | `leindler`, `integral_logConcave` |
+| An inequality over boxes, checked by the kernel: lower and upper ends as whole numbers over `2 ^ p`, for `+ - * /`, `e^(-x)`, `(1 - e^(-x)) / x`, `2 (e^(-x) - 1 + x) / x²` and the log; boxes that are halved until the check holds | `GeneralIntervals` | `Lo`, `Hi`, `lt_of_hi_lo`, `gLo_spec`, `gHi_spec`, `log_spec`, `cover_spec`, `allBelow_spec` |
 | Newton's steps with halving, or any direction down with halving, arrive from any start | `GeneralDescent` | `Halves`, `halving_arrives` |
 | Any other steps that go down (one number at a time, EM) arrive | `GeneralDescent` | `steps_arrive`, `steps_arrive_of_cont` |
 | Newton's steps for a root from one side never pass it, and arrive | `GeneralDescent` | `newton_from_left`, `newton_from_right` |
@@ -105,6 +107,16 @@ and of a Lean theorem that is not in the file beside it.
 A branch adds files, and changes none of these: `README.md`, `SurpyvalProofs.lean`, another page's files,
 `surpyval/utils/theorems.py`, `docs/Proof Record.rst`. They are made from the notes when the branches are put together.
 
+## A computation in Lean
+
+- First look for a proof without one. Where a quantity is an integral above `q`, differentiate it in `q`: often only the sign of
+  its slope at a zero is needed, and that is elementary.
+- Then leave out variables: a direction in which the inequality is a quadratic needs no boxes.
+- Write the check with `Nat.add`, `Nat.mul`, `Nat.div`, `Nat.shiftRight` themselves, on whole numbers: a step costs the kernel
+  about 2 microseconds. `+` on `Nat` costs a few times that, a structure with several numbers some 60 microseconds, and Mathlib's
+  dyadic intervals 1 to 10 milliseconds. Try the same check in Python first, number for number, and count the boxes.
+- The theorem is closed by one `decide +kernel` for many boxes.
+
 ## Before it counts
 
 Lean vouches for the proof. Whether the statement is that of the page, and its definitions those of the package, is read by
@@ -119,5 +131,7 @@ somebody who did not write it, theorem by theorem. Only then is the word *proven
 4. Lean's traps: `log 0 = 0`, `x / 0 = 0`, whole numbers that stop at 0 when subtracted, an empty set, a supremum that is not
    there, a definition that hides the claim.
 5. No `sorry`, no axiom, no `native_decide`; the axioms printed are the three of Mathlib.
+6. Take each number that the program computes for a verdict (ceilings, floors, gaps, shortcuts by kind of row) and compare it
+   with what the Lean theorem gives for that very case, above all where the code treats a kind of row by a rule of its own.
 
 The answer is READY for a page at a commit, or one complete list. It goes to the writer and to whoever puts the pages together.

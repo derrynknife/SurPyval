@@ -407,3 +407,17 @@ import SurpyvalProofs.TwoLawsNormalFit
 import SurpyvalProofs.TwoLawsSpacings
 import SurpyvalProofs.TwoLawsTable
 import SurpyvalProofs.GeneralLeindler
+import SurpyvalProofs.TruncatedRegressionsEdge
+import SurpyvalProofs.TruncatedRegressionsEdgeBest
+import SurpyvalProofs.TruncatedRegressionsEdgeNormal
+import SurpyvalProofs.TruncatedRegressionsEdgeSmall
+import SurpyvalProofs.TruncatedRegressionsLateBest
+import SurpyvalProofs.CoxCeiling
+import SurpyvalProofs.CoxCode
+import SurpyvalProofs.CoxExactFit
+import SurpyvalProofs.CoxFits
+import SurpyvalProofs.CoxPenalty
+import SurpyvalProofs.CoxRows
+import SurpyvalProofs.CoxSamples
+import SurpyvalProofs.CoxSubcohort
+import SurpyvalProofs.CoxTies
