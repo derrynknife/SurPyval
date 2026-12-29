@@ -297,8 +297,117 @@ theorem families_types {d : ℕ → ℝ → ℝ} {u : ℕ → ℝ} {d' : ℝ →
   have := tendsto_nhds_unique (hP.comp hix) lim
   exact ⟨r, a, hr, by rw [this]; rfl⟩
 
+/-! ## Laws with a density that jumps -/
+
+/-- At `y` the density `g` is next to `c` or lower, and on one side of `y` next to `c`. -/
+def SideAt (g : ℝ → ℝ) (y : ℝ) : Prop :=
+  ∀ e > 0, ∃ δ > 0, (∀ z ∈ Ioo (y - δ) (y + δ), g z ≤ g y + e) ∧
+    ((∀ z ∈ Ioo (y - δ) y, g y - e ≤ g z) ∨ ∀ z ∈ Ioo y (y + δ), g y - e ≤ g z)
+
+/-- The higher density of such a law is its value there. -/
+lemma higher_side {g : ℝ → ℝ} (hg : IsDensity g) {y : ℝ} (h : SideAt g y) : higher (lawOf g) y = g y := by
+  have re : ∀ a b, (lawOf g).real (Icc a b) = ∫ z in Icc a b, g z := fun a b => lawD_real hg measurableSet_Icc
+  have le : ∀ c, NotAbove (lawOf g) y c → c ≤ g y := by
+    intro c hn
+    by_contra! hlt
+    set e := (c - g y) / 3 with he
+    have he0 : 0 < e := by rw [he]; linarith
+    obtain ⟨δ, hδ, h1, -⟩ := h e he0
+    obtain ⟨a, b, ha, hab, hb, hr⟩ := hn (min e δ) (lt_min he0 hδ)
+    have m1 := min_le_left e δ
+    have m2 := min_le_right e δ
+    rw [re] at hr
+    have h2 := setIntegral_mono_on (f := g) (g := fun _ => g y + e) (s := Icc a b) hg.integrable.integrableOn (integrableOn_const (by simp))
+      measurableSet_Icc fun z hz => h1 z ⟨by linarith [hz.1], by linarith [hz.2]⟩
+    rw [setIntegral_const, Real.volume_real_Icc_of_le hab.le, smul_eq_mul] at h2
+    have h3 : (c - min e δ) * (b - a) ≤ (g y + e) * (b - a) := by linarith
+    have h4 := le_of_mul_le_mul_right h3 (by linarith)
+    rw [he] at m1 h4; linarith
+  have mem : NotAbove (lawOf g) y (g y) := by
+    intro e he
+    obtain ⟨δ, hδ, -, h2⟩ := h e he
+    set d := min e δ / 3 with hd
+    have m0 := lt_min he hδ
+    have m1 := min_le_left e δ
+    have m2 := min_le_right e δ
+    have d0 : 0 < d := by rw [hd]; linarith
+    have bound : ∀ a, (∀ z ∈ Icc a (a + d), g y - e ≤ g z) → (g y - e) * (a + d - a) ≤ (lawOf g).real (Icc a (a + d)) := by
+      intro a ha
+      have := setIntegral_mono_on (f := fun _ => g y - e) (g := g) (s := Icc a (a + d)) (integrableOn_const (by simp)) hg.integrable.integrableOn
+        measurableSet_Icc ha
+      rw [setIntegral_const, Real.volume_real_Icc_of_le (by linarith), smul_eq_mul] at this
+      rw [re]; linarith
+    rcases h2 with h2 | h2
+    · refine ⟨y - 2 * d, y - 2 * d + d, by rw [hd]; linarith, by linarith, by linarith, bound _ fun z hz => h2 z ⟨?_, ?_⟩⟩
+      · have := hz.1; rw [hd] at this; linarith
+      · linarith [hz.2]
+    · refine ⟨y + d, y + d + d, by linarith, by linarith, by rw [hd]; linarith, bound _ fun z hz => h2 z ⟨?_, ?_⟩⟩
+      · linarith [hz.1]
+      · have := hz.2; rw [hd] at this; linarith
+  exact le_antisymm (csSup_le ⟨_, mem⟩ le) (le_csSup ⟨g y, le⟩ mem)
+
+lemma sideAt_of_continuousAt {g : ℝ → ℝ} {y : ℝ} (h : ContinuousAt g y) : SideAt g y := by
+  intro e he
+  obtain ⟨δ, hδ, hb⟩ := Metric.continuousAt_iff.1 h e he
+  have key : ∀ z ∈ Ioo (y - δ) (y + δ), |g z - g y| < e := fun z hz => by
+    have := hb (show dist z y < δ by rw [Real.dist_eq, abs_lt]; exact ⟨by linarith [hz.1], by linarith [hz.2]⟩)
+    rwa [Real.dist_eq] at this
+  exact ⟨δ, hδ, fun z hz => by linarith [(abs_lt.1 (key z hz)).2],
+    Or.inl fun z hz => by linarith [(abs_lt.1 (key z ⟨hz.1, by linarith [hz.2]⟩)).1]⟩
+
+/-- So the likelihood of what is known is worked out as for a member. -/
+lemma limLik_density {g : ℝ → ℝ} (hg : IsDensity g) (h : ∀ y, SideAt g y) (k : Known) : limLik (lawOf g) k = k.lik g := by
+  cases k with
+  | failedAt y => exact higher_side hg (h y)
+  | running y => exact lawD_real hg measurableSet_Ici
+  | failedBy y => exact lawD_real hg measurableSet_Iic
+  | failedBetween l r => exact lawD_real hg measurableSet_Icc
+
+lemma limLogLik_density {g : ℝ → ℝ} (hg : IsDensity g) (h : ∀ y, SideAt g y) (rows : List Row) :
+    limLogLik rows (lawOf g) = logLik rows g :=
+  congrArg List.sum (List.map_congr_left fun row _ => by rw [limLik_density hg h])
+
+/-- The data are possible under the density `g`: no row has the density or the chance 0. -/
+def PossibleD (rows : List Row) (g : ℝ → ℝ) : Prop := ∀ row ∈ rows, 0 < row.known.lik g
+
+/-- Densities that converge at every age have log-likelihoods that converge, where the data are possible under the limit. -/
+theorem logLik_tendsto {s : ℕ → ℝ → ℝ} {g : ℝ → ℝ} (hs : ∀ n, IsDensity (s n)) (hg : IsDensity g)
+    (h : ∀ y, Tendsto (fun n => s n y) atTop (𝓝 (g y))) {rows : List Row} (hp : PossibleD rows g) :
+    Tendsto (fun n => logLik rows (s n)) atTop (𝓝 (logLik rows g)) := by
+  have hl := law_tendsto hs hg (.of_forall h)
+  have null : ∀ y, (lawD hg : Measure ℝ) {y} = 0 := fun y => by
+    show (lawOf g) {y} = 0
+    rw [lawOf, withDensity_apply _ (measurableSet_singleton y), setLIntegral_measure_zero _ _ (by simp)]
+  have chance : ∀ S : Set ℝ, MeasurableSet S → (lawD hg : Measure ℝ) (frontier S) = 0 →
+      Tendsto (fun n => ∫ y in S, s n y) atTop (𝓝 (∫ y in S, g y)) := by
+    intro S hS hf
+    have h1 := ProbabilityMeasure.tendsto_measure_of_null_frontier_of_tendsto' hl hf
+    have h2 := (ENNReal.tendsto_toReal (measure_ne_top (lawD hg : Measure ℝ) S)).comp h1
+    rw [← lawD_real hg hS]
+    exact h2.congr fun n => lawD_real (hs n) hS
+  have lik : ∀ k : Known, Tendsto (fun n => k.lik (s n)) atTop (𝓝 (k.lik g)) := by
+    intro k
+    cases k with
+    | failedAt y => exact h y
+    | running y => exact chance _ measurableSet_Ici (by show (lawD hg : Measure ℝ) (frontier (Ici y)) = 0; rw [frontier_Ici]; exact null y)
+    | failedBy y => exact chance _ measurableSet_Iic (by show (lawD hg : Measure ℝ) (frontier (Iic y)) = 0; rw [frontier_Iic]; exact null y)
+    | failedBetween l r =>
+      refine chance _ measurableSet_Icc (measure_mono_null (t := {l, r}) ?_ ?_)
+      · show frontier (Icc l r) ⊆ _
+        rcases le_or_gt l r with hlr | hlr
+        · rw [frontier_Icc hlr]
+        · rw [Icc_eq_empty (not_le.2 hlr), frontier_empty]; exact empty_subset _
+      · rw [Set.insert_eq]; exact measure_union_null (null l) (null r)
+  induction rows with
+  | nil => simp [logLik]
+  | cons row rows ih =>
+    have h1 := ((lik row.known).log (hp row List.mem_cons_self).ne').const_mul row.n
+    have h2 := ih fun r hr => hp r (List.mem_cons_of_mem _ hr)
+    simpa [logLik] using h1.add h2
+
 end Surpyval.LargerFamiliesTypes
 
 #print axioms Surpyval.LargerFamiliesTypes.law_tendsto
 #print axioms Surpyval.LargerFamiliesTypes.peaks_bounded
 #print axioms Surpyval.LargerFamiliesTypes.families_types
+#print axioms Surpyval.LargerFamiliesTypes.logLik_tendsto
