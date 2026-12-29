@@ -1,5 +1,7 @@
 # degradation_joint.rst in Lean
 
+Read: READY at d2d0968ea
+
 Files `SurpyvalProofs/Degradation*.lean`, each with the namespace `Surpyval.<File>`. `ι` is the set of rows, `Fin q → ℝ` a point of
 the stresses or of their coefficients, `⬝ᵥ` their product.
 

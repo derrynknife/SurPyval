@@ -3,6 +3,15 @@
 The Peaks of a Logistic and a LogLogistic on Truncated Data
 ===========================================================
 
+.. What Lean has, written by scripts/proof_record.py: edit LEAN in
+   surpyval/utils/theorems.py
+
+**Not checked by Lean.** What this page shows is worked out here, and Lean has not
+checked it, also where this page calls it proven. :doc:`/What Is Proven` says what the
+difference is.
+
+.. (the end of what Lean has)
+
 *In plain words.* For most families there is one best scale at each shape, and all peaks of the
 likelihood lie on one curve (``counting_peaks``). For a LogLogistic with several ages of entry that is
 false: at one shape there can be several best scales. This page counts them. There are no more than the
@@ -191,7 +200,7 @@ From :eq:`whole`, :math:`\ell_{aa} = - \sum c_j P_j`, :math:`\ell_{ab} = \sum c_
 \le - C s(a) + b \sum |c_j y_j|`. :math:`V a - C s(a)` is concave, with the slope 0 where :math:`S(a) = V / C`, and its highest value or its limit is the one given. The sum has :math:`K \log b` and a term that rises with :math:`b`,
 and :math:`K \ge 0`. :math:`\blacksquare`
 
-**Theorem 6.** (Large :math:`b`.) *Let* :math:`T(u) = V u - V_1 - \sum c_j \max(u - y_j, 0)` *and* :math:`\tau` *the highest of* :math:`T(y_1), \ldots, T(y_J)`. *If* :math:`\tau < 0` *and* :math:`b_1 \ge N / |\tau|`, *for* :math:`b \ge b_1` *and every* :math:`a`
+**Theorem 6.** (Large :math:`b`.) *Let* :math:`T(u) = V u - V_1 - \sum c_j \max(u - y_j, 0)` *and* :math:`\tau` *the highest of* :math:`T(y_1), \ldots, T(y_J)`. *If* :math:`\tau < 0`, :math:`b_1 > 0` *and* :math:`b_1 \ge N / |\tau|`, *for* :math:`b \ge b_1` *and every* :math:`a`
 
 .. math:: \ell \le N \log b_1 + b_1 \tau + \log 2 \sum c^-_j - \sum w L(b_1 e) + \text{const} .
 
@@ -216,7 +225,10 @@ and :math:`K \ge 0`. :math:`\blacksquare`
 *Proof.* Every member is in one of the parts, so none is as high as :math:`\ell_0 + \epsilon`. Those outside the closed and bounded set :math:`b_0 \le b \le b_1`, :math:`b y_1 - A \le a \le b y_J + A` are below :math:`\ell_0`, so the fit is in it. :math:`\ell` is continuous, and has a highest value on it.
 :math:`\blacksquare`
 
-*In the fit* (``fitters/_logistic_ceiling.py``). :math:`\epsilon = 10^{-6}`, and :math:`y_*` is the fit's own place. A box that is not settled is cut in two. For a few hundred samples of all kinds of rows 250 to 700 boxes were enough in most, for ten different ages
+*Ages that cancel.* An age with :math:`c_j = 0` can be left out in Theorems 6 to 8: it adds nothing to :math:`\ell` where :math:`v_j` is 0 too, or else only to :math:`V` and :math:`V_1`. So :math:`y_1` and :math:`y_J` can be the first and the last age with :math:`c_j \ne 0`, and
+:math:`\tau` the highest of :math:`T` at such ages, as the proofs use the ages only through :math:`c_j`.
+
+*In the fit* (``fitters/_logistic_ceiling.py``). An age with :math:`c_j = v_j = 0` is left out, and the ages are divided by their stretch, which changes :math:`\ell` by a number that is the same for all members. :math:`\epsilon = 10^{-6}`, and :math:`y_*` is the fit's own place. A box that is not settled is cut in two. For a few hundred samples of all kinds of rows 250 to 700 boxes were enough in most, for ten different ages
 as for a thousand; with very unequal weights, or ages close together, it can take some thousands. A fit that ends a little short of its peak, as one to very many units can, is taken up to it first. A fit does it at once for up to about 1,000 different ages, and often for some thousands, and ``maximum_check()`` for more.
 
 *It rests on a computation* in ordinary double precision. The ages, as the computer has them, are the data; the rounding of their logs is in the allowance. To every bound two things are added. One is a share of the sum of the sizes of its terms,
