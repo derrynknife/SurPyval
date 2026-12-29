@@ -406,3 +406,4 @@ import SurpyvalProofs.CoxVariance
 import SurpyvalProofs.TwoLawsNormalFit
 import SurpyvalProofs.TwoLawsSpacings
 import SurpyvalProofs.TwoLawsTable
+import SurpyvalProofs.GeneralLeindler
