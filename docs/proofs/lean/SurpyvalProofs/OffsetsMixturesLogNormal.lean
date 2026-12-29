@@ -369,7 +369,7 @@ theorem lognormal_profile_slope (hr : ∀ r ∈ rows, r.Fits x₁) {m s : ℝ �
       (pageSlope rows γ (m γ) (s γ)) γ := by
   have hp := oneBest_of_best hr h
   have hpc := best_moves isOpen_Iio isOpen_half (total_continuous N hr) (fun γ hγ => total_concave N hr hγ) hp
-  have := profile_slope isOpen_Iio isOpen_half (fun γ hγ p hp => total_slope normal_quick hr hγ hp)
+  have := offset_profile_value_slope isOpen_Iio isOpen_half (fun γ hγ p hp => total_slope normal_quick hr hγ hp)
     (totalSlope_continuous normal_quick normal_slope_continuous hr) hp hpc hγ
   rw [pageSlope_is]
   refine this.congr_of_eventuallyEq ?_

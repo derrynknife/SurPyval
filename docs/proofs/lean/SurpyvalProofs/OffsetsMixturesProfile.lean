@@ -5,7 +5,7 @@ import SurpyvalProofs.GeneralBest
 
 For `docs/proofs/offsets_mixtures.rst`: general lemmas on the profile `P γ`, the best of `f γ q` over `q`, where `f γ` is
 concave and has one best `q` for each `γ`. The best `q` moves continuously (`best_moves`); so `P` is continuous; the slope of
-`P` is that of `f` in `γ` with `q` held at its best (`profile_slope`); and a highest point of `P` inside a stretch is a peak of
+`P` is that of `f` in `γ` with `q` held at its best (`offset_profile_value_slope`); and a highest point of `P` inside a stretch is a peak of
 `f` in both (`peak_of_profile`). Nothing here is about the page's families.
 -/
 
@@ -80,7 +80,7 @@ theorem profile_continuous [ProperSpace E] {f : X → E → ℝ} {V : Set X} {U 
   hc.comp (f := fun γ => (γ, p γ)) (continuousOn_id.prodMk (best_moves hV hU hc hf hp)) fun γ hγ => ⟨hγ, (hp γ hγ).1⟩
 
 /-- The slope of the best value is that of `f` in `γ`, with the others held where they are best. -/
-theorem profile_slope {f f' : ℝ → E → ℝ} {V : Set ℝ} {U : Set E} (hV : IsOpen V) (hU : IsOpen U)
+theorem offset_profile_value_slope {f f' : ℝ → E → ℝ} {V : Set ℝ} {U : Set E} (hV : IsOpen V) (hU : IsOpen U)
     (hd : ∀ γ ∈ V, ∀ q ∈ U, HasDerivAt (fun γ => f γ q) (f' γ q) γ)
     (hc : ContinuousOn (fun q : ℝ × E => f' q.1 q.2) (V ×ˢ U)) {p : ℝ → E} (hp : OneBest f V U p) (hpc : ContinuousOn p V)
     {γ₀ : ℝ} (hγ₀ : γ₀ ∈ V) : HasDerivAt (fun γ => f γ (p γ)) (f' γ₀ (p γ₀)) γ₀ := by
@@ -150,8 +150,8 @@ theorem peak_between [ProperSpace E] {f f' : ℝ → E → ℝ} {V : Set ℝ} {U
   have hP := (profile_continuous hV hU hc hf hp).mono hsub
   have m1 : γ₁ ∈ Icc γ₁ γ₂ := left_mem_Icc.mpr h12.le
   have m2 : γ₂ ∈ Icc γ₁ γ₂ := right_mem_Icc.mpr h12.le
-  have d1 := profile_slope hV hU hd hc' hp hpc (hsub m1)
-  have d2 := profile_slope hV hU hd hc' hp hpc (hsub m2)
+  have d1 := offset_profile_value_slope hV hU hd hc' hp hpc (hsub m1)
+  have d2 := offset_profile_value_slope hV hU hd hc' hp hpc (hsub m2)
   obtain ⟨γ, hγ, htop⟩ := isCompact_Icc.exists_isMaxOn ⟨γ₁, m1⟩ hP
   have ne1 : γ ≠ γ₁ := by
     rintro rfl

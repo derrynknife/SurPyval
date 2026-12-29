@@ -68,7 +68,7 @@ lemma exactSlope_continuous (hs : Continuous L.h') (hf : ∀ p ∈ D, x₁ ≤ p
 /-- Where the best shape is `β₀` or less the best log-likelihood has a slope above 0. -/
 lemma rises_below (hL : Bends L β₀) (h : Sample x₁ D) {γ : ℝ} (hγ : γ < x₁) (hb : ¬β₀ < (best L D γ).2) :
     ∃ s, 0 < s ∧ HasDerivAt (prof L D) s γ := by
-  refine ⟨exactSlope L D γ (best L D γ), ?_, profile_slope isOpen_Iio isOpen_half (fun γ hγ q _ => exact_slope h.first hγ q)
+  refine ⟨exactSlope L D γ (best L D γ), ?_, offset_profile_value_slope isOpen_Iio isOpen_half (fun γ hγ q _ => exact_slope h.first hγ q)
     (exactSlope_continuous hL.smooth h.first) (best_spec L h) (best_continuous L h) hγ⟩
   have hq := (best_spec L h γ hγ).1
   obtain ⟨p₀, hp₀, -⟩ := h.isAge

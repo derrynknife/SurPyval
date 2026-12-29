@@ -238,7 +238,7 @@ theorem gamma_offset_slope (h : Ages x n x₁) {γ : ℝ} (hγ : γ < x₁) :
   have c3 : ContinuousOn (fun γ => 1 / wA x n γ) (Iio x₁) := fun γ hγ =>
     (continuousAt_const.div (wA_slope h γ).continuousAt (wA_pos h hγ).ne').continuousWithinAt
   have m1 : MapsTo Prod.fst (Iio x₁ ×ˢ Ioi (0 : ℝ)) (Iio x₁) := fun q hq => hq.1
-  refine (profile_slope (f := ff x n) (f' := fun γ k => -(k * (wI x n γ - 1 / wA x n γ)) + wI x n γ) isOpen_Iio isOpen_Ioi (fun γ hγ k _ => ?_)
+  refine (offset_profile_value_slope (f := ff x n) (f' := fun γ k => -(k * (wI x n γ - 1 / wA x n γ)) + wI x n γ) isOpen_Iio isOpen_Ioi (fun γ hγ k _ => ?_)
     ?_ (shape_best h) (shape_moves h) hγ).congr_deriv (by ring)
   · exact ((((gD_slope h hγ).const_mul k).const_sub (cc k)).sub (wM_slope h hγ)).congr_deriv (by ring)
   · exact ((continuousOn_snd.mul ((c2.comp continuousOn_fst m1).sub (c3.comp continuousOn_fst m1))).neg).add (c2.comp continuousOn_fst m1)

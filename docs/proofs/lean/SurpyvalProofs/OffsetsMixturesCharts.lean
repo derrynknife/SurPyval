@@ -1,4 +1,3 @@
-import SurpyvalProofs.OffsetBoundsBetween
 import SurpyvalProofs.OffsetsMixturesFiniteThree
 
 /-!
@@ -12,9 +11,112 @@ open Set Filter Topology Real MeasureTheory
 
 namespace Surpyval.OffsetsMixturesCharts
 
-open OffsetsMixturesFiniteThree OffsetBoundsBetween
+open OffsetsMixturesFiniteThree
 
 /-! ## The far chart -/
+
+/-- After Lemma 3, the coordinate `q`: with `w = d + e^(-q)` and `w' = d' + e^(-q)`, `0 ≤ d < d'`, the distance `log (w' / w)` rises with `q`; its slope is `r - r' = r (d' - d) / w'`
+and its second `-(r - r') (1 - r - r')`. -/
+theorem distance_near {d d' q : ℝ} (hw : 0 < d + exp (-q)) (hd : d < d') :
+    let r := fun d q => exp (-q) / (d + exp (-q))
+    HasDerivAt (fun q => log ((d' + exp (-q)) / (d + exp (-q)))) (r d q - r d' q) q ∧ r d q - r d' q = r d q * (d' - d) / (d' + exp (-q)) ∧ 0 < r d q - r d' q ∧
+      HasDerivAt (fun q => r d q - r d' q) (-((r d q - r d' q) * (1 - r d q - r d' q))) q := by
+  intro r
+  have hw' : 0 < d' + exp (-q) := by linarith
+  have he := exp_pos (-q)
+  have dw (d : ℝ) : HasDerivAt (fun q => d + exp (-q)) (-exp (-q)) q := ((hasDerivAt_neg q).exp.const_add d).congr_deriv (by ring)
+  have dr {d : ℝ} (h : 0 < d + exp (-q)) : HasDerivAt (fun q => r d q) (-(r d q * (1 - r d q))) q := by
+    refine (((hasDerivAt_neg q).exp).div (dw d) h.ne').congr_deriv ?_
+    simp only [r]; field_simp; ring
+  have e : r d q - r d' q = r d q * (d' - d) / (d' + exp (-q)) := by simp only [r]; field_simp; ring
+  refine ⟨?_, e, ?_, ((dr hw).sub (dr hw')).congr_deriv (by ring)⟩
+  · have := ((dw d').div (dw d) hw.ne').log (div_pos hw' hw).ne'
+    refine this.congr_deriv ?_
+    simp only [Pi.div_apply, r]; field_simp; ring
+  · rw [e]; have : 0 < d' - d := sub_pos.mpr hd
+    simp only [r]; positivity
+
+lemma kernel_moves {a b s : ℝ} (hab : a ≤ b) (h : ∀ v ∈ Icc a b, 0 < 1 + s * v) (j : ℕ) :
+    HasDerivAt (fun s => ∫ v in a..b, v ^ j / (1 + s * v) ^ (j + 1)) (∫ v in a..b, -((j + 1) * v ^ (j + 1) / (1 + s * v) ^ (j + 2))) s := by
+  -- the denominators stay away from 0 near `s`
+  obtain ⟨m, hm, low⟩ : ∃ m > 0, ∀ v ∈ Icc a b, m ≤ 1 + s * v := by
+    obtain ⟨v₀, hv₀, hmin⟩ := isCompact_Icc.exists_isMinOn (nonempty_Icc.mpr hab) (show ContinuousOn (fun v => 1 + s * v) (Icc a b) by fun_prop)
+    exact ⟨_, h v₀ hv₀, fun v hv => hmin hv⟩
+  set B := |a| + |b| + 1 with hB
+  have B0 : 0 < B := by positivity
+  have vB {v : ℝ} (hv : v ∈ Icc a b) : |v| ≤ B := by
+    rw [abs_le]; constructor
+    · linarith [neg_abs_le a, abs_nonneg b, hv.1]
+    · linarith [le_abs_self b, abs_nonneg a, hv.2]
+  set δ := m / (2 * B) with hδ
+  have δ0 : 0 < δ := by positivity
+  have near {s' v : ℝ} (hs : s' ∈ Metric.ball s δ) (hv : v ∈ Icc a b) : m / 2 ≤ 1 + s' * v := by
+    rw [Metric.mem_ball, Real.dist_eq] at hs
+    have h1 : |(s' - s) * v| ≤ δ * B := by rw [abs_mul]; exact mul_le_mul hs.le (vB hv) (abs_nonneg _) δ0.le
+    have h2 : δ * B = m / 2 := by rw [hδ]; field_simp
+    have h3 := (abs_le.mp h1).1
+    have := low v hv
+    nlinarith
+  have ne {s' v : ℝ} (hs : s' ∈ Metric.ball s δ) (hv : v ∈ Icc a b) : 0 < 1 + s' * v := (half_pos hm).trans_le (near hs hv)
+  have cont {s' : ℝ} (hs : s' ∈ Metric.ball s δ) (k l : ℕ) (c : ℝ) : ContinuousOn (fun v : ℝ => c * v ^ k / (1 + s' * v) ^ l) (uIcc a b) := by
+    rw [uIcc_of_le hab]
+    have c1 : ContinuousOn (fun v : ℝ => c * v ^ k) (Icc a b) := (continuous_const.mul (continuous_pow k)).continuousOn
+    have c2 : ContinuousOn (fun v : ℝ => (1 + s' * v) ^ l) (Icc a b) := ((continuous_const.add (continuous_const.mul continuous_id)).pow l).continuousOn
+    exact c1.div c2 fun v hv => pow_ne_zero _ (ne hs hv).ne'
+  have ms := Metric.mem_ball_self (x := s) δ0
+  have toIcc {v : ℝ} (hv : v ∈ uIoc a b) : v ∈ Icc a b := by have := uIoc_subset_uIcc hv; rwa [uIcc_of_le hab] at this
+  have one (k l : ℕ) (s' : ℝ) : (fun v : ℝ => 1 * v ^ k / (1 + s' * v) ^ l) = fun v => v ^ k / (1 + s' * v) ^ l := by funext v; rw [one_mul]
+  have a1 : ∀ᶠ s' in 𝓝 s, AEStronglyMeasurable (fun v => v ^ j / (1 + s' * v) ^ (j + 1)) (volume.restrict (uIoc a b)) := by
+    filter_upwards [Metric.ball_mem_nhds s δ0] with s' hs
+    have := (cont hs j (j + 1) 1).mono (uIoc_subset_uIcc)
+    rw [one] at this
+    exact this.aestronglyMeasurable measurableSet_uIoc
+  have a2 : IntervalIntegrable (fun v => v ^ j / (1 + s * v) ^ (j + 1)) volume a b := by
+    have := (cont ms j (j + 1) 1).intervalIntegrable (μ := volume)
+    rwa [one] at this
+  have a3 : AEStronglyMeasurable (fun v => -((j + 1) * v ^ (j + 1) / (1 + s * v) ^ (j + 2))) (volume.restrict (uIoc a b)) :=
+    ((cont ms (j + 1) (j + 2) (j + 1)).neg.mono uIoc_subset_uIcc).aestronglyMeasurable measurableSet_uIoc
+  have a4 : ∀ᵐ v ∂volume, v ∈ uIoc a b → ∀ s' ∈ Metric.ball s δ, ‖-((j + 1) * v ^ (j + 1) / (1 + s' * v) ^ (j + 2))‖ ≤ (j + 1) * B ^ (j + 1) / (m / 2) ^ (j + 2) := by
+    refine Eventually.of_forall fun v hv s' hs => ?_
+    have p := near hs (toIcc hv)
+    have p0 := ne hs (toIcc hv)
+    have j0 : (0 : ℝ) < j + 1 := by positivity
+    rw [norm_neg, norm_div, norm_mul, norm_pow, norm_pow, norm_eq_abs, norm_eq_abs, norm_eq_abs, abs_of_pos p0, abs_of_pos j0]
+    exact div_le_div₀ (by positivity) (mul_le_mul_of_nonneg_left (pow_le_pow_left₀ (abs_nonneg _) (vB (toIcc hv)) _) j0.le) (pow_pos (half_pos hm) _)
+      (pow_le_pow_left₀ (half_pos hm).le p _)
+  have a5 : ∀ᵐ v ∂volume, v ∈ uIoc a b → ∀ s' ∈ Metric.ball s δ, HasDerivAt (fun s => v ^ j / (1 + s * v) ^ (j + 1)) (-((j + 1) * v ^ (j + 1) / (1 + s' * v) ^ (j + 2))) s' := by
+    refine Eventually.of_forall fun v hv s' hs => ?_
+    have p0 := (ne hs (toIcc hv)).ne'
+    have hl : HasDerivAt (fun s => 1 + s * v) v s' := by simpa using ((hasDerivAt_id' s').mul_const v).const_add 1
+    refine ((hasDerivAt_const s' (v ^ j)).div (hl.pow (j + 1)) (pow_ne_zero _ p0)).congr_deriv ?_
+    simp only [Pi.pow_apply, Nat.add_sub_cancel]; push_cast; field_simp; ring
+  exact (intervalIntegral.hasDerivAt_integral_of_dominated_loc_of_deriv_le (μ := volume) (a := a) (b := b) (F := fun s v => v ^ j / (1 + s * v) ^ (j + 1))
+    (F' := fun s v => -((j + 1) * v ^ (j + 1) / (1 + s * v) ^ (j + 2))) (x₀ := s) (bound := fun _ => (j + 1) * B ^ (j + 1) / (m / 2) ^ (j + 2))
+    (Metric.ball_mem_nhds s δ0) a1 a2 a3 a4 intervalIntegrable_const a5).2
+
+/-- After Lemma 3, the far coordinate: `y' - y` and its first two derivatives in `s` are the integrals from the first time to the second of `1 / (1 + s d)`, `-d / (1 + s d)²` and
+`2 d² / (1 + s d)³`. -/
+theorem distance_far {a b s : ℝ} (hab : a ≤ b) (h : ∀ v ∈ Icc a b, 0 < 1 + s * v) :
+    (s ≠ 0 → ∫ v in a..b, 1 / (1 + s * v) = log (1 + s * b) / s - log (1 + s * a) / s) ∧ (s = 0 → ∫ v in a..b, 1 / (1 + s * v) = b - a) ∧
+      HasDerivAt (fun s => ∫ v in a..b, 1 / (1 + s * v)) (∫ v in a..b, -(v / (1 + s * v) ^ 2)) s ∧
+      HasDerivAt (fun s => ∫ v in a..b, -(v / (1 + s * v) ^ 2)) (∫ v in a..b, 2 * v ^ 2 / (1 + s * v) ^ 3) s := by
+  refine ⟨fun hs => ?_, fun hs => by simp [hs], ?_, ?_⟩
+  · have d (v : ℝ) (hv : v ∈ uIcc a b) : HasDerivAt (fun v => log (1 + s * v) / s) (1 / (1 + s * v)) v := by
+      rw [uIcc_of_le hab] at hv
+      have hl : HasDerivAt (fun v => 1 + s * v) s v := by simpa using ((hasDerivAt_id' v).const_mul s).const_add 1
+      refine ((hl.log (h v hv).ne').div_const s).congr_deriv ?_
+      field_simp
+    refine intervalIntegral.integral_eq_sub_of_hasDerivAt d (ContinuousOn.intervalIntegrable ?_)
+    rw [uIcc_of_le hab]
+    exact continuousOn_const.div (continuous_const.add (continuous_const.mul continuous_id)).continuousOn fun v hv => (h v hv).ne'
+  · have := kernel_moves hab h 0
+    simpa using this
+  · have := (kernel_moves hab h 1).neg
+    refine (this.congr_deriv ?_).congr_of_eventuallyEq (Eventually.of_forall fun s => ?_)
+    · rw [← intervalIntegral.integral_neg]
+      refine intervalIntegral.integral_congr fun v _ => ?_
+      simp only [neg_neg]; try norm_num
+    · simp only [Pi.neg_apply, intervalIntegral.integral_neg, pow_one]; try norm_num
 
 /-- `y`, `y'` and `y''` as integrals from 0 to `d`. -/
 noncomputable def y0 (d s : ℝ) : ℝ := ∫ v in (0)..d, 1 / (1 + s * v)

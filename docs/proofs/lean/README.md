@@ -1007,6 +1007,38 @@ What was tried and found: [`notes/logistic_solved.md`](notes/logistic_solved.md)
 | Theorem 3 | Newton's steps go to the best answer from any start with `b > 0`. | all four kinds | `logisticPO_newton`, `loglogisticPO_newton` | `LogisticSolvedOdds.lean` | The last sentence: that whole steps are taken from some step on, and how fast the distances then fall |
 | Theorem 4 | One look says that there is one best answer, how far below its the likelihood is, and how far off it is. | all four kinds | `logisticPO_verified`, `loglogisticPO_verified` | `LogisticSolvedOdds.lean` |  |
 
+### mixture_highest_peak
+
+What was tried and found: [`notes/mixture_highest_peak.md`](notes/mixture_highest_peak.md).
+
+| Of the page | In one sentence | Data | Lean theorem | File | What is left out |
+| --- | --- | --- | --- | --- | --- |
+| "The turn about an age" | At a peak the slope along `c` is 0, and along the turn about any age the slope is 0 and the second slope not above 0 | failures, running units; the other parts any laws | `peak_slopes` | MixtureHighestPeakTurn |  |
+| Theorem 1 (a) | Every part of a peak has an age with `-1.35 <= z <= 0.8066` | failures; the other parts any laws | `age_near` | MixtureHighestPeakShapes |  |
+| Theorem 1 (b) | At such an age `b δ < ν + 2.7` | the same | `shape_limit` | MixtureHighestPeakShapes | the 3.55 of the text, which is computed |
+| After Theorem 1 | `b d < ν + 2.7` for the smallest gap `d` and the largest ratio `ν`; without ties 3.7 | the same | `shape_limit_all` | MixtureHighestPeakShapes |  |
+| Theorem 2 | `y1 < a < yM`, `b D tanh(b D / 4) >= 1`, so `b D > 2.087` | the same, two ages or more | `other_edges`, `least_spread` | MixtureHighestPeakShapes |  |
+| After Theorem 2 | So every part is in `G0`, and within `1.35 / b` of an age whose gap is below `(ν + 2.7) / b` | the same | `in_G0` | MixtureHighestPeakShapes |  |
+| "What is at the edges that were cut off" | As a weight goes to 0 the likelihood goes to that of one Weibull | failures, running units | `weight_to_zero` | MixtureHighestPeakSlopes | that `b → ∞` holds the runaways, a remark |
+| Theorem 3, first sentence | `Q` with an eigenvalue above 0: no point of the line of two equal parts is a local maximum, and next to it there are better mixtures | failures, running units; the best single Weibull is the only one, as with failures at two ages | `better_mixtures`, `equal_parts_no_peak` | MixtureHighestPeakEqual | that both cases happen, which is computed |
+| Theorem 3, last sentence | Both eigenvalues below 0: every point of that line at the best single Weibull is a local maximum | the same | `equal_parts_peak` | MixtureHighestPeakEqual |  |
+| Lemma 1 | The share of the steepest part in a running unit against its share in a failure, and against that in a later running unit | any number of Weibulls | `shares_of_steepest` | MixtureHighestPeakShares |  |
+| Theorem 4 | Every part of every peak has `b d < L`; the example of an `L` | any number of Weibulls, failures and running units | `shapes_with_running`, `example_limit` | MixtureHighestPeakRunning |  |
+| "The other edges with running units" | `b (y_last - y1) > 1` and `a > y1` | the same, failures at two ages | `edges_with_running` | MixtureHighestPeakRunning |  |
+| Theorem 5 (a) | The bound with every weight at once | any number of parts, any `h` with planes above it | `box_height` | MixtureHighestPeakHeight |  |
+| Theorem 5 (b) | The bound with the weights in a polygon | the same | `box_height_polygon` | MixtureHighestPeakHeight |  |
+| Theorem 5 (c) | At a point with the best weights there, no part's sum is above `N`, one with weight has `N`, and the bound is an equality | the same | `point_height` | MixtureHighestPeakHeight |  |
+| The planes of Theorem 5 | For every law of the first page the log of a row is concave in `(b, c)`, for a failure, a running unit, one found failed and a range; a concave function is below each plane that touches it | any row, no window | `families_concave`, `below_plane` | MixtureHighestPeakHeight |  |
+| After Theorem 5, the loss | Bound (b) is at most the highest `ℓ` on the box plus `K κ²`, `K` from the bounded set and the data alone | any number of Weibulls, failures and running units, a box of any size in the set | `loss_whole` (by `loss_on_box` of MixtureHighestPeakHeight for the small boxes) | MixtureHighestPeakCells | that (a) loses more, a remark |
+| "A box without an end in `a`" | The numbers that take the place of the planes, and that the bound holds with them | a Weibull | `endless_box` | MixtureHighestPeakHeight |  |
+| Theorem 6 (a), (b), (c) and its last sentence | No peak in a box: by the limits; by a slope that is not 0; by a second slope with some multiples of first slopes, above 0; both also divided by the weight | any function | `no_peak_limits`, `no_peak_slope`, `no_peak_curve` | MixtureHighestPeakNoPeak |  |
+| "How they are worked out" | What a row adds if one part moves; `R` is monotone in the ratio and in the weight; what a row adds if all moves, and what the weights take off; both terms are lowest at an end of the range | any `h` with two slopes | `one_part_moves`, `ratio_ways`, `second_term_floor`, `all_moves`, `share_term_floor` | MixtureHighestPeakNoPeak | which numbers and directions are good ones |
+| Theorem 7 (a) | Boxes that cover `G`, each with a bound or without a peak: no peak is higher; none at all if none has a peak | any function | `no_peak_higher` | MixtureHighestPeakAnswer |  |
+| Theorem 7 (b) | With the ball of Theorem 16 of offsets_mixtures its one peak is the highest | any function | `highest_peak` | MixtureHighestPeakAnswer |  |
+| Theorem 7 (c) | With no stop all boxes are put aside after finitely many steps, with right, and no peak is higher than `V + ε` | two Weibulls, failures and running units, any closed bounded `G` with every `b > 0` | `finitely_many_steps`, `aside_right`, `one_size` | MixtureHighestPeakAnswer |  |
+| "The answer", `G` | `[0, 1] x G0 x G0` is closed and bounded and holds all peaks; one half of it is enough; (c) there with nothing else assumed | failures at two ages or more | `peaks_in_G`, `GG_compact`, `half_enough`, `answer_on_failures` | MixtureHighestPeakAnswer |  |
+| "What stops it", 1; "Next to a peak" | A climb that gains `ε` each time ends; the two sizes that are enough next to a peak |  | `rises_end`, `next_to_peak` | MixtureHighestPeakAnswer | the numbers of boxes, which are estimates on the page too; what is said of degenerate points |
+
 ### multistate
 
 What was tried and found: [`notes/multistate.md`](notes/multistate.md).
@@ -1259,8 +1291,8 @@ What was tried and found: [`notes/offsets_mixtures.md`](notes/offsets_mixtures.m
 | "The number K" after Theorem 16 | The third derivative of a row, how far a part can grow, and the bounds for the three laws | exact, running, found failed | `mix_first`, `mix_third`, `mix_third_le`, `part_grows`, `normal_third`, `logistic_third`, `smallest_derivatives`, `smallest_third` | OffsetsMixturesThirdRow | that the numbers are summed for the data in hand |
 | Theorem 17 (a) | LogNormal, Weibull, LogLogistic, Gamma: a highest point where no coefficients explain every failure; an Exponential always | exact, running, any covariates that span | `cured_best_exists`, `cured_exponential_best_exists` (OffsetsMixturesCured), `cured_gamma_best_exists` | OffsetsMixturesCuredGamma |  |
 | Theorem 17 (b) | Else no upper limit | the same | `cured_no_limit` (OffsetsMixturesCured), `cured_gamma_no_limit` | OffsetsMixturesCuredGamma |  |
-| Theorem 18 (a), (b) | Every unit failed: the best share is 1. The `n w` of the running units sum to more than the failures: no best point has the share 1 | exact, running | `share_all_failed`, `share_below_one` (OffsetsMixturesShare), `cured_all_failed`, `cured_share_below_one`, `gamma_share_below_one` | OffsetsMixturesShareLaws |  |
-| Theorem 18 (c) | The ceiling `U`; where its highest value is at most the failures' weight, a best point with the share 1 | exact, running | `share_ceiling`, `upper_concave`, `share_one_best` (OffsetsMixturesShare), `lognormal_share_one`, `gamma_share_one`, `exponential_share_one` | OffsetsMixturesShareLaws | that the condition holds is computed |
+| Theorem 18 (a), (b) | Every unit failed: the best share is 1. The `n w` of the running units sum to more than the failures: no best point has the share 1 | exact, running | `share_all_failed`, `mixture_share_below_one` (OffsetsMixturesShare), `cured_all_failed`, `cured_share_below_one`, `gamma_share_below_one` | OffsetsMixturesShareLaws |  |
+| Theorem 18 (c) | The ceiling `U`; where its highest value is at most the failures' weight, a best point with the share 1 | exact, running | `share_ceiling`, `upper_concave`, `mixture_share_one_best` (OffsetsMixturesShare), `lognormal_share_one`, `gamma_share_one`, `exponential_share_one` | OffsetsMixturesShareLaws | that the condition holds is computed |
 
 ### quick_shapes
 

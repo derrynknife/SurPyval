@@ -8,7 +8,7 @@ may have a kink or where its range ends. Slopes in `b` with the offset held and 
 and `b₂` bound every value of `ℓ`.
 
 The theorem is for any concave function on any convex set that has the line of the offset `k` in it, so for the Exponential and
-the Rayleigh of Theorem 2 (a) alike. The bound holds without the factor `3/2` of the page (`edge_ceiling`).
+the Rayleigh of Theorem 2 (a) alike. The bound holds without the factor `3/2` of the page (`offset_edge_ceiling`).
 -/
 
 open Set Filter Topology
@@ -126,7 +126,7 @@ lemma below_plane (hℓ : ConcaveOn ℝ D ℓ) (hD : ∀ p ∈ D, 0 < p.2) (hk :
     · exact absurd (hnone _ hp) (not_le.mpr (by simp only; linarith))
 
 /-- **Theorem 2a** of offsets_mixtures.rst, with the factor 1 in the place of `3/2`. -/
-theorem edge_ceiling (hℓ : ConcaveOn ℝ D ℓ) (hD : ∀ p ∈ D, 0 < p.2) (hk : ∀ b, 0 < b → (b * k, b) ∈ D) {b₁ b₂ b' E₁ E₂ : ℝ}
+theorem offset_edge_ceiling (hℓ : ConcaveOn ℝ D ℓ) (hD : ∀ p ∈ D, 0 < p.2) (hk : ∀ b, 0 < b → (b * k, b) ∈ D) {b₁ b₂ b' E₁ E₂ : ℝ}
     (hb₁ : 0 < b₁) (h1 : b₁ < b') (h2 : b' < b₂) (hE₁ : HasDerivAt (fun b => ℓ (b * k, b)) E₁ b₁)
     (hE₂ : HasDerivAt (fun b => ℓ (b * k, b)) E₂ b₂) (hE₁0 : 0 < E₁) (hE₂0 : E₂ < 0) (hM₁ : Between ℓ D k b₁) (hM₂ : Between ℓ D k b₂)
     {p : ℝ × ℝ} (hp : p ∈ D) : ℓ p ≤ ℓ (b' * k, b') + (E₁ - E₂) * max (b' - b₁) (b₂ - b') := by
@@ -187,7 +187,7 @@ theorem offset_edge_gap (hℓ : ConcaveOn ℝ D ℓ) (hD : ∀ p ∈ D, 0 < p.2)
     (hb₁ : 0 < b₁) (h1 : b₁ < b') (h2 : b' < b₂) (hE₁ : HasDerivAt (fun b => ℓ (b * k, b)) E₁ b₁)
     (hE₂ : HasDerivAt (fun b => ℓ (b * k, b)) E₂ b₂) (hE₁0 : 0 < E₁) (hE₂0 : E₂ < 0) (hM₁ : Between ℓ D k b₁) (hM₂ : Between ℓ D k b₂)
     {p : ℝ × ℝ} (hp : p ∈ D) : ℓ p ≤ ℓ (b' * k, b') + 3 / 2 * (E₁ - E₂) * max (b' - b₁) (b₂ - b') := by
-  have h := edge_ceiling hℓ hD hk hb₁ h1 h2 hE₁ hE₂ hE₁0 hE₂0 hM₁ hM₂ hp
+  have h := offset_edge_ceiling hℓ hD hk hb₁ h1 h2 hE₁ hE₂ hE₁0 hE₂0 hM₁ hM₂ hp
   have h3 : 0 ≤ (E₁ - E₂) * max (b' - b₁) (b₂ - b') :=
     mul_nonneg (by linarith) ((by linarith : 0 ≤ b' - b₁).trans (le_max_left _ _))
   linarith
