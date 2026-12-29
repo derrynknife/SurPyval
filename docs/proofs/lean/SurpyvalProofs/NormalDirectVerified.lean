@@ -88,7 +88,7 @@ theorem normal_newton (hD : ∀ i, (D i).Legal) (hd : RowsDetermine D) (hE : ∃
   have hS := fallOf_smooth hD hd
   have low := (normal_best_iff_lowest hbest.1 k).1 hbest
   have next : ∀ i, (normNewton D)^[i + 1] θ0 = (fallOf D).newton ((normNewton D)^[i] θ0) := fun i => Function.iterate_succ_apply' _ _ _
-  obtain ⟨a, b⟩ := hS.newton_seq (fallOf_wall hD hE) low (x := fun i => (normNewton D)^[i] θ0) ((dom_iff D _).2 h0) next
+  obtain ⟨a, b⟩ := hS.fall_newton_seq (fallOf_wall hD hE) low (x := fun i => (normNewton D)^[i] θ0) ((dom_iff D _).2 h0) next
   exact ⟨fun i => (dom_iff D _).1 (a i), b, hS.newton_ends low (x := fun i => (normNewton D)^[i] θ0) next b⟩
 
 /-! ## Theorem 3 -/
@@ -221,7 +221,7 @@ noncomputable def gapOf (D : ι → SeenRow p) (θ : Fin (p + 2) → ℝ) (Λ : 
 
 lemma look_of_covers (hD : ∀ i, (D i).Legal) (hb : 0 < θ 0) (hH : ((fallOf D).H θ).PosDef) {Λ : ℝ} (hΛ : Covers D θ Λ) (hu : normDec D θ * Λ ≤ 1 / 2) :
     ∃ θs, (fallOf D).Lowest θs ∧ (∀ θ', (fallOf D).Lowest θ' → θ' = θs) ∧ (fallOf D).G θ - (fallOf D).G θs ≤ gapOf D θ Λ ∧ (fallOf D).len θ (θs - θ) ≤ -log (1 - normDec D θ * Λ) / Λ := by
-  refine (fallOf_smooth hD (determine_of_posDef hH)).look ((dom_iff D θ).2 hb) hΛ.pos hu (slow_of_covers hD hb hH hΛ ?_)
+  refine (fallOf_smooth hD (determine_of_posDef hH)).fall_look ((dom_iff D θ).2 hb) hΛ.pos hu (slow_of_covers hD hb hH hΛ ?_)
   rw [Fall.far, mul_div_cancel₀ _ hΛ.pos.ne']
   have : log (1 / 2) ≤ log (1 - (fallOf D).dec θ * Λ) := log_le_log (by norm_num) (by unfold normDec at hu; linarith)
   rw [one_div, log_inv] at this; linarith
@@ -345,13 +345,13 @@ theorem lognormLik_eq (hp : ∀ i, (D i).AgesPos) {s : ℝ} (hs : 0 < s) (k : �
 def IsLognormBest (D : ι → SeenRow p) (s : ℝ) (k : ℝ × (Fin p → ℝ)) : Prop := 0 < s ∧ ∀ s' k', 0 < s' → lognormLik D s' k' ≤ lognormLik D s k
 
 /-- The best LogNormal is the best Normal of the logs of the ages. -/
-theorem lognormal_best_iff (hp : ∀ i, (D i).AgesPos) {s : ℝ} (hs : 0 < s) (k : ℝ × (Fin p → ℝ)) : IsLognormBest D s k ↔ IsNormBest (onLog D) s k := by
+theorem lognormal_best_of_logs (hp : ∀ i, (D i).AgesPos) {s : ℝ} (hs : 0 < s) (k : ℝ × (Fin p → ℝ)) : IsLognormBest D s k ↔ IsNormBest (onLog D) s k := by
   refine and_congr_right fun _ => forall₂_congr fun s' k' => forall_congr' fun hs' => ?_
   rw [lognormLik_eq hp hs', lognormLik_eq hp hs, sub_le_sub_iff_right]
 
 /-- **Theorem 1** of normal_direct.rst for the LogNormal: one best answer at most. -/
 theorem lognormal_one_best (hD : ∀ i, (D i).Legal) (hp : ∀ i, (D i).AgesPos) (hd : RowsDetermine (onLog D)) {s s' : ℝ} {k k' : ℝ × (Fin p → ℝ)} (h : IsLognormBest D s k) (h' : IsLognormBest D s' k') : s = s' ∧ k = k' :=
-  normal_one_best (onLog_legal hD hp) hd ((lognormal_best_iff hp h.1 k).1 h) ((lognormal_best_iff hp h'.1 k').1 h')
+  normal_one_best (onLog_legal hD hp) hd ((lognormal_best_of_logs hp h.1 k).1 h) ((lognormal_best_of_logs hp h'.1 k').1 h')
 
 /-- **Theorem 2** of normal_direct.rst for the LogNormal: the same steps, on the logs of the ages. -/
 theorem lognormal_newton (hD : ∀ i, (D i).Legal) (hp : ∀ i, (D i).AgesPos) (hd : RowsDetermine (onLog D)) (hE : ∃ i, (D i).Ended) {s : ℝ} {k : ℝ × (Fin p → ℝ)} (hbest : IsLognormBest D s k)
@@ -359,7 +359,7 @@ theorem lognormal_newton (hD : ∀ i, (D i).Legal) (hp : ∀ i, (D i).AgesPos) (
     (∀ i, 0 < (normNewton (onLog D))^[i] θ0 0) ∧ Tendsto (fun i => (normNewton (onLog D))^[i] θ0) atTop (𝓝 (toLine s k)) ∧
       ∃ C N, ∀ i ≥ N, (fallOf (onLog D)).stepLen ((normNewton (onLog D))^[i] θ0) = 1 ∧
         ‖(normNewton (onLog D))^[i + 1] θ0 - toLine s k‖ ≤ C * ‖(normNewton (onLog D))^[i] θ0 - toLine s k‖ ^ 2 :=
-  normal_newton (onLog_legal hD hp) hd (LS.ended_onLog.2 hE) ((lognormal_best_iff hp hbest.1 k).1 hbest) h0
+  normal_newton (onLog_legal hD hp) hd (LS.ended_onLog.2 hE) ((lognormal_best_of_logs hp hbest.1 k).1 hbest) h0
 
 /-- **Theorem 3** of normal_direct.rst for the LogNormal, at the spread `s` and the mean `k` of the log. -/
 theorem lognormal_verified (hD : ∀ i, (D i).Legal) (hp : ∀ i, (D i).AgesPos) {s : ℝ} (hs : 0 < s) (k : ℝ × (Fin p → ℝ)) (hθ : θ = toLine s k) (hH : ((fallOf (onLog D)).H θ).PosDef) {Λ : ℝ}
@@ -371,7 +371,7 @@ theorem lognormal_verified (hD : ∀ i, (D i).Legal) (hp : ∀ i, (D i).AgesPos)
   have e : lineNormLik (onLog D) θ = normLik (onLog D) s k := by rw [hθ]; exact lineNormLik_toLine _ hs k
   have d : lognormLik D s' k' - lognormLik D s k = normLik (onLog D) s' k' - lineNormLik (onLog D) θ := by
     rw [lognormLik_eq hp h1.1, lognormLik_eq hp hs, e]; ring
-  exact ⟨s', k', (lognormal_best_iff hp h1.1 k').2 h1, fun s'' k'' h => h2 _ _ ((lognormal_best_iff hp h.1 k'').1 h), by rw [d]; exact h3, by rw [d]; exact h4, h5⟩
+  exact ⟨s', k', (lognormal_best_of_logs hp h1.1 k').2 h1, fun s'' k'' h => h2 _ _ ((lognormal_best_of_logs hp h.1 k'').1 h), by rw [d]; exact h3, by rw [d]; exact h4, h5⟩
 
 /-- **Corollary 1** of normal_direct.rst for the LogNormal. `D'` are the rows on the logs of the ages, loosened. -/
 theorem lognormal_verified_far {D' : ι → SeenRow p} (hD : ∀ i, (D i).Legal) (hp : ∀ i, (D i).AgesPos) (hl : ∀ i, Loosened (onLog D i) (D' i)) {s : ℝ} (hs : 0 < s) (k : ℝ × (Fin p → ℝ)) (hθ : θ = toLine s k)
@@ -379,7 +379,7 @@ theorem lognormal_verified_far {D' : ι → SeenRow p} (hD : ∀ i, (D i).Legal)
     0 ≤ lineNormLik D' θ - lineNormLik (onLog D) θ ∧ ∃ s' k', IsLognormBest D s' k' ∧ lognormLik D s' k' ≤ lognormLik D s k + gapOf D' θ Λ + (lineNormLik D' θ - lineNormLik (onLog D) θ) := by
   obtain ⟨h0, s', k', h1, h2⟩ := normal_verified_far (onLog_legal hD hp) hl (hθ ▸ toLine_pos hs k) hH hΛ hu
   have e : lineNormLik (onLog D) θ = normLik (onLog D) s k := by rw [hθ]; exact lineNormLik_toLine _ hs k
-  refine ⟨h0, s', k', (lognormal_best_iff hp h1.1 k').2 h1, ?_⟩
+  refine ⟨h0, s', k', (lognormal_best_of_logs hp h1.1 k').2 h1, ?_⟩
   rw [lognormLik_eq hp h1.1, lognormLik_eq hp hs, ← e]; linarith
 
 end Surpyval.NormalDirectVerified
@@ -388,7 +388,7 @@ end Surpyval.NormalDirectVerified
 #print axioms Surpyval.NormalDirectVerified.normal_verified
 #print axioms Surpyval.NormalDirectVerified.normal_verified_far
 #print axioms Surpyval.NormalDirectVerified.lognormLik_eq
-#print axioms Surpyval.NormalDirectVerified.lognormal_best_iff
+#print axioms Surpyval.NormalDirectVerified.lognormal_best_of_logs
 #print axioms Surpyval.NormalDirectVerified.lognormal_one_best
 #print axioms Surpyval.NormalDirectVerified.lognormal_newton
 #print axioms Surpyval.NormalDirectVerified.lognormal_verified

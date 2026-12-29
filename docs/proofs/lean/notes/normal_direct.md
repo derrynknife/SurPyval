@@ -14,8 +14,8 @@
 the other sign, which changes no length and no bound. A row may have covariates, and the mean is then `m + κ'z`; the page is the case without any (`p = 0`). `Covers` asks of `Λ` that it is at least each of the numbers that the page's `Λ` is the largest of.
 In Corollary 1 for the LogNormal the loosened rows are those on the logs of the ages.
 
-**The general parts** (`NormalDirectSteps`, `NormalDirectRate`, `NormalDirectLook`) are of any smooth, strictly convex function on a half space, `Fall`, and can be used for other pages: `Fall.Smooth.newton_seq` (the halved steps get there), `Fall.Smooth.newton_ends` (whole steps
-and squares), `Fall.Smooth.look` (one look).
+**The general parts** (`NormalDirectSteps`, `NormalDirectRate`, `NormalDirectLook`) are of any smooth, strictly convex function on a half space, `Fall`, and can be used for other pages: `Fall.Smooth.fall_newton_seq` (the halved steps get there), `Fall.Smooth.newton_ends` (whole steps
+and squares), `Fall.Smooth.fall_look` (one look).
 
 **Tried against the package.** On 400 random samples of 3 to 11 rows of all four kinds with counts, the log-likelihood, its slope, `H` and the gap of Theorem 3 of these definitions, written out in Python, were those of `sp.Normal`, `sp.LogNormal` and
 `fitters/direct_normal.py` (to 1e-6 or better, the rounding of the plain formulas).

@@ -189,7 +189,7 @@ theorem Fall.Smooth.bounded_sublevel (hS : S.Smooth) {θs : m → ℝ} (hs : S.L
 def Fall.Wall (S : Fall m) : Prop := ∀ R c, ∃ δ > 0, ∀ θ ∈ S.Dom, ‖θ‖ ≤ R → S.G θ ≤ c → δ ≤ S.v ⬝ᵥ θ
 
 /-- With a lowest point and high near `b = 0`, they are closed and bounded. -/
-theorem Fall.Smooth.compact_sublevel (hS : S.Smooth) (hw : S.Wall) {θs : m → ℝ} (hs : S.Lowest θs) (c : ℝ) : IsCompact {θ | θ ∈ S.Dom ∧ S.G θ ≤ c} := by
+theorem Fall.Smooth.fall_compact (hS : S.Smooth) (hw : S.Wall) {θs : m → ℝ} (hs : S.Lowest θs) (c : ℝ) : IsCompact {θ | θ ∈ S.Dom ∧ S.G θ ≤ c} := by
   obtain ⟨R, hR⟩ := hS.bounded_sublevel hs c
   obtain ⟨δ, hδ, low⟩ := hw R c
   let Q : Set (m → ℝ) := Metric.closedBall 0 R ∩ {θ | δ ≤ S.v ⬝ᵥ θ}
@@ -222,7 +222,7 @@ noncomputable def Fall.firstLen (S : Fall m) (θ : m → ℝ) : ℝ :=
 def Fall.Enough (S : Fall m) (θ : m → ℝ) (s : ℝ) : Prop := S.G (θ + s • S.dir θ) ≤ S.G θ - s * S.dec2 θ / 10
 
 open Classical in
-/-- How often a length is halved: until `G` falls enough. (That this ends is `Fall.Smooth.halving_ends`.) -/
+/-- How often a length is halved: until `G` falls enough. (That this ends is `Fall.Smooth.fall_halving_ends`.) -/
 noncomputable def Fall.halvings (S : Fall m) (θ : m → ℝ) (r : ℝ) : ℕ := if h : ∃ i : ℕ, S.Enough θ (r / 2 ^ i) then Nat.find h else 0
 
 /-- The length of a step. -/
@@ -320,7 +320,7 @@ lemma Fall.firstLen_spec (hθ : θ ∈ S.Dom) : 0 < S.firstLen θ ∧ ∀ s, 0 �
     exact ⟨by rw [e]; exact one_pos, fun s h0 hs => S.line_mem hθ (not_le.1 hc) h0 (e ▸ hs)⟩
 
 /-- The halving ends, from any first length that is allowed. -/
-theorem Fall.Smooth.halving_ends (hS : S.Smooth) (hθ : θ ∈ S.Dom) {r0 : ℝ} (h1 : 0 < r0) : ∃ i : ℕ, S.Enough θ (r0 / 2 ^ i) := by
+theorem Fall.Smooth.fall_halving_ends (hS : S.Smooth) (hθ : θ ∈ S.Dom) {r0 : ℝ} (h1 : 0 < r0) : ∃ i : ℕ, S.Enough θ (r0 / 2 ^ i) := by
   rcases (hS.dec2_nonneg hθ).eq_or_lt with h0 | h0
   · refine ⟨0, ?_⟩
     have : S.dir θ = 0 := by rw [Fall.dir, hS.flat_of_dec2 hθ h0.symm]; simp
@@ -336,7 +336,7 @@ theorem Fall.Smooth.halving_ends (hS : S.Smooth) (hθ : θ ∈ S.Dom) {r0 : ℝ}
 lemma Fall.Smooth.halved_spec (hS : S.Smooth) (hθ : θ ∈ S.Dom) {r0 : ℝ} (h1 : 0 < r0) :
     S.Enough θ (r0 / 2 ^ S.halvings θ r0) ∧ (S.halvings θ r0 = 0 ∨ ¬ S.Enough θ (2 * (r0 / 2 ^ S.halvings θ r0)) ∧ 2 * (r0 / 2 ^ S.halvings θ r0) ≤ r0) := by
   classical
-  have hex := hS.halving_ends hθ h1
+  have hex := hS.fall_halving_ends hθ h1
   have e : S.halvings θ r0 = Nat.find hex := by rw [Fall.halvings, dite_eq_left hex]
   have := Nat.find_spec hex
   rw [← e] at this
@@ -394,7 +394,7 @@ lemma Fall.Smooth.newton_falls (hS : S.Smooth) (hθ : θ ∈ S.Dom) (h0 : 0 < S.
   linarith
 
 /-- Any places that follow each other by a step go to the lowest point. -/
-theorem Fall.Smooth.newton_seq (hS : S.Smooth) (hw : S.Wall) {θs : m → ℝ} (hs : S.Lowest θs) {x : ℕ → m → ℝ} (h0 : x 0 ∈ S.Dom) (hx : ∀ i, x (i + 1) = S.newton (x i)) :
+theorem Fall.Smooth.fall_newton_seq (hS : S.Smooth) (hw : S.Wall) {θs : m → ℝ} (hs : S.Lowest θs) {x : ℕ → m → ℝ} (h0 : x 0 ∈ S.Dom) (hx : ∀ i, x (i + 1) = S.newton (x i)) :
     (∀ i, x i ∈ S.Dom) ∧ Tendsto x atTop (𝓝 θs) := by
   have mem : ∀ i, x i ∈ S.Dom := fun i => by
     induction i with
@@ -409,7 +409,7 @@ theorem Fall.Smooth.newton_seq (hS : S.Smooth) (hw : S.Wall) {θs : m → ℝ} (
   have anti : Antitone fun i => S.G (x i) := antitone_nat_of_succ_le step
   have bdd : BddBelow (range fun i => S.G (x i)) := ⟨S.G θs, by rintro _ ⟨i, rfl⟩; exact hs.2 _ (mem i)⟩
   have hl := tendsto_atTop_ciInf anti bdd
-  have hK := hS.compact_sublevel hw hs (S.G (x 0))
+  have hK := hS.fall_compact hw hs (S.G (x 0))
   have inK : ∀ i, x i ∈ {θ | θ ∈ S.Dom ∧ S.G θ ≤ S.G (x 0)} := fun i => ⟨mem i, anti (Nat.zero_le i)⟩
   refine hK.tendsto_nhds_of_unique_mapClusterPt (Eventually.of_forall inK) fun y hy hc => ?_
   have flat : S.dec2 y = 0 := by
@@ -431,4 +431,4 @@ end Steps
 
 end Surpyval.NormalDirectSteps
 
-#print axioms Surpyval.NormalDirectSteps.Fall.Smooth.newton_seq
+#print axioms Surpyval.NormalDirectSteps.Fall.Smooth.fall_newton_seq

@@ -114,7 +114,7 @@ lemma Fall.Smooth.grows (hS : S.Smooth) (hθ : θ ∈ S.Dom) {Λ T : ℝ} (L0 : 
   linarith
 
 /-- **Theorem 3**, for any `Fall`: with `u = λ Λ ≤ 1/2` there is one lowest point, `G` is no lower there than the page says, and it is no further off. -/
-theorem Fall.Smooth.look (hS : S.Smooth) (hθ : θ ∈ S.Dom) {Λ : ℝ} (L0 : 0 < Λ) (hu : S.dec θ * Λ ≤ 1 / 2) (hs : S.Slow θ Λ (S.far θ Λ)) :
+theorem Fall.Smooth.fall_look (hS : S.Smooth) (hθ : θ ∈ S.Dom) {Λ : ℝ} (L0 : 0 < Λ) (hu : S.dec θ * Λ ≤ 1 / 2) (hs : S.Slow θ Λ (S.far θ Λ)) :
     ∃ θs, S.Lowest θs ∧ (∀ θ', S.Lowest θ' → θ' = θs) ∧ S.G θ - S.G θs ≤ offBy (S.dec θ * Λ) / Λ ^ 2 ∧ S.len θ (θs - θ) ≤ S.far θ Λ := by
   have hH := hS.pos θ hθ
   set l := S.dec θ with hl
@@ -201,4 +201,4 @@ theorem Fall.Smooth.look (hS : S.Smooth) (hθ : θ ∈ S.Dom) {Λ : ℝ} (L0 : 0
 
 end Surpyval.NormalDirectSteps
 
-#print axioms Surpyval.NormalDirectSteps.Fall.Smooth.look
+#print axioms Surpyval.NormalDirectSteps.Fall.Smooth.fall_look
