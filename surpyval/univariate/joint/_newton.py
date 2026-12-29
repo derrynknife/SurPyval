@@ -59,7 +59,12 @@ import numpy.typing as npt
 from surpyval.utils.linalg import finite_lstsq, finite_svd
 
 from ._gradient import NoGradient, neg_ll_gradient
-from ._likelihood import neg_ll_at, numeric_theta, settled_nodes
+from ._likelihood import (
+    neg_ll_at,
+    numeric_theta,
+    settled_nodes,
+    unsettled_searches,
+)
 from .joint_model import internal_theta, reported_params
 
 if TYPE_CHECKING:
@@ -246,6 +251,7 @@ class Space:
             return np.inf
         try:
             theta = numeric_theta(self.inside(w, self.signs(w)))
+            unsettled = unsettled_searches()
             at, found, placed = settled_nodes(
                 theta,
                 self.lik,
@@ -258,6 +264,8 @@ class Space:
             return np.inf
         if not np.isfinite(placed.value) or placed.lost:
             return np.inf
+        if unsettled_searches() != unsettled:
+            raise NotFound("an item's mode was not found")
         own, entry = found
         self.last = own[0], None if entry is None else entry[0]
         self.kept = z.tobytes(), at, found, placed

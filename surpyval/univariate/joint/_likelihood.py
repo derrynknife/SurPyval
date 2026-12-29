@@ -473,8 +473,8 @@ def check_weight(weight: Any) -> tuple | None:
 
 #: The rules of a weighted area kept (:func:`_rule_kept`), for up to so many
 #: ages each: a likelihood asks for those of the same few arrays of ages at
-#: every value of its parameters.
-RULES, RULE_AGES = 16, 20_000
+#: every value of its parameters. (At most 58 MB in all.)
+RULES, RULE_AGES = 16, 5_000
 
 
 def _weighted_rule(

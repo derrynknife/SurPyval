@@ -316,3 +316,12 @@ def test_another_branch_beyond_the_end_is_met(k, first, monkeypatch):
         _newton.end(made, along, 3.84)
     monkeypatch.setattr(_newton, "_no_other_branch", lambda *args: None)
     assert _newton.end(made, along, 3.84)[0] < first - 0.3
+
+
+def test_an_item_away_from_its_mode_is_left_to_the_search(model, monkeypatch):
+    best = model.neg_ll()
+    space = _newton.Space(model, best)
+    count = iter([3, 4])
+    monkeypatch.setattr(_newton, "unsettled_searches", lambda: next(count))
+    with pytest.raises(_newton.NotFound, match="mode was not found"):
+        space.F(np.zeros(space.w_hat.size))

@@ -262,6 +262,12 @@ covariance to the last bit; right truncation the same first 12 likelihoods (its
 fit takes too long). `fading_fits_to_the_bit.py`. Accelerated models take no
 `weight`.
 
+Another end that differs, met in a second reading of this code: a sample of 12
+to 30 items, the lower 99% end of `corr_a_b`, Newton -1 and the search -0.8315.
+Newton is right: with a likelihood written from the model alone and `sd_b` next
+to 0, half the deviance is 2.926 at every correlation from -0.85 to -1 (the
+critical value is 3.317).
+
 ## 8. What was left out, and what it would save
 
 - The reduced likelihood (sections 2 to 4): one likelihood and its slopes 3 to 5
