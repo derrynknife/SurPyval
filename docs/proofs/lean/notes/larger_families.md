@@ -38,6 +38,10 @@ The densities `ggamma` and `expow` are the package's, of the log of the age. The
 The log-likelihood `logLik` with them was compared with the package's on 120 random samples of three to eight rows of every kind, with weights: the
 same to 1.4e-12 of its size (the package's on the age, and the logs of the failures' ages added). `genF` and `beta4` were compared at 300 random members each.
 
+Not in Lean: the text of the sections "How many peaks", which has no theorem of its own. That is the least distance of a peak from a valley, that a closed range
+of `k > 0` has finitely many peaks (which uses Lemma 4 along a line, not as in `families_range_bend`), and the examples with two peaks or with two that are
+equally good, whose numbers are computed.
+
 Two shorter proofs. Theorem 13's last claim: keep the one tail's rate and slow the other, and the new density is everywhere at least `p / p'` times the
 old one; no slopes and no best answer are needed. Theorem 14, both shapes at least 1: a density that is `F` at an age has halved for every `2 / F`
 past it, on whichever side its peak is, so the row that begins after the last failure is enough.
