@@ -184,3 +184,17 @@ import SurpyvalProofs.RegressionsLine
 import SurpyvalProofs.RegressionsLooked
 import SurpyvalProofs.RegressionsModels
 import SurpyvalProofs.RegressionsScaled
+import SurpyvalProofs.LateGompertz
+import SurpyvalProofs.LateGumbel
+import SurpyvalProofs.LateHalleyNumbers
+import SurpyvalProofs.LateLastShape
+import SurpyvalProofs.LateLastSteps
+import SurpyvalProofs.LateMeasure
+import SurpyvalProofs.LateMeasureExists
+import SurpyvalProofs.LateMeasureSteps
+import SurpyvalProofs.LateProcesses
+import SurpyvalProofs.LateShare
+import SurpyvalProofs.LateShareWeibull
+import SurpyvalProofs.LateUnits
+import SurpyvalProofs.LateUnitsEnds
+import SurpyvalProofs.LateZeros
