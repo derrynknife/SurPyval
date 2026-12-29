@@ -6682,6 +6682,7 @@ The rows of 2026-10-29 and 2026-10-30 that were still proposed were reviewed by 
 | Decision | By | Reason | Status |
 |---|---|---|---|
 | mypy is checked in one environment: Python 3.12 with a fresh `requirements_dev.txt`, which pins `mypy==2.4.1`; `pandas-stubs` is not part of it. numpy is not pinned there. On 3.11 the one error left (`numpy.linalg.qr(..., mode="r")` typed as a `QRResult` by numpy 2.4's stubs) is left as it is (#1804). | proposed | The result depends on the Python, numpy and mypy versions. The test jobs install the same file, so a numpy pin would hold them back (and 2.5 does not install on 3.11); the lint result does not need one today. | done |
+| The lint job, and it alone, installs a numpy below 2.6 after `requirements_dev.txt`. The test jobs stay on the newest numpy. | wanted by the maintainer | mypy 2.4.1 does not finish on the package with numpy 2.6.0's type stubs (28 December 2026): the job was stopped at its 15 minutes, a run by hand after 86 with 10 GB of memory in use. With 2.5.5 the job's mypy step took 3 to 6. To be lifted when a newer numpy or mypy gets through. | done |
 
 ### Regressions on a discrete baseline (23 Dec 2026)
 
