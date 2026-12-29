@@ -6,9 +6,8 @@ Proofs: Additive and Excess Hazards, Spreads on Covariates, Lives on a Line
 .. What Lean has, written by scripts/proof_record.py: edit LEAN in
    surpyval/utils/theorems.py
 
-**Not checked by Lean.** What this page shows is worked out here, and Lean has not
-checked it, also where this page calls it proven. :doc:`/What Is Proven` says what the
-difference is.
+**Checked by Lean:** every theorem of this page. :doc:`/What Is Proven` says what that
+means.
 
 .. (the end of what Lean has)
 
@@ -674,7 +673,8 @@ For failures and units still running, watched from 0, (a) and (b) are Theorem A5
 failed at its first look, with a covariate of its own, is what (a) is about: any higher hazard there explains it better.
 
 **Theorem A14.** (the fit in hand) *Let* :math:`c_k(v) \ge 0` *be the conditions of* :math:`S`, *for the free parameters*
-:math:`v`, *and* :math:`\hat v` *the fit. Let* :math:`p_j` *be points where* :math:`\ell` *is finite, with slopes* :math:`s_j`,
+:math:`v`, *and* :math:`\hat v` *the fit. Let* :math:`p_j` *be points, in* :math:`S` *or not, at which every failure's* :math:`h_i(a_i)`
+*and every* :math:`u_i` *of a unit found failed is above 0, with* :math:`s_j` *the slopes of* :eq:`everyrow` *there*,
 *let* :math:`\hat s` *be the slope at* :math:`\hat v`, *and let* :math:`w_j > 0`, :math:`m_k > 0` *(for some of the* :math:`k`\ *) with*
 
 .. math::
@@ -688,7 +688,8 @@ failed at its first look, with a covariate of its own, is what (a) is about: any
 
     \ell(v) \le \ell(\hat v) + \sum_j w_j (\hat s - s_j)' (p_j - \hat v) + \sum_k m_k c_k(\hat v) .
 
-*Proof.* A concave function is nowhere above its tangent planes, and :math:`m_k c_k(v) \ge 0`:
+*Proof.* The formula :eq:`everyrow` is concave wherever those numbers are above 0, as they are linear in the parameters, and where
+:math:`\ell` is finite on :math:`S` they are. A concave function is nowhere above its tangent planes, and :math:`m_k c_k(v) \ge 0`:
 
 .. math::
 

@@ -2,7 +2,7 @@
 
 Read: READY at cb2555cd3
 
-Every theorem and lemma of the page is here, for any mix of failures at known ages, units still running, units found failed and
+Every theorem and lemma of the page is here, but for one remark in Theorem 4 (below), for any mix of failures at known ages, units still running, units found failed and
 ranges, with any weights above 0, and no truncation, as on the page.
 
 It is proven once for any law of the line whose log density has a slope that falls strictly (`Law`), and once for any family of
@@ -45,6 +45,9 @@ function, density and parameters: `weibull_member`, `lognormal_member`, `loglogi
   `maximum_exists` true and 779 are refused with `NoFiniteMaximumError`. In every one the condition says the same.
 - `ceiling` in `surpyval/utils/maximum_proof.py`, read beside `InHand`, `gap`, `reach` and `fit_verified`: the points, the check on the
   slopes, the allowance `ρ = η / (4 d)`, the number and the simplex are the same.
+
+- With weights the package first scales them to the average 1, so its log-likelihood is that of `Units` times a number. The best answer
+  is the same.
 
 ## Found wrong on the page
 

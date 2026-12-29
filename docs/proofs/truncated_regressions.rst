@@ -6,19 +6,18 @@ Proofs for Regressions on Truncated Data
 .. What Lean has, written by scripts/proof_record.py: edit LEAN in
    surpyval/utils/theorems.py
 
-**Checked by Lean in part.** In Lean: Theorems 1, 2, 3, 4, 5, 6, 7, 8, 9 and 10; Lemmas
-1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 14, 15, 16, 17, 18 and 19; Corollaries 1, 2, 3
-and 13. In Lean with limits: Lemma 20 (for ``WeibullPH``); Theorem 11 (for
-``WeibullPH``); Theorem 14 (for ``WeibullPH``); Theorem 15 (for ``WeibullPH``, left out:
-(c)); Theorem 16 (for ``WeibullPH``); Theorem 17 (for ``WeibullPH``); Theorem 18 (for
-``WeibullPH``); Corollary 4 (for ``WeibullPH``); Corollary 6 (for ``WeibullPH``);
-Corollary 8 (for ``WeibullPH``); Corollary 9 (for ``WeibullPH``, left out: its second
-and third part); Corollary 11 (for ``WeibullPH``, left out: (b), (c)); Lemma 13 (left
-out: for ``s = -∞`` that the slope used is the *steepest*; the ceiling, which is what a
-proof uses, holds there too. The bound by trapezoids where the two ends are close);
-Theorem 13 (left out: the cases that rest on Theorem 11). Everything else is worked out
-here, and Lean has not checked it, also where this page calls it proven. :doc:`/What Is
-Proven` says what the difference is.
+**Checked by Lean in part.** In Lean: Theorems 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11 and 13;
+Lemmas 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 14, 15, 16, 17, 18 and 19; Corollaries 1,
+2, 3 and 13. In Lean with limits: Lemma 20 (for ``WeibullPH``); Theorem 14 (for
+``WeibullPH``); Theorem 15 (for ``WeibullPH``, left out: (c)); Theorem 16 (for
+``WeibullPH``); Theorem 17 (for ``WeibullPH``); Theorem 18 (for ``WeibullPH``);
+Corollary 4 (for ``WeibullPH``); Corollary 6 (for ``WeibullPH``); Corollary 8 (for
+``WeibullPH``); Corollary 9 (for ``WeibullPH``, left out: its second and third part);
+Corollary 11 (for ``WeibullPH``, left out: (b), (c)); Lemma 13 (left out: for ``s = -∞``
+that the slope used is the *steepest*; the ceiling, which is what a proof uses, holds
+there too. The bound by trapezoids where the two ends are close). Everything else is
+worked out here, and Lean has not checked it, also where this page calls it proven.
+:doc:`/What Is Proven` says what the difference is.
 
 .. (the end of what Lean has)
 

@@ -6,14 +6,12 @@ Proofs for Fits to Truncated Data
 .. What Lean has, written by scripts/proof_record.py: edit LEAN in
    surpyval/utils/theorems.py
 
-**Checked by Lean in part.** In Lean: Lemmas 1, 2 and 3; Theorems 1, 2, 3, 4, 4a, 5, 8a,
-11, 17, 19, 20 and 21; Corollaries 1, 2 and 3. In Lean with limits: Theorem 7 (for
-``Weibull``; for ``LogNormal``); Theorem 7a (for ``Logistic``, ``LogLogistic``); Theorem
-9 (left out: Theorem 6 for such data: its proof finds members above the limit and then
-uses Theorem 2, which is here); Theorem 13 (left out: (b): all of it); Theorem 14 (left
-out: (c): all of it). Everything else is worked out here, and Lean has not checked it,
-also where this page calls it proven. :doc:`/What Is Proven` says what the difference
-is.
+**Checked by Lean in part.** In Lean: Theorems 1, 2, 3, 4, 4a, 5, 6, 7, 7a, 7b, 7c, 7d,
+7e, 8, 8a, 11, 13, 14, 16, 17, 19, 20 and 21; Lemmas 1, 2 and 3; Corollaries 1, 2 and 3.
+In Lean with limits: Theorem 9 (left out: Theorem 6 for such data: its proof finds
+members above the limit and then uses Theorem 2, which is here). Everything else is
+worked out here, and Lean has not checked it, also where this page calls it proven.
+:doc:`/What Is Proven` says what the difference is.
 
 .. (the end of what Lean has)
 
@@ -1006,14 +1004,26 @@ the LogLogistic with one age of entry, where Theorem 7a settles :math:`D = 0`: t
 the Logistic on the logs, with failures only: ten units that entered at 10 and failed at 15, and one
 that entered at 1 and failed at 4.*
 
-*Proof.* **This step rests on a computation**, of the kind of that in Theorem 9a. Take the shape and
-the scale for the parameters, and :math:`\ell` for the log of the age. With the shape from 2 to 3.6 and
-the scale from 2 to 8.8, :math:`\ell` is above -1.048 at (2.77, 5.63) and below -1.089 on the whole
-border. With the shape from 4.1 to 10 and the scale from 11.3 to 17 it is above -0.845 at (6.27, 14.03)
-and below -1.011 on the border. So the highest value on each rectangle is inside it, and is a peak.
-The rectangles do not meet. :math:`\blacksquare`
+*Proof.* Take the shape :math:`a` and :math:`s = 15^a e^b` for the parameters, and :math:`\ell` for the
+log of the age. At :math:`a = 3` the likelihood is :math:`3^{11} P(s)^{10} R(s)`, with
 
-(The computation is in ``research/best_answer/loglogistic_one_entry/entry_ages.py``.) So the last
+.. math::
+
+    P(s) = \frac{s (1 + \frac{8}{27} s)}{(1 + s)^2} , \qquad R(s) = \frac{w (1 + \frac{w}{64})}{(1 +
+    w)^2} , \quad w = \frac{64 s}{3375} .
+
+:math:`P` rises to :math:`s = 27 / 11` and falls after it. :math:`R` rises to :math:`w = 32 / 31`, where it
+is 16/63, its highest value. So on a stretch from :math:`u` to :math:`v`, with :math:`27 / 11 \le u` and
+:math:`v \le 54`, the likelihood is at most :math:`3^{11} P(u)^{10} R(v)`. That is below 0.35 on each of 33
+stretches from 3 to 31.95. Up to 3 it is at most :math:`3^{11} P(27 / 11)^{10} R(3)`, and from 31.95 on at
+most :math:`3^{11} P(31.95)^{10} \cdot 16 / 63`, both below 0.35. So every member with the shape 3 is below
+0.35. At the shape 2.75 and the scale 5.58 the likelihood is above 0.3501, at the shape 6 and the scale 13.92
+above 0.428. By Theorem 1 it ends at no more than :math:`e^B = 0.039` on every way out. So on each side of the
+shape 3 the members with 0.35 or more are in a closed and bounded set, and the highest of them is not at the
+shape 3: it is a peak. :math:`\blacksquare`
+
+(The peaks are at the shape 2.77 and the scale 5.63, where :math:`\ell` is -1.047, and at 6.27 and 14.03,
+where it is -0.844; ``research/best_answer/loglogistic_one_entry/entry_ages.py``.) So the last
 statement of Theorem 7a needs the one entry age. With units found failed, or failed in a range,
 :math:`G` need not be concave even with one entry age, and whether there can be two peaks then is
 **not known**.

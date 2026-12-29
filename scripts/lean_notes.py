@@ -293,7 +293,13 @@ def read(note: Path) -> tuple[dict[str, Entry], list[str]]:
         told.append(f"{page}: there is no file {name}.lean")
         del files[name]
     there = {name for path in files.values() for name in _names(path)}
-    # (or in one other file)
+    # (or in one other file, of all or of those of this page)
+    for path in (LEAN / "SurpyvalProofs").glob(f"{first}*.lean"):
+        if (names := _names(path) & {n for row in found for n in row.by}) - (
+            there
+        ):
+            files.setdefault(path.stem, path)
+            there |= names
     there |= {name for row in found for name in row.by if _alone(name)}
     for row in found:
         # (a cell can hold a formula beside the names)

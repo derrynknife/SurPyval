@@ -161,7 +161,33 @@ Checked by Lean, for any data of the kind named:
    * - Proportional odds and proportional hazards of the other baselines (a LogNormal, say)
      - Any censoring, with a failure at a known age
      - What is enough for a best answer, and data that have none; for the hazards, also
-       when the likelihood grows without end
+       when the likelihood grows without end; and that a fit which
+       ``model.maximum_check()`` shows to be the best is so
+   * - ``CoxPH`` and the models that maximise the same likelihood: by cause, ``FineGray``,
+       recurrent events, matched sets, case-cohort samples
+     - Any that they take, with any ties
+     - Exactly which data have a best answer, and when there is only one; and how much
+       better any other coefficients can be than those of a fit in hand
+   * - Poisson, Geometric, NegativeBinomial, BetaGeometric, Hypoexponential, and
+       ``Discretize`` of a Weibull, a LogNormal or a LogLogistic
+     - Any censoring
+     - Which data have a best answer; for the Poisson, the Geometric and ``Discretize`` that
+       there is only one; for the others (a Hypoexponential of two stages) that a fit shown
+       to be the best is so
+   * - ``ExponentialAH``, ``AH(Rayleigh)``
+     - Any censoring, entered late or not
+     - Which data have a best answer, that every peak is one, and how much better any other
+       can be
+   * - Repairable systems: renewal and imperfect repair with a Weibull life
+     - Failures and items still running
+     - Exactly which data have a best answer
+   * - ``GammaProcess``, ``WienerProcess``, ``DestructiveDegradation``
+     - With or without stresses
+     - Which data have a best answer; and how much better any other can be (not with a
+       Weibull or a LogLogistic response)
+   * - Recurrent events with a frailty
+     - Watched from the start
+     - What is enough for a best answer, and how much better any other can be
    * - Weibull with ``solve=True``
      - Any censoring, any truncation
      - The limits that no likelihood on a piece of the shapes can pass, by which the best

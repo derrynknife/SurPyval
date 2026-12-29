@@ -1,8 +1,8 @@
 # truncated_regressions.rst in Lean
 
-Read: READY at 0a584610f
+Read: READY at cd022511d
 
-So far: Lemmas 1 to 19, Theorems 1 to 10 and 13, and Corollaries 1 to 3 and 13. So all that a "verified" rests on is here, and when there is a best answer by the rows. (What
+So far: Lemmas 1 to 19, Theorems 1 to 11 and 13, and Corollaries 1 to 3 and 13. So all that a "verified" rests on is here, and when there is a best answer by the rows. (What
 other files have of the later theorems for the Weibull is not in the table yet.) The theorems are in the namespace `Surpyval.TruncatedRegressions`,
 in files that begin `TruncatedRegressions`; the table gives the rest of each name. A cell is `Cell` (points `P`, directions `D`, as many as one likes), a plane is its
 values at the points and its slopes along the directions, and `IsCeiling c M g π π'` says that the plane is a ceiling of `g` on the part of the cell in `M`, a set
@@ -36,7 +36,7 @@ such as `b > 0`. What a row adds is `rowTerm`, made from the law's distribution 
 | Theorem 3 | With every second slope below 0 the log-likelihood is strictly concave there, and a mix of tangents whose slopes cancel bounds it. | | `concave_next_to_fit`, `tangent_mix_bound` | `Cells` | (That a matrix has no eigenvalue at or above 0 is written as: its form is below 0 in every direction) |
 | Theorem 4 | (1) A fit is short by at most the gap. (2) There is a best answer. | (1) any function, (2) any continuous one, on `b > 0` or on any set of parameters, such as all `k` with `b` held; the log-likelihoods are continuous | `verified_gap`, `verified_exists`; `verified_gap_any`, `verified_exists_any`; `likelihood_continuous`, `exponential_likelihood` | `Cells`, `Held` | |
 | Theorem 5 | There is none. | Any function, on the same sets | `no_highest_of_cells`; `no_highest_of_cells_any` | `Cells`, `Held` | |
-| Lemma 17 | The slopes of a row as sums of parts, and between which numbers each part is on a cell. | Any row, the three laws; ages at least 0 where the page asks it | `logistic_slopes`, `logistic_parts`; `smallest_slopes`, `smallest_parts`, `start_least`; `normal_slopes`, `normal_means_fall`, `means_finite`, `ran_on_slopes` | `Slopes` | |
+| Lemma 17 | The slopes of a row as sums of parts, and between which numbers each part is on a cell. | Any row, the three laws, an Exponential too; ages at least 0 where the page asks it; the least `b` of a cell may be 0 | `logistic_slopes`, `logistic_parts`; `smallest_slopes`, `smallest_parts`, `start_least`, `exponential_slope`; `normal_slopes`, `normal_means_fall`, `means_finite`, `ran_on_slopes` | `Slopes` | |
 | Lemma 18 | The slopes far out, by groups. | Logistic and smallest value, as there | `logistic_tail_up`, `logistic_tail_down`, `oneLess_between`, `smallest_tail`, `smallest_slope_tail`, `slope_by_groups` | `Tails` | |
 | After Lemma 18 | The two criteria by which a slope is above 0 all over a cell, and the finitely many numbers that decide the second with one covariate. | | `above_by_one_group`, `above_by_sides`, `stretch_above`, `beyond_above` | `Tails` | |
 | Theorem 6 | (a) A rule that explains every row and an exact failure: no upper limit; a rule with room and no exact failure: as near to 0 as one likes. (b) A mix of the covariates that pushes no unit against its row: it rises for ever. No best answer. | Any rows and windows, the three laws | `no_limit_if_rule`, `none_if_rule_with_room`, `rises_along`, `none_if_one_way` | `None` | |
@@ -49,7 +49,8 @@ such as `b > 0`. What a row adds is `rowTerm`, made from the law's distribution 
 | Theorem 9 | Zero-inflated: a sum of two log-likelihoods without a common parameter, best exactly if both are, and the first is concave. | Any of the three laws and links | `zero_splits`, `zero_best_iff`, `zero_short_by`, `binary_concave` | `Zeros` | |
 | Theorem 10 | A point with the slope 0 is higher than every other: (a) smallest value, failures and running units with late entry; (b) normal, failures in any windows; (c) no windows. | As there | `one_peak_followed`, `one_peak_normal`, `one_peak_no_windows`, `one_peak` | `OnePeak`, `Climb` | |
 | Corollary 13 | With the shape held the log-likelihood of (a) is strictly concave. | Any shape held above 0 | `one_peak_held` | `OnePeak` | |
-| Theorem 13 | A climb goes to the best answer from any start. | The kinds of Theorem 10 with 1 to 3 of Theorem 7; any smooth parameters | `climb_to_best_of_three`, `climb_arrives` | `Climb` | The cases that rest on Theorem 11. |
+| Theorem 11 | Exactly when there is a best answer: no mix as in Theorem 6 (b), no rule, and a rise from the best law at the edge, if there is one. | (a) smallest value, failures and running units with late entry; an Exponential, by the first alone; (b) normal, failures in any windows | `late_best_iff`, `late_edge_is_the_limit`, `exponential_late_best_iff`; `normal_edge_best_iff`, `edge_is_the_limit`, `edgeRise_is_the_slope` | `EdgeSmall`, `LateBest`; `Edge`, `EdgeNormal`, `EdgeBest` | |
+| Theorem 13 | A climb goes to the best answer. | The kinds of Theorem 10 with 1 to 3 of Theorem 7, or as under Theorem 11; any smooth parameters | `climb_to_best_of_three`, `climb_arrives`; `late_climb_arrives`, `normal_climb_arrives` | `Climb`, `LateBest`, `EdgeBest` | |
 
 ## Read this first
 
@@ -58,7 +59,10 @@ such as `b > 0`. What a row adds is `rowTerm`, made from the law's distribution 
 - An Exponential is there twice, as on the page: with `v` the age and `b` held at 0 for the ceilings (`expTerm`), and with `v` the log age and `b` held at 1 for the theorems about the rows.
 - In Lemma 10 "the largest value on the ages" is the least upper bound over the ages between the two ends (`IsLUB`), the same number.
 - `normal_bend_bound` asks that the integrals of the upper matrix are finite, for the lower one too. Where they are not, the page's upper matrix says nothing.
-- In Lemma 17 the bounds of a slope are the sums of those of its parts; adding them up is left to the reader.
+- In Lemma 17 the bounds of a slope are the sums of those of its parts; adding them up is left to the reader. On a cell that goes on for ever in `b` the largest numbers are the plain ones: `p ≤ 1`
+  and a mean at most the end of its stretch (`J_slopes`).
+- In Theorem 11 "the laws at the edge" are `lateSum` at `b = 0` and `normalSum` at `q = 0`. That these are the limits of the log-likelihood, and that `lateRise` and `edgeRise` are its slopes there, are
+  theorems too (`late_edge_is_the_limit`, `late_slope`, `edge_is_the_limit`, `edgeRise_is_the_slope`). For the normal law `EdgeLaw` says that the law has a finite integral in every window.
 - "Rule", "starts inside" and "ends inside" are `Agrees`, `StartsInside` and `EndsInside`: an exact failure always starts inside its window, and ends inside it unless it is at its end.
 - The three laws are one in Theorems 6 to 9: a law whose log density has a slope that falls strictly, is 0 at 0 (`Peaked`) and is at most `1 + abs(z)` (`Tame`). `small_tame`, `logis_tame` and
   `norm_tame` say that the three are such.

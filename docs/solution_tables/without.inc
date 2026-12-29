@@ -37,10 +37,10 @@
      - Condition checked (argued); fit shown to be the best (argued)
      - Condition checked (argued); fit shown to be the best (argued)
    * - Poisson, Geometric
-     - Condition checked (worked out, not checked by Lean: :doc:`Theorem 1 </proofs/counts>`); fit shown to be the best (worked out, not checked by Lean: :doc:`Theorem 1 </proofs/counts>`, :doc:`Theorem 5 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 6 </Proofs That a Fit Has a Solution>`)
-     - Condition checked (worked out, not checked by Lean: :doc:`Theorem 1 </proofs/counts>`); fit shown to be the best (worked out, not checked by Lean: :doc:`Theorem 1 </proofs/counts>`, :doc:`Theorem 5 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 6 </Proofs That a Fit Has a Solution>`)
-     - Condition checked (worked out, not checked by Lean: :doc:`Theorem 1 </proofs/counts>`); fit shown to be the best (worked out, not checked by Lean: :doc:`Theorem 1 </proofs/counts>`, :doc:`Theorem 5 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 6 </Proofs That a Fit Has a Solution>`)
-     - Condition checked (worked out, not checked by Lean: :doc:`Theorem 1 </proofs/counts>`); fit shown to be the best (worked out, not checked by Lean: :doc:`Theorem 1 </proofs/counts>`, :doc:`Theorem 5 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 6 </Proofs That a Fit Has a Solution>`)
+     - Condition checked (proven: :doc:`Theorem 1 </proofs/counts>`); fit shown to be the best (worked out, not checked by Lean: :doc:`Theorem 1 </proofs/counts>`, :doc:`Theorem 5 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 6 </Proofs That a Fit Has a Solution>`)
+     - Condition checked (proven: :doc:`Theorem 1 </proofs/counts>`); fit shown to be the best (worked out, not checked by Lean: :doc:`Theorem 1 </proofs/counts>`, :doc:`Theorem 5 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 6 </Proofs That a Fit Has a Solution>`)
+     - Condition checked (proven: :doc:`Theorem 1 </proofs/counts>`); fit shown to be the best (worked out, not checked by Lean: :doc:`Theorem 1 </proofs/counts>`, :doc:`Theorem 5 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 6 </Proofs That a Fit Has a Solution>`)
+     - Condition checked (proven: :doc:`Theorem 1 </proofs/counts>`); fit shown to be the best (worked out, not checked by Lean: :doc:`Theorem 1 </proofs/counts>`, :doc:`Theorem 5 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 6 </Proofs That a Fit Has a Solution>`)
    * - InverseGaussian
      - Condition checked (worked out, not checked by Lean: :doc:`Theorem 1 </proofs/gamma_beta_gompertz>`, :doc:`Theorem 4 </proofs/gamma_beta_gompertz>`); fit shown to be the best (argued)
      - Condition checked (worked out, not checked by Lean: :doc:`Theorem 1 </proofs/gamma_beta_gompertz>`, :doc:`Theorem 4 </proofs/gamma_beta_gompertz>`); fit shown to be the best (argued)
@@ -77,20 +77,20 @@
      - No solution (worked out, not checked by Lean: :doc:`Theorem 14 </proofs/larger_families>`) (but where a unit is known to have failed before the first exact failure and one to have lasted past the last)
      - Open
    * - Hypoexponential, two stages
-     - Condition checked (worked out, not checked by Lean: :doc:`Theorem 10 </proofs/counts>`); fit shown to be the best (worked out, not checked by Lean: :doc:`Theorem 15c </proofs/counts>`)
-     - Condition checked (worked out, not checked by Lean: :doc:`Theorem 10 </proofs/counts>`); fit shown to be the best (worked out, not checked by Lean: :doc:`Theorem 15c </proofs/counts>`)
-     - Condition mostly checked (worked out, not checked by Lean: :doc:`Theorem 9 </proofs/counts>`); fit shown to be the best (worked out, not checked by Lean: :doc:`Theorem 15c </proofs/counts>`)
-     - Condition mostly checked (worked out, not checked by Lean: :doc:`Theorem 9 </proofs/counts>`); fit shown to be the best (worked out, not checked by Lean: :doc:`Theorem 15c </proofs/counts>`)
+     - Condition checked (proven: :doc:`Theorem 10 </proofs/counts>`); fit shown to be the best (proven: :doc:`Theorem 15c </proofs/counts>`)
+     - Condition checked (proven: :doc:`Theorem 10 </proofs/counts>`); fit shown to be the best (proven: :doc:`Theorem 15c </proofs/counts>`)
+     - Condition mostly checked (proven: :doc:`Theorem 9 </proofs/counts>`); fit shown to be the best (proven: :doc:`Theorem 15c </proofs/counts>`)
+     - Condition mostly checked (proven: :doc:`Theorem 9 </proofs/counts>`); fit shown to be the best (proven: :doc:`Theorem 15c </proofs/counts>`)
    * - NegativeBinomial
-     - Condition checked (worked out, not checked by Lean: :doc:`Theorem 4 </proofs/counts>`); fit shown to be the best (worked out, not checked by Lean: :doc:`Theorem 15a </proofs/counts>`)
-     - Condition mostly checked (worked out, not checked by Lean: :doc:`Theorem 3 </proofs/counts>`); fit shown to be the best (worked out, not checked by Lean: :doc:`Theorem 15a </proofs/counts>`)
-     - Condition mostly checked (worked out, not checked by Lean: :doc:`Theorem 3 </proofs/counts>`); fit shown to be the best (worked out, not checked by Lean: :doc:`Theorem 15a </proofs/counts>`)
-     - Condition mostly checked (worked out, not checked by Lean: :doc:`Theorem 3 </proofs/counts>`); fit shown to be the best (worked out, not checked by Lean: :doc:`Theorem 15a </proofs/counts>`)
+     - Condition checked (proven: :doc:`Theorem 4 </proofs/counts>`); fit shown to be the best (proven: :doc:`Theorem 15a </proofs/counts>`)
+     - Condition mostly checked (proven: :doc:`Theorem 3 </proofs/counts>`); fit shown to be the best (proven: :doc:`Theorem 15a </proofs/counts>`)
+     - Condition mostly checked (proven: :doc:`Theorem 3 </proofs/counts>`); fit shown to be the best (proven: :doc:`Theorem 15a </proofs/counts>`)
+     - Condition mostly checked (proven: :doc:`Theorem 3 </proofs/counts>`); fit shown to be the best (proven: :doc:`Theorem 15a </proofs/counts>`)
    * - BetaGeometric
-     - Condition mostly checked (worked out, not checked by Lean: :doc:`Theorem 6 </proofs/counts>`); fit shown to be the best (worked out, not checked by Lean: :doc:`Theorem 15b </proofs/counts>`)
-     - Condition mostly checked (worked out, not checked by Lean: :doc:`Theorem 6 </proofs/counts>`); fit shown to be the best (worked out, not checked by Lean: :doc:`Theorem 15b </proofs/counts>`)
-     - Condition mostly checked (worked out, not checked by Lean: :doc:`Theorem 6 </proofs/counts>`); fit shown to be the best (worked out, not checked by Lean: :doc:`Theorem 15b </proofs/counts>`)
-     - Condition mostly checked (worked out, not checked by Lean: :doc:`Theorem 6 </proofs/counts>`); fit shown to be the best (worked out, not checked by Lean: :doc:`Theorem 15b </proofs/counts>`)
+     - Condition mostly checked (proven: :doc:`Theorem 6 </proofs/counts>`); fit shown to be the best (proven: :doc:`Theorem 15b </proofs/counts>`)
+     - Condition mostly checked (proven: :doc:`Theorem 6 </proofs/counts>`); fit shown to be the best (proven: :doc:`Theorem 15b </proofs/counts>`)
+     - Condition mostly checked (proven: :doc:`Theorem 6 </proofs/counts>`); fit shown to be the best (proven: :doc:`Theorem 15b </proofs/counts>`)
+     - Condition mostly checked (proven: :doc:`Theorem 6 </proofs/counts>`); fit shown to be the best (proven: :doc:`Theorem 15b </proofs/counts>`)
    * - ``Discretize`` of a family with a condition
      - Condition checked (argued); fit shown to be the best (argued)
      - Condition checked (argued); fit shown to be the best (argued)

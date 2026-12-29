@@ -6,14 +6,16 @@ Proofs for the Parametric Regressions
 .. What Lean has, written by scripts/proof_record.py: edit LEAN in
    surpyval/utils/theorems.py
 
-**Checked by Lean in part.** In Lean: Theorems 1, 2, 3, 4, 5, 6, 7, 9, 10 and 12; Lemmas
-3 and 4. In Lean with limits: Corollary 1 (left out: the table of examples after it; the
-two kinds of way out in words, after the Definition); Theorem 8 (left out: a coefficient
-held at a value); Theorem 11 (left out: that a linear programme gives ``F``); Theorem 16
-(left out: the two numbers -51.283 and -51.256: Lean shows that the one is below the
-other, at ``a = 4``, ``b = 0.025``, ``γ = 0.34`` and not at the page's place).
-Everything else is worked out here, and Lean has not checked it, also where this page
-calls it proven. :doc:`/What Is Proven` says what the difference is.
+**Checked by Lean in part.** In Lean: Theorems 1, 2, 3, 4, 5, 6, 7, 9, 10, 12, 13, 14
+and 15; Lemmas 3, 4, 5 and 7. In Lean with limits: Corollary 1 (left out: the table of
+examples after it; the two kinds of way out in words, after the Definition); Theorem 8
+(left out: a coefficient held at a value); Theorem 11 (left out: that a linear programme
+gives ``F``); Theorem 16 (left out: the two numbers -51.283 and -51.256: Lean shows that
+the one is below the other, at ``a = 4``, ``b = 0.025``, ``γ = 0.34`` and not at the
+page's place); Lemma 6 (left out: the table: the bounds ``M`` of the fourth derivatives;
+the rounding of the table's own numbers). Everything else is worked out here, and Lean
+has not checked it, also where this page calls it proven. :doc:`/What Is Proven` says
+what the difference is.
 
 .. (the end of what Lean has)
 

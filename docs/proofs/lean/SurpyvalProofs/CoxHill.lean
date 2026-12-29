@@ -35,7 +35,7 @@ lemma segment_ge {F : E → ℝ} (hF : ConcaveOn ℝ univ F) {x v : E} {s t c : 
   nlinarith
 
 /-- There is a highest point if the function falls without limit along every direction that is not level. -/
-theorem exists_best [FiniteDimensional ℝ E] {F : E → ℝ} (hF : ConcaveOn ℝ univ F) (hc : Continuous F)
+theorem exists_highest [FiniteDimensional ℝ E] {F : E → ℝ} (hF : ConcaveOn ℝ univ F) (hc : Continuous F)
     (L : Submodule ℝ E) (stays : ∀ d ∈ L, ∀ x, F (x + d) = F x)
     (falls : ∀ d ∉ L, Tendsto (fun t : ℝ => F (0 + t • d)) atTop atBot) : ∃ b, Best F b := by
   obtain ⟨W, hW⟩ := Submodule.exists_isCompl L
@@ -169,7 +169,7 @@ theorem best_iff [FiniteDimensional ℝ E] (h : Term f level never) :
     simp only [zero_smul, add_zero] at h1
     exact absurd (hb _) (not_le.mpr h1)
   · intro hN
-    exact exists_best h.concave h.cont level (fun d hd x => h.stays d hd x)
+    exact exists_highest h.concave h.cont level (fun d hd x => h.stays d hd x)
       fun d hd => h.falls d (fun hn => hd (hN d hn)) 0
 
 /-- **Theorem 2** of cox.rst: the best answers are one of them plus all level directions. -/
