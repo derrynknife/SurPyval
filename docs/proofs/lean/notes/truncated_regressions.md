@@ -1,8 +1,8 @@
 # truncated_regressions.rst in Lean
 
-So far: Lemmas 1 to 19, Theorems 1 to 11, 13, 19 and 20, and Corollaries 1 to 3 and 13. So all that a "verified" rests on is here, and when there is a best answer by the rows. (What
-other files have of the later theorems for the Weibull is not in the table yet.) The theorems are in the namespace `Surpyval.TruncatedRegressions`,
-in files that begin `TruncatedRegressions`; the table gives the rest of each name. A cell is `Cell` (points `P`, directions `D`, as many as one likes), a plane is its
+All lemmas, theorems and corollaries of the page. Those about the smallest value's law with windows, from Theorem 14 on, are for the Weibull regression `WeibullPH`, in the namespace `Surpyval` (see "Read this first"); the
+others are in the namespace `Surpyval.TruncatedRegressions`,
+in files that begin `TruncatedRegressions`; the table gives the rest of each name, or the whole name of a file with another beginning (marked `*`). A cell is `Cell` (points `P`, directions `D`, as many as one likes), a plane is its
 values at the points and its slopes along the directions, and `IsCeiling c M g π π'` says that the plane is a ceiling of `g` on the part of the cell in `M`, a set
 such as `b > 0`. What a row adds is `rowTerm`, made from the law's distribution function `F` and density `f`; `lawLik` is the sum.
 
@@ -48,12 +48,39 @@ such as `b > 0`. What a row adds is `rowTerm`, made from the law's distribution 
 | Theorem 10 | A point with the slope 0 is higher than every other: (a) smallest value, failures and running units with late entry; (b) normal, failures in any windows; (c) no windows. | As there | `one_peak_followed`, `one_peak_normal`, `one_peak_no_windows`, `one_peak` | `OnePeak`, `Climb` | |
 | Corollary 13 | With the shape held the log-likelihood of (a) is strictly concave. | Any shape held above 0 | `one_peak_held` | `OnePeak` | |
 | Theorem 11 | Exactly when there is a best answer: no mix as in Theorem 6 (b), no rule, and a rise from the best law at the edge, if there is one. | (a) smallest value, failures and running units with late entry; an Exponential, by the first alone; (b) normal, failures in any windows | `late_best_iff`, `late_edge_is_the_limit`, `exponential_late_best_iff`; `normal_edge_best_iff`, `edge_is_the_limit`, `edgeRise_is_the_slope` | `EdgeSmall`, `LateBest`; `Edge`, `EdgeNormal`, `EdgeBest` | |
+| Theorem 12 | There are regressions with a covariate whose likelihood has more than one peak. | For each of the three laws, and as many peaks as one likes: units found failed and units still running, whole counts, some in windows shut at both ends | `more_peaks`, `more_peaks_three_laws` | `Pins`, `MorePeaks` | The page's own data (failures at known ages through windows). |
 | Theorem 13 | A climb goes to the best answer. | The kinds of Theorem 10 with 1 to 3 of Theorem 7, or as under Theorem 11; any smooth parameters | `climb_to_best_of_three`, `climb_arrives`; `late_climb_arrives`, `normal_climb_arrives` | `Climb`, `LateBest`, `EdgeBest` | |
+| Theorem 14 | No flat way and no window with an upper end: there is a best answer if no rule explains every row and no mix is as in Theorem 6 (b), and with a failure at a known age only then. | Weibull, any rows | `ph_best_of_no_way` | `EveryLimit`* | |
+| Corollary 4 | One unit watched from the start that failed at a known age is enough for that. | Weibull | `ph_best_iff_one_from_start` | `LateEntryAny`* | A range from an age after the start in its place: that is `ph_best_of_no_way`. |
+| Corollary 5 | Units in groups: when there is no flat way. | Weibull | `flat_way_of_groups` | `Curve` | |
+| Theorem 15 (a) | Every unit came late: at the shape 0 the log-likelihood is strictly concave with one highest point, and there is a best answer exactly if some regression reaches it. | Weibull | `edge_strictly_concave`, `edge_one_best`, `ph_best_iff_reaches_edge` | `Even`, `LateEntryAny`* | |
+| Theorem 15 (b), (c) | A slope above 0 there is enough, and is not needed. | Weibull; the page's sample | `ph_best_of_rises`, `edge_falls_yet_best` | `LateEntryAny`*, `LateSample` | |
+| Theorem 16 | No rare way and no flat way, any windows. | Weibull | `ph_best_of_no_way` | `EveryLimit`* | |
+| Corollary 6 | Groups with a unit each that is not right truncated. | Weibull | `groups_best_iff_no_rule` | `Groups`* | |
+| Theorem 17 | Groups, any windows: the curve has a highest point, and there is a best answer exactly if the middles are as they should be there. | Weibull | `shapeBest_highest`, `groups_best_iff`, `shapeBest_groups` | `Groups`* | |
+| Corollary 7 | One sample of right truncated failures: a sum above 0 is enough, and is not needed. | Weibull; the page's sample | `right_only_best`, `right_only_not_needed` | `RightOnly` | |
+| Corollary 8 | The same as Theorem 17 with the shape held. | Weibull | `best_at_shape_iff` | `Groups`* | |
+| Lemma 20 | The way behind a sequence. | | `way_behind` | `EveryLimit`* | |
+| Theorem 18 | Every limit, smallest value: (a), (b), (c), and finitely many ways. | Weibull, any rows, full rank | `way_is_limit`, `runs_off_to_a_way`, `ph_best_iff_reaches_every_limit`, `finitely_many_ways` | `EveryLimit`* | |
+| Corollary 9 | Units in groups, whenever they came; the curve falls to minus infinity; with late entry it goes to its value at the shape 0. | Weibull | `groups_best_iff_any`; `curveAt_falls` (any covariates), `shapeBest_to_zero`, `curveAt_continuous`, `curveAt_highest`, `late_groups_best_iff` | `EveryLimit`*, `Curve` | |
+| Corollary 10 (a), (b) | One covariate that is a number: when there is no rare way; the three limits, and the two curves that decide. | Weibull; in (b) every unit was alive at some age and its window has an upper end, which is a little more than the page's failures | `line_no_rare_way`, `line_best_iff_no_rule`; `line_rare_limits`, `line_best_iff` | `Line` | |
+| Corollary 10 (c) | Two signs that are enough, and are not needed. | Weibull; the page's sample | `line_best_of_next`, `line_best_of_all_rare`, `line_sign_not_needed` | `Line`, `Middle` | |
+| Corollary 11 (a), (b) | A rule and no failure at a known age: none if the rule has room; without windows none, but for one kind of data, and then never a single one. | Weibull | `none_if_rule_loose`; `rule_no_windows_none`, `rule_tight_never_single`, `rule_tight_example` | `EveryLimit`*, `Rule` | |
+| Corollary 11 (c) | With late entry there can be one. | Weibull; the page's two samples | `rule_yet_best`, `rule_yet_best_covariate` | `RuleBest` | |
 | Theorem 19 | The logistic law's limits, of the tail ways, the flat way and the steep ways: (a) each is reached, (b) the log-likelihood runs off to nothing higher, (c) there is a best answer exactly if some regression reaches them all. | Any rows, full rank | `logistic_limits_reached`, `logistic_runs_off`, `logistic_best_iff_reaches` | `WayRows`, `FlatRows`, `Steep`, `EveryLogistic` | |
 | Theorem 20 | The same for the normal law, with the exponential and the steep ways. | Any rows, full rank, no mix as in Theorem 6 (b) | `normal_limits_reached`, `normal_runs_off`, `normal_best_iff_reaches` | `NormalFar`, `NormalRates`, `Steep`, `EveryNormal` | |
+| Corollary 12 | Two groups of ten failures at known ages, and neither the LogNormal nor the LogLogistic has a best answer. | The page's data | `takeover_lognormal_none`, `takeover_loglogistic_none`, `takeover_data` | `Takeover` | |
+| Theorem 21 | With late entry only: `K` groups, a best answer and `K` peaks at least. | Weibull, for every `K` | `group_peaks`, from `bump_flat`, `bump_line`, `bump_up` | `Bump`, `GroupPeaks` | |
+| Lemma 21 | The corners are enough, and how many equalities they have. | Rare, flat and steep ways of the Weibull; tail ways of the logistic law; steep ways of the logistic and the normal law | `corners_enough`, `corner_vectors`, `corner_vectors_cone`; `rare_corners_enough`, `flat_corners_enough`, `steep_corners_enough`; `tail_corners_enough`, `logistic_rule_corners_enough`, `normal_rule_corners_enough`; and `..._vectors` for each | `Corners`, `CornersPH`, `CornersLaws` | |
 
 ## Read this first
 
+- From Theorem 14 to Corollary 11, and in Theorem 21, the rows are those of `WeibullPH` (`PHRow`): ages from 0 on, "watched from the start" is a window from the age 0, and the shape is `b`. A Gumbel regression on ages of any sign has
+  the same likelihood, but for a constant, as the Weibull on their exponentials. That step is not written in Lean.
+- Theorem 12 is proven with other data than the page's, those of Theorem 8 of `counting_peaks.rst` and a second group of two units, and says more: for each of the three laws there is no limit to the number of peaks.
+- In Theorems 12 and 21 a peak is told by a closed strip of shapes: a parameter inside it is as high as any other of the strip, and higher than all at its two ends. The strips do not meet. `more_peaks_three_laws` has them as local maxima.
+- In Theorem 21 the group has 7.73 units found failed and 4.5 running, where the page has 10 and a number between 4 and 5. The first is chosen so that the slope at the shape 0 is exactly 0, and no such number has to be looked for.
+- In Lemma 21 a bound on the limits of the corners is a bound on those of all ways, for every bound: that is what "the least upper bound is the same" says. For the rare and the tail ways it holds at each shape by itself.
 - The laws are written in the page's own coordinates: `(k, b)` for the logistic law, `(μ, b)` with `μ = x'k + log b` for the smallest value's, and `(b x'k, b²)` for the
   normal. `smallest_row` and `normal_row` say that the row in those is what `rowTerm` makes of the law.
 - An Exponential is there twice, as on the page: with `v` the age and `b` held at 0 for the ceilings (`expTerm`), and with `v` the log age and `b` held at 1 for the theorems about the rows.
@@ -83,8 +110,15 @@ such as `b > 0`. What a row adds is `rowTerm`, made from the law's distribution 
   slope outside; and `tails` for the logistic and the smallest value's law, 4,380 numbers `c_g`, none outside.
 - The matrix of `above` against the second derivative at random places of the ellipsoid: 2,230 places, none above it.
 
+- The page's examples, with the package's Weibull: Corollary 11 (c) -3.3924 and -7.193, Theorem 15 (c) -5.811, Corollary 7 32.331, Corollary 10 (c) -14.974, as on the page. On the data of Corollary 12 `LogNormalAFT.fit` refuses, as there is no
+  finite maximum, and `AFT(LogLogistic).fit` warns that its search ran off.
+
 The way that `covering_proof.py` starts its cells and cuts them was read next to Theorem 2, and is the one that `cells_cover` and the three cuts have.
 
 ## What was found wrong on the page
 
-Nothing so far.
+No theorem is false. Two sentences could be better:
+
+- After Theorem 12: "How many there can be for the smallest value's and the normal law is not known." There is no limit: Theorem 21 has it for the smallest value's law with as many groups, and Theorem 8 of `counting_peaks.rst` for both laws on
+  one sample. `more_peaks` proves it with two groups.
+- Theorem 6 (a), second half ("comes as near to 0"), should say that no row is an exact failure, as its proof does: one at the very end of its window agrees with a later time, with room, and what it adds has no upper limit.
