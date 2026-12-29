@@ -7,13 +7,13 @@ Proofs: Non-Parametric Maximum Likelihood
    surpyval/utils/theorems.py
 
 **Checked by Lean in part.** In Lean: Lemma 1; Theorems 1, 2, 3, 4, 5, 6, 7, 9, 10, 11,
-19, 27, 28, 33, 35, 36 and 41. In Lean with limits: Theorem 18 (not that with no events
-every best one is 0); Theorem 21 (not that pooling gives the isotonic regression);
-Theorem 34 (not a hazard without an end); Theorem 37 (not that independent lives give
-the binomial numbers); Theorem 39 (not the other two estimates); Theorem 40 (not counts
-above 1, and that two of the bounds are reached). Everything else is worked out here,
-and Lean has not checked it, also where this page calls it proven. :doc:`/What Is
-Proven` says what the difference is.
+19, 27, 28, 33, 35, 36 and 41. In Lean with limits: Theorem 18 (left out: that with no
+events every best one is 0); Theorem 21 (left out: that pooling gives the isotonic
+regression); Theorem 34 (left out: a hazard without an end); Theorem 37 (left out: that
+independent lives give the binomial numbers); Theorem 39 (left out: the other two
+estimates); Theorem 40 (left out: counts above 1, and that two of the bounds are
+reached). Everything else is worked out here, and Lean has not checked it, also where
+this page calls it proven. :doc:`/What Is Proven` says what the difference is.
 
 .. (the end of what Lean has)
 

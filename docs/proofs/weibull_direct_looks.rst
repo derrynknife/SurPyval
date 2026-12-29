@@ -7,8 +7,8 @@ The Weibull Shape Without a Search
    surpyval/utils/theorems.py
 
 **Checked by Lean in part.** In Lean: Theorems 6 and 7. In Lean with limits: Lemma 1
-(not (a)). Everything else is worked out here, and Lean has not checked it, also where
-this page calls it proven. :doc:`/What Is Proven` says what the difference is.
+(left out: (a)). Everything else is worked out here, and Lean has not checked it, also
+where this page calls it proven. :doc:`/What Is Proven` says what the difference is.
 
 .. (the end of what Lean has)
 

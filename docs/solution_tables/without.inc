@@ -11,21 +11,21 @@
      - Failures and running units
      - Any mix with an exact failure or an interval
      - Only units found failed or still running
-   * - Weibull
-     - Condition checked (proven: :doc:`Theorem 1 </proofs/weibull_one_way>`); fit shown to be the best (proven: :doc:`Theorem 4 </proofs/weibull_one_way>`)
-     - Condition checked (proven: :doc:`Theorem 1 </proofs/weibull_one_way>`); fit shown to be the best (proven: :doc:`Theorem 4 </proofs/weibull_one_way>`)
-     - Condition checked (proven: :doc:`Theorem 2 </Proofs That a Fit Has a Solution>`); fit shown to be the best (worked out, not checked by Lean: :doc:`Theorem 5 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 6 </Proofs That a Fit Has a Solution>`)
-     - Condition checked (proven: :doc:`Theorem 3 </Proofs That a Fit Has a Solution>`); fit shown to be the best (worked out, not checked by Lean: :doc:`Theorem 5 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 6 </Proofs That a Fit Has a Solution>`)
-   * - LogLogistic, Logistic
-     - Condition checked (proven: :doc:`Theorem 2 </proofs/logistic_solved>`); fit shown to be the best (proven: :doc:`Theorem 4 </proofs/logistic_solved>`)
-     - Condition checked (proven: :doc:`Theorem 2 </proofs/logistic_solved>`); fit shown to be the best (proven: :doc:`Theorem 4 </proofs/logistic_solved>`)
-     - Condition checked (proven: :doc:`Theorem 2 </proofs/logistic_solved>`); fit shown to be the best (proven: :doc:`Theorem 4 </proofs/logistic_solved>`)
-     - Condition checked (proven: :doc:`Theorem 2 </proofs/logistic_solved>`); fit shown to be the best (proven: :doc:`Theorem 4 </proofs/logistic_solved>`)
-   * - LogNormal, Normal, Gumbel, GumbelLEV, DiscreteWeibull
-     - Condition checked (worked out, not checked by Lean: :doc:`Theorem 2 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 3 </Proofs That a Fit Has a Solution>`); fit shown to be the best (worked out, not checked by Lean: :doc:`Theorem 1 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 5 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 6 </Proofs That a Fit Has a Solution>`)
-     - Condition checked (worked out, not checked by Lean: :doc:`Theorem 2 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 3 </Proofs That a Fit Has a Solution>`); fit shown to be the best (worked out, not checked by Lean: :doc:`Theorem 5 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 6 </Proofs That a Fit Has a Solution>`)
-     - Condition checked (worked out, not checked by Lean: :doc:`Theorem 2 </Proofs That a Fit Has a Solution>`); fit shown to be the best (worked out, not checked by Lean: :doc:`Theorem 5 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 6 </Proofs That a Fit Has a Solution>`)
-     - Condition checked (worked out, not checked by Lean: :doc:`Theorem 3 </Proofs That a Fit Has a Solution>`); fit shown to be the best (worked out, not checked by Lean: :doc:`Theorem 5 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 6 </Proofs That a Fit Has a Solution>`)
+   * - Weibull, LogLogistic, Logistic, DiscreteWeibull
+     - Condition checked (proven: :doc:`Theorem 2 </Proofs That a Fit Has a Solution>`); fit shown to be the best (proven: :doc:`Theorem 4 </proofs/weibull_one_way>`, :doc:`Theorem 4 </proofs/logistic_solved>`, :doc:`Theorem 5 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 6 </Proofs That a Fit Has a Solution>`)
+     - Condition checked (proven: :doc:`Theorem 2 </Proofs That a Fit Has a Solution>`); fit shown to be the best (proven: :doc:`Theorem 4 </proofs/weibull_one_way>`, :doc:`Theorem 4 </proofs/logistic_solved>`, :doc:`Theorem 5 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 6 </Proofs That a Fit Has a Solution>`)
+     - Condition checked (proven: :doc:`Theorem 2 </Proofs That a Fit Has a Solution>`); fit shown to be the best (proven: :doc:`Theorem 4 </proofs/weibull_one_way>`, :doc:`Theorem 4 </proofs/logistic_solved>`, :doc:`Theorem 5 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 6 </Proofs That a Fit Has a Solution>`)
+     - Condition checked (proven: :doc:`Theorem 3 </Proofs That a Fit Has a Solution>`); fit shown to be the best (proven: :doc:`Theorem 4 </proofs/weibull_one_way>`, :doc:`Theorem 4 </proofs/logistic_solved>`, :doc:`Theorem 5 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 6 </Proofs That a Fit Has a Solution>`)
+   * - Gumbel, GumbelLEV
+     - Condition checked (proven: :doc:`Theorem 2 </Proofs That a Fit Has a Solution>`); fit shown to be the best (worked out, not checked by Lean: :doc:`Theorem 4 </proofs/weibull_one_way>`, :doc:`Theorem 5 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 6 </Proofs That a Fit Has a Solution>`)
+     - Condition checked (proven: :doc:`Theorem 2 </Proofs That a Fit Has a Solution>`); fit shown to be the best (worked out, not checked by Lean: :doc:`Theorem 4 </proofs/weibull_one_way>`, :doc:`Theorem 5 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 6 </Proofs That a Fit Has a Solution>`)
+     - Condition checked (proven: :doc:`Theorem 2 </Proofs That a Fit Has a Solution>`); fit shown to be the best (proven: :doc:`Theorem 5 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 6 </Proofs That a Fit Has a Solution>`)
+     - Condition checked (proven: :doc:`Theorem 3 </Proofs That a Fit Has a Solution>`); fit shown to be the best (worked out, not checked by Lean: :doc:`Theorem 4 </proofs/weibull_one_way>`, :doc:`Theorem 5 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 6 </Proofs That a Fit Has a Solution>`)
+   * - LogNormal, Normal
+     - Condition checked (proven: :doc:`Theorem 2 </Proofs That a Fit Has a Solution>`); fit shown to be the best (worked out, not checked by Lean: :doc:`Theorem 3 </proofs/normal_direct>`, :doc:`Theorem 5 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 6 </Proofs That a Fit Has a Solution>`)
+     - Condition checked (proven: :doc:`Theorem 2 </Proofs That a Fit Has a Solution>`); fit shown to be the best (worked out, not checked by Lean: :doc:`Theorem 3 </proofs/normal_direct>`, :doc:`Theorem 5 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 6 </Proofs That a Fit Has a Solution>`)
+     - Condition checked (proven: :doc:`Theorem 2 </Proofs That a Fit Has a Solution>`); fit shown to be the best (worked out, not checked by Lean: :doc:`Theorem 3 </proofs/normal_direct>`, :doc:`Theorem 5 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 6 </Proofs That a Fit Has a Solution>`)
+     - Condition checked (proven: :doc:`Theorem 3 </Proofs That a Fit Has a Solution>`); fit shown to be the best (worked out, not checked by Lean: :doc:`Theorem 3 </proofs/normal_direct>`, :doc:`Theorem 5 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 6 </Proofs That a Fit Has a Solution>`)
    * - Exponential, Rayleigh
      - Condition checked (proven: :doc:`Theorem 19 </proofs/counting_peaks>`); fit shown to be the best (argued)
      - Condition checked (proven: :doc:`Theorem 19 </proofs/counting_peaks>`); fit shown to be the best (argued)

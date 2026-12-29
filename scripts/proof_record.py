@@ -653,11 +653,14 @@ def _listed(names: list[str]) -> str:
 
 
 def _limits(entries: Any) -> str:
-    """For which families Lean has a theorem, and what it leaves out."""
+    """For which families Lean has a theorem, and what it leaves out; ``""``
+    where it has it whole."""
+    if any(not each.of and not each.but for each in entries):
+        return ""
     said = []
     for each in entries:
         of = ", ".join(f"``{name}``" for name in each.of)
-        but = f"not {each.but}" if each.but else ""
+        but = f"left out: {each.but}" if each.but else ""
         said.append(
             ", ".join(x for x in (f"for {of}" if of else "", but) if x)
         )

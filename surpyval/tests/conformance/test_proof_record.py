@@ -256,13 +256,16 @@ def test_what_lean_has_is_in_its_files():
     lean = ROOT / "docs" / "proofs" / "lean" / "SurpyvalProofs"
     if not lean.is_dir():
         pytest.skip("the installed package has no documentation")
-    there = set()
+    files: dict = {}
+    stated = r"(?m)^\s*(?:@\[[^\]]*\]\s*)?(?:theorem|lemma) (\S+)"
     for path in lean.glob("*.lean"):
-        text = path.read_text(encoding="utf-8")
-        found = re.findall(r"(?m)^\s*(?:theorem|lemma) (\S+)", text)
-        there |= {name.rpartition(".")[2] for name in found}
-    named = {name for by in LEAN.values() for each in by for name in each.by}
-    assert not named - there
+        for name in re.findall(stated, path.read_text(encoding="utf-8")):
+            files.setdefault(name.rpartition(".")[2], set()).add(path.stem)
+    for name in {n for by in LEAN.values() for each in by for n in each.by}:
+        file, _, last = name.rpartition(".")
+        there = files.get(last, set())
+        # (one name for two theorems says which)
+        assert file in there if file else len(there) == 1, (name, there)
     assert set(LEAN) <= READ
 
 
