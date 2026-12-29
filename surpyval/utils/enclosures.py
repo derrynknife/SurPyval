@@ -1243,22 +1243,41 @@ def intersect(a: Any, b: Any) -> Any:
     included.
 
     The overlap of two ranges of a slope can be bounded though neither is, and
-    then it does not show that there is a slope. So both have to be bounded
-    wherever their overlap is, for a proof that closes a box by its slope or
-    from its centre: whoever writes the formula sees to it
-    (``docs/proofs/general_prover.rst``, Lemma 5)."""
+    then it does not show that there is a slope (``docs/proofs/
+    general_prover.rst``, Lemma 5). So a derivative gets a bounded range only
+    where both ways have one. Where one way has bounded ranges for all of
+    them and the other has not, those of the first are taken as they are."""
 
     def cut(x: Iv, y: Iv) -> Iv:
         return Iv(np.maximum(x.lo, y.lo), np.minimum(x.hi, y.hi))
 
     if not isinstance(a, Jet) or not isinstance(b, Jet):
         return cut(_iv(a), _iv(b))
-    none = Iv(0.0)
+    order = min(a.order, b.order)
+
+    def loose(x: Jet) -> Any:
+        parts = [*x.g.values(), *(x.h.values() if order > 1 else ())]
+        return sum((_unbounded(part) for part in parts), np.False_)
+
+    first, second = loose(a), loose(b)
+    only_a, only_b = second & ~first, first & ~second
+    # (0, as wide as rounding makes any that is worked out)
+    hardly = Iv(-_TINY, _TINY)
+
+    def each(x: "Iv | None", y: "Iv | None") -> Iv:
+        if x is None:
+            assert y is not None
+            return choose(only_a, hardly, y)
+        if y is None:
+            return choose(only_b, hardly, x)
+        out = _unless(_unbounded(x) | _unbounded(y), cut(x, y))
+        return choose(only_a, x, choose(only_b, y, out))
+
     return Jet(
         cut(a.v, b.v),
-        {i: cut(a.g.get(i, none), b.g.get(i, none)) for i in {*a.g, *b.g}},
-        {k: cut(a.h.get(k, none), b.h.get(k, none)) for k in {*a.h, *b.h}},
-        min(a.order, b.order),
+        {i: each(a.g.get(i), b.g.get(i)) for i in {*a.g, *b.g}},
+        {k: each(a.h.get(k), b.h.get(k)) for k in {*a.h, *b.h}},
+        order,
     )
 
 

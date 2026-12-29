@@ -1,6 +1,6 @@
 """The rules of the Lean file GeneralProverRanges (`Works`) and the claim
 `slopes_say`, held to the package's own ranges (surpyval.utils.enclosures) on
-random formulas, boxes and pairs of points. The values are worked out with 60
+random formulas, boxes and pairs of points. The values are worked out with 200
 digits and the page's conventions (0 times infinity is 0, infinity less
 infinity is infinity, t^p of a t below 0 is -|t|^p).
 
@@ -16,7 +16,7 @@ from surpyval.utils import enclosures as en
 from surpyval.utils.box_proof import evaluate
 
 warnings.simplefilter("ignore")
-mp.mp.dps = 60
+mp.mp.dps = 200
 rng = np.random.default_rng(20261229)
 INF = mp.inf
 
@@ -66,7 +66,59 @@ def lse(rows):
     return log(total)
 
 
+def log_ndtr(a):
+    if abs(a) == INF:
+        return mp.mpf(0) if a > 0 else -INF
+    if abs(a) > 1e6:
+        return None
+    return mp.log(mp.ncdf(a)) if a < 0 else mp.log1p(-mp.ncdf(-a))
+
+
+def exp_ratio(a):
+    if a == 0:
+        return mp.mpf(1)
+    return (
+        (mp.mpf(0) if a > 0 else INF) if abs(a) == INF else -mp.expm1(-a) / a
+    )
+
+
+def log1p_ratio(a):
+    if a == 0:
+        return mp.mpf(1)
+    if a < -1:
+        return None  # (outside its domain)
+    return INF if a == -1 else mp.mpf(0) if a == INF else mp.log1p(a) / a
+
+
+def gammaln(a):
+    if a < 0:
+        return None  # (outside its domain)
+    return INF if a in (0, INF) else mp.loggamma(a)
+
+
+def above_0(x):
+    """The larger of ``x`` and 0, in two ways."""
+    return en.intersect(en.exp(en.log(x)), x + en.exp(en.log(-x)))
+
+
+def between(a, b):
+    """``log(Phi(a + e^b) - Phi(a))``"""
+    end = plus(a, exp(b))
+    if INF in (abs(a), abs(end)) or max(abs(a), abs(end)) > 1e6:
+        return None
+    if end == a:
+        return -INF
+    if a > 0:
+        a, end = -end, -a
+    return log(mp.ncdf(end) - mp.ncdf(a))
+
+
 ONE = {
+    "log_ndtr": (en.log_ndtr, log_ndtr),
+    "exp_ratio": (en.exp_ratio, exp_ratio),
+    "log1p_ratio": (en.log1p_ratio, log1p_ratio),
+    "gammaln": (en.gammaln, gammaln),
+    "above_0": (above_0, lambda a: max(a, mp.mpf(0))),
     "exp": (en.exp, exp),
     "log": (en.log, log),
     "softplus": (en.softplus, softplus),
@@ -84,7 +136,7 @@ def formula(depth):
             return f"p{i}", lambda p: p[i] + 0.0, lambda x: mp.mpf(x[i])
         c = float(rng.choice((-2, -1, 0, 0.5, 1, 3)))
         return str(c), lambda p: p[0] * 0.0 + c, lambda x: mp.mpf(c)
-    kind = rng.choice(("+", "*", "f", "f", "f", "^", "lse"))
+    kind = rng.choice(("+", "*", "f", "f", "f", "f", "^", "lse", "between"))
     a, A, va = formula(depth - 1)
     if kind == "f":
         name = str(rng.choice(list(ONE)))
@@ -102,6 +154,12 @@ def formula(depth):
             f"({a}*{b})",
             lambda p: A(p) * B(p),
             lambda x: two(times, va, vb, x),
+        )
+    if kind == "between":
+        return (
+            f"between({a},{b})",
+            lambda p: en.log_ndtr_between(A(p), A(p) + en.exp(B(p))),
+            lambda x: two(between, va, vb, x),
         )
     if kind == "^":
         return (

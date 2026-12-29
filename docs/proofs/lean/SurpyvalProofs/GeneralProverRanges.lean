@@ -64,8 +64,11 @@ structure Known₂ (turn : Prop) (ψ : EReal → EReal → EReal) (V U P Q A B C
       HasFDerivWithinAt d₁ (a z • ContinuousLinearMap.fst ℝ ℝ ℝ + b z • ContinuousLinearMap.snd ℝ ℝ ℝ) {z | V.has z.1 ∧ U.has z.2} z ∧
       HasFDerivWithinAt d₂ (b z • ContinuousLinearMap.fst ℝ ℝ ℝ + c z • ContinuousLinearMap.snd ℝ ℝ ℝ) {z | V.has z.1 ∧ U.has z.2} z ∧ A.has (a z) ∧ B.has (b z) ∧ C.has (c z))
 
-/-- What two ranges leave. -/
-def Overlap (s t q : Option Span) : Prop := (q = none ↔ s = none ∧ t = none) ∧ ends q = ⟨max (ends s).lo (ends t).lo, min (ends s).hi (ends t).hi⟩ ∧ Alive q
+/-- What two ranges leave, or a wider range. -/
+def Overlap (s t q : Option Span) : Prop := (q = none ↔ s = none ∧ t = none) ∧ (ends q).lo ≤ max (ends s).lo (ends t).lo ∧ min (ends s).hi (ends t).hi ≤ (ends q).hi ∧ Alive q
+
+/-- The range `s` of the first way, or a wider one; `t` is that of the second. -/
+def Wider (s t q : Option Span) : Prop := (q = none ↔ s = none ∧ t = none) ∧ (ends q).lo ≤ (ends s).lo ∧ (ends s).hi ≤ (ends q).hi ∧ Alive q
 
 /-- The slope of a function of two parts: `ψ₁ f' + ψ₂ g'`, each worked out by itself and then added. -/
 def TwoOf (P Q : Span) (df dg q : Option Span) : Prop := (q = none ↔ df = none ∧ dg = none) ∧ (∃ S T, (∀ p s, P.has p → (ends df).has s → S.has (p * s)) ∧ (∀ p s, Q.has p → (ends dg).has s → T.has (p * s)) ∧ SumSpan S T (ends q)) ∧ Alive q
@@ -111,6 +114,9 @@ inductive Works (X : Set (ι → ℝ)) (strict turn : Prop) : ((ι → ℝ) → 
   | both {f V U D E H K} (hf : Works X strict turn f V D H) (hg : Works X strict turn f U E K) (D' : ι → Option Span) (H' : ι → ι → Option Span) (hD : ∀ i, Overlap (D i) (E i) (D' i)) (hH : ∀ i j, Overlap (H i j) (K i j) (H' i j))
       (two : strict → (∀ i, Ends (D' i) → Ends (D i) ∧ Ends (E i)) ∧ ∀ i j, Ends (H' i j) → Ends (H i j) ∧ Ends (K i j)) :
       Works X strict turn f ⟨max V.lo U.lo, min V.hi U.hi⟩ D' H'
+  /-- a part worked out in two ways, with the derivatives of the first way alone (the code takes these where the second way has none) -/
+  | oneWay {f V U D E H K} (hf : Works X strict turn f V D H) (hg : Works X strict turn f U E K) (D' : ι → Option Span) (H' : ι → ι → Option Span) (hD : ∀ i, Wider (D i) (E i) (D' i)) (hH : ∀ i j, Wider (H i j) (K i j) (H' i j)) :
+      Works X strict turn f ⟨max V.lo U.lo, min V.hi U.hi⟩ D' H'
 
 variable {X : Set (ι → ℝ)} {strict turn : Prop} {f : (ι → ℝ) → EReal} {V : Span} {D : ι → Option Span} {H : ι → ι → Option Span}
 
@@ -138,6 +144,7 @@ theorem ranges_hold_value (h : Works X strict turn f V D H) : ∀ x ∈ X, V.has
   | two ψ P Q A B C V' D' H' hf hg hψ hV hD hH i1 i2 => exact fun x hx => hV _ _ (i1 x hx) (i2 x hx)
   | rows z V D H R V' D' H' hz hR lR hV hD hH i1 => exact fun x hx => hV _ fun r => i1 r x hx
   | both hf hg D' H' hD hH two i1 i2 => exact fun x hx => ⟨max_le (i1 x hx).1 (i2 x hx).1, le_min (i1 x hx).2 (i2 x hx).2⟩
+  | oneWay hf hg D' H' hD hH i1 i2 => exact fun x hx => ⟨max_le (i1 x hx).1 (i2 x hx).1, le_min (i1 x hx).2 (i2 x hx).2⟩
 
 omit [DecidableEq ι] in
 /-- Every range of a slope that is there holds a number other than 0. -/
@@ -150,7 +157,8 @@ lemma works_alive (h : Works X strict turn f V D H) : ∀ i, Alive (D i) := by
   | through φ P P₂ V' D' H' hf hφ hV hD hH i1 => exact fun i => (hD i).2.2
   | two ψ P Q A B C V' D' H' hf hg hψ hV hD hH i1 i2 => exact fun i => (hD i).2.2
   | rows z V D H R V' D' H' hz hR lR hV hD hH i1 => exact fun i => (hD i).2.2
-  | both hf hg D' H' hD hH two i1 i2 => exact fun i => (hD i).2.2
+  | both hf hg D' H' hD hH two i1 i2 => exact fun i => (hD i).2.2.2
+  | oneWay hf hg D' H' hD hH i1 i2 => exact fun i => (hD i).2.2.2
 
 lemma ends_some {o : Option Span} (h : Alive o) : ∃ a, (ends o).has a := by
   cases o with
@@ -227,7 +235,8 @@ theorem slopes_say (h : Works X strict turn f V D H) {x : ι → ℝ} {i : ι} {
     have mg := ranges_hold_value hg
     exact rises_trans (rises_known (φ := fun t => ψ t (g x)) hw (hψ.first _ (mg _ hx)) (works_alive hf i) i1 (mf _ hx) (mf _ hs) h1) (rises_known (φ := fun t => ψ (f (Function.update x i s)) t) hw (hψ.second _ (mf _ hs)) (works_alive hg i) i2 (mg _ hx) (mg _ hs) h2) h3.1 h3.2
   | rows z V D H R V' D' H' hz hR lR hV hD hH i1 => exact rises_rows hw hR (fun r => ends_some (works_alive (hz r) i)) (fun r => ranges_hold_value (hz r) _ hx) (fun r => ranges_hold_value (hz r) _ hs) (hD i).2.1 i1
-  | both hf hg D' H' hD hH two i1 i2 => rw [(hD i).2.1]; exact rises_both i1 i2
+  | both hf hg D' H' hD hH two i1 i2 => exact rises_wider (rises_both i1 i2) (hD i).2.1 (hD i).2.2.1
+  | oneWay hf hg D' H' hD hH i1 i2 => exact rises_wider i1 (hD i).2.1 (hD i).2.2.1
 
 /-- **Lemma 5 (b)**, upwards: where the lower end of the range of the slope in a parameter is at least `δ > 0`, and the value is above minus infinity, going up in this parameter alone adds at least `δ` times the way. -/
 theorem slope_up (h : Works X strict turn f V D H) {x : ι → ℝ} {i : ι} {s δ : ℝ} (hx : x ∈ X) (hs : Function.update x i s ∈ X) (hlt : x i < s) (hδ : (δ : EReal) ≤ (ends (D i)).lo) : f x + ((δ * (s - x i) : ℝ) : EReal) ≤ f (Function.update x i s) :=
@@ -282,6 +291,7 @@ theorem Works.part {Y : Set (ι → ℝ)} (h : Works X strict turn f V D H) (hY 
   | two ψ P Q A B C V' D' H' hf hg hψ hV hD hH i1 i2 => exact .two ψ P Q A B C V' D' H' i1 i2 hψ hV hD hH
   | rows z V D H R V' D' H' hz hR lR hV hD hH i1 => exact .rows z V D H R V' D' H' i1 hR lR hV hD hH
   | both hf hg D' H' hD hH two i1 i2 => exact .both i1 i2 D' H' hD hH two
+  | oneWay hf hg D' H' hD hH i1 i2 => exact .oneWay i1 i2 D' H' hD hH
 
 end Surpyval.GeneralProver
 

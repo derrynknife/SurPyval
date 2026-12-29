@@ -18,7 +18,11 @@ variable {W : Set ι} {X : Set (ι → ℝ)} {f g : (ι → ℝ) → EReal} {V U
 omit [Fintype ι] in
 lemma along_one {i : ι} (hi : i ∈ W) : Along W (Pi.single i (1:ℝ)) := fun k hk => Pi.single_eq_of_ne (fun e => hk (by rw [e]; exact hi)) _
 
-lemma overlap_has {s t q : Option Span} {a : EReal} (h : Overlap s t q) (h1 : (ends s).has a) (h2 : (ends t).has a) : (ends q).has a := by rw [h.2.1]; exact ⟨max_le h1.1 h2.1, le_min h1.2 h2.2⟩
+lemma overlap_has {s t q : Option Span} {a : EReal} (h : Overlap s t q) (h1 : (ends s).has a) (h2 : (ends t).has a) : (ends q).has a := ⟨h.2.1.trans (max_le h1.1 h2.1), (le_min h1.2 h2.2).trans h.2.2.1⟩
+
+lemma wider_has {s t q : Option Span} {a : EReal} (h : Wider s t q) (h1 : (ends s).has a) : (ends q).has a := ⟨h.2.1.trans h1.1, h1.2.trans h.2.2.1⟩
+
+lemma wider_ends {s t q : Option Span} (h : Wider s t q) (b : Ends q) : Ends s := ⟨b.1.trans_le h.2.1, h.2.2.1.trans_lt b.2⟩
 
 omit [Fintype ι] in
 /-- Along a parameter in which a box has a width there is room in it. -/
@@ -90,6 +94,12 @@ theorem smooth_there (h : Works X True turn f V D H) (one : ∀ x ∈ X, ∀ y �
     obtain ⟨M, m, sm⟩ := F2 rm fun i hi j hj => (t2 i j (h2 i hi j hj)).1
     obtain ⟨M', m', sm'⟩ := F2' rm fun i hi j hj => (t2 i j (h2 i hi j hj)).2
     exact ⟨M, fine₂_both rm eG m m' sm sm' hH, sm⟩
+  | oneWay hf hg D' H' hD hH i1 i2 =>
+    rcases i1 fun i hi => wider_ends (hD i) (hE i hi) with a | ⟨G, F, k⟩
+    · exact Or.inl a
+    refine Or.inr ⟨G, ⟨F.near, F.cont, fun x hx i hi => wider_has (hD i) (F.mem x hx i hi), F.der⟩, fun rm hE' => ?_⟩
+    obtain ⟨M, m, sm⟩ := k rm fun i hi j hj => wider_ends (hH i j) (hE' i hi j hj)
+    exact ⟨M, ⟨fun x hx i hi j hj => wider_has (hH i j) (m.mem x hx i hi j hj), m.der, m.contG⟩, sm⟩
 
 end Surpyval.GeneralProver
 

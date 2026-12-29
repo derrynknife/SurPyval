@@ -102,9 +102,6 @@ each is met:
    were a constant: its derivative would be lost.
 8. The data are the numbers meant: a change of units is made with ranges
    (``constant(x) / s``) or by a power of 2.
-9. Where a part is worked out in two ways (``intersect``,
-   ``log_ndtr_between``), the slopes and second derivatives of both have
-   bounds wherever their overlap has.
 
 The answers are "proven", "higher" with a point where ``L`` is above ``K``
 (which is a proof too), and "unfinished", with what was left when the budget

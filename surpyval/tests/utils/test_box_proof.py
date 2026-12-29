@@ -283,9 +283,10 @@ def test_a_power_of_a_negative_number_is_never_taken_for_known():
             assert not (found.exists or found.only_one)
 
 
-def test_an_overlap_can_be_bounded_where_neither_range_is():
+def test_an_overlap_is_bounded_only_where_both_ranges_are():
     """``e^log(x)`` and ``x + e^log(-x)`` are both ``max(x, 0)``, which has no
-    slope at 0. (Why an overlap counts as bounded only where both are.)"""
+    slope at 0, though the overlap of the ranges of their slopes would be 0
+    to 1."""
 
     def one(p):
         return en.exp(en.log(p[0]))
@@ -297,4 +298,18 @@ def test_an_overlap_can_be_bounded_where_neither_range_is():
     first, second = (bp.evaluate(f, *box, 1).slope for f in (one, other))
     assert first.hi[0, 0] == np.inf and second.lo[0, 0] == -np.inf
     both = bp.evaluate(lambda p: en.intersect(one(p), other(p)), *box, 1)
-    assert np.isfinite([both.slope.lo[0, 0], both.slope.hi[0, 0]]).all()
+    assert both.slope.lo[0, 0] == -np.inf and both.slope.hi[0, 0] == np.inf
+
+
+def test_an_overlap_takes_the_one_way_that_is_bounded():
+    """``x`` as itself and as ``e^log(x)``, from 0: the second has no bound on
+    its slope there. Away from 0 it is the overlap."""
+
+    def both(p):
+        return en.intersect(en.exp(en.log(p[0])), p[0])
+
+    out = bp.evaluate(both, np.array([[0.0], [1.0]]), np.array([[2.0]] * 2), 2)
+    np.testing.assert_allclose(out.slope.lo[:, 0], 1.0, rtol=1e-14)
+    np.testing.assert_allclose(out.slope.hi[:, 0], 1.0, rtol=1e-14)
+    assert np.all(out.bend.lo[0] <= 0) and np.all(out.bend.hi[0] >= 0)
+    assert np.all(np.isfinite(out.bend.size))

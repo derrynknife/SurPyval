@@ -241,8 +241,8 @@ ranges, or a series with a bound on what is left out.
 - *The incomplete gamma and beta functions*: Lemma 4.
 
 *The log of* :math:`\Phi(b) - \Phi(a)` is made of the others in two ways, from the left tail and from the right, and what is
-given is the overlap of the two ranges: each holds the value, or the derivative, so the overlap does. (Lemma 5 (a) asks more of
-an overlap.)
+given is the overlap of the two ranges: each holds the value, or the derivative, so the overlap does. For the derivatives the code asks more
+of an overlap, as Lemma 5 (a) needs it.
 
 *The log of a sum of exponentials.* With :math:`z_r` the rows and
 :math:`p_r = e^{z_r} / \sum_s e^{z_s}`, the slope is :math:`\sum p_r z_r'`, and as
@@ -420,8 +420,7 @@ the way that the slopes say.
 (a) *If* :math:`D_i(X)` *is bounded for every* :math:`i` *in which* :math:`X` *has a width,
 then on* :math:`X` :math:`L` *is continuous, or* :math:`-\infty` *throughout. In the first case it has at each
 point of* :math:`X` *a slope in every such* :math:`i`, *on both sides if* :math:`R` *reaches to both, which lies in*
-:math:`D_i(X)`. *(Where a part is worked out in two ways and the ranges are overlapped, the overlap counts as bounded only
-where both ranges are.)*
+:math:`D_i(X)`.
 
 (b) *If the lower end of* :math:`D_i(X)` *is* :math:`\delta > 0`, *and* :math:`x` *and*
 :math:`x'` *are points of* :math:`X` *that differ in* :math:`x_i < x_i'` *alone, with*
@@ -452,8 +451,9 @@ parameters, and is so throughout.
 
 *An overlap of two ranges* can be bounded though neither is: :math:`e^{\log x}` and :math:`x + e^{\log(-x)}` are both
 :math:`\max(x, 0)`, their slopes over :math:`[-1, 1]` come out as :math:`[0, \infty]` and :math:`[-\infty, 1]`, and there is
-no slope at 0. So what is said here needs both ranges to be bounded. In the repair models, the one place where a
-fit's proof overlaps two ranges, they are: both ways divide by an age that is at least the gap between two events.
+no slope at 0. So the code gives the overlap of two ranges of a derivative as bounded only where both are, and else as
+:math:`[-\infty, \infty]`. Where one way has bounded ranges for all its derivatives and the other has not, the first way alone is a formula for the part, and
+its derivatives are taken as they are.
 
 (b) Take two points of :math:`X` that differ in :math:`x_i` alone, by :math:`\Delta > 0`, and for each part
 :math:`f` of the formula its values :math:`f_1` and :math:`f_2` at the lower and the upper of the two.
@@ -772,8 +772,6 @@ model's own page, and no code can check it.
    5. *The code of the formula.* It is made only of the functions of Lemma 3. The range of a parameter is not used as if it were a
       constant, as its derivative would be lost. A function of the author's own needs its own proof: its value and both
       derivatives are in the ranges it gives, for the whole box, and these have no bound where it jumps or its domain ends.
-      Where a part is worked out in two ways (``intersect``, ``log_ndtr_between``), and boxes are closed by slopes or by the
-      ceilings 2 and 3 of Theorem 2, the ranges of the derivatives of both ways are bounded wherever their overlap is.
 
    *Only for* ``exists`` *with* ``continuous=True``
 

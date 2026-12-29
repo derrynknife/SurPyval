@@ -86,6 +86,7 @@ theorem works_free (h : Works X strict turn f V D H) {i : ι} (hi : D i = none) 
   | two ψ P Q A B C V' D' H' hf hg hψ hV hD hH i1 i2 => obtain ⟨a, b⟩ := (hD i).1.mp hi; simp only [i1 a, i2 b]
   | rows z V D H R V' D' H' hz hR lR hV hD hH i1 => simp only [fun r => i1 r ((hD i).1.mp hi r)]
   | both hf hg D' H' hD hH two i1 i2 => exact i1 ((hD i).1.mp hi).1
+  | oneWay hf hg D' H' hD hH i1 i2 => exact i1 ((hD i).1.mp hi).1
 
 /-- Nor on all of `W`, if it has a slope in none of them. -/
 lemma free_slice (h : ∀ i ∈ W, ∀ (x : ι → ℝ) (s : ℝ), f (Function.update x i s) = f x) {x y : ι → ℝ} (hy : y ∈ slice W x) : f y = f x := by
@@ -202,6 +203,9 @@ lemma none_bends (h : Works X strict turn f V D H) {i : ι} (hi : D i = none) (j
   | both hf hg D' H' hD hH two i1 i2 =>
     obtain ⟨a, b⟩ := (hD i).1.mp hi
     exact ⟨(hH i j).1.mpr ⟨(i1 a).1, (i2 b).1⟩, (hH j i).1.mpr ⟨(i1 a).2, (i2 b).2⟩⟩
+  | oneWay hf hg D' H' hD hH i1 i2 =>
+    obtain ⟨a, b⟩ := (hD i).1.mp hi
+    exact ⟨(hH i j).1.mpr ⟨(i1 a).1, (i2 b).1⟩, (hH j i).1.mpr ⟨(i1 a).2, (i2 b).2⟩⟩
 
 omit [DecidableEq ι] in
 lemma none_or_alive (h : Works X strict turn f V D H) (i j : ι) : Alive (H i j) := by
@@ -213,7 +217,8 @@ lemma none_or_alive (h : Works X strict turn f V D H) (i j : ι) : Alive (H i j)
   | through φ P P₂ V' D' H' hf hφ hV hD hH i1 => exact (hH i j).2.2
   | two ψ P Q A B C V' D' H' hf hg hψ hV hD hH i1 i2 => exact (hH i j).2.2
   | rows z V D H R V' D' H' hz hR lR hV hD hH i1 => exact (hH i j).2.2
-  | both hf hg D' H' hD hH two i1 i2 => exact (hH i j).2.2
+  | both hf hg D' H' hD hH two i1 i2 => exact (hH i j).2.2.2
+  | oneWay hf hg D' H' hD hH i1 i2 => exact (hH i j).2.2.2
 
 omit [Fintype ι] [DecidableEq ι] in
 /-- An infinite number times one that is not 0. -/
