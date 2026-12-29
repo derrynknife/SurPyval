@@ -14,7 +14,7 @@ open Set Filter Topology
 
 namespace Surpyval.GeneralProver
 
-variable {ι : Type*} [DecidableEq ι]
+variable {ι : Type*} [Fintype ι] [DecidableEq ι]
 
 /-- The range of a slope that may be none at all, which is 0. -/
 noncomputable def ends (o : Option Span) : Span := o.getD Span.zero
@@ -43,7 +43,7 @@ structure Known (φ : EReal → EReal) (V P P₂ : Span) : Prop where
   slopes : P = Span.all ∨ Through φ V P
   flat₂ : P.Bounded → ∀ c, V.has c → c = ⊤ ∨ c = ⊥ → φ c ≠ ⊤ → φ c ≠ ⊥ → P₂.has 0
   smooth : P.Bounded → ∃ h d : ℝ → ℝ, (∀ t : ℝ, V.has t → (∀ᶠ s : ℝ in 𝓝 t, φ s = h s) ∧ HasDerivAt h (d t) t ∧ P.has (d t)) ∧
-    (P₂.Bounded → ∃ e : ℝ → ℝ, ∀ t : ℝ, V.has t → HasDerivWithinAt d (e t) {s | V.has s} t ∧ P₂.has (e t))
+    (P₂.Bounded → ∃ e : ℝ → ℝ, ContinuousOn e {s | V.has s} ∧ ∀ t : ℝ, V.has t → HasDerivWithinAt d (e t) {s | V.has s} t ∧ P₂.has (e t))
 
 /-- A slope's range that has two ends, or is that of none. -/
 def Ends (o : Option Span) : Prop := (ends o).Bounded
@@ -56,8 +56,8 @@ def Overlap (s t q : Option Span) : Prop := (q = none ↔ s = none ∧ t = none)
 
 /-- **The rules of the code** over the box `X`. With `strict` an overlap has two ends only where both of its ranges do (`both`); without it nothing is asked there, and Theorem 1 and Lemma 5 (b) hold all the same. -/
 inductive Works (X : Set (ι → ℝ)) (strict : Prop) : ((ι → ℝ) → EReal) → Span → (ι → Option Span) → (ι → ι → Option Span) → Prop
-  /-- a parameter: its slope is 1 in itself -/
-  | param (i : ι) (V S : Span) (hV : ∀ x ∈ X, V.has (x i)) (hS : S.has 1) : Works X strict (fun x => (x i : EReal)) V (Function.update (fun _ => none) i (some S)) fun _ _ => none
+  /-- a parameter: its slope is 1 in itself, and none in the others. Or, where the code works in `u` with the parameters `c + S u`, a number and a sum of products of `u` with the row `s` of `S`, its slopes -/
+  | param (c : ℝ) (s : ι → ℝ) (V : Span) (D : ι → Option Span) (hV : ∀ x ∈ X, V.has ((c + ∑ j, s j * x j : ℝ) : EReal)) (hD : ∀ j, (ends (D j)).has (s j) ∧ Alive (D j)) : Works X strict (fun x => ((c + ∑ j, s j * x j : ℝ) : EReal)) V D fun _ _ => none
   /-- a constant -/
   | const (c : ℝ) (V : Span) (hV : V.has c) : Works X strict (fun _ => (c : EReal)) V (fun _ => none) fun _ _ => none
   /-- a sum, `∞ - ∞` being `∞` -/
@@ -95,7 +95,7 @@ lemma sum_holds {S T Q : Span} (h : SumSpan S T Q) {a b : EReal} (ha : S.has a) 
 /-- **Theorem 1, the value**: the range holds the formula's value at every point of the box. -/
 theorem ranges_hold_value (h : Works X strict f V D H) : ∀ x ∈ X, V.has (f x) := by
   induction h with
-  | param i V S hV hS => exact hV
+  | param c s V D hV hD => exact hV
   | const c V hV => exact fun x _ => hV
   | sum V' D' H' hf hg hV hD hH i1 i2 => exact fun x hx => sum_holds hV (i1 x hx) (i2 x hx)
   | mul V' D' H' hf hg hV zf zg hD jD hH i1 i2 => exact fun x hx => hV _ _ (i1 x hx) (i2 x hx)
@@ -105,11 +105,7 @@ theorem ranges_hold_value (h : Works X strict f V D H) : ∀ x ∈ X, V.has (f x
 /-- Every range of a slope that is there holds a number other than 0. -/
 lemma works_alive (h : Works X strict f V D H) : ∀ i, Alive (D i) := by
   induction h with
-  | param i V S hV hS =>
-    intro j T hT
-    by_cases e : j = i
-    · subst e; rw [Function.update_self] at hT; exact ⟨1, by rw [← Option.some.inj hT]; exact hS, one_ne_zero⟩
-    · rw [Function.update_of_ne e] at hT; exact absurd hT (by simp)
+  | param c s V D hV hD => exact fun i => (hD i).2
   | const c V hV => intro j T hT; exact absurd hT (by simp)
   | sum V' D' H' hf hg hV hD hH i1 i2 => exact fun i => (hD i).2.2
   | mul V' D' H' hf hg hV zf zg hD jD hH i1 i2 => exact fun i => (hD i).2.2
@@ -125,15 +121,14 @@ lemma ends_some {o : Option Span} (h : Alive o) : ∃ a, (ends o).has a := by
 theorem slopes_say (h : Works X strict f V D H) {x : ι → ℝ} {i : ι} {s : ℝ} (hx : x ∈ X) (hs : Function.update x i s ∈ X) (hlt : x i < s) : Rises (ends (D i)) (s - x i) (f x) (f (Function.update x i s)) := by
   have hw : 0 < s - x i := sub_pos.mpr hlt
   induction h with
-  | param j V S hV hS =>
-    by_cases e : i = j
-    · subst e
-      simp only [Function.update_self]
-      rw [rises_real hw, div_self hw.ne']
-      exact_mod_cast hS
-    · rw [Function.update_of_ne e]
-      simp only [Function.update_of_ne (Ne.symm e)]
-      exact (rises_none hw).mpr rfl
+  | param c m V D hV hD =>
+    rw [rises_real hw]
+    convert (hD i).1 using 2
+    have e : ∑ j, m j * Function.update x i s j = ∑ j, m j * x j + m i * (s - x i) := by
+      rw [← Finset.add_sum_erase _ _ (Finset.mem_univ i), ← Finset.add_sum_erase (Finset.univ) (fun j => m j * x j) (Finset.mem_univ i), Function.update_self]
+      have : ∑ j ∈ Finset.univ.erase i, m j * Function.update x i s j = ∑ j ∈ Finset.univ.erase i, m j * x j := Finset.sum_congr rfl fun j hj => by rw [Function.update_of_ne (Finset.ne_of_mem_erase hj)]
+      rw [this]; ring
+    rw [e]; field_simp; ring
   | const c V hV => exact (rises_none hw).mpr rfl
   | sum V' D' H' hf hg hV hD hH i1 i2 => exact rises_plus i1 i2 (hD i).2.1.1 (hD i).2.1.2
   | @mul f g V U D E H K V' D' H' hf hg hV zf zg hD jD hH i1 i2 =>
@@ -199,6 +194,26 @@ theorem slope_there (h : Works X strict f V D H) {x : ι → ℝ} {i : ι} {A : 
       rw [slope_def_field]; exact r
   have k' : Tendsto (fun s => ((slope F (x i) s : ℝ) : EReal)) (𝓝[A \ {x i}] (x i)) (𝓝 (m : EReal)) := (continuous_coe_real_ereal.tendsto m).comp k
   exact ⟨ge_of_tendsto k' (eventually_mem_nhdsWithin.mono fun s hs => (q s hs).1), le_of_tendsto k' (eventually_mem_nhdsWithin.mono fun s hs => (q s hs).2)⟩
+
+/-- A plain parameter. -/
+lemma Works.plain (i : ι) (V S : Span) (hV : ∀ x ∈ X, V.has (x i)) (hS : S.has 1) : Works X strict (fun x => (x i : EReal)) V (Function.update (fun _ => none) i (some S)) fun _ _ => none := by
+  have e : ∀ x : ι → ℝ, (0 + ∑ j, (if j = i then (1:ℝ) else 0) * x j) = x i := fun x => by simp
+  have := Works.param (X := X) (strict := strict) 0 (fun j => if j = i then 1 else 0) V (Function.update (fun _ => none) i (some S)) (fun x hx => by rw [e]; exact hV x hx) fun j => by
+    by_cases h : j = i
+    · subst h; rw [Function.update_self, ite_eq_left rfl]
+      exact ⟨hS, fun T hT => ⟨1, by rw [← Option.some.inj hT]; exact hS, one_ne_zero⟩⟩
+    · rw [Function.update_of_ne h, ite_eq_right h]; exact ⟨⟨le_rfl, le_rfl⟩, fun T hT => absurd hT (by simp)⟩
+  simpa only [e] using this
+
+/-- What holds over a box holds over a part of it. -/
+theorem Works.part {Y : Set (ι → ℝ)} (h : Works X strict f V D H) (hY : Y ⊆ X) : Works Y strict f V D H := by
+  induction h with
+  | param c s V D hV hD => exact .param c s V D (fun x hx => hV x (hY hx)) hD
+  | const c V hV => exact .const c V hV
+  | sum V' D' H' hf hg hV hD hH i1 i2 => exact .sum V' D' H' i1 i2 hV hD hH
+  | mul V' D' H' hf hg hV zf zg hD jD hH i1 i2 => exact .mul V' D' H' i1 i2 hV zf zg hD jD hH
+  | through φ P P₂ V' D' H' hf hφ hV hD hH i1 => exact .through φ P P₂ V' D' H' i1 hφ hV hD hH
+  | both hf hg D' H' hD hH two i1 i2 => exact .both i1 i2 D' H' hD hH two
 
 end Surpyval.GeneralProver
 
