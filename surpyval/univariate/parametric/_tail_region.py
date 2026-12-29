@@ -492,29 +492,37 @@ class TailRegion:
 
     def _begin(self) -> tuple[float, float]:
         """Where the ends are looked for from: the estimate, or, where that has
-        run off past the spreads at which the digits hold, the best location
-        at the widest of them, on its way out."""
-        if self._begun is None:
-            spread = float(np.log(self.widest)) - 0.1
-            self._begun = self.at
-            if self.at[1] > spread and self.wide > 0:
-                self.taken = 0
-                places = self._places(spread)
-                with np.errstate(all="ignore"):
-                    d = [self.deviance(float(m), spread) for m in places]
+        run off to where the digits do not hold, the best member short of
+        there, on its way out."""
+        if self._begun is not None:
+            return self._begun
+        self._begun = self.at
+        place, spread = self.at
+        low, high = np.log([_NARROWEST * self.wide, self.widest])
+        with np.errstate(all="ignore"):
+            seen = self._seen(np.array([place]), np.exp(spread))[0]
+            if (seen and spread < high) or not self.wide > 0:
+                return self._begun
+            self.taken = 0
+            looks = []
+            for v in np.linspace(low, high - 0.1, _ROUND):
+                at = self._places(float(v))
+                if at.size > 1:
+                    d = self._scan(at, np.full(at.size, v))
                     j = int(np.argmin(d))
-                    a, b = (
-                        places[max(j - 1, 0)],
-                        places[min(j + 1, places.size - 1)],
-                    )
-                    found = minimize_scalar(
-                        lambda m: self.deviance(float(m), spread),
-                        bounds=(a, b),
-                        method="bounded",
-                        options={"xatol": 1e-9 * (b - a)},
-                    )
-                if np.isfinite(found.fun):
-                    self._begun = float(found.x), spread
+                    ends = at[max(j - 1, 0)], at[min(j + 1, at.size - 1)]
+                    looks.append((float(d[j]), float(v), ends))
+            if not looks:
+                return self._begun
+            _, v, (a, b) = min(looks)
+            found = minimize_scalar(
+                lambda m: self.deviance(float(m), v),
+                bounds=(a, b),
+                method="bounded",
+                options={"xatol": 1e-9 * (b - a)},
+            )
+            if np.isfinite(found.fun):
+                self._begun = float(found.x), v
         return self._begun
 
     def _crossing(

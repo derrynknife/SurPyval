@@ -794,3 +794,26 @@ def test_a_bound_that_cannot_be_one_says_so(where, out):
         model._warn_no_bound(
             [[0.5, 2.0]], np.array([1.0]), where, 0.05, "two-sided"
         )
+
+
+def test_an_estimate_that_has_run_off_past_the_digits():
+    """The windows are narrow for how far apart the groups are, and the fit
+    stopped 1e7 windows away, where the likelihood has no digits: the ends are
+    looked for from the best member short of there. The same ends for the lives
+    in another unit."""
+    second = [3.1e2 + 0.1 * v for v in (0.2, 0.7, 0.4, 0.9, 0.1)]
+    first = [1.0 + 0.1 * v for v in (0.3, 0.05, 0.6, 0.2, 0.35, 0.1)]
+    found = []
+    for unit in (1.0, 1e-6):
+        model = sp.Normal.fit(
+            np.array(first + second) * unit,
+            tl=np.array([1.0] * 6 + [310.0] * 5) * unit,
+            tr=np.array([1.1] * 6 + [310.1] * 5) * unit,
+        )
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            found.append(
+                np.ravel(model.quantile_cb([0.5], method="lr", alpha_ci=0.3))
+                / unit
+            )
+    np.testing.assert_allclose(found[0], found[1], rtol=1e-6)
