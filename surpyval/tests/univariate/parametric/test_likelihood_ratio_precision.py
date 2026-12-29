@@ -91,6 +91,25 @@ def test_a_root_is_far_beyond_a_factor_of_1e8_or_at_a_denormal():
     assert precision.is_far([2.0, 5e-324, 0.0], hat)
 
 
+def test_a_root_at_the_bottom_of_the_doubles_is_far():
+    # A search held at the end of its coordinate stops a hair above the
+    # smallest normal double: 2.2300e-308 was taken for a place it came to.
+    hat = [2.0, 0.5, 0.0]
+    tiny, lowest = np.finfo(float).tiny, precision.LOWEST
+    for low in (tiny, 1.0023 * tiny, np.nextafter(lowest, 0.0)):
+        assert precision.is_far([2.0, low, 0.0], hat)
+        assert precision.is_far([2.0, 0.5, -low], hat)
+    for high in (lowest, np.nextafter(lowest, 1.0)):
+        assert not precision.is_far([2.0, high, 0.0], hat)
+        assert not precision.is_far([2.0, 0.5, -high], hat)
+    # (one that rests there because its best value is 0 is not far, and says
+    # nothing of the others)
+    at_rest = [2.0, 0.5, tiny]
+    assert not precision.is_far(at_rest, hat, lambda j: j == 2)
+    assert precision.is_far([2.0, tiny, tiny], hat, lambda j: j == 2)
+    assert precision.is_far([3e8, 0.5, tiny], hat, lambda j: j == 2)
+
+
 @needs_mpmath
 def test_the_expo_weibull_mu_root_at_5e13_stands():
     # The Frechet law's 4.2166 is above 3.84: the profile crosses on the
