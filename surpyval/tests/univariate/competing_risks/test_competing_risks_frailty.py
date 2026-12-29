@@ -893,6 +893,37 @@ def test_an_end_not_shown_of_a_baseline_that_nothing_scales(dist):
     assert 0.5 < lower < 5.0 and upper == np.inf
 
 
+def test_an_end_of_a_baseline_that_nothing_scales_is_kept():
+    """The multiples of a LogLogistic's hazards, a larger family, have one in
+    the region that is found only from a large theta, and that is none of the
+    model's: it opens no end."""
+    r = np.random.default_rng(5)
+    g = np.repeat(np.arange(8), 4)
+    Z = (g % 2).astype(float)
+    u = r.gamma(2, 0.5, 8)[g]
+    wear = r.exponential(size=32) / (u * np.exp(0.5 * Z))
+    shock = r.exponential(size=32) / (u * np.exp(-0.3 * Z))
+    x, y = 10 * wear ** (1 / 1.5), 14 * shock ** (1 / 1.2)
+    e = np.where(x < y, "a", "b").astype(object)
+    x = np.minimum(x, y)
+    late = r.uniform(size=32) < 0.5
+    late[::4] = True
+    tl = np.where(late, x * r.uniform(0.2, 0.9, 32), 0)
+    e[x > 15] = None
+    x = np.where(x > 15, np.maximum(15, tl * 1.1), x)
+    model = CompetingRisksFrailty.fit(
+        x,
+        Z[:, None],
+        e=e,
+        groups=g,
+        tl=tl,
+        entry_selects="groups",
+        distribution=LogLogistic,
+    )
+    ends = model.cb([5.0, 5.0], [[0], [1]], on="Hf", method="lr")
+    np.testing.assert_allclose(ends[:, 1], [2.873, 2.573], atol=2e-3)
+
+
 def test_gammas_whose_hazards_grow_without_bound():
     """A Gamma's hazard grows without bound in the shape ``1 - c / t`` past
     an age ``c``, as beta and ``alpha = beta c`` do: with a beta of 2000 in
