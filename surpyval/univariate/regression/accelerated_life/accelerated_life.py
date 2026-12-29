@@ -2,7 +2,7 @@ import surpyval.utils.boxed_numpy as np
 from surpyval.univariate.parametric.parametric_fitter import (
     OptimisedFitMixin,
 )
-from surpyval.utils.aliases import canonical_name
+from surpyval.utils.aliases import family_name
 from surpyval.utils.distribution_argument import require_distribution
 
 from ..kinds import ACCELERATED_LIFE
@@ -72,7 +72,8 @@ def AcceleratedLife(
         distribution, "AcceleratedLife", "AcceleratedLife({}, life_model)"
     )
     # By its canonical name: an alias (Gauss, Galton) is its distribution
-    family = canonical_name(distribution)
+    # and one of the user's own has the parameters of the one it is built on
+    family = family_name(distribution)
     if family not in _LIFE_PARAM_MAP:
         supported = list(_LIFE_PARAM_MAP.keys())
         raise ValueError(

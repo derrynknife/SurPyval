@@ -118,7 +118,7 @@ from surpyval.univariate.information_criteria import (
     InformationCriteriaMixin,
     ic_sample_size,
 )
-from surpyval.utils.aliases import canonical_name
+from surpyval.utils.aliases import canonical_name, family_name
 from surpyval.utils.covariance_state import says_its_state
 from surpyval.utils.linalg import (
     cb_link,
@@ -187,7 +187,8 @@ def _check_distribution(dist: Any) -> None:
             "LogNormal, LogLogistic, Gamma or Exponential); got "
             f"{dist!r}."
         )
-    if canonical_name(dist) not in DISTRIBUTIONS:
+    # (one of the user's own that is built on one of them is taken too)
+    if family_name(dist) not in DISTRIBUTIONS:
         raise ValueError(
             f"An equivalent time scale is not available with the "
             f"{dist.name} distribution: it takes one of "

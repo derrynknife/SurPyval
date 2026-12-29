@@ -27,6 +27,7 @@ from surpyval.bayes.engines.laplace import run_laplace
 from surpyval.bayes.likelihood import LogLikelihood, model_parameter_names
 from surpyval.bayes.prior import BoundPriors, PriorSpec, quantity_at
 from surpyval.univariate.parametric.fitters.direct_shape import by_a_search
+from surpyval.utils.aliases import family_name
 from surpyval.utils.no_maximum import AT_A_MAXIMUM
 from surpyval.utils.rows_as_read import known_to_have_failed, rows_as_read
 from surpyval.utils.surpyval_data import SurpyvalData, notation_as_data
@@ -82,14 +83,14 @@ def _check_dist(dist: Any, method: str) -> None:
             "fit_bayes does not take ExactEventTime: it is given its "
             "parameters (a point mass), not fitted."
         )
-    if dist.name == "Hypoexponential":
+    if family_name(dist) == "Hypoexponential":
         raise ValueError(
             "fit_bayes does not take Hypoexponential: its parameters are "
             "one rate per stage, and fit_bayes has no argument for the "
             "number of stages. Fit it by maximum likelihood, "
             "Hypoexponential.fit(x, stages=m)."
         )
-    if dist.name in _MOVING_SUPPORT:
+    if family_name(dist) in _MOVING_SUPPORT:
         raise ValueError(
             f"fit_bayes does not take {dist.name} in this version: its "
             "support moves with its parameters, which the grid does not "

@@ -431,3 +431,29 @@ def test_every_method_of_a_family_is_decided_on():
                 if name in asked or any(hasattr(g, name) for g in general):
                     undecided.add(f"{kind.__name__}.{name}")
     assert not undecided, sorted(undecided)
+
+
+@pytest.mark.parametrize("made", ["class", "object"])
+def test_a_model_that_takes_some_families_takes_a_law_built_on_one(made):
+    """An equivalent time scale, an ageing since a service and a life-stress
+    model take a few families by name: a law of the user's own that is built
+    on one has their parameters, and its own answer."""
+    from surpyval.life_models import Power
+
+    law = twin("Weibull", made)
+    x = [10.0, 4, 7, 9, 12]
+    stress = [20.0, 20, 30, 30, 40]
+    services = [[4.0], [2, 4, 6, 8.0], [3.5], []]
+
+    def fits(dist):
+        return [
+            sp.Equivalence(dist).fit(x, [3, 1, 2.5, 8, 1]),
+            sp.ServiceAgeing(dist).fit([8.0, 10, 7, 12], services),
+            sp.AcceleratedLife(dist, Power).fit(x, Z=stress),
+        ]
+
+    for ours, theirs in zip(fits(sp.Weibull), fits(law)):
+        assert theirs.neg_ll() == pytest.approx(ours.neg_ll(), abs=1e-4)
+        assert theirs.maximum != "verified"
+    with pytest.raises(ValueError, match="support moves"):
+        twin("Uniform", made).fit_bayes(x)
