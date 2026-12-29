@@ -316,3 +316,10 @@ import SurpyvalProofs.LogisticPeaksRows
 import SurpyvalProofs.LogisticPeaksTaylor
 import SurpyvalProofs.LogisticPeaksWhole
 import SurpyvalProofs.LogisticPeaksZeros
+import SurpyvalProofs.RegressionsBent
+import SurpyvalProofs.RegressionsBentModels
+import SurpyvalProofs.RegressionsCurves
+import SurpyvalProofs.RegressionsEnough
+import SurpyvalProofs.RegressionsHazards
+import SurpyvalProofs.RegressionsNoLimit
+import SurpyvalProofs.RegressionsTwoBest
