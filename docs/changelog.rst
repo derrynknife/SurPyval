@@ -537,14 +537,15 @@ v0.37 (unreleased)
   bound: two thirds to three quarters of such questions in two trials. In a smaller one,
   with 8 to 80 units, 91 of them took 61 s in all where the search took 790 s. The others
   are searched for as before, among them every bound on ``hf``, ``df`` or a mean, every
-  bound with late entry, a limited share or zeros beside the offset, or more than 5,000
-  rows, and those where the region comes up to the first failure. The proof is in
-  :doc:`/proofs/offset_bounds` (#2521).
+  bound with late entry or a window, weights that differ, a limited share or zeros beside
+  the offset, or more than 5,000 rows, and those where the region comes up to the first
+  failure. The proof is in :doc:`/proofs/offset_bounds` (#2521).
 - **And those of a** ``GeneralizedGamma`` **and an** ``ExpoWeibull``, on ``sf``, ``ff``,
   ``Hf`` and the quantiles, for up to 1,000 rows without late entry or windows. They are
   given without a search where they can be shown to be the furthest that the data allow,
-  typically in about a second where the search took ten or more; the others are searched
-  for as before. The proof is in :doc:`/proofs/quick_shapes` (#2521).
+  typically in about a second or less, where the search took some seconds and now and
+  then a minute or more; the others are searched for as before. The proof is in
+  :doc:`/proofs/quick_shapes` (#2521).
 - **Likelihood-ratio bounds at many times on a large sample** are about eight times faster
   again: with 100,000 units, ``sf`` of a ``Weibull`` at 50 times takes about 0.09 s, where
   the direct bounds alone took 0.66 s. From 10,000 different rows of data on, without
