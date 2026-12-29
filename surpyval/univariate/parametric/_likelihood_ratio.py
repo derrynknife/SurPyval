@@ -923,12 +923,16 @@ class ParametricSearches(EstimateAtOneHalf):
         self, idx: int, crit: float, direction: Any, value: float
     ) -> float:
         """``value``, or the crossing that the region measured has
-        (``_tail_region``): of a side that the engine left open, and, where
-        the level allows an exponential law that the family tends to, of any
-        side that does not run to it."""
+        (``_tail_region``): of a side that the engine left open, or gave as
+        the edge of the parameter's space though it runs to no law that the
+        level allows; and, where the level allows an exponential law that the
+        family tends to, of any side that does not run to it."""
         key = self._lr_key(idx, crit, direction)
         way = float(np.sign(direction))
         left = key in self.__dict__.get("_lr_open", {})
+        # (0 is an edge for a scale or a shape, and an ordinary location)
+        of_a_scale = self._lr_coords()[0][idx].kind != "identity"
+        left |= not np.isfinite(value) or (value == 0 and of_a_scale)
         region = region_of(self) if crit > 0 else None
         if region is None or self._lr_limit_inside(
             idx, crit, way, self._lr_reference_nll()

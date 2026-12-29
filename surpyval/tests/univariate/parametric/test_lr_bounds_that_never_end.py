@@ -537,3 +537,18 @@ def test_two_groups_far_apart_each_in_its_window(
                     got = model.quantile_cb([what], **asked)
             right = {"upper": [high], "lower": [low]}.get(bound, [low, high])
             np.testing.assert_allclose(np.ravel(got), right, rtol=2e-5)
+
+
+def test_an_edge_that_no_law_leads_to_is_an_end():
+    """A verified fit, and a level that allows no exponential law: sigma's
+    lower end was 0, with no word, where twice the fall of the log-likelihood
+    is 12 at 20000."""
+    x = [30103409.0, 30134735.0, 1606645.0, 30071341.0]
+    model = sp.GumbelLEV.fit(
+        x, tl=[3e7, 3e7, 1e6, 3e7], tr=[3.11e7, 3.11e7, 2.1e6, 3.11e7]
+    )
+    assert model.maximum == "verified"
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        got = model.param_cb("sigma", method="lr")
+    np.testing.assert_allclose(got, [33316.38, 270046.465], rtol=1e-6)
