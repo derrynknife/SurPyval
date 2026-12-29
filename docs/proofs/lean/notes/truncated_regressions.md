@@ -48,10 +48,10 @@ such as `b > 0`. What a row adds is `rowTerm`, made from the law's distribution 
 | Theorem 10 | A point with the slope 0 is higher than every other: (a) smallest value, failures and running units with late entry; (b) normal, failures in any windows; (c) no windows. | As there | `one_peak_followed`, `one_peak_normal`, `one_peak_no_windows`, `one_peak` | `OnePeak`, `Climb` | |
 | Corollary 13 | With the shape held the log-likelihood of (a) is strictly concave. | Any shape held above 0 | `one_peak_held` | `OnePeak` | |
 | Theorem 11 | Exactly when there is a best answer: no mix as in Theorem 6 (b), no rule, and a rise from the best law at the edge, if there is one. | (a) smallest value, failures and running units with late entry; an Exponential, by the first alone; (b) normal, failures in any windows | `late_best_iff`, `late_edge_is_the_limit`, `exponential_late_best_iff`; `normal_edge_best_iff`, `edge_is_the_limit`, `edgeRise_is_the_slope` | `EdgeSmall`, `LateBest`; `Edge`, `EdgeNormal`, `EdgeBest` | |
-| Theorem 12 | There are regressions with a covariate whose likelihood has more than one peak. | For each of the three laws, and as many peaks as one likes: units found failed and units still running, whole counts, some in windows shut at both ends | `more_peaks`, `more_peaks_three_laws` | `Pins`, `MorePeaks` | The page's own data (failures at known ages through windows). |
+| Theorem 12 | There are regressions with a covariate whose likelihood has more than one peak. | For each of the three laws, and as many peaks as one likes: units found failed and units still running, whole counts, some in windows shut at both ends | `more_peaks`, `more_peaks_three_laws` | `Pins`, `MorePeaks` | (Other data than the page's.) |
 | Theorem 13 | A climb goes to the best answer. | The kinds of Theorem 10 with 1 to 3 of Theorem 7, or as under Theorem 11; any smooth parameters | `climb_to_best_of_three`, `climb_arrives`; `late_climb_arrives`, `normal_climb_arrives` | `Climb`, `LateBest`, `EdgeBest` | |
-| Theorem 14 | No flat way and no window with an upper end: there is a best answer if no rule explains every row and no mix is as in Theorem 6 (b), and with a failure at a known age only then. | Weibull, any rows | `ph_best_of_no_way` | `EveryLimit`* | |
-| Corollary 4 | One unit watched from the start that failed at a known age is enough for that. | Weibull | `ph_best_iff_one_from_start` | `LateEntryAny`* | A range from an age after the start in its place: that is `ph_best_of_no_way`. |
+| Theorem 14 | No flat way and no window with an upper end: there is a best answer if no rule explains every row and no mix is as in Theorem 6 (b), and with a failure at a known age only then. | Weibull, any rows | `ph_best_of_no_way`; that there is none with such a mix: `none_if_oneSided_any` | `EveryLimit`*, `LateEntryAny`* | |
+| Corollary 4 | One unit watched from the start that failed at a known age is enough for that. | Weibull | `ph_best_iff_one_from_start` | `LateEntryAny`* | (With a range from an age after the start in its place: `ph_best_of_no_way`.) |
 | Corollary 5 | Units in groups: when there is no flat way. | Weibull | `flat_way_of_groups` | `Curve` | |
 | Theorem 15 (a) | Every unit came late: at the shape 0 the log-likelihood is strictly concave with one highest point, and there is a best answer exactly if some regression reaches it. | Weibull | `edge_strictly_concave`, `edge_one_best`, `ph_best_iff_reaches_edge` | `Even`, `LateEntryAny`* | |
 | Theorem 15 (b), (c) | A slope above 0 there is enough, and is not needed. | Weibull; the page's sample | `ph_best_of_rises`, `edge_falls_yet_best` | `LateEntryAny`*, `LateSample` | |
@@ -80,6 +80,7 @@ such as `b > 0`. What a row adds is `rowTerm`, made from the law's distribution 
 - Theorem 12 is proven with other data than the page's, those of Theorem 8 of `counting_peaks.rst` and a second group of two units, and says more: for each of the three laws there is no limit to the number of peaks.
 - In Theorems 12 and 21 a peak is told by a closed strip of shapes: a parameter inside it is as high as any other of the strip, and higher than all at its two ends. The strips do not meet. `more_peaks_three_laws` has them as local maxima.
 - In Theorem 21 the group has 7.73 units found failed and 4.5 running, where the page has 10 and a number between 4 and 5. The first is chosen so that the slope at the shape 0 is exactly 0, and no such number has to be looked for.
+- In the first sign of Corollary 10 (c) Lean asks that the curve of the end is highest at a rate above 0, where the page asks `G > 0` for the end's covariate. That the second gives the first is the step of `best_at_shape_iff`.
 - In Lemma 21 a bound on the limits of the corners is a bound on those of all ways, for every bound: that is what "the least upper bound is the same" says. For the rare and the tail ways it holds at each shape by itself.
 - The laws are written in the page's own coordinates: `(k, b)` for the logistic law, `(μ, b)` with `μ = x'k + log b` for the smallest value's, and `(b x'k, b²)` for the
   normal. `smallest_row` and `normal_row` say that the row in those is what `rowTerm` makes of the law.
@@ -120,5 +121,7 @@ The way that `covering_proof.py` starts its cells and cuts them was read next to
 No theorem is false. Two sentences could be better:
 
 - After Theorem 12: "How many there can be for the smallest value's and the normal law is not known." There is no limit: Theorem 21 has it for the smallest value's law with as many groups, and Theorem 8 of `counting_peaks.rst` for both laws on
-  one sample. `more_peaks` proves it with two groups.
+  one sample. `more_peaks` proves it with two groups. The bullet on the number of peaks in "What is open" names only the smallest value's law as not bounded, and should name all three.
 - Theorem 6 (a), second half ("comes as near to 0"), should say that no row is an exact failure, as its proof does: one at the very end of its window agrees with a later time, with room, and what it adds has no upper limit.
+
+Read: READY at 404c768fe.
