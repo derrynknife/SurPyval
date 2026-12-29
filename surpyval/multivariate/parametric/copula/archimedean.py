@@ -16,11 +16,11 @@ from __future__ import annotations
 import math
 from typing import Any
 
-import autograd.numpy as np
 import numpy as onp
 import numpy.typing as npt
 from scipy.optimize import brentq
 
+import surpyval.utils.boxed_numpy as np
 from surpyval.multivariate.parametric.copula.copula import _U_CLIP, Copula
 from surpyval.multivariate.parametric.data import axes_of
 from surpyval.utils.rng import as_generator

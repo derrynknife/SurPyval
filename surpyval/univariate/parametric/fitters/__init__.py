@@ -1,7 +1,7 @@
 from collections.abc import Callable, Sequence
 from typing import Any
 
-import autograd.numpy as np
+import surpyval.utils.boxed_numpy as np
 import numpy.typing as npt
 from autograd import hessian, value_and_grad
 from scipy.optimize import OptimizeResult, minimize

@@ -12,11 +12,11 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-import autograd.numpy as np
 import numpy.typing as npt
 from autograd import hessian, jacobian
 from scipy.special import ndtri
 
+import surpyval.utils.boxed_numpy as np
 from surpyval.univariate._quantile_at_share import (
     Share,
     warn_quantile_at_share,

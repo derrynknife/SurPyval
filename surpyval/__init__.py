@@ -29,7 +29,7 @@ __version__ = "0.36"
 
 # First: autograd's special functions without scipy.stats (#470)
 from surpyval import _autograd_special  # noqa: F401  # isort: skip
-from autograd import numpy as np
+import surpyval.utils.boxed_numpy as np
 
 from surpyval.distribution import (
     Distribution,

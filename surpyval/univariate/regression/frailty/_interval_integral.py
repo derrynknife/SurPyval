@@ -24,13 +24,14 @@ from __future__ import annotations
 
 from typing import Any
 
-import autograd.numpy as anp
 import numpy as np
 import numpy.typing as npt
 from autograd.extend import defvjp, primitive
 from autograd.scipy.special import gammaln as _ad_gammaln
 from autograd.scipy.special import logsumexp as _ad_logsumexp
 from autograd.tracer import getval, isbox
+
+import surpyval.utils.boxed_numpy as anp
 
 #: The families whose frailty has a density in closed form, so that the
 #: integral can be taken over it. (The positive stable's is itself an

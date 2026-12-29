@@ -7,7 +7,6 @@ import functools
 from collections.abc import Callable, Mapping
 from typing import TYPE_CHECKING, Any
 
-import autograd.numpy as anp
 import numpy as np
 import numpy.typing as npt
 from autograd import make_jvp, value_and_grad
@@ -15,6 +14,7 @@ from autograd.scipy.special import logsumexp
 from autograd.tracer import getval
 from scipy.stats import norm
 
+import surpyval.utils.boxed_numpy as anp
 from surpyval.serialisation import (
     SerialisableMixin,
     require_model_tag,
@@ -970,7 +970,12 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
         # The kept region and refits hold closures over the data; they
         # are rebuilt where asked for.
         state = dict(self.__dict__)
-        for name in ("_lr_region", "_lr_models", "_refit_bounds"):
+        for name in (
+            "_lr_region",
+            "_lr_newton",
+            "_lr_models",
+            "_refit_bounds",
+        ):
             state.pop(name, None)
         return state
 
@@ -1653,6 +1658,7 @@ class JointModel(InformationCriteriaMixin, SerialisableMixin):
                     "_neg_ll",
                     "_fit_data",
                     "_lr_region",
+                    "_lr_newton",
                     "_refit_bounds",
                 )
             }

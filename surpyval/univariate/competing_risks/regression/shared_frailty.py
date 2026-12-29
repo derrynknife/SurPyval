@@ -55,10 +55,10 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 import numpy.typing as npt
 from autograd import grad
-from autograd import numpy as anp
 from scipy.special import ndtri
 from scipy.stats import chi2, norm
 
+import surpyval.utils.boxed_numpy as anp
 from surpyval._parameter_bounds import ParameterBoundsMixin
 from surpyval.diagnostics.mixin import DiagnoseMixin
 from surpyval.serialisation import (
@@ -212,6 +212,18 @@ from ._shared_frailty_engine import Curves, Given, Likelihood, Population
 #: The steps on the way to hazards without bound, in the log hazard: at
 #: the last the likelihood is its limit to the floats' accuracy.
 _RAISED = (1.0, 3.0, 8.0, 40.0)
+
+#: The frailty variances that the search for that limit starts from besides
+#: the fit's.
+_THETAS = (0.05, 1.0, 20.0)
+
+#: How little the log-likelihood changes, where hazards that are all as large
+#: as that grow on, by the same factor.
+_LEVEL = 1e-6
+
+#: How far below the fit, in deviance, the likelihood's limit is to be for
+#: the walks to be told of it.
+_SHOWN_BELOW = 1e-3
 
 if TYPE_CHECKING:
     import pandas as pd
@@ -563,7 +575,15 @@ class CompetingRisksFrailty(
         return out
 
     #: What is worked out from the data and kept: none of it is pickled.
-    _KEPT = ("_region", "_limit", "_refit_bounds", "_aic", "_bic", "_aic_c")
+    _KEPT = (
+        "_region",
+        "_limit",
+        "_limit_is_level",
+        "_refit_bounds",
+        "_aic",
+        "_bic",
+        "_aic_c",
+    )
 
     def __getstate__(self) -> dict:
         state = dict(self.__dict__)
@@ -1193,6 +1213,7 @@ class CompetingRisksFrailty(
         if kept is not None:
             return kept
         from surpyval.univariate.regression._likelihood_ratio import (
+            FamilyLimits,
             LikelihoodRegion,
         )
 
@@ -1219,12 +1240,45 @@ class CompetingRisksFrailty(
             self._covariance,
             neg_ll_grad=neg_ll_grad,
         )
+        limits = self._limits_of_the_sides()
+        if limits:
+            self._region.dist = FamilyLimits(limits)
         return self._region
 
+    def _limits_of_the_sides(self) -> dict[tuple[int, float], float]:
+        """The negative log-likelihood that each side of a parameter runs to
+        with hazards of any size (:meth:`_limit_deviance`), by its position
+        and direction, for the walks along the profiles to stop at
+        (``_lr_walk``): there the profile is level, and further out no double
+        holds the hazards. None where the likelihood does not level off, or
+        levels off at the fit's own height, nor where the limit is that of a
+        larger family than the model (``Likelihood.scaled``) or of hazards
+        that grow in some of the groups alone, which a baseline's scale need
+        not take part in."""
+        lik, deviance = self._data("Likelihood-ratio"), self._limit_deviance()
+        known = lik.scaled and self.__dict__.get("_limit_is_level", False)
+        known = known and not self._held()
+        if not (known and _SHOWN_BELOW < deviance < np.inf):
+            return {}
+        assert self._neg_ll is not None
+        nll, sides = self._neg_ll + 0.5 * deviance, {}
+        for part in lik.parts:
+            if part.scale is not None:
+                at, direction = part.scale
+                sides[(part.base.start + at, direction)] = nll
+        return sides
+
     def _limit_deviance(self) -> float:
-        """The deviance, over every other parameter, as all the hazards
-        grow without bound: ``inf`` except with ``entry_selects="groups"``
-        and a late entry in every group (``Likelihood.levels_off``)."""
+        """The deviance, over the parameters, of hazards that all grow
+        without bound by one factor: ``inf`` except with
+        ``entry_selects="groups"`` and a late entry in every group
+        (``Likelihood.levels_off``). Of baselines that no parameter scales it
+        is that of a larger family (``Likelihood.scaled``), at most the
+        model's own: a region that it shows closed is closed to such hazards,
+        and one that it leaves open need not be open. Hazards that grow in
+        some of the groups alone, with a covariate that is the same in all of
+        a group, are taken where a search comes to them, and not looked for
+        by themselves."""
         lik = self._data("Likelihood-ratio")
         if not lik.levels_off:
             return np.inf
@@ -1232,7 +1286,7 @@ class CompetingRisksFrailty(
         if kept is None:
             positive = lik.positive()
             at = self.params[~np.isnan(self.params)]
-            u = np.where(positive, np.log(np.maximum(at, 1e-3)), at)
+            fit = np.where(positive, np.log(np.maximum(at, 1e-3)), at)
 
             def neg_ll(u: Any, raised: float) -> Any:
                 xp = AUTOGRAD_OPS.np
@@ -1244,15 +1298,28 @@ class CompetingRisksFrailty(
                 )
                 return lik.neg_ll(v, AUTOGRAD_OPS, raised)
 
+            least, level = np.inf, False
             with np.errstate(all="ignore"), ignoring_warnings():
-                for raised in _RAISED:
-                    res = optimise_ph(
-                        lambda v, r=raised: neg_ll(v, r), u, quiet=True
-                    )
-                    u = np.asarray(res.x, dtype=float)
+                # (theta is the last. Next to 0 the search can stay where it
+                # starts, far above the least)
+                for theta, steps in (
+                    (fit[-1], _RAISED),
+                    *((np.log(theta), _RAISED[-1:]) for theta in _THETAS),
+                ):
+                    u = np.r_[fit[:-1], theta]
+                    for raised in steps:
+                        res = optimise_ph(
+                            lambda v, r=raised: neg_ll(v, r), u, quiet=True
+                        )
+                        u = np.asarray(res.x, dtype=float)
+                    if res.fun < least:
+                        least = float(res.fun)
+                        higher = float(neg_ll(u, 1.5 * _RAISED[-1]))
+                        level = abs(higher - least) < _LEVEL
             assert self._neg_ll is not None
-            kept = 2 * (float(res.fun) - self._neg_ll)
+            kept = 2 * (least - self._neg_ll)
             self.__dict__["_limit"] = kept
+            self.__dict__["_limit_is_level"] = level
         return kept
 
     def _region_is_open(self, alpha_ci: float, bound: str) -> bool:

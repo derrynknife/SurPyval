@@ -4,7 +4,6 @@ import warnings
 from math import comb, factorial
 from typing import Any
 
-import autograd.numpy as np
 import numpy as onp
 import numpy.typing as npt
 from autograd.scipy.special import gammaln as agammaln
@@ -12,6 +11,7 @@ from autograd.scipy.special import polygamma
 from autograd.tracer import getval
 from scipy.special import gammainccinv, gammaincinv, gammaln
 
+import surpyval.utils.boxed_numpy as np
 from surpyval.univariate.parametric.parametric_fitter import (
     Boxable,
     Numeric,

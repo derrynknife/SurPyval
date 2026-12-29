@@ -136,7 +136,7 @@ def test_the_side_and_a_one_sided_bound():
         assert_allclose(np.asarray(b) / 1e-6, a, rtol=1e-9)
 
 
-class _Steeper(type(sp.Logistic)):
+class _Steeper(type(sp.Logistic)):  # type: ignore[misc]
     """A law of the user's own: a Logistic twice as steep."""
 
     def sf(self, x, mu, sigma):

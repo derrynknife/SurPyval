@@ -441,15 +441,15 @@ class TooFew(NamedTuple):
         k, n = self.parameters, self.different
         units = f"{n} different unit{'' if n == 1 else 's'}"
         of = f"{k} parameter{'' if k == 1 else 's'}"
-        here = (
-            f"{units} for {of}, where at least {k + 1} are needed (a unit "
-            "that tells next to nothing of them is not counted)"
-            if n <= k
-            else f"{units}, which tell of {self.told} of the {of} only"
-        )
+        come = f"{errors} come from how the units differ from each other, and "
+        if n > k:
+            return (
+                f"{come}the {units} here tell of only {self.told} of the {of}"
+            )
         return (
-            f"{errors} come from how the units "
-            f"differ from each other, and there are too few: {here}"
+            f"{come}there are too few: {units} for {of}, where at least "
+            f"{k + 1} are needed (a unit that tells next to nothing of them "
+            "is not counted)"
         )
 
 

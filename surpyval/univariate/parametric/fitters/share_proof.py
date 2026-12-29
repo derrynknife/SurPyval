@@ -51,11 +51,11 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any, NamedTuple
 
-import autograd.numpy as anp
 import numpy as np
 import numpy.typing as npt
 from scipy import special
 
+import surpyval.utils.boxed_numpy as anp
 from surpyval.utils.linalg import finite_pinv
 from surpyval.utils.maximum_proof import PROVEN_WITHIN, ceiling, inverse_root
 

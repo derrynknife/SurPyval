@@ -22,11 +22,11 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from typing import TYPE_CHECKING, Any, cast
 
-import autograd.numpy as np
 import numpy.typing as npt
 from autograd import grad
 from scipy.optimize import minimize, minimize_scalar
 
+import surpyval.utils.boxed_numpy as np
 from surpyval._likelihood_ratio.check import (
     bound_as_asked,
     instead_text,
@@ -1875,6 +1875,7 @@ class LikelihoodRatioMixin:
         ``_lr_closed_form``'s are, and which of them are left to the
         searches (all of them where the fit is not one of those)."""
         from surpyval.univariate._direct_lr import filled, for_model
+        from surpyval.univariate._direct_zeros import zeros_of_model
 
         at = np.atleast_1d(np.asarray(at, dtype=object)).reshape(-1)
         n = len(at)
@@ -1886,14 +1887,21 @@ class LikelihoodRatioMixin:
             return np.zeros(0), np.ones(n, dtype=bool)
         # (a covariance of another shape is refused, as the searches do)
         self._lr_searches()._lr_wald_cov()
-        params = np.asarray(self.params, dtype=float)
+        params = np.append(np.asarray(self.params, dtype=float), self.f0)
         key = (params.tobytes(), id(self.surv_data))
 
         def make() -> Any:
             kept = self.__dict__.get("_lr_direct")
             if kept is None or kept[0] != key:
-                full = self._lr_searches()._lr_full_neg_ll
-                kept = self.__dict__["_lr_direct"] = key, for_model(self, full)
+                found: Any = None
+                extended = self._lr_extended() if self.zi else None
+                if extended is not None:
+                    full = extended._lr_full_neg_ll
+                    found = zeros_of_model(self, extended.params, full)
+                else:
+                    full = self._lr_searches()._lr_full_neg_ll
+                    found = for_model(self, full)
+                kept = self.__dict__["_lr_direct"] = key, found
             return kept[1]
 
         alpha_ci, side = signed_side(alpha_ci, bound)
