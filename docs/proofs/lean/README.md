@@ -441,6 +441,29 @@ What was tried and found: [`notes/first_page.md`](notes/first_page.md).
 | Theorem 6 | With slopes computed to within `ρ`, the log-likelihood is nowhere further above the fit than `max_j (abs(G0 - Gj) + 2 ρ) abs(pj)` (`model.maximum_gap`). | Any concave function, any number of parameters; for the families of the page `family_gap` | `fit_gap`, `fit_gap_units`, `slopes_in_units`; `family_gap` | `FirstPageCeiling.lean`, `FirstPageFamilies.lean` | That each slope is computed to within `ρ` is the premise, as on the page: it is about rounding. |
 | Corollary of Theorem 6 | Further than `B / r` from the fit the log-likelihood is lower than at the fit; so there is a highest point in that ball if the ball is in the parameter space, which the corners of a simplex show. | The same | `fit_ball`, `fit_ball_highest`, `simplex_holds_ball`, `fit_verified` | `FirstPageCeiling.lean` |  |
 
+### limited_share
+
+What was tried and found: [`notes/limited_share.md`](notes/limited_share.md).
+
+| Of the page | In one sentence | Data | Lean theorem | File | What is left out |
+| --- | --- | --- | --- | --- | --- |
+| The likelihood | In the family's own parameters it is `n_F log p + C + Σ n log(1 - p Φ(b c - a))` less a number that no parameter changes. | all rows of the page, the seven families | `share_lik_eq` | `LimitedShareRows` | – |
+| Theorem 1 | With an exact failure there is a highest point exactly if no one time explains every failed row; with a range that has two finite ends there is one if no one time does. | all rows of the page, the seven families | `limited_share_best_iff`, `limited_share_exists` (in `(p, a, b)`: `limited_exists`, `limited_none`) | `LimitedShareRows` | – |
+| Theorem 2 | Without an exact failure there is a highest point exactly if some member is as high as the best step. | rows without an exact failure | `limited_share_step_iff` (in `(p, a, b)`: `limited_step_iff`) | `LimitedShareSteps` | – |
+| Lemma 1 | `S = -∞` if some failed row starts after the earliest end `e_m`; otherwise the best step at `e_m` has the value `S`. | rows without an exact failure | `limited_share_no_step`, `limited_share_step_at` | `LimitedShareBest` | – |
+| The likelihood of a step at `e_m` | It is `v^A (w - v)^B w^D (1 - v)^E (1 - w)^H`, and its log is concave. | the same | `limited_share_step_value`, `limited_share_step_concave` | `LimitedShareBest` | The formulas by which the code finds `v` and `w` |
+| Theorem 3 | Exponential, Rayleigh: there is a highest point if some failed row is an exact failure or a range that starts after age 0, and none without a failed row, or without a running one where every failed row is a range from age 0. | all rows of the page | `limited_share_one_exists`, `limited_share_one_none` | `LimitedShareOneNumber` | – |
+| Theorem 4 | Exponential, Rayleigh, units looked at once: 1, 2 and 3 of the page. | failed from age 0, or running | `limited_share_look_iff`, `limited_share_look_young`, `limited_share_look_falling`, `oneLik_looked` | `LimitedShareLooked` | – |
+| The table of families | The Normal, LogNormal, Gamma, Beta, InverseGaussian, Exponential and Rayleigh have the density `k(x) e^(θ · T(x) - A(θ))`; their own parameters are one-to-one with `θ`, and continuous both ways. | – | `limited_share_normal`, `limited_share_lognormal`, `limited_share_gamma`, `limited_share_beta`, `limited_share_inverse_gaussian`, `limited_share_exponential`, `limited_share_rayleigh` | `LimitedShareFamilies`, `LimitedShareFamiliesMore` | "Smooth" is proven as "continuous", which is what the peaks need |
+| Lemma 2 | `B_c` and `A` are strictly convex. | – | `limited_share_convex` | `LimitedShareOnePeak` | – |
+| Theorem 5 | With an exact failure and a running unit a peak is above every other member, and so is a member at which the slopes are as the page says. | exact failures and running units | `limited_share_only_peak`, `limited_share_peak_flat`; in the family's own parameters `limited_share_own_peak` | `LimitedShareOnePeak`, `LimitedShareOwn` | – |
+| "With no running row" | A share below 1 is worse than `p = 1`, and there the log-likelihood is strictly concave in `θ`. | exact failures | `limited_share_none_running` | `LimitedShareOwn` | – |
+| Theorem 6 | No member is more than `Δ + (n_F - W) abs φ₁ + abs(s (φ₁ - φ₀))` above the numbers of a search. | exact failures and running units | `limited_share_gap` | `LimitedShareGap` | `Δ` is a hypothesis, as on the page; the rounding |
+| Theorem 7 | The bound on a triangle of `(a, b)`. | all rows of the page | `limited_share_triangle` | `LimitedShareGap` | – |
+| Theorem 8 | Gamma, Beta: as Theorem 1, *if* `C` goes to minus infinity on every way out of the parameters. | all rows of the page, and for the Beta ranges that end at 1 | `limited_share_gamma_iff`, `limited_share_gamma_exists`, `limited_share_beta_iff`, `limited_share_beta_exists` | `LimitedShareGather`, `LimitedShareGammaBeta` | What is supposed is the hypothesis `WaysOut` |
+| Theorem 9 | No member is as high as the best of all masses with three ends or more; with two and with one, exactly when the page says so. | rows without an exact failure | `limited_share_three`, `limited_share_two`, `limited_share_one` | `LimitedShareLevel` | – |
+| "How the code knows that no choice is above `S`" | None is, if no slope is above the weight of all rows, and only then. | rows without an exact failure | `limited_share_no_law`, `limited_share_moved` | `LimitedShareAnyLaw` | The rounding |
+
 ### logistic_peaks
 
 What was tried and found: [`notes/logistic_peaks.md`](notes/logistic_peaks.md).
