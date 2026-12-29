@@ -103,7 +103,9 @@ READ = frozenset(
 class InLean(NamedTuple):
     """What Lean has checked of a theorem of the documentation."""
 
-    #: Its Lean theorems, in ``docs/proofs/lean/SurpyvalProofs``
+    #: Its Lean theorems, in ``docs/proofs/lean/SurpyvalProofs``; with the
+    #: file before it (``LogisticEntry.logistic_best_iff``) where another
+    #: file has one of the same name
     by: "tuple[str, ...]"
     #: The families or models that they are about; none where they are about
     #: all that the theorem is about
@@ -127,32 +129,6 @@ _FIRST = "Proofs That a Fit Has a Solution"
 #: more than once, for different families. Nothing here is about the
 #: package's code or its rounding.
 _LEAN: "dict[str, dict[str, tuple[InLean, ...]]]" = {
-    _FIRST: {
-        "Theorem 1": (
-            _in_lean(
-                "one_top_no_windows top_is_best_no_windows "
-                "flat_is_best_no_windows",
-                _ONE,
-                "that the log-likelihood is concave",
-            ),
-            _in_lean(
-                "lineLogLik_concave lineLogLik_strictConcave "
-                "logistic_one_best logistic_flat_best loglogistic_one_best",
-                _LOGIS,
-            ),
-        ),
-        "Theorem 2": (
-            _in_lean("best_iff_no_windows one_top_no_windows", _ONE),
-            _in_lean("logistic_plain_iff loglogistic_plain_iff", _LOGIS),
-        ),
-        "Theorem 3": (
-            _in_lean("best_iff_only_censored", _ONE),
-            _in_lean(
-                "logistic_plain_iff_looked loglogistic_plain_iff_looked",
-                _LOGIS,
-            ),
-        ),
-    },
     "proofs/counting_peaks": {
         "Theorem 1": (
             _in_lean("peaks_of_curve peaks_bijOn isTop_iff", but="(c), (d)"),
@@ -182,7 +158,11 @@ _LEAN: "dict[str, dict[str, tuple[InLean, ...]]]" = {
         ),
         "Theorem 12": (_in_lean("gompertz_ceiling_steep_down", "Gompertz"),),
         "Theorem 13": (
-            _in_lean("normal_ceiling_over_strip", "Normal LogNormal"),
+            _in_lean(
+                "normal_ceiling_over_strip",
+                "Normal LogNormal",
+                "a regression, with more than one mean",
+            ),
         ),
         "Theorem 14": (
             _in_lean(
@@ -205,7 +185,8 @@ _LEAN: "dict[str, dict[str, tuple[InLean, ...]]]" = {
         ),
         "Theorem 18": (
             _in_lean(
-                "peaks_counted_page peaks_counted_whole",
+                "peaks_counted_page peaks_counted_whole first_by_start "
+                "first_by_rate",
                 _ONE,
                 "a count that begins at the shape 0",
             ),
@@ -229,15 +210,22 @@ _LEAN: "dict[str, dict[str, tuple[InLean, ...]]]" = {
         "Theorem 1": (
             _in_lean(
                 "lineLogLik_concave lineLogLik_strictConcave "
-                "logistic_one_best logistic_flat_best loglogistic_one_best"
+                "logistic_one_best LogisticSolved.logistic_flat_best",
+                "Logistic",
+            ),
+            _in_lean(
+                "loglogistic_one_best isLoglogisBest_iff",
+                "LogLogistic AFT(LogLogistic)",
+                "that there is no lower peak",
             ),
         ),
         "Theorem 2": (
             _in_lean(
-                "logistic_best_iff logistic_best_iff_looked "
+                "LogisticSolved.logistic_best_iff logistic_best_iff_looked "
                 "lookedLik_concave looked_highest logistic_plain_iff "
                 "logistic_plain_iff_looked loglogistic_best_iff_dir "
-                "loglogistic_plain_iff loglogistic_plain_iff_looked"
+                "loglogistic_plain_iff loglogistic_plain_iff_looked "
+                "isLoglogisBest_iff loglogisLik_eq loglogisticAFT_lik_eq"
             ),
         ),
         "Theorem 3": (
@@ -248,7 +236,8 @@ _LEAN: "dict[str, dict[str, tuple[InLean, ...]]]" = {
         ),
         "Theorem 4": (
             _in_lean(
-                "logistic_verified loglogistic_verified verified_simple "
+                "logistic_verified loglogistic_verified "
+                "loglogisticAFT_lik_eq verified_simple "
                 "lineLogLik_slopes"
             ),
         ),
@@ -275,7 +264,9 @@ _LEAN: "dict[str, dict[str, tuple[InLean, ...]]]" = {
         "Theorem 6": (
             _in_lean(
                 "kaplan_meier_iff kaplan_meier_best exists_kaplan_meier "
-                "best_shares"
+                "best_shares",
+                but="where mass may lie between the failure ages and after "
+                "the last age, beyond the shares at the failure ages",
             ),
         ),
         "Theorem 7": (
@@ -342,7 +333,9 @@ _LEAN: "dict[str, dict[str, tuple[InLean, ...]]]" = {
     },
     "proofs/other_measures": {
         "Theorem 1": (
-            _in_lean("line_best line_excess line_one_age ray_best"),
+            _in_lean(
+                "line_best line_excess line_one_age rises_of_plot ray_best"
+            ),
         ),
         "Theorem 2": (
             _in_lean(
@@ -377,13 +370,14 @@ _LEAN: "dict[str, dict[str, tuple[InLean, ...]]]" = {
         "Theorem 7": (
             _in_lean(
                 "normal_peaks_of_curve lognormal_peaks_of_curve "
-                "normal_best_iff lognormal_best_iff"
+                "normal_best_iff lognormal_best_iff strictConcave_lineLik "
+                "strictConcave_lognormalLik"
             ),
         ),
         "Corollary 1": (
             _in_lean(
                 "ph_peaks_of_curve_below best_iff_middleRule "
-                "middleRule_shapes",
+                "middleRule_shapes strict_of_middleRule",
                 "WeibullPH",
             ),
         ),
@@ -391,7 +385,11 @@ _LEAN: "dict[str, dict[str, tuple[InLean, ...]]]" = {
     "proofs/regressions": {
         "Theorem 1": (
             _in_lean("ph_best_iff_no_windows", "WeibullPH"),
-            _in_lean("logistic_best_iff loglogistic_best_iff_dir", _LOG_LINES),
+            _in_lean(
+                "LogisticSolved.logistic_best_iff isLoglogisBest_iff "
+                "loglogistic_best_iff_dir",
+                _LOG_LINES,
+            ),
         ),
         "Theorem 2": (
             _in_lean(
@@ -401,17 +399,18 @@ _LEAN: "dict[str, dict[str, tuple[InLean, ...]]]" = {
                 "that the log-likelihood is concave",
             ),
             _in_lean(
-                "lineLogLik_strictConcave logistic_one_best "
-                "logistic_flat_best",
+                "loglogistic_one_best isLoglogisBest_iff",
                 _LOG_LINES,
+                "that there is no lower peak",
             ),
         ),
         "Theorem 3": (
             _in_lean("ph_best_iff_only_censored", "WeibullPH"),
             _in_lean(
-                "logistic_best_iff_looked",
+                "logistic_best_iff_looked isLoglogisBest_iff",
                 _LOG_LINES,
-                "the condition as a slope",
+                "the condition as a slope: Lean has it as the place of the "
+                "highest point of all",
             ),
         ),
     },
@@ -429,7 +428,7 @@ _LEAN: "dict[str, dict[str, tuple[InLean, ...]]]" = {
         ),
         "Theorem 7a": (
             _in_lean(
-                "logistic_best_iff_page logistic_flat_best "
+                "logistic_best_iff_page LogisticEntry.logistic_flat_best "
                 "logistic_top_best loglogistic_best_iff_page "
                 "loglogistic_flat_best loglogistic_top_best",
                 _LOGIS,
@@ -456,15 +455,21 @@ _LEAN: "dict[str, dict[str, tuple[InLean, ...]]]" = {
             _in_lean("ph_best_iff_from_start ph_best_iff_late", "WeibullPH"),
         ),
         "Theorem 14": (_in_lean("ph_best_of_no_way", "WeibullPH"),),
-        "Theorem 16": (
-            _in_lean("ph_best_iff_reaches_every_limit", "WeibullPH"),
+        "Theorem 15": (
+            _in_lean(
+                "ph_best_iff_reaches_edge ph_best_of_rises",
+                "WeibullPH",
+                "(c)",
+            ),
         ),
+        "Theorem 16": (_in_lean("ph_best_of_no_way", "WeibullPH"),),
         "Theorem 17": (
             _in_lean("shapeBest_highest groups_best_iff", "WeibullPH"),
         ),
         "Theorem 18": (
             _in_lean(
-                "runs_off_to_a_way way_is_limit finitely_many_ways",
+                "runs_off_to_a_way way_is_limit finitely_many_ways "
+                "ph_best_iff_reaches_every_limit",
                 "WeibullPH",
             ),
         ),
@@ -473,13 +478,13 @@ _LEAN: "dict[str, dict[str, tuple[InLean, ...]]]" = {
         "Corollary 8": (_in_lean("best_at_shape_iff", "WeibullPH"),),
         "Corollary 9": (
             _in_lean(
-                "ph_best_iff_reaches_edge ph_best_of_rises",
+                "groups_best_iff_any",
                 "WeibullPH",
                 "its second and third part",
             ),
         ),
         "Corollary 11": (
-            _in_lean("groups_best_iff_any", "WeibullPH", "(b), (c)"),
+            _in_lean("none_if_rule_loose", "WeibullPH", "(b), (c)"),
         ),
     },
     "proofs/weibull_direct_late": {
@@ -491,10 +496,14 @@ _LEAN: "dict[str, dict[str, tuple[InLean, ...]]]" = {
             _in_lean("late_shape_iff best_iff_from_start best_iff_late"),
         ),
         "Theorem 2": (
-            _in_lean("late_look_start late_look_late gompertz_look"),
+            _in_lean(
+                "late_look_start late_look_late gompertz_look OneLook.look OneLook.look'",
+                but="that with units watched from the start it is at most "
+                "0.24 q of b",
+            ),
         ),
         "Theorem 3": (
-            _in_lean("late_steps_start late_steps_late gompertz_steps"),
+            _in_lean("late_steps_start late_steps_late gompertz_steps steps"),
         ),
         "Theorem 4": (_in_lean("late_search_start late_search_late"),),
         "Theorem 5": (_in_lean("late_search_start late_search_late"),),
@@ -540,6 +549,101 @@ _LEAN: "dict[str, dict[str, tuple[InLean, ...]]]" = {
 # fmt: off
 _FROM_NOTES: "dict[str, dict[str, tuple[InLean, ...]]]" = {
     # (written by scripts/lean_notes.py from the notes: begin)
+    "Proofs That a Fit Has a Solution": {
+        "Lemma 1": (
+            _in_lean(
+                "interval_log_concave below_log_concave above_log_concave",
+            ),
+        ),
+        "Lemma 2": (
+            _in_lean(
+                "law_tails",
+            ),
+        ),
+        "Theorem 1": (
+            _in_lean(
+                "first_concave first_strict_concave first_only_peak "
+                "family_only_peak",
+            ),
+        ),
+        "Theorem 2": (
+            _in_lean(
+                "first_best_iff first_one_best_iff first_level_compact "
+                "family_best_iff family_best_exists_iff "
+                "weibull_page_best_iff lognormal_page_best_iff "
+                "loglogistic_page_best_iff normal_page_best_iff "
+                "logistic_page_best_iff gumbel_page_best_iff "
+                "gumbellev_page_best_iff discreteweibull_page_best_iff",
+            ),
+        ),
+        "Theorem 3": (
+            _in_lean(
+                "looked_best_iff looked_level_compact family_looked_iff "
+                "weibull_page_looked_iff lognormal_page_looked_iff "
+                "loglogistic_page_looked_iff normal_page_looked_iff "
+                "logistic_page_looked_iff gumbel_page_looked_iff "
+                "gumbellev_page_looked_iff discreteweibull_page_looked_iff",
+            ),
+        ),
+        "Theorem 4": (
+            _in_lean(
+                "climb_to_best climb_to_best_looked climb_halving_stops "
+                "climb_converges family_climb family_climb_looked",
+                but=(
+                    "that a start better than every flat law exists is "
+                    "inside the proof of `looked_best_iff` and has no "
+                    "theorem of its own"
+                ),
+            ),
+        ),
+        "Theorem 5": (
+            _in_lean(
+                "ceiling_of_slopes ceiling_of_slopes_only",
+            ),
+        ),
+        "Theorem 6": (
+            _in_lean(
+                "fit_gap fit_gap_units slopes_in_units family_gap",
+                but=(
+                    "that each slope is computed to within `ρ` is the "
+                    "premise, as on the page: it is about rounding"
+                ),
+            ),
+        ),
+    },
+    "proofs/logistic_solved": {
+        "Theorem 1": (
+            _in_lean(
+                "logisticPO_one_best loglogisticPO_one_best",
+                but=(
+                    "convexity is not said again: it is of the numbers of "
+                    "the line, `lineLogLik_concave` and "
+                    "`lineLogLik_strictConcave`"
+                ),
+            ),
+        ),
+        "Theorem 2": (
+            _in_lean(
+                "logisticPO_exists_iff loglogisticPO_exists_iff "
+                "logisticPO_exists_iff_looked "
+                "loglogisticPO_exists_iff_looked",
+            ),
+        ),
+        "Theorem 3": (
+            _in_lean(
+                "logisticPO_newton loglogisticPO_newton",
+                but=(
+                    "the last sentence: that whole steps are taken from "
+                    "some step on, and how fast the distances then fall"
+                ),
+            ),
+        ),
+        "Theorem 4": (
+            _in_lean(
+                "logisticPO_verified loglogisticPO_verified",
+            ),
+        ),
+    },
     # (end: written by scripts/lean_notes.py)
 }
 # fmt: on

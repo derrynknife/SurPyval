@@ -7,9 +7,10 @@ Proofs for the Parametric Regressions
    surpyval/utils/theorems.py
 
 **Checked by Lean in part.** In Lean with limits: Theorem 1 (for ``WeibullPH``; for
-``AFT(LogLogistic)``); Theorem 2 (for ``WeibullPH``, not that the log-likelihood is
-concave; for ``AFT(LogLogistic)``); Theorem 3 (for ``WeibullPH``; for
-``AFT(LogLogistic)``, not the condition as a slope). Everything else is worked out here,
+``AFT(LogLogistic)``); Theorem 2 (for ``WeibullPH``, left out: that the log-likelihood
+is concave; for ``AFT(LogLogistic)``, left out: that there is no lower peak); Theorem 3
+(for ``WeibullPH``; for ``AFT(LogLogistic)``, left out: the condition as a slope: Lean
+has it as the place of the highest point of all). Everything else is worked out here,
 and Lean has not checked it, also where this page calls it proven. :doc:`/What Is
 Proven` says what the difference is.
 

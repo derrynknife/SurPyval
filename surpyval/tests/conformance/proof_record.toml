@@ -96,65 +96,36 @@
 
 [[row]]
 section = "One sample, by maximum likelihood"
-models = "Weibull"
-data = "Without windows, failures and right censored rows, all weights alike"
+models = "Weibull, LogLogistic, Logistic, DiscreteWeibull"
+data = "Without windows, any censoring"
 measure = "likelihood"
 exists = "tested"
 proven = "yes"
 where = [
     "univariate/parametric/_maximum_exists.py",
     "univariate/parametric/fitters/concave.py",
+    "univariate/parametric/fitters/direct_logistic.py",
     "univariate/parametric/fitters/direct_shape.py",
     "Parametric Estimation",
 ]
-cases = ["Weibull", "Weibull[complete]"]
-examples = ["sp.Weibull.fit(X, c=C)"]
-needs = "Failures at two different ages, or one and a unit that outlasted it."
-needs_is = "exact"
-just_enough = ["sp.Weibull.fit([4, 5])", "sp.Weibull.fit([5, 8], c=[0, 1])"]
-just_short = ["sp.Weibull.fit([5, 5])", "sp.Weibull.fit([5, 3], c=[0, 1])"]
-peaks = "one"
-peaks_on = "for data that are fitted"
-climb = "yes"
-climb_on = "from any start"
-
-[row.proofs]
-existence = [
-    "proofs/weibull_one_way: Theorem 1",
-    "Proofs That a Fit Has a Solution: Theorem 2",
-]
-peaks = ["Proofs That a Fit Has a Solution: Theorem 1"]
-climb = ["Proofs That a Fit Has a Solution: Theorem 4"]
-fit = ["proofs/weibull_one_way: Theorem 4"]
-
-[row.lean]
-existence = ["running_best_exists_iff"]
-peaks = ["one_top_no_windows", "top_is_best_no_windows"]
-fit = ["stop_bound", "look_error"]
-
-[row.lean_part]
-climb = "Lean has that the steps of the package's own search go to it, from any start (``one_way``, ``one_way_any``), and not that every climb does."
-
-[[row]]
-section = "One sample, by maximum likelihood"
-models = "Weibull"
-data = "Without windows, any other censoring, or weights that differ"
-measure = "likelihood"
-exists = "tested"
-proven = "yes"
-where = [
-    "univariate/parametric/_maximum_exists.py",
-    "univariate/parametric/fitters/concave.py",
-    "Parametric Estimation",
-]
+cases = ["Weibull", "Weibull[complete]", "LogLogistic", "Logistic", "DiscreteWeibull"]
 examples = [
+    "sp.Weibull.fit(X, c=C)",
     "sp.Weibull.fit(X, c=[0, -1, 1, 0, 1])",
-    "sp.Weibull.fit(X, c=C, w=[1, 2, 1.5, 1, 1])",
+    "sp.LogLogistic.fit(X, c=C)",
+    "sp.Logistic.fit(X, c=C, w=[1, 2, 1.5, 1, 1])",
 ]
-needs = "No single failure time explains every row. (Each row says when its unit failed: at its age, for a failure; after it, for a unit still running; by it, for one found failed; within it, for an interval. Intervals that only touch at an age share it.) Failures at two different ages do not share one, nor do a failure and a unit still running at a later age. With no exact failure and no interval, the units found failed must also have a higher mean log age than those still running. An interval from the start of the support only says that the unit failed by an age: it was found failed. Units all looked at once, at one age, have a best answer too, but a whole curve of them, among which the data cannot choose: they are refused."
+needs = "No single failure time explains every row. (Each row says when its unit failed: at its age, for a failure; after it, for a unit still running; by it, for one found failed; within it, for an interval. Intervals that only touch at an age share it.) Failures at two different ages do not share one, nor do a failure and a unit still running at a later age. With no exact failure and no interval, the units found failed must also have a higher mean log age than those still running: the mean age itself for the Logistic. A failure of a DiscreteWeibull at the count k is read as one between k - 1 and k, so failures at 4 and 5 touch at 4 and are not enough. A failure at the count 1, and an interval from the start of the support (0, or for the Logistic minus infinity), only say that the unit failed by an age: it was found failed. Units all looked at once, at one age, have a best answer too, but a whole curve of them, among which the data cannot choose: they are refused."
 needs_is = "exact"
-just_enough = ["sp.Weibull.fit([5, 10, 20, 40], c=[1, -1, 1, -1])"]
+just_enough = [
+    "sp.Weibull.fit([4, 5])",
+    "sp.Weibull.fit([5, 8], c=[0, 1])",
+    "sp.Weibull.fit([5, 10, 20, 40], c=[1, -1, 1, -1])",
+]
 just_short = [
+    "sp.DiscreteWeibull.fit([1, 3], c=[0, 1])",
+    "sp.Weibull.fit([5, 5])",
+    "sp.Weibull.fit([5, 3], c=[0, 1])",
     "sp.Weibull.fit([10, 20], c=[-1, 1])",
     "sp.Weibull.fit([[0, 1], [3, 3]], c=[2, 1])",
     "sp.Weibull.fit([[1, 3], [3, 5]], c=[2, 2])",
@@ -172,143 +143,82 @@ existence = [
 peaks = ["Proofs That a Fit Has a Solution: Theorem 1"]
 climb = ["Proofs That a Fit Has a Solution: Theorem 4"]
 fit = [
+    "proofs/weibull_one_way: Theorem 4",
+    "proofs/logistic_solved: Theorem 4",
     "Proofs That a Fit Has a Solution: Theorem 5",
     "Proofs That a Fit Has a Solution: Theorem 6",
 ]
 
 [row.lean]
-existence = ["best_iff_no_windows", "best_iff_only_censored"]
-peaks = ["one_top_no_windows", "top_is_best_no_windows"]
-
-[[row]]
-section = "One sample, by maximum likelihood"
-models = "LogLogistic, Logistic"
-data = "Without windows, any censoring, all weights alike"
-measure = "likelihood"
-exists = "tested"
-proven = "yes"
-where = [
-    "univariate/parametric/_maximum_exists.py",
-    "univariate/parametric/fitters/concave.py",
-    "univariate/parametric/fitters/direct_logistic.py",
-    "Parametric Estimation",
-]
-cases = ["LogLogistic", "Logistic"]
-examples = ["sp.LogLogistic.fit(X, c=C)", "sp.Logistic.fit(X, c=[0, -1, 1, 0, 1])"]
-needs = "No single failure time explains every row. (Each row says when its unit failed: at its age, for a failure; after it, for a unit still running; by it, for one found failed; within it, for an interval. Intervals that only touch at an age share it.) Failures at two different ages do not share one, nor do a failure and a unit still running at a later age. With no exact failure and no interval, the units found failed must also have a higher mean log age than those still running (for the Logistic a higher mean age). An interval from the start of the support only says that the unit failed by an age: it was found failed. Units all looked at once, at one age, have a best answer too, but a whole curve of them, among which the data cannot choose: they are refused."
-needs_is = "exact"
-just_enough = [
-    "sp.LogLogistic.fit([4, 5])",
-    "sp.LogLogistic.fit([5, 8], c=[0, 1])",
-    "sp.LogLogistic.fit([5, 10, 20, 40], c=[1, -1, 1, -1])",
-]
-just_short = [
-    "sp.LogLogistic.fit([5, 5])",
-    "sp.LogLogistic.fit([5, 3], c=[0, 1])",
-    "sp.LogLogistic.fit([10, 20], c=[-1, 1])",
-    "sp.LogLogistic.fit([[0, 1], [3, 3]], c=[2, 1])",
-    "sp.LogLogistic.fit([[1, 3], [3, 5]], c=[2, 2])",
-]
-peaks = "one"
-peaks_on = "for data that are fitted"
-climb = "yes"
-climb_on = "from any start, or, with only units found failed or still running, from one better than every flat law"
-
-[row.proofs]
-existence = [
-    "proofs/logistic_solved: Theorem 2",
-    "Proofs That a Fit Has a Solution: Theorem 2",
-    "Proofs That a Fit Has a Solution: Theorem 3",
-]
-peaks = [
-    "proofs/logistic_solved: Theorem 1",
-    "Proofs That a Fit Has a Solution: Theorem 1",
-]
-climb = [
-    "Proofs That a Fit Has a Solution: Theorem 4",
-    "proofs/logistic_solved: Theorem 3",
-]
-fit = ["proofs/logistic_solved: Theorem 4"]
-
-[row.lean]
-existence = [
-    "logistic_plain_iff",
-    "logistic_plain_iff_looked",
-    "loglogistic_plain_iff",
-    "loglogistic_plain_iff_looked",
-]
-peaks = ["logistic_one_best", "logistic_flat_best", "loglogistic_one_best"]
-fit = ["logistic_verified", "loglogistic_verified"]
-
-[row.lean_part]
-climb = "Lean has that Newton's steps with halving go to it, from any start (``logistic_newton``, ``loglogistic_newton``), and not that every climb does."
-
-[[row]]
-section = "One sample, by maximum likelihood"
-models = "LogLogistic, Logistic"
-data = "Without windows, any censoring, weights that differ"
-measure = "likelihood"
-exists = "tested"
-proven = "yes"
-where = [
-    "univariate/parametric/_maximum_exists.py",
-    "univariate/parametric/fitters/concave.py",
-    "Parametric Estimation",
-]
-examples = ["sp.LogLogistic.fit(X, c=C, w=[1, 2, 1.5, 1, 1])"]
-needs = "No single failure time explains every row. (Each row says when its unit failed: at its age, for a failure; after it, for a unit still running; by it, for one found failed; within it, for an interval. Intervals that only touch at an age share it.) Failures at two different ages do not share one, nor do a failure and a unit still running at a later age. With no exact failure and no interval, the units found failed must also have a higher mean log age than those still running (for the Logistic a higher mean age). An interval from the start of the support only says that the unit failed by an age: it was found failed. Units all looked at once, at one age, have a best answer too, but a whole curve of them, among which the data cannot choose: they are refused."
-needs_is = "exact"
-just_enough = [
-    "sp.LogLogistic.fit([4, 5])",
-    "sp.LogLogistic.fit([5, 8], c=[0, 1])",
-    "sp.LogLogistic.fit([5, 10, 20, 40], c=[1, -1, 1, -1])",
-]
-just_short = [
-    "sp.LogLogistic.fit([5, 5])",
-    "sp.LogLogistic.fit([5, 3], c=[0, 1])",
-    "sp.LogLogistic.fit([10, 20], c=[-1, 1])",
-    "sp.LogLogistic.fit([[0, 1], [3, 3]], c=[2, 1])",
-    "sp.LogLogistic.fit([[1, 3], [3, 5]], c=[2, 2])",
-]
-peaks = "one"
-peaks_on = "for data that are fitted"
-climb = "yes"
-climb_on = "from any start, or, with only units found failed or still running, from one better than every flat law"
-
-[row.proofs]
-existence = [
-    "proofs/logistic_solved: Theorem 2",
-    "Proofs That a Fit Has a Solution: Theorem 2",
-    "Proofs That a Fit Has a Solution: Theorem 3",
-]
-peaks = [
-    "proofs/logistic_solved: Theorem 1",
-    "Proofs That a Fit Has a Solution: Theorem 1",
-]
-climb = [
-    "Proofs That a Fit Has a Solution: Theorem 4",
-    "proofs/logistic_solved: Theorem 3",
-]
+existence = ["family_best_iff", "family_looked_iff"]
+peaks = ["family_only_peak"]
+climb = ["family_climb", "family_climb_looked"]
 fit = [
+    "stop_bound",
+    "logistic_verified",
+    "loglogistic_verified",
+    "fit_gap",
+    "family_gap",
+]
+
+[[row]]
+section = "One sample, by maximum likelihood"
+models = "Gumbel, GumbelLEV"
+data = "Without windows, any censoring"
+measure = "likelihood"
+exists = "tested"
+proven = "yes"
+where = [
+    "univariate/parametric/_maximum_exists.py",
+    "univariate/parametric/fitters/concave.py",
+    "univariate/parametric/fitters/direct_shape.py",
+    "Parametric Estimation",
+]
+cases = ["Gumbel", "GumbelLEV", "Gumbel[complete]"]
+examples = ["sp.Gumbel.fit(X, c=C)", "sp.GumbelLEV.fit(X, c=[0, -1, 1, 0, 1])"]
+needs = "No single failure time explains every row. (Each row says when its unit failed: at its age, for a failure; after it, for a unit still running; by it, for one found failed; within it, for an interval. Intervals that only touch at an age share it.) Failures at two different ages do not share one, nor do a failure and a unit still running at a later age. With no exact failure and no interval, the units found failed must also have a higher mean age than those still running. An interval from minus infinity only says that the unit failed by an age: it was found failed. Units all looked at once, at one age, have a best answer too, but a whole curve of them, among which the data cannot choose: they are refused."
+needs_is = "exact"
+just_enough = [
+    "sp.Gumbel.fit([4, 5])",
+    "sp.Gumbel.fit([5, 8], c=[0, 1])",
+    "sp.Gumbel.fit([5, 10, 20, 40], c=[1, -1, 1, -1])",
+]
+just_short = [
+    "sp.Gumbel.fit([5, 5])",
+    "sp.Gumbel.fit([5, 3], c=[0, 1])",
+    "sp.Gumbel.fit([10, 20], c=[-1, 1])",
+    "sp.Gumbel.fit([[0, 1], [3, 3]], c=[2, 1])",
+    "sp.Gumbel.fit([[1, 3], [3, 5]], c=[2, 2])",
+]
+peaks = "one"
+peaks_on = "for data that are fitted"
+climb = "yes"
+climb_on = "from any start, or, with only units found failed or still running, from one better than every flat law"
+
+[row.proofs]
+existence = [
+    "Proofs That a Fit Has a Solution: Theorem 2",
+    "Proofs That a Fit Has a Solution: Theorem 3",
+]
+peaks = ["Proofs That a Fit Has a Solution: Theorem 1"]
+climb = ["Proofs That a Fit Has a Solution: Theorem 4"]
+fit = [
+    "proofs/weibull_one_way: Theorem 4",
     "Proofs That a Fit Has a Solution: Theorem 5",
     "Proofs That a Fit Has a Solution: Theorem 6",
 ]
 
 [row.lean]
-existence = [
-    "logistic_plain_iff",
-    "logistic_plain_iff_looked",
-    "loglogistic_plain_iff",
-    "loglogistic_plain_iff_looked",
-]
-peaks = ["logistic_one_best", "logistic_flat_best", "loglogistic_one_best"]
+existence = ["family_best_iff", "family_looked_iff"]
+peaks = ["family_only_peak"]
+climb = ["family_climb", "family_climb_looked"]
 
 [row.lean_part]
-climb = "Lean has that Newton's steps with halving go to it, from any start (``logistic_newton``, ``loglogistic_newton``), and not that every climb does."
+fit = "Lean has it (``fit_gap``, ``family_gap``) but for the fits that are solved as a Weibull is, with all weights alike: a Gumbel on failures and units still running, and a GumbelLEV on failures and units found failed. That these are a Weibull's on another scale is on paper."
 
 [[row]]
 section = "One sample, by maximum likelihood"
-models = "LogNormal, Normal, Gumbel, GumbelLEV, DiscreteWeibull"
+models = "LogNormal, Normal"
 data = "Without windows, any censoring"
 measure = "likelihood"
 exists = "tested"
@@ -320,17 +230,9 @@ where = [
     "univariate/parametric/fitters/direct_shape.py",
     "Parametric Estimation",
 ]
-cases = [
-    "LogNormal",
-    "Normal",
-    "Gumbel",
-    "GumbelLEV",
-    "DiscreteWeibull",
-    "Gumbel[complete]",
-    "LogNormal[complete]",
-]
+cases = ["LogNormal", "Normal", "LogNormal[complete]"]
 examples = ["sp.LogNormal.fit(X, c=C)"]
-needs = "No single failure time explains every row. (Each row says when its unit failed: at its age, for a failure; after it, for a unit still running; by it, for one found failed; within it, for an interval. Intervals that only touch at an age share it.) Failures at two different ages do not share one, nor do a failure and a unit still running at a later age. With no exact failure and no interval, the units found failed must also have a higher mean log age than those still running: the mean age itself for the Normal, Gumbel and GumbelLEV. A failure of a DiscreteWeibull at the count k is read as one between k - 1 and k, so failures at 4 and 5 touch at 4 and are not enough. A failure at the count 1, and an interval from the start of the support (0, or for the Normal, Gumbel and GumbelLEV minus infinity), only say that the unit failed by an age: it was found failed. Units all looked at once, at one age, have a best answer too, but a whole curve of them, among which the data cannot choose: they are refused."
+needs = "No single failure time explains every row. (Each row says when its unit failed: at its age, for a failure; after it, for a unit still running; by it, for one found failed; within it, for an interval. Intervals that only touch at an age share it.) Failures at two different ages do not share one, nor do a failure and a unit still running at a later age. With no exact failure and no interval, the units found failed must also have a higher mean log age than those still running: the mean age itself for the Normal. An interval from the start of the support (0, or for the Normal minus infinity) only says that the unit failed by an age: it was found failed. Units all looked at once, at one age, have a best answer too, but a whole curve of them, among which the data cannot choose: they are refused."
 needs_is = "exact"
 just_enough = [
     "sp.LogNormal.fit([4, 5])",
@@ -338,7 +240,6 @@ just_enough = [
     "sp.LogNormal.fit([5, 10, 20, 40], c=[1, -1, 1, -1])",
 ]
 just_short = [
-    "sp.DiscreteWeibull.fit([1, 3], c=[0, 1])",
     "sp.LogNormal.fit([5, 5])",
     "sp.LogNormal.fit([5, 3], c=[0, 1])",
     "sp.LogNormal.fit([10, 20], c=[-1, 1])",
@@ -358,11 +259,19 @@ existence = [
 peaks = ["Proofs That a Fit Has a Solution: Theorem 1"]
 climb = ["Proofs That a Fit Has a Solution: Theorem 4"]
 fit = [
+    "proofs/normal_direct: Theorem 3",
     "Proofs That a Fit Has a Solution: Theorem 1",
     "Proofs That a Fit Has a Solution: Theorem 5",
     "Proofs That a Fit Has a Solution: Theorem 6",
-    "proofs/normal_direct: Theorem 3",
 ]
+
+[row.lean]
+existence = ["family_best_iff", "family_looked_iff"]
+peaks = ["family_only_peak"]
+climb = ["family_climb", "family_climb_looked"]
+
+[row.lean_part]
+fit = "Lean has it where weights differ (``fit_gap``, ``family_gap``), and not for the fits that are solved, with all weights alike."
 
 [[row]]
 section = "One sample, by maximum likelihood"
@@ -1694,8 +1603,8 @@ fit = [
 ]
 
 [row.lean_part]
-existence = "Lean has the exact condition where every unit failed or is still running and all entered at one age (``logistic_best_iff``, ``loglogistic_best_iff``)."
-peaks = "On those data Lean has that there is one at most (``logistic_flat_best``, ``loglogistic_flat_best``)."
+existence = "Lean has the exact condition where every unit failed or is still running and all entered at one age (``LogisticEntry.logistic_best_iff``, ``loglogistic_best_iff``)."
+peaks = "On those data Lean has that there is one at most (``LogisticEntry.logistic_flat_best``, ``loglogistic_flat_best``)."
 
 [[row]]
 section = "One sample, by maximum likelihood"
@@ -2788,44 +2697,7 @@ fit = ["proofs/truncated_regressions: Theorem 4"]
 
 [[row]]
 section = "Parametric regression"
-models = "``AFT(LogLogistic)``"
-data = "Any censoring"
-measure = "likelihood"
-exists = "tested"
-proven = "yes"
-where = [
-    "univariate/regression/_direct_logistic.py",
-    "univariate/regression/_no_maximum.py",
-    "univariate/regression/_fit_skeleton.py",
-    "Parametric Estimation",
-]
-examples = ["sp.AFT(sp.LogLogistic).fit(X, Z=Z, c=C)"]
-needs = "There is no direction in which the coefficients and the baseline can be moved for ever, from any values, that never makes a row less likely and makes one likelier. Two cases to look for: a group in which nobody failed, whose coefficient runs off, and failures whose ages the covariates explain exactly, such as one failure age in each group. Where every unit was looked at once, those found failed must also be older, for their covariates, than those still running."
-needs_is = "exact"
-just_enough = ["sp.AFT(sp.LogLogistic).fit([4, 7, 9], Z=[[0], [0], [1]])"]
-just_short = ["sp.AFT(sp.LogLogistic).fit([7, 4], Z=[[0], [1]])"]
-peaks = "one"
-peaks_on = "for data that are fitted"
-climb = "yes"
-climb_on = "from any start, or, with every unit looked at once, from one better than every flat law"
-
-[row.proofs]
-existence = ["proofs/logistic_solved: Theorem 2"]
-peaks = ["proofs/logistic_solved: Theorem 1"]
-climb = ["proofs/regressions: Theorem 4", "proofs/logistic_solved: Theorem 3"]
-fit = ["proofs/logistic_solved: Theorem 4"]
-
-[row.lean]
-existence = ["logistic_best_iff", "logistic_best_iff_looked", "loglogistic_best_iff_dir"]
-peaks = ["logistic_one_best", "logistic_flat_best", "loglogistic_one_best"]
-fit = ["logistic_verified", "loglogistic_verified"]
-
-[row.lean_part]
-climb = "Lean has that Newton's steps with halving go to it, from any start (``logistic_newton``, ``loglogistic_newton``), and not that every climb does."
-
-[[row]]
-section = "Parametric regression"
-models = "``LogisticPO``, ``PO(LogLogistic)``"
+models = "``AFT(LogLogistic)``, ``LogisticPO``, ``PO(LogLogistic)``"
 data = "Any censoring"
 measure = "likelihood"
 exists = "tested"
@@ -2838,9 +2710,10 @@ where = [
 ]
 cases = ["LogisticPO"]
 examples = [
-        "sp.PO(sp.LogLogistic).fit(X, Z=Z, c=C)",
+    "sp.AFT(sp.LogLogistic).fit(X, Z=Z, c=C)",
+    "sp.PO(sp.LogLogistic).fit(X, Z=Z, c=C)",
 ]
-needs = "There is no direction in which the coefficients and the baseline can be moved for ever, from any values, that never makes a row less likely and makes one likelier. Two cases to look for: a group in which nobody failed, whose coefficient runs off, and failures whose ages the covariates explain exactly, such as one failure age in each group. Where every unit was looked at once, those found failed must also be older, for their covariates, than those still running."
+needs = "There is no direction in which the coefficients and the baseline can be moved for ever, from any values, that never makes a row less likely and makes one likelier. Two cases to look for: a group in which nobody failed, whose coefficient runs off, and failures whose ages the covariates explain exactly, such as one failure age in each group. Where every unit was looked at once, no such direction may be there for a shape below 0 either, and the best place among all shapes, 0 and below too, has to be at a shape above 0: older units have to have failed more often, for their covariates."
 needs_is = "exact"
 just_enough = [
     "sp.PO(sp.LogLogistic).fit([4, 7, 9], Z=[[0], [0], [1]])",
@@ -2861,11 +2734,28 @@ peaks = ["proofs/logistic_solved: Theorem 1"]
 climb = ["proofs/regressions: Theorem 4", "proofs/logistic_solved: Theorem 3"]
 fit = ["proofs/logistic_solved: Theorem 4"]
 
+[row.lean]
+existence = [
+    "LogisticSolved.logistic_best_iff",
+    "logistic_best_iff_looked",
+    "isLoglogisBest_iff",
+    "loglogistic_best_iff_dir",
+    "loglogisticAFT_lik_eq",
+    "logisticPO_exists_iff",
+    "logisticPO_exists_iff_looked",
+    "loglogisticPO_exists_iff",
+    "loglogisticPO_exists_iff_looked",
+]
+fit = [
+    "loglogistic_verified",
+    "loglogisticAFT_lik_eq",
+    "logisticPO_verified",
+    "loglogisticPO_verified",
+]
+
 [row.lean_part]
-existence = "Lean has it for the Logistic and the LogLogistic whose position is a line in the covariates (``logistic_best_iff``, ``logistic_best_iff_looked``). That these models are the same with their coefficients changed in sign and scale is on paper."
-peaks = "Lean has it for the Logistic and the LogLogistic whose position is a line in the covariates (``logistic_one_best``, ``logistic_flat_best``). That these models are the same with their coefficients changed in sign and scale is on paper."
-fit = "Lean has it for the Logistic and the LogLogistic whose position is a line in the covariates (``logistic_verified``, ``loglogistic_verified``). That these models are the same with their coefficients changed in sign and scale is on paper."
-climb = "Lean has that Newton's steps with halving go to it, from any start (``logistic_newton``, ``loglogistic_newton``), and not that every climb does."
+peaks = "Lean has that there is one best answer at most (``loglogistic_one_best``, ``logisticPO_one_best``, ``loglogisticPO_one_best``), and not that there is no lower peak beside it."
+climb = "Lean has that Newton's steps with halving go to it, from any start (``logistic_newton``, ``loglogistic_newton``, ``logisticPO_newton``, ``loglogisticPO_newton``), and not that every climb does."
 
 [[row]]
 section = "Parametric regression"
@@ -7065,7 +6955,7 @@ peaks = ["proofs/other_measures: Theorem 1"]
 fit = ["proofs/other_measures: Theorem 1"]
 
 [row.lean]
-existence = ["line_best", "line_one_age", "ray_best"]
+existence = ["line_best", "line_one_age", "rises_of_plot", "ray_best"]
 peaks = ["line_best", "ray_best"]
 fit = ["line_excess", "ray_best"]
 
@@ -7089,8 +6979,8 @@ peaks = "more than one"
 existence = ["proofs/other_measures: Theorem 2"]
 fit = ["proofs/other_measures: Theorem 3"]
 
-[row.lean]
-existence = ["offset_best_iff_first", "offset_best_iff_before"]
+[row.lean_part]
+existence = "Lean has it for failures at three different ages or more (``offset_best_iff_first``, ``offset_best_iff_before``), and not that three are needed."
 
 [[row]]
 section = "Other measures"
@@ -7585,51 +7475,57 @@ silent = true
 
 [[line]]
 table = "without"
-models = "Weibull"
-families = ["Weibull"]
+models = "Weibull, LogLogistic, Logistic, DiscreteWeibull"
+families = ["Weibull", "LogLogistic", "Logistic", "DiscreteWeibull"]
 cells.none = {failures = "tested, proven", running = "tested, proven", mixed = "tested, proven", inspected = "tested, proven"}
 
 [line.proofs.none]
-failures = {existence = ["proofs/weibull_one_way: Theorem 1"], fit = ["proofs/weibull_one_way: Theorem 4"]}
-running = {existence = ["proofs/weibull_one_way: Theorem 1"], fit = ["proofs/weibull_one_way: Theorem 4"]}
-mixed = {existence = ["Proofs That a Fit Has a Solution: Theorem 2"], fit = ["Proofs That a Fit Has a Solution: Theorem 5", "Proofs That a Fit Has a Solution: Theorem 6"]}
-inspected = {existence = ["Proofs That a Fit Has a Solution: Theorem 3"], fit = ["Proofs That a Fit Has a Solution: Theorem 5", "Proofs That a Fit Has a Solution: Theorem 6"]}
+failures = {existence = ["Proofs That a Fit Has a Solution: Theorem 2"], fit = ["proofs/weibull_one_way: Theorem 4", "proofs/logistic_solved: Theorem 4", "Proofs That a Fit Has a Solution: Theorem 5", "Proofs That a Fit Has a Solution: Theorem 6"]}
+running = {existence = ["Proofs That a Fit Has a Solution: Theorem 2"], fit = ["proofs/weibull_one_way: Theorem 4", "proofs/logistic_solved: Theorem 4", "Proofs That a Fit Has a Solution: Theorem 5", "Proofs That a Fit Has a Solution: Theorem 6"]}
+mixed = {existence = ["Proofs That a Fit Has a Solution: Theorem 2"], fit = ["proofs/weibull_one_way: Theorem 4", "proofs/logistic_solved: Theorem 4", "Proofs That a Fit Has a Solution: Theorem 5", "Proofs That a Fit Has a Solution: Theorem 6"]}
+inspected = {existence = ["Proofs That a Fit Has a Solution: Theorem 3"], fit = ["proofs/weibull_one_way: Theorem 4", "proofs/logistic_solved: Theorem 4", "Proofs That a Fit Has a Solution: Theorem 5", "Proofs That a Fit Has a Solution: Theorem 6"]}
 
 [line.lean.none]
-failures = {existence = ["running_best_exists_iff"], fit = ["stop_bound"]}
-running = {existence = ["running_best_exists_iff"], fit = ["stop_bound"]}
-mixed = {existence = ["best_iff_no_windows"]}
-inspected = {existence = ["best_iff_only_censored"]}
+failures = {existence = ["family_best_iff"], fit = ["stop_bound", "logistic_verified", "loglogistic_verified", "fit_gap", "family_gap"]}
+running = {existence = ["family_best_iff"], fit = ["stop_bound", "logistic_verified", "loglogistic_verified", "fit_gap", "family_gap"]}
+mixed = {existence = ["family_best_iff"], fit = ["stop_bound", "logistic_verified", "loglogistic_verified", "fit_gap", "family_gap"]}
+inspected = {existence = ["family_looked_iff"], fit = ["stop_bound", "logistic_verified", "loglogistic_verified", "fit_gap", "family_gap"]}
 
 [[line]]
 table = "without"
-models = "LogLogistic, Logistic"
-families = ["LogLogistic", "Logistic"]
+models = "Gumbel, GumbelLEV"
+families = ["Gumbel", "GumbelLEV"]
 cells.none = {failures = "tested, proven", running = "tested, proven", mixed = "tested, proven", inspected = "tested, proven"}
 
 [line.proofs.none]
-failures = {existence = ["proofs/logistic_solved: Theorem 2"], fit = ["proofs/logistic_solved: Theorem 4"]}
-running = {existence = ["proofs/logistic_solved: Theorem 2"], fit = ["proofs/logistic_solved: Theorem 4"]}
-mixed = {existence = ["proofs/logistic_solved: Theorem 2"], fit = ["proofs/logistic_solved: Theorem 4"]}
-inspected = {existence = ["proofs/logistic_solved: Theorem 2"], fit = ["proofs/logistic_solved: Theorem 4"]}
+failures = {existence = ["Proofs That a Fit Has a Solution: Theorem 2"], fit = ["proofs/weibull_one_way: Theorem 4", "Proofs That a Fit Has a Solution: Theorem 5", "Proofs That a Fit Has a Solution: Theorem 6"]}
+running = {existence = ["Proofs That a Fit Has a Solution: Theorem 2"], fit = ["proofs/weibull_one_way: Theorem 4", "Proofs That a Fit Has a Solution: Theorem 5", "Proofs That a Fit Has a Solution: Theorem 6"]}
+mixed = {existence = ["Proofs That a Fit Has a Solution: Theorem 2"], fit = ["Proofs That a Fit Has a Solution: Theorem 5", "Proofs That a Fit Has a Solution: Theorem 6"]}
+inspected = {existence = ["Proofs That a Fit Has a Solution: Theorem 3"], fit = ["proofs/weibull_one_way: Theorem 4", "Proofs That a Fit Has a Solution: Theorem 5", "Proofs That a Fit Has a Solution: Theorem 6"]}
 
 [line.lean.none]
-failures = {existence = ["logistic_plain_iff", "loglogistic_plain_iff"], fit = ["logistic_verified", "loglogistic_verified"]}
-running = {existence = ["logistic_plain_iff", "loglogistic_plain_iff"], fit = ["logistic_verified", "loglogistic_verified"]}
-mixed = {existence = ["logistic_plain_iff", "loglogistic_plain_iff"], fit = ["logistic_verified", "loglogistic_verified"]}
-inspected = {existence = ["logistic_plain_iff_looked", "loglogistic_plain_iff_looked"], fit = ["logistic_verified", "loglogistic_verified"]}
+failures = {existence = ["family_best_iff"]}
+running = {existence = ["family_best_iff"]}
+mixed = {existence = ["family_best_iff"], fit = ["fit_gap", "family_gap"]}
+inspected = {existence = ["family_looked_iff"]}
 
 [[line]]
 table = "without"
-models = "LogNormal, Normal, Gumbel, GumbelLEV, DiscreteWeibull"
-families = ["LogNormal", "Normal", "Gumbel", "GumbelLEV", "DiscreteWeibull"]
+models = "LogNormal, Normal"
+families = ["LogNormal", "Normal"]
 cells.none = {failures = "tested, proven", running = "tested, proven", mixed = "tested, proven", inspected = "tested, proven"}
 
 [line.proofs.none]
-failures = {existence = ["Proofs That a Fit Has a Solution: Theorem 2", "Proofs That a Fit Has a Solution: Theorem 3"], fit = ["Proofs That a Fit Has a Solution: Theorem 1", "Proofs That a Fit Has a Solution: Theorem 5", "Proofs That a Fit Has a Solution: Theorem 6"]}
-running = {existence = ["Proofs That a Fit Has a Solution: Theorem 2", "Proofs That a Fit Has a Solution: Theorem 3"], fit = ["Proofs That a Fit Has a Solution: Theorem 5", "Proofs That a Fit Has a Solution: Theorem 6"]}
-mixed = {existence = ["Proofs That a Fit Has a Solution: Theorem 2"], fit = ["Proofs That a Fit Has a Solution: Theorem 5", "Proofs That a Fit Has a Solution: Theorem 6"]}
-inspected = {existence = ["Proofs That a Fit Has a Solution: Theorem 3"], fit = ["Proofs That a Fit Has a Solution: Theorem 5", "Proofs That a Fit Has a Solution: Theorem 6"]}
+failures = {existence = ["Proofs That a Fit Has a Solution: Theorem 2"], fit = ["proofs/normal_direct: Theorem 3", "Proofs That a Fit Has a Solution: Theorem 5", "Proofs That a Fit Has a Solution: Theorem 6"]}
+running = {existence = ["Proofs That a Fit Has a Solution: Theorem 2"], fit = ["proofs/normal_direct: Theorem 3", "Proofs That a Fit Has a Solution: Theorem 5", "Proofs That a Fit Has a Solution: Theorem 6"]}
+mixed = {existence = ["Proofs That a Fit Has a Solution: Theorem 2"], fit = ["proofs/normal_direct: Theorem 3", "Proofs That a Fit Has a Solution: Theorem 5", "Proofs That a Fit Has a Solution: Theorem 6"]}
+inspected = {existence = ["Proofs That a Fit Has a Solution: Theorem 3"], fit = ["proofs/normal_direct: Theorem 3", "Proofs That a Fit Has a Solution: Theorem 5", "Proofs That a Fit Has a Solution: Theorem 6"]}
+
+[line.lean.none]
+failures = {existence = ["family_best_iff"]}
+running = {existence = ["family_best_iff"]}
+mixed = {existence = ["family_best_iff"]}
+inspected = {existence = ["family_looked_iff"]}
 
 [[line]]
 table = "without"
@@ -8117,15 +8013,9 @@ state = "Condition checked, fit shown to be the best ([[proofs/regressions: Theo
 
 [[line]]
 table = "covariates"
-models = "``AFT(LogLogistic)``"
+models = "``AFT(LogLogistic)``, ``PO(LogLogistic)``, ``LogisticPO``"
 needs = "As above. *Exact.*"
-state = "Condition checked, fit shown to be the best ([[proofs/logistic_solved: Theorem 1; proofs/logistic_solved: Theorem 2; proofs/logistic_solved: Theorem 4 | logistic_one_best, logistic_best_iff, logistic_best_iff_looked, logistic_verified, loglogistic_verified]]): any censoring. Truncation: open"
-
-[[line]]
-table = "covariates"
-models = "``PO(LogLogistic)``, ``LogisticPO``"
-needs = "As above. *Exact.*"
-state = "Condition checked, fit shown to be the best ([[proofs/logistic_solved: Theorem 1; proofs/logistic_solved: Theorem 2; proofs/logistic_solved: Theorem 4]]): any censoring. Truncation: open"
+state = "Condition checked, fit shown to be the best ([[proofs/logistic_solved: Theorem 2; proofs/logistic_solved: Theorem 4 | LogisticSolved.logistic_best_iff, logistic_best_iff_looked, logisticPO_exists_iff, logisticPO_exists_iff_looked, loglogistic_verified, logisticPO_verified, loglogisticPO_verified]]): any censoring. Truncation: open"
 
 [[line]]
 table = "covariates"

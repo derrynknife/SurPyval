@@ -7,9 +7,9 @@ One Curve for a Weibull Regression
    surpyval/utils/theorems.py
 
 **Checked by Lean in part.** In Lean: Theorems 3, 5a and 7. In Lean with limits: Theorem
-1 (not (c)); Corollary 1 (for ``WeibullPH``). Everything else is worked out here, and
-Lean has not checked it, also where this page calls it proven. :doc:`/What Is Proven`
-says what the difference is.
+1 (left out: (c)); Corollary 1 (for ``WeibullPH``). Everything else is worked out here,
+and Lean has not checked it, also where this page calls it proven. :doc:`/What Is
+Proven` says what the difference is.
 
 .. (the end of what Lean has)
 

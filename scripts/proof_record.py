@@ -660,7 +660,7 @@ def _limits(entries: Any) -> str:
     said = []
     for each in entries:
         of = ", ".join(f"``{name}``" for name in each.of)
-        but = f"not {each.but}" if each.but else ""
+        but = f"left out: {each.but}" if each.but else ""
         said.append(
             ", ".join(x for x in (f"for {of}" if of else "", but) if x)
         )

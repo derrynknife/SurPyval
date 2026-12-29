@@ -46,6 +46,7 @@ def script(tmp_path, monkeypatch):
     monkeypatch.setattr(module, "ROOT", tmp_path)
     monkeypatch.setattr(module, "LEAN", lean)
     monkeypatch.setattr(module, "_changed", lambda paths, commit: [])
+    monkeypatch.setattr(module, "_page_changed", lambda path, commit: False)
     return module
 
 

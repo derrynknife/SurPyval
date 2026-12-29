@@ -88,7 +88,8 @@ def rows(text: str) -> list[Row]:
             continue
         by = re.findall(r"`([\w.'₀-₉]+)`", row.get("Lean theorem", ""))
         files = re.findall(r"\w+", row.get("File", "").replace(".lean", ""))
-        left = row.get("What is left out", "").strip(" -.`")
+        left = row.get("What is left out", "").strip(" -.")
+        left = left[:1].lower() + left[1:]
         found.append(
             Row(
                 named["name"],
@@ -122,14 +123,41 @@ def _changed(paths: list[Path], commit: str) -> list[str]:
     """Those of ``paths`` that are not as they were at ``commit``."""
     names = [str(path.relative_to(ROOT)) for path in paths]
     done = subprocess.run(
-        ["git", "diff", "--name-only", commit, "--", *names],
+        [
+            "git",
+            "-c",
+            "core.quotepath=off",
+            "diff",
+            "--name-only",
+            commit,
+            "--",
+            *names,
+        ],
         cwd=ROOT,
         capture_output=True,
         text=True,
     )
     if done.returncode:
         return [f"(commit {commit} is not here)"]
-    return done.stdout.split()
+    return done.stdout.splitlines()
+
+
+def _shown(text: str) -> str:
+    """What of a page is compared with its Lean files: all below its first
+    section, which begins after what the page is about."""
+    return re.split(r"(?m)^(?:-{4,}|~{4,}|\^{4,})$", text, maxsplit=1)[-1]
+
+
+def _page_changed(path: Path, commit: str) -> bool:
+    """Whether the theorems on the page ``path`` are not as they were."""
+    done = subprocess.run(
+        ["git", "show", f"{commit}:{path.relative_to(ROOT).as_posix()}"],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+    )
+    then, now = done.stdout, path.read_text(encoding="utf-8")
+    return bool(done.returncode) or _shown(then) != _shown(now)
 
 
 def _names(file: Path) -> set[str]:
@@ -179,7 +207,10 @@ def read(note: Path) -> tuple[dict[str, tuple[list[str], str]], list[str]]:
         row._replace(by=tuple(name for name in row.by if name in there))
         for row in found
     ]
-    for path in _changed([rst, *files.values()], ready["commit"]):
+    changed = _changed([*files.values()], ready["commit"])
+    if _page_changed(rst, ready["commit"]):
+        changed.append(rst.name)
+    for path in changed:
         told.append(f"{page}: {path} is not as it was read")
     return {
         name: (by, left)

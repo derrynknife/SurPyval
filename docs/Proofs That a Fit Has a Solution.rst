@@ -4,12 +4,12 @@ When a Fit Has a Solution: the Mathematics
 .. What Lean has, written by scripts/proof_record.py: edit LEAN in
    surpyval/utils/theorems.py
 
-**Checked by Lean in part.** In Lean with limits: Theorem 1 (for ``Weibull``, not that
-the log-likelihood is concave; for ``Logistic``, ``LogLogistic``); Theorem 2 (for
-``Weibull``; for ``Logistic``, ``LogLogistic``); Theorem 3 (for ``Weibull``; for
-``Logistic``, ``LogLogistic``). Everything else is worked out here, and Lean has not
-checked it, also where this page calls it proven. :doc:`/What Is Proven` says what the
-difference is.
+**Checked by Lean in part.** In Lean: Lemmas 1 and 2; Theorems 1, 2, 3 and 5. In Lean
+with limits: Theorem 4 (left out: that a start better than every flat law exists is
+inside the proof of `looked_best_iff` and has no theorem of its own); Theorem 6 (left
+out: that each slope is computed to within `ρ` is the premise, as on the page: it is
+about rounding). Everything else is worked out here, and Lean has not checked it, also
+where this page calls it proven. :doc:`/What Is Proven` says what the difference is.
 
 .. (the end of what Lean has)
 

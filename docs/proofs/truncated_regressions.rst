@@ -7,14 +7,15 @@ Proofs for Regressions on Truncated Data
    surpyval/utils/theorems.py
 
 **Checked by Lean in part.** In Lean with limits: Lemma 20 (for ``WeibullPH``); Theorem
-6 (for ``WeibullPH``, not (b) with right truncation); Theorem 10 (for ``WeibullPH``);
-Theorem 11 (for ``WeibullPH``); Theorem 14 (for ``WeibullPH``); Theorem 16 (for
-``WeibullPH``); Theorem 17 (for ``WeibullPH``); Theorem 18 (for ``WeibullPH``);
-Corollary 4 (for ``WeibullPH``); Corollary 6 (for ``WeibullPH``); Corollary 8 (for
-``WeibullPH``); Corollary 9 (for ``WeibullPH``, not its second and third part);
-Corollary 11 (for ``WeibullPH``, not (b), (c)). Everything else is worked out here, and
-Lean has not checked it, also where this page calls it proven. :doc:`/What Is Proven`
-says what the difference is.
+6 (for ``WeibullPH``, left out: (b) with right truncation); Theorem 10 (for
+``WeibullPH``); Theorem 11 (for ``WeibullPH``); Theorem 14 (for ``WeibullPH``); Theorem
+15 (for ``WeibullPH``, left out: (c)); Theorem 16 (for ``WeibullPH``); Theorem 17 (for
+``WeibullPH``); Theorem 18 (for ``WeibullPH``); Corollary 4 (for ``WeibullPH``);
+Corollary 6 (for ``WeibullPH``); Corollary 8 (for ``WeibullPH``); Corollary 9 (for
+``WeibullPH``, left out: its second and third part); Corollary 11 (for ``WeibullPH``,
+left out: (b), (c)). Everything else is worked out here, and Lean has not checked it,
+also where this page calls it proven. :doc:`/What Is Proven` says what the difference
+is.
 
 .. (the end of what Lean has)
 

@@ -7,9 +7,9 @@ The Weibull Fit Without a Search
    surpyval/utils/theorems.py
 
 **Checked by Lean in part.** In Lean: Lemma 1; Theorems 1, 3 and 4. In Lean with limits:
-Theorem 2 (not that the steps are quadratic in the end). Everything else is worked out
-here, and Lean has not checked it, also where this page calls it proven. :doc:`/What Is
-Proven` says what the difference is.
+Theorem 2 (left out: that the steps are quadratic in the end). Everything else is worked
+out here, and Lean has not checked it, also where this page calls it proven. :doc:`/What
+Is Proven` says what the difference is.
 
 .. (the end of what Lean has)
 
