@@ -836,9 +836,9 @@ def induced_cb(
 #: steps, each from the noise's best value
 _STEPS = 200
 _ROUNDS = 12
-#: The most looks at the likelihood for one end, some 5 s of them (the most seen
-#: was 46,000): where they are used up the best end so far is given, with a
-#: warning
+#: The most looks at the likelihood for one end, some 5 s of them (the most
+#: seen was 46,000): where they are used up the best end so far is given, with
+#: a warning
 _LOOKS = 100_000
 #: The climbs that come to the best end before no more are made, and how near
 #: in ``arctan(z)`` two are the same. (Of 60 places tried for each of 186 ends
