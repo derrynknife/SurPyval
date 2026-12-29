@@ -75,30 +75,30 @@ _LARGE_TAILS = 1e10
 _ONE_LARGE = 1e16
 
 
-#: Below this a shape times the beta function of the two is 1 but for a few
-#: of its last digits, and those are all that is left of a tail next to 1.
-_SMALL_SHAPE = 1e-6
+#: A tail with a shape below the first, and a log above the second, is 1 but
+#: for a few of its last digits (``_next_to_one``).
+_SMALL_SHAPE, _NEXT_TO_ONE = 1e-6, -1e-3
 
 
-def _log_lead(s: Boxable, other: Boxable) -> Boxable:
-    r"""``-ln(s B(s, other))``, what a far tail of the shape ``s`` begins
-    with, ``s`` times a number where ``s`` is next to 0: from the first two
-    terms in it of :math:`\ln \Gamma(1 + t + s) - \ln \Gamma(1 + t) - \ln
-    \Gamma(1 + s) - \ln(1 + s / t)`, with ``t`` the ``other``. As the
-    difference of two logs of 50 it had three digits left at a shape of
-    1e-22, where a window's chance is 1e-12, and a fit was 0.0004 more
-    likely than it is."""
-    np = numpy_for(s, other)
-    small = getval(s) < _SMALL_SHAPE
-    own = np.where(small, 1.0, s) if onp.any(small) else s
-    lead = -np.log(own) + -betaln_accurate(own, other)
-    if not onp.any(small):
-        return lead
-    s = np.where(small, s, 0.0)
+def _next_to_one(
+    tail: Boxable, s: Boxable, other: Boxable, log_y: Boxable
+) -> Boxable:
+    r"""``tail``, the log of a far tail :math:`y^s / (s B(s, t))`, with its
+    digits where it is next to 0 with the shape ``s``: the difference of
+    two logs of 50 there, it had three at a shape of 1e-22, where a window's
+    chance is 1e-12, and a fit was 0.0004 more likely than it is. It is ``s``
+    times a number: :math:`-\ln(s B(s, t))` is taken from the first two terms
+    in ``s`` of :math:`\ln \Gamma(1 + t + s) - \ln \Gamma(1 + t) - \ln
+    \Gamma(1 + s) - \ln(1 + s / t)`, with ``t`` the ``other`` shape."""
+    np = numpy_for(tail, s, other, log_y)
+    near = (getval(s) < _SMALL_SHAPE) & (getval(tail) > _NEXT_TO_ONE)
+    if not onp.any(near):
+        return tail
+    s = np.where(near, s, 0.0)
     slope = ag_digamma(1.0 + other) + onp.euler_gamma
     bend = ag_polygamma(1, 1.0 + other) - onp.pi**2 / 6.0
-    near = s * (slope + 0.5 * s * bend) - np.log1p(s / other)
-    return np.where(small, near, lead)
+    lead = s * (slope + 0.5 * s * bend) - np.log1p(s / other)
+    return np.where(near, s * log_y + lead, tail)
 
 
 @contextlib.contextmanager
@@ -1210,8 +1210,12 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
         # tail keep falling instead of stopping at -inf.
         if np.any(far):
             v_far = np.where(far, v, 2.0 * _FAR_V)
-            tail_f = s1 * -softplus(-v_far) + _log_lead(s1, s2)
-            tail_s = s2 * -softplus(v_far) + _log_lead(s2, s1)
+            lead = -betaln_accurate(s1, s2)
+            log_b, log_c = -softplus(-v_far), -softplus(v_far)
+            tail_f = s1 * log_b - np.log(s1) + lead
+            tail_s = s2 * log_c - np.log(s2) + lead
+            tail_f = _next_to_one(tail_f, s1, s2, log_b)
+            tail_s = _next_to_one(tail_s, s2, s1, log_c)
             low = far & (v < 0)
             high = far & (v > 0)
             # and the other tail is 1 minus it, in logs: about -F (or
