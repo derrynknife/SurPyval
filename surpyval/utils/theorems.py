@@ -614,6 +614,108 @@ _FROM_NOTES: "dict[str, dict[str, tuple[InLean, ...]]]" = {
             ),
         ),
     },
+    "proofs/aalen_weights": {
+        "Theorem 2": (
+            _in_lean(
+                "aalen_alone aalen_last_of_its_kind aalen_all_of_a_kind "
+                "aalen_equal_group aalen_two_alike aalen_group",
+            ),
+        ),
+        "Theorem 3": (
+            _in_lean(
+                "aalen_mean",
+            ),
+        ),
+        "Theorem 4": (
+            _in_lean(
+                "aalen_variance_nonneg aalen_package_nonneg "
+                "aalen_variance_eq_robust aalen_package_eq_robust "
+                "aalen_variance_scaled aalen_package_scaled "
+                "aalen_variance_grows",
+            ),
+        ),
+        "Theorem 5": (
+            _in_lean(
+                "kaplan_meier_mean_square greenwood_between greenwood_share",
+            ),
+        ),
+        "Theorem 6": (
+            _in_lean(
+                "incidence_mean_square",
+            ),
+        ),
+    },
+    "proofs/direct_moments_and_spacings": {
+        "Lemma 1": (
+            _in_lean(
+                "weibull_moment_curve",
+            ),
+        ),
+        "Lemma 2": (
+            _in_lean(
+                "weibull_moment_root_concave",
+            ),
+        ),
+        "Theorem 1": (
+            _in_lean(
+                "weibull_moment_steps",
+            ),
+        ),
+        "Lemma 3": (
+            _in_lean(
+                "weibull_moment_series",
+            ),
+        ),
+        "Theorem 2": (
+            _in_lean(
+                "weibull_moment_root_slope weibull_moment_root_moves",
+            ),
+        ),
+        "Lemma 4": (
+            _in_lean(
+                "loglogistic_moment_curve",
+            ),
+        ),
+        "Theorem 3": (
+            _in_lean(
+                "loglogistic_moment_steps",
+            ),
+        ),
+        "Theorem 4": (
+            _in_lean(
+                "loglogistic_moment_root_slope",
+            ),
+        ),
+        "Theorem 5": (
+            _in_lean(
+                "spacings_newton spacings_one_best halved_newton_arrives "
+                "rows_hill weibull_ff loglogistic_ff lognormal_ff normal_ff "
+                "logistic_ff gumbel_ff gumbel_lev_ff",
+            ),
+        ),
+        "Lemma 5": (
+            _in_lean(
+                "range_second_slope left_second_slope right_second_slope",
+            ),
+        ),
+        "Theorem 6": (
+            _in_lean(
+                "spacings_window spacings_product_window",
+            ),
+        ),
+        "Theorem 7": (
+            _in_lean(
+                "weibull_one_member loglogistic_one_member "
+                "lognormal_one_member normal_one_member logistic_one_member "
+                "gumbel_one_member gumbel_lev_one_member",
+            ),
+        ),
+        "Theorem 8": (
+            _in_lean(
+                "sample_moments_bound",
+            ),
+        ),
+    },
     "proofs/logistic_solved": {
         "Theorem 1": (
             _in_lean(
@@ -644,6 +746,478 @@ _FROM_NOTES: "dict[str, dict[str, tuple[InLean, ...]]]" = {
         "Theorem 4": (
             _in_lean(
                 "logisticPO_verified loglogisticPO_verified",
+            ),
+        ),
+    },
+    "proofs/nonparametric": {
+        "Lemma 1": (
+            _in_lean(
+                "exists_points masses_enough",
+            ),
+        ),
+        "Theorem 1": (
+            _in_lean(
+                "exists_setBest",
+            ),
+        ),
+        "Theorem 2": (
+            _in_lean(
+                "log_setLik_concave no_lower_peak same_chances "
+                "best_of_same_chances",
+            ),
+        ),
+        "Theorem 3": (
+            _in_lean(
+                "ceiling log_ceiling gain_le_of_points exists_gain_ge "
+                "best_iff_gain",
+            ),
+        ),
+        "Theorem 4": (
+            _in_lean(
+                "em_never_falls em_rate em_rate_equal",
+            ),
+        ),
+        "Theorem 5": (
+            _in_lean(
+                "turnbull_unique no_mass_outside innermost_eq",
+            ),
+        ),
+        "Theorem 6": (
+            _in_lean(
+                "kaplan_meier_iff kaplan_meier_iff_plain kaplan_meier_best "
+                "exists_kaplan_meier best_shares lik_near lik_lt_of_no_best",
+            ),
+        ),
+        "Theorem 7": (
+            _in_lean(
+                "aalen_johansen_iff aalen_johansen_best "
+                "exists_aalen_johansen best_cause_shares",
+            ),
+        ),
+        "Theorem 9": (
+            _in_lean(
+                "exists_windowBest level_compact",
+            ),
+        ),
+        "Theorem 10": (
+            _in_lean(
+                "late_no_best_iff late_not_unique",
+            ),
+        ),
+        "Theorem 11": (
+            _in_lean(
+                "exact_windowBest_iff exact_unique_iff exact_proportional",
+            ),
+        ),
+        "Theorem 12": (
+            _in_lean(
+                "leave_out_bound leave_out_none leave_out_some "
+                "leave_out_never",
+            ),
+        ),
+        "Theorem 13": (
+            _in_lean(
+                "counts_decide_none counts_decide_some",
+            ),
+        ),
+        "Theorem 14": (
+            _in_lean(
+                "one_sided_flat_best one_sided_top_best one_sided_ceiling "
+                "one_sided_scaled one_sided_odds_meet one_sided_ceiling_eq",
+            ),
+        ),
+        "Theorem 15": (
+            _in_lean(
+                "exact_top_best exists_row_across exact_ceiling",
+            ),
+        ),
+        "Theorem 16": (
+            _in_lean(
+                "two_peaks",
+            ),
+        ),
+        "Theorem 17": (
+            _in_lean(
+                "window_em_never_falls window_em_converges",
+            ),
+        ),
+        "Theorem 18": (
+            _in_lean(
+                "exists_panelBest panel_no_lower_peak zero_panelBest",
+                but=(
+                    "that with no events 0 is the only best one, up to the "
+                    "last inspection"
+                ),
+            ),
+        ),
+        "Theorem 19": (
+            _in_lean(
+                "panel_ceiling panel_best_of_gain",
+            ),
+        ),
+        "Theorem 21": (
+            _in_lean(
+                "isotonic_panelBest",
+                but=(
+                    "that pooling gives the isotonic regression, in "
+                    "finitely many steps"
+                ),
+            ),
+        ),
+        "Theorem 27": (
+            _in_lean(
+                "no_windowBest_of_free",
+            ),
+        ),
+        "Theorem 28": (
+            _in_lean(
+                "closed_iff_no_stable windowBest_iff_blocks "
+                "not_unique_of_blocks",
+            ),
+        ),
+        "Theorem 33": (
+            _in_lean(
+                "nelson_aalen_balance",
+            ),
+        ),
+        "Theorem 34": (
+            _in_lean(
+                "nelson_aalen_poisson poisson_shares",
+                but=(
+                    "a cumulative hazard that is not finite"
+                ),
+            ),
+        ),
+        "Theorem 35": (
+            _in_lean(
+                "km_le_fh fh_le_na fh_eq_na na_sub_km_le",
+            ),
+        ),
+        "Theorem 36": (
+            _in_lean(
+                "fleming_harrington_pulled_apart",
+            ),
+        ),
+        "Theorem 37": (
+            _in_lean(
+                "nelson_aalen_mean nelson_aalen_mean_sum "
+                "fleming_harrington_mean fleming_harrington_mean_less "
+                "fleming_harrington_mean_sum rounded_nelson_aalen_low",
+            ),
+        ),
+        "Theorem 39": (
+            _in_lean(
+                "fh_step_only",
+                but=(
+                    "numbers at risk that are not whole"
+                ),
+            ),
+        ),
+        "Theorem 40": (
+            _in_lean(
+                "fh_above_zero fh_above_zero_plain fh_above_failures",
+            ),
+        ),
+        "Theorem 41": (
+            _in_lean(
+                "reliability_limits nelson_aalen_limit_larger",
+            ),
+        ),
+        "Theorem 22": (
+            _in_lean(
+                "slopes_bounded_iff slopes_ray_of_ahead "
+                "slopes_none_of_behind",
+            ),
+        ),
+        "Theorem 23": (
+            _in_lean(
+                "slopes_log_concave slopes_better_near slopes_peak_best "
+                "slopes_highest_concave",
+            ),
+        ),
+        "Theorem 24": (
+            _in_lean(
+                "slopes_slope_error",
+            ),
+        ),
+        "Theorem 25": (
+            _in_lean(
+                "slopes_fit_in_hand",
+            ),
+        ),
+        "Theorem 26": (
+            _in_lean(
+                "late_only_iff late_slope_neg_of_window "
+                "late_slope_neg_of_better late_counts_decide_one "
+                "late_counts_decide_many",
+            ),
+        ),
+        "Theorem 29": (
+            _in_lean(
+                "boxes_ceiling boxes_tops_zero boxes_tops_ceiling",
+            ),
+        ),
+        "Theorem 30": (
+            _in_lean(
+                "boxes_near_fit",
+            ),
+        ),
+        "Theorem 31": (
+            _in_lean(
+                "boxes_all boxes_best boxes_ratio",
+            ),
+        ),
+    },
+    "proofs/normal_direct": {
+        "Lemma 1": (
+            _in_lean(
+                "normal_up_to",
+            ),
+        ),
+        "Lemma 2": (
+            _in_lean(
+                "normal_between_slopes normal_between_bend "
+                "normal_between_sizes mid_is_mean spread_is_variance",
+            ),
+        ),
+        "Theorem 1": (
+            _in_lean(
+                "normal_convex normal_one_best lognormal_one_best "
+                "normal_determine_iff",
+            ),
+        ),
+        "Theorem 2": (
+            _in_lean(
+                "normal_newton lognormal_newton",
+            ),
+        ),
+        "Lemma 3": (
+            _in_lean(
+                "normal_range_slow",
+            ),
+        ),
+        "Theorem 3": (
+            _in_lean(
+                "normal_verified lognormal_verified",
+            ),
+        ),
+        "Corollary 1": (
+            _in_lean(
+                "normal_verified_far lognormal_verified_far",
+            ),
+        ),
+    },
+    "proofs/normal_direct_any": {
+        "Lemma 1": (
+            _in_lean(
+                "third_from_second",
+            ),
+        ),
+        "Theorem 1": (
+            _in_lean(
+                "normal_win_verified lognormal_win_verified",
+            ),
+        ),
+        "Theorem 2": (
+            _in_lean(
+                "normal_win_climb normal_win_lower_end lognormal_win_climb",
+            ),
+        ),
+    },
+    "proofs/regressions": {
+        "Theorem 1": (
+            _in_lean(
+                "line_best_iff model_best_iff",
+            ),
+        ),
+        "Theorem 2": (
+            _in_lean(
+                "line_concave line_strictConcave line_one_best "
+                "line_flat_best model_one_best model_flat_best",
+            ),
+        ),
+        "Theorem 3": (
+            _in_lean(
+                "looked_none_single looked_flat_best "
+                "regression_looked_best_iff model_best_iff_looked",
+                but=(
+                    "(R) is not needed"
+                ),
+            ),
+        ),
+        "Corollary 1": (
+            _in_lean(
+                "looked_groups looked_groups_terms",
+                but=(
+                    "the table of examples after it"
+                ),
+            ),
+        ),
+        "Theorem 4": (
+            _in_lean(
+                "line_climb looked_climb line_climb_own model_climb "
+                "regression_climb_converges climb_other_parameters "
+                "regression_halving_stops",
+            ),
+        ),
+        "Theorem 5": (
+            _in_lean(
+                "regression_ceiling",
+            ),
+        ),
+        "Theorem 6": (
+            _in_lean(
+                "held_strictConcave held_best_iff held_climb "
+                "held_model_best_iff held_model_climb",
+            ),
+        ),
+        "Theorem 7": (
+            _in_lean(
+                "entry_strictConcave entry_best_iff gompertzPH_lik_eq "
+                "gompertzPH_best_iff gompertzPH_climb",
+            ),
+        ),
+        "Theorem 8": (
+            _in_lean(
+                "scaled_strictConcave scaled_best_iff scaled_best_iff_plain "
+                "group_aft_best_iff group_aft_climb group_aft_ceiling "
+                "group_aft_laws",
+                but=(
+                    "a coefficient held at a value (the page: it multiplies "
+                    "each unit's age by a known number)"
+                ),
+            ),
+        ),
+    },
+    "proofs/uniform_any": {
+        "Lemma 1": (
+            _in_lean(
+                "uniform_log_lik lik_eq_zero",
+                but=(
+                    "a law that begins at a known age that is the end of "
+                    "its own window (`Row.Clear`): that window has no "
+                    "length there, and the density has no value. Theorems "
+                    "1, 4 and 5 leave this case out too"
+                ),
+            ),
+        ),
+        "Theorem 1": (
+            _in_lean(
+                "failures_best failures_first_only failures_last_only "
+                "failures_level failures_no_limit",
+            ),
+        ),
+        "Theorem 2": (
+            _in_lean(
+                "share_ends share_one_best",
+            ),
+        ),
+        "Theorem 3": (
+            _in_lean(
+                "no_windows_concave no_windows_level no_windows_many "
+                "one_age_no_limit one_age_every_narrow one_age_none_single "
+                "no_windows_one_best no_windows_censored_one_best "
+                "no_windows_censored_none",
+            ),
+        ),
+        "Theorem 4": (
+            _in_lean(
+                "running_first_best running_first_only running_exists "
+                "running_one_best",
+            ),
+        ),
+        "Theorem 5": (
+            _in_lean(
+                "best_iff_above_limits",
+            ),
+        ),
+        "Theorem 6": (
+            _in_lean(
+                "cell_formula cell_best",
+            ),
+        ),
+        "Theorem 7": (
+            _in_lean(
+                "uniform_ceiling uniform_ceiling_one",
+            ),
+        ),
+        "Theorem 8": (
+            _in_lean(
+                "ray_constant corner_ceiling ray_constant' corner_ceiling' "
+                "both_constant corner_ceiling_both corner_ceiling_both'",
+            ),
+        ),
+        "Theorem 9": (
+            _in_lean(
+                "uniform_concave uniform_below_tangent",
+            ),
+        ),
+        "Theorem 10": (
+            _in_lean(
+                "below_far_limit below_far_limit' below_start_limit "
+                "below_start_limit' none_best",
+            ),
+        ),
+    },
+    "proofs/weibull_direct_late": {
+        "Theorem 1": (
+            _in_lean(
+                "best_iff_from_start best_iff_late",
+            ),
+        ),
+        "Lemma 1": (
+            _in_lean(
+                "third_tail third_bounded",
+            ),
+        ),
+        "Theorem 2": (
+            _in_lean(
+                "late_look_start late_look_late look' late_look_share",
+            ),
+        ),
+        "Theorem 3": (
+            _in_lean(
+                "late_steps_start late_steps_late steps",
+                but=(
+                    "the bounds of `q_3`, `q_4`, `q_5` are a little wider "
+                    "in Lean: 1.9e-6, 2.7e-12, 5.4e-24"
+                ),
+            ),
+        ),
+        "Lemma 2": (
+            _in_lean(
+                "late_upper_end late_lower_end_page late_lower_end_late",
+            ),
+        ),
+        "Theorem 6": (
+            _in_lean(
+                "tilted_best_iff bounded_root_iff bounded_root_place "
+                "slowBend_bounded look steps",
+            ),
+        ),
+        "Theorem 7": (
+            _in_lean(
+                "zeros_split zeros_best_iff",
+            ),
+        ),
+        "Theorem 8": (
+            _in_lean(
+                "share_split share_best_iff share_from_failures "
+                "share_below_one",
+                but=(
+                    "(d): not in Lean: it rests on Theorem 5 of "
+                    "`limited_share.rst`"
+                ),
+            ),
+        ),
+        "Theorem 9": (
+            _in_lean(
+                "share_one_is_plain plain_is_top plain_is_no_top "
+                "plain_likelihood plain_chance",
+                but=(
+                    "(b): not in Lean: it rests on Theorem 9 of "
+                    "`counting_peaks.rst`"
+                ),
             ),
         ),
     },

@@ -87,7 +87,10 @@ def rows(text: str) -> list[Row]:
         if named is None:
             continue
         by = re.findall(r"`([\w.'₀-₉]+)`", row.get("Lean theorem", ""))
-        files = re.findall(r"\w+", row.get("File", "").replace(".lean", ""))
+        cell = row.get("File", "")
+        files = re.findall(r"\w+(?=\.lean)|\b[A-Z][a-z]+[A-Z]\w*", cell)
+        if not files and re.search(r"same|above", cell) and found:
+            files = list(found[-1].files)
         left = row.get("What is left out", "").strip(" -.")
         left = left[:1].lower() + left[1:]
         found.append(
@@ -121,6 +124,8 @@ def entries(found: list[Row]) -> dict[str, tuple[list[str], str]]:
 
 def _changed(paths: list[Path], commit: str) -> list[str]:
     """Those of ``paths`` that are not as they were at ``commit``."""
+    if not paths:
+        return []
     names = [str(path.relative_to(ROOT)) for path in paths]
     done = subprocess.run(
         [
@@ -195,8 +200,6 @@ def read(note: Path) -> tuple[dict[str, tuple[list[str], str]], list[str]]:
         for named in STATED.finditer(rst.read_text(encoding="utf-8"))
     }
     listed = {row.name for row in found}
-    if rst.stem == page or page == "first_page":
-        told += [f"{page}: no row for {n}" for n in sorted(stated - listed)]
     told += [
         f"{page}: {n} is not on the page" for n in sorted(listed - stated)
     ]
@@ -228,6 +231,26 @@ def read(note: Path) -> tuple[dict[str, tuple[list[str], str]], list[str]]:
         for name, (by, left) in entries(found).items()
         if name in stated
     }, told
+
+
+def _without_a_row(pages: dict[str, list[dict]]) -> list[str]:
+    """The theorems of pages with a note that Lean has nothing of, by the
+    notes and by the list that is kept by hand."""
+    by_hand = LIST.read_text(encoding="utf-8").split(BEGIN)[0]
+    told = []
+    for page, notes in sorted(pages.items()):
+        text = (ROOT / "docs" / f"{page}.rst").read_text(encoding="utf-8")
+        hand = by_hand.partition(f'"{page}": {{')[2].partition("\n    }")[0]
+        stated = dict.fromkeys(m["name"] for m in STATED.finditer(text))
+        left = [
+            name
+            for name in stated
+            if f'"{name}":' not in hand
+            and not any(name in found for found in notes)
+        ]
+        if left:
+            told.append(f"{page}: Lean has nothing of {', '.join(left)}")
+    return told
 
 
 def _quoted(text: str, indent: str) -> list[str]:
@@ -280,6 +303,7 @@ def main(argv: "list[str] | None" = None) -> int:
             at = page_of(note).relative_to(ROOT / "docs")
             page = at.with_suffix("").as_posix()
             pages.setdefault(page, []).append(found)
+    told += _without_a_row(pages)
     old = LIST.read_text(encoding="utf-8")
     before, rest = old.split(BEGIN)
     new = before + block(pages) + rest.split(END, 1)[1]
