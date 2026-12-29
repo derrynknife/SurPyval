@@ -6,9 +6,9 @@ import SurpyvalProofs.GeneralLogConcave
 
 A law with a strictly log-concave density on a log scale, rows whose place on it is `w = ℓ t + o`, linear in the parameters `t` but for a
 known `o`, and the log of a scale `β t` added for each failure (or none, where the scale is known). `HasDirection` says that there is a way to
-go on which no failure moves, no running row rises, and the scale or some running row gains. `line_best_iff`: there is a highest point exactly
+go on which no failure moves, no running row rises, and the scale or some running row gains. `g1_line_best_iff`: there is a highest point exactly
 when there is none. `line_unique`, `line_no_other_peak`, `line_no_other_flat`: it is the only one, and there is no other peak and no other
-place with a slope of 0. `line_ceiling`: tangents at any places bound the whole.
+place with a slope of 0. `g1_line_ceiling`: tangents at any places bound the whole.
 
 It is used for `docs/proofs/repair.rst`, Theorems 1 and 2 (`RepairG1`), and is said of no page here.
 -/
@@ -366,7 +366,7 @@ lemma lik_continuousOn (h : LogConcaveLaw F g ψ) : ContinuousOn (lik F g D) D.D
     exact cs.add ((hg.comp c).log fun t => (h.pos _).ne').continuousOn
 
 /-- There is a highest place exactly when there is no direction as in `HasDirection`. -/
-theorem line_best_iff (h : LogConcaveLaw F g ψ) (hD : D.Legal) (hne : D.Dom.Nonempty) :
+theorem g1_line_best_iff (h : LogConcaveLaw F g ψ) (hD : D.Legal) (hne : D.Dom.Nonempty) :
     (∃ t, Highest (lik F g D) D.Dom t) ↔ ¬HasDirection D := by
   constructor
   · rintro ⟨t, ht, hbest⟩ ⟨e, b0, f0, r0, hgain⟩
@@ -437,7 +437,7 @@ theorem line_no_other_flat (h : LogConcaveLaw F g ψ) (hs : StrictAnti ψ) (hD :
 
 omit [FiniteDimensional ℝ E] in
 /-- Tangents at places `t i` with weights whose slopes add up to 0 bound the whole. -/
-theorem line_ceiling (h : LogConcaveLaw F g ψ) (hs : StrictAnti ψ) (hD : D.Legal) {κ : Type*} (s : Finset κ) {ω : κ → ℝ} {t : κ → E}
+theorem g1_line_ceiling (h : LogConcaveLaw F g ψ) (hs : StrictAnti ψ) (hD : D.Legal) {κ : Type*} (s : Finset κ) {ω : κ → ℝ} {t : κ → E}
     {m : κ → E →L[ℝ] ℝ} (hω : ∀ i ∈ s, 0 ≤ ω i) (h1 : ∑ i ∈ s, ω i = 1) (ht : ∀ i ∈ s, t i ∈ D.Dom)
     (hm : ∀ i ∈ s, HasFDerivAt (lik F g D) (m i) (t i)) (h0 : ∑ i ∈ s, ω i • m i = 0) {x : E} (hx : x ∈ D.Dom) :
     lik F g D x ≤ ∑ i ∈ s, ω i * (lik F g D (t i) - m i (t i)) := by

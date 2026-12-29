@@ -183,7 +183,7 @@ lemma highest_iff (h : LogConcaveLaw F g ψ) {I : κ → Item p} (hI : Good I) {
 as on the page. -/
 theorem repair_g1_best (h : LogConcaveLaw F g ψ) {I : κ → Item p} (hI : Good I) :
     (∃ P, Highest (g1Lik F g I) (G1Dom p) P) ↔ ¬RunsOff I := by
-  rw [← runsOff_iff, ← line_best_iff h (free_legal hI) ⟨(0, 1, 0, 0), Or.inr one_pos⟩]
+  rw [← runsOff_iff, ← g1_line_best_iff h (free_legal hI) ⟨(0, 1, 0, 0), Or.inr one_pos⟩]
   constructor
   · rintro ⟨P, hP⟩; exact ⟨_, (highest_iff h hI hP.1).1 hP⟩
   · rintro ⟨t, ht⟩
@@ -247,7 +247,7 @@ theorem repair_g1_ceiling (h : LogConcaveLaw F g ψ) (hs : StrictAnti ψ) {I : �
   set C := ∑ r, if rowFails I r then log ((I r.1).gaps[r.2]) else 0
   have e : ∀ t : ℝ × ℝ × ℝ × (Fin p → ℝ), 0 < t.2.1 → g1Lik F g I (toModel t) = lik F g (free I) t - C := fun t ht => by
     rw [g1Lik_eq h hI (toModel_mem ht), toLine_toModel ht]
-  have key := line_ceiling h hs (free_legal hI) s (fun i hi => (hω i hi).le) h1 (fun i hi => Or.inr (ht i hi)) (m := m) (fun i hi => by
+  have key := g1_line_ceiling h hs (free_legal hI) s (fun i hi => (hω i hi).le) h1 (fun i hi => Or.inr (ht i hi)) (m := m) (fun i hi => by
     refine ((hm i hi).add_const C).congr_of_eventuallyEq ?_
     filter_upwards [near_dom (ht i hi)] with t ht
     rw [e t ht, sub_add_cancel]) h0 (Or.inr hP.1 : toLine P ∈ (free I).Dom)
@@ -353,7 +353,7 @@ theorem repair_g1_held (h : LogConcaveLaw F g ψ) (hs : StrictAnti ψ) {I : κ �
       rw [g1LikHeld_eq h hI hb, g1LikHeld_eq h hI hb]
       linarith [h1 t' (Or.inl rfl)]
   refine ⟨?_, fun P P' hP hP' => ?_⟩
-  · rw [← runsOffHeld_iff I b, ← line_best_iff h (held_legal hI b) ⟨0, Or.inl rfl⟩]
+  · rw [← runsOffHeld_iff I b, ← g1_line_best_iff h (held_legal hI b) ⟨0, Or.inl rfl⟩]
     constructor
     · rintro ⟨P, hP⟩
       obtain ⟨t, rfl⟩ := heldModel_surj hb hP.1
