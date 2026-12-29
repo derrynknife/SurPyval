@@ -122,3 +122,10 @@ import SurpyvalProofs.NonparametricSlopesExist
 import SurpyvalProofs.NonparametricSlopesInHand
 import SurpyvalProofs.NonparametricSlopesPeaks
 import SurpyvalProofs.NonparametricSlopesRows
+import SurpyvalProofs.NormalDirectLaw
+import SurpyvalProofs.NormalDirectLook
+import SurpyvalProofs.NormalDirectRange
+import SurpyvalProofs.NormalDirectRate
+import SurpyvalProofs.NormalDirectRows
+import SurpyvalProofs.NormalDirectSteps
+import SurpyvalProofs.NormalDirectVerified

@@ -363,6 +363,20 @@ What was tried and found: [`notes/nonparametric_g.md`](notes/nonparametric_g.md)
 | Theorem 30 | Near the fit nothing is higher than it by more than the greatest slope. | The same. | `boxes_near_fit` | `NonparametricBoxes.lean` |  |
 | Theorem 31 | (i) no masses are above the greatest ceiling; (ii) there is a best answer; (iii) the least a row's ratio can be. | The same. | `boxes_all`, `boxes_best`, `boxes_ratio` | `NonparametricBoxes.lean` |  |
 
+### normal_direct
+
+What was tried and found: [`notes/normal_direct.md`](notes/normal_direct.md).
+
+| Of the page | In one sentence | Data | Lean theorem | File | What is left out |
+| --- | --- | --- | --- | --- | --- |
+| Lemma 1 | With `h = φ(v)/Φ(v)` and `m = v + h`: `m > 0`, `ψ' = -h`, `0 < ψ'' = h m < 1`, `0 < m' < 1`, and the slope of `log ψ''` is between `-m` and 0. | - | `normal_up_to` | `NormalDirectLaw` |  |
+| Lemma 2 | The slopes of `f`, `p₁`, `p₂`, `e₁`, `e₂` where the two points move; the second slope of `f`; and `e₁, e₂ > 0`, `0 < s² ≤ e₁², e₂²`. | - | `normal_between_slopes`, `normal_between_bend`, `normal_between_sizes`; that `z̄` is the mean and `s²` the variance: `mid_is_mean`, `spread_is_variance` | `NormalDirectLaw` |  |
+| Theorem 1 | Minus the log-likelihood is convex in `(b, a)`, `b > 0`; strictly, with one best answer at most, where the rows determine the unknowns. | any rows, weights, no truncation | `normal_convex`, `normal_one_best`, `lognormal_one_best`; the page's words for "determine": `normal_determine_iff` | `NormalDirectRows`, `NormalDirectVerified` |  |
+| Theorem 2 | From any start with `b > 0` the halved Newton steps go to the best answer; from some step on the whole step is taken and each distance is at most a constant times the square of the one before. | any rows with a failure at a known age or between two, that determine the unknowns and have a best answer | `normal_newton`, `lognormal_newton` | `NormalDirectVerified` |  |
+| Lemma 3 | For a unit that failed between two ages the logs of its three weights fall by at most `5 M t` on a way of the length `t`, `12 M t ≤ log 2`. | one that failed between two ages | `normal_range_slow` | `NormalDirectRange` |  |
+| Theorem 3 | One look with `u = λ Λ ≤ 1/2` shows that there is one best answer, how far below it the log-likelihood is at the most, and how far off it is. | any rows, weights, no truncation | `normal_verified`, `lognormal_verified` | `NormalDirectVerified` |  |
+| Corollary 1 | The same with some ranges taken as still running at the first age or failed by the second: there is a best answer, and none is higher than by `g + δ`. | any rows, weights, no truncation | `normal_verified_far`, `lognormal_verified_far` | `NormalDirectVerified` |  |
+
 ### weibull_direct_regressions
 
 What was tried and found: [`notes/weibull_direct_regressions.md`](notes/weibull_direct_regressions.md).
