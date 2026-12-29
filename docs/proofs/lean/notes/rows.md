@@ -46,18 +46,13 @@ not proven (below).
 - `to_xrd` and `from_xrd` against RowsAtRisk: 6,000 random data sets, most of them entered late, 1,550 refused. None differs, in the
   table, the refusal or the counts given back. In 493 running units were lost without a word, as the page says.
 - `fh` and `fhVar` against `fh_h` and `fh_var_h`: 20,000 pairs of counts, whole and in part; the largest relative difference is 1e-14.
-- The numbers that the page quotes under Theorem 5 (c) are those of 0.36.
+- The numbers that the page quotes under Theorem 5 (c), with 0.36, which counted such rows, and with the package as it is.
 
 ## Found wrong on the page
 
-No theorem. But the text about the package under Theorem 5 is older than the package. Since "Rows that say nothing change neither a
-Turnbull estimate nor AICc and BIC" and "Plotting positions do not count units that say nothing either", such rows are left out there:
-
-- (c): `S(8)` is 0.277 with 300 units running at 0 as well, not 0.201, and the bounds with 40 of them are 0.052 and 0.753, not 0.258 and
-  0.538. The formulas hold for a computation that uses the rows, which `Turnbull` was.
-- (g): a range as wide as its window is no longer counted as a failure in AICc and BIC.
-- (d): `plotting_positions` still moves, but the fit by `how="MPP"` and its plot rank the others alone.
-- The list "The result is another one" at the end names `turnbull`, `ic_sample_size` and `_pivotal._units` still.
+No theorem. But the text about the package under Theorem 5 was that of 0.36: since then `Turnbull`, AICc and BIC of the parametric
+models, and the fits by `how="MPP"` leave out rows that say nothing. The page says so now: (c), (d), (g) and the list at its end, tried
+again place by place.
 
 ## Of use to other pages
 
