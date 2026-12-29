@@ -58,6 +58,10 @@ def IsLimitLaw (hM : Laws M) (μ : ProbabilityMeasure ℝ) : Prop :=
   (∃ s : ℕ → M, Tendsto (fun n => lawIn hM (s n)) atTop (𝓝 μ)) ∧ (∀ g ∈ M, (μ : Measure ℝ) ≠ lawOf g) ∧
     ∀ y, (μ : Measure ℝ) ≠ Measure.dirac y
 
+/-- The data are possible under the law `μ`: no row has the density or the chance 0. (The log of 0 is 0 in Lean, and minus infinity on the
+page: the best limit law is looked for among these.) -/
+def Possible (rows : List Row) (μ : Measure ℝ) : Prop := ∀ row ∈ rows, 0 < limLik μ row.known
+
 /-- At a member the higher density is its density. -/
 lemma higher_member (hg : ∀ y, 0 < g y) (hi : Integrable g) (hc : Continuous g) (y : ℝ) : higher (lawOf g) y = g y := by
   have le : ∀ c, NotAbove (lawOf g) y c → c ≤ g y := by
@@ -349,7 +353,7 @@ lemma tight {m T : ℝ} (hm : 0 < m) {S : Set (ProbabilityMeasure ℝ)}
 theorem exists_limit (hc : LogConcaveLaws M) (hM : Laws M) (hne : M.Nonempty) {rows : List Row} (h : ∀ row ∈ rows, row.Legal)
     (hno : ¬∃ t, ∀ row ∈ rows, t ∈ row.known.range) (hnear : ∃ row ∈ rows, Near row.known) :
     ∃ μ : ProbabilityMeasure ℝ, ((∃ g ∈ M, (μ : Measure ℝ) = lawOf g) ∨ IsLimitLaw hM μ) ∧
-      ∀ f ∈ M, logLik rows f ≤ limLogLik rows μ := by
+      Possible rows μ ∧ ∀ f ∈ M, logLik rows f ≤ limLogLik rows μ := by
   obtain ⟨g0, hg0⟩ := hne
   set L0 := logLik rows g0 with hL0
   obtain ⟨m, K, T, hm, hK2, hb⟩ := bounded hc hM h hno hnear L0
@@ -422,11 +426,15 @@ theorem exists_limit (hc : LogConcaveLaws M) (hM : Laws M) (hne : M.Nonempty) {r
     simp only [e]
     exact tendsto_finsetSum _ fun i _ => ((hV i).log (Vpos i).ne').const_mul _
   have hSV := tendsto_nhds_unique (hgto.comp hidxT) sumto
+  have keeps : ∀ i, V i ≤ limLik μ (rows.get i).known := fun i =>
+    lik_keeps (s := fun n => g (idx n)) (tt := fun n => t (idx n)) hlaw (fun n => rfl) (fun n => hp _) (fun n => hKt _) (hV i)
   have hle : S ≤ limLogLik rows μ := by
     rw [hSV, limLogLik, asSum]
-    refine Finset.sum_le_sum fun i _ => mul_le_mul_of_nonneg_left (log_le_log (Vpos i) ?_) (h _ (List.get_mem _ _)).1.le
-    exact lik_keeps (s := fun n => g (idx n)) (tt := fun n => t (idx n)) hlaw (fun n => rfl) (fun n => hp _) (fun n => hKt _) (hV i)
-  refine ⟨μ, ?_, fun f hf => (leS f hf).trans hle⟩
+    exact Finset.sum_le_sum fun i _ => mul_le_mul_of_nonneg_left (log_le_log (Vpos i) (keeps i)) (h _ (List.get_mem _ _)).1.le
+  refine ⟨μ, ?_, fun row hr => ?_, fun f hf => (leS f hf).trans hle⟩
+  swap
+  · obtain ⟨i, rfl⟩ := List.get_of_mem hr
+    exact (Vpos i).trans_le (keeps i)
   by_cases hmem : ∃ g ∈ M, (μ : Measure ℝ) = lawOf g
   · exact Or.inl hmem
   · refine Or.inr ⟨⟨fun n => ⟨g (idx n), hgM _⟩, hlaw⟩, fun f hf e => hmem ⟨f, hf, e⟩, fun y e => ?_⟩
@@ -445,12 +453,12 @@ theorem exists_limit (hc : LogConcaveLaws M) (hM : Laws M) (hne : M.Nonempty) {r
     rw [h2] at hs; norm_num at hs
 
 /-- **Theorem 1** of larger_families.rst. Let no age explain every row, and let some row be a failure at a known age or an interval. Let `B`
-be no lower than the log-likelihood of any limit law, a density that jumps counted at its higher side, and let members come as near
+be no lower than the log-likelihood of any limit law under which the data are possible, a density that jumps counted at its higher side, and let members come as near
 to `B` as one likes (as they do to the best limit law). Then there is a best answer if and only if some member's log-likelihood is
 at least `B`. -/
 theorem families_best_iff (hc : LogConcaveLaws M) (hM : Laws M) {rows : List Row} (h : ∀ row ∈ rows, row.Legal)
     (hno : ¬∃ t, ∀ row ∈ rows, t ∈ row.known.range) (hnear : ∃ row ∈ rows, Near row.known) {B : ℝ}
-    (hB : ∀ μ, IsLimitLaw hM μ → limLogLik rows μ ≤ B) (hnearB : ∀ e > 0, ∃ g ∈ M, B - e < logLik rows g) :
+    (hB : ∀ μ, IsLimitLaw hM μ → Possible rows μ → limLogLik rows μ ≤ B) (hnearB : ∀ e > 0, ∃ g ∈ M, B - e < logLik rows g) :
     (∃ g, IsBest M rows g) ↔ ∃ g ∈ M, B ≤ logLik rows g := by
   constructor
   · rintro ⟨g, hg, hb⟩
@@ -458,16 +466,37 @@ theorem families_best_iff (hc : LogConcaveLaws M) (hM : Laws M) {rows : List Row
     obtain ⟨f, hf, hlt⟩ := hnearB e he
     linarith [hb f hf]
   · rintro ⟨g, hg, hle⟩
-    obtain ⟨μ, hμ, hall⟩ := exists_limit hc hM ⟨g, hg⟩ h hno hnear
+    obtain ⟨μ, hμ, hpos, hall⟩ := exists_limit hc hM ⟨g, hg⟩ h hno hnear
     rcases hμ with ⟨f, hf, e⟩ | hlim
     · obtain ⟨ψ, law, -⟩ := hc f hf
       have hcont : Continuous f := continuous_iff_continuousAt.2 fun z => (law.slope z).continuousAt
       refine ⟨f, hf, fun k hk => (hall k hk).trans (le_of_eq ?_)⟩
       rw [e, limLogLik_member (hM.pos f hf) (hM.integrable f hf) hcont]
-    · exact ⟨g, hg, fun k hk => (hall k hk).trans ((hB μ hlim).trans hle)⟩
+    · exact ⟨g, hg, fun k hk => (hall k hk).trans ((hB μ hlim hpos).trans hle)⟩
+
+/-- **Theorem 1** of larger_families.rst, without the number `B`. Let members come as near as one likes to the log-likelihood of each limit
+law under which the data are possible. There is a best answer if and only if some member is at least as likely as all of these. -/
+theorem families_best_iff_limits (hc : LogConcaveLaws M) (hM : Laws M) {rows : List Row} (h : ∀ row ∈ rows, row.Legal)
+    (hno : ¬∃ t, ∀ row ∈ rows, t ∈ row.known.range) (hnear : ∃ row ∈ rows, Near row.known)
+    (near : ∀ μ, IsLimitLaw hM μ → Possible rows μ → ∀ e > 0, ∃ g ∈ M, limLogLik rows μ - e < logLik rows g) :
+    (∃ g, IsBest M rows g) ↔ ∃ g ∈ M, ∀ μ, IsLimitLaw hM μ → Possible rows μ → limLogLik rows μ ≤ logLik rows g := by
+  constructor
+  · rintro ⟨g, hg, hb⟩
+    refine ⟨g, hg, fun μ hμ hp => le_of_forall_pos_lt_add fun e he => ?_⟩
+    obtain ⟨f, hf, hlt⟩ := near μ hμ hp e he
+    linarith [hb f hf]
+  · rintro ⟨g, hg, hle⟩
+    obtain ⟨μ, hμ, hpos, hall⟩ := exists_limit hc hM ⟨g, hg⟩ h hno hnear
+    rcases hμ with ⟨f, hf, e⟩ | hlim
+    · obtain ⟨ψ, law, -⟩ := hc f hf
+      have hcont : Continuous f := continuous_iff_continuousAt.2 fun z => (law.slope z).continuousAt
+      refine ⟨f, hf, fun k hk => (hall k hk).trans (le_of_eq ?_)⟩
+      rw [e, limLogLik_member (hM.pos f hf) (hM.integrable f hf) hcont]
+    · exact ⟨g, hg, fun k hk => (hall k hk).trans (hle μ hlim hpos)⟩
 
 end Surpyval.LargerFamiliesLimits
 
 #print axioms Surpyval.LargerFamiliesLimits.limLogLik_member
 #print axioms Surpyval.LargerFamiliesLimits.exists_limit
 #print axioms Surpyval.LargerFamiliesLimits.families_best_iff
+#print axioms Surpyval.LargerFamiliesLimits.families_best_iff_limits
