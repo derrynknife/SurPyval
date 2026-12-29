@@ -510,7 +510,15 @@ def _unless(none: Array, y: Iv) -> Iv:
 
 
 def _add_to(into: dict, key: Any, term: Iv) -> None:
-    into[key] = into[key] + term if key in into else term
+    if key not in into:
+        into[key] = term
+        return
+    into[key] = out = into[key] + term
+    gone = (out.lo == 0) & (out.hi == 0) & ((term.lo != 0) | (term.hi != 0))
+    if np.any(gone):
+        # A derivative of 0 alone is one that is not there: not so where two
+        # cancel (x - x)
+        into[key] = choose(gone, Iv(-_TINY, _TINY), out)
 
 
 def _merged(a: dict, b: dict) -> dict:
@@ -1097,9 +1105,11 @@ def power(x: Any, p: Any) -> Any:
     xv = x.v if isinstance(x, Jet) else _iv(x)
     a = p.v if isinstance(p, Jet) else _iv(p)
     u, less = iv_log(xv), a - 1.0
-    # Undefined below 0; and 0^p jumps at p = 0
+    # Undefined below 0; and 0^p jumps at p = 0. Where one of the two can be
+    # as large as one likes nothing is said of the slopes either
     below = xv.lo < 0
     jumps = below | ((xv.lo <= 0) & _holds_0(a))
+    jumps = jumps | _unbounded(xv) | _unbounded(a)
     order = min((k.order for k in (x, p) if isinstance(k, Jet)), default=0)
 
     def part(power: Iv, k: int) -> Iv:

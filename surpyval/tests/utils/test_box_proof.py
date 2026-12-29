@@ -313,3 +313,19 @@ def test_an_overlap_takes_the_one_way_that_is_bounded():
     np.testing.assert_allclose(out.slope.hi[:, 0], 1.0, rtol=1e-14)
     assert np.all(out.bend.lo[0] <= 0) and np.all(out.bend.hi[0] >= 0)
     assert np.all(np.isfinite(out.bend.size))
+
+
+def test_slopes_that_cancel_are_not_taken_for_none():
+    """``x - x`` has the slope 0, but its range is a little wider: a range
+    that is 0 alone is that of a part that does not depend on ``x``."""
+    box = np.array([[-1.0]]), np.array([[1.0]])
+    slope = bp.evaluate(lambda p: p[0] - p[0], *box, 1).slope
+    assert slope.lo[0, 0] < 0 < slope.hi[0, 0] < 1e-300
+
+
+def test_a_power_of_what_has_no_end_says_nothing_of_its_slopes():
+    """``e^x`` runs over at 1,000."""
+    box = np.array([[0.0]]), np.array([[1000.0]])
+    out = bp.evaluate(lambda p: en.power(en.exp(p[0]), 0.5), *box, 1)
+    assert out.slope.lo[0, 0] == -np.inf and out.slope.hi[0, 0] == np.inf
+    assert out.value.lo[0] <= 1.0 and out.value.hi[0] == np.inf

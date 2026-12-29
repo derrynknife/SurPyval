@@ -405,7 +405,7 @@ Four operations can jump while the value of what is made of them stays bounded: 
 :math:`f` is 0; :math:`f^g` where both are 0; :math:`f g` where one is 0 and the other
 infinite; and :math:`f + g` where one is :math:`\infty` and the other :math:`-\infty`. A function of the list, other than the
 logs that are :math:`-\infty` outside their domains, can also jump at the end of its domain. *Where the ranges over a box allow one of the first three, or reach outside a
-domain, the code sets the ranges of the slopes of the result, in every parameter that it depends on, to*
+domain, or where the base or the exponent of a power can be as large as one likes, the code sets the ranges of the slopes of the result, in every parameter that it depends on, to*
 :math:`[-\infty, \infty]`, *and those of its second derivatives.* For the fourth it does nothing. An example is
 
 .. math::
@@ -437,7 +437,7 @@ power, if its base reaches 0 with a power that is 1 or more. If a part has an
 unbounded slope in a parameter, so has everything made of it: a range that holds
 infinity, times one that holds a number other than 0, plus any range, is unbounded. (A
 range that is exactly :math:`[0, 0]` says that the slope is 0 throughout: rounding widens every
-other. The part is then constant in that parameter, whatever is made of it.) So no part of the formula
+other, and the code widens one that is left where two cancel, as in :math:`x - x`. The part is then constant in that parameter, whatever is made of it.) So no part of the formula
 that depends on these parameters is at such an end or at a jump, anywhere in
 :math:`X`, nor, as this is a matter of open conditions on the arguments, next to it.
 There every operation is continuous and differentiable, and the chain rule holds. The

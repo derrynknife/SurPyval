@@ -3,7 +3,7 @@ import SurpyvalProofs.GeneralProverFunctions
 /-!
 # A power, with both the base and the exponent hanging on the parameters
 
-`docs/proofs/general_prover.rst`, Lemma 3 for `t ^ p`: `power_known`. The base is 0 or more on the range (below 0 the code says nothing: `known₂_nothing`), and where it reaches 0 the exponent is above 0 (else the power can jump, and the code says nothing).
+`docs/proofs/general_prover.rst`, Lemma 3 for `t ^ p`: `power_known`. The base is 0 or more on the range (below 0 the code says nothing: `known₂_nothing`), and where it reaches 0 the exponent is above 0 (else the power can jump, and the code says nothing). Nor does it say anything where one of the two ranges has not two ends.
 
 At a base of 0 with an exponent of at least 1 the power has a derivative on both sides, with the convention of the page that `t ^ p = - |t| ^ p` for `t < 0` (`powR`): `powR_at_zero`. With an exponent of at least 2 the slope has one, from the side of the bases above 0 (`slope_at_zero_base`).
 -/
@@ -253,8 +253,30 @@ theorem slope_at_zero_base {S : Set (ℝ × ℝ)} (hS : ∀ z ∈ S, 0 ≤ z.1) 
 
 lemma pair_apply' (a b u v : ℝ) : (a • ContinuousLinearMap.fst ℝ ℝ ℝ + b • ContinuousLinearMap.snd ℝ ℝ ℝ) (u, v) = a * u + b * v := rfl
 
-/-- The power of two parts of a formula, on ranges with two ends. -/
-noncomputable def powX (a p : EReal) : EReal := ((powR a.toReal p.toReal : ℝ) : EReal)
+/-- `t ^ p` as `e ^ (p log t)`, 0 times infinity being 0, with the page's convention below 0. -/
+noncomputable def powX (a p : EReal) : EReal := if p = 0 then 1 else if 0 ≤ a then expX (p * logX a) else -expX (p * logX (-a))
+
+/-- On numbers it is `powR`, but at 0 with an exponent below 0, where it is infinity. -/
+lemma powX_real {t p : ℝ} (h : t ≠ 0 ∨ 0 < p) : powX t p = (powR t p : ℝ) := by
+  have pos : ∀ {s : ℝ}, 0 < s → expX ((p : EReal) * logX s) = ((s ^ p : ℝ) : EReal) := fun {s} hs => by
+    rw [logX_real hs, ← EReal.coe_mul, expX_real, rpow_def_of_pos hs, mul_comm]
+  unfold powX powR
+  by_cases p0 : p = 0
+  · subst p0; simp
+  rw [ite_eq_right (by exact_mod_cast p0), ite_eq_right p0]
+  rcases lt_trichotomy t 0 with k | k | k
+  · rw [ite_eq_right (by simpa using k), ite_eq_right (not_le.mpr k), ← EReal.coe_neg, pos (neg_pos.mpr k), abs_of_neg k, EReal.coe_neg]
+  · subst k
+    have hp : 0 < p := h.resolve_left fun n => n rfl
+    rw [ite_eq_left (by simp), ite_eq_left le_rfl, zero_rpow p0, logX_below (by simp), EReal.coe_mul_bot_of_pos hp, expX_bot]; simp
+  · rw [ite_eq_left (by exact_mod_cast k.le), ite_eq_left k.le, pos k]
+
+lemma powX_near {t p : ℝ} (h : 0 < t ∨ t = 0 ∧ 0 < p) : ∀ᶠ y : ℝ × ℝ in 𝓝 (t, p), powX y.1 y.2 = (powR y.1 y.2 : ℝ) := by
+  rcases h with h | ⟨-, h⟩
+  · filter_upwards [continuous_fst.continuousAt.eventually (lt_mem_nhds h)] with y hy using powX_real (Or.inl (ne_of_gt hy))
+  · filter_upwards [continuous_snd.continuousAt.eventually (lt_mem_nhds h)] with y hy using powX_real (Or.inr hy)
+
+lemma powX_on {t p : ℝ} (h : 0 < t ∨ t = 0 ∧ 0 < p) : powX t p = (powR t p : ℝ) := (powX_near h).self_of_nhds
 
 variable {V U P Q A B C : Span} {turn : Prop}
 
@@ -283,7 +305,7 @@ theorem power_known (Vb : V.Bounded) (Ub : U.Bounded) (V0 : 0 ≤ V.lo) (jump : 
     · obtain ⟨rfl, l⟩ := reach t h1 k
       have p1 : 1 ≤ p := not_lt.mp fun c => offP l p h2 c bP
       exact ⟨powR_at_zero p1, hP 0 p h1 h2 (Or.inr p1), hQ 0 p h1 h2⟩
-  refine ⟨fun c hc => ?_, fun a ha => ?_, lB, fun _ _ => ⟨Vb, Ub⟩, fun bP _ => ⟨fun z => powR z.1 z.2, pow1, pow2, fun z h1 h2 => ⟨Eventually.of_forall fun y => by simp [powX], joint bP z h1 h2⟩, fun bA bB _ => ⟨pow11, pow12, pow22, fun tt k hk => ?_, fun z h1 h2 => ?_⟩⟩⟩
+  refine ⟨fun c hc => ?_, fun a ha => ?_, lB, fun _ _ => ⟨Vb, Ub⟩, fun bP _ => ⟨fun z => powR z.1 z.2, pow1, pow2, fun z h1 h2 => ⟨powX_near (up z.1 z.2 h1 h2), joint bP z h1 h2⟩, fun bA bB _ => ⟨pow11, pow12, pow22, fun tt k hk => ?_, fun z h1 h2 => ?_⟩⟩⟩
   · -- the exponent held
     lift c to ℝ using finU c hc
     have line : ∀ t : ℝ, HasDerivAt (fun t : ℝ => (t, c)) ((1:ℝ), (0:ℝ)) t := fun t => (hasDerivAt_id t).prodMk (hasDerivAt_const t c)
@@ -293,15 +315,17 @@ theorem power_known (Vb : V.Bounded) (Ub : U.Bounded) (V0 : 0 ≤ V.lo) (jump : 
     have ct : ∀ t : ℝ, V.has t → ContinuousWithinAt (fun t => powR t c) {s : ℝ | V.has s} t := fun t h => by
       have r : ContinuousAt (fun t : ℝ => t ^ c) t := continuousAt_id.rpow_const (by rcases up t c h hc with k | ⟨-, k⟩; exacts [Or.inl k.ne', Or.inr k.le])
       exact r.continuousWithinAt.congr (fun s hs => powR_nonneg (t0 s hs) c) (powR_nonneg (t0 t h) c)
-    refine ⟨lP, lA, Or.inr ⟨?_, fun s t hst hs ht' => ?_, fun d hd hi _ _ => ?_⟩, fun _ d hd hi _ _ => ?_, fun bP => ⟨fun t => powR t c, fun t => pow1 (t, c), fun t h => ⟨Eventually.of_forall fun s => by simp [powX], ?_, (joint bP (t, c) h hc).2.1⟩, fun bA => ⟨fun t => pow11 (t, c), fun tt t h => ?_, fun t h => ⟨?_, ?_⟩⟩⟩⟩
+    refine ⟨lP, lA, Or.inr ⟨?_, fun s t hst hs ht' => ?_, fun d hd hi _ _ => ?_⟩, fun _ d hd hi _ _ => ?_, fun bP => ⟨fun t => powR t c, fun t => pow1 (t, c), fun t h => ⟨((by fun_prop : Continuous fun t : ℝ => (t, c)).tendsto t).eventually (powX_near (up t c h hc)), ?_, (joint bP (t, c) h hc).2.1⟩, fun bA => ⟨fun t => pow11 (t, c), fun tt t h => ?_, fun t h => ⟨?_, ?_⟩⟩⟩⟩
     · intro d hd
       have fd := finV d hd
       have k1 : ContinuousWithinAt EReal.toReal {t | V.has t} d := (EReal.continuousOn_toReal d (by simp [fd.1, fd.2])).mono fun s hs => by have := finV s hs; simp [this.1, this.2]
       have k2 : ContinuousWithinAt (fun t => powR t c) {s : ℝ | V.has s} d.toReal := ct _ (by rw [EReal.coe_toReal fd.1 fd.2]; exact hd)
       have k3 := k2.comp k1 fun s hs => by have := finV s hs; change V.has _; rw [EReal.coe_toReal this.1 this.2]; exact hs
       have := continuous_coe_real_ereal.continuousAt.comp_continuousWithinAt k3
-      simpa [powX, Function.comp_def] using this
-    · simp only [powX, EReal.toReal_coe]
+      refine this.congr (fun s hs => ?_) ?_
+      · lift s to ℝ using finV s hs; exact powX_on (up s c hs hc)
+      · lift d to ℝ using fd; exact powX_on (up d c hd hc)
+    · rw [powX_on (up s c hs hc), powX_on (up t c ht' hc)]
       have inside : ∀ x ∈ Icc s t, V.has x := fun x hx => Span.has_between hs ht' (EReal.coe_le_coe_iff.mpr hx.1) (EReal.coe_le_coe_iff.mpr hx.2)
       obtain ⟨x, hx, e⟩ := exists_hasDerivAt_eq_slope (fun t => powR t c) (fun t => pow1 (t, c)) hst (fun x hx => (ct x (inside x hx)).mono inside) fun x hx => pos x ((t0 s hs).trans_lt hx.1)
       rw [rises_real (sub_pos.mpr hst), ← e]; exact hP x c (inside x ⟨hx.1.le, hx.2.le⟩) hc (Or.inl ((t0 s hs).trans_lt hx.1))
@@ -350,12 +374,14 @@ theorem power_known (Vb : V.Bounded) (Ub : U.Bounded) (V0 : 0 ≤ V.lo) (jump : 
         refine ⟨(hasDerivAt_const p (0:ℝ)).congr_of_eventuallyEq ?_, hasDerivAt_const _ _⟩
         filter_upwards [lt_mem_nhds k] with q hq
         rw [powR_split 0 hq]; ring
-    refine known_inside (h := fun p => powR a p) (d := fun p => pow2 (a, p)) (e := fun p => pow22 (a, p)) (fun d hd => ?_) (fun p _ => Eventually.of_forall fun s => by simp [powX]) (fun p hp => ⟨(d1 p hp).1, hQ a p ha hp⟩) (fun p hp => ⟨(d1 p hp).2, hC a p ha hp⟩) (fun p hp => ?_) lQ lC fun d hd hi _ _ => ?_
+    refine known_inside (h := fun p => powR a p) (d := fun p => pow2 (a, p)) (e := fun p => pow22 (a, p)) (fun d hd => ?_) (fun p hp => ((by fun_prop : Continuous fun p : ℝ => (a, p)).tendsto p).eventually (powX_near (up a p ha hp))) (fun p hp => ⟨(d1 p hp).1, hQ a p ha hp⟩) (fun p hp => ⟨(d1 p hp).2, hC a p ha hp⟩) (fun p hp => ?_) lQ lC fun d hd hi _ _ => ?_
     · have fd := finU d hd
       have k1 : ContinuousWithinAt EReal.toReal {t | U.has t} d := (EReal.continuousOn_toReal d (by simp [fd.1, fd.2])).mono fun s hs => by have := finU s hs; simp [this.1, this.2]
       have k2 : ContinuousAt (fun p => powR a p) d.toReal := (d1 _ (by rw [EReal.coe_toReal fd.1 fd.2]; exact hd)).1.continuousAt
       have := continuous_coe_real_ereal.continuousAt.comp_continuousWithinAt (k2.comp_continuousWithinAt k1)
-      simpa [powX, Function.comp_def] using this
+      refine this.congr (fun s hs => ?_) ?_
+      · lift s to ℝ using finU s hs; exact powX_on (up a s ha hs)
+      · lift d to ℝ using fd; exact powX_on (up a d ha hd)
     · rcases up a p ha hp with k | ⟨rfl, -⟩
       · have r : ContinuousAt (fun p : ℝ => a ^ p) p := continuousAt_const.rpow continuousAt_id (Or.inl k.ne')
         exact ((r.mul continuousAt_const).mul continuousAt_const).continuousWithinAt
@@ -384,7 +410,7 @@ theorem power_known (Vb : V.Bounded) (Ub : U.Bounded) (V0 : 0 ≤ V.lo) (jump : 
       obtain ⟨s1, s2⟩ := slope_at_zero_base (S := {z : ℝ × ℝ | V.has z.1 ∧ U.has z.2}) (fun z hz => t0 z.1 hz.1) p2
       exact ⟨s1, s2, hA 0 p h1 h2 (Or.inr (Or.inr p2)), hB 0 p h1 h2 (Or.inr p1), hC 0 p h1 h2⟩
 
-/-- Where the base can be below 0, or the power can jump, the code says nothing of its slopes. -/
+/-- Where the base can be below 0, or the power can jump, or the range of the base or of the exponent has no end on a side, the code says nothing of its slopes. -/
 theorem known₂_nothing (ψ : EReal → EReal → EReal) (lA : Live A) (lB : Live B) (lC : Live C) : Known₂ turn ψ V U Span.all Span.all A B C where
   first := fun _ _ => known_nothing _ V lA
   second := fun _ _ => known_nothing _ U lC

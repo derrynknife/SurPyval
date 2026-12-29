@@ -94,6 +94,13 @@ theorem smooth_there (h : Works X True turn f V D H) (one : ∀ x ∈ X, ∀ y �
     obtain ⟨M, m, sm⟩ := F2 rm fun i hi j hj => (t2 i j (h2 i hi j hj)).1
     obtain ⟨M', m', sm'⟩ := F2' rm fun i hi j hj => (t2 i j (h2 i hi j hj)).2
     exact ⟨M, fine₂_both rm eG m m' sm sm' hH, sm⟩
+  | wider hf V' D' H' hV hD hN hH i1 =>
+    have back : ∀ {s q : Option Span}, (ends q).lo ≤ (ends s).lo → (ends s).hi ≤ (ends q).hi → Ends q → Ends s := fun a b c => ⟨c.1.trans_le a, b.trans_lt c.2⟩
+    rcases i1 fun i hi => back (hD i).2.1 (hD i).2.2.1 (hE i hi) with a | ⟨G, F, k⟩
+    · exact Or.inl a
+    refine Or.inr ⟨G, ⟨F.near, F.cont, fun x hx i hi => ⟨(hD i).2.1.trans (F.mem x hx i hi).1, (F.mem x hx i hi).2.trans (hD i).2.2.1⟩, F.der⟩, fun rm hE' => ?_⟩
+    obtain ⟨M, m, sm⟩ := k rm fun i hi j hj => back (hH i j).1 (hH i j).2.1 (hE' i hi j hj)
+    exact ⟨M, ⟨fun x hx i hi j hj => ⟨(hH i j).1.trans (m.mem x hx i hi j hj).1, (m.mem x hx i hi j hj).2.trans (hH i j).2.1⟩, m.der, m.contG⟩, sm⟩
   | oneWay hf hg D' H' hD hH i1 i2 =>
     rcases i1 fun i hi => wider_ends (hD i) (hE i hi) with a | ⟨G, F, k⟩
     · exact Or.inl a

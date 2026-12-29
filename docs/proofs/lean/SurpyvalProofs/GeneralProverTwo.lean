@@ -64,7 +64,7 @@ lemma fine₂_two (one : ∀ x ∈ X, ∀ y ∈ X, y ∈ slice W x) {G G' : (ι 
     (m : Fine₂ W X H G M) (m' : Fine₂ W X K G' M') (hP : ∀ z : ℝ × ℝ, V.has z.1 → U.has z.2 → P.has (d₁ z) ∧ Q.has (d₂ z))
     (he : ∀ z : ℝ × ℝ, V.has z.1 → U.has z.2 → HasFDerivWithinAt d₁ (a z • ContinuousLinearMap.fst ℝ ℝ ℝ + b z • ContinuousLinearMap.snd ℝ ℝ ℝ) {z | V.has z.1 ∧ U.has z.2} z ∧
       HasFDerivWithinAt d₂ (b z • ContinuousLinearMap.fst ℝ ℝ ℝ + c z • ContinuousLinearMap.snd ℝ ℝ ℝ) {z | V.has z.1 ∧ U.has z.2} z ∧ A.has (a z) ∧ B.has (b z) ∧ C.has (c z))
-    (hH : ∀ i j, Two2Span P Q A B C (H i j) (K i j) (D i) (D j) (E i) (E j) (H' i j)) :
+    (hH : ∀ i j, Two2Span (i = j) P Q A B C (H i j) (K i j) (D i) (D j) (E i) (E j) (H' i j)) :
     Fine₂ W X H' (fun x i => d₁ ((f x).toReal, (g x).toReal) * G x i + d₂ ((f x).toReal, (g x).toReal) * G' x i) fun x i j =>
       (d₁ ((f x).toReal, (g x).toReal) * M x i j + a ((f x).toReal, (g x).toReal) * (G x i * G x j)) + ((d₂ ((f x).toReal, (g x).toReal) * M' x i j + c ((f x).toReal, (g x).toReal) * (G' x i * G' x j)) +
         (b ((f x).toReal, (g x).toReal) * (G x i * G' x j) + b ((f x).toReal, (g x).toReal) * (G x j * G' x i))) := by
@@ -79,7 +79,7 @@ lemma fine₂_two (one : ∀ x ∈ X, ∀ y ∈ X, y ∈ slice W x) {G G' : (ι 
   refine ⟨fun x hx i hi j hj => ?_, fun x hx v hv i hi => ?_, fun i hi => ((c1.comp cz into).mul (m.contG i hi)).add ((c2.comp cz into).mul (m'.contG i hi))⟩
   · obtain ⟨-, -, e1, e2, e3⟩ := he ((f x).toReal, (g x).toReal) (in1 x hx) (in2 x hx)
     obtain ⟨p1, p2⟩ := hP ((f x).toReal, (g x).toReal) (in1 x hx) (in2 x hx)
-    have := hH i j _ _ _ _ _ _ _ _ _ _ _ p1 (m.mem x hx i hi j hj) e1 (F.mem x hx i hi) (F.mem x hx j hj) p2 (m'.mem x hx i hi j hj) e3 (F'.mem x hx i hi) (F'.mem x hx j hj) e2
+    have := hH i j _ _ _ _ _ _ _ _ _ _ _ p1 (m.mem x hx i hi j hj) e1 (F.mem x hx i hi) (F.mem x hx j hj) p2 (m'.mem x hx i hi j hj) e3 (F'.mem x hx i hi) (F'.mem x hx j hj) e2 (fun e => by rw [e]; exact ⟨rfl, rfl⟩)
     simp only [← EReal.coe_mul, plus_real, ← EReal.coe_add] at this
     exact this
   · obtain ⟨Φ, hΦ⟩ : ∃ Φ : ℝ → ℝ × ℝ, Φ = fun t : ℝ => ((f (x + t • v)).toReal, (g (x + t • v)).toReal) := ⟨_, rfl⟩
@@ -102,7 +102,7 @@ lemma fine₂_two (one : ∀ x ∈ X, ∀ y ∈ X, y ∈ slice W x) {G G' : (ι 
 /-- **A function of two parts.** -/
 lemma tame_two {ψ : EReal → EReal → EReal} {P Q A B C : Span} (wf : Works X strict turn f V D H) (wg : Works X strict turn g U E K) (one : ∀ x ∈ X, ∀ y ∈ X, y ∈ slice W x) (hf : (∀ i ∈ W, Ends (D i)) → Tame turn W X f D H) (hg : (∀ i ∈ W, Ends (E i)) → Tame turn W X g E K)
     (hψ : Known₂ turn ψ V U P Q A B C) (hD : ∀ i, TwoOf P Q (D i) (E i) (D' i))
-    (hH : ∀ i j, (H' i j = none ↔ H i j = none ∧ K i j = none ∧ (D i = none ∨ D j = none) ∧ (E i = none ∨ E j = none) ∧ (D i = none ∨ E j = none) ∧ (D j = none ∨ E i = none)) ∧ Two2Span P Q A B C (H i j) (K i j) (D i) (D j) (E i) (E j) (H' i j) ∧ Alive (H' i j))
+    (hH : ∀ i j, (H' i j = none ↔ H i j = none ∧ K i j = none ∧ (D i = none ∨ D j = none) ∧ (E i = none ∨ E j = none) ∧ (D i = none ∨ E j = none) ∧ (D j = none ∨ E i = none)) ∧ Two2Span (i = j) P Q A B C (H i j) (K i j) (D i) (D j) (E i) (E j) (H' i j) ∧ Alive (H' i j))
     (hE : ∀ i ∈ W, Ends (D' i)) : Tame turn W X (fun x => ψ (f x) (g x)) D' H' := by
   rcases X.eq_empty_or_nonempty with rfl | ⟨x₀, h₀⟩
   · exact Or.inr ⟨fun _ _ => 0, ⟨by simp, by simp, by simp, by simp⟩, fun _ _ => ⟨fun _ _ _ => 0, ⟨by simp, by simp, by simp⟩, fun _ => by simp [Steady]⟩⟩
@@ -120,25 +120,25 @@ lemma tame_two {ψ : EReal → EReal → EReal} {P Q A B C : Span} (wf : Works X
   by_cases nE : ∀ i ∈ W, E i = none
   · have gc : ∀ x ∈ X, g x = g x₀ := fun x hx => free_slice (fun i hi => works_free wg (nE i hi)) (one x₀ h₀ x hx)
     refine tame_same (f := fun x => ψ (f x) (g x₀)) (fun x hx => eventually_mem_nhdsWithin.mono fun y hy => by simp only [free_slice (fun i hi => works_free wg (nE i hi)) hy, gc x hx]) ?_
-    refine tame_through (φ := fun t => ψ t (g x₀)) wf one hf K1 (fun i hi => ⟨?_, fun p s hp hs => ?_, (hD i).2.2⟩) (fun i hi j hj => ⟨?_, fun p h a s t hp hh ha hs ht => ?_, (hH i j).2.2⟩) hE
+    refine tame_through (φ := fun t => ψ t (g x₀)) wf one hf K1 (fun i hi => ⟨?_, fun p s hp hs => ?_, (hD i).2.2⟩) (fun i hi j hj => ⟨?_, fun p h a s t hp hh ha hs ht hst => ?_, (hH i j).2.2⟩) hE
     · rw [(hD i).1]; simp [nE i hi]
     · obtain ⟨S, T, h1, h2, h3⟩ := (hD i).2.1
       have := sum_holds h3 (h1 p s hp hs) (h2 q₀ 0 hq₀ (by rw [nE i hi]; exact hz))
       rwa [mul_zero, plus_none] at this
     · rw [(hH i j).1]; simp [nE i hi, nE j hj, (none_bends wg (nE i hi) j).1]
-    · have := (hH i j).2.1 p h a s t q₀ 0 c₀ 0 0 b₀ hp hh ha hs ht hq₀ (by rw [(none_bends wg (nE i hi) j).1]; exact hz) hc₀ (by rw [nE i hi]; exact hz) (by rw [nE j hj]; exact hz) hb₀
+    · have := (hH i j).2.1 p h a s t q₀ 0 c₀ 0 0 b₀ hp hh ha hs ht hq₀ (by rw [(none_bends wg (nE i hi) j).1]; exact hz) hc₀ (by rw [nE i hi]; exact hz) (by rw [nE j hj]; exact hz) hb₀ (fun e => ⟨hst e, rfl⟩)
       simpa only [mul_zero, add_zero, plus_none] using this
   -- only the second
   by_cases nD : ∀ i ∈ W, D i = none
   · have fc : ∀ x ∈ X, f x = f x₀ := fun x hx => free_slice (fun i hi => works_free wf (nD i hi)) (one x₀ h₀ x hx)
     refine tame_same (f := fun x => ψ (f x₀) (g x)) (fun x hx => eventually_mem_nhdsWithin.mono fun y hy => by simp only [free_slice (fun i hi => works_free wf (nD i hi)) hy, fc x hx]) ?_
-    refine tame_through (φ := fun t => ψ (f x₀) t) wg one hg K2 (fun i hi => ⟨?_, fun p s hp hs => ?_, (hD i).2.2⟩) (fun i hi j hj => ⟨?_, fun p h a s t hp hh ha hs ht => ?_, (hH i j).2.2⟩) hE
+    refine tame_through (φ := fun t => ψ (f x₀) t) wg one hg K2 (fun i hi => ⟨?_, fun p s hp hs => ?_, (hD i).2.2⟩) (fun i hi j hj => ⟨?_, fun p h a s t hp hh ha hs ht hst => ?_, (hH i j).2.2⟩) hE
     · rw [(hD i).1]; simp [nD i hi]
     · obtain ⟨S, T, h1, h2, h3⟩ := (hD i).2.1
       have := sum_holds h3 (h1 p₀ 0 hp₀ (by rw [nD i hi]; exact hz)) (h2 p s hp hs)
       rwa [mul_zero, none_plus] at this
     · rw [(hH i j).1]; simp [nD i hi, nD j hj, (none_bends wf (nD i hi) j).1]
-    · have := (hH i j).2.1 p₀ 0 a₀ 0 0 p h a s t b₀ hp₀ (by rw [(none_bends wf (nD i hi) j).1]; exact hz) ha₀ (by rw [nD i hi]; exact hz) (by rw [nD j hj]; exact hz) hp hh ha hs ht hb₀
+    · have := (hH i j).2.1 p₀ 0 a₀ 0 0 p h a s t b₀ hp₀ (by rw [(none_bends wf (nD i hi) j).1]; exact hz) ha₀ (by rw [nD i hi]; exact hz) (by rw [nD j hj]; exact hz) hp hh ha hs ht hb₀ (fun e => ⟨rfl, hst e⟩)
       simpa only [mul_zero, zero_mul, add_zero, zero_add, plus_none, none_plus] using this
   -- both
   push Not at nE nD
@@ -184,20 +184,24 @@ lemma tame_two {ψ : EReal → EReal → EReal} {P Q A B C : Span} (wf : Works X
   obtain ⟨hn, hhn⟩ : ∃ hn : ι → ι → EReal, ∀ i j, (ends (H i j)).has (hn i j) := ⟨fun i j => (ends_some (none_or_alive wf i j)).choose, fun i j => (ends_some (none_or_alive wf i j)).choose_spec⟩
   obtain ⟨kn, hkn⟩ : ∃ kn : ι → ι → EReal, ∀ i j, (ends (K i j)).has (kn i j) := ⟨fun i j => (ends_some (none_or_alive wg i j)).choose, fun i j => (ends_some (none_or_alive wg i j)).choose_spec⟩
   -- no term of the sum is infinite
-  have none_far : ∀ i ∈ W, ∀ j ∈ W, ∀ p h a s t p' k c s' t' b, P.has p → (ends (H i j)).has h → A.has a → (ends (D i)).has s → (ends (D j)).has t → Q.has p' → (ends (K i j)).has k → C.has c → (ends (E i)).has s' → (ends (E j)).has t' → B.has b →
-      ¬(p * h = ⊤ ∨ p * h = ⊥) ∧ ¬(a * (s * t) = ⊤ ∨ a * (s * t) = ⊥) ∧ ¬(p' * k = ⊤ ∨ p' * k = ⊥) ∧ ¬(c * (s' * t') = ⊤ ∨ c * (s' * t') = ⊥) ∧ ¬(b * (s * t') = ⊤ ∨ b * (s * t') = ⊥) := fun i hi j hj p h a s t p' k c s' t' b h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 => by
-    obtain ⟨l, u⟩ := (hH i j).2.1 p h a s t p' k c s' t' b h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11
+  have none_far : ∀ i ∈ W, ∀ j ∈ W, ∀ p h a s t p' k c s' t' b, P.has p → (ends (H i j)).has h → A.has a → (ends (D i)).has s → (ends (D j)).has t → Q.has p' → (ends (K i j)).has k → C.has c → (ends (E i)).has s' → (ends (E j)).has t' → B.has b → (i = j → s = t ∧ s' = t') →
+      ¬(p * h = ⊤ ∨ p * h = ⊥) ∧ ¬(a * (s * t) = ⊤ ∨ a * (s * t) = ⊥) ∧ ¬(p' * k = ⊤ ∨ p' * k = ⊥) ∧ ¬(c * (s' * t') = ⊤ ∨ c * (s' * t') = ⊥) ∧ ¬(b * (s * t') = ⊤ ∨ b * (s * t') = ⊥) := fun i hi j hj p h a s t p' k c s' t' b h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 => by
+    obtain ⟨l, u⟩ := (hH i j).2.1 p h a s t p' k c s' t' b h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12
     have bd := e2 i hi j hj
     have l := bd.1.trans_le l
     have u := u.trans_lt bd.2
     refine ⟨?_, ?_, ?_, ?_, ?_⟩ <;> rintro (e | e) <;> rw [e] at l u <;> first
       | (simp only [plus_top, top_plus] at u; exact lt_irrefl _ u)
       | (simp only [EReal.add_bot, EReal.bot_add] at l; exact lt_irrefl _ l)
-  obtain ⟨M, m, sm⟩ := F2 rm fun i hi j hj => two_ends (hhn i j) fun h' hh' far => (none_far i hi j hj p₀ h' a₀ _ _ q₀ _ c₀ _ _ b₀ hp₀ hh' ha₀ (hdn i) (hdn j) hq₀ (hkn i j) hc₀ (hen i) (hen j) hb₀).1 (by rw [mul_comm]; exact far_times far pn)
-  obtain ⟨M', m', sm'⟩ := F2' rm fun i hi j hj => two_ends (hkn i j) fun h' hh' far => (none_far i hi j hj p₀ _ a₀ _ _ q₀ h' c₀ _ _ b₀ hp₀ (hhn i j) ha₀ (hdn i) (hdn j) hq₀ hh' hc₀ (hen i) (hen j) hb₀).2.2.1 (by rw [mul_comm]; exact far_times far qn)
-  have Ab : A.Bounded := two_ends ha₀ fun a' ha' far => (none_far i₀ hi₀ i₀ hi₀ p₀ _ a' _ _ q₀ _ c₀ _ _ b₀ hp₀ (hhn i₀ i₀) ha' hs₀ hs₀ hq₀ (hkn i₀ i₀) hc₀ (hen i₀) (hen i₀) hb₀).2.1 (far_times far (mul_ne_zero sn sn))
-  have Cb : C.Bounded := two_ends hc₀ fun a' ha' far => (none_far j₀ hj₀ j₀ hj₀ p₀ _ a₀ _ _ q₀ _ a' _ _ b₀ hp₀ (hhn j₀ j₀) ha₀ (hdn j₀) (hdn j₀) hq₀ (hkn j₀ j₀) ha' ht₀ ht₀ hb₀).2.2.2.1 (far_times far (mul_ne_zero tn tn))
-  have Bb : B.Bounded := two_ends hb₀ fun a' ha' far => (none_far i₀ hi₀ j₀ hj₀ p₀ _ a₀ _ _ q₀ _ c₀ _ _ a' hp₀ (hhn i₀ j₀) ha₀ hs₀ (hdn j₀) hq₀ (hkn i₀ j₀) hc₀ (hen i₀) ht₀ ha').2.2.2.2 (far_times far (mul_ne_zero sn tn))
+  obtain ⟨M, m, sm⟩ := F2 rm fun i hi j hj => two_ends (hhn i j) fun h' hh' far => (none_far i hi j hj p₀ h' a₀ _ _ q₀ _ c₀ _ _ b₀ hp₀ hh' ha₀ (hdn i) (hdn j) hq₀ (hkn i j) hc₀ (hen i) (hen j) hb₀ (fun e => by rw [e]; exact ⟨rfl, rfl⟩)).1 (by rw [mul_comm]; exact far_times far pn)
+  obtain ⟨M', m', sm'⟩ := F2' rm fun i hi j hj => two_ends (hkn i j) fun h' hh' far => (none_far i hi j hj p₀ _ a₀ _ _ q₀ h' c₀ _ _ b₀ hp₀ (hhn i j) ha₀ (hdn i) (hdn j) hq₀ hh' hc₀ (hen i) (hen j) hb₀ (fun e => by rw [e]; exact ⟨rfl, rfl⟩)).2.2.1 (by rw [mul_comm]; exact far_times far qn)
+  have Ab : A.Bounded := two_ends ha₀ fun a' ha' far => (none_far i₀ hi₀ i₀ hi₀ p₀ _ a' _ _ q₀ _ c₀ _ _ b₀ hp₀ (hhn i₀ i₀) ha' hs₀ hs₀ hq₀ (hkn i₀ i₀) hc₀ (hen i₀) (hen i₀) hb₀ (fun _ => ⟨rfl, rfl⟩)).2.1 (far_times far (mul_ne_zero sn sn))
+  have Cb : C.Bounded := two_ends hc₀ fun a' ha' far => (none_far j₀ hj₀ j₀ hj₀ p₀ _ a₀ _ _ q₀ _ a' _ _ b₀ hp₀ (hhn j₀ j₀) ha₀ (hdn j₀) (hdn j₀) hq₀ (hkn j₀ j₀) ha' ht₀ ht₀ hb₀ (fun _ => ⟨rfl, rfl⟩)).2.2.2.1 (far_times far (mul_ne_zero tn tn))
+  have Bb : B.Bounded := two_ends hb₀ fun a' ha' far => by
+    by_cases e : i₀ = j₀
+    · subst e
+      exact (none_far i₀ hi₀ i₀ hi₀ p₀ _ a₀ _ _ q₀ _ c₀ _ _ a' hp₀ (hhn i₀ i₀) ha₀ hs₀ hs₀ hq₀ (hkn i₀ i₀) hc₀ ht₀ ht₀ ha' (fun _ => ⟨rfl, rfl⟩)).2.2.2.2 (far_times far (mul_ne_zero sn tn))
+    · exact (none_far i₀ hi₀ j₀ hj₀ p₀ _ a₀ _ _ q₀ _ c₀ _ _ a' hp₀ (hhn i₀ j₀) ha₀ hs₀ (hdn j₀) hq₀ (hkn i₀ j₀) hc₀ (hen i₀) ht₀ ha' (fun e' => absurd e' e)).2.2.2.2 (far_times far (mul_ne_zero sn tn))
   obtain ⟨a, b, c, ct, he⟩ := h2 Ab Bb Cb
   refine ⟨_, fine₂_two one vf vg F F' m m' (fun z h1 h2 => (hs z h1 h2).2.2) he fun i j => (hH i j).2.1, fun t i hi j hj => ?_⟩
   have cz : ContinuousOn (fun y => ((f y).toReal, (g y).toReal)) X := (F.on one).prodMk (F'.on one)

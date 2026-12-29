@@ -116,7 +116,7 @@ noncomputable def part (z : Fin m → (ι → ℝ) → EReal) (x : ι → ℝ) (
 /-- **The log of a sum of exponentials.** -/
 lemma tame_rows {z : Fin m → (ι → ℝ) → EReal} {V : Fin m → Span} {D : Fin m → ι → Option Span} {H : Fin m → ι → ι → Option Span} {R : Fin m → Span} (wz : ∀ r, Works X strict turn (z r) (V r) (D r) (H r)) (one : ∀ x ∈ X, ∀ y ∈ X, y ∈ slice W x)
     (tz : ∀ r, (∀ i ∈ W, Ends (D r i)) → Tame turn W X (z r) (D r) (H r)) (hR : SharesIn V R) (lR : ∀ r, ∃ p, (R r).has p ∧ p ≠ 0) (hD : ∀ i, (D' i = none ↔ ∀ r, D r i = none) ∧ MeanSpan R (fun r => ends (D r i)) (ends (D' i)) ∧ Alive (D' i))
-    (hH : ∀ i j, (H' i j = none ↔ (∀ r, H r i j = none) ∧ ((∀ r, D r i = none) ∨ ∀ r, D r j = none)) ∧ BendSpan R (fun r => H r i j) (fun r => D r i) (fun r => D r j) (H' i j) ∧ Alive (H' i j)) (hE : ∀ i ∈ W, Ends (D' i)) : Tame turn W X (fun x => lseX fun r => z r x) D' H' := by
+    (hH : ∀ i j, (H' i j = none ↔ (∀ r, H r i j = none) ∧ ((∀ r, D r i = none) ∨ ∀ r, D r j = none)) ∧ BendSpan (i = j) R (fun r => H r i j) (fun r => D r i) (fun r => D r j) (H' i j) ∧ Alive (H' i j)) (hE : ∀ i ∈ W, Ends (D' i)) : Tame turn W X (fun x => lseX fun r => z r x) D' H' := by
   rcases X.eq_empty_or_nonempty with rfl | ⟨x₀, h₀⟩
   · exact Or.inr ⟨fun _ _ => 0, ⟨by simp, by simp, by simp, by simp⟩, fun _ _ => ⟨fun _ _ _ => 0, ⟨by simp, by simp, by simp⟩, fun _ => by simp [Steady]⟩⟩
   have alive : ∀ i r, ∃ s, (ends (D r i)).has s := fun i r => ends_some (works_alive (wz r) i)
@@ -175,9 +175,17 @@ lemma tame_rows {z : Fin m → (ι → ℝ) → EReal} {V : Fin m → Span} {D :
         · exact ⟨u r, e, rfl⟩
       choose u' a b using this; exact ⟨u', a, b⟩
     obtain ⟨b, b1, b2⟩ := pick (fun r => H r i j) (fun r => K r x i j) (fun r => (hH i j).2.1.1 (h2 i hi j hj) r) (fun r => none_or_alive (wz r) i j) fun r => ((k r).mem x hx).imp (fun e => by unfold part; rw [e, zero_div]) fun h => h i hi j hj
-    obtain ⟨u, u1, u2⟩ := pick (fun r => D r i) (fun r => G r x i) (fun r => bd i hi r) (fun r => works_alive (wz r) i) fun r => (zeroOr x hx r).imp id fun h => h i hi
-    obtain ⟨w, w1, w2⟩ := pick (fun r => D r j) (fun r => G r x j) (fun r => bd j hj r) (fun r => works_alive (wz r) j) fun r => (zeroOr x hx r).imp id fun h => h j hj
-    have q := hb (part z x) b u w (pr x hx).1 (pr x hx).2.2 (pr x hx).2.1 b1 u1 w1
+    have pickD : ∀ i, ∃ u' : Fin m → ℝ, i ∈ W → (∀ r, (ends (D r i)).has (u' r)) ∧ ∀ r, part z x r * u' r = part z x r * G r x i := fun i => by
+      by_cases hi : i ∈ W
+      · obtain ⟨u, u1, u2⟩ := pick (fun r => D r i) (fun r => G r x i) (fun r => bd i hi r) (fun r => works_alive (wz r) i) fun r => (zeroOr x hx r).imp id fun h => h i hi
+        exact ⟨u, fun _ => ⟨u1, u2⟩⟩
+      · exact ⟨0, fun h => absurd h hi⟩
+    choose U hU using pickD
+    obtain ⟨u1, u2⟩ := hU i hi
+    obtain ⟨w1, w2⟩ := hU j hj
+    set u := U i
+    set w := U j
+    have q := hb (part z x) b u w (pr x hx).1 (pr x hx).2.2 (pr x hx).2.1 b1 u1 w1 (fun e => congrArg U e)
     rw [add_sub_assoc, covariance (pr x hx).2.1] at q
     rw [add_sub_assoc]
     convert q using 3

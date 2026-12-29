@@ -86,6 +86,7 @@ theorem works_free (h : Works X strict turn f V D H) {i : ι} (hi : D i = none) 
   | two ψ P Q A B C V' D' H' hf hg hψ hV hD hH i1 i2 => obtain ⟨a, b⟩ := (hD i).1.mp hi; simp only [i1 a, i2 b]
   | rows z V D H R V' D' H' hz hR lR hV hD hH i1 => simp only [fun r => i1 r ((hD i).1.mp hi r)]
   | both hf hg D' H' hD hH two i1 i2 => exact i1 ((hD i).1.mp hi).1
+  | wider hf V' D' H' hV hD hN hH i1 => exact i1 ((hD i).1 hi)
   | oneWay hf hg D' H' hD hH i1 i2 => exact i1 ((hD i).1.mp hi).1
 
 /-- Nor on all of `W`, if it has a slope in none of them. -/
@@ -203,6 +204,7 @@ lemma none_bends (h : Works X strict turn f V D H) {i : ι} (hi : D i = none) (j
   | both hf hg D' H' hD hH two i1 i2 =>
     obtain ⟨a, b⟩ := (hD i).1.mp hi
     exact ⟨(hH i j).1.mpr ⟨(i1 a).1, (i2 b).1⟩, (hH j i).1.mpr ⟨(i1 a).2, (i2 b).2⟩⟩
+  | wider hf V' D' H' hV hD hN hH i1 => exact hN i j hi
   | oneWay hf hg D' H' hD hH i1 i2 =>
     obtain ⟨a, b⟩ := (hD i).1.mp hi
     exact ⟨(hH i j).1.mpr ⟨(i1 a).1, (i2 b).1⟩, (hH j i).1.mpr ⟨(i1 a).2, (i2 b).2⟩⟩
@@ -218,6 +220,7 @@ lemma none_or_alive (h : Works X strict turn f V D H) (i j : ι) : Alive (H i j)
   | two ψ P Q A B C V' D' H' hf hg hψ hV hD hH i1 i2 => exact (hH i j).2.2
   | rows z V D H R V' D' H' hz hR lR hV hD hH i1 => exact (hH i j).2.2
   | both hf hg D' H' hD hH two i1 i2 => exact (hH i j).2.2.2
+  | wider hf V' D' H' hV hD hN hH i1 => exact (hH i j).2.2
   | oneWay hf hg D' H' hD hH i1 i2 => exact (hH i j).2.2.2
 
 omit [Fintype ι] [DecidableEq ι] in
@@ -425,14 +428,14 @@ lemma fine_through {G : (ι → ℝ) → ι → ℝ} {φ : EReal → EReal} {P :
 
 omit [DecidableEq ι] in
 lemma fine₂_through (one : ∀ x ∈ X, ∀ y ∈ X, y ∈ slice W x) {G : (ι → ℝ) → ι → ℝ} {M : (ι → ℝ) → ι → ι → ℝ} {P P₂ : Span} {d e : ℝ → ℝ} (vf : ∀ x ∈ X, V.has (f x)) (F : Fine W X f D G) (m : Fine₂ W X H G M) (hP : ∀ t : ℝ, V.has t → P.has (d t))
-    (he : ∀ t : ℝ, V.has t → HasDerivWithinAt d (e t) {s | V.has s} t ∧ P₂.has (e t)) (hH : ∀ i ∈ W, ∀ j ∈ W, Fun2Span P P₂ (H i j) (D i) (D j) (H' i j)) :
+    (he : ∀ t : ℝ, V.has t → HasDerivWithinAt d (e t) {s | V.has s} t ∧ P₂.has (e t)) (hH : ∀ i ∈ W, ∀ j ∈ W, Fun2Span (i = j) P P₂ (H i j) (D i) (D j) (H' i j)) :
     Fine₂ W X H' (fun x i => d (f x).toReal * G x i) fun x i j => d (f x).toReal * M x i j + e (f x).toReal * (G x i * G x j) := by
   have here := fun x hx => (F.near x hx).self_of_nhdsWithin (self_slice x)
   have inV := fun x hx => (show V.has ((f x).toReal : EReal) by rw [is_real (here x hx)]; exact vf x hx)
   have into : MapsTo (fun x => (f x).toReal) X {s | V.has s} := fun x hx => inV x hx
   have cd : ContinuousOn d {s | V.has s} := fun t ht => (he t ht).1.continuousWithinAt
   refine ⟨fun x hx i hi j hj => ?_, fun x hx v hv i hi => ?_, fun i hi => (cd.comp (F.on one) into).mul (m.contG i hi)⟩
-  · have := hH i hi j hj _ _ _ _ _ (hP _ (inV x hx)) (m.mem x hx i hi j hj) (he _ (inV x hx)).2 (F.mem x hx i hi) (F.mem x hx j hj)
+  · have := hH i hi j hj _ _ _ _ _ (hP _ (inV x hx)) (m.mem x hx i hi j hj) (he _ (inV x hx)).2 (F.mem x hx i hi) (F.mem x hx j hj) (fun e => by rw [e])
     simp only [← EReal.coe_mul, plus_real, ← EReal.coe_add] at this
     exact this
   · obtain ⟨Φ, hΦ⟩ : ∃ Φ : ℝ → ℝ, Φ = fun t : ℝ => (f (x + t • v)).toReal := ⟨_, rfl⟩
@@ -453,10 +456,11 @@ lemma fine₂_through (one : ∀ x ∈ X, ∀ y ∈ X, y ∈ slice W x) {G : (ι
 /-- **A function of a part.** -/
 lemma tame_through {φ : EReal → EReal} {P P₂ : Span} (wf : Works X strict turn f V D H) (one : ∀ x ∈ X, ∀ y ∈ X, y ∈ slice W x) (hf : (∀ i ∈ W, Ends (D i)) → Tame turn W X f D H) (hφ : Known turn φ V P P₂)
     (hD : ∀ i ∈ W, (D' i = none ↔ D i = none) ∧ (∀ p s, P.has p → (ends (D i)).has s → (ends (D' i)).has (p * s)) ∧ Alive (D' i))
-    (hH : ∀ i ∈ W, ∀ j ∈ W, (H' i j = none ↔ H i j = none ∧ (D i = none ∨ D j = none)) ∧ Fun2Span P P₂ (H i j) (D i) (D j) (H' i j) ∧ Alive (H' i j)) (hE : ∀ i ∈ W, Ends (D' i)) : Tame turn W X (fun x => φ (f x)) D' H' := by
+    (hH : ∀ i ∈ W, ∀ j ∈ W, (H' i j = none ↔ H i j = none ∧ (D i = none ∨ D j = none)) ∧ Fun2Span (i = j) P P₂ (H i j) (D i) (D j) (H' i j) ∧ Alive (H' i j)) (hE : ∀ i ∈ W, Ends (D' i)) : Tame turn W X (fun x => φ (f x)) D' H' := by
   rcases X.eq_empty_or_nonempty with rfl | ⟨x₀, h₀⟩
   · exact Or.inr ⟨fun _ _ => 0, ⟨by simp, by simp, by simp, by simp⟩, fun _ _ => ⟨fun _ _ _ => 0, ⟨by simp, by simp, by simp⟩, fun _ => by simp [Steady]⟩⟩
   have vf := ranges_hold_value wf
+  obtain ⟨dn, hdn⟩ : ∃ dn : ι → EReal, ∀ i, (ends (D i)).has (dn i) := ⟨fun i => (ends_some (works_alive wf i)).choose, fun i => (ends_some (works_alive wf i)).choose_spec⟩
   by_cases no : ∀ i ∈ W, D i = none
   · exact tame_free one (fun i hi x s => by simp only [works_free wf (no i hi) x s]) (fun i hi => (hD i hi).1.mpr (no i hi)) fun i hi j hj => (hH i hi j hj).1.mpr ⟨(none_bends wf (no i hi) j).1, Or.inl (no i hi)⟩
   push Not at no
@@ -483,9 +487,7 @@ lemma tame_through {φ : EReal → EReal} {P P₂ : Span} (wf : Works X strict t
     · obtain ⟨b, hb⟩ := ends_some (works_alive wf i)
       simpa using (hD i hi).2.1 0 b z hb
     · obtain ⟨b, hb⟩ := ends_some (none_or_alive wf i j)
-      obtain ⟨s, hs⟩ := ends_some (works_alive wf i)
-      obtain ⟨t, ht⟩ := ends_some (works_alive wf j)
-      have := (hH i hi j hj).2.1 0 b 0 s t z hb z2 hs ht
+      have := (hH i hi j hj).2.1 0 b 0 (dn i) (dn j) z hb z2 (hdn i) (hdn j) (fun e => by rw [e])
       have zz : plus 0 0 = 0 := by rw [← EReal.coe_zero, plus_real, add_zero]
       simp only [zero_mul, add_zero, zz] at this
       exact this
@@ -493,14 +495,12 @@ lemma tame_through {φ : EReal → EReal} {P P₂ : Span} (wf : Works X strict t
     refine Or.inr ⟨_, fine_through vf F hs fun i hi => (hD i hi).2.1, fun rm e2 => ?_⟩
     have P2b : P₂.Bounded := two_ends hq fun q' hq' far => by
       obtain ⟨b, hb⟩ := ends_some (none_or_alive wf i₀ i₀)
-      have := (hH i₀ hi₀ i₀ hi₀).2.1 p b q' a a hp hb hq' ha ha
+      have := (hH i₀ hi₀ i₀ hi₀).2.1 p b q' a a hp hb hq' ha ha (fun _ => rfl)
       exact (not_far (e2 i₀ hi₀ i₀ hi₀) this.1 this.2).2 (far_times far (mul_ne_zero a0 a0))
     obtain ⟨M, m, sm⟩ := F2 rm fun i hi j hj => by
       obtain ⟨b, hb⟩ := ends_some (none_or_alive wf i j)
-      obtain ⟨s, hs⟩ := ends_some (works_alive wf i)
-      obtain ⟨t, ht⟩ := ends_some (works_alive wf j)
       refine two_ends hb fun b' hb' far => ?_
-      have := (hH i hi j hj).2.1 p b' q s t hp hb' hq hs ht
+      have := (hH i hi j hj).2.1 p b' q (dn i) (dn j) hp hb' hq (hdn i) (hdn j) (fun e => by rw [e])
       have k := far_times far p0
       rw [mul_comm] at k
       exact (not_far (e2 i hi j hj) this.1 this.2).1 k
