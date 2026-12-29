@@ -143,7 +143,8 @@ def test_the_slope_of_the_bounded_function():
 
 def test_one_question_has_one_answer(monkeypatch):
     """Asked again, in another order, beside others, and with the search's
-    answer given to it from a call before: to the last bit."""
+    answer given to it from a call before: to the last bit, but for an age
+    asked alone."""
     x, y, i = _readings(3.0)
     model = DegradationAnalysis.fit(x, y, i, threshold=450.0)
     ages = [300.0, 1000.0, 1200.0]
@@ -157,7 +158,10 @@ def test_one_question_has_one_answer(monkeypatch):
     assert ask("ff", "lower") == lower
     assert ask("ff") == both
     for k in (2, 0, 1):
-        assert ask("ff", at=ages[k : k + 1]) == both[k : k + 1]
+        # (one age alone is a matrix product of another shape, whose last
+        # digits differ on some processors)
+        alone = ask("ff", at=ages[k : k + 1])
+        np.testing.assert_allclose(alone, both[k : k + 1], rtol=1e-9)
     # (the search says what it said, and looks at nothing)
     answers = []
     search = induced.profile_bounds
