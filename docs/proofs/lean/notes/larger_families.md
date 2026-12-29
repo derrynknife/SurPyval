@@ -8,7 +8,7 @@ Work in progress: what is not in the table is not in Lean yet.
 | Fact 3 | A log-concave density with the highest value `M` is, further than `D > 2 / M` from its place, at most `M e^{-D M / 2}`, and the chance beyond at most `2 e^{-D M / 2}`. | none | `families_fall_right`, `families_fall_left` | `LargerFamiliesDensity` | Densities that are 0 somewhere (no member of the page's families is). |
 | Lemma 1 | At fixed shapes the log-likelihood is concave in the spread and the place, and strictly where the rows have two different finite ends or a failure at a known age. | every kind of row, any weights | `families_place_concave`, `gg_place_concave`, `ew_place_concave` | `LargerFamiliesPlace` | The GeneralizedF. |
 | Lemma 2 | A concave function in the plane is nowhere above the best of its values at three points about its top by more than `r² (1 + η)`. | none | `families_three_points` | `LargerFamiliesCeilings` | |
-| Lemma 3 | Between two shapes the best log-likelihood is at most `C` plus the lower of two lines, which is highest at an end or where the lines cross. | none | `families_between_shapes`, `families_highest_of_lines` | `LargerFamiliesCeilings` | That the best log-likelihood over the place and the spread is `C` plus a concave function of the shape (from Theorems 4 and 8). |
+| Lemma 3 | Between two shapes no member is above `C` plus the lower of two lines, each from a bound on all members at one shape and one member at another; and that is highest at an end or where the lines cross. | every kind of row, any weights | `families_between_shapes`, `families_highest_of_lines`; with members `families_cell`, `families_cell_at_zero`, `gg_rest_concave`, `ew_rest_concave` | `LargerFamiliesCeilings`, `LargerFamiliesShapes` | The same with the `C` of Theorem 9 (that theorem is not in yet). |
 | Fact 2 | If densities tend to a density and the laws of members with them, moved and stretched, converge to a law that is no single point, that law has the limit density, moved and stretched. | none | `families_types` | `LargerFamiliesTypes` | Said of log-concave densities that converge, not of any laws (the page uses no more). |
 | Limit laws of the GeneralizedGamma | They are power laws that stop at an age and Pareto laws that begin at one, and members come near their log-likelihood. | every kind of row | `gg_limit_laws`, `powerLaw_near`, `logLik_tendsto` | `LargerFamiliesGammaLimits` | That each of these laws is a limit law (members do converge to it: `powerLaw_near`), written as one theorem. |
 | Limit laws of the ExpoWeibull | They are power laws that stop at an age and Frechet laws, and members come near their log-likelihood. | every kind of row | `ew_limit_laws`, `ew_power_near`, `ew_frechet_near` | `LargerFamiliesExpoLimits` | The same. |
@@ -31,7 +31,8 @@ lengths (`higher`): at a jump the higher side, and at a member its density (`lim
 The page says of the limit laws "the highest log-likelihood"; where the data are impossible under such a law its log-likelihood is minus
 infinity. Lean's log of 0 is 0, so the theorems speak of the laws under which the data are possible (`PossibleD`).
 
-Nothing was found wrong on the page so far.
+Found on the page: Theorem 7 (and so 12) needs that the slope `λ_T` at the last failure is below 1. The page had it follow from the law's
+best place to stop, which is so only where no range ends at that age. The page is put right; the code asked for it already.
 
 The convexity of `c` and of `μ log μ - μ` needs no digamma function: a density has the integral 1, so `C` is minus the log of an
 integral that Fact 1 says is log-concave.
