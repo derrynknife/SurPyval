@@ -39,7 +39,7 @@ Not in Lean: the simulations, and what the page says it does not prove.
 By lines written from these definitions: 80 random samples of 12 to 39 units, one or two covariates, log-normal weights, late entry, censoring, ties, Breslow's and
 Efron's. At the 924 event times before any failure is set aside the curve agrees with `Hf` to `1e-15`, the standard error taken out of `cb` to `1.2e-15`, and with all
 weights times 7.3 it is the same to `1.2e-15`; the score at the fit is 0 to `5e-15`; and the derivative in the log of a weight, by two more fits, agrees to `2e-7`
-of the curve. Not tried: clusters (`fit_tvc`).
+of the curve. By clusters, 60 random samples by `fit_tvc` (one to three rows a unit), 671 event times: the curve to `7e-16` and the standard error to `9e-16`.
 
 ## Wrong on the page
 
