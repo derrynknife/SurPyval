@@ -39,11 +39,13 @@ with the weights `1 - j / m` of Efron's ties; `rateLik` and `RecurrentFrailtyPoo
 | Theorem 15 | A best answer if and only if there is no direction | `RecurrentCoxFrailty`; gamma, log-normal | `recurrent_cox_gamma_iff`, `recurrent_cox_lognormal_iff` | `RecurrentFrailtyFinite` | that the condition is that of `AndersenGill` |
 | Theorem 16 | Nothing is more than `lambda^2` above a point near the best, and the best is within `2 lambda` | finite sums of exponentials; gamma, log-normal | `recurrent_near`, with `recurrent_gamma_tame`, `recurrent_lognormal_tame` | `RecurrentFrailtyNear` | the bound on `W` from the jumps' block, below Lemma 8; "The end" |
 | Theorem 17 | Concave at a given variance; both forms of Theorem 9 | `Spline`: `SplineNHPP`, with or without covariates and a frailty; three laws, the second form without the gamma | `recurrent_spline_concave`, `recurrent_spline_ceiling`, `recurrent_spline_ceiling_plane` | `RecurrentFrailtySpline` | the paragraph after it, on fits with a best answer |
+| Theorem 18 | No direction, an event before the end of its window, something watched from age 0 for a power law: a best answer, with both variances finite | the nested model, `nestedLogLik`; gamma, gamma | `recurrent_nested_best` | `RecurrentFrailtyNestedBest` | every item has a window |
+| After Theorem 18 | With one variance 0 it is the shared model | nested | `recurrent_nested_no_cluster`, `recurrent_nested_no_item` | `RecurrentFrailtyNested` | the concavity at given variances; the two peaks |
 | Theorem 19 | As Theorem 2, where an event is before the last `v` watched in its cluster and the covariates stay in a cluster | shared; gamma, log-normal | `recurrent_cluster_best` | `RecurrentFrailtyBest` | nothing |
 | Theorem 20 | `T` is reached and above 0; a best answer if and only if some point reaches `B`; below `B` where every window is from age 0 and each `I_g = 1` | the data `Ends`; gamma | `recurrent_least_reached`, `recurrent_least_pos`, `recurrent_ends_ceiling` (the bound (*)), `recurrent_ends_gamma_iff`, `recurrent_below_limit` | `RecurrentFrailtyEnds`, `RecurrentFrailtyLimit` | "Without covariates `T` is the sum of `(v_g - v_0)_+`" |
 | "In the fit" of Theorem 20 | From a variance on that meets the page's conditions, with a `T'` not below `T`, the likelihood is below `B`; with the ceilings up to there, there is no best | `Ends`; gamma | `recurrent_ends_tail`, `recurrent_ends_tail_fresh`, `recurrent_ends_refused` | `RecurrentFrailtyRunsOff` | how the code finds the best slope, and rounding |
 
-Not done yet: Theorems 7, 8, 12 (second half), 18, 21 to 27, and Lemmas 9 and 10.
+Not done yet: Theorems 7, 8, 12 (second half), 21 to 27, and Lemmas 9 and 10.
 
 **Tried against the package.** The log-likelihoods of the Lean definitions, each with the mean over the frailty taken
 from the law itself by numerical integration, less those of the package, were the same constant at 4 or 5 points for
@@ -52,7 +54,10 @@ cluster) to 1e-13; `RecurrentCoxFrailty` (Efron and Breslow, tied events, late e
 `pooled_rate` of both kinds to 6e-10 (the integration was cut there at a chance of about 1e-9).
 `CauseSpecificFrailty` (a power law, a log-linear and a constant rate at once, two covariates,
 from age 0 and late) to 2e-13. `SplineNHPP` (two knots, three laws, with and without covariates; 58 points) to 6e-14.
+The nested model (two baselines, with and without covariates, from age 0 and late, either variance 0 or both above;
+32 points, both factors integrated numerically) to 4e-14.
 
-**What was found.** Nothing on the page was wrong. The page proves Lemma 5 for one process and Theorem 14 "as for
+**What was found.** Nothing on the page was wrong. For large variances Theorem 18 has two arguments on the page; the Lean
+proof has one, as the two factors of an item can change places (`one_swap`). The page proves Lemma 5 for one process and Theorem 14 "as for
 Theorem 2"; the Lean proof is one for both, and needs of each type only that some event of the same slope is before the
 end. Theorem 9 needs no slope of the integrated intensities, only that of the log-likelihood, and that is proved.
