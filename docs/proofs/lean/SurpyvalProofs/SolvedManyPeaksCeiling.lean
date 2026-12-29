@@ -231,19 +231,20 @@ theorem highest_near_tangent (h : ∀ row ∈ rows, row.Legal) (hD : Apart rows)
 noncomputable def ceiling (f d : ℝ → ℝ) (C x y : ℝ) : ℝ :=
   f ((x + y) / 2) + |d ((x + y) / 2)| * ((y - x) / 2) + C / 2 * ((y - x) / 2) ^ 2
 
-/-- A parabola about the tangent gives a ceiling, and one that is above the highest value on the piece by at most `C h ^ 2`. -/
-lemma ceiling_is {f d : ℝ → ℝ} {C b₀ B x y : ℝ}
-    (hf : ∀ m ∈ Icc b₀ B, ∀ b ∈ Icc b₀ B, |f b - (f m + d m * (b - m))| ≤ C / 2 * (b - m) ^ 2) (hC : 0 ≤ C) (hx : b₀ ≤ x) (hxy : x < y)
-    (hy : y ≤ B) : (∀ b ∈ Icc x y, f b ≤ ceiling f d C x y) ∧ ∀ M, (∀ b ∈ Icc x y, f b ≤ M) → ceiling f d C x y ≤ M + C * ((y - x) / 2) ^ 2 := by
+/-- A parabola about the tangent at the middle gives a ceiling, and one that is above the highest value on the piece by at most
+`C h ^ 2`. -/
+lemma ceiling_at {f d : ℝ → ℝ} {C x y : ℝ}
+    (hf : ∀ b ∈ Icc x y, |f b - (f ((x + y) / 2) + d ((x + y) / 2) * (b - (x + y) / 2))| ≤ C / 2 * (b - (x + y) / 2) ^ 2) (hC : 0 ≤ C)
+    (hxy : x < y) :
+    (∀ b ∈ Icc x y, f b ≤ ceiling f d C x y) ∧ ∀ M, (∀ b ∈ Icc x y, f b ≤ M) → ceiling f d C x y ≤ M + C * ((y - x) / 2) ^ 2 := by
   set m := (x + y) / 2 with hm'
   set w := (y - x) / 2 with hw'
   have hw : 0 < w := by linarith
   have hxm : x = m - w := by linarith
   have hym : y = m + w := by linarith
-  have hm : m ∈ Icc b₀ B := ⟨by linarith, by linarith⟩
   constructor
   · intro b hb
-    have h₁ := (abs_le.mp (hf m hm b ⟨hx.trans hb.1, hb.2.trans hy⟩)).2
+    have h₁ := (abs_le.mp (hf b hb)).2
     have h₂ : |b - m| ≤ w := abs_le.mpr ⟨by linarith [hb.1], by linarith [hb.2]⟩
     have h₃ : d m * (b - m) ≤ |d m| * w :=
       (le_abs_self _).trans (by rw [abs_mul]; exact mul_le_mul_of_nonneg_left h₂ (abs_nonneg _))
@@ -254,14 +255,20 @@ lemma ceiling_is {f d : ℝ → ℝ} {C b₀ B x y : ℝ}
   · intro M hM
     simp only [ceiling, ← hm', ← hw']
     rcases le_total 0 (d m) with h | h
-    · have h₁ := (abs_le.mp (hf m hm y ⟨by linarith, hy⟩)).1
+    · have h₁ := (abs_le.mp (hf y ⟨hxy.le, le_rfl⟩)).1
       have h₂ := hM y ⟨hxy.le, le_rfl⟩
       rw [show y - m = w by linarith] at h₁
       rw [abs_of_nonneg h]; linarith
-    · have h₁ := (abs_le.mp (hf m hm x ⟨hx, by linarith⟩)).1
+    · have h₁ := (abs_le.mp (hf x ⟨le_rfl, hxy.le⟩)).1
       have h₂ := hM x ⟨le_rfl, hxy.le⟩
       rw [show x - m = -w by linarith, neg_sq] at h₁
       rw [abs_of_nonpos h]; linarith
+
+/-- The same for the pieces of a stretch. -/
+lemma ceiling_is {f d : ℝ → ℝ} {C b₀ B x y : ℝ}
+    (hf : ∀ m ∈ Icc b₀ B, ∀ b ∈ Icc b₀ B, |f b - (f m + d m * (b - m))| ≤ C / 2 * (b - m) ^ 2) (hC : 0 ≤ C) (hx : b₀ ≤ x) (hxy : x < y)
+    (hy : y ≤ B) : (∀ b ∈ Icc x y, f b ≤ ceiling f d C x y) ∧ ∀ M, (∀ b ∈ Icc x y, f b ≤ M) → ceiling f d C x y ≤ M + C * ((y - x) / 2) ^ 2 :=
+  ceiling_at (fun b hb => hf _ ⟨by linarith, by linarith⟩ b ⟨hx.trans hb.1, hb.2.trans hy⟩) hC hxy
 
 /-- **Lemma 1** of solved_many_peaks.rst: a ceiling of the second order for every piece of a closed stretch of shapes, with one
 number `C` for all of them, for any rows in any windows with (D). (No `h₀` is needed: the pieces may be as long as the
