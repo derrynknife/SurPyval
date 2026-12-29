@@ -3,7 +3,7 @@ import SurpyvalProofs.AdditiveLines
 /-!
 # Additive hazards with an Exponential or a Rayleigh baseline: the theorem
 
-Theorem A12 of `docs/proofs/additive_distributional.rst` (`line_best_iff`, `line_top_is_best`, `line_best_same`) and the second part of Lemma A2
+Theorem A12 of `docs/proofs/additive_distributional.rst` (`additive_line_best_iff`, `line_top_is_best`, `line_best_same`) and the second part of Lemma A2
 (`lines_concave`). The definitions are in `AdditiveLines.lean`.
 -/
 
@@ -154,7 +154,7 @@ lemma finite_somewhere (L : Line) (hD : ∀ i, (D i).Legal) : Finite L D (1, 0) 
 /-- **Theorem A12** of additive_distributional.rst. An Exponential or a Rayleigh, any rows without a window that ends, any parameters held, and data that some
 member allows: there is a best answer (with `λ = 0` allowed) exactly if no change of the free parameters can be made for ever that costs no unit
 anything while it was known to be alive, and makes some failure likelier. -/
-theorem line_best_iff (L : Line) (hD : ∀ i, (D i).Legal) {v0 : Par p} {W : Submodule ℝ (Par p)} (hne : ∃ v, v - v0 ∈ W ∧ Finite L D v) :
+theorem additive_line_best_iff (L : Line) (hD : ∀ i, (D i).Legal) {v0 : Par p} {W : Submodule ℝ (Par p)} (hne : ∃ v, v - v0 ∈ W ∧ Finite L D v) :
     (∃ v, IsLineBest L D v0 W v) ↔ ¬ ∃ d, IsFreeRise L D W d := by
   constructor
   · rintro ⟨v, ⟨hvW, hv⟩, hbest⟩ ⟨d, hdW, hd, hal, j, hj⟩
@@ -351,6 +351,6 @@ theorem line_best_same (hD : ∀ i, (D i).Legal) {v0 : Par p} {W : Submodule ℝ
 end Surpyval.AdditiveLinesBest
 
 #print axioms Surpyval.AdditiveLinesBest.lines_concave
-#print axioms Surpyval.AdditiveLinesBest.line_best_iff
+#print axioms Surpyval.AdditiveLinesBest.additive_line_best_iff
 #print axioms Surpyval.AdditiveLinesBest.line_top_is_best
 #print axioms Surpyval.AdditiveLinesBest.line_best_same

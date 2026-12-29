@@ -3,7 +3,7 @@ import SurpyvalProofs.AdditiveLinesBest
 /-!
 # Additive hazards with an Exponential or a Rayleigh baseline: when there is a best answer, in words
 
-Theorems A5 and A13 of `docs/proofs/additive_distributional.rst`, both from Theorem A12 (`line_best_iff`) with nothing held.
+Theorems A5 and A13 of `docs/proofs/additive_distributional.rst`, both from Theorem A12 (`additive_line_best_iff`) with nothing held.
 -/
 
 open Real Set Filter Topology Matrix
@@ -22,7 +22,7 @@ lemma isBest_iff (L : Line) (v : Par p) : IsBest L D v ↔ IsLineBest L D 0 ⊤ 
 /-- With nothing held: a best answer exactly if there is no free rise. -/
 lemma best_iff (L : Line) (hD : ∀ i, (D i).Legal) : (∃ v, IsBest L D v) ↔ ¬ ∃ d, IsFreeRise L D ⊤ d := by
   simp only [isBest_iff]
-  exact line_best_iff L hD ⟨(1, 0), by simp, finite_somewhere L hD⟩
+  exact additive_line_best_iff L hD ⟨(1, 0), by simp, finite_somewhere L hD⟩
 
 /-- The row's unit was seen alive for a time. -/
 def EveryRow.Watched (r : EveryRow p) : Prop := r.e < r.a
