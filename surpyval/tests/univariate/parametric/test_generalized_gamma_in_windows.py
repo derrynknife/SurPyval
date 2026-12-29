@@ -11,6 +11,7 @@ import surpyval as surv
 from surpyval.univariate.parametric.fitters import (
     windowed_generalized_gamma as W,
 )
+from surpyval.utils.no_maximum import NoFiniteMaximumError
 from surpyval.utils.surpyval_data import SurpyvalData
 
 X = [4, 7, 9, 12, 15, 21, 8, 10.0]
@@ -296,3 +297,14 @@ def test_no_unit_makes_a_slope_pass_for_a_peak(unit):
     value = -model.neg_ll() + 7 * np.log(unit)
     assert value == pytest.approx(-14.776309659, abs=1e-6)
     assert model.maximum == "no finite maximum"
+
+
+@pytest.mark.parametrize("unit", [1.0, 1e-3, 1e-6, 1e6])
+def test_the_unit_of_the_ages_does_not_choose_the_answer(unit):
+    # The likelihood rises towards a Pareto law from the first failure on. In
+    # units of 1e-6 the fit stopped at its start, the LogNormal (Q = 0), 1.67
+    # below that, and called it a local maximum (#2543)
+    x = np.array([3.4, 7.1, 4.7, 8.5, 3.6, 9.5, 8.3, 2.8, 18.0, 3.3, 6.6])
+    c = [int(k == 6) for k in range(len(x))]
+    with pytest.raises(NoFiniteMaximumError, match=r"\*\*1\.22 from x = 2\.8"):
+        surv.GeneralizedGamma.fit(x * unit, c)
