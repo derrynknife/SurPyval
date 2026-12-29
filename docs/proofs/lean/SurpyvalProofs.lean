@@ -1038,3 +1038,5 @@ import SurpyvalProofs.TruncatedTopProves
 import SurpyvalProofs.TruncatedTwoHighest
 import SurpyvalProofs.TruncatedTwoPeaks
 import SurpyvalProofs.TruncatedTwoScales
+import SurpyvalProofs.RegressionsRangeCeiling
+import SurpyvalProofs.RegressionsRangeCell
