@@ -212,27 +212,32 @@ theorem mean_hazard_ith (h : Lives P μ X) (i : Fin n) :
 /-- The rows: every unit watched from the start and followed to its failure. -/
 def rowsOf (x : Fin n → ℝ) : Fin n → Watched := fun j => ⟨⊥, x j, true, 1⟩
 
+lemma deaths_ith {x : Fin n → ℝ} (hx : Function.Injective x) (k : Fin n) : deaths (rowsOf x) (ith x k) = 1 := by
+  classical
+  rw [deaths, Finset.sum_eq_single (Tuple.sort x k)]
+  · simp [rowsOf, ith]
+  · intro j _ hj; exact ite_eq_right fun h' => hj (hx h'.2)
+  · intro h'; exact absurd (Finset.mem_univ _) h'
+
+lemma atRisk_ith {x : Fin n → ℝ} (hx : Function.Injective x) (k : Fin n) : atRisk (rowsOf x) (ith x k) = n - k := by
+  classical
+  have mono : StrictMono (ith x) := (Tuple.monotone_sort x).strictMono_of_injective (hx.comp (Tuple.sort x).injective)
+  rw [atRisk, ← Equiv.sum_comp (Tuple.sort x)]
+  have : ∀ l, (if (rowsOf x (Tuple.sort x l)).entry < ((ith x k : ℝ) : WithBot ℝ) ∧ ith x k ≤ (rowsOf x (Tuple.sort x l)).age then (rowsOf x (Tuple.sort x l)).n else 0) =
+      if k ≤ l then 1 else 0 := fun l => by
+    have h1 : ith x k ≤ (rowsOf x (Tuple.sort x l)).age ↔ k ≤ l := mono.le_iff_le
+    by_cases hkl : k ≤ l
+    · rw [ite_eq_left ⟨WithBot.bot_lt_coe _, h1.2 hkl⟩, ite_eq_left hkl]; rfl
+    · rw [ite_eq_right fun h' => hkl (h1.1 h'.2), ite_eq_right hkl]
+  rw [Finset.sum_congr rfl fun l _ => this l, Finset.sum_ite, Finset.sum_const, Finset.sum_const_zero, add_zero, nsmul_eq_mul, mul_one]
+  have : (Finset.univ.filter fun l => k ≤ l) = Finset.Ici k := by ext l; simp
+  rw [this, Fin.card_Ici, Nat.cast_sub k.2.le]
+
 /-- With all ages different, Nelson and Aalen's estimate at the `i`-th failure is `1 / n + 1 / (n - 1) + ... + 1 / (n - i)`. -/
 lemma nelson_aalen_ith {x : Fin n → ℝ} (hx : Function.Injective x) (i : Fin n) :
     stepHazard (rowsOf x) (kmShare (rowsOf x)) (ith x i) = ∑ l ∈ Finset.range (i + 1), 1 / ((n : ℝ) - l) := by
   classical
   have mono : StrictMono (ith x) := (Tuple.monotone_sort x).strictMono_of_injective (hx.comp (Tuple.sort x).injective)
-  have d : ∀ k, deaths (rowsOf x) (ith x k) = 1 := fun k => by
-    rw [deaths, Finset.sum_eq_single (Tuple.sort x k)]
-    · simp [rowsOf, ith]
-    · intro j _ hj; exact ite_eq_right fun h' => hj (hx h'.2)
-    · intro h'; exact absurd (Finset.mem_univ _) h'
-  have r : ∀ k, atRisk (rowsOf x) (ith x k) = n - k := fun k => by
-    rw [atRisk, ← Equiv.sum_comp (Tuple.sort x)]
-    have : ∀ l, (if (rowsOf x (Tuple.sort x l)).entry < ((ith x k : ℝ) : WithBot ℝ) ∧ ith x k ≤ (rowsOf x (Tuple.sort x l)).age then (rowsOf x (Tuple.sort x l)).n else 0) =
-        if k ≤ l then 1 else 0 := fun l => by
-      have h1 : ith x k ≤ (rowsOf x (Tuple.sort x l)).age ↔ k ≤ l := mono.le_iff_le
-      by_cases hkl : k ≤ l
-      · rw [ite_eq_left ⟨WithBot.bot_lt_coe _, h1.2 hkl⟩, ite_eq_left hkl]; rfl
-      · rw [ite_eq_right fun h' => hkl (h1.1 h'.2), ite_eq_right hkl]
-    rw [Finset.sum_congr rfl fun l _ => this l, Finset.sum_ite, Finset.sum_const, Finset.sum_const_zero, add_zero, nsmul_eq_mul, mul_one]
-    have : (Finset.univ.filter fun l => k ≤ l) = Finset.Ici k := by ext l; simp
-    rw [this, Fin.card_Ici, Nat.cast_sub k.2.le]
   have e : (failTimes (rowsOf x)).filter (· ≤ ith x i) = (Finset.Iic i).image (ith x) := by
     ext t
     simp only [Finset.mem_filter, Finset.mem_image, Finset.mem_Iic]
@@ -243,7 +248,7 @@ lemma nelson_aalen_ith {x : Fin n → ℝ} (hx : Function.Injective x) (i : Fin 
     · rintro ⟨k, hk, rfl⟩
       exact ⟨by simp [failTimes, rowsOf, ith], mono.monotone hk⟩
   rw [stepHazard, e, Finset.sum_image fun a _ b _ h => mono.injective h]
-  have : ∀ k ∈ Finset.Iic i, kmShare (rowsOf x) (ith x k) = 1 / ((n : ℝ) - (k : ℕ)) := fun k _ => by rw [kmShare, d, r]
+  have : ∀ k ∈ Finset.Iic i, kmShare (rowsOf x) (ith x k) = 1 / ((n : ℝ) - (k : ℕ)) := fun k _ => by rw [kmShare, deaths_ith hx, atRisk_ith hx]
   rw [Finset.sum_congr rfl this]
   refine Finset.sum_bij (fun (k : Fin n) _ => (k : ℕ)) (fun k hk => ?_) (fun a _ b _ h => Fin.ext h) (fun l hl => ?_) fun _ _ => rfl
   · have : k ≤ i := Finset.mem_Iic.1 hk; have : (k : ℕ) ≤ i := this; exact Finset.mem_range.2 (by omega)
