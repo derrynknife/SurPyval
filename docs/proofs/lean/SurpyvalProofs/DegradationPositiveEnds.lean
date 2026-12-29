@@ -405,6 +405,56 @@ theorem positive_three_both_open {R' : ℝ} (h : LogConcaveLaw F g ψ) (hy : ∀
   refine mul_pos (mul_pos hbest.2.1 h4) (sub_pos.2 ?_)
   exact one_div_lt_one_div_of_lt (mul_pos hm hdS) (mul_lt_mul_of_pos_left hlt hm)
 
+/-- With three times in all the likelihood of the other rows on any line that is above 0 at them lies below a plane that touches it
+at the best path that is 0 at `T`. -/
+lemma side_tangent (h : LogConcaveLaw F g ψ) (hs : StrictAnti ψ) (hy : ∀ i, 0 < y i)
+    (hbest : IsSideBest F g φ y know T m b) {S R : ℝ} (hS : S ≠ T) (hR : R ≠ T) (hSR : S ≠ R)
+    (h3 : ∀ i, φ i = T ∨ φ i = S ∨ φ i = R) {θ : ℝ × ℝ × ℝ} (hpaths : ∀ i ∈ others φ T, 0 < pathAt φ θ i) (hb' : 0 < θ.2.2) :
+    ∑ i ∈ others φ T, rowLik F g (y i) (pathAt φ θ i) θ.2.2 (know i) ≤ sideLik F g φ y know T m b
+      + θ.2.2 * (slopesAt F g ψ φ y know T m b R * ((log |R - T| - log (θ.1 + θ.2.1 * R)) - (log |S - T| - log (θ.1 + θ.2.1 * S)))) := by
+  have hm := hbest.1
+  have hb := hbest.2.1
+  obtain ⟨e1, e2⟩ := endSlope_three h hy hbest hS hR hSR h3
+  set b' := θ.2.2 with hb'def
+  let α : ℝ → ℝ := fun x => θ.1 + θ.2.1 * x
+  have hα : ∀ i, pathAt φ θ i = α (φ i) := fun i => rfl
+  let c : ℝ → ℝ := fun x => log |x - T| - log (α x)
+  -- each row lies below its tangent
+  have hrow : ∀ i ∈ others φ T, rowLik F g (y i) (pathAt φ θ i) b' (know i) ≤ rowLik F g (y i) (m * |φ i - T|) b (know i)
+      + ((b' - b) * (partSlope F g ψ (know i) (b * log (y i / (m * |φ i - T|))) * log (y i / |φ i - T|)
+          + if know i = .exact then 1 / b else 0)
+        + (b' * c (φ i) + b * log m) * partSlope F g ψ (know i) (b * log (y i / (m * |φ i - T|)))) := by
+    intro i hi
+    have hd := far_pos (mem_others.1 hi)
+    rw [rowLik_eq h (hy i) hb', rowLik_eq h (hy i) hb]
+    have t1 := below_line (part_concave h hs (know i)).concaveOn (part_hasDerivAt h (know i) (b * log (y i / (m * |φ i - T|))))
+      (b' * log (y i / pathAt φ θ i))
+    have t2 := log_le_sub_one_of_pos (div_pos hb' hb)
+    rw [log_div hb'.ne' hb.ne'] at t2
+    have ed : b' * log (y i / pathAt φ θ i) - b * log (y i / (m * |φ i - T|))
+        = (b' - b) * log (y i / |φ i - T|) + (b' * c (φ i) + b * log m) := by
+      rw [hα, log_div (hy i).ne' (by rw [← hα]; exact (hpaths i hi).ne'), log_div (hy i).ne' (mul_pos hm hd).ne',
+        log_mul hm.ne' hd.ne', log_div (hy i).ne' hd.ne']
+      simp only [c]; ring
+    rw [ed] at t1
+    have e3 : b' / b - 1 = (b' - b) * (1 / b) := by field_simp
+    rw [e3] at t2
+    split_ifs <;> nlinarith
+  have hsum := Finset.sum_le_sum hrow
+  rw [Finset.sum_add_distrib, Finset.sum_add_distrib, ← Finset.mul_sum, (side_flat h hy hbest).2, mul_zero, zero_add,
+    two_others hSR hS hR h3 (fun i => partSlope F g ψ (know i) (b * log (y i / (m * |φ i - T|)))) fun x => b' * c x + b * log m]
+    at hsum
+  have eS : (∑ i, if φ i = S then partSlope F g ψ (know i) (b * log (y i / (m * |φ i - T|))) else 0)
+      = -slopesAt F g ψ φ y know T m b R := e1
+  have eR : (∑ i, if φ i = R then partSlope F g ψ (know i) (b * log (y i / (m * |φ i - T|))) else 0)
+      = slopesAt F g ψ φ y know T m b R := rfl
+  rw [eS, eR] at hsum
+  have hside : ∑ i ∈ others φ T, rowLik F g (y i) (m * |φ i - T|) b (know i) = sideLik F g φ y know T m b := rfl
+  rw [hside] at hsum
+  refine hsum.trans (le_of_eq ?_)
+  simp only [c, α]
+  ring
+
 /-- **Theorem 26 (f)** of degradation_joint.rst. With three times in all there is no best answer if `D_T ≤ 0` at an open end `T`.
 `S` is the nearer of the other two. -/
 theorem positive_three_none (h : LogConcaveLaw F g ψ) (hs : StrictAnti ψ) (hy : ∀ i, 0 < y i) (hT : OpenEnd φ know T)
@@ -453,36 +503,7 @@ theorem positive_three_none (h : LogConcaveLaw F g ψ) (hs : StrictAnti ψ) (hy 
     have h9 := log_le_log (mul_pos hdS h6) h8
     rw [log_mul hdS.ne' h6.ne', log_mul hdR.ne' h5.ne'] at h9
     simp only [c]; linarith
-  -- each row lies below its tangent
-  have hrow : ∀ i ∈ others φ T, rowLik F g (y i) (pathAt φ θ i) b' (know i) ≤ rowLik F g (y i) (m * |φ i - T|) b (know i)
-      + ((b' - b) * (partSlope F g ψ (know i) (b * log (y i / (m * |φ i - T|))) * log (y i / |φ i - T|)
-          + if know i = .exact then 1 / b else 0)
-        + (b' * c (φ i) + b * log m) * partSlope F g ψ (know i) (b * log (y i / (m * |φ i - T|)))) := by
-    intro i hi
-    have hd := far_pos (mem_others.1 hi)
-    rw [rowLik_eq h (hy i) hb', rowLik_eq h (hy i) hb]
-    have t1 := below_line (part_concave h hs (know i)).concaveOn (part_hasDerivAt h (know i) (b * log (y i / (m * |φ i - T|))))
-      (b' * log (y i / pathAt φ θ i))
-    have t2 := log_le_sub_one_of_pos (div_pos hb' hb)
-    rw [log_div hb'.ne' hb.ne'] at t2
-    have ed : b' * log (y i / pathAt φ θ i) - b * log (y i / (m * |φ i - T|))
-        = (b' - b) * log (y i / |φ i - T|) + (b' * c (φ i) + b * log m) := by
-      rw [hα, log_div (hy i).ne' (by rw [← hα]; exact (hpaths i).ne'), log_div (hy i).ne' (mul_pos hm hd).ne',
-        log_mul hm.ne' hd.ne', log_div (hy i).ne' hd.ne']
-      simp only [c]; ring
-    rw [ed] at t1
-    have e3 : b' / b - 1 = (b' - b) * (1 / b) := by field_simp
-    rw [e3] at t2
-    split_ifs <;> nlinarith
-  have hsum := Finset.sum_le_sum hrow
-  rw [Finset.sum_add_distrib, Finset.sum_add_distrib, ← Finset.mul_sum, (side_flat h hy hbest).2, mul_zero, zero_add,
-    two_others hSR hS hR h3 (fun i => partSlope F g ψ (know i) (b * log (y i / (m * |φ i - T|)))) fun x => b' * c x + b * log m]
-    at hsum
-  have eS : (∑ i, if φ i = S then partSlope F g ψ (know i) (b * log (y i / (m * |φ i - T|))) else 0)
-      = -slopesAt F g ψ φ y know T m b R := e1
-  have eR : (∑ i, if φ i = R then partSlope F g ψ (know i) (b * log (y i / (m * |φ i - T|))) else 0)
-      = slopesAt F g ψ φ y know T m b R := rfl
-  rw [eS, eR] at hsum
+  have hsum := side_tangent h hs hy hbest hS hR hSR h3 (θ := θ) (fun i _ => hpaths i) hb'
   -- where one of the two times has no row its sum is 0
   have hprod : slopesAt F g ψ φ y know T m b R * (c R - c S) ≤ 0 := by
     by_cases hex : (∃ i, φ i = S) ∧ ∃ j, φ j = R
@@ -495,8 +516,6 @@ theorem positive_three_none (h : LogConcaveLaw F g ψ) (hs : StrictAnti ψ) (hy 
           linarith
         · exact Finset.sum_eq_zero fun i _ => ite_eq_right fun hi => hx ⟨i, hi⟩
       rw [h0, zero_mul]
-  have hside : ∑ i ∈ others φ T, rowLik F g (y i) (m * |φ i - T|) b (know i) = sideLik F g φ y know T m b := rfl
-  rw [hside] at hsum
   have hend : ∑ i ∈ atEnd φ T, rowLik F g (y i) (pathAt φ θ i) b' (know i) < 0 := by
     refine Finset.sum_neg (fun i hi => ?_) ⟨e, mem_atEnd.2 he⟩
     rw [hT.2.2 i (mem_atEnd.1 hi)]

@@ -185,11 +185,11 @@ def isFailure : Known → ℝ
   | _ => 0
 
 open Classical in
-/-- What the row costs for each `k`: `g`, and `(1 + t) M` for one with a beginning; a failure at `m` has more. -/
+/-- What the row costs for each `k`: `g`, and `(1 + t) M` for one with a beginning; a failure at `m` has more; a unit found failed at `m` or after it nothing. -/
 noncomputable def cost (m r lam k g b M : ℝ) : Known → ℝ
   | .failedAt y => if y = m then g + (1 - lam) * (log (b * k * (1 - lam)) - 1) else g
   | .running y => g + (1 + rowT m r (.running y)) * M
-  | .failedBy _ => g
+  | .failedBy y => if y < m then g else 0
   | .failedBetween l z => g + (1 + rowT m r (.failedBetween l z)) * M
 
 lemma rowT_pos {m r : ℝ} (hr : 0 < r) {row : Row} (h : row.Legal) (hf : Fits m row.known) : 0 ≤ rowT m r row.known := by
@@ -283,7 +283,6 @@ lemma row_le (S : SmallLaw D k g b M) {m r lam : ℝ} (hr : 0 < r) (hlam : lam <
       have h1 : ∫ x in Iic (ρ * y - a), D x ≤ 1 := by
         rw [← S.one]; exact setIntegral_le_integral S.integrable (.of_forall fun x => (S.pos x).le)
       have := log_nonpos h0.le h1
-      have := mul_nonneg hk.le S.hg
       rw [log_one]; linarith
   | failedBetween l z =>
     have hl : l < m := hf
@@ -324,10 +323,11 @@ open Classical in
 /-- `n_T`, the failures at `m`. -/
 noncomputable def atLast (rows : List Row) (m : ℝ) : ℝ := (rows.map fun row => row.n * if row.known = .failedAt m then 1 else 0).sum
 
-/-- What the program and the page call `C`: `γ` for each unit and `(1 + t) M` for each with a beginning. -/
+open Classical in
+/-- What the program and the page call `C`: `γ` for each unit and `(1 + t) M` for each with a beginning; 0 for a unit found failed at `m` or after it. -/
 noncomputable def bigC (rows : List Row) (m r g M : ℝ) : ℝ := (rows.map fun row => row.n * match row.known with
   | .failedAt _ => g
-  | .failedBy _ => g
+  | .failedBy y => if y < m then g else 0
   | known => g + (1 + rowT m r known) * M).sum
 
 /-- **Theorems 7 and 12** of larger_families.rst. The law stops at `m` and has the rate `r`; every failure is at `m` or before it, every other range that

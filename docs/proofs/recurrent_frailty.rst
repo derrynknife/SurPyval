@@ -1364,7 +1364,7 @@ The likelihood at :math:`\delta` is the mean over :math:`\beta` of
 and as :math:`\theta \to 0` for a variance of 0. :math:`\blacksquare`
 
 **Theorem 25.** (the fit in hand). *Let there be a best answer by Theorem 18. If
-the best variances are both above 0, then for every* :math:`\epsilon > 0`
+no best answer has a variance of 0, then for every* :math:`\epsilon > 0`
 *finitely many ceilings show that nothing is more than* :math:`\epsilon` *above a
 fit that is best.*
 

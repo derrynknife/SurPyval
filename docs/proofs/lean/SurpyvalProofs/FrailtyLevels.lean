@@ -118,13 +118,9 @@ theorem gamma_split_any (φ : κ → ℝ) {ν : ℝ} (hν : 0 < ν) :
     ring
   simp only [h, Finset.sum_add_distrib]; ring
 
-/-- The braces of Theorem 9a for the gamma are convex in `ν`. -/
-theorem gammaP'_convex (φ : κ → ℝ) : ConvexOn ℝ (Ioi 0) (gammaP' d φ) := by
-  refine convexOn_sum_add _ (convex_Ioi 0) _ fun g _ => ?_
-  set H := d.hazard φ g
-  have hH : 0 ≤ H := hazard_nonneg d φ g
-  set D : ℝ := ((d.count g : ℕ) : ℝ)
-  have hD : 0 ≤ D := Nat.cast_nonneg _
+/-- One group's part of the braces is convex in `ν`, for any number of failures and any hazard from 0. -/
+lemma gamma_brace_convex {D H : ℝ} (hD : 0 ≤ D) (hH : 0 ≤ H) :
+    ConvexOn ℝ (Ioi 0) fun ν => ν * log ν - (D + ν) * log (ν + H) := by
   have d1 (ν : ℝ) (hν : 0 < ν) : HasDerivAt (fun ν => ν * log ν - (D + ν) * log (ν + H))
       (log ν + 1 - log (ν + H) - (D + ν) / (ν + H)) ν := by
     have a := (hasDerivAt_id' ν).mul (hasDerivAt_log hν.ne')
@@ -154,6 +150,10 @@ theorem gammaP'_convex (φ : κ → ℝ) : ConvexOn ℝ (Ioi 0) (gammaP' d φ) :
       refine Filter.EventuallyEq.deriv_eq ?_
       filter_upwards [Ioi_mem_nhds hν] with x hx using (d1 x hx).deriv
     rw [this]; positivity
+
+/-- The braces of Theorem 9a for the gamma are convex in `ν`. -/
+theorem gammaP'_convex (φ : κ → ℝ) : ConvexOn ℝ (Ioi 0) (gammaP' d φ) :=
+  convexOn_sum_add _ (convex_Ioi 0) _ fun g _ => gamma_brace_convex (Nat.cast_nonneg _) (hazard_nonneg d φ g)
 
 variable {d}
 
@@ -188,7 +188,7 @@ theorem gamma_ceiling (he : IsLevel d e) {ν₀ ν₁ ν₂ P₁ P₂ : ℝ} (h�
   -- the tangent is above `C` at `ν`; the rest is the general corollary with the tangent for `C`
   have t := le_tangent (gammaC_concave d) h₀ (gammaC_hasDerivAt d h₀) (show ν ∈ Ioi 0 from hν0)
   set c := ∑ g, ∑ k ∈ Finset.range (d.count g), 1 / (ν₀ + k)
-  have q := ceiling (C := fun ν => gammaC d ν₀ + c * (ν - ν₀)) (p := gammaP d φ') (S := univ) (ν₀ := ν₀) (c := c)
+  have q := frailty_corollary (C := fun ν => gammaC d ν₀ + c * (ν - ν₀)) (p := gammaP d φ') (S := univ) (ν₀ := ν₀) (c := c)
     (by
       refine ⟨convex_univ, fun x _ y _ a b _ _ hab => le_of_eq ?_⟩
       simp only [smul_eq_mul]; linear_combination (gammaC d ν₀ - c * ν₀) * hab)

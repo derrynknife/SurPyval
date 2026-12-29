@@ -1,6 +1,6 @@
 # weibull_direct_late.rst
 
-Read: READY at bb7bb4105
+Read: READY at bb7bb4105; Theorem 8 (d) at fcd6c9ebc and Theorem 9 (b) at 1a36ed48b
 
 A Weibull from failures at known ages and units still running, each under watch from an age of its own, and what goes with it.
 
@@ -15,7 +15,8 @@ A Weibull from failures at known ages and units still running, each under watch 
 | Theorem 2 | One look says how far off the best shape is, and that there is one. | A, `q ≤ 1/2` | `late_look_start`, `late_look_late`; the round numbers `1.39 q / k` and `0.24 q b`: `SlowBend.look'`, `late_look_share` | `LateLook`, `OneLook`, `LateLastShape` | |
 | Theorem 3 | Newton's steps from `q ≤ 1/4` go to the best shape, and `q` falls to 0.73 of its square. | A | `late_steps_start`, `late_steps_late`, `SlowBend.steps` | `LateLook`, `OneLook` | The bounds of `q_3`, `q_4`, `q_5` are a little wider in Lean: 1.9e-6, 2.7e-12, 5.4e-24. |
 | Lemma 2 | Two ends for the search. | A | `late_upper_end`, `late_lower_end_page`, `late_lower_end_late` | `LateEnds` | |
-| Theorems 4, 5 | The search with two ends has `q ≤ 1/4` after a number of looks known beforehand, whatever places are proposed. | A | `late_search_start`, `late_search_late` | `LateSearch` | |
+| Theorem 4 | The search with two ends and Newton's places has `q ≤ 1/4` after at most `2 h + 2` looks, `h` from the first two ends; from there Theorem 3 holds. | A, a best shape between the ends | `late_search_start`, `late_search_late` with `J = 0` and Newton's places as the proposals | `LateSearch` | |
+| Theorem 5 | The same with any places proposed, after at most `2 h + 2 + J` looks. | The same | `late_search_start`, `late_search_late`; the count is `hunt_width` | `LateSearch` | |
 | "Good proposals", all late | Halley's step for `F` from `q ≤ 1/4` leaves at most `1.72 q ^ 2`. | A, all late; any `F` with a constant `k` | `halley_step` | `LateLastSteps` | |
 | "Good proposals", from the start | Halley's step in the log of the shape from `q ≤ 1/4`, where the size of `b F` is at most 1/2, leaves at most `0.94 q`, and at most `0.6 q` from `q ≤ 1/8`. | A, some from the start | `halley_log_step`, `halley_log_step_near` | `LateLastSteps`, `LateHalleyNumbers` | |
 | "Good proposals", the last steps | From `q ≤ 1/4` places that are Newton's or Halley's, in any order, go to the best shape; `q ≤ 0.94 ^ n / 4` after `n` of them, `q ≤ 0.6 ^ n / 8` after `12 + n`; each says how far off it is. | A | `late_last_steps_start`, `late_last_steps_late` | `LateLastShape` | |
@@ -30,9 +31,9 @@ A Weibull from failures at known ages and units still running, each under watch 
 | Theorem 8 (a) | With all running units at `T` the likelihood splits, and the best share is `(r / N) / F(T)` or 1. | Failures up to `T`, running units at `T`, all from the start; any law with `F(T) > 0` | `share_split`, `share_best_iff` | `LateShare` | |
 | Theorem 8 (b) | The best law of the failures alone, if it has `F(T) ≥ r / N`, is a best answer. | The same, any set of laws | `share_from_failures` | `LateShare` | |
 | Theorem 8 (c) | If a law expects more failures than there were, the share 1 is not the best with it. | The same | `share_below_one` | `LateShare` | |
-| Theorem 8 (d) | For seven families the plain fit is the best answer exactly if it expects no more. | | | | Not in Lean: it rests on Theorem 5 of `limited_share.rst`. |
+| Theorem 8 (d) | For seven families the plain fit, with the share 1, is the best answer and the only one exactly if it expects no more failures by `T` than there were. If it expects more, a best answer has a share below 1, `(r / N) / F(T)`, and the law that is the only best one of the failures alone. | The data of Theorem 8, both kinds of unit; the Normal, LogNormal, Gamma, Beta, InverseGaussian, Exponential and Rayleigh (`limited_share_normal` and the like) | `share_one_iff`, `share_less` | `LimitedSharePlain`, `LimitedShareFamilies`, `LimitedShareFamiliesMore` | |
 | Theorem 9 (a) | At a peak with the share 1 the Weibull is the plain fit. It is a peak if its `F(T)` is below `r / N`, and none if above. | The data of Theorem 8, a Weibull | `share_one_is_plain`, `plain_is_top`, `plain_is_no_top`, `plain_likelihood`; its `F(T)`: `plain_chance` | `LateShareWeibull` | |
-| Theorem 9 (b) | With `r / N ≥ 0.9502` there is one peak. | | | | Not in Lean: it rests on Theorem 9 of `counting_peaks.rst`. |
+| Theorem 9 (b) | With `r / N ≥ 1 - e^-3 = 0.9502` there is one peak in all: the plain fit with the share 1 if that expects no more than `r / N` to have failed by `T` (also if just that), else one with a share below 1. | The data of Theorem 8 with failures at two different ages, a Weibull | `one_share_peak`; that there is a plain fit: `plain_exists`; that a peak with a share below 1 is one of the failures alone: `below_one` | `LateShareNearlyAll`, on `CountingPeaksRightEnd` | |
 
 *By computation only*, on the page too: the number of looks on made-up samples; the example with two peaks; that there are never two peaks with a share below 1.
 

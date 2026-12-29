@@ -516,7 +516,7 @@ x) / m_2`. :math:`w_1 < w_2 \le 0` is the same from the other side, with
 :math:`e^{Q w} \le 1`. The sign of :math:`m_1 + m_2` tells the two apart.
 :math:`\blacksquare`
 
-**Theorem 6.** (The ceiling.) *If the bounds of Lemma 3 on* :math:`|Q| \ge 1/4`,
+**Theorem 6.** (The ceiling.) *Let no one age explain every row. If the bounds of Lemma 3 on* :math:`|Q| \ge 1/4`,
 *down to* :math:`k = 0` *on both sides, and those of Theorem 5 on a cover of*
 :math:`|Q| \le 1/4`, *are all at most* :math:`\ell(\text{fit}) + \epsilon`, *then no
 parameter values are above the fit by more than* :math:`\epsilon`. *If the fit is

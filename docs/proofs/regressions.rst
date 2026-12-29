@@ -871,8 +871,8 @@ from the other end. Where :math:`F` has the exponential, :math:`|v| \le 3 + e^{-
 
 **Theorem 15.** (The cover.) *Let finitely many cells and wedges cover* :math:`b > 0`, *and
 let the ceiling of each be at most* :math:`\ell(\hat\theta) + \epsilon`. *Then no
-parameters are better than* :math:`\hat\theta` *by more than* :math:`\epsilon`. *If also,
-at* :math:`\hat\theta`, *the best* :math:`\gamma` *for its* :math:`(a, b)` *is reached with
+parameters are better than* :math:`\hat\theta` *by more than* :math:`\epsilon`. *If also
+some row is an exact failure and, at* :math:`\hat\theta`, *the best* :math:`\gamma` *for its* :math:`(a, b)` *is reached with
 a strictly negative second derivative, and the ceilings of the wedges are at most*
 :math:`\ell(\hat\theta)`, *then* :math:`\ell` *has a highest point.*
 

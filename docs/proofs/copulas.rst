@@ -688,13 +688,16 @@ The fit in hand, for one number
 \ell'(x) + K h^2 / 2`. :math:`\blacksquare`
 
 **Lemma 6.** *Let* :math:`P(\theta) = \int P_s(\theta) \, ds` *over a set that does not depend on*
-:math:`\theta`, *with* :math:`P_s > 0`. *Then* :math:`(\log P)''` *is at most the highest*
-:math:`(\log P_s)''` *plus a quarter of the square of the length of the range of* :math:`(\log
+:math:`\theta`, *with* :math:`P_s > 0`, *and let it be allowed to differentiate twice under the integral.
+Then* :math:`(\log P)''` *is at most the highest* :math:`(\log P_s)''` *plus a quarter of the square of the length of the range of* :math:`(\log
 P_s)'`.
 
 *Proof.* With the shares :math:`P_s / P` for a law of :math:`s`, :math:`(\log P)''` is the
 mean of :math:`(\log P_s)''` plus the variance of :math:`(\log P_s)'`. A
 variance is at most a quarter of the square of the range. :math:`\blacksquare`
+
+For the copulas here it is allowed: near each :math:`\theta`, :math:`P_s` and its first two
+derivatives are below functions of :math:`s` alone that can be integrated.
 
 **Lemma 7.** *For* :math:`\theta_1 < \theta_2` *in one of the four families of Lemma 1, with*
 :math:`\theta_1 \ge 0`,

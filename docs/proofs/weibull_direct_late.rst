@@ -3,16 +3,6 @@
 The Weibull Shape With Late Entry
 =================================
 
-.. What Lean has, written by scripts/proof_record.py: edit LEAN in
-   surpyval/utils/theorems.py
-
-**Checked by Lean in part.** In Lean: Lemmas 1 and 2; Theorems 1, 3, 4, 5 and 6. In Lean
-with limits: Theorem 2 (left out: that with units watched from the start it is at most
-0.24 q of b). Everything else is worked out here, and Lean has not checked it, also
-where this page calls it proven. :doc:`/What Is Proven` says what the difference is.
-
-.. (the end of what Lean has)
-
 *In plain words.* Units can come under watch when they already have some age. For failures at known ages and units still running, with any ages of entry, the best Weibull shape is again found by one equation. It says something plain: *weight every moment of watched time, on the log scale, by*
 :math:`e^{b t}`; *the best shape is the one at which the mean of the watched log age is the mean log age of the failures* (Theorem 1). One look at the data at any shape tells how far off it is (Theorem 2), three to five steps from a place that is near enough give all digits but for rounding (Theorem 3),
 and such a place is found in a number of looks known beforehand (Theorems 4 and 5). One rule serves for data with and without late entry. That is so for all data that have a best shape; by Theorem 1 the others are known beforehand.
@@ -139,14 +129,22 @@ Let :math:`\delta = |b - b^*|`. If :math:`k(b) \, \delta \le \log \frac54`, (3) 
 :math:`\blacksquare`
 
 *Good proposals.* As for data without late entry, with :math:`S = b I`, :math:`1 + b F = b S' / S`. If :math:`n_0 > 0` and this is above 0, take Halley's step for :math:`h = \log (1 + b F)` in :math:`\log b`, the factor of the first page with :math:`m = F + 1/b`, :math:`K'' = F' - 1 / b^2` and :math:`K''' = F'' + 2 / b^3`.
-If all entered late :math:`1 + b F = 1` at :math:`b = 0` whatever the data are, so nothing can be read from it there: take Halley's step for :math:`F` in :math:`b`, which is :math:`2 F F' / (2 F'^2 - F F'')`. :math:`F''` is the third central moment, from the same look. The same steps can be taken after :math:`q \le \frac14`, as Theorem 2 tells after each look how far off the answer is.
+If all entered late :math:`1 + b F = 1` at :math:`b = 0` whatever the data are, so nothing can be read from it there: take Halley's step for :math:`F` in :math:`b`, which is :math:`2 F F' / (2 F'^2 - F F'')`. :math:`F''` is the third central moment, from the same look. The same steps can be taken after :math:`q \le \frac14`, the one in :math:`\log b` only where :math:`|b F| \le \frac12`, and Newton's else. Theorem 2 tells after each look how far off the answer is.
 
 *How fast Halley's step for* :math:`F` *gets better if all entered late.* From :math:`q \le \frac14` the next :math:`q` is at most :math:`1.72 \, q^2`: by the bound below 0.108, 0.0144, 2.2e-4, 4.5e-8 and 2e-15 after one to five steps. Let :math:`k = R` and :math:`a = F F'' / (2 F'^2)`. By Lemma 1 :math:`|a| \le q / 2`. The step is :math:`\delta = - (F / F') / (1 - a)`, so :math:`k |\delta| \le q' := q / (1 - q / 2)`. As
 :math:`|F''| \le k F'`, :math:`F'` changes by a factor between :math:`e^{-q'}` and :math:`e^{q'}` on the way, and :math:`F` after the step differs from :math:`F + F' \delta = - F a / (1 - a)` by at most :math:`F' (e^{q'} - 1 - q') / k`. So the next :math:`q` is at most
 
 .. math:: e^{q'} \left( e^{q'} - 1 - q' + \frac{q^2 / 2}{1 - q / 2} \right) ,
 
-which is a power series in :math:`q` that begins with :math:`q^2` and has no term below 0; divided by :math:`q^2` it is largest at :math:`q = \frac14`, where it is 1.719. This is a bound for the worst case: near the answer the step triples the digits, as Halley's does. For the step in :math:`\log b` with units from the start no such number is given here.
+which is a power series in :math:`q` that begins with :math:`q^2` and has no term below 0; divided by :math:`q^2` it is largest at :math:`q = \frac14`, where it is 1.719. This is a bound for the worst case: near the answer the step triples the digits, as Halley's does.
+
+*And for Halley's step in* :math:`\log b` *with units from the start.* Let :math:`q \le \frac14` and :math:`|b F| \le \frac12`. Then the next :math:`q` is at most :math:`0.94 \, q`, and at most :math:`0.6 \, q` if :math:`q \le \frac18`. So after :math:`12 + n` steps, each of them this one or Newton's, :math:`q \le \frac18 \, 0.6^n`. In outline: put :math:`x = b F`, :math:`y = b^2 F'`,
+:math:`z = b^3 F''` and :math:`\beta = b k \ge 6`. Then :math:`\beta |x| = q y \le y / 4`, and :math:`|z| \le (\beta - 3) y` by Lemma 1. For such numbers the step leaves of the tangent of :math:`F`, that is of :math:`F + F' \delta`, at most :math:`0.364 \, |F|`. So :math:`p = k |\delta| \le 1.364 \, q`, and as above, with the :math:`k` of the new place, the next :math:`q` is at most
+
+.. math:: \frac{e^p \left( 0.364 \, q + e^p - 1 - p \right)}{1 - p / 6} .
+
+The bound on :math:`b F` is needed: the step's divisor has a zero near :math:`b F = -0.86`, and beside it the step has no limit. This is met: with :math:`5 \cdot 10^8` units running at 0, two failures at 1 and two at 3.187, one look with :math:`q = 0.248` has :math:`b F = -0.863`, and the step would take :math:`b` times :math:`2 \cdot 10^{-19}`. (That is outside the two ends, so it was never gone to.)
+On 3.4 million samples made to be hard, of 40 to :math:`10^8` units and more, the condition changed the way in five and the answer in none by more than its last digit or two; no fit took a look more.
 
 *In numbers.* A thousand failures from the start with :math:`R = 8` and :math:`c = 3`, :math:`l = 1/8` have :math:`h = 9`: at most 20 looks, and then five steps at the most. Such a bound is for the worst of all data. By computation, on 4,400 samples of 2 to 400 units, with late entry for none, some or all of them, with two groups, and with one failure a
 thousand times later or a million times earlier, from the middle of the range, :math:`q \le \frac14` came after 2 to 4 looks in the median and 11 at most with Theorem 4. With Theorem 5, :math:`J = 10` and the proposals named, from the plain start :math:`\min \{ 1.28255 / \text{sd}(u), (1 + \log (N / n_M)) / M \}` moved into the range, 3 to 4 looks in the median and 6 at most were enough on 3,500 other such samples for :math:`|b F| \le 10^{-12}`
@@ -228,16 +226,18 @@ alone, given that they failed by :math:`T`.
 
 In words, for the families of (d): *fit the plain law. If it expects no more failures by* :math:`T` *than there were, the limited share is 1 and adds nothing. If it expects more, the share is below 1.*
 
-**Theorem 9.** (The Weibull.) *Let there be failures at two different ages, all running units at* :math:`T`, *and let* :math:`b_1` *be the shape of the plain fit. Its chance of failure by* :math:`T` *is* :math:`1 - e^{-c_1}`, :math:`c_1 = r / (\sum_f (x_f / T)^{b_1} + m)`. *(a) A peak with* :math:`p = 1` *is there exactly if* :math:`1 - e^{-c_1} \le r / N`, *and it is the plain fit. (b) If* :math:`r / N \ge 1 - e^{-3} = 0.9502` *there is one peak
-in all: that one, or if* :math:`1 - e^{-c_1} > r / N` *one with* :math:`p < 1`.
+**Theorem 9.** (The Weibull.) *Let there be failures at two different ages, all running units at* :math:`T`, *and let* :math:`b_1` *be the shape of the plain fit. Its chance of failure by* :math:`T` *is* :math:`1 - e^{-c_1}`, :math:`c_1 = r / (\sum_f (x_f / T)^{b_1} + m)`. *(a) A peak with* :math:`p = 1` *can only be the plain fit. It is one if* :math:`1 - e^{-c_1} < r / N`, *and none if* :math:`1 - e^{-c_1} > r / N`. *(If the two are equal it need not be one.) (b) If* :math:`r / N \ge 1 - e^{-3} = 0.9502` *there is one peak
+in all: that one, also if the two are equal, or if* :math:`1 - e^{-c_1} > r / N` *one with* :math:`p < 1`.
 
 *Proof.* Let :math:`t = \log (x / T) \le 0`, :math:`c` the cumulative hazard at :math:`T`, and :math:`\sigma(b) = \sum_f e^{b t_f}`. The plain log-likelihood is :math:`P(b, c) = r \log (b c) + b \sum t_f - c \, (\sigma(b) + m)`, and :math:`L_R = P + m c - r \log (1 - e^{-c})`. By Theorem 8 (a) the best over :math:`p` is :math:`P` for :math:`c \le c_0 := - \log (1 - r/N)`, and :math:`B(r/N) + L_R` for :math:`c \ge c_0`. The two and their slopes agree at
 :math:`c_0`, where :math:`B' = 0`. At a given :math:`b` both are strictly concave in :math:`c`: for :math:`L_R` the second slope is :math:`- r / c^2 + r e^{-c} / (1 - e^{-c})^2 < 0`, as :math:`2 \sinh (c / 2) > c`. So there is one best :math:`c`, and all peaks lie on one curve over :math:`b`. The best :math:`c` is at most :math:`c_0` exactly if that of :math:`P`, :math:`r / (\sigma(b) + m)`, is. This rises with :math:`b`. So there is a :math:`b_0`, perhaps 0 or
 infinity, with :math:`p = 1` on the curve for :math:`b \le b_0` and :math:`p < 1` beyond, and the curve's height has a continuous slope.
 
-(a) For :math:`b \le b_0` the height is that of the plain fit, :math:`- r \log I(b)` with :math:`t` from the failures' mean, strictly concave by Theorem 1. So it has a peak there exactly if :math:`b_1 \le b_0` (a peak at :math:`b_0` itself is one of the plain fit, as the slope is 0 there), that is if :math:`c_1 \le c_0`.
+(a) For :math:`b \le b_0` the height is that of the plain fit, :math:`- r \log I(b)` with :math:`t` from the failures' mean, strictly concave by Theorem 1. So it has a peak below :math:`b_0` exactly if :math:`b_1 < b_0`, that is if :math:`c_1 < c_0`, and it is that of the plain fit. The slope at :math:`b_0` is that of the plain fit, so a peak at :math:`b_0` itself needs :math:`b_1 = b_0`; and with :math:`b_1 > b_0` none has :math:`p = 1`.
+If :math:`b_1 = b_0` the slope is 0 there, and beyond it can rise. *An example:* 10 failures at 0.539876061381642, one at 0.00559339874858397, and 100 units still running at :math:`T = 1`. With the ages rounded so, the plain fit has the shape 1 to 10 digits, and :math:`F(T) = r / N = 11 / 111` to 12. The shape 1.01 with :math:`p = 0.7541` has a log-likelihood that is :math:`5.3 \cdot 10^{-5}` higher,
+and 1.1 with :math:`p = 0.26853` one that is 0.0051 higher. (An earlier text of this page said that the plain fit is a peak there too. That was wrong.)
 
-(b) :math:`c_0 \ge 3`. Beyond :math:`b_0` the height is that of failures with one right truncation, on which :math:`c \ge 3`: there its slope falls at each of its zeros (``counting_peaks``, Theorem 9). So once at 0 or below it is below 0 from there on. If :math:`b_1 \le b_0` the slope at :math:`b_0` is at most 0, and there is no peak beyond. If :math:`b_1 > b_0` it is above 0 at :math:`b_0`, and there is one zero beyond at most, a peak. There is one, as the height goes to minus infinity with
+(b) :math:`c_0 \ge 3`. Beyond :math:`b_0` the height is that of failures with one right truncation, on which :math:`c \ge 3`: there its slope falls at each of its zeros (``counting_peaks``, Theorem 9). So once at 0 or below it is below 0 from there on. If :math:`b_1 \le b_0` the slope at :math:`b_0` is at most 0, so it is below 0 beyond, where there is no peak, and the plain fit is one. If :math:`b_1 > b_0` it is above 0 at :math:`b_0`, and there is one zero beyond at most, a peak. There is one, as the height goes to minus infinity with
 :math:`b \to \infty`: it is at most :math:`B(r/N) + \max_c L_R`, and :math:`L_R \le r \log (b c) + b \sum t_f - c \sigma(b) + r \max(0, - \log(1 - e^{-c}))`, whose highest value over :math:`c \ge c_0` is at most :math:`r \log b + b (\sum t_f - r \max t_f)` and a number, and the bracket is below 0 with two different ages. :math:`\blacksquare`
 
 **With fewer failed there can be two peaks, and the one with** :math:`p < 1` **can be the better.** Eleven failures at 90, one at 39, and 100 units still running at :math:`T = 100`. The plain fit has the shape 5.912 and the scale 144.53, with :math:`F(T) = 0.107126`, which is a little below :math:`r / N = 12 / 112 = 0.107143`: (6) is false, and by Theorem 9 (a) it is a peak, with the log-likelihood -82.3878. But the shape 12.640 and the scale 90.048 with

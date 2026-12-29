@@ -126,15 +126,19 @@ exactly at an age in :math:`F`. Every kind of row is of this form: failures, run
 **Theorem 2.** *At a given value of the first parameter let the density of the age* :math:`y` *be*
 :math:`g(y) e^{\eta \, T(y)} / Z(\eta)`, *with* :math:`T` *strictly monotone and* :math:`\eta` *in an open interval,
 one to one with the second parameter. (a) If every row is an exact failure, the log-likelihood is strictly concave in*
-:math:`\eta`, *in any windows. (b) If* :math:`T` *has a log-concave density, the same is true of all rows in all windows, but for one case: the law of* :math:`T` *is exponential, and the range and the window
-of every row both run on to the side on which that law has no end. These are units still running for the Weibull, the Gumbel and the Gompertz, and units
-found failed, not seen late, for the GumbelLEV. Then the log-likelihood is linear and not level. So (H) holds in both cases.*
+:math:`\eta`, *in any windows. (b) If* :math:`T` *has a log-concave density, the same is true of all rows in all windows, unless for every row the law of* :math:`T` *is exponential on the window, and the range and the
+window both run on without an end on one side. Then the log-likelihood is linear, and not level if that is the same side for all rows. So (H) holds in both cases, but where such rows of the two sides are
+all there is. For the families named below there is one such side at most, and the rows of that case are units still running for the Weibull, the Gumbel and the Gompertz, and units
+found failed, not seen late, for the GumbelLEV.*
 
 *Proof.* The derivatives of :math:`\log \int_F g e^{\eta T}` in :math:`\eta` are the mean and the variance of :math:`T` given
 :math:`F`. So a range has the second derivative :math:`\text{Var}(T | E) - \text{Var}(T | F)`, and an exact failure
 :math:`- \text{Var}(T | F) < 0`. That is (a). In (b) it is at most 0 by Lemma 1, as :math:`T` turns ranges into stretches, and below 0 but in the
-exception there. For that one the slope is the mean of :math:`T` in :math:`F` less that in :math:`E`, which has the same sign for each such row.
+exception there. For that one the slope is the mean of :math:`T` in :math:`E` less that in :math:`F`: the distance between the two ends, with the sign of the side, and the same at every :math:`\eta`.
 :math:`\blacksquare`
+
+*Two sides.* A law can be exponential on both. With the density :math:`e^{-|t|}` of :math:`T` and :math:`-1 < \eta < 1`, a unit with the range below :math:`-2` in the window below :math:`-1` adds
+:math:`-(1 + \eta)`, and one with the range above 2 in the window above 1 adds :math:`-(1 - \eta)`. Together they are level.
 
 What that gives:
 
@@ -605,7 +609,12 @@ By the inequality of Cauchy and Schwarz :math:`M_1^2 \le M M_2`, and as :math:`-
 
 .. math:: -1 + (M \log M)^2 \left( \frac{1}{m'(c)} - \frac{c}{M} \right) , \qquad M = m(-c) ,
 
-a function of :math:`c` alone (the bracket is above 0, as :math:`\chi < \psi`). It is below 0 for :math:`3 \le c \le 20` *by enclosures* (``more_examples.py``). Beyond, :math:`M \le 1 / c`, and the second term is at most :math:`1.1 \, c^2 e^{-c} \log^2 c < 10^{-4}`. Two zeros of
+a function of :math:`c` alone (the bracket is above 0, as :math:`\chi < \psi`). It is below 0 for :math:`c \ge 3`: with :math:`E = e^c`, :math:`M = 1/c - 1/(E - 1) \le 1/c < 1/e`, so :math:`- M \log M \le \log(c) / c`, and what is left is
+
+.. math:: \log^2(c) \; c \, (E - 1) (c E - E + 1) < (E - 1 - c) \left( (E - 1)^2 - c^2 E \right) .
+
+Put :math:`c = 3 + y`. Then :math:`\log c \le 1.0987 + y / 3` and :math:`E = 20.08 \, (1 + y + y^2/2 + y^3/6 + y^4/24) + t` with a :math:`t \ge 0`. With that bound for :math:`\log c` the right side less the left is a polynomial in :math:`y` and :math:`t`, and all its coefficients are above 0, as are those of the two
+factors on the right. (Enclosures in ``more_examples.py`` say the same for :math:`3 \le c \le 20`.) Two zeros of
 falling sign in a row are not possible, and :math:`g < 0` in the end (Theorem 4 (b)). :math:`\blacksquare`
 
 For :math:`c < 3` the bound is not enough, and :math:`g` can rise at a zero there. Whether two peaks are possible is **not known**.

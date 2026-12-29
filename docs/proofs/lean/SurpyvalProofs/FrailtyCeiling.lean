@@ -102,7 +102,7 @@ lemma le_tangent {C : ℝ → ℝ} {S : Set ℝ} (hC : ConcaveOn ℝ S C) {ν₀
 
 /-- **The Corollary** of `frailty.rst`, for any concave `C` and convex `p`: between `ν₁` and `ν₂` their
 sum is at most the higher of the two values of the line through the bounds plus the tangent. -/
-theorem ceiling {C p : ℝ → ℝ} {S : Set ℝ} (hC : ConcaveOn ℝ S C) {ν₀ ν₁ ν₂ c P₁ P₂ : ℝ}
+theorem frailty_corollary {C p : ℝ → ℝ} {S : Set ℝ} (hC : ConcaveOn ℝ S C) {ν₀ ν₁ ν₂ c P₁ P₂ : ℝ}
     (hp : ConvexOn ℝ (Icc ν₁ ν₂) p) (h₀ : ν₀ ∈ S) (hS : Icc ν₁ ν₂ ⊆ S) (hd : HasDerivAt C c ν₀)
     (h₁ : p ν₁ ≤ P₁) (h₂ : p ν₂ ≤ P₂) {ν : ℝ} (hν : ν ∈ Icc ν₁ ν₂) :
     C ν + p ν ≤ max (P₁ + C ν₀ + c * (ν₁ - ν₀)) (P₂ + C ν₀ + c * (ν₂ - ν₀)) := by
@@ -347,7 +347,7 @@ theorem frailty_ceiling (hM : Mixes law A r q) (hA : ConcaveOn ℝ (Ioi 0) A) {h
         (P₂ + Fintype.card γ * A ν₀ + Fintype.card γ * a * (ν₂ - ν₀)) := by
   have hS : Icc ν₁ ν₂ ⊆ Ioi 0 := fun x hx => h₁.trans_le hx.1
   rw [anyLik_split hM hL φ (hS hν)]
-  refine ceiling (C := fun ν => Fintype.card γ * A ν) (S := Ioi 0) ?_
+  refine frailty_corollary (C := fun ν => Fintype.card γ * A ν) (S := Ioi 0) ?_
     ((braces_convex hM hL φ).subset hS (convex_Icc _ _)) h₀ hS (hd.const_mul _) (b₁ φ) (b₂ φ) hν
   simpa [smul_eq_mul] using hA.smul (Nat.cast_nonneg (Fintype.card γ) : (0 : ℝ) ≤ _)
 

@@ -642,7 +642,15 @@ at most :math:`X |v_i - \mu|`, and the length at most :math:`X` times that of :m
 :math:`v - \mu` is continued by that of :math:`x`. :math:`\blacksquare`
 
 *What the code does (a computation).* It covers all :math:`c` up to where :math:`v` is within :math:`10^{-10}` of its limits by intervals, on
-each of which :math:`\vartheta` is at least its value at the middle less :math:`\Lambda` times half the length. *A climb* can end at a lower
+each of which :math:`\vartheta` is at least its value at the middle less :math:`\Lambda` times half the length. *Beyond them*, where every reading
+not at the limit has a share of at most :math:`\delta = 10^{-10}` of the greatest, :math:`\vartheta` is off its value at the limit :math:`f` by at
+most :math:`\arcsin(\delta \sqrt k / |f|)`, :math:`k` the number of those readings (:math:`f` is 1 at the last, or first, time and 0 at the
+others, less its mean for the offset path); for a Michaelis-Menten path, :math:`b` at most :math:`\delta` times the first time or at least
+:math:`1 / \delta` times the last, by at most :math:`\arcsin \delta`. For the sine of the angle between :math:`f` and :math:`w` is at most
+:math:`|f - w| / |f|`. *So*, with :math:`m \ge 0` at most the least of all these, no path of the model has a sum of squares below :math:`|y|^2 \sin^2 m`, and
+with :math:`m > 0` none has a log-likelihood more than :math:`n \log(h / \sin m)` above that of the fit, whose sum of squares is
+:math:`h^2 |y|^2`. Where the fit's angle is below those at both limits by more than the above, and for the offset path below that of the
+straight line, there is a best path. (:math:`y` less its mean for the offset path.) *A climb* can end at a lower
 peak where there are two of different heights, as there are for an exponential path when one reading of the example under Theorem 14 is moved a little. With one peak, as
 with :math:`m = 2` for the exponential path, it cannot.
 
@@ -708,7 +716,7 @@ and never 0. So :math:`L_i \ge c \, \sigma^{r_i - n_i}`, and :math:`\sum (n_i - 
 Another marker's density is bounded below there as well. :math:`\blacksquare`
 
 **Theorem 19.** (None: separation, and one law.) *(a) Without late entry or truncation: if some* :math:`d` *has* :math:`d \cdot (1, z_i) = 0` *for every item that
-failed at a known age, in an interval or by an age (found failed), and* :math:`\le 0` *for all others,* :math:`< 0` *for one, there is no best answer. (b) If some item failed at a known age, and the hazard's covariates
+failed at a known age, in an interval or by an age (found failed), and* :math:`\le 0` *for all others,* :math:`< 0` *for one that was seen past the age 0, there is no best answer. (b) If some item failed at a known age, and the hazard's covariates
 and one Weibull law put every failure at its own age (or in its interval), and no item outlived the age that they give it, there is none.*
 
 *Proof.* (a) Move :math:`(\log` of the hazard's level, its coefficients :math:`)` along :math:`d`. Given any path, the failed items' terms stay
@@ -717,7 +725,8 @@ the readings times that of a Weibull regression, which has no upper limit then (
 
 *Two stages.* A fit with ``how="two-stage"`` maximises another likelihood: that of the lifetimes, each given one path, which stage one predicts. *(a)* and *(b)* hold for
 it. In (a) the failed items' terms stay and the others' rise on every path, so on the predicted ones. In (b) :math:`\zeta = 0` leaves the Weibull regression alone. With several
-failure modes whose laws have no parameter in common the likelihood is a product, one for each mode, and one mode without a best answer is enough, in both ways of fitting. Theorem 18 is not
+failure modes whose laws have no parameter in common what the lives add is, given the paths, a product, one for each mode, and one mode without a best answer is enough, in both ways of fitting: the
+others are held, in *(b)* with no effect of the marker on them. An item that failed by another mode is one still running to this one; of one whose mode is not known *(a)* asks 0 as well. Theorem 18 is not
 of a two-stage fit: stage one goes by moments, which need no noise.
 
 **Lemma 7.** *Let the path be a polynomial of the age, or a spline whose slope is continuous (as the natural cubic one of the package), and* :math:`\log \alpha, \log \beta, \gamma, \zeta` *in a bounded set. Then*
