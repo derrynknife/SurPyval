@@ -158,7 +158,7 @@ theorem recurrent_nested_planes (hw : Seen d) {θc θi : ℝ} (hc : 0 ≤ θc) (
       ∑ j, ω j * (nestedLogLik d clus (p j) (gammaLaw θc) (gammaLaw θi) - G j (p j)) := by
   have hconc := RecurrentFrailtyNestedBetween.recurrent_nested_concave clus hw hc hi
   have h1 := Finset.sum_le_sum fun j (_ : j ∈ Finset.univ) => mul_le_mul_of_nonneg_left
-    (RecurrentFrailtySpread.plane_of_concave (range_isOpen d) hconc (hp j) (hG j) hφ) (hω j)
+    (RecurrentFrailtySpread.plane_of_concave (range_isOpen d) hconc (hp j) hφ (hG j)) (hω j)
   rw [← Finset.sum_mul, hω1, one_mul] at h1
   have h3 : ∑ j, ω j * G j φ = 0 := by
     have := congrArg (fun L : E →L[ℝ] ℝ => L φ) h0
