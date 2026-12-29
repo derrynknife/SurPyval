@@ -6,7 +6,7 @@ import SurpyvalProofs.RegressionsByMomentsOneAnswer
 
 Theorem 4 of `docs/proofs/regressions_by_moments.rst`. That the equation of the shape has one root is
 Theorem 1 of `docs/proofs/direct_moments_and_spacings.rst`; it is proven here by the product of the gamma
-function. The five steps of that theorem are a hypothesis here.
+function. The five steps of that theorem are a hypothesis here (`FiveSteps`), which `RegressionsByMomentsFilled.lean` fills.
 -/
 
 open Real Set Filter Topology MeasureTheory Surpyval

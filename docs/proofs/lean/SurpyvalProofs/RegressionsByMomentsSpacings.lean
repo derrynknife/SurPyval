@@ -9,8 +9,8 @@ coefficients by moments, and the baseline is the Weibull with the highest produc
 
 The page takes from others that this product is the likelihood of made-up rows (Theorem 6 of
 `other_measures.rst`) and that the best one is there (Theorem 7 of that page): both are proven here for the
-Weibull and failures alone, the second by `best_iff_no_windows`. That Newton's steps reach it is Theorem 5 of
-`direct_moments_and_spacings.rst`, and a hypothesis here.
+Weibull and failures alone, the second by `best_iff_no_windows`. That Newton's steps reach it is in
+`RegressionsByMomentsClimb.lean`.
 -/
 
 open Real Set Filter Topology Surpyval
@@ -121,21 +121,25 @@ lemma madeUp_two_ages (hy : ∀ i, 0 < y i) {i j : ι} (h : y i ≠ y j) :
   ⟨_, _, (min_lt_max h).ne, ⟨_, first_mem n y, ages_pos hy (min_mem y), rfl⟩,
     ⟨_, last_mem n y, ages_pos hy (max_mem y), rfl⟩⟩
 
-lemma madeUp_two_ends (hy : ∀ i, 0 < y i) {i j : ι} (h : y i ≠ y j) :
-    ∃ row ∈ madeUp n y, row.TwoEnds := by
+/-- Two different ages give a pair of neighbours. -/
+lemma some_neighbours {i j : ι} (h : y i ≠ y j) : ∃ b, ((ages y).min' (ages_nonempty y), b) ∈ neighbours y := by
   classical
   set a := (ages y).min' (ages_nonempty y) with ha
   have hne : ((ages y).filter fun t => a < t).Nonempty :=
     ⟨_, Finset.mem_filter.mpr ⟨max_mem y, min_lt_max h⟩⟩
-  set b := ((ages y).filter fun t => a < t).min' hne with hbdef
   obtain ⟨hb1, hb2⟩ := Finset.mem_filter.mp (Finset.min'_mem _ hne)
-  have hq : (a, b) ∈ neighbours y := by
-    refine Finset.mem_filter.mpr ⟨Finset.mem_product.mpr ⟨min_mem y, hb1⟩, hb2, ?_⟩
-    rintro c hc ⟨h1, h2⟩
-    exact absurd h2 (not_lt.mpr (Finset.min'_le _ _ (Finset.mem_filter.mpr ⟨hc, h1⟩)))
-  refine ⟨⟨.failedBetween a b, 0, ⊤, 1⟩, ?_, Or.inr ⟨a, b, rfl, ages_pos hy (min_mem y)⟩⟩
+  refine ⟨((ages y).filter fun t => a < t).min' hne,
+    Finset.mem_filter.mpr ⟨Finset.mem_product.mpr ⟨min_mem y, hb1⟩, hb2, ?_⟩⟩
+  rintro c hc ⟨h1, h2⟩
+  exact absurd h2 (not_lt.mpr (Finset.min'_le _ _ (Finset.mem_filter.mpr ⟨hc, h1⟩)))
+
+lemma madeUp_two_ends (hy : ∀ i, 0 < y i) {i j : ι} (h : y i ≠ y j) :
+    ∃ row ∈ madeUp n y, row.TwoEnds := by
+  obtain ⟨b, hq⟩ := some_neighbours h
+  refine ⟨⟨.failedBetween ((ages y).min' (ages_nonempty y)) b, 0, ⊤, 1⟩, ?_,
+    Or.inr ⟨_, b, rfl, ages_pos hy (min_mem y)⟩⟩
   simp only [madeUp, List.mem_cons, List.mem_append, List.mem_map, Finset.mem_toList]
-  exact Or.inr (Or.inr (Or.inl ⟨(a, b), hq, rfl⟩))
+  exact Or.inr (Or.inr (Or.inl ⟨_, hq, rfl⟩))
 
 lemma madeUp_not_explained (hy : ∀ i, 0 < y i) {i j : ι} (h : y i ≠ y j) : ¬OneAgeExplains (madeUp n y) := by
   rintro ⟨t, -, ht⟩
@@ -421,29 +425,6 @@ theorem moments_spacings_line [Nonempty ι] (hn : ∀ i, 1 ≤ n i) (hx : ∀ i,
     rw [← h3, ← rpow_mul (by positivity), mul_one_div_cancel hb.ne', rpow_one]
     field_simp
 
-/-- What Theorem 5 of direct_moments_and_spacings.rst says of Newton's steps on the likelihood of made-up
-rows: with two different ends in the data they reach the best answer from any start. `steps rows start k` is the
-place after `k` steps. -/
-def StepsReach (steps : List Row → ℝ × ℝ → ℕ → ℝ × ℝ) : Prop :=
-  ∀ rows : List Row, (∀ row ∈ rows, row.Legal ∧ row.NoWindow) →
-    (∃ e e' : ℝ, e ≠ e' ∧ (∃ row ∈ rows, row.HasEnd e) ∧ ∃ row ∈ rows, row.HasEnd e') →
-    (∃ row ∈ rows, row.TwoEnds) →
-    ∀ a b, IsBest rows a b → ∀ start : ℝ × ℝ, 0 < start.1 → 0 < start.2 →
-      Tendsto (steps rows start) atTop (𝓝 (a, b))
-
-/-- **Theorem 5** of regressions_by_moments.rst: Newton's steps of the page on moments and spacings reach
-the best answer from any start, by Theorem 5 of that page. -/
-theorem moments_spacings_steps [Nonempty ι] {steps : List Row → ℝ × ℝ → ℕ → ℝ × ℝ}
-    (hsteps : StepsReach steps) (hn : ∀ i, 1 ≤ n i) (hx : ∀ i, 0 < x i) (hR : FullRank z)
-    {best : Fin (p + 1) → ℝ} (hb : SolvesMoments n x z best) (h : ¬Explained x z) {a b : ℝ}
-    (hab : IsBestSpacings n (broughtAge x z best) a b) {start : ℝ × ℝ} (h1 : 0 < start.1)
-    (h2 : 0 < start.2) :
-    Tendsto (steps (madeUp n (broughtAge x z best)) start) atTop (𝓝 (a, b)) := by
-  obtain ⟨i, j, hij⟩ := two_brought (fun i => one_pos.trans_le (hn i)) hx hR hb h
-  have hy := broughtAge_pos (z := z) hx best
-  exact hsteps _ (madeUp_ok hy) (madeUp_two_ages hy hij) (madeUp_two_ends hy hij) a b
-    ((best_rows hn a b).mp hab) start h1 h2
-
 end regression
 
 end Surpyval.RegressionsByMomentsSpacings
@@ -453,4 +434,3 @@ end Surpyval.RegressionsByMomentsSpacings
 #print axioms Surpyval.RegressionsByMomentsSpacings.moments_spacings_iff
 #print axioms Surpyval.RegressionsByMomentsSpacings.moments_spacings_none
 #print axioms Surpyval.RegressionsByMomentsSpacings.moments_spacings_line
-#print axioms Surpyval.RegressionsByMomentsSpacings.moments_spacings_steps
