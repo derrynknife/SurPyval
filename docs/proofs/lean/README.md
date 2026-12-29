@@ -710,6 +710,19 @@ What was tried and found: [`notes/truncated.md`](notes/truncated.md).
 | Theorem 17 (a) | On a triangle of the parameters the log-likelihood is at most the highest, over the corners, of the sum of the rows' planes: Gamma, Beta, InverseGaussian. | all rows, the edges included | `tilt_row_below_plane`, `tilt_below_corner` | `TruncatedPlanes.lean` |  |
 | Theorem 17 (b) | The same for the BirnbaumSaunders. | all rows, the edges included | `saunders_below_corner` | `TruncatedPlanes.lean` |  |
 
+### truncated_late_normal
+
+What was tried and found: [`notes/truncated_late_normal.md`](notes/truncated_late_normal.md).
+
+| Of the page | In one sentence | Data | Lean theorem | File | What is left out |
+| --- | --- | --- | --- | --- | --- |
+| Theorem 8a, step 1 | `0 < N < 1`, `N² < e < N < 2 e` at every `v`, and `K̇` rises. | - | `curve_sizes`, `Kdot_mono` | `TruncatedLateNormalCurve` |  |
+| Theorem 8a, step 2 | `0 < D < τ² / M` at every other `v`. | - | `curve_between` | `TruncatedLateNormalCurve` |  |
+| Theorem 8a, step 3 | Where both slopes are 0 the second slope is below 0 in every direction, and such a place is higher than any other. | failures, one at least, and units still running, weights, ties, each watched from an age of its own or all along | `late_normal_bend_neg`, `late_normal_ridge_best` | `TruncatedLateNormalRidge` |  |
+| Theorem 8a | The log-likelihood of a Normal or a LogNormal has one place with the slope 0 at most, and it is higher there than at any other. | the same | `late_normal_flat_is_best`, `late_normal_one_flat`, `late_lognormal_flat_is_best`, `late_lognormal_one_flat` | `TruncatedLateNormalPeak` |  |
+| `one_peak.py`: `_BEND` | The third derivative of the log of the normal's survival function is never more than 0.3 in size. | - | `hazard_bend_small` | `TruncatedLateNormalBend` |  |
+| `one_peak.py`: a zero beside the fit | Where the two conditions on the circle hold there is a best answer, and the log-likelihood of the fit is at most `short² / (2 (1 - K r))` below it. | the same | `late_normal_beside`, `late_lognormal_beside` | `TruncatedLateNormalBeside` | the allowances for rounding (`lost`, `blurred`) |
+
 ### truncated_open_bounds
 
 What was tried and found: [`notes/truncated_open_bounds.md`](notes/truncated_open_bounds.md).

@@ -377,3 +377,9 @@ import SurpyvalProofs.TruncatedRegressionsSmallest
 import SurpyvalProofs.TruncatedRegressionsTails
 import SurpyvalProofs.TruncatedRegressionsWindow
 import SurpyvalProofs.TruncatedRegressionsZeros
+import SurpyvalProofs.GeneralIntervals
+import SurpyvalProofs.TruncatedLateNormalBend
+import SurpyvalProofs.TruncatedLateNormalBeside
+import SurpyvalProofs.TruncatedLateNormalCurve
+import SurpyvalProofs.TruncatedLateNormalPeak
+import SurpyvalProofs.TruncatedLateNormalRidge
