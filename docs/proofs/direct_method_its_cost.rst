@@ -12,7 +12,7 @@ What the Direct Solutions Cost
 
 What is not known is under "Open".
 
-**The model.** All numbers are real numbers, held without error. :math:`+, -, \times, /`, comparisons, roots, :math:`\exp` and :math:`\log` cost one operation each, and for the moments the gamma function and its logarithmic slope too. The data are :math:`n \ge 2` rows, each with an age, a count or weight and whether it is a failure. Nothing is said about rounding. (Nor do the pages named: their errors are "but for rounding" each time.) So these are counts of steps, and
+**The model.** All numbers are real numbers, held without error. :math:`+, -, \times, /`, comparisons, roots, rounding to a whole number, :math:`\exp` and :math:`\log` cost one operation each, and for the moments the log of the gamma function, its slope, the sine and the cotangent too. The data are :math:`n \ge 2` rows, each with an age, a count or weight and whether it is a failure. Nothing is said about rounding. (Nor do the pages named: their errors are "but for rounding" each time.) So these are counts of steps, and
 no statement on seconds. In doubles the sums are at the rounding after the number of looks for :math:`\varepsilon = 10^{-16}`.
 
 *Nothing here is claimed as new.* Counting the steps of Newton's method to a relative error :math:`\varepsilon` as :math:`\log \log (1 / \varepsilon)`, halving, and the argument that every number has to be read are all common.
@@ -76,7 +76,7 @@ Units may come under watch at any age, as in ``weibull_direct_late``. There :mat
 
     13 + 2 \log_2 \frac{R}{M} + 2 \log_2 S + 2 \log_2 \log \left( 1.17 \, S \, \frac{R}{M} \sqrt{\frac{N}{n_0}} \right) \; \text{ looks if } n_0 > 0 , \qquad 9 + 2 \log_2 \frac{R}{M} + 2 \log_2 S \; \text{ if all entered late.}
 
-*Then* :math:`\lceil \log_2 \max (1, \log (1.37 / \varepsilon) / 1.7) \rceil` *steps of Newton's bring* :math:`q` *to* :math:`\varepsilon` *or below, and with units watched from the start* :math:`b` *is then within a share* :math:`0.24 \, \varepsilon` *of the best. Each look costs a number of operations in proportion to* :math:`n`.
+*Then* :math:`\lceil \log_2 \max (1, \log (1.37 / \varepsilon) / 1.7) \rceil` *steps of Newton's bring* :math:`q` *to* :math:`\varepsilon` *or below, and with units watched from the start* :math:`b` *is then within a share* :math:`0.24 \, \varepsilon` *of the best. Each look costs a number of operations in proportion to* :math:`n`, *and what comes before the first one does too: the ends, and* :math:`F(0)` *if all entered late. (The equation for* :math:`c` *has one unknown, and no row takes part in it.)*
 
 *Proof.* *The upper end.* :math:`c` is the root of :math:`\int_{c a}^{c M} s e^s ds = \bar\nu`. If :math:`c M \le 2` nothing is to be shown, as :math:`\bar\nu M / d \ge 1`. Else let :math:`w = \min (1, c d) \ge d / M`, as :math:`c d = c M \cdot d / M`. Over the last stretch of the length :math:`w` :math:`s \ge c M - 1 \ge c M / 2 \ge 1` and :math:`e^s \ge e^{c M - 1}`. So :math:`\bar\nu \ge (d / M) \, e^{c M - 1}`, and :math:`c M \le 1 + \log (\bar\nu M / d) < S`.
 
@@ -85,7 +85,7 @@ Units may come under watch at any age, as in ``weibull_direct_late``. There :mat
 
 *All late.* :math:`h \le 1 + \log_2 (4.5 \, R c) \le 1 + 2.17 + \log_2 (\rho S)`.
 
-*The steps.* By Theorem 3 there :math:`0.73 \, q` is at most squared by each, from :math:`0.73 / 4 = 0.1825` on. So :math:`q \le 0.1825^{2^k} / 0.73` after :math:`k` of them, which is at most :math:`\varepsilon` if :math:`2^k \log (1 / 0.1825) \ge \log (1 / (0.73 \, \varepsilon))`, and :math:`\log (1 / 0.1825) > 1.7`, :math:`1 / 0.73 < 1.37`. The error of :math:`b` is Theorem 2 there. *A look* has for each row at most the two exponentials of its ends and a fixed number of other operations.
+*The steps.* By Theorem 3 there :math:`0.73 \, q` is at most squared by each, from :math:`0.73 / 4 = 0.1825` on. So :math:`q \le 0.1825^{2^k} / 0.73` after :math:`k` of them, which is at most :math:`\varepsilon` if :math:`2^k \log (1 / 0.1825) \ge \log (1 / (0.73 \, \varepsilon))`, and :math:`\log (1 / 0.1825) > 1.7`, :math:`1 / 0.73 < 1.37`. By Theorem 2 there :math:`b` is off by at most :math:`- \log (1 - q) \, b / 6`, which for :math:`q \le \frac14` is at most :math:`\frac29 q \, b`, and that is at most :math:`0.24 \, q \, b^*`. *A look* has for each row at most the two exponentials of its ends and a fixed number of other operations.
 :math:`\blacksquare`
 
 So beside :math:`\log \log` of the numbers of units there is the logarithm of :math:`R / M`, and the logarithm of the logarithm of :math:`M / d`. **Neither is bounded by the number of units.** For :math:`d` that is no weakness of the ends chosen:
@@ -105,7 +105,7 @@ measure might not have it.
 
 *Proof.* The mean and then the variance, from the ages less their mean, are two sums over the rows. The steps of Theorems 1 and 3 of ``direct_moments_and_spacings`` use these two numbers and no age. At their start, and then after each step, they are off by at most :math:`\frac12 , \frac16 , \frac1{66} , \dots` with :math:`e_{k+1} \le e_k^2 / (2 - e_k) \le e_k^2`, and :math:`0.216, \dots` with :math:`\delta_{k+1} \le \delta_k^2 / 3`, whatever the ages are. :math:`\blacksquare`
 
-(The Weibull's need the log of the gamma function and its slope, the LogLogistic's a sum that is cut after a number of terms in proportion to the digits. If its terms are counted that is :math:`O(\log (1 / \varepsilon))` for each step, or one cotangent.)
+(The numbers are errors as a share of the root of the page named: one over the Weibull's shape, and :math:`\pi^2` over the square of the LogLogistic's. As a share of itself the shape is no further off. The scale follows from the shape by one formula. The Weibull's need the log of the gamma function and its slope, the LogLogistic's a sum that is cut after a number of terms in proportion to the digits. If its terms are counted that is :math:`O(\log (1 / \varepsilon))` for each step, or one cotangent.)
 
 The code beside the theorems
 ----------------------------
