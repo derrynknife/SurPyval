@@ -135,9 +135,10 @@ lemma under_square {x u v w : ℝ} (hx : 0 ≤ x) (hu : 0 ≤ u) (hv : 0 ≤ v) 
   have e3 : x ^ 2 ≤ (1 + x) ^ 2 := by nlinarith
   nlinarith [mul_le_mul_of_nonneg_left e1 hu, mul_le_mul_of_nonneg_left e2 hv, mul_le_mul_of_nonneg_left e3 hw]
 
-/-- **Beyond a row that ends inside at `q`.** Where the top is at or after `c`, at least `d` after `q`, a member that is not too bad has a bounded `a (c - q)`. -/
-lemma left_side (hT : Tame L) (hO : EndsAllowed L D) (h : ∀ i, (D i).Legal) {j : ι} {q d : ℝ} (hq : (D j).stops = q) (hd : 0 < d) (M : ℝ) :
-    ∃ X, ∀ a b c, 0 < a → q + d ≤ c → (c : EReal) ≤ (D j).r → a * c + b ≤ 0 → -M ≤ L.lik D a b → a * (c - q) ≤ X := by
+/-- **Beyond a row that ends inside at `q`.** Where the top is at or after `c`, at least `d` after `q`, a member that is not too bad has a bounded `a (c - q)`, and a bounded
+product of that with the rate at `c`. -/
+lemma left_both (hT : Tame L) (hO : EndsAllowed L D) (h : ∀ i, (D i).Legal) {j : ι} {q d : ℝ} (hq : (D j).stops = q) (hd : 0 < d) (M : ℝ) :
+    ∃ X, ∀ a b c, 0 < a → q + d ≤ c → (c : EReal) ≤ (D j).r → a * c + b ≤ 0 → -M ≤ L.lik D a b → a * (c - q) ≤ X ∧ rev L (a * c + b) * (a * (c - q)) ≤ X := by
   obtain ⟨K, hK, hlose⟩ := loses_left hT
   obtain ⟨Y, hY0, hY⟩ := known_far D q
   obtain ⟨K2, hK2, hown⟩ := own_const hO
@@ -148,7 +149,7 @@ lemma left_side (hT : Tame L) (hO : EndsAllowed L D) (h : ∀ i, (D i).Legal) {j
     have : 0 ≤ (1 / (k * d) + K2 / d) + (K2 / (k * d * k) + K2 * Y / (k * d) ^ 2) := by positivity
     linarith
   obtain ⟨X, hX⟩ := settle h hT k0 hd hB hK j M
-  refine ⟨X / k, fun a b c ha hcd hcr hc hM => ?_⟩
+  refine ⟨max (X / k) X, fun a b c ha hcd hcr hc hM => ?_⟩
   have hD : d ≤ c - q := by linarith
   have hD0 : 0 < c - q := by linarith
   set x := drop L a b q c with hx
@@ -168,7 +169,7 @@ lemma left_side (hT : Tame L) (hO : EndsAllowed L D) (h : ∀ i, (D i).Legal) {j
       _ = rev L (a * c + b) * (a * (c - q)) := by ring
       _ ≤ x := x1
   have fin := hX a b x (K2 * (x / d + x / (k * d) * (x / k + x / (k * d) * Y))) (c - q) ha x0 (by positivity) hD x4 ?_ (fun i y e hr hz => ?_) ?_ hM
-  · rw [le_div_iff₀ k0]; linarith
+  · exact ⟨le_max_of_le_left (by rw [le_div_iff₀ k0]; linarith), le_max_of_le_right (x1.trans fin)⟩
   · have e := under_square (u := 1) (v := 1 / (k * d) + K2 / d) (w := K2 / (k * d * k) + K2 * Y / (k * d) ^ 2) x0 (by norm_num) (by positivity) (by positivity)
     have e' : 1 + (1 / (k * d) + K2 / d) * x + (K2 / (k * d * k) + K2 * Y / (k * d) ^ 2) * x ^ 2 = 1 + x / (k * d) + K2 * (x / d + x / (k * d) * (x / k + x / (k * d) * Y)) := by
       field_simp; ring
@@ -190,9 +191,14 @@ lemma left_side (hT : Tame L) (hO : EndsAllowed L D) (h : ∀ i, (D i).Legal) {j
   · obtain ⟨o1, o2, -, o4⟩ := legal_order (h j)
     exact hlose (D j) a b q c (h j).1 o1 o2 o4 hq ha (by linarith) hcr hc
 
+lemma left_side (hT : Tame L) (hO : EndsAllowed L D) (h : ∀ i, (D i).Legal) {j : ι} {q d : ℝ} (hq : (D j).stops = q) (hd : 0 < d) (M : ℝ) :
+    ∃ X, ∀ a b c, 0 < a → q + d ≤ c → (c : EReal) ≤ (D j).r → a * c + b ≤ 0 → -M ≤ L.lik D a b → a * (c - q) ≤ X := by
+  obtain ⟨X, hX⟩ := left_both hT hO h hq hd M
+  exact ⟨X, fun a b c h1 h2 h3 h4 h5 => (hX a b c h1 h2 h3 h4 h5).1⟩
+
 /-- **Beyond a row that starts inside at `p`.** Where the top is at or before `c`, at least `d` before `p`, the same. -/
-lemma right_side (hT : Tame L) (hO : EndsAllowed L D) (h : ∀ i, (D i).Legal) {j : ι} {p d : ℝ} (hp : (D j).starts = p) (hd : 0 < d) (M : ℝ) :
-    ∃ X, ∀ a b c, 0 < a → c + d ≤ p → (D j).l ≤ (c : EReal) → 0 ≤ a * c + b → -M ≤ L.lik D a b → a * (p - c) ≤ X := by
+lemma right_both (hT : Tame L) (hO : EndsAllowed L D) (h : ∀ i, (D i).Legal) {j : ι} {p d : ℝ} (hp : (D j).starts = p) (hd : 0 < d) (M : ℝ) :
+    ∃ X, ∀ a b c, 0 < a → c + d ≤ p → (D j).l ≤ (c : EReal) → 0 ≤ a * c + b → -M ≤ L.lik D a b → a * (p - c) ≤ X ∧ haz L (a * c + b) * (a * (p - c)) ≤ X := by
   obtain ⟨K, hK, hlose⟩ := loses_right hT
   obtain ⟨Y, hY0, hY⟩ := known_far D p
   obtain ⟨K2, hK2, hown⟩ := own_const hO
@@ -205,7 +211,7 @@ lemma right_side (hT : Tame L) (hO : EndsAllowed L D) (h : ∀ i, (D i).Legal) {
     have : 0 ≤ (1 / (k * d) + K2 * R / (k * d)) + K2 * Y / (k * d) ^ 2 := by positivity
     linarith
   obtain ⟨X, hX⟩ := settle h hT k0 hd hB hK j M
-  refine ⟨X / k, fun a b c ha hcd hcl hc hM => ?_⟩
+  refine ⟨max (X / k) X, fun a b c ha hcd hcl hc hM => ?_⟩
   have hD : d ≤ p - c := by linarith
   have hD0 : 0 < p - c := by linarith
   set x := rise L a b c p with hx
@@ -218,7 +224,7 @@ lemma right_side (hT : Tame L) (hO : EndsAllowed L D) (h : ∀ i, (D i).Legal) {
       _ ≤ k * (a * (p - c)) := by gcongr
       _ ≤ x := x3
   have fin := hX a b x (K2 * (x / (k * d) * R + x / (k * d) * (x / (k * d) * Y))) (p - c) ha x0 (by positivity) hD x4 ?_ (fun i y e hr hz => ?_) ?_ hM
-  · rw [le_div_iff₀ k0]; linarith
+  · exact ⟨le_max_of_le_left (by rw [le_div_iff₀ k0]; linarith), le_max_of_le_right (x1.trans fin)⟩
   · have e := under_square (u := 1) (v := 1 / (k * d) + K2 * R / (k * d)) (w := K2 * Y / (k * d) ^ 2) x0 (by norm_num) (by positivity) (by positivity)
     have e' : 1 + (1 / (k * d) + K2 * R / (k * d)) * x + K2 * Y / (k * d) ^ 2 * x ^ 2 = 1 + x / (k * d) + K2 * (x / (k * d) * R + x / (k * d) * (x / (k * d) * Y)) := by
       field_simp; ring
@@ -236,5 +242,10 @@ lemma right_side (hT : Tame L) (hO : EndsAllowed L D) (h : ∀ i, (D i).Legal) {
       _ ≤ _ := mul_le_mul_of_nonneg_left (add_le_add (mul_le_mul_of_nonneg_right x4 hR0.le) (mul_le_mul x4 t4 t0 (by positivity))) hK2.le
   · obtain ⟨-, o2, o3, o4⟩ := legal_order (h j)
     exact hlose (D j) a b p c (h j).1 o3 o2 o4 hp ha (by linarith) hcl hc
+
+lemma right_side (hT : Tame L) (hO : EndsAllowed L D) (h : ∀ i, (D i).Legal) {j : ι} {p d : ℝ} (hp : (D j).starts = p) (hd : 0 < d) (M : ℝ) :
+    ∃ X, ∀ a b c, 0 < a → c + d ≤ p → (D j).l ≤ (c : EReal) → 0 ≤ a * c + b → -M ≤ L.lik D a b → a * (p - c) ≤ X := by
+  obtain ⟨X, hX⟩ := right_both hT hO h hp hd M
+  exact ⟨X, fun a b c h1 h2 h3 h4 h5 => (hX a b c h1 h2 h3 h4 h5).1⟩
 
 end Surpyval.TruncatedEnough
