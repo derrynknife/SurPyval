@@ -919,6 +919,12 @@ v0.37 (unreleased)
   same under any name (#2371). ``MixtureCure``, ``PromotionTimeCure`` and ``ZeroInflated``
   fitted SurPyval's distribution in its place without a word; they now refuse it and list
   those they take (#2358).
+- **A copy of one of SurPyval's distributions, or of a regression's fitter, with functions
+  of your own set on it** (``dist.log_sf = ...``) is treated as your own, as a subclass
+  is. Its likelihood-ratio bounds and its regressions' quantiles were those of the
+  original law, and its fit could be called ``"verified"``. Not yet so for an accelerated
+  failure time model along a path of covariates, nor for a copy of a ``Distributional``
+  fitter.
 - A proportional hazards fit with a link and limits of your own warns where the likelihood
   is level up to a limit far away, as where one group has no failures. It was given as an
   ordinary fit, with a coefficient of 20 or so that is only where the search stopped
