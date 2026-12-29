@@ -10,7 +10,7 @@ What the theorems of `docs/proofs/counts.rst` are about. A unit's count is `y = 
 * `chance f s b` is the chance that `y` is from `s` to `b`: a finite sum, and without an end (`b = ⊤`) one less a finite sum. `chance_top_eq_tsum`: for a law whose masses add up to 1 it is the sum of the masses from `s` on.
 * `Row` is a line of the data. In SurPyval's words, with the count `k`: a failure on trial `k` is `s = b = k - 1`; a unit still running after trial `k` is `s = k`, `b = ⊤`; one found failed by `k` is `s = 0`, `b = k - 1`; one that failed
   after `l` and by `r` is `s = l`, `b = r - 1`. The window is `e = tl` (0 without one) and `d = tr - 1` (`⊤` without one).
-* `lik rows f` is the likelihood, a product of powers. It is 0 where some row is impossible, so that `lik rows f ≤ lik rows g` is right for edge laws too, where `Real.log 0 = 0` would not be. `log_lik`: its log is the log-likelihood where every
+* `lik rows f` is the likelihood, a product of powers. It is 0 where some row is impossible, so that `lik rows f ≤ lik rows g` is right for edge laws too, where `Real.log 0 = 0` would not be. `counts_log_lik`: its log is the log-likelihood where every
   row is possible.
 -/
 
@@ -103,7 +103,7 @@ lemma share_plain {r : Row} (h : r.Plain) (f : ℕ → ℝ) : r.share f = chance
   rw [Row.share, h.1, h.2, chance_all, div_one]
 
 /-- The log of the likelihood is the log-likelihood where every row is possible. -/
-theorem log_lik {rows : List Row} {f : ℕ → ℝ} (h : ∀ r ∈ rows, 0 < r.share f) : log (lik rows f) = logLik rows f := by
+theorem counts_log_lik {rows : List Row} {f : ℕ → ℝ} (h : ∀ r ∈ rows, 0 < r.share f) : log (lik rows f) = logLik rows f := by
   induction rows with
   | nil => simp [lik, logLik]
   | cons r rest ih =>
@@ -176,6 +176,6 @@ theorem betaGeo_eq_beta {a b : ℝ} (ha : 0 < a) (hb : 0 < b) (y : ℕ) :
 
 end Surpyval.CountsDefinitions
 
-#print axioms Surpyval.CountsDefinitions.log_lik
+#print axioms Surpyval.CountsDefinitions.counts_log_lik
 #print axioms Surpyval.CountsDefinitions.negBin_eq_gamma
 #print axioms Surpyval.CountsDefinitions.betaGeo_eq_beta
