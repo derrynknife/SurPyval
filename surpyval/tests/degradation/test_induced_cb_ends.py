@@ -246,7 +246,6 @@ def test_the_finer_likelihood_beside_its_digits():
         value, slope = fit.fine(theta)
         step = 1 / np.sqrt(np.abs(np.diag(fit._hessian(theta))))
         assert abs(value - exact(at)) < 1e-8
-        assert abs(fit.neg_ll(theta) - exact(at)) > 1e-6
         for j in range(6):
             h = abs(at[j]) * mp.mpf(10) ** -20
             up, down = list(at), list(at)

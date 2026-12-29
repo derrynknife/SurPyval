@@ -466,6 +466,45 @@ class InducedFit:
             )
         return (value if np.isfinite(value) else np.inf), -grad
 
+    def _fine_look(self, theta: npt.NDArray) -> tuple[float, npt.NDArray]:
+        """:meth:`fine`, the last looks kept: the searches ask for the value
+        and the slope at one place."""
+        looks = self.__dict__.setdefault("_lr_looks", {})
+        key = np.asarray(theta, dtype=float).tobytes()
+        if key not in looks:
+            if len(looks) >= 64:
+                looks.clear()
+            looks[key] = self.fine(np.asarray(theta, dtype=float))
+        return looks[key]
+
+    def fine_value(self, theta: npt.NDArray) -> float:
+        return self._fine_look(theta)[0]
+
+    def fine_slope(self, theta: npt.NDArray) -> npt.NDArray:
+        return self._fine_look(theta)[1]
+
+    def finest(self) -> npt.NDArray:
+        """The fit, taken by Newton's steps to the top of :meth:`fine`, about
+        which the region of a bound is. With quiet readings the fit is at the
+        top only to the digits of :meth:`neg_ll`, and there are places higher
+        beside it, which a search takes for a fault. (The estimate that is
+        reported stays the fit's: it is as near as its digits.)"""
+        kept = self.__dict__.get("_lr_finest")
+        if kept is None:
+            kept = self.theta
+            for _ in range(10):
+                here, slope = self._fine_look(kept)
+                H = _slopes_of(self.fine_slope, kept)
+                try:
+                    new = kept - np.linalg.solve(H, slope)
+                except np.linalg.LinAlgError:
+                    break
+                if not self.fine_value(new) < here:
+                    break
+                kept = new
+            self.__dict__["_lr_finest"] = kept
+        return kept
+
     def _start(
         self, x_list: list, resid: list, cov0: npt.NDArray, sigma2_0: float
     ) -> npt.NDArray:
@@ -633,7 +672,8 @@ class InducedFit:
         # The scale and the slopes for the search, which it finds by itself
         # without them, at 5 to 45 times the likelihoods, and up to 2e-6
         # short of an end where the readings' noise is small.
-        H, cov = self._hessian(self.theta), None
+        top = self.finest()
+        H, cov = _slopes_of(self.fine_slope, top), None
         try:
             np.linalg.cholesky(H)
             cov = np.linalg.inv(H)
@@ -641,13 +681,13 @@ class InducedFit:
             # (on the edge of the range, where Sigma is singular)
             pass
         return LikelihoodRegion(
-            self.neg_ll,
-            self.theta,
+            self.fine_value,
+            top,
             names,
             [(None, None)] * len(names),
             set(),
             cov,
-            neg_ll_grad=self.neg_ll_grad,
+            neg_ll_grad=self.fine_slope,
         )
 
     def z_se(self, xt: npt.NDArray) -> npt.NDArray:
@@ -861,8 +901,9 @@ class _Climbs:
         self.fit, self.row, self.way, self.half = fit, row, way, half
         self.looks = 0
         self._looks: dict[bytes, tuple[float, npt.NDArray]] = {}
-        self.top = self.neg_ll(fit.theta) + half
-        self.scale = _steps_of(_slopes_of(self.neg_ll_grad, fit.theta))
+        self.centre = fit.finest()
+        self.top = self.neg_ll(self.centre) + half
+        self.scale = _steps_of(_slopes_of(self.neg_ll_grad, self.centre))
 
     def _look(self, theta: npt.NDArray) -> tuple[float, npt.NDArray]:
         """``InducedFit.fine``, the last looks kept: value and slope are asked
@@ -897,7 +938,7 @@ class _Climbs:
         """Where the climbs start, in this order: a step from the fit the way
         that the function rises, the fit, and a step to either side of the
         first along each direction."""
-        fit = self.fit.theta
+        fit = self.centre
         out = self.scale.T @ self.slope(fit)
         size = float(np.linalg.norm(out))
         first = fit + self.scale @ (out / size) if size > 0.0 else fit
@@ -912,7 +953,7 @@ class _Climbs:
         try:
             theta = self._inside(theta)
         except ValueError:
-            return self.fit.theta
+            return self.centre
         for _ in range(_ROUNDS):
             before = self.value(theta)
             try:
@@ -933,14 +974,14 @@ class _Climbs:
         """The furthest point of the region on the way there from the fit."""
         if self.room(theta) >= 0.0:
             return theta
-        step, near, far = theta - self.fit.theta, 0.0, 1.0
+        step, near, far = theta - self.centre, 0.0, 1.0
         for _ in range(60):
             mid = 0.5 * (near + far)
-            if self.room(self.fit.theta + mid * step) >= 0.0:
+            if self.room(self.centre + mid * step) >= 0.0:
                 near = mid
             else:
                 far = mid
-        return self.fit.theta + near * step
+        return self.centre + near * step
 
     def _climb(self, theta: npt.NDArray) -> npt.NDArray:
         scale = self.scale
