@@ -35,9 +35,9 @@ rest is written out on the page named, and can be wrong. *Last checked against t
 | Normal, LogNormal | Any censoring, no windows | [normal_direct](docs/proofs/normal_direct.rst) | Yes, but that the plain formula for failures alone is the best is on paper (note 2) | `normal_newton`, `normal_verified`, `normal_verified_far`, and `lognormal_...`; `family_best_iff`, `family_only_peak` |
 | Normal, LogNormal | Failures in any windows; failures and running with late entry | [normal_direct_any](docs/proofs/normal_direct_any.rst) | Part: for failures in any windows the steps and one look; when a LogNormal has a best answer with late entry | `normal_win_climb`, `normal_win_verified`, and `lognormal_...`; `lognormal_best_iff_from_start`, `lognormal_best_iff_late` |
 | Logistic, LogLogistic | Any censoring, no windows | [logistic_solved](docs/proofs/logistic_solved.rst) | Yes, but for how fast the last steps are | `logistic_one_best`, `logistic_best_iff`, `logistic_best_iff_looked`, `logistic_newton`, `logistic_verified`, and `loglogistic_...` |
-| Gamma | Failures, running | [gamma_direct](docs/proofs/gamma_direct.rst) | No | |
+| Gamma | Failures, running | [gamma_direct](docs/proofs/gamma_direct.rst) | Yes, but that the twelve places and weights in the code are those of the rule | `gamma_failed_one_best`, `gamma_failed_steps`, `gamma_running_best_iff`, `gamma_one_peak`, `gamma_climb_arrives`, `gamma_one_look` |
 | Uniform | Any censoring, any windows, weights | [uniform_any](docs/proofs/uniform_any.rst) | Part: for failures all of it. Else when there is a best answer, but for a failure at the end of its own window and for rows with windows that one age explains; and every ceiling, but not that the search leaves no Uniform out | `failures_best`, `no_windows_one_best`, `running_first_best`, `best_iff_above_limits`, `uniform_ceiling`, `corner_ceiling_both`, `uniform_below_tangent` |
-| LogNormal with an offset | A failure at a known age, any censoring, no windows | [offsets_mixtures](docs/proofs/offsets_mixtures.rst) | No | |
+| LogNormal with an offset | A failure at a known age, any censoring, no windows | [offsets_mixtures](docs/proofs/offsets_mixtures.rst) | Part: that there is no best answer, and that there is a peak between a rise and a fall | `offset_no_best_answer`, `lognormal_peak_between` |
 
 - **Note 1.** Where nobody entered late the last look says how far off the shape is by the rule of `weibull_one_way` (`stop_bound`). That
   page has another way to the same shape; the tests hold the one to the other.
@@ -57,7 +57,7 @@ rest is written out on the page named, and can be wrong. *Last checked against t
 | Weibull | Any censoring, any windows, weights | [solved_many_peaks](docs/proofs/solved_many_peaks.rst) | Part: every ceiling that the method uses, and that no shape is left out | `ceiling_over_strip`, `ceiling_small_shapes`, `ceiling_large_shapes`, `ceiling_from_worse_rows`, `walk_covers` |
 | Gompertz | The same | [solved_gompertz](docs/proofs/solved_gompertz.rst) | Part: the ceilings | `gompertz_ceiling_over_strip`, `gompertz_ceiling_steep_down`, `gompertz_is_weibull` |
 | Gumbel, GumbelLEV | The same | [solved_many_peaks](docs/proofs/solved_many_peaks.rst) | No | |
-| ExpoWeibull, GeneralizedGamma | Any censoring, no windows, where there is a best answer clearly above the simpler laws | [larger_families](docs/proofs/larger_families.rst) | No | |
+| ExpoWeibull, GeneralizedGamma | Any censoring, no windows, where there is a best answer clearly above the simpler laws | [larger_families](docs/proofs/larger_families.rst) | Part: when there is a best answer, and every ceiling that the method uses; not that its numbers are right | `gg_best_iff`, `ew_best_iff`, `ggamma_ceiling`, `ggamma_exists`, `expow_ceiling`, `expow_exists` |
 
 It gives up after about half a minute, and where nothing is above the best law that the family only comes near to, the fit is
 that of the search. The model says which it was.
@@ -120,6 +120,9 @@ These are not about a solved fit. The full list, with every statement and what i
 | Renewal and imperfect repair with a Weibull life (G1, Kijima I and II, ARA) | Exactly when there is a best answer | `repair_g1_best`, `repair_kijima_weibull`, `repair_ara_weibull` |
 | Gamma and Wiener processes, destructive degradation | Exactly when there is a best answer, and how far off a fit can be | `gamma_best_iff`, `wiener_best_iff`, `breaks_best_iff`, `gamma_cover_whole`, `wiener_cover_simplex` |
 | Recurrent events with a gamma, log-normal or inverse Gaussian frailty | What is enough for a best answer, and a ceiling | `recurrent_shared_best`, `recurrent_invGauss_iff`, `recurrent_ceiling_of_slopes` |
+| A shared frailty with a Weibull or an Exponential baseline; `CoxFrailty` | What is enough for a best answer, and ceilings | `gamma_best`, `lognormal_best`, `invGauss_best`, `stable_best`, `cox_best`, `gamma_split`, `gamma_end` |
+| Equivalent time scales, service ageing | When there is a best answer, and that a cover of the parameters shows a fit to be it | `two_clocks_best_iff`, `service_exponential`, `equivalence_cover_all`, `equivalence_cover_best` |
+| Offsets; mixtures | When there is no best answer; when there is one for an Exponential, a Rayleigh and a Gompertz; any number of peaks | `offset_no_best_answer`, `exponential_offset_one_peak`, `gompertz_offset_first`, `mixture_no_best`, `mixture_ceiling` |
 | Probability plots | One line is the best by least squares, and it rises; when an offset has a best value | `line_best`, `ray_best`, `offset_best_iff_first`, `offset_best_iff_before` |
 
 ## Not solved

@@ -6,9 +6,12 @@ The Gamma Without a Search
 .. What Lean has, written by scripts/proof_record.py: edit LEAN in
    surpyval/utils/theorems.py
 
-**Not checked by Lean.** What this page shows is worked out here, and Lean has not
-checked it, also where this page calls it proven. :doc:`/What Is Proven` says what the
-difference is.
+**Checked by Lean in part.** In Lean: Lemmas 1 and 2; Theorems 1, 2 and 3; Corollaries 1
+and 2. In Lean with limits: Lemma 3 (left out: (i): the twelve places and weights are
+taken as a rule that is exact up to the degree 23 (``Rule``); that the numbers in the
+program are such a rule is not shown). Everything else is worked out here, and Lean has
+not checked it, also where this page calls it proven. :doc:`/What Is Proven` says what
+the difference is.
 
 .. (the end of what Lean has)
 
@@ -17,7 +20,7 @@ them, but it has one peak at most (:doc:`Theorem 19 <gamma_beta_gompertz>` of th
 close by and how much higher the log-likelihood is there at most (Theorem 3), with what the sums for the running units can be off by allowed for (Lemma 3, Corollary 2). No unit has a truncation here.
 
 *What is known already.* The equation for complete data and Newton's steps for it are old: Greenwood and Durand (1960), Choi and Wette (1969); Minka (2002) has faster steps. For censored data Wilk, Gnanadesikan and Huyett (1962) solve the two equations. Steps halved until they gain enough: Boyd and Vandenberghe (2004), 9.5. The number of steps in Theorem 1 with its proof, and Theorem 3, are worked out
-here; that there is one peak is Theorem 19 of that page, which rests on a computation.
+here; that there is one peak is Theorem 19 of that page.
 
 The unknowns
 ------------
@@ -218,9 +221,9 @@ with the other sign. In units of :math:`\varepsilon' E_2` the first is off by at
 *By* :math:`R`. :math:`E_2 \le 14.5 \, R`: as :math:`k N(k)` rises, :math:`N(k / 2) \le 2 N(k)`, so over the whole line the mean of :math:`\Pi^2` is at most :math:`2 \max \Pi^2 e^{- P / 2} = 32 \, e^{- 3/2} \le 7.15`. Where the sums are up to :math:`c`, half of the law or more is beyond it: :math:`E_2 \le 14.3 \le 14.3 R_1`, and :math:`E_2 \le R_2`. Where they are beyond :math:`c`, :math:`S \le \frac12`: :math:`E_2 \le R_1`; and :math:`E_2 \le 7.15 / S`, while :math:`R_2 \ge \frac{e^{0.12}}{2 S^3}`,
 so :math:`E_2 \le 4 R_2`. (Whether it is half is decided by the sums themselves, which moves these numbers by a share of :math:`10^{-5}` at most.) And :math:`5 \cdot 14.5 \le 75`, :math:`60 \cdot 14.5 \le 900`. :math:`\blacksquare`
 
-**Corollary 2.** *Let* :math:`\gamma, \mu` *be what the sums give, and* :math:`\nu = (\varepsilon + 10^{-20}) \sum n R + 10^{-20} \sum w_j`. *Theorem 3 holds with* :math:`\gamma + 75 \, q \, \nu` *in the place of* :math:`\gamma` *and* :math:`\mu - 900 \, q^2 \nu` *in that of* :math:`\mu`. *The sums for* :math:`R` *itself are off by a share below* :math:`10^{-3}`, *by which* :math:`\sum n R` *is raised.*
+**Corollary 2.** *Let* :math:`\gamma, \mu` *be what the sums give, and* :math:`\nu = (\varepsilon + 10^{-20}) \sum n R + 10^{-20} \sum w_j`. *Theorem 3 holds with* :math:`\gamma + 75 \, q \, \nu` *in the place of* :math:`\gamma` *and* :math:`\mu - 900 \, q^2 \nu` *in that of* :math:`\mu`. *The sums for* :math:`R` *itself are too small by a share below* :math:`10^{-3}` *and* :math:`10^{-15}` *a unit at most, by which* :math:`\sum n R` *is raised.*
 
-*Proof.* The failures need no sums. The true :math:`\gamma` is not above the first number and the true :math:`\mu` not below the second (an eigenvalue moves by no more than the matrix), and Theorem 3 holds with a larger :math:`\gamma` and a smaller :math:`\mu`. In :math:`R_1` and :math:`R_2` there are products of six such sums at most, and exponentials of :math:`E[\Pi] / 100 \le 7` and of :math:`0.06 / S`; for :math:`S < 10^{-3}` :math:`R_2` is not the smaller one. :math:`\blacksquare`
+*Proof.* The failures need no sums. The true :math:`\gamma` is not above the first number and the true :math:`\mu` not below the second (an eigenvalue moves by no more than the matrix), and Theorem 3 holds with a larger :math:`\gamma` and a smaller :math:`\mu`. A unit before the left end of the net has no sum for :math:`R_2`, which is then below :math:`10^{-19}`. In :math:`R_1` and :math:`R_2` there are products of six such sums at most, and exponentials of :math:`E[\Pi] / 100 \le 7` and of :math:`0.06 / S`; for :math:`S < 10^{-3}` :math:`R_2` is not the smaller one. :math:`\blacksquare`
 
 How it is worked out
 --------------------

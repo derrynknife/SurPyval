@@ -1,3 +1,5 @@
+**These scripts are not needed for the proof any more.** Theorem 19 is now shown by hand for every shape (docs/proofs/gamma_beta_gompertz.rst, and in Lean: `GammaRunningTilts.lean`). They are the computation on which an earlier proof rested.
+
 # A Gamma with failures and running units: one peak at most
 
 Lemma 8 and Theorem 19 of `docs/proofs/gamma_beta_gompertz.rst`. The proof

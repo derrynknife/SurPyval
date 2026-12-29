@@ -6,9 +6,13 @@ Proofs: Offsets, a Known Hazard Ratio, Mixtures and a Cured Share
 .. What Lean has, written by scripts/proof_record.py: edit LEAN in
    surpyval/utils/theorems.py
 
-**Not checked by Lean.** What this page shows is worked out here, and Lean has not
-checked it, also where this page calls it proven. :doc:`/What Is Proven` says what the
-difference is.
+**Checked by Lean in part.** In Lean: Theorems 1, 2, 2a, 3, 4, 5, 6, 7, 7a, 7b, 9, 10,
+11, 12, 13, 14, 15, 16, 17 and 18. In Lean with limits: Theorem 8 (left out: the numbers
+``m, k, B1, B2`` for given data are computed. Not in Lean, and not computation: that the
+second slope of a row's log chance is monotone in ``z`` or a product of two monotone
+factors, from which its range on a cell is taken). Everything else is worked out here,
+and Lean has not checked it, also where this page calls it proven. :doc:`/What Is
+Proven` says what the difference is.
 
 .. (the end of what Lean has)
 

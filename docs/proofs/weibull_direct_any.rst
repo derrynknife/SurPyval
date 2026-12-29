@@ -6,9 +6,12 @@ The Weibull Shape for Any Rows in Any Windows
 .. What Lean has, written by scripts/proof_record.py: edit LEAN in
    surpyval/utils/theorems.py
 
-**Not checked by Lean.** What this page shows is worked out here, and Lean has not
-checked it, also where this page calls it proven. :doc:`/What Is Proven` says what the
-difference is.
+**Checked by Lean in part.** In Lean: Theorems 1, 2 and 3; Lemmas 1 and 2. In Lean with
+limits: Theorem 4 (left out: right: that the peaks are found only to within the error of
+the steps; the end: that the ceilings of Theorem 10 of ``counting_peaks.rst`` are that
+near, and how the two signs are shown: Lean takes the signs themselves). Everything else
+is worked out here, and Lean has not checked it, also where this page calls it proven.
+:doc:`/What Is Proven` says what the difference is.
 
 .. (the end of what Lean has)
 

@@ -525,10 +525,21 @@ peaks = "one"
 climb = "yes"
 
 [row.proofs]
-existence = ["proofs/gamma_beta_gompertz: Theorem 1", "proofs/gamma_beta_gompertz: Theorem 2"]
+existence = [
+    "proofs/gamma_beta_gompertz: Theorem 1",
+    "proofs/gamma_beta_gompertz: Theorem 2",
+]
 peaks = ["proofs/gamma_beta_gompertz: Theorem 7"]
 climb = ["proofs/gamma_beta_gompertz: Theorem 9"]
-fit = ["Proofs That a Fit Has a Solution: Theorem 5", "Proofs That a Fit Has a Solution: Theorem 6", "proofs/gamma_direct: Theorem 1", "proofs/gamma_direct: Theorem 3"]
+fit = [
+    "Proofs That a Fit Has a Solution: Theorem 5",
+    "Proofs That a Fit Has a Solution: Theorem 6",
+    "proofs/gamma_direct: Theorem 1",
+    "proofs/gamma_direct: Theorem 3",
+]
+
+[row.lean_part]
+fit = "Lean has it for a Gamma that is solved, on failures and units still running (``gamma_failed_ceiling``, ``gamma_one_look``), and not for the fits that are searched for."
 
 [[row]]
 section = "One sample, by maximum likelihood"
@@ -553,10 +564,27 @@ peaks = "one"
 climb = "yes"
 
 [row.proofs]
-existence = ["proofs/gamma_beta_gompertz: Theorem 1", "proofs/gamma_beta_gompertz: Theorem 2"]
+existence = [
+    "proofs/gamma_beta_gompertz: Theorem 1",
+    "proofs/gamma_beta_gompertz: Theorem 2",
+    "proofs/gamma_direct: Theorem 2",
+]
 peaks = ["proofs/gamma_beta_gompertz: Theorem 19"]
 climb = ["proofs/gamma_direct: Theorem 2"]
-fit = ["proofs/gamma_beta_gompertz: Theorem 10", "proofs/gamma_beta_gompertz: Theorem 11", "proofs/gamma_beta_gompertz: Theorem 16", "proofs/gamma_direct: Theorem 3"]
+fit = [
+    "proofs/gamma_beta_gompertz: Theorem 10",
+    "proofs/gamma_beta_gompertz: Theorem 11",
+    "proofs/gamma_beta_gompertz: Theorem 16",
+    "proofs/gamma_direct: Theorem 3",
+]
+
+[row.lean]
+existence = ["gamma_running_best_iff"]
+peaks = ["gamma_one_peak"]
+climb = ["GammaDirectBest.gamma_climb_arrives"]
+
+[row.lean_part]
+fit = "Lean has it for a Gamma that is solved, on failures and units still running (``gamma_failed_ceiling``, ``gamma_one_look``), and not for the fits that are searched for."
 
 [[row]]
 section = "One sample, by maximum likelihood"
@@ -709,7 +737,12 @@ just_short = [
 ]
 peaks = "more than one"
 climb = "no"
-proofs = {existence = ["proofs/larger_families: Theorem 1", "proofs/larger_families: Theorem 2"]}
+
+[row.proofs]
+existence = ["proofs/larger_families: Theorem 1", "proofs/larger_families: Theorem 2"]
+
+[row.lean]
+existence = ["gg_best_iff", "families_no_best_of_one_age"]
 
 [[row]]
 section = "One sample, by maximum likelihood"
@@ -739,7 +772,28 @@ just_short = [
 on_request = "Wherever there is a best answer, but near a tie, in about the time of the fit"
 peaks = "more than one"
 climb = "no"
-proofs = {existence = ["proofs/larger_families: Theorem 1", "proofs/larger_families: Theorem 2", "proofs/larger_families: Theorem 3"], fit = ["proofs/larger_families: Theorem 4", "proofs/larger_families: Theorem 5", "proofs/larger_families: Theorem 6"]}
+
+[row.proofs]
+existence = [
+    "proofs/larger_families: Theorem 1",
+    "proofs/larger_families: Theorem 2",
+    "proofs/larger_families: Theorem 3",
+]
+fit = [
+    "proofs/larger_families: Theorem 4",
+    "proofs/larger_families: Theorem 5",
+    "proofs/larger_families: Theorem 6",
+]
+
+[row.lean]
+existence = [
+    "gg_best_iff",
+    "families_no_best_of_one_age",
+    "families_best_of_one_age",
+    "gg_best_iff_one_sided",
+    "families_no_best_one_sided",
+]
+fit = ["ggamma_near_normal", "ggamma_ceiling", "ggamma_exists"]
 
 [[row]]
 section = "One sample, by maximum likelihood"
@@ -1069,7 +1123,29 @@ just_short = [
 on_request = "Most data with a best answer, but near a tie or where mu is large, in one to a few times the time of the fit"
 peaks = "more than one"
 climb = "no"
-proofs = {existence = ["proofs/larger_families: Theorem 1", "proofs/larger_families: Theorem 2", "proofs/larger_families: Theorem 3"], fit = ["proofs/larger_families: Theorem 8", "proofs/larger_families: Theorem 9", "proofs/larger_families: Theorem 10", "proofs/larger_families: Theorem 11"]}
+
+[row.proofs]
+existence = [
+    "proofs/larger_families: Theorem 1",
+    "proofs/larger_families: Theorem 2",
+    "proofs/larger_families: Theorem 3",
+]
+fit = [
+    "proofs/larger_families: Theorem 8",
+    "proofs/larger_families: Theorem 9",
+    "proofs/larger_families: Theorem 10",
+    "proofs/larger_families: Theorem 11",
+]
+
+[row.lean]
+existence = [
+    "ew_best_iff",
+    "families_no_best_of_one_age",
+    "families_best_of_one_age",
+    "ew_best_iff_one_sided",
+    "families_no_best_one_sided",
+]
+fit = ["expow_profile_bends", "expow_beyond", "expow_ceiling", "expow_exists"]
 
 [[row]]
 section = "One sample, by maximum likelihood"
@@ -2356,6 +2432,15 @@ none = ["proofs/offsets_mixtures: Theorem 5"]
 peaks = ["proofs/offsets_mixtures: Theorem 7a", "proofs/offsets_mixtures: Theorem 7"]
 climb = ["proofs/offsets_mixtures: Theorem 5"]
 
+[row.lean]
+none = ["offset_no_upper_limit", "offset_no_best_answer"]
+peaks = [
+    "weibull_offset_many_peaks",
+    "loglogistic_offset_many_peaks",
+    "lognormal_offset_many_peaks",
+]
+climb = ["offset_no_best_answer"]
+
 [[row]]
 section = "One sample, with an option"
 models = "With an offset: Gamma"
@@ -2380,6 +2465,10 @@ counted_fits = ["sp.Gamma.fit([12, 15, 17, 18, 20, 21, 22, 25], c=[0, 1, 0, 0, 0
 [row.proofs]
 none = ["proofs/offsets_mixtures: Theorem 5"]
 climb = ["proofs/offsets_mixtures: Theorem 5"]
+
+[row.lean]
+none = ["offset_no_upper_limit", "offset_no_best_answer"]
+climb = ["offset_no_best_answer"]
 
 [[row]]
 section = "One sample, with an option"
@@ -2426,7 +2515,16 @@ just_short = [
 
 [row.proofs]
 existence = ["proofs/offsets_mixtures: Theorem 2"]
-fit = ["proofs/offsets_mixtures: Theorem 2", "Proofs That a Fit Has a Solution: Theorem 5", "Proofs That a Fit Has a Solution: Theorem 6"]
+fit = [
+    "proofs/offsets_mixtures: Theorem 2",
+    "Proofs That a Fit Has a Solution: Theorem 5",
+    "Proofs That a Fit Has a Solution: Theorem 6",
+    "proofs/offsets_mixtures: Theorem 2a",
+]
+
+[row.lean]
+existence = ["exponential_offset_one_peak", "rayleigh_offset_one_peak"]
+fit = ["exponential_edge_gap", "rayleigh_edge_gap"]
 
 [[row]]
 section = "One sample, with an option"
@@ -2451,7 +2549,13 @@ just_short = [
 ]
 
 [row.proofs]
-existence = ["proofs/offsets_mixtures: Theorem 2", "proofs/weibull_direct_late: Theorem 6"]
+existence = [
+    "proofs/offsets_mixtures: Theorem 2",
+    "proofs/weibull_direct_late: Theorem 6",
+]
+
+[row.lean]
+existence = ["gompertz_offset_first", "gompertz_best_exists_iff"]
 
 [[row]]
 section = "One sample, with an option"
@@ -2477,6 +2581,10 @@ rounding = "enclosed"
 [row.proofs]
 existence = ["proofs/offsets_mixtures: Theorem 3"]
 fit = ["proofs/offsets_mixtures: Theorem 3", "proofs/offsets_mixtures: Theorem 4"]
+
+[row.lean]
+existence = ["inverse_offset_best_iff", "inverse_offset_no_limit"]
+fit = ["inverse_offset_profile", "inverse_offset_cell", "inverse_offset_gap"]
 
 [[row]]
 section = "One sample, with an option"
@@ -2610,6 +2718,9 @@ just_short = ["sp.MixtureModel.fit([1, 2, 3, 4, 6, 9, 20, 30, 33, 40], dist=sp.W
 [row.proofs]
 none = ["proofs/offsets_mixtures: Theorem 14"]
 
+[row.lean]
+none = ["mixture_no_upper_limit", "mixture_no_best"]
+
 [[row]]
 section = "One sample, with an option"
 models = "MixtureModel of an Exponential, Rayleigh, Geometric or Poisson"
@@ -2630,6 +2741,22 @@ rounding = "enclosed"
 peaks = ["proofs/offsets_mixtures: Theorem 13"]
 climb = ["proofs/offsets_mixtures: Theorem 13"]
 fit = ["proofs/offsets_mixtures: Theorem 12"]
+
+[row.lean]
+peaks = [
+    "exponential_mixture_many_peaks",
+    "rayleigh_mixture_many_peaks",
+    "geometric_mixture_many_peaks",
+]
+fit = [
+    "mixture_ceiling",
+    "rate_mixture_ceiling",
+    "best_mixture_exists",
+    "rate_best_mixture_exists",
+]
+
+[row.lean_part]
+climb = "Lean has that there can be any number of peaks (``exponential_mixture_many_peaks``), and not that one of them is lower."
 
 [[row]]
 section = "One sample, with an option"
@@ -3067,6 +3194,9 @@ fit = [
     "cut_points",
 ]
 
+[row.lean_part]
+existence = "Lean has it for a ``WeibullPH`` (``ph_best_iff_one_from_start``, ``ph_best_of_no_way``). That the two others are the same model in other words is on paper."
+
 [[row]]
 section = "Parametric regression"
 models = "``AFT(LogLogistic)``, ``LogisticPO``, ``PO(LogLogistic)``"
@@ -3213,6 +3343,7 @@ fit = [
 [row.lean]
 existence = ["best_of_three"]
 none = ["no_limit_if_rule", "none_if_rule_with_room", "rises_along", "none_if_one_way"]
+peaks = ["more_peaks_three_laws"]
 fit = [
     "verified_gap",
     "verified_gap_any",
@@ -4052,9 +4183,20 @@ just_short = [
     "sp.WeibullEquivalence.fit([10, 14, 11, 20], [0, 0, 0, 3], c=[0, 0, 0, -1])",
 ]
 peaks = "more than one"
-proofs.peaks = ["proofs/equivalence_ageing: Theorem 4b"]
-proofs.existence = ["proofs/equivalence_ageing: Theorem 1"]
-proofs.fit = ["proofs/equivalence_ageing: Theorem 11", "proofs/equivalence_ageing: Theorem 12", "proofs/equivalence_ageing: Theorem 13"]
+
+[row.proofs]
+existence = ["proofs/equivalence_ageing: Theorem 1"]
+peaks = ["proofs/equivalence_ageing: Theorem 4b"]
+fit = [
+    "proofs/equivalence_ageing: Theorem 11",
+    "proofs/equivalence_ageing: Theorem 12",
+    "proofs/equivalence_ageing: Theorem 13",
+]
+
+[row.lean]
+existence = ["two_clocks_best_iff"]
+peaks = ["two_clocks_two_best"]
+fit = ["equivalence_cover_all", "equivalence_cover_best"]
 
 [[row]]
 section = "Parametric regression"
@@ -4084,10 +4226,24 @@ peaks = "one"
 peaks_on = "where a best answer exists"
 climb = "yes"
 climb_on = "from any start better than every fit to one of the clocks alone, where the best k is above 0 and two failures used the clocks at different rates"
-proofs.existence = ["proofs/equivalence_ageing: Theorem 2"]
-proofs.peaks = ["proofs/equivalence_ageing: Theorem 4", "proofs/equivalence_ageing: Theorem 4a"]
-proofs.climb = ["proofs/equivalence_ageing: Theorem 10"]
-proofs.fit = ["proofs/equivalence_ageing: Theorem 4", "Proofs That a Fit Has a Solution: Theorem 5"]
+
+[row.proofs]
+existence = ["proofs/equivalence_ageing: Theorem 2"]
+peaks = [
+    "proofs/equivalence_ageing: Theorem 4",
+    "proofs/equivalence_ageing: Theorem 4a",
+]
+climb = ["proofs/equivalence_ageing: Theorem 10"]
+fit = [
+    "proofs/equivalence_ageing: Theorem 4",
+    "Proofs That a Fit Has a Solution: Theorem 5",
+]
+
+[row.lean]
+existence = ["two_clocks_best_iff_exponential"]
+peaks = ["two_clocks_exponential", "two_clocks_one_proportion"]
+climb = ["two_clocks_climb_arrives"]
+fit = ["two_clocks_exponential", "ceiling_of_slopes"]
 
 [[row]]
 section = "Parametric regression"
@@ -4109,9 +4265,22 @@ peaks = "one"
 peaks_on = "where a best answer exists"
 climb = "yes"
 climb_on = "from any start better than every fit to one of the clocks alone, where the best k is above 0 and two failures used the clocks at different rates"
-proofs.peaks = ["proofs/equivalence_ageing: Theorem 4", "proofs/equivalence_ageing: Theorem 4a"]
-proofs.climb = ["proofs/equivalence_ageing: Theorem 10"]
-proofs.fit = ["proofs/equivalence_ageing: Theorem 4", "Proofs That a Fit Has a Solution: Theorem 5"]
+
+[row.proofs]
+peaks = [
+    "proofs/equivalence_ageing: Theorem 4",
+    "proofs/equivalence_ageing: Theorem 4a",
+]
+climb = ["proofs/equivalence_ageing: Theorem 10"]
+fit = [
+    "proofs/equivalence_ageing: Theorem 4",
+    "Proofs That a Fit Has a Solution: Theorem 5",
+]
+
+[row.lean]
+peaks = ["two_clocks_exponential", "two_clocks_one_proportion"]
+climb = ["two_clocks_climb_arrives"]
+fit = ["two_clocks_exponential", "ceiling_of_slopes"]
 
 [[row]]
 section = "Parametric regression"
@@ -4139,9 +4308,20 @@ just_short = [
     "sp.GammaEquivalence.fit([10, 4], [1, 3])",
 ]
 peaks = "one"
-proofs.existence = ["proofs/equivalence_ageing: Theorem 3"]
-proofs.peaks = ["proofs/equivalence_ageing: Theorem 5"]
-proofs.fit = ["proofs/equivalence_ageing: Theorem 11", "proofs/equivalence_ageing: Theorem 12", "proofs/equivalence_ageing: Theorem 13"]
+
+[row.proofs]
+existence = ["proofs/equivalence_ageing: Theorem 3"]
+peaks = ["proofs/equivalence_ageing: Theorem 5"]
+fit = [
+    "proofs/equivalence_ageing: Theorem 11",
+    "proofs/equivalence_ageing: Theorem 12",
+    "proofs/equivalence_ageing: Theorem 13",
+]
+
+[row.lean]
+existence = ["two_clocks_best_iff_gamma"]
+peaks = ["two_clocks_one_peak_gamma"]
+fit = ["equivalence_cover_all_gamma", "equivalence_cover_best_gamma"]
 
 [[row]]
 section = "Parametric regression"
@@ -4178,7 +4358,23 @@ cases = [
     "WeibullEquivalence[covariates]",
 ]
 none_where = "As in the rows above, within units of the same covariates where these name groups."
-proofs.fit = ["proofs/equivalence_ageing: Theorem 11", "proofs/equivalence_ageing: Theorem 12", "proofs/equivalence_ageing: Theorem 13"]
+
+[row.proofs]
+fit = [
+    "proofs/equivalence_ageing: Theorem 11",
+    "proofs/equivalence_ageing: Theorem 12",
+    "proofs/equivalence_ageing: Theorem 13",
+]
+
+[row.lean]
+fit = [
+    "equivalence_cover_all",
+    "equivalence_cover_best",
+    "equivalence_cover_all_exponential",
+    "equivalence_cover_best_exponential",
+    "equivalence_cover_all_gamma",
+    "equivalence_cover_best_gamma",
+]
 
 [[row]]
 section = "Parametric regression"
@@ -4194,8 +4390,18 @@ where = [
     "proofs/equivalence_ageing",
 ]
 none_where = "Some k gives one combined age inside the range of every unit, at no end of it."
-proofs.existence = ["proofs/equivalence_ageing: Proposition 1"]
-proofs.fit = ["proofs/equivalence_ageing: Theorem 11", "proofs/equivalence_ageing: Theorem 12", "proofs/equivalence_ageing: Theorem 13"]
+
+[row.proofs]
+existence = ["proofs/equivalence_ageing: Proposition 1"]
+fit = [
+    "proofs/equivalence_ageing: Theorem 11",
+    "proofs/equivalence_ageing: Theorem 12",
+    "proofs/equivalence_ageing: Theorem 13",
+]
+
+[row.lean]
+existence = ["no_failure_no_best"]
+fit = ["equivalence_cover_all_unseen", "equivalence_cover_best_unseen"]
 
 [[row]]
 section = "Parametric regression"
@@ -4211,8 +4417,14 @@ where = [
     "proofs/equivalence_ageing",
 ]
 none_where = "Some k gives every failure one combined age that every other unit allows."
-proofs.existence = ["proofs/equivalence_ageing: Proposition 1"]
-proofs.fit = ["proofs/equivalence_ageing: Theorem 14"]
+
+[row.proofs]
+existence = ["proofs/equivalence_ageing: Proposition 1"]
+fit = ["proofs/equivalence_ageing: Theorem 14"]
+
+[row.lean]
+existence = ["late_entry_no_limit"]
+fit = ["late_entry_best_scale", "late_entry_rectangle"]
 
 [[row]]
 section = "Parametric regression"
@@ -4227,7 +4439,12 @@ where = [
     "proofs/equivalence_ageing",
 ]
 none_where = "Some k gives every failure one combined age that every other unit allows."
-proofs.existence = ["proofs/equivalence_ageing: Proposition 1"]
+
+[row.proofs]
+existence = ["proofs/equivalence_ageing: Proposition 1"]
+
+[row.lean]
+existence = ["late_entry_no_limit", "no_failure_no_best"]
 
 [[row]]
 section = "Parametric regression"
@@ -4251,8 +4468,28 @@ needs = "With a failure seen: some failure came sooner after a service than the 
 needs_is = "enough"
 none_where = "Some rate puts every failure at one effective age, with every other item consistent with a failure there; or every failure is at the longest time since a service of any item; or, of failures alone, their effective ages draw together fast enough as b goes to plus or minus infinity (Theorem 8 of docs/proofs/equivalence_ageing.rst): the gaps (3, 10) and (10, 1), say."
 peaks = "more than one"
-proofs.existence = ["proofs/equivalence_ageing: Theorem 7", "proofs/equivalence_ageing: Theorem 8"]
-proofs.fit = ["proofs/equivalence_ageing: Theorem 11", "proofs/equivalence_ageing: Theorem 12", "proofs/equivalence_ageing: Theorem 13"]
+
+[row.proofs]
+existence = [
+    "proofs/equivalence_ageing: Theorem 7",
+    "proofs/equivalence_ageing: Theorem 8",
+]
+fit = [
+    "proofs/equivalence_ageing: Theorem 11",
+    "proofs/equivalence_ageing: Theorem 12",
+    "proofs/equivalence_ageing: Theorem 13",
+]
+
+[row.lean]
+fit = [
+    "equivalence_cover_all",
+    "equivalence_cover_best",
+    "equivalence_cover_all_unseen",
+    "equivalence_cover_best_unseen",
+]
+
+[row.lean_part]
+existence = "Lean has what is enough for a best answer (``service_enough``), and where the likelihood goes as the rate runs off (``service_far_right_apart``, ``service_far_right_often``, ``service_far_right_one``, ``service_far_left``), and not every kind of data that has none."
 
 [[row]]
 section = "Parametric regression"
@@ -4275,10 +4512,21 @@ needs_is = "exact"
 peaks = "one"
 climb = "yes"
 climb_on = "from any start"
-proofs.existence = ["proofs/equivalence_ageing: Theorem 6"]
-proofs.peaks = ["proofs/equivalence_ageing: Theorem 6"]
-proofs.climb = ["proofs/equivalence_ageing: Theorem 10"]
-proofs.fit = ["proofs/equivalence_ageing: Theorem 6", "Proofs That a Fit Has a Solution: Theorem 5"]
+
+[row.proofs]
+existence = ["proofs/equivalence_ageing: Theorem 6"]
+peaks = ["proofs/equivalence_ageing: Theorem 6"]
+climb = ["proofs/equivalence_ageing: Theorem 10"]
+fit = [
+    "proofs/equivalence_ageing: Theorem 6",
+    "Proofs That a Fit Has a Solution: Theorem 5",
+]
+
+[row.lean]
+existence = ["service_exponential"]
+peaks = ["service_exponential"]
+climb = ["service_climb_arrives"]
+fit = ["service_exponential", "ceiling_of_slopes"]
 
 [[row]]
 section = "Parametric regression"
@@ -4296,8 +4544,18 @@ where = [
 needs = "A failure seen, one that came sooner after a service than the longest time that its item had gone without one."
 needs_is = "enough"
 none_where = "Every failure is at the longest time since a service of any item."
-proofs.existence = ["proofs/equivalence_ageing: Theorem 7"]
-proofs.fit = ["proofs/equivalence_ageing: Theorem 11", "proofs/equivalence_ageing: Theorem 12", "proofs/equivalence_ageing: Theorem 13"]
+
+[row.proofs]
+existence = ["proofs/equivalence_ageing: Theorem 7"]
+fit = [
+    "proofs/equivalence_ageing: Theorem 11",
+    "proofs/equivalence_ageing: Theorem 12",
+    "proofs/equivalence_ageing: Theorem 13",
+]
+
+[row.lean]
+existence = ["service_enough"]
+fit = ["equivalence_cover_all_exponential", "equivalence_cover_best_exponential"]
 
 [[row]]
 section = "Parametric regression"
@@ -4335,8 +4593,25 @@ cases = [
 ]
 needs = "With a failure seen: no theta, 0 and infinity among them, puts every failure at one effective age that every other item allows (not asked of an Exponential); and some theta does at least as well as theta at 0, a rate that is all rise."
 needs_is = "exact"
-proofs.existence = ["proofs/equivalence_ageing: Theorem 9"]
-proofs.fit = ["proofs/equivalence_ageing: Theorem 11", "proofs/equivalence_ageing: Theorem 12", "proofs/equivalence_ageing: Theorem 13"]
+
+[row.proofs]
+existence = ["proofs/equivalence_ageing: Theorem 9"]
+fit = [
+    "proofs/equivalence_ageing: Theorem 11",
+    "proofs/equivalence_ageing: Theorem 12",
+    "proofs/equivalence_ageing: Theorem 13",
+]
+
+[row.lean]
+existence = ["power_rate_best_iff"]
+fit = [
+    "equivalence_cover_all",
+    "equivalence_cover_best",
+    "equivalence_cover_all_unseen",
+    "equivalence_cover_best_unseen",
+    "equivalence_cover_all_exponential",
+    "equivalence_cover_best_exponential",
+]
 
 [[row]]
 section = "Parametric regression"
@@ -4351,7 +4626,22 @@ where = [
     "univariate/_profile_proof.py",
     "proofs/equivalence_ageing",
 ]
-proofs.fit = ["proofs/equivalence_ageing: Theorem 11", "proofs/equivalence_ageing: Theorem 12", "proofs/equivalence_ageing: Theorem 13", "proofs/equivalence_ageing: Theorem 14"]
+
+[row.proofs]
+fit = [
+    "proofs/equivalence_ageing: Theorem 11",
+    "proofs/equivalence_ageing: Theorem 12",
+    "proofs/equivalence_ageing: Theorem 13",
+    "proofs/equivalence_ageing: Theorem 14",
+]
+
+[row.lean]
+fit = [
+    "equivalence_cover_all_gamma",
+    "equivalence_cover_best_gamma",
+    "late_entry_best_scale",
+    "late_entry_rectangle",
+]
 
 [[row]]
 section = "Parametric regression"
@@ -4368,7 +4658,12 @@ where = [
 ]
 none_where = "Some failure is at the longest time since a service of any item."
 peak = "no"
-proofs.existence = ["proofs/equivalence_ageing: Theorem 9"]
+
+[row.proofs]
+existence = ["proofs/equivalence_ageing: Theorem 9"]
+
+[row.lean]
+existence = ["power_rate_no_limit"]
 
 [[row]]
 section = "Parametric regression"
@@ -4748,6 +5043,18 @@ existence = ["proofs/frailty: Theorem 3"]
 none = ["proofs/frailty: Theorem 4"]
 fit = ["proofs/frailty: Theorem 9", "proofs/frailty: Theorem 10"]
 
+[row.lean]
+existence = ["FrailtyEnd.gamma_best"]
+none = ["frailty_unbounded"]
+fit = [
+    "FrailtyLevels.gamma_split",
+    "gammaC_concave",
+    "gammaP_convex",
+    "gamma_end",
+    "gamma_end_sharp",
+    "frailty_near_zero",
+]
+
 [[row]]
 section = "Frailty"
 models = "Shared frailty, gamma: ``ExponentialFrailty``"
@@ -4781,6 +5088,18 @@ existence = ["proofs/frailty: Theorem 1", "proofs/frailty: Theorem 3"]
 peaks = ["proofs/frailty: Theorem 14"]
 fit = ["proofs/frailty: Theorem 9", "proofs/frailty: Theorem 10"]
 
+[row.lean]
+existence = ["frailty_none_if_separated", "FrailtyEnd.gamma_best"]
+peaks = ["any_number_of_peaks"]
+fit = [
+    "FrailtyLevels.gamma_split",
+    "gammaC_concave",
+    "gammaP_convex",
+    "gamma_end",
+    "gamma_end_sharp",
+    "frailty_near_zero",
+]
+
 [[row]]
 section = "Frailty"
 models = "Shared frailty, lognormal, with a Weibull or an Exponential baseline"
@@ -4806,6 +5125,11 @@ existence = ["proofs/frailty: Theorem 3"]
 none = ["proofs/frailty: Theorem 4"]
 fit = ["proofs/frailty: Theorem 9", "proofs/frailty: Theorem 10"]
 
+[row.lean]
+existence = ["FrailtyEnd.lognormal_best"]
+none = ["frailty_unbounded"]
+fit = ["frailty_split", "lognormal_end", "frailty_near_zero"]
+
 [[row]]
 section = "Frailty"
 models = "Shared frailty, inverse Gaussian, with a Weibull or an Exponential baseline"
@@ -4827,6 +5151,12 @@ needs_is = "exact"
 existence = ["proofs/frailty: Theorem 1", "proofs/frailty: Theorem 5"]
 fit = ["proofs/frailty: Theorem 9", "proofs/frailty: Theorem 10"]
 
+[row.lean]
+existence = ["frailty_none_if_separated", "invGauss_best"]
+
+[row.lean_part]
+fit = "Lean has the ceilings between two variances and next to a variance of 0 (``frailty_split``, ``frailty_near_zero``). Those for a variance without end are for a gamma and a log-normal."
+
 [[row]]
 section = "Frailty"
 models = "Shared frailty, positive stable, with a Weibull or an Exponential baseline"
@@ -4844,6 +5174,10 @@ none_where = "As for the gamma, with the same said."
 [row.proofs]
 existence = ["proofs/frailty: Theorem 3"]
 none = ["proofs/frailty: Theorem 4"]
+
+[row.lean]
+existence = ["stable_best"]
+none = ["frailty_unbounded"]
 
 [[row]]
 section = "Frailty"
@@ -4870,7 +5204,25 @@ just_enough = [
 [row.proofs]
 existence = ["proofs/frailty: Theorem 17"]
 none = ["proofs/frailty: Theorem 16"]
-fit = ["proofs/frailty: Theorem 9a", "proofs/frailty: Theorem 10", "proofs/frailty: Theorem 15", "proofs/frailty: Theorem 17", "proofs/frailty: Theorem 19a"]
+fit = [
+    "proofs/frailty: Theorem 9a",
+    "proofs/frailty: Theorem 10",
+    "proofs/frailty: Theorem 15",
+    "proofs/frailty: Theorem 17",
+    "proofs/frailty: Theorem 19a",
+]
+
+[row.lean]
+existence = ["gamma_inspected_all", "lognormal_inspected_all"]
+none = ["inspected_none_if_separated"]
+fit = [
+    "frailty_split",
+    "gamma_inspected",
+    "lognormal_inspected",
+    "frailty_near_zero",
+    "gamma_taylor_near",
+    "lognormal_taylor_near",
+]
 
 [[row]]
 section = "Frailty"
@@ -4896,6 +5248,10 @@ none_where = "Where some direction separates the units."
 existence = ["proofs/frailty: Theorem 18"]
 none = ["proofs/frailty: Theorem 16"]
 
+[row.lean]
+existence = ["invGauss_inspected_all"]
+none = ["inspected_none_if_separated"]
+
 [[row]]
 section = "Frailty"
 models = "Shared frailty, gamma, with a Weibull or an Exponential baseline"
@@ -4917,6 +5273,9 @@ needs_is = "enough"
 
 [row.proofs]
 existence = ["proofs/frailty: Theorem 21"]
+
+[row.lean]
+existence = ["gamma_late_best"]
 
 [[row]]
 section = "Frailty"
@@ -4954,7 +5313,21 @@ climb = "no"
 
 [row.proofs]
 existence = ["proofs/frailty: Theorem 11"]
-fit = ["proofs/frailty: Theorem 9", "proofs/frailty: Theorem 11", "proofs/frailty: Theorem 12"]
+fit = [
+    "proofs/frailty: Theorem 9",
+    "proofs/frailty: Theorem 11",
+    "proofs/frailty: Theorem 12",
+]
+
+[row.lean]
+existence = ["cox_best", "cox_none_if_separated"]
+fit = [
+    "coxP_concave",
+    "coxSup_facts",
+    "coxC_facts",
+    "cox_near_zero",
+    "cox_near_zero_convex",
+]
 
 [[row]]
 section = "Frailty"
@@ -4974,6 +5347,9 @@ needs_is = "exact"
 [row.proofs]
 existence = ["proofs/frailty: Theorem 1", "proofs/frailty: Theorem 5"]
 
+[row.lean_part]
+existence = "Lean has it with Breslow's ties (``invGauss_best``, ``breslow_level``), and not with Efron's."
+
 [[row]]
 section = "Frailty"
 models = "``CoxFrailty``, positive stable"
@@ -4991,6 +5367,9 @@ needs_is = "exact"
 
 [row.proofs]
 existence = ["proofs/frailty: Theorem 1", "proofs/frailty: Theorem 3"]
+
+[row.lean_part]
+existence = "Lean has it with Breslow's ties (``stable_best``, ``breslow_level``), and not with Efron's."
 
 [[row]]
 section = "Frailty"
@@ -5014,6 +5393,10 @@ none_where = "Where the Cox fit without a frailty has none. It is refused."
 existence = ["proofs/frailty: Theorem 13"]
 none = ["proofs/frailty: Theorem 13a"]
 
+[row.lean]
+existence = ["laplace_best"]
+none = ["cox_none_if_separated", "cox_none_any_effects"]
+
 [[row]]
 section = "Frailty"
 models = "``CoxMixedEffects``"
@@ -5034,6 +5417,10 @@ none_where = "Where the Cox fit without random effects has none, whatever the ra
 [row.proofs]
 existence = ["proofs/frailty: Theorem 13"]
 none = ["proofs/frailty: Theorem 13a"]
+
+[row.lean]
+existence = ["laplace_best"]
+none = ["cox_none_if_separated", "cox_none_any_effects"]
 
 [[row]]
 section = "Frailty"
@@ -5084,6 +5471,8 @@ existence = [
     "recurrent_cluster_best",
     "recurrent_ends_gamma_iff",
 ]
+peaks = ["recurrent_many_peaks_process"]
+climb = ["recurrent_climb_held"]
 fit = ["recurrent_ceiling_of_slopes"]
 
 [[row]]
@@ -5127,10 +5516,9 @@ existence = [
     "recurrent_shared_best",
     "recurrent_cluster_best",
 ]
+none = ["recurrent_lognormal_unbounded", "recurrent_ends_lognormal_iff"]
+peaks = ["recurrent_many_peaks_process"]
 fit = ["recurrent_ceiling_of_slopes", "recurrent_ceiling_plane_of_slopes"]
-
-[row.lean_part]
-none = "Lean has it for a cluster with two events or more (``recurrent_lognormal_unbounded``)."
 
 [[row]]
 section = "Frailty"
@@ -5160,6 +5548,7 @@ fit = ["proofs/recurrent_frailty: Theorem 9"]
 
 [row.lean]
 existence = ["recurrent_invGauss_iff"]
+peaks = ["recurrent_many_peaks_process"]
 fit = ["recurrent_ceiling_of_slopes", "recurrent_ceiling_plane_of_slopes"]
 
 [[row]]
@@ -5237,6 +5626,9 @@ existence = ["proofs/recurrent_frailty: Theorem 15"]
 peaks = ["proofs/recurrent_frailty: Theorem 26"]
 fit = ["proofs/recurrent_frailty: Theorem 9", "proofs/recurrent_frailty: Theorem 16"]
 
+[row.lean]
+peaks = ["recurrent_many_peaks_cox"]
+
 [row.lean_part]
 existence = "Lean has the exact condition for a gamma and a log-normal frailty (``recurrent_cox_gamma_iff``, ``recurrent_cox_lognormal_iff``), and not that it is that of ``AndersenGill``."
 
@@ -5279,6 +5671,9 @@ where = ["recurrent/_joint_frailty_proof.py"]
 
 [row.proofs]
 existence = ["proofs/recurrent_frailty: Theorem 24"]
+
+[row.lean]
+existence = ["recurrent_joint_above", "recurrent_joint_best"]
 
 [[row]]
 section = "Frailty"
@@ -5364,7 +5759,7 @@ fit = ["proofs/nonparametric: Theorem 3"]
 [row.lean]
 existence = ["exists_setBest"]
 peaks = ["no_lower_peak"]
-fit = ["MassesOnSets.ceiling"]
+fit = ["ceiling"]
 
 [[row]]
 section = "Non-parametric curves"
@@ -5482,7 +5877,7 @@ fit = ["proofs/nonparametric: Theorem 3"]
 [row.lean]
 existence = ["exists_setBest"]
 peaks = ["no_lower_peak"]
-fit = ["MassesOnSets.ceiling"]
+fit = ["ceiling"]
 
 [[row]]
 section = "Non-parametric curves"
@@ -6616,6 +7011,18 @@ existence = ["proofs/frailty: Theorem 3"]
 none = ["proofs/frailty: Theorem 4"]
 fit = ["proofs/frailty: Theorem 9", "proofs/frailty: Theorem 10"]
 
+[row.lean]
+existence = ["FrailtyEnd.gamma_best"]
+none = ["frailty_unbounded"]
+fit = [
+    "FrailtyLevels.gamma_split",
+    "gammaC_concave",
+    "gammaP_convex",
+    "gamma_end",
+    "gamma_end_sharp",
+    "frailty_near_zero",
+]
+
 [[row]]
 section = "Competing risks and multi-state"
 models = "``CompetingRisksFrailty`` with another baseline, or with late entry"
@@ -6919,7 +7326,7 @@ fit = ["proofs/nonparametric: Theorem 3"]
 [row.lean]
 existence = ["exists_setBest"]
 peaks = ["no_lower_peak"]
-fit = ["MassesOnSets.ceiling"]
+fit = ["ceiling"]
 
 # ==== _DEGRADATION_AND_JOINT ============================================
 
@@ -6994,7 +7401,7 @@ existence = ["proofs/degradation_joint: Theorem 1"]
 fit = ["proofs/degradation_joint: Theorem 7"]
 
 [row.lean]
-existence = ["gamma_plain_best_iff", "gamma_best_iff"]
+existence = ["gamma_plain_best_iff", "DegradationGammaBest.gamma_best_iff"]
 fit = ["gamma_zeros_triangle", "gamma_zeros_outside"]
 
 [[row]]
@@ -7031,7 +7438,7 @@ climb = ["proofs/degradation_joint: Theorem 2"]
 fit = ["proofs/degradation_joint: Theorem 5", "proofs/degradation_joint: Theorem 6"]
 
 [row.lean]
-existence = ["gamma_best_iff"]
+existence = ["DegradationGammaBest.gamma_best_iff"]
 peaks = ["gamma_two_peaks"]
 fit = ["gamma_cover_whole", "gamma_cover_outside"]
 
@@ -7263,7 +7670,23 @@ cases = [
 ]
 
 [row.proofs]
-existence = ["proofs/degradation_joint: Theorem 18", "proofs/degradation_joint: Theorem 19", "proofs/degradation_joint: Theorem 22", "proofs/degradation_joint: Theorem 23", "proofs/degradation_joint: Theorem 25"]
+existence = [
+    "proofs/degradation_joint: Theorem 18",
+    "proofs/degradation_joint: Theorem 19",
+    "proofs/degradation_joint: Theorem 22",
+    "proofs/degradation_joint: Theorem 23",
+    "proofs/degradation_joint: Theorem 25",
+]
+
+[row.lean]
+existence = [
+    "joint_none_without_noise",
+    "joint_none_separated",
+    "joint_none_one_law",
+    "joint_none_last_failed",
+    "joint_none_ties",
+    "joint_none_one_age",
+]
 
 # ==== _OTHER_MEASURES ===================================================
 
@@ -9062,7 +9485,7 @@ state = "Condition checked. Fit shown to be the best without entries after the f
 [[line]]
 table = "covariates"
 models = "Shared frailty with a Weibull or an Exponential baseline (``WeibullFrailty``, ...), failures and right censored rows"
-needs = "A failure, and no combination of the covariates that separates the units. For the Exponential with a gamma or an inverse Gaussian frailty, and for the Weibull with an inverse Gaussian one, *exact* ([[proofs/frailty: Theorem 1; proofs/frailty: Theorem 3; proofs/frailty: Theorem 5]]). Else *enough*, with a group in which a unit failed before the group's last age, that no combination of the covariates moves to its end ([[proofs/frailty: Theorem 3]])"
+needs = "A failure, and no combination of the covariates that separates the units. For the Exponential with a gamma or an inverse Gaussian frailty, and for the Weibull with an inverse Gaussian one, *exact* ([[proofs/frailty: Theorem 1; proofs/frailty: Theorem 3; proofs/frailty: Theorem 5 | frailty_none_if_separated, FrailtyEnd.gamma_best, invGauss_best]]). Else *enough*, with a group in which a unit failed before the group's last age, that no combination of the covariates moves to its end ([[proofs/frailty: Theorem 3]])"
 state = "The fit, but for the positive stable frailty: with a gamma one up to 400 rows and where no frailty is among the answers, else by ``maximum_check()``, for a lognormal one up to a variance of about 3 ([[proofs/frailty: Theorem 9; proofs/frailty: Theorem 10]]). Inspected units and late entry: in part, see the :doc:`Proof Record </Proof Record>`. Another baseline: open"
 
 [[line]]
@@ -9086,14 +9509,14 @@ state = "Such data are refused. Fit shown to be the best without covariates, wit
 [[line]]
 table = "covariates"
 models = "Equivalent time scales (``WeibullEquivalence``, ...)"
-needs = "A failure seen; no ``k``, nor the second clock alone, gives every failure one combined age that every other unit allows; some ``k`` does as well as the second clock alone; and the failures and the units running are not all at 0 on one of the clocks. *Exact*, without covariates and late entry ([[proofs/equivalence_ageing: Theorem 1; proofs/equivalence_ageing: Theorem 2; proofs/equivalence_ageing: Theorem 3]]). An Exponential doesn't need the first"
-state = "Condition checked. The fit, [[proofs/equivalence_ageing: Theorem 11; proofs/equivalence_ageing: Theorem 12; proofs/equivalence_ageing: Theorem 13; proofs/equivalence_ageing: Theorem 14]], but for a Gamma with units running, and most late entry"
+needs = "A failure seen; no ``k``, nor the second clock alone, gives every failure one combined age that every other unit allows; some ``k`` does as well as the second clock alone; and the failures and the units running are not all at 0 on one of the clocks. *Exact*, without covariates and late entry ([[proofs/equivalence_ageing: Theorem 1; proofs/equivalence_ageing: Theorem 2; proofs/equivalence_ageing: Theorem 3 | two_clocks_best_iff, two_clocks_best_iff_exponential, two_clocks_best_iff_gamma]]). An Exponential doesn't need the first"
+state = "Condition checked. The fit, [[proofs/equivalence_ageing: Theorem 11; proofs/equivalence_ageing: Theorem 12; proofs/equivalence_ageing: Theorem 13; proofs/equivalence_ageing: Theorem 14 | equivalence_cover_all, equivalence_cover_best, late_entry_rectangle]], but for a Gamma with units running, and most late entry"
 
 [[line]]
 table = "covariates"
 models = "Service ageing (``WeibullServiceAgeing``, ...)"
-needs = "With a failure seen and the exponential rate: a failure sooner after a service than its item's longest time without one, and, but for an Exponential, failed items that differ in that time and in their number of services, and no rate that gives every failure one effective age. *Enough* ([[proofs/equivalence_ageing: Theorem 6; proofs/equivalence_ageing: Theorem 7]]). With a power rate and ``p`` held, as for two clocks. *None* with both its numbers free where a failure is at the longest time since a service ([[proofs/equivalence_ageing: Theorem 9]])"
-state = "The fit, where one number of the rate is free, but for a Gamma with items running: [[proofs/equivalence_ageing: Theorem 11; proofs/equivalence_ageing: Theorem 12; proofs/equivalence_ageing: Theorem 13; proofs/equivalence_ageing: Theorem 14]]. Else open"
+needs = "With a failure seen and the exponential rate: a failure sooner after a service than its item's longest time without one, and, but for an Exponential, failed items that differ in that time and in their number of services, and no rate that gives every failure one effective age. *Enough* ([[proofs/equivalence_ageing: Theorem 6; proofs/equivalence_ageing: Theorem 7 | service_exponential, service_enough]]). With a power rate and ``p`` held, as for two clocks. *None* with both its numbers free where a failure is at the longest time since a service ([[proofs/equivalence_ageing: Theorem 9 | power_rate_best_iff]])"
+state = "The fit, where one number of the rate is free, but for a Gamma with items running: [[proofs/equivalence_ageing: Theorem 11; proofs/equivalence_ageing: Theorem 12; proofs/equivalence_ageing: Theorem 13; proofs/equivalence_ageing: Theorem 14 | equivalence_cover_all, equivalence_cover_best, late_entry_rectangle]]. Else open"
 
 [[line]]
 table = "recurrent"
@@ -9213,7 +9636,7 @@ state = "Open, but for that case"
 table = "others"
 models = "``GammaProcess``, ``WienerProcess``"
 needs = "Two increments of different rates on every stress clock; with increments of 0 and stresses, some more"
-state = "Condition checked ([[proofs/degradation_joint: Theorem 1; proofs/degradation_joint: Theorem 8 | gamma_best_iff, wiener_best_iff]]). Fit checked ([[proofs/degradation_joint: Theorem 4; proofs/degradation_joint: Theorem 5; proofs/degradation_joint: Theorem 6; proofs/degradation_joint: Theorem 7; proofs/degradation_joint: Theorem 8; proofs/degradation_joint: Theorem 10]]): without stresses and, for the Wiener process, with one covariate; else with ``maximum_check()``. ``gauge=``: open"
+state = "Condition checked ([[proofs/degradation_joint: Theorem 1; proofs/degradation_joint: Theorem 8 | DegradationGammaBest.gamma_best_iff, wiener_best_iff]]). Fit checked ([[proofs/degradation_joint: Theorem 4; proofs/degradation_joint: Theorem 5; proofs/degradation_joint: Theorem 6; proofs/degradation_joint: Theorem 7; proofs/degradation_joint: Theorem 8; proofs/degradation_joint: Theorem 10]]): without stresses and, for the Wiener process, with one covariate; else with ``maximum_check()``. ``gauge=``: open"
 
 [[line]]
 table = "others"
@@ -9231,7 +9654,7 @@ state = "Open; only the lifetime's parameters can run off ([[proofs/degradation_
 table = "others"
 models = "``Turnbull`` with ``turnbull_estimator='Kaplan-Meier'``, without truncation or with it on one side; ``BivariateTurnbull``; ``CompetingRisks`` of interval censored data"
 needs = "Nothing without truncation ([[proofs/nonparametric: Theorem 1 | exists_setBest]]). With late entry: no unit may have failed at a time, before the last entry, that none who had entered by then is known to have outlived, if it is known to have failed before the latest time that some unit is known to have reached. *Exact* ([[proofs/nonparametric: Theorem 10 | late_no_best_iff]])."
-state = "Condition checked; fit shown to be the best without truncation ([[proofs/nonparametric: Theorem 3 | MassesOnSets.ceiling]]) and with it ([[proofs/nonparametric: Theorem 14 | one_sided_ceiling, one_sided_scaled]])"
+state = "Condition checked; fit shown to be the best without truncation ([[proofs/nonparametric: Theorem 3 | ceiling]]) and with it ([[proofs/nonparametric: Theorem 14 | one_sided_ceiling, one_sided_scaled]])"
 
 [[line]]
 table = "others"

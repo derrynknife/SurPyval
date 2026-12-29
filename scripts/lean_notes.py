@@ -124,7 +124,11 @@ def rows(text: str) -> list[Row]:
         elif not files:
             files = re.findall(r"[A-Z]\w+", cell)
         left = row.get("What is left out", "").strip(" -–.")
-        left = "" if left == "nothing" else left.replace("**", "")
+        left = (
+            ""
+            if re.match(r"nothing\b", left, re.I)
+            else left.replace("**", "")
+        )
         # (in brackets: a remark, and nothing is left out)
         left = "" if left.startswith("(") and left.endswith(")") else left
         left = re.sub(r"^Not in Lean: ", "", left)
@@ -304,7 +308,7 @@ def read(note: Path) -> tuple[dict[str, Entry], list[str]]:
     for row in found:
         # (a cell can hold a formula beside the names)
         for name in sorted(set(row.by) - there):
-            if "_" in name:
+            if "_" in name.lstrip("_"):
                 told.append(f"{page}: {row.name}: no {name} in its files")
     found = [
         row._replace(

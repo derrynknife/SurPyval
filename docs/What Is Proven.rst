@@ -96,6 +96,14 @@ Checked by Lean, for any data of the kind named:
      - That the method ends at the best answer where there is one, that it finds out by one
        look whether there is, and how much better any other can be. Which data have one is
        proven for a LogNormal on failures and units still running that entered late.
+   * - Gamma
+     - Failures and units still running
+     - Exactly which data have a best answer; that there is only one, and no lower peak;
+       that the method ends at it; and how much better any other parameters can be
+   * - GeneralizedGamma, ExpoWeibull
+     - Any censoring
+     - Exactly which data have a best answer, and the limits that no likelihood on a part of
+       the shapes can pass, by which the best answer is known with ``solve=True``
    * - Uniform
      - Failures, with any truncation
      - That it goes from the first failure to the last
@@ -189,6 +197,19 @@ Checked by Lean, for any data of the kind named:
    * - Recurrent events with a frailty
      - Watched from the start
      - What is enough for a best answer, and how much better any other can be
+   * - A shared frailty (gamma, log-normal, inverse Gaussian, positive stable), with a
+       Weibull or an Exponential baseline; ``CoxFrailty``
+     - Failures and units still running
+     - What is enough for a best answer; and for a gamma and a log-normal how much better
+       any other can be
+   * - Equivalent time scales, and service ageing at an exponential rate
+     - Most kinds (:doc:`Proof Record`)
+     - Which data have a best answer, and how much better any other can be
+   * - An offset
+     - A failure at a known age before every other unit's end
+     - That a Weibull, a LogNormal, a LogLogistic and a Gamma have no best answer then: the
+       likelihood grows without end; and which data have one for an Exponential, a Rayleigh
+       and a Gompertz
    * - Weibull with ``solve=True``
      - Any censoring, any truncation
      - The limits that no likelihood on a piece of the shapes can pass, by which the best
@@ -248,7 +269,6 @@ full, and **Lean has not checked it**. These fits say how much better any other 
 could be:
 
 - Normal and LogNormal, on failures and units still running that entered late;
-- Gamma, on failures and units still running;
 - Uniform, on any censoring and any truncation (much of it is proven, as above);
 - ``fit(..., solve=True)`` for a Gumbel and a GumbelLEV; and, without truncation, for an
   ExpoWeibull and a GeneralizedGamma, where there is a best answer clearly above the

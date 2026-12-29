@@ -6,19 +6,20 @@ Proofs: Degradation and Joint Models
 .. What Lean has, written by scripts/proof_record.py: edit LEAN in
    surpyval/utils/theorems.py
 
-**Checked by Lean in part.** In Lean: Lemmas 1, 2, 3, 4, 5 and 6; Theorems 1, 4, 5, 6,
-7, 8, 10, 12, 13, 15, 16, 17 and 21. In Lean with limits: Theorem 2 (left out: (b): the
-numbers of the page's own example, which are a computation; those of Lean are other
-data, on which two answers are the best); Theorem 3 (left out: the climb is in ``(log
-alpha, log beta)``); Theorem 9 (left out: that two can be equally good, which on the
-page is a computation); Theorem 11 (left out: peaks and convergence: that a climb with
-``b > 0`` arrives (not in Lean yet); the fit in hand: all of it: see the page of P5 and
-P6); Theorem 26 (left out: the text under it: convergence: all of it (not in Lean yet);
-in plain words: all of it (not in Lean yet); ``positive_weibull_if_rises`` and
-``positive_three_none`` are the rule by ``D_e``); Theorem 14 (left out: the numbers of
-the example (1.0028 at 2.87, and the peak at 0), which are a computation). Everything
-else is worked out here, and Lean has not checked it, also where this page calls it
-proven. :doc:`/What Is Proven` says what the difference is.
+**Checked by Lean in part.** In Lean: Lemmas 1, 2, 3, 4, 5, 6 and 7; Theorems 1, 4, 5,
+6, 7, 8, 10, 12, 13, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24 and 25. In Lean with limits:
+Theorem 2 (left out: (b): the numbers of the page's own example, which are a
+computation; those of Lean are other data, on which two answers are the best); Theorem 3
+(left out: the climb is in ``(log alpha, log beta)``); Theorem 9 (left out: that two can
+be equally good, which on the page is a computation); Theorem 11 (left out: peaks and
+convergence: that a climb with ``b > 0`` arrives (not in Lean yet); the fit in hand: all
+of it: see the page of P5 and P6); Theorem 26 (left out: the text under it: convergence:
+all of it (not in Lean yet); in plain words: all of it (not in Lean yet);
+``positive_weibull_if_rises`` and ``positive_three_none`` are the rule by ``D_e``);
+Theorem 14 (left out: the numbers of the example (1.0028 at 2.87, and the peak at 0),
+which are a computation). Everything else is worked out here, and Lean has not checked
+it, also where this page calls it proven. :doc:`/What Is Proven` says what the
+difference is.
 
 .. (the end of what Lean has)
 
@@ -718,7 +719,7 @@ and never 0. So :math:`L_i \ge c \, \sigma^{r_i - n_i}`, and :math:`\sum (n_i - 
 Another marker's density is bounded below there as well. :math:`\blacksquare`
 
 **Theorem 19.** (None: separation, and one law.) *(a) Without late entry or truncation: if some* :math:`d` *has* :math:`d \cdot (1, z_i) = 0` *for every item that
-failed at a known age, in an interval or by an age (found failed), and* :math:`\le 0` *for all others,* :math:`< 0` *for one, there is no best answer. (b) If some item failed at a known age, and the hazard's covariates
+failed at a known age, in an interval or by an age (found failed), and* :math:`\le 0` *for all others,* :math:`< 0` *for one that was seen past the age 0, there is no best answer. (b) If some item failed at a known age, and the hazard's covariates
 and one Weibull law put every failure at its own age (or in its interval), and no item outlived the age that they give it, there is none.*
 
 *Proof.* (a) Move :math:`(\log` of the hazard's level, its coefficients :math:`)` along :math:`d`. Given any path, the failed items' terms stay
@@ -727,7 +728,8 @@ the readings times that of a Weibull regression, which has no upper limit then (
 
 *Two stages.* A fit with ``how="two-stage"`` maximises another likelihood: that of the lifetimes, each given one path, which stage one predicts. *(a)* and *(b)* hold for
 it. In (a) the failed items' terms stay and the others' rise on every path, so on the predicted ones. In (b) :math:`\zeta = 0` leaves the Weibull regression alone. With several
-failure modes whose laws have no parameter in common the likelihood is a product, one for each mode, and one mode without a best answer is enough, in both ways of fitting. Theorem 18 is not
+failure modes whose laws have no parameter in common what the lives add is, given the paths, a product, one for each mode, and one mode without a best answer is enough, in both ways of fitting: the
+others are held, in *(b)* with no effect of the marker on them. An item that failed by another mode is one still running to this one; of one whose mode is not known *(a)* asks 0 as well. Theorem 18 is not
 of a two-stage fit: stage one goes by moments, which need no noise.
 
 **Lemma 7.** *Let the path be a polynomial of the age, or a spline whose slope is continuous (as the natural cubic one of the package), and* :math:`\log \alpha, \log \beta, \gamma, \zeta` *in a bounded set. Then*

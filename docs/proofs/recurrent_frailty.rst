@@ -7,18 +7,24 @@ Recurrent Events: Systems That Differ
    surpyval/utils/theorems.py
 
 **Checked by Lean in part.** In Lean: Lemmas 1, 2, 3, 4, 5, 8 and 10; Theorems 1, 2, 3,
-4, 5, 6, 9, 10, 11, 13, 14, 18, 19, 20 and 25. In Lean with limits: Lemma 6 (left out:
-the slope at ``θ = 0`` itself: its formula is ``gammaJ'_zero``, but that it is the
-one-sided slope there is not said. "Falls" and "rises" are proved as "does not rise" and
-"does not fall"); Lemma 7 (left out: (a): the integral in closed form; that ``J`` has a
-slope is not needed. Brascamp and Lieb's inequality is proved for this use, by parts;
-(b): the equation of the best ``B``, below the lemma); Theorem 12 (left out: first half:
-the two peaks over both); Theorem 15 (left out: that the condition is that of
+4, 5, 6, 7, 9, 10, 11, 13, 14, 18, 19, 20, 21, 23, 25 and 26. In Lean with limits:
+Theorem 8 (left out: first half: a baseline of jumps); Lemma 6 (left out: the slope at
+``θ = 0`` itself: its formula is ``gammaJ'_zero``, but that it is the one-sided slope
+there is not said. "Falls" and "rises" are proved as "does not rise" and "does not
+fall"); Lemma 7 (left out: (a): the integral in closed form; that ``J`` has a slope is
+not needed. Brascamp and Lieb's inequality is proved for this use, by parts; (b): the
+equation of the best ``B``, below the lemma); Theorem 12 (left out: second half: other
+data than the page's); Theorem 15 (left out: that the condition is that of
 ``AndersenGill``); Theorem 16 (left out: the bound on ``W`` from the jumps' block, below
 Lemma 8; "The end"); Theorem 17 (left out: the paragraph after it, on fits with a best
 answer); Lemma 9 (left out: the integral for ``F' - 1 / a``: it is a series there, from
-which it falls). Everything else is worked out here, and Lean has not checked it, also
-where this page calls it proven. :doc:`/What Is Proven` says what the difference is.
+which it falls); Theorem 22 (left out: the size of ``L - B`` next to ``B``; that the
+third central moment is ``-2 zeta(3)`` (that it is below 0 is proved)); Theorem 24 (left
+out: the size of ``L - B`` next to ``B``); Theorem 27 (left out: khovanskii's theorem,
+which the page quotes: it is not proven, but a hypothesis with a name and its number
+(``KhovanskiiNumber``), for two equations in the plane. No code uses Theorem 27).
+Everything else is worked out here, and Lean has not checked it, also where this page
+calls it proven. :doc:`/What Is Proven` says what the difference is.
 
 .. (the end of what Lean has)
 
@@ -1374,7 +1380,7 @@ The likelihood at :math:`\delta` is the mean over :math:`\beta` of
 and as :math:`\theta \to 0` for a variance of 0. :math:`\blacksquare`
 
 **Theorem 25.** (the fit in hand). *Let there be a best answer by Theorem 18. If
-the best variances are both above 0, then for every* :math:`\epsilon > 0`
+no best answer has a variance of 0, then for every* :math:`\epsilon > 0`
 *finitely many ceilings show that nothing is more than* :math:`\epsilon` *above a
 fit that is best.*
 
