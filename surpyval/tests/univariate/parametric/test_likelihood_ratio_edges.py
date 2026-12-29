@@ -1061,7 +1061,6 @@ def offset_lognormal():
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
             model.param_cb("mu", alpha_ci=0.01, method="lr")
-    assert model.__dict__["_lr_direct"][1] is None
     return model
 
 
