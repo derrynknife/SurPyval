@@ -7,11 +7,11 @@ not proven (below).
 | Of the page | In one sentence | Data | Lean theorem | File | What is left out |
 | --- | --- | --- | --- | --- | --- |
 | Lemma 1 | Only the order of the ages counts for what is taken and which terms it has | any row, any form | `rows_order_only` | RowsTerms | nothing |
-| Theorem 1, which rows are taken | A row is taken exactly if its flag goes with its ages, it is legal, and it is not running at its own entry age | any row, any form | `row_taken_iff` | RowsTerms | missing values (NaN), which are no ages |
+| Theorem 1, which rows are taken | A row is taken exactly if its flag goes with its ages, it is legal, and it is not running at its own entry age | any row, any form | `row_taken_iff` | RowsTerms | missing values (NaN), which are no ages; blanks in `c`, `n` or `w`, and counts or weights that are refused |
 | Theorem 1, the terms | The terms add the log of the chance of what is known, given its window | any row taken, any law on the ages with `∞` | `row_value` | RowsTerms | nothing |
-| Lemma 2 | Many rows are taken row by row, and refused if one is | any rows | `rows_taken`; the rows put together: `rows_same_units` | RowsChanges | the steps of the grouping itself |
+| Lemma 2 | Many rows are taken row by row, and refused if one is | any rows | `rows_taken`; the rows put together: `rows_same_units` | RowsChanges | the steps of the grouping itself; that a row typed with both an age and a range is left out first, with a warning |
 | Theorem 2 (a) | Another order, rows put together or taken apart: the same likelihood | any rows, counts and weights | `rows_same_units`, `rows_any_order`, `rows_put_together`, `rows_taken_apart` | RowsChanges | nothing |
-| Theorem 2 (b) | A life cut into stays | failed at a known age or running | `rows_stays` | RowsChanges | nothing |
+| Theorem 2 (b) | A life cut into stays: what the two rows add is what the one added (`rows_stays`); the likelihood is the same without weights, and over the scale `k` with them (`rows_stays_data`) | failed at a known age or running | `rows_stays`, `rows_stays_data` | RowsChanges | nothing |
 | Theorem 2 (c) | Joined data | any rows | `rows_joined`, `rows_joined_weights` | RowsChanges | nothing |
 | Theorem 2 (d) | Digits saved | - | none | - | all of it: it is about a file |
 | Theorem 2 (e) | Another clock | any rows; the density above 0 at the failures | `rows_clock`, `divide_clock`, `rows_rescaled`, `rows_rescaled_regions` | RowsChanges | that a named family is closed under a change of units is asked for |
@@ -50,7 +50,11 @@ not proven (below).
 
 ## Found wrong on the page
 
-No theorem. But the text about the package under Theorem 5 was that of 0.36: since then `Turnbull`, AICc and BIC of the parametric
+Theorem 2 (b) said that a life cut into stays does not change the likelihood, and with weights that is false: the cut adds a row, and so
+changes the scale `k` of all weights. What stays the same is the likelihood over `k`, and the best answer. (Found by the reader of these
+files.) The page says so now.
+
+The text about the package under Theorem 5 was that of 0.36: since then `Turnbull`, AICc and BIC of the parametric
 models, and the fits by `how="MPP"` leave out rows that say nothing. The page says so now: (c), (d), (g) and the list at its end, tried
 again place by place.
 

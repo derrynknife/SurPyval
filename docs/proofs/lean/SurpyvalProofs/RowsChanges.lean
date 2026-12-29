@@ -157,6 +157,52 @@ lemma scale_one {D : List Entry} (hw : ∀ e ∈ D, e.w = 1) (hn : units D ≠ 0
   have : heavy D = units D := congrArg List.sum (List.map_congr_left fun e he => by rw [hw e he, mul_one])
   rw [scale, this, div_self hn]
 
+/-- **Theorem 2 (b)**, in the data. The row `r` says `k`, a failure at `x` or a unit running there, with the window from `l`; `r₁` and `r₂` are its
+two stays, with the same count and weight. The cut adds a row, so with weights it changes their scale: `ℓ / k` is the same, and so is the
+best answer. Without weights `ℓ` is the same. -/
+theorem rows_stays_data {form : Form} {r r₁ r₂ : Typed} {t t₁ t₂ : Terms} {k : Known} {x l s : EReal}
+    (hx : ∀ q ∈ [r, r₁, r₂], (q.a = q.b → Finite q.a) ∧ (form = .one → q.a = q.b))
+    (ht : take form r = some t) (ht₁ : take form r₁ = some t₁) (ht₂ : take form r₂ = some t₂)
+    (hr : told form r = some k ∧ r.tl = l ∧ r.tr = ⊤) (hr₁ : told form r₁ = some (.running s) ∧ r₁.tl = l ∧ r₁.tr = ⊤)
+    (hr₂ : told form r₂ = some k ∧ r₂.tl = s ∧ r₂.tr = ⊤) (hk : k = .failedAt x ∨ k = .running x) (hs : l < s) (hsx : s < x)
+    {n w : ℝ} (A B : List Entry) (hd : scale (A ++ ⟨t, n, w⟩ :: B) ≠ 0) (hd' : scale (A ++ ⟨t₁, n, w⟩ :: ⟨t₂, n, w⟩ :: B) ≠ 0) :
+    (∀ P f, Life P → ell P f (A ++ ⟨t₁, n, w⟩ :: ⟨t₂, n, w⟩ :: B) / scale (A ++ ⟨t₁, n, w⟩ :: ⟨t₂, n, w⟩ :: B)
+      = ell P f (A ++ ⟨t, n, w⟩ :: B) / scale (A ++ ⟨t, n, w⟩ :: B)) ∧
+    ((∀ e ∈ A ++ ⟨t, n, w⟩ :: B, e.w = 1) → ∀ P f, Life P →
+      ell P f (A ++ ⟨t₁, n, w⟩ :: ⟨t₂, n, w⟩ :: B) = ell P f (A ++ ⟨t, n, w⟩ :: B)) := by
+  have key : ∀ P f, Life P → ell P f (A ++ ⟨t₁, n, w⟩ :: ⟨t₂, n, w⟩ :: B) / scale (A ++ ⟨t₁, n, w⟩ :: ⟨t₂, n, w⟩ :: B)
+      = ell P f (A ++ ⟨t, n, w⟩ :: B) / scale (A ++ ⟨t, n, w⟩ :: B) := fun P f hP => by
+    obtain ⟨h0, h0'⟩ := hx r (by simp)
+    obtain ⟨h1, h1'⟩ := hx r₁ (by simp)
+    obtain ⟨h2, h2'⟩ := hx r₂ (by simp)
+    obtain ⟨k0, a0, b0, c0⟩ := row_value h0 h0' ht hP f
+    obtain ⟨k1, a1, -, c1⟩ := row_value h1 h1' ht₁ hP f
+    obtain ⟨k2, a2, -, c2⟩ := row_value h2 h2' ht₂ hP f
+    obtain rfl : k = k0 := Option.some.inj (hr.1.symm.trans a0)
+    obtain rfl : Known.running s = k1 := Option.some.inj (hr₁.1.symm.trans a1)
+    obtain rfl : k = k2 := Option.some.inj (hr₂.1.symm.trans a2)
+    rw [hr.2.1, hr.2.2] at b0 c0
+    rw [hr₁.2.1, hr₁.2.2] at c1
+    rw [hr₂.2.1, hr₂.2.2] at c2
+    have e := (rows_stays hk hs hsx b0 P f).2
+    rw [← c0, ← c1, ← c2] at e
+    rw [ell_eq_scale, ell_eq_scale, mul_div_cancel_left₀ _ hd, mul_div_cancel_left₀ _ hd']
+    simp only [List.map_append, List.map_cons, List.sum_append, List.sum_cons, ← e]
+    ring
+  refine ⟨key, fun hw P f hP => ?_⟩
+  have h1 : scale (A ++ ⟨t, n, w⟩ :: B) = 1 := scale_one hw fun h => hd (by rw [scale, h, zero_div])
+  have h2 : scale (A ++ ⟨t₁, n, w⟩ :: ⟨t₂, n, w⟩ :: B) = 1 := by
+    refine scale_one (fun e he => ?_) fun h => hd' (by rw [scale, h, zero_div])
+    have hw' : w = 1 := hw ⟨t, n, w⟩ (by simp)
+    simp only [List.mem_append, List.mem_cons] at he
+    rcases he with he | rfl | rfl | he
+    · exact hw e (by simp [he])
+    · exact hw'
+    · exact hw'
+    · exact hw e (by simp [he])
+  have := key P f hP
+  rwa [h1, h2, div_one, div_one] at this
+
 /-- **Theorem 2 (c)**. Without weights the log-likelihood of joined data is the sum of the two. -/
 theorem rows_joined {D D' : List Entry} (hw : ∀ e ∈ D ++ D', e.w = 1) (hn : units D ≠ 0) (hn' : units D' ≠ 0)
     (h : units (D ++ D') ≠ 0) (P : Measure EReal) (f : EReal → ℝ) : ell P f (D ++ D') = ell P f D + ell P f D' := by
@@ -323,6 +369,7 @@ end Surpyval.RowsChanges
 #print axioms Surpyval.RowsChanges.rows_put_together
 #print axioms Surpyval.RowsChanges.rows_taken_apart
 #print axioms Surpyval.RowsChanges.rows_stays
+#print axioms Surpyval.RowsChanges.rows_stays_data
 #print axioms Surpyval.RowsChanges.rows_joined
 #print axioms Surpyval.RowsChanges.rows_joined_weights
 #print axioms Surpyval.RowsChanges.rows_clock
