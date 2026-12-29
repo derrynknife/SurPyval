@@ -23,6 +23,9 @@ variable {Ω : Type*} {m : MeasurableSpace Ω} {𝓕 : Filtration ℝ m} {P : Me
 lemma measurable_on' {β : Type*} (mβ : MeasurableSpace β) {f : β → ℝ} {S : Set β} (hf : Measurable f) (hS : MeasurableSet S) :
     Measurable (S.indicator f) := hf.indicator hS
 
+lemma measurable_ite' {β : Type*} (mβ : MeasurableSpace β) {f g : β → ℝ} {q : β → Prop} [DecidablePred q] (hf : Measurable f) (hg : Measurable g)
+    (hq : MeasurableSet {x | q x}) : Measurable fun x => if q x then f x else g x := Measurable.ite hq hf hg
+
 lemma measurable_pair' {β E F : Type*} (mβ : MeasurableSpace β) [MeasurableSpace E] [MeasurableSpace F] {f : β → E} {g : β → F} (hf : Measurable f)
     (hg : Measurable g) : Measurable fun x => (f x, g x) := hf.prodMk hg
 
@@ -38,6 +41,12 @@ lemma integral_four' {f g h k : Ω → ℝ} (hf : Integrable f P) (hg : Integrab
   have e2 : Integrable (fun ω => h ω + k ω) P := hh.add hk
   rw [integral_sub e1 e2, integral_add hf hg, integral_add hh hk]
 
+lemma integral_two {f g h k : Ω → ℝ} (hf : Integrable f P) (hg : Integrable g P) (hh : Integrable h P) (hk : Integrable k P) :
+    ∫ ω, (f ω + g ω + (h ω + k ω)) ∂P = ∫ ω, f ω ∂P + ∫ ω, g ω ∂P + (∫ ω, h ω ∂P + ∫ ω, k ω ∂P) := by
+  have e1 : Integrable (fun ω => f ω + g ω) P := hf.add hg
+  have e2 : Integrable (fun ω => h ω + k ω) P := hh.add hk
+  rw [integral_add e1 e2, integral_add hf hg, integral_add hh hk]
+
 lemma KnownBefore.ofReal {H : ℝ → Ω → ℝ} (h : KnownBefore 𝓕 H) : KnownBefore 𝓕 fun s ω => ENNReal.ofReal (H s ω) :=
   @Measurable.ennreal_ofReal _ (predictable 𝓕) _ h
 
@@ -49,6 +58,24 @@ lemma KnownBefore.pair {E F : Type*} [MeasurableSpace E] [MeasurableSpace F] {H 
 
 lemma KnownBefore.times {H K : ℝ → Ω → ℝ} (h : KnownBefore 𝓕 H) (k : KnownBefore 𝓕 K) : KnownBefore 𝓕 fun s ω => H s ω * K s ω :=
   (h.pair k).map (f := fun x : ℝ × ℝ => x.1 * x.2) (measurable_fst.mul measurable_snd)
+
+lemma KnownBefore.ite {H K : ℝ → Ω → ℝ} (h : KnownBefore 𝓕 H) (k : KnownBefore 𝓕 K) {q : ℝ → Ω → Prop} [∀ s ω, Decidable (q s ω)]
+    (hq : MeasurableSet[predictable 𝓕] {x : ℝ × Ω | q x.1 x.2}) : KnownBefore 𝓕 fun s ω => if q s ω then H s ω else K s ω :=
+  measurable_ite' (predictable 𝓕) h k hq
+
+lemma known_const {E : Type*} [MeasurableSpace E] (c : E) : KnownBefore 𝓕 fun (_ : ℝ) (_ : Ω) => c := @measurable_const _ _ _ (predictable 𝓕) _
+
+lemma KnownBefore.sum {κ : Type*} {S : Finset κ} {H : κ → ℝ → Ω → ℝ} (h : ∀ i ∈ S, KnownBefore 𝓕 (H i)) : KnownBefore 𝓕 fun s ω => ∑ i ∈ S, H i s ω := by
+  classical
+  induction S using Finset.induction_on with
+  | empty => simpa using known_const (𝓕 := 𝓕) (0 : ℝ)
+  | insert a S ha ih =>
+    simp only [Finset.sum_insert ha]
+    exact ((h a (Finset.mem_insert_self _ _)).pair (ih fun i hi => h i (Finset.mem_insert_of_mem hi))).map (f := fun x : ℝ × ℝ => x.1 + x.2)
+      (measurable_fst.add measurable_snd)
+
+lemma known_pi {κ : Type*} [Countable κ] {E : κ → Type*} [∀ i, MeasurableSpace (E i)] {H : ℝ → Ω → ∀ i, E i} (h : ∀ i, KnownBefore 𝓕 fun s ω => H s ω i) :
+    KnownBefore 𝓕 H := @measurable_pi_lambda _ _ _ (predictable 𝓕) _ _ h
 
 namespace Failures
 
@@ -204,6 +231,23 @@ lemma products_nonneg (a b : α) {H K : ℝ → Ω → ℝ} (hH : KnownBefore �
     exact ENNReal.mul_lt_top ENNReal.ofReal_lt_top ENNReal.ofReal_lt_top
   · rw [N.both_ne h, ENNReal.toReal_zero]
 
+omit [IsProbabilityMeasure P] in
+/-- What has happened before a time, with the value then, is known just before it. -/
+lemma earlier_known (a : α) {H : ℝ → Ω → ℝ} (hH : KnownBefore 𝓕 H) :
+    KnownBefore 𝓕 fun s ω => open Classical in if ω ∈ N.fails a ∧ N.T a ω < s then H (N.T a ω) ω else 0 := by
+  classical
+  have h1 := N.before_known a hH.ofReal
+  have h2 := N.before_known a (hH.map (f := fun x => -x) measurable_neg).ofReal
+  have := (h1.pair h2).map (f := fun x : ℝ≥0∞ × ℝ≥0∞ => x.1.toReal - x.2.toReal) (measurable_fst.ennreal_toReal.sub measurable_snd.ennreal_toReal)
+  convert this using 1
+  funext s ω
+  simp only [before]
+  split_ifs with h
+  · rcases le_total 0 (H (N.T a ω) ω) with h | h
+    · rw [ENNReal.toReal_ofReal h, ENNReal.ofReal_of_nonpos (by linarith)]; simp
+    · rw [ENNReal.toReal_ofReal (by linarith : 0 ≤ -H (N.T a ω) ω), ENNReal.ofReal_of_nonpos h]; simp
+  · simp
+
 /-! ### Any bounded values -/
 
 lemma ae_rate_integrable (a : α) {t : ℝ} (ht : 0 ≤ t) : ∀ᵐ ω ∂P, IntegrableOn (fun s => N.rate a s ω) (Ioc 0 t) := by
@@ -320,6 +364,84 @@ theorem excess_products (a b : α) {H K : ℝ → Ω → ℝ} (hH : KnownBefore 
     · ring
   · ring
 
+lemma value_measurable (a : α) {H : ℝ → Ω → ℝ} (hH : KnownBefore 𝓕 H) {t : ℝ} (ht : 0 ≤ t) : Measurable (N.value a H t) := by
+  classical
+  have := (N.earlier_known a (cut_known hH ht)).at_time (t + 1)
+  convert this using 1
+  funext ω
+  by_cases h : ω ∈ N.fails a <;> by_cases h' : N.T a ω ≤ t
+  · simp [value, cut, h, h', N.T_pos a ω h, lt_of_le_of_lt h' (lt_add_one t)]
+  · simp [value, cut, h, h']
+  · simp [value, h]
+  · simp [value, h]
+
+/-- A bounded value has a mean. -/
+lemma value_integrable (a : α) {H : ℝ → Ω → ℝ} (hH : KnownBefore 𝓕 H) {c t : ℝ} (cH : ∀ s ∈ Ioc 0 t, ∀ ω, |H s ω| ≤ c) (ht : 0 ≤ t) :
+    Integrable (fun ω => N.value a H t ω) P := by
+  classical
+  refine Integrable.of_bound (C := max c 0) (N.value_measurable a hH ht).aestronglyMeasurable (Filter.Eventually.of_forall fun ω => ?_)
+  rw [Real.norm_eq_abs, value]; split_ifs with h
+  · exact (cH _ ⟨N.T_pos a ω h.1, h.2⟩ ω).trans (le_max_left _ _)
+  · simp
+
+/-! ### The mean of one excess -/
+
+/-- **The mean of the value at a failure is that of what was expected**, for any `C` known just before each time, wherever the first exists. -/
+theorem mean_excess (a : α) {C : ℝ → Ω → ℝ} (hC : KnownBefore 𝓕 C) {t : ℝ} (ht : 0 ≤ t) (hi : Integrable (fun ω => N.value a C t ω) P) :
+    (∀ᵐ ω ∂P, IntegrableOn (fun s => C s ω * N.rate a s ω) (Ioc 0 t)) ∧ Integrable (fun ω => N.drift a C t ω) P ∧
+      ∫ ω, N.value a C t ω ∂P = ∫ ω, N.drift a C t ω ∂P := by
+  classical
+  let p : ℝ → Ω → ℝ := fun s ω => max (C s ω) 0
+  let n : ℝ → Ω → ℝ := fun s ω => max (-C s ω) 0
+  have p0 : ∀ s ω, 0 ≤ p s ω := fun s ω => le_max_right _ _
+  have n0 : ∀ s ω, 0 ≤ n s ω := fun s ω => le_max_right _ _
+  have kp : KnownBefore 𝓕 p := hC.map (f := fun x => max x 0) (measurable_id.max measurable_const)
+  have kn : KnownBefore 𝓕 n := hC.map (f := fun x => max (-x) 0) (measurable_neg.max measurable_const)
+  have dec : ∀ s ω, C s ω = p s ω - n s ω := fun s ω => by
+    simp only [p, n]
+    rcases le_total 0 (C s ω) with h | h
+    · rw [max_eq_left h, max_eq_right (by linarith)]; ring
+    · rw [max_eq_right h, max_eq_left (by linarith)]; ring
+  -- a part not below 0 whose value is at most that of `|C|`
+  have part : ∀ G : ℝ → Ω → ℝ, KnownBefore 𝓕 G → (∀ s ω, 0 ≤ G s ω) → (∀ s ω, G s ω ≤ |C s ω|) →
+      (∀ᵐ ω ∂P, IntegrableOn (fun s => G s ω * N.rate a s ω) (Ioc 0 t)) ∧ Integrable (fun ω => N.drift a G t ω) P ∧
+        Integrable (fun ω => N.value a G t ω) P ∧ ∫ ω, N.value a G t ω ∂P = ∫ ω, N.drift a G t ω ∂P := fun G kG G0 Gle => by
+    have mv := N.at_measurable a kG.ofReal ht
+    have md := N.expected_measurable a kG.ofReal t
+    have fv : ∫⁻ ω, N.at_ a (fun s ω => ENNReal.ofReal (G s ω)) t ω ∂P ≠ ∞ := by
+      refine ne_top_of_le_ne_top hi.hasFiniteIntegral.ne (lintegral_mono fun ω => ?_)
+      simp only [at_, value]; split_ifs
+      · rw [Real.enorm_eq_ofReal_abs]; exact ENNReal.ofReal_le_ofReal (Gle _ _)
+      · exact zero_le
+    have fd := (N.mean_at a kG.ofReal ht) ▸ fv
+    have av := ae_lt_top mv fv
+    have ad := ae_lt_top md fd
+    refine ⟨?_, ?_, ?_, ?_⟩
+    · filter_upwards [ad] with ω hω
+      refine ⟨((kG.along ω).mul ((N.rate_known a).along ω)).aestronglyMeasurable, ?_⟩
+      rw [hasFiniteIntegral_iff_norm]
+      refine lt_of_le_of_lt (le_of_eq ?_) hω
+      exact lintegral_congr fun s => by rw [Real.norm_of_nonneg (mul_nonneg (G0 s ω) (N.rate_nonneg a s ω)), ENNReal.ofReal_mul (G0 s ω)]
+    · exact (integrable_toReal_of_lintegral_ne_top md.aemeasurable fd).congr (Filter.Eventually.of_forall fun ω => (N.drift_eq a kG G0 t ω).symm)
+    · exact (integrable_toReal_of_lintegral_ne_top mv.aemeasurable fv).congr (Filter.Eventually.of_forall fun ω => (N.value_eq a G0 t ω).symm)
+    · rw [integral_congr_ae (Filter.Eventually.of_forall fun ω => N.value_eq a G0 t ω), integral_congr_ae (Filter.Eventually.of_forall fun ω => N.drift_eq a kG G0 t ω),
+        integral_toReal mv.aemeasurable av, integral_toReal md.aemeasurable ad, N.mean_at a kG.ofReal ht]
+  obtain ⟨p1, p2, p3, p4⟩ := part p kp p0 fun s ω => max_le (le_abs_self _) (abs_nonneg _)
+  obtain ⟨n1, n2, n3, n4⟩ := part n kn n0 fun s ω => max_le (neg_le_abs _) (abs_nonneg _)
+  have ev : ∀ ω, N.value a C t ω = N.value a p t ω - N.value a n t ω := fun ω => by
+    simp only [value]; split_ifs
+    · exact dec _ _
+    · ring
+  have ed : (fun ω => N.drift a C t ω) =ᵐ[P] fun ω => N.drift a p t ω - N.drift a n t ω := by
+    filter_upwards [p1, n1] with ω h1 h2
+    rw [drift, drift, drift, ← integral_sub h1 h2]
+    exact integral_congr_ae (Filter.Eventually.of_forall fun s => by simp only [dec s ω]; ring)
+  refine ⟨?_, (p2.sub n2).congr ed.symm, ?_⟩
+  · filter_upwards [p1, n1] with ω h1 h2
+    refine (h1.sub h2).congr (Filter.Eventually.of_forall fun s => ?_)
+    simp only [Pi.sub_apply, dec s ω]; ring
+  · rw [integral_congr_ae ed, integral_congr_ae (Filter.Eventually.of_forall ev), integral_sub p3 n3, integral_sub p2 n2, p4, n4]
+
 variable [Fintype α]
 
 /-- **The mean of the product of two sums of excesses** over all failures is that of the sum of the products at the failures. -/
@@ -341,3 +463,4 @@ end Failures
 end Surpyval.AalenWeightsCounting
 
 #print axioms Surpyval.AalenWeightsCounting.Failures.mean_square
+#print axioms Surpyval.AalenWeightsCounting.Failures.mean_excess

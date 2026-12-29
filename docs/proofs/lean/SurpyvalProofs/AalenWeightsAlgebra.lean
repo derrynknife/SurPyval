@@ -62,6 +62,9 @@ noncomputable def aside (D : Moment ι p) (P : Matrix p p ℝ) : Finset ι := D.
 /-- The failures that are not set aside. -/
 noncomputable def kept (D : Moment ι p) (P : Matrix p p ℝ) : Finset ι := D.F.filter fun i => ¬ 1 / 2 < leverage D P i
 
+/-- The counts at the time: `∑ gᵢ gᵢ' dNᵢ`. -/
+noncomputable def counts (D : Moment ι p) (P : Matrix p p ℝ) : Matrix p p ℝ := ∑ i ∈ D.F, vecMulVec (gain D P i) (gain D P i)
+
 /-! ### The variances, up to a time -/
 
 /-- `ψᵢ(t)`: what the unit has added at the event times `S` up to `t`. -/
