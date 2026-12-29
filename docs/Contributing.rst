@@ -34,8 +34,10 @@ are exempt.
 **Which mypy result counts.** mypy's result depends on the Python it runs
 under and on the versions of mypy and numpy, whose type stubs change from
 release to release. The result that counts is the lint job's: Python 3.12
-with a fresh install of ``requirements_dev.txt``, which pins mypy (2.4.1).
-numpy is not pinned, because the test jobs install the same file and are
+with a fresh install of ``requirements_dev.txt``, which pins mypy (2.4.1),
+and then a numpy below 2.6: with the type stubs of numpy 2.6.0 mypy 2.4.1
+does not finish on the package. The limit is in the lint job and not in
+``requirements_dev.txt``, because the test jobs install the same file and are
 to run on the newest numpy each Python has; the package was last checked
 with 2.5.5. ``pandas-stubs`` is not part of that environment: with it
 installed mypy reports errors in the pandas calls that the lint job does
@@ -47,6 +49,7 @@ does:
 
     python3.12 -m venv .venv-mypy
     .venv-mypy/bin/pip install -r requirements_dev.txt
+    .venv-mypy/bin/pip install "numpy<2.6"
     .venv-mypy/bin/mypy surpyval
 
 On Python 3.11 the newest numpy is 2.4, whose stubs give
@@ -550,12 +553,18 @@ The proof record
 
 :doc:`Proof Record` says of each model and measure whether a best answer
 exists, how many peaks there can be, whether a climb reaches the best and
-whether the fit in hand is it. A claim is called *proven* only where the row
-names written theorems (``proofs``, checked to be on their page with their
-proofs) and somebody who did not write them has read each (``READ`` in
-``surpyval/utils/theorems.py``; a theorem that is changed comes off it). Before that it is
-*written, not read*, and without a theorem *argued*. The word comes from the
-theorems alone: a text of the record that holds it fails. What only samples
+whether the fit in hand is it. A claim is called *proven* only where Lean has
+checked the whole of it, for every model and all the data of the row, and the row
+names the Lean theorems (``lean``). What Lean has of each theorem of the documentation is
+listed in ``LEAN`` in ``surpyval/utils/theorems.py``: a new Lean theorem goes there, with
+what it leaves out. (``python scripts/lean_notes.py`` puts there what the notes of the
+Lean files, ``docs/proofs/lean/notes``, say of a page, once somebody who did not write them
+has compared them with it.) A claim that rests on theorems written out in the documentation
+(``proofs``, checked to be on their page with their proofs) is *worked out, not checked by
+Lean*, whoever has read them, and one without a theorem is *argued*. The words come from
+these names alone: a text of the record that holds "proven" fails. ``READ`` in the same
+file lists the theorems that somebody who did not write them has read; one that is changed
+comes off it. What only samples
 support is *open*. It is
 made from ``surpyval/tests/conformance/proof_record.toml``, whose top says what
 a row holds, and ``conformance/test_proof_record.py`` holds each row to what

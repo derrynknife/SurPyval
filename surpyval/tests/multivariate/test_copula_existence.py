@@ -305,6 +305,44 @@ def test_a_censored_row_curves_up_by_half_of_tr_m2_at_most():
     assert 0.1 < highest < 0.5 + 1e-4
 
 
+def test_no_row_is_above_its_ceiling():
+    """A row observed in one series alone can be far likelier than the chance
+    of what it says of another without that series."""
+    rng = np.random.default_rng(6)
+    family = Gaussian.fit(
+        Gaussian.from_params([0.1] * 3, MARGINS[:3]).random(20, 1),
+        margins=MARGINS[:3],
+    ).copula
+    c = np.array([[0, -1, 1], [1, 0, 2], [-1, -1, 0], [-1, 2, 1], [2, -1, -1]])
+    u = rng.uniform(0.01, 0.9, (5, 3))
+    u[0] = 0.02, 0.03, 0.001
+    dims = [
+        family._prepare_dim(
+            SQUARE[0],
+            *(a[:, d] for a in (u, c, u, u + 0.05)),
+            [-np.inf] * 5,
+            [np.inf] * 5,
+        )
+        for d in range(3)
+    ]
+    rows = _proof_gaussian.Rows(dims, np.ones(5))
+    ceiling = np.log(rows.chance)
+    assert list(rows.k) == [1, 1, 1, 0, 0]
+    assert np.all(ceiling[:3] == 0) and np.all(ceiling[3:] < 0)
+    top = np.full(5, -np.inf)
+    for _ in range(300):
+        A = rng.normal(size=(3, 3))
+        S = A @ A.T
+        R = S / np.sqrt(np.outer(np.diag(S), np.diag(S)))
+        if np.linalg.eigvalsh(R)[0] < 0.01:
+            continue
+        value = family._rows_loglik([R[i, j] for i, j in family.pairs], dims)
+        assert np.all(value <= ceiling + 1e-9)
+        top = np.maximum(top, value)
+    # (the first was once held to be at most log(0.03))
+    assert top[0] > np.log(0.03) + 1
+
+
 def test_many_censored_rows_are_not_proven():
     truth = Gaussian.from_params([0.5, 0.4, 0.6], MARGINS[:3])
     x = np.asarray(truth.random(60, random_state=1))

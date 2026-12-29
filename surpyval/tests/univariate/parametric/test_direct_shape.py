@@ -233,6 +233,50 @@ def test_any_data_take_few_looks():
     assert 5 <= most <= 12
 
 
+@pytest.mark.parametrize(
+    "u, n",
+    [
+        ([0, 2.1564913784618405, 5.222285793437606], [47942514, 192, 30]),
+        ([0, 1, 2.0184546037553073], [3154089611, 9, 2]),
+        ([0, 1, 3.1871888571336036], [506652842, 2, 2]),
+        ([0, 1, 4.015145936142337], [59332104890, 93, 125]),
+    ],
+)
+def test_near_the_answer_only_a_step_that_is_sure_is_taken(u, n, monkeypatch):
+    """Data with a look near the answer (its size ``q`` at most 1/4) where
+    ``b`` times the mean is far below 0: Halley's step in the log of ``b``
+    has no limit near -0.86 (``weibull_direct_late``, "Good proposals"). The
+    next look is at Newton's place, each look gets nearer from there, and the
+    answer is the root to its last digits."""
+    looks, look = [], direct_shape._look
+
+    def seen(u, n, top, b):
+        at = look(u, n, top, b)
+        size = float(b[0] * at.mean[0])
+        near = (b[0] * np.ptp(u[0]) + 6.0) * abs(size) / b[0] ** 2
+        looks.append((b[0], size, near / at.second[0], at))
+        return at
+
+    monkeypatch.setattr(direct_shape, "_look", seen)
+    failed, n = np.array([False, True, True]), np.array(n, dtype=float)
+    found = direct_shape.shapes_of(np.array(u), failed, n)
+    bites = 0
+    for (b, size, near, at), after in zip(looks, looks[1:]):
+        if near > 0.25:
+            continue
+        assert after[2] <= 0.94 * near
+        if abs(size) > 0.5:
+            bites += 1
+            newton_s = b - at.mean[0] / at.second[0]
+            assert after[0] == pytest.approx(newton_s, rel=1e-14)
+    assert bites == 1 and len(looks) <= 10
+    centre = np.average(u[1:], weights=n[1:])
+    b = float(found.shape[0])
+    root = root_of(np.array(u) - centre, n, b)
+    assert b == pytest.approx(float(root), rel=1e-13)
+    assert 0 <= found.gap[0] < 1e-15 * n.sum()
+
+
 def test_two_failures_have_a_formula():
     model = sp.Weibull.fit([5.0, 8.0])
     # (the root of tanh v = 1 / v is 1.19968)

@@ -182,7 +182,7 @@ _NOT_OF_THE_LAW = frozenset(
 
 #: What starts the name of a function that makes a model or draws from one:
 #: another in its place does not change what the law is.
-MAKES_OR_DRAWS = ("fit", "_fit_from", "from_", "random", "_resampling")
+MAKES_OR_DRAWS = ("fit", "_fit", "from_", "random", "_resampling")
 
 #: What a function that the package itself sets on a copy of one of its laws
 #: has, to say that its values are those of the class's.

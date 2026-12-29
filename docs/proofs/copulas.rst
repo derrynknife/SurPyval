@@ -3,6 +3,15 @@
 Proofs for the Copulas
 ======================
 
+.. What Lean has, written by scripts/proof_record.py: edit LEAN in
+   surpyval/utils/theorems.py
+
+**Not checked by Lean.** What this page shows is worked out here, and Lean has not
+checked it, also where this page calls it proven. :doc:`/What Is Proven` says what the
+difference is.
+
+.. (the end of what Lean has)
+
 This page proves when a copula fit has a best answer, says how many peaks its
 likelihood can have, and gives the ceiling by which a fit is proven to be the
 best one. It follows the page *Proofs That a Fit Has a Solution*, called "the first
@@ -909,7 +918,8 @@ negative. :math:`\blacksquare`
 *How the hypothesis is shown.* Let :math:`g(m) = m - s \log m` with :math:`s = 1 + P/N`, least at :math:`s`.
 
 1. A row seen in :math:`k \ge 2` series is at most :math:`-\frac12 \log \det R + \frac12 |z|^2 (1 - 1/k)`, as no eigenvalue of :math:`R_S` is above
-   :math:`k`. The rows seen in fewer have a constant ceiling. As :math:`\log \det R = \log \det W - \sum_j \log m_j`, this gives
+   :math:`k`. A row seen in one is a chance given that series, at most 1, and one seen in none is
+   at most the length of the range of any one series. As :math:`\log \det R = \log \det W - \sum_j \log m_j`, this gives
    :math:`\ell(R) \le \kappa - \frac{N}{2} \sum_j g(m_j)`. So where :math:`\ell(R) \ge \ell(R_0)`, each :math:`g(m_j) - g(s)` is at most a known number, and each
    :math:`m_j` is between two known numbers.
 2. Take the :math:`R` whose least :math:`m_j` is in :math:`[a, a']`, and the others at most :math:`b`. Then :math:`W / b \le R \le W / a` as matrices,

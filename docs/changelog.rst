@@ -13,9 +13,12 @@ v0.37 (unreleased)
 - **The reason, on request.** ``model.maximum_check()`` says why, names the written theorem
   where there is one, and runs a proof that is too slow for every fit where the model has
   one.
-- **Three new pages.** :doc:`Proof Record` lists what is proven, argued and open for every
-  model; :doc:`When a Fit Has a Solution` says what the data need; and :doc:`Proofs That a
-  Fit Has a Solution` has written proofs.
+- **Four new pages.** :doc:`What Is Proven` says on one page what Lean has checked, for
+  which models and data, and what is solved and not proven; :doc:`Proof Record` lists what
+  is proven, argued and open for every model; :doc:`When a Fit Has a Solution` says what
+  the data need; and :doc:`Proofs That a Fit Has a Solution` has written proofs.
+  ``SOLVED_MODELS.md`` in the source repository has each solved model beside the page it
+  is worked out on and its Lean theorems.
 - **Proofs that a machine has checked.** The proofs about the best answer of a Weibull,
   many of those for other distributions and Weibull regressions, and most of those for
   ``KaplanMeier``, ``Turnbull``, ``NelsonAalen``, ``FlemingHarrington`` and the
@@ -537,14 +540,15 @@ v0.37 (unreleased)
   bound: two thirds to three quarters of such questions in two trials. In a smaller one,
   with 8 to 80 units, 91 of them took 61 s in all where the search took 790 s. The others
   are searched for as before, among them every bound on ``hf``, ``df`` or a mean, every
-  bound with late entry, a limited share or zeros beside the offset, or more than 5,000
-  rows, and those where the region comes up to the first failure. The proof is in
-  :doc:`/proofs/offset_bounds` (#2521).
+  bound with late entry or a window, weights that differ, a limited share or zeros beside
+  the offset, or more than 5,000 rows, and those where the region comes up to the first
+  failure. The proof is in :doc:`/proofs/offset_bounds` (#2521).
 - **And those of a** ``GeneralizedGamma`` **and an** ``ExpoWeibull``, on ``sf``, ``ff``,
   ``Hf`` and the quantiles, for up to 1,000 rows without late entry or windows. They are
   given without a search where they can be shown to be the furthest that the data allow,
-  typically in about a second where the search took ten or more; the others are searched
-  for as before. The proof is in :doc:`/proofs/quick_shapes` (#2521).
+  typically in about a second or less, where the search took some seconds and now and
+  then a minute or more; the others are searched for as before. The proof is in
+  :doc:`/proofs/quick_shapes` (#2521).
 - **Likelihood-ratio bounds at many times on a large sample** are about eight times faster
   again: with 100,000 units, ``sf`` of a ``Weibull`` at 50 times takes about 0.09 s, where
   the direct bounds alone took 0.66 s. From 10,000 different rows of data on, without
@@ -919,6 +923,12 @@ v0.37 (unreleased)
   same under any name (#2371). ``MixtureCure``, ``PromotionTimeCure`` and ``ZeroInflated``
   fitted SurPyval's distribution in its place without a word; they now refuse it and list
   those they take (#2358).
+- **A copy of one of SurPyval's distributions, or of a regression's fitter, with functions
+  of your own set on it** (``dist.log_sf = ...``) is treated as your own, as a subclass
+  is. Its likelihood-ratio bounds and its regressions' quantiles were those of the
+  original law, and its fit could be called ``"verified"``. Not yet so for an accelerated
+  failure time model along a path of covariates, nor for a copy of a ``Distributional``
+  fitter.
 - A proportional hazards fit with a link and limits of your own warns where the likelihood
   is level up to a limit far away, as where one group has no failures. It was given as an
   ordinary fit, with a coefficient of 20 or so that is only where the search stopped
@@ -2661,9 +2671,11 @@ described below.
   fits that give its starting points, which could stand beside a verified fit.
 - The density of a ``GeneralizedGamma`` was too high, or ``nan``, at a ``sigma`` so small
   that a square overflows (1e-152 and the like); it is right there now.
-- ``GeneralizedF.fit`` raised ``ZeroDivisionError`` on some samples of a few units that were
-  each seen through a window of their own. It now gives the fit, or says why there is none
-  (#2544).
+- ``GeneralizedF.fit`` raised ``ZeroDivisionError`` on some samples of a few units that
+  were each seen through a window of their own. It now gives the fit, or says why there is
+  none (#2544). Where such a fit runs to a limit of its family, one of whose two rates is
+  next to 0, the log-likelihood it showed could also be slightly too high (by 0.0004 on
+  nine units), and so the warning could give the wrong reason.
 - **A** ``GeneralizedF`` **fit with a parameter held is compared with its
   generalised gamma limit** (#2043), with the same parameters held. With ``Q``
   held next to 0 it could say "verified" where there is no maximum.

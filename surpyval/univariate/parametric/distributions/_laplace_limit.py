@@ -35,6 +35,10 @@ _ABOUT = (0.1, 0.3, 0.6, 1.0, 1.7, 3.0, 10.0)
 #: beyond it a law is cut off at ``mu`` to every digit.
 _MOST = 1e9
 
+#: The least rate, over the same: below it a law is level on that side to
+#: every digit, and the products of a rate next to 0 underflow.
+_LEAST = 1e-20
+
 
 def _log1mexp(d: npt.NDArray) -> npt.NDArray:
     """``log(1 - exp(-d))`` for ``d`` at or above 0."""
@@ -87,6 +91,16 @@ def _rows(data: Any) -> Rows:
     return rows._replace(start=start, end=end, tl=tl, tr=tr)
 
 
+def laplace_neg_ll(data: Any, law: tuple[float, float, float]) -> float:
+    """The negative log-likelihood of ``data`` under the law ``(mu, a, b)``
+    of the log of the time, on the times themselves: that of the members
+    next to it (at a rate next to 0 theirs loses digits where units have
+    windows: it was 0.015 off at a rate of 1e-12)."""
+    rows = _rows(data)
+    failures = float(np.sum(rows.n[rows.exact] * rows.start[rows.exact]))
+    return failures - float(laplace_log_likelihood(rows, *law)[0])
+
+
 def best_laplace(
     data: Any, symmetric: bool = False
 ) -> tuple[float, float, float] | None:
@@ -117,10 +131,10 @@ def best_laplace(
         middle = np.sqrt(before * after)
         a = np.sum(n) / (before + middle)
         b = np.sum(n) / (after + middle)
-    log_most = np.log(_MOST / spread)
+    log_least, log_most = np.log(_LEAST / spread), np.log(_MOST / spread)
 
     def law(mu: float, logs: npt.NDArray) -> tuple:
-        rates = np.exp(np.minimum(logs, log_most))
+        rates = np.exp(np.clip(logs, log_least, log_most))
         return mu, rates[0], rates[-1]
 
     def fallen(mu: float, logs: npt.NDArray) -> float:
