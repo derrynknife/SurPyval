@@ -1,6 +1,6 @@
 # nonparametric.rst in Lean
 
-Read: READY at ae82d1922 (Theorems 12 to 17) and 4dc705184 (18, 20, 34, 38, 42); Theorems 8 and 32 are with a reader; the others were read before
+Read: READY at 69f6f331e
 
 Theorems 22 to 26 and 29 to 31 are in [`nonparametric_g.md`](nonparametric_g.md).
 

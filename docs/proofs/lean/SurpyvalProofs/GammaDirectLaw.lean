@@ -103,10 +103,10 @@ def Row.age (row : Row) : ℝ :=
 def Row.Whole (row : Row) : Prop := row.l = 0 ∧ row.r = ⊤
 
 /-- The row does not allow every age: a unit still running was seen at an age above 0. (Every other legal row says something.) -/
-def Row.Says (row : Row) : Prop := ∀ x, row.seen = .running x → 0 < x
+def Row.AfterZero (row : Row) : Prop := ∀ x, row.seen = .running x → 0 < x
 
 /-- A row of the page: legal, nothing truncated, and it says something. -/
-def Row.Plain (row : Row) : Prop := row.Legal ∧ row.Whole ∧ row.Says
+def Row.Plain (row : Row) : Prop := row.Legal ∧ row.Whole ∧ row.AfterZero
 
 end Surpyval
 

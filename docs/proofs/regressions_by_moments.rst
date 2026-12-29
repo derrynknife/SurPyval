@@ -3,6 +3,15 @@
 Weibull Regressions by Moments and by Spacings
 ==============================================
 
+.. What Lean has, written by scripts/proof_record.py: edit LEAN in
+   surpyval/utils/theorems.py
+
+**Not checked by Lean.** What this page shows is worked out here, and Lean has not
+checked it, also where this page calls it proven. :doc:`/What Is Proven` says what the
+difference is.
+
+.. (the end of what Lean has)
+
 *In plain words.*
 
 - **The coefficients by moments.** Divide each age by its fitted mean. The

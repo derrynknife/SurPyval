@@ -217,6 +217,71 @@ theorem service_half_line_right {N A T E b0 b : ℝ} (hN : 0 ≤ N) (hT : 0 ≤ 
       have : A / b0 ≤ A / b := by rw [div_le_div_iff₀ h0 hb1]; exact mul_le_mul_of_nonpos_left hb hA
       linarith
 
+/-- The same end for an Exponential: its ceiling is a constant and `N log b - b T - b E`, which falls from where `T + E ≥ N / b`. -/
+theorem service_half_line_right_exponential {N T E b0 b : ℝ} (hN : 0 ≤ N) (h0 : 0 < b0) (hb : b0 ≤ b) (h : N / b0 ≤ T + E) : N * log b - b * T - b * E ≤ N * log b0 - b0 * T - b0 * E := by
+  have hb1 : 0 < b := h0.trans_le hb
+  have h1 := log_le_sub_one_of_pos (div_pos hb1 h0)
+  rw [log_div hb1.ne' h0.ne'] at h1
+  have h2 := mul_le_mul_of_nonneg_left h1 hN
+  have h3 := mul_le_mul_of_nonneg_right h (sub_nonneg.2 hb)
+  have e : N * (b / b0 - 1) = N / b0 * (b - b0) := by field_simp
+  linarith
+
+/-- `α log α - α ≤ log Γ(α + 1)`. -/
+lemma log_factorial {al : ℝ} (ha : 0 < al) : al * log al - al ≤ log (Gamma (al + 1)) := by
+  set f : ℝ → ℝ := fun k => log (Gamma (k + 1)) - k * log k + k with hf
+  have d : ∀ k, 0 < k → HasDerivAt f (GammaDirectDigamma.psi (k + 1) - log k) k := fun k hk => by
+    have h1 : HasDerivAt (fun k => log (Gamma (k + 1))) (GammaDirectDigamma.psi (k + 1)) k := (GammaDirectDigamma.hasDerivAt_logGamma (k := k + 1) (by linarith)).comp_add_const k 1
+    refine ((h1.sub ((hasDerivAt_id k).mul (hasDerivAt_log hk.ne'))).add (hasDerivAt_id k)).congr_deriv ?_
+    simp only [id]; field_simp; ring
+  have mono : MonotoneOn f (Ioi 0) := by
+    refine monotoneOn_of_deriv_nonneg (convex_Ioi 0) (fun k hk => (d k hk).continuousAt.continuousWithinAt) (fun k hk => (d k (interior_subset hk)).differentiableAt.differentiableWithinAt) fun k hk => ?_
+    have hk' : 0 < k := interior_subset hk
+    rw [(d k hk').deriv, GammaDirectDigamma.psi_add_one hk']
+    linarith [GammaDirectDigamma.log_le_psi_add hk']
+  have lim : Tendsto f (𝓝[>] 0) (𝓝 0) := by
+    have h1 : Tendsto (fun k => log (Gamma (k + 1))) (𝓝 0) (𝓝 0) := by
+      have := (GammaDirectDigamma.hasDerivAt_logGamma (k := 0 + 1) (by norm_num)).continuousAt.comp (f := fun k : ℝ => k + 1) (by fun_prop : ContinuousAt (fun k : ℝ => k + 1) 0)
+      have h2 := this.tendsto
+      simpa [Function.comp_def] using h2
+    have h2 := (h1.sub (continuous_mul_log.tendsto 0)).add (continuous_id.tendsto (0 : ℝ))
+    simp only [zero_mul, sub_zero, id, add_zero] at h2
+    exact h2.mono_left nhdsWithin_le_nhds
+  have := le_of_tendsto lim (by filter_upwards [Ioo_mem_nhdsGT ha] with k hk using mono (mem_Ioi.2 hk.1) (mem_Ioi.2 ha) hk.2.le)
+  simp only [hf] at this; linarith
+
+/-- For a Gamma `G(d) ≤ -1 - log d`, so that its ceiling, `N G(S / N) + N log b - b E` and a constant with `S ≥ A + b T > 0`, is at most a constant and what `service_half_line_right` bounds. -/
+theorem service_half_line_right_gamma {N A T E S b : ℝ} (hN : 0 < N) (hS : 0 < A + b * T) (h : A + b * T ≤ S) : (∀ d, 0 < d → topOf d ≤ -1 - log d) ∧ N * topOf (S / N) + N * log b - b * E ≤ N * log N - N + (-N * log (A + b * T) + N * log b - b * E) := by
+  have one : ∀ d, 0 < d → topOf d ≤ -1 - log d := fun d hd => by
+    obtain ⟨al, hal, e⟩ := topOf_eq hd
+    have h1 := log_factorial hal
+    rw [Gamma_add_one hal.ne', log_mul hal.ne' (Gamma_pos_of_pos hal).ne'] at h1
+    have h2 := log_le_sub_one_of_pos (mul_pos hal hd)
+    rw [log_mul hal.ne' hd.ne'] at h2
+    rw [e]; unfold rise; linarith
+  refine ⟨one, ?_⟩
+  have Sp : 0 < S := hS.trans_le h
+  have h1 := mul_le_mul_of_nonneg_left (one _ (div_pos Sp hN)) hN.le
+  have h2 := mul_le_mul_of_nonneg_left (log_le_log hS h) hN.le
+  rw [log_div Sp.ne' hN.ne'] at h1
+  linarith
+
+/-- The same end where no failure has a known age, with a pair of touches: both `S` are at least `A + b T` with `T ≥ 0`, so at least what that is at `b₀`; and what the pair proves falls as either `S` rises. -/
+theorem service_half_line_right_pair {B1 B2 A1 T1 A2 T2 S1 S2 b0 b : ℝ} (hB : B1 ≤ B2) (hb : b0 ≤ b) (hT1 : 0 ≤ T1) (hT2 : 0 ≤ T2) (h2 : 0 < A2 + b0 * T2) (hS1 : A1 + b * T1 ≤ S1) (hS2 : A2 + b * T2 ≤ S2) :
+    0 < S2 ∧ B1 + max (-S1) 0 / (max (-S1) 0 + S2) * (B2 - B1) ≤ B1 + max (-(A1 + b0 * T1)) 0 / (max (-(A1 + b0 * T1)) 0 + (A2 + b0 * T2)) * (B2 - B1) := by
+  have a1 := mul_le_mul_of_nonneg_right hb hT1
+  have a2 := mul_le_mul_of_nonneg_right hb hT2
+  have p2 : 0 < S2 := by linarith
+  refine ⟨p2, ?_⟩
+  have u0 : 0 ≤ max (-S1) 0 := le_max_right _ _
+  have uu : max (-S1) 0 ≤ max (-(A1 + b0 * T1)) 0 := max_le_max (by linarith) le_rfl
+  have : max (-S1) 0 / (max (-S1) 0 + S2) ≤ max (-(A1 + b0 * T1)) 0 / (max (-(A1 + b0 * T1)) 0 + (A2 + b0 * T2)) := by
+    rw [div_le_div_iff₀ (by linarith) (by linarith)]
+    have q1 := mul_le_mul uu (show A2 + b0 * T2 ≤ S2 by linarith) h2.le (u0.trans uu)
+    nlinarith
+  have := mul_le_mul_of_nonneg_right this (sub_nonneg.2 hB)
+  linarith
+
 /-! ## A power rate with `θ` held, `p → ∞` -/
 
 section Power
@@ -492,6 +557,9 @@ end Surpyval.EquivalenceHalfLines
 #print axioms Surpyval.EquivalenceHalfLines.two_clocks_half_line
 #print axioms Surpyval.EquivalenceHalfLines.service_age_far
 #print axioms Surpyval.EquivalenceHalfLines.service_half_line_right
+#print axioms Surpyval.EquivalenceHalfLines.service_half_line_right_exponential
+#print axioms Surpyval.EquivalenceHalfLines.service_half_line_right_gamma
+#print axioms Surpyval.EquivalenceHalfLines.service_half_line_right_pair
 #print axioms Surpyval.EquivalenceHalfLines.service_age_far_left
 #print axioms Surpyval.EquivalenceHalfLines.service_half_line_left
 #print axioms Surpyval.EquivalenceHalfLines.late_entry_large_shapes

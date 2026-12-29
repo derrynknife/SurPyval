@@ -3,7 +3,7 @@
 # scripts/long_tests.py from ci/test_durations.json (over 60 s,
 # conformance tests and the script's NEVER_SKIP left out); do not edit by
 # hand.
-# 298 tests, 14.8 hours of recorded time.
+# 303 tests, 15.0 hours of recorded time.
 surpyval/tests/bayes/test_competing_risks_bayes_windows.py::test_priors_saving_and_refusals
 surpyval/tests/bayes/test_distributional_bayes.py::test_small_data_against_the_grid[PromotionTimeCure(Exponential)]
 surpyval/tests/bayes/test_distributional_bayes.py::test_small_data_against_the_grid[ZeroInflated(Exponential)]
@@ -65,6 +65,7 @@ surpyval/tests/multivariate/test_vine_censoring_anywhere.py::test_a_gumbel_edge_
 surpyval/tests/multivariate/test_vine_censoring_anywhere.py::test_two_censored_series_against_scipy_nquad[4-d-order0-censored0]
 surpyval/tests/multivariate/test_vine_censoring_anywhere.py::test_two_censored_series_against_scipy_nquad[4-d-order2-censored2]
 surpyval/tests/recurrent/test_change_point_region.py::test_a_rise_with_no_end_is_followed_to_its_limit
+surpyval/tests/recurrent/test_ends_at_the_smallest_double.py::test_an_end_reached_with_a_scale_at_the_smallest_double_is_open
 surpyval/tests/recurrent/test_frailty_record.py::test_the_joint_model_says_nothing_beside_its_theorem
 surpyval/tests/recurrent/test_joint_frailty.py::test_lr_bound_far_out_on_alpha_stays_open
 surpyval/tests/recurrent/test_maturity_projection.py::test_finite_k_bootstrap_coverage_reduced
@@ -141,6 +142,7 @@ surpyval/tests/univariate/joint/test_joint_markers.py::test_compare_links_of_one
 surpyval/tests/univariate/joint/test_joint_markers.py::test_likelihood_ratio_tests_of_an_effect_and_of_the_cross_correlations
 surpyval/tests/univariate/joint/test_joint_markers.py::test_the_readings_by_marker_from_arrays_measurements_and_data
 surpyval/tests/univariate/joint/test_joint_markers.py::test_two_markers_recover_their_effects
+surpyval/tests/univariate/joint/test_joint_newton.py::test_an_end_is_on_the_profile[markers]
 surpyval/tests/univariate/joint/test_joint_quadrature.py::test_a_fit_that_runs_off_has_a_likelihood_that_is_true[279-7077]
 surpyval/tests/univariate/joint/test_joint_running_and_truncated.py::test_the_joint_likelihood_is_the_intervals
 surpyval/tests/univariate/joint/test_joint_spline.py::test_a_larger_model_is_never_worse_than_the_nested_one_with_modes
@@ -162,6 +164,7 @@ surpyval/tests/univariate/parametric/test_bootstrap_bounds.py::test_an_offset_bo
 surpyval/tests/univariate/parametric/test_bound_check.py::test_a_refit_that_runs_off_is_followed_from_the_estimate
 surpyval/tests/univariate/parametric/test_bounds_at_an_edge.py::test_the_mean_of_a_heavy_tailed_custom_distribution
 surpyval/tests/univariate/parametric/test_bounds_at_an_edge.py::test_the_survival_past_the_end_of_a_beta4_is_on_its_profile
+surpyval/tests/univariate/parametric/test_bounds_in_small_units.py::test_a_beta4_with_neither_end_given
 surpyval/tests/univariate/parametric/test_counts_maximum_beta_geometric.py::test_a_proven_fit_is_the_best_a_search_finds[intervals-True]
 surpyval/tests/univariate/parametric/test_counts_maximum_beta_geometric_windows.py::test_a_proven_fit_is_the_best_a_search_finds
 surpyval/tests/univariate/parametric/test_counts_maximum_negative_binomial_windows.py::test_a_regression_is_searched_from_where_its_baseline_runs_off[both ends]
@@ -262,6 +265,8 @@ surpyval/tests/univariate/parametric/test_windows_with_a_share.py::test_no_end_w
 surpyval/tests/univariate/regression/test_additive_bounds_in_range.py::test_a_bootstrap_bound_stays_in_the_range[Gamma-bca]
 surpyval/tests/univariate/regression/test_additive_highest_point.py::test_the_likelihood_falls_as_the_baseline_concentrates[Normal]
 surpyval/tests/univariate/regression/test_additive_rmst_support.py::test_a_support_warning_names_a_ph_model_that_serves[ExpoWeibull]
+surpyval/tests/univariate/regression/test_additive_touching.py::test_the_ends_are_the_barrier_methods[Gompertz]
+surpyval/tests/univariate/regression/test_additive_touching.py::test_the_ends_are_the_barrier_methods[Weibull]
 surpyval/tests/univariate/regression/test_additive_whole_line_mean_bootstrap.py::test_past_half_the_refusal_names_the_restricted_mean[bca]
 surpyval/tests/univariate/regression/test_additive_whole_line_mean_bootstrap.py::test_past_half_the_refusal_names_the_restricted_mean[bootstrap]
 surpyval/tests/univariate/regression/test_baseline_cover.py::test_what_the_data_say_agrees_with_the_cover[LogNormalPH]

@@ -173,6 +173,15 @@ theorem regression_looked_best_iff (hD : ∀ i, (D i).Legal) (hE : AllLooked D) 
       linarith
     exact ⟨m, ⟨pos, fun θ' h' => all θ' h'.le⟩, fun θ' h' => line_one_best hD hno h' ⟨pos, fun θ' h' => all θ' h'.le⟩⟩
 
+/-- After Corollary 1: **where the age at which a unit is looked at is a constant and a mix of its covariates there is never a single best answer**, however many units there are: that age explains every row. -/
+theorem looked_own_age (hD : ∀ i, (D i).Legal) (hE : AllLooked D) {α : ℝ} {c : Fin p → ℝ} (h : ∀ i, lookAge (D i) = α + c ⬝ᵥ (D i).z) : ¬ ∃! θ, IsLineBest L D θ := by
+  refine looked_none_single hD hE ⟨Matrix.vecCons 1 (Matrix.vecCons (-α) (-c)), fun e => one_ne_zero (congrFun e 0 : (1 : ℝ) = 0), zero_le_one, fun i => ?_⟩
+  have o : ∀ x, odds (Matrix.vecCons 1 (Matrix.vecCons (-α) (-c)) : Fin (p + 2) → ℝ) x (D i).z = x - (α + c ⬝ᵥ (D i).z) := fun x => by
+    show 1 * x + -α + (-c) ⬝ᵥ (D i).z = _
+    rw [neg_dotProduct]; ring
+  have hi := h i
+  rcases kinds hE i with ⟨x, hx⟩ | ⟨x, hx⟩ <;> simp only [lookAge, hx] at hi <;> simp only [SeenRow.AgreesWith, hx, o, hi, sub_self, le_refl]
+
 /-! ## Corollary 1: units in groups -/
 
 section Groups
@@ -415,5 +424,6 @@ end Surpyval.RegressionsLooked
 #print axioms Surpyval.RegressionsLooked.regression_looked_best_iff
 #print axioms Surpyval.RegressionsLooked.regression_looked_level_compact
 #print axioms Surpyval.RegressionsLooked.only_groups_of_rank
+#print axioms Surpyval.RegressionsLooked.looked_own_age
 #print axioms Surpyval.RegressionsLooked.looked_groups
 #print axioms Surpyval.RegressionsLooked.looked_groups_terms

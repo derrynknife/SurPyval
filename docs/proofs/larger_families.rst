@@ -3,6 +3,15 @@
 Proofs: the Larger Families
 ===========================
 
+.. What Lean has, written by scripts/proof_record.py: edit LEAN in
+   surpyval/utils/theorems.py
+
+**Not checked by Lean.** What this page shows is worked out here, and Lean has not
+checked it, also where this page calls it proven. :doc:`/What Is Proven` says what the
+difference is.
+
+.. (the end of what Lean has)
+
 What is proven of the maximum likelihood fits of the ``GeneralizedGamma``, the
 ``ExpoWeibull``, the ``GeneralizedF`` and the ``Beta4``, on data without
 truncation and with every parameter free. For each: whether there is a best

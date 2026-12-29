@@ -27,12 +27,6 @@ SEARCH_RECORD = re.compile(r"__dict__(\[|\.get\()[\"']_lr_")
 #: ``{file: reason}``: the files that may read a clock.
 CLOCKS = {
     "calibration": "the studies report their running times; not asserted",
-    "conformance/test_options.py": (
-        "every probe of a bound's method= runs under a time limit, a "
-        "mechanism of the sweep (most stop sooner, where they reach an "
-        "engine: routing.py), and a spelling still running where the kind "
-        "itself was quick ran something else"
-    ),
     "multistate/test_parametric_panel_cycles.py": (
         "prints a timing for the record (-s); asserts nothing on it"
     ),

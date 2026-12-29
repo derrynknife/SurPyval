@@ -3,6 +3,15 @@
 The Highest Peak of a Mixture of Weibulls
 =========================================
 
+.. What Lean has, written by scripts/proof_record.py: edit LEAN in
+   surpyval/utils/theorems.py
+
+**Not checked by Lean.** What this page shows is worked out here, and Lean has not
+checked it, also where this page calls it proven. :doc:`/What Is Proven` says what the
+difference is.
+
+.. (the end of what Lean has)
+
 *In plain words.* The likelihood of a mixture has no upper limit: a part that shrinks onto one
 failure makes it as large as one likes (Theorem 14 of ``offsets_mixtures``). Such a runaway is of no
 use, and what one wants is the highest *peak*, a point that is better than all points around it. A mixture

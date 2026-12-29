@@ -100,6 +100,15 @@ class BetaGeometric_(OptimisedFitMixin, DiscreteParametricFitter):
 
         return member_above(surv_data, -float(results["_neg_ll"]))
 
+    def _start_on_a_ridge(self, surv_data: SurpyvalData) -> Any:
+        """The best place that a look over ``1 / (a + b)`` finds
+        (``_beta_geometric_maximum.most_likely``). Along the ridge ``a / (a +
+        b)`` hardly changes and the likelihood is nearly level: Newton's
+        method took 1,000 steps there, 50 s on 40 rows of intervals."""
+        from .._beta_geometric_maximum import most_likely
+
+        return most_likely(surv_data)
+
     def _gap_where_it_ran(
         self, surv_data: SurpyvalData, results: dict
     ) -> float | None:

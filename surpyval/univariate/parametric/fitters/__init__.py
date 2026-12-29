@@ -549,7 +549,11 @@ def search_floor(model: Any) -> npt.NDArray:
       get a floor of 1e5 from data in the hundred thousands.
 
     The spread is the standard deviation of the finite observed values
-    (interval endpoints included), which scales exactly with the data.
+    (interval endpoints included), which scales exactly with the data. A
+    parameter that has no unit (``dist._WITHOUT_A_UNIT``) has a floor of 1 on
+    any data, in a fit without an offset: with ages of 1e-6 a
+    GeneralizedGamma passed for a maximum where the slope in ``Q`` was 0.2,
+    at a ``Q`` of 1e-10.
     """
     bounds = model.bounds
     fixed_idx = set(model.fitting_info["fixed_idx"])
@@ -558,9 +562,18 @@ def search_floor(model: Any) -> npt.NDArray:
     spread = float(np.std(x)) if x.size > 1 else 0.0
     unbounded_floor = min(spread, 1.0) if spread > 0 else 1.0
     free = [i for i in range(len(bounds)) if i not in fixed_idx]
+    unitless = {
+        model.param_map[name]
+        for name in getattr(model.dist, "_WITHOUT_A_UNIT", ())
+        if not model.offset
+    }
     floor = np.array(
         [
-            unbounded_floor if tuple(bounds[i]) == (None, None) else 1.0
+            (
+                unbounded_floor
+                if tuple(bounds[i]) == (None, None) and i not in unitless
+                else 1.0
+            )
             for i in free
         ]
     )

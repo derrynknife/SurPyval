@@ -3,6 +3,15 @@
 Proofs: Two Clocks and Ageing Since a Service
 =============================================
 
+.. What Lean has, written by scripts/proof_record.py: edit LEAN in
+   surpyval/utils/theorems.py
+
+**Not checked by Lean.** What this page shows is worked out here, and Lean has not
+checked it, also where this page calls it proven. :doc:`/What Is Proven` says what the
+difference is.
+
+.. (the end of what Lean has)
+
 The models are ``Equivalence``, whose combined age is :math:`T = h + k s`, and
 ``ServiceAgeing``, whose effective age adds up a rate of ageing that rises with
 the time since a service (or falls with it, where :math:`b < 0`). In both, one number (:math:`k`; :math:`b`; or a
@@ -495,7 +504,12 @@ ends are:
   \log b - bE`, whose slope is :math:`N A / (b (A + bT)) - E`. For :math:`T \ge 0` and :math:`S > 0` that falls in
   :math:`b` or is negative, so a slope of at most 0 at :math:`b_0` stays so, and settles the half-line. The code asks
   for that; a slope above 0 settles nothing unless :math:`E = 0`. Then, with :math:`T > 0`, the ceiling goes one way,
-  to :math:`-N \log T`;
+  to :math:`-N \log T`. For an Exponential the ceiling is a constant and :math:`N \log b - b T - b E`, which falls from
+  where :math:`T + E \ge N / b`. For a Gamma :math:`G(d) \le -1 - \log d`, as :math:`\alpha \log \alpha - \alpha \le \log
+  \Gamma(\alpha + 1)` (the two are equal at 0, and the slope of their difference, :math:`\psi(\alpha + 1) - \log \alpha`, is
+  above 0) and :math:`\log(\alpha d) \le \alpha d - 1`; so its ceiling is at most a constant and what is bounded above.
+  With no exact failure both :math:`S_1` and :math:`S_2` are at least such lines; if neither falls, they are at least what the
+  lines are at :math:`b_0`, and the pair's bound falls as either rises;
 - :math:`b \to -\infty`: :math:`\log(|b| v_i)` rises to :math:`\log K_i`, and the known term falls from where
   :math:`|b| \sum n_i s_i \ge N`;
 - :math:`p \to \infty` *with* :math:`\theta` *held.* If no gap is longer than :math:`\theta` and every failure came before

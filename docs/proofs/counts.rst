@@ -3,6 +3,15 @@
 Proofs for the Count Models
 ===========================
 
+.. What Lean has, written by scripts/proof_record.py: edit LEAN in
+   surpyval/utils/theorems.py
+
+**Not checked by Lean.** What this page shows is worked out here, and Lean has not
+checked it, also where this page calls it proven. :doc:`/What Is Proven` says what the
+difference is.
+
+.. (the end of what Lean has)
+
 This page is about the Poisson, the Geometric, the BetaGeometric, the
 NegativeBinomial, the Hypoexponential and ``Discretize`` of a continuous family,
 fitted by maximum likelihood without windows (no late entry and no right
@@ -1425,6 +1434,8 @@ survival is :math:`e^{-H(k)}` with :math:`H(k) = e^a k^b`, :math:`b > 0`:
 .. math::
 
     \log \frac{1 - S(k)}{S(k)} = \beta^{\mathsf T} z + c(k) , \qquad c(k) = \log(e^{H(k)} - 1) .
+
+(SurPyval's coefficients are :math:`-\beta`: there a positive one makes a failure less likely.)
 
 **Theorem 30. One peak at each baseline.** *At a given* :math:`(a, b)` *the log-likelihood is concave in* :math:`\beta`, *for rows of any censoring without
 windows. It is strictly concave if the* :math:`z` *of the rows that say something span the space.*
