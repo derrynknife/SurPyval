@@ -90,8 +90,17 @@ branches are put together.
 
 | Of the page | In one sentence | Data | Lean theorem | File | What is left out |
 
-*What is left out* is empty only if the Lean theorem says the whole of it. Under the table: what was tried against the
-package, and what was found wrong on the page.
+- The first column names the theorem as the page does: `Theorem 3`, `Theorem 2 (a)`, `Lemma 1`, `Corollary`. A theorem in parts
+  has a row for each part, also for one that is not in Lean. A row with another name is passed over when the record is made.
+- *What is left out* is empty only if the Lean theorem says the whole of it, for every law and model that the theorem of the page
+  is about. Else it says what is missing, and names the laws as SurPyval does (`LogisticPO`, `Weibull`).
+- Under the table: what was tried against the package, and what was found wrong on the page.
+- Two people on one page: `<page>_<part>.md`, such as `nonparametric_g.md`, with the rows of each in its own.
+- The line `Read: READY at <commit>` under the title is put in when the branches are put together, once the reader has said so.
+  Without it the page does not count as checked by Lean.
+
+`python3 research/lean/put_together.py --check` tells of a theorem of the page without a row, of a name that is not on the page,
+and of a Lean theorem that is not in the file beside it.
 
 A branch adds files, and changes none of these: `README.md`, `SurpyvalProofs.lean`, another page's files,
 `surpyval/utils/theorems.py`, `docs/Proof Record.rst`. They are made from the notes when the branches are put together.
@@ -99,4 +108,16 @@ A branch adds files, and changes none of these: `README.md`, `SurpyvalProofs.lea
 ## Before it counts
 
 Lean vouches for the proof. Whether the statement is that of the page, and its definitions those of the package, is read by
-somebody who did not write it, theorem by theorem. Only then is the word *proven* used.
+somebody who did not write it, theorem by theorem. Only then is the word *proven* used. The reader asks:
+
+1. Is it the statement of the page, whole: every kind of row, window, weight, tie and edge? Or a part, and does the note name
+   what is left out?
+2. Are the definitions those of the package: density, tails, rows, parameters, windows? Where they are new, try them on some
+   random rows with a few lines of Python of your own.
+3. Is there a hypothesis that the page does not name, or one that no data meet, so that the theorem says nothing? Name one data
+   set that meets them all.
+4. Lean's traps: `log 0 = 0`, `x / 0 = 0`, whole numbers that stop at 0 when subtracted, an empty set, a supremum that is not
+   there, a definition that hides the claim.
+5. No `sorry`, no axiom, no `native_decide`; the axioms printed are the three of Mathlib.
+
+The answer is READY for a page at a commit, or one complete list. It goes to the writer and to whoever puts the pages together.
