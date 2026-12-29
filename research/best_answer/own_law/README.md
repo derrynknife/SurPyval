@@ -53,3 +53,9 @@ A line of output is a difference. `SILENT` is one that no warning tells of.
   of ours, the fit says so in a warning; the same holds of event processes.
 - **Laws built on the Uniform** have no covariance and no Wald bound: whether
   such a law has moving ends is not known.
+
+## What it costs
+
+A fit of SurPyval's own laws takes as long as before. A changed law is searched for where the family has a formula, and its moments are integrals of its own
+functions, so it is slower. By `how="MOM"` a changed ExpoWeibull takes 13 s and a changed GeneralizedGamma three minutes for 30 ages (a changed Beta4 longer).
+Before the change each took 0.1 s, and gave the family's own answer: the parameters were those of the other law.
