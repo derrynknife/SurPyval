@@ -4,10 +4,12 @@ it.
 
 *AdditiveHazards.* Lin and Ying's equations :math:`A \beta = b` are the slope
 of :math:`\beta' A \beta / 2 - b' \beta`, a parabola, as ``A`` is a sum of
-squares. It always has a lowest point: where :math:`d' A d = 0` the units at
+squares. It has a lowest point: where :math:`d' A d = 0` the units at
 risk have the same :math:`d' Z` at almost every age, and so at every event
-(a unit at risk at an event was at risk for some time before it), and
-:math:`d' b = 0` too. It is the only one exactly when ``A`` has full rank;
+above age 0 (a unit at risk there was at risk for some time before it), and
+:math:`d' b = 0` too. A failure at age 0 comes before any time at risk, and can
+leave a column that is aliased with an equation that nothing solves
+(:func:`additive_hazards_exists`). It is the only one exactly when ``A`` has full rank;
 the columns that leave it less are aliased. A fit whose slope is ``r`` is
 :math:`r' A^{-1} r / 2` above the least, exactly (:func:`quadratic_gap`).
 
@@ -464,9 +466,35 @@ def _root(
 
 
 def additive_hazards_exists(model: Any) -> Existence:
-    """Lin and Ying's equations always have a root."""
+    """Lin and Ying's equations have a root, unless a unit fails at age 0 and
+    a column was left out: no time at risk is before that age, so that the
+    failure is in ``b`` and not in ``A``. A column that is one number for all
+    who outlast age 0 is 0 in ``A``, and its equation says ``0 = b``."""
     if getattr(model, "penalty", None) is not None:
         return Existence(None, "the fit is penalised")
+    out = np.flatnonzero(np.isnan(model.beta))
+    if out.size and model._fit_data is not None:
+        x, c, n, Z = model._fit_data
+        at_zero = (x <= 0) & (c == 0) & (n > 0)
+        if np.any(at_zero):
+            for j in out:
+                z, later = Z[:, j], Z[(x > 0) & (n > 0), j]
+                b = n[at_zero] @ (z[at_zero] - (n @ z) / n.sum())
+                if np.all(later == later[:1]) and (
+                    abs(b) > _CLOSE * n.sum() * np.ptp(z)
+                ):
+                    return Existence(
+                        False,
+                        f"the equation of column {j} has no root: a unit "
+                        "fails at age 0, before any time at risk",
+                        named(19),
+                    )
+            return Existence(
+                None,
+                "a unit fails at age 0, before any time at risk, and whether "
+                "the equations of the columns left out have a root is not "
+                "shown",
+            )
     return Existence(
         True,
         "the equations are the slope of a parabola, with one lowest point",
@@ -485,6 +513,9 @@ def check_additive_hazards(model: Any) -> MaximumCheck:
     'root'
     """
     known = additive_hazards_exists(model)
+    if known.exists is False:
+        said = MaximumCheck.not_a_root(known.why, exists=False)
+        return replace(said, theorem=known.theorem)
     if not known.exists:
         return MaximumCheck.not_known(known.why)
     kept = np.flatnonzero(~np.isnan(model.beta))

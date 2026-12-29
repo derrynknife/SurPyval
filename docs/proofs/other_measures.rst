@@ -1405,7 +1405,7 @@ Lin and Ying's equations are :math:`A \beta = b`, with
     A = \int \sum_{\text{at risk}} (Z_i - \bar Z(t)) (Z_i - \bar Z(t))^{\mathsf T} dt , \qquad
     b = \sum_{\text{events}} (Z_i - \bar Z(t_i)) .
 
-**Theorem 19.** *They always have a solution. It is the only one if and only if*
+**Theorem 19.** *Let no unit fail at the age 0. Then they have a solution. It is the only one if and only if*
 :math:`A` *has full rank. The solutions are the lowest points of the parabola*
 :math:`P(\beta) = \frac 12 \beta^{\mathsf T} A \beta - b^{\mathsf T} \beta`.
 *With* :math:`A` *of full rank and* :math:`r = A \beta - b`, :math:`P(\beta) -
@@ -1418,6 +1418,11 @@ time just before. So :math:`d^{\mathsf T} (Z_i - \bar Z(t_i)) = 0` for each
 event, and :math:`d^{\mathsf T} b = 0`. As :math:`A` is symmetric, a :math:`b`
 at right angles to everything that :math:`A` takes to 0 is some :math:`A \beta`.
 The rest is completing the square. :math:`\blacksquare`
+
+*A failure at the age 0* comes before any time at risk, and :math:`A` does not see it. Units
+that all fail, at 0, 1 and 2, with the covariate 1, 0 and 0 give :math:`A = 0` and
+:math:`b = 2/3`: there is no solution. With :math:`A` of full rank there is one, whatever the
+ages.
 
 The fit is the solution of a linear system, so there is nothing to climb, and
 the last formula is the ceiling.

@@ -285,6 +285,36 @@ def test_cox_aalen_equations_with_several_roots():
     assert max(abs(score(b)) for b in roots) < 1e-11
 
 
+def test_a_failure_at_age_0_can_leave_an_equation_without_a_root():
+    """No time at risk is before it: it is in ``b`` and not in ``A``."""
+
+    def fit(x, Z):
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            return sp.AdditiveHazards.fit(x, np.array(Z, float))
+
+    alone = fit([0, 1, 2], [[1], [0], [0]])
+    assert (alone._A[0, 0], alone._b[0]) == (0, pytest.approx(2 / 3))
+    Z = [[1, 0], [0, 1], [0, 3], [0, -1], [0, 2]]
+    beside = fit([0, 1, 2, 3, 4], Z)
+    for model in (alone, beside):
+        found = model.maximum_check()
+        assert (found.status, found.maximum_exists) == ("not a root", False)
+        assert model.maximum_exists is False
+        assert "column 0 has no root: a unit fails at age 0" in found.why
+    # The other coefficient is that of the fit without the column
+    later = fit([0, 1, 2, 3, 4], np.array(Z)[:, 1:])
+    assert beside.beta[1] == pytest.approx(later.beta[0])
+    # With every column kept, or no failure at age 0, there is a root
+    assert later.maximum_check().status == "root"
+    assert fit([0.5, 1, 2, 3, 4], np.ones((5, 1))).maximum_exists
+    # The column left out is a mix of a kept one and of who fails at 0
+    mixed = fit([0, 1, 2, 3, 4], np.array(Z) @ [[1, 0], [1, 1]])
+    assert np.isnan(mixed.beta).sum() == 1
+    found = mixed.maximum_check()
+    assert (found.status, found.maximum_exists) == ("not known", None)
+
+
 # -- asked of the model ------------------------------------------------------
 
 
