@@ -1,0 +1,40 @@
+# weibull_direct_late.rst
+
+A Weibull from failures at known ages and units still running, each under watch from an age of its own, and what goes with it.
+
+*Data A*: rows with `Row.Legal` and `Row.Followed` (a failure at a known age, or a unit still running; the window begins at any age, 0 for "from the start", and has no end; weights above 0), at least one failure. Units of no use, still running at the age at which they entered, may be among them.
+`SomeFromStart` is the page's `n_0 > 0`, `AllLate` its `n_0 = 0`. `al` and `M` are any numbers with the finite log ages between them (`Within`), `R = M - al`.
+
+| Of the page | In one sentence | Data | Lean theorem | File | What is left out |
+| --- | --- | --- | --- | --- | --- |
+| Theorem 1 (a), (b) | A shape is the best one, with some scale, exactly if it is above 0 and the mean log age under watch, weighted by `exp (b t)`, is the mean log age of the failures. | A | `late_shape_iff`; the slope of `F` is `tiltMean_deriv` | `LateLook`, `TiltedMean` | |
+| Theorem 1 (c) | When there is a best one. | A | `best_iff_from_start`, `best_iff_late` | `LateEntry` | |
+| Lemma 1 | The curvature of `F` is at most `R + 3/b` times its slope, `R` times if all units entered late. | A | `third_tail`, `third_bounded` | `TiltedMean` | |
+| Theorem 2 | One look says how far off the best shape is, and that there is one. | A, `q ≤ 1/2` | `late_look_start`, `late_look_late` | `LateLook` | |
+| Theorem 3 | Newton's steps from `q ≤ 1/4` go to the best shape, and `q` falls to 0.73 of its square. | A | `late_steps_start`, `late_steps_late`, `SlowBend.steps` | `LateLook`, `OneLook` | |
+| Lemma 2 | Two ends for the search. | A | `late_upper_end`, `late_lower_end_page`, `late_lower_end_late` | `LateEnds` | |
+| Theorems 4, 5 | The search with two ends has `q ≤ 1/4` after a number of looks known beforehand, whatever places are proposed. | A | `late_search_start`, `late_search_late` | `LateSearch` | |
+| "Good proposals", all late | Halley's step for `F` from `q ≤ 1/4` leaves at most `1.72 q ^ 2`. | A, all late; any `F` with a constant `k` | `halley_step` | `LateLastSteps` | |
+| "Good proposals", from the start | Halley's step in the log of the shape from `q ≤ 1/4`, where the size of `b F` is at most 1/2, leaves at most `0.94 q`, and at most `0.6 q` from `q ≤ 1/8`. | A, some from the start | `halley_log_step`, `halley_log_step_near` | `LateLastSteps`, `LateHalleyNumbers` | |
+| "Good proposals", the last steps | From `q ≤ 1/4` places that are Newton's or Halley's, in any order, go to the best shape; `q ≤ 0.94 ^ n / 4` after `n` of them, `q ≤ 0.6 ^ n / 8` after `12 + n`; each says how far off it is. | A | `late_last_steps_start`, `late_last_steps_late` | `LateLastShape` | |
+| The gap of a fit (in the code, not on the page) | No Weibull has a log-likelihood that is more than `r abs(F b) (-log (1 - q)) / k` above that of the shape `b` with its best scale. | A, `q ≤ 1/2` | `late_lost_start`, `late_lost_late` | `LateLastShape` | Without late entry the code takes a smaller number, `stop_bound` in `OneWayWeibull`. |
+| Theorem 6 | The same for a hazard `k(t) exp (θ g(t))`. | | | | To come with the Gompertz. |
+| Theorem 7 | Zeros split off: the best law is that of the data without them, the best share `z / (z + n_s)`. | `z > 0` zeros and rows of data A above 0, one of them watched from 0; any law, not only a Weibull | `zeros_split`, `zeros_best_iff` | `LateZeros` | |
+| Theorem 8 (a) | With all running units at `T` the likelihood splits, and the best share is `(r / N) / F(T)` or 1. | Failures up to `T`, running units at `T`, all from the start; any law with `F(T) > 0` | `share_split`, `share_best_iff` | `LateShare` | |
+| Theorem 8 (b) | The best law of the failures alone, if it has `F(T) ≥ r / N`, is a best answer. | The same, any set of laws | `share_from_failures` | `LateShare` | |
+| Theorem 8 (c) | If a law expects more failures than there were, the share 1 is not the best with it. | The same | `share_below_one` | `LateShare` | |
+| Theorem 8 (d) | For seven families the plain fit is the best answer exactly if it expects no more. | | | | Not in Lean: it rests on Theorem 5 of `limited_share.rst`. |
+| Theorem 9 (a) | At a peak with the share 1 the Weibull is the plain fit. It is a peak if its `F(T)` is below `r / N`, and none if above. | The data of Theorem 8, a Weibull | `share_one_is_plain`, `plain_is_top`, `plain_is_no_top`, `plain_likelihood` | `LateShareWeibull` | |
+| Theorem 9 (b) | With `r / N ≥ 0.9502` there is one peak. | | | | Not in Lean: it rests on Theorem 9 of `counting_peaks.rst`. |
+
+*By computation only*, on the page too: the number of looks on made-up samples; the example with two peaks; that there are never two peaks with a share below 1.
+
+## Tried against the package
+
+`research/lean/tries/late.py`, 300 random samples, with late entry for none, some and all units. `lateF`, `tiltVar` and `tiltThird`, worked out from their words by quadrature, are the numbers of one look of the package to 3e-14; `halleyLog` and `halleyPlace` are its two steps to 2e-13;
+at the shape of the fit `lateF` is 0 to 5e-14; and `ziChance` and `likelihood` are the package's likelihood with `zi=True` and `lfp=True` to 5e-16.
+
+## Found
+
+- **Halley's step in the log of the shape had no proof with units watched from the start, and needs a condition**: near `b F = -0.86` its divisor is 0. The package now takes it, once `q ≤ 1/4`, only where the size of `b F` is at most 1/2. No fit moved by more than its last digit.
+- **Theorem 9 (a) was false in one case.** It said that the plain fit is a peak also where its `F(T)` is equal to `r / N`. There it depends on the data, and the page now has an example where it is none.
