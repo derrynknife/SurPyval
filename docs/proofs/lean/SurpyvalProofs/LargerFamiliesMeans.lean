@@ -211,8 +211,42 @@ theorem ew_best_one_sided {rows : List Row} (h : ∀ row ∈ rows, row.Legal) (h
     refine (hle r hr a).2 fun row hr' => ?_
     have := hp row hr'; rwa [e, limLik_density (frechetLaw_density hr a) (frechetLaw_side r a)] at this
 
+/-- **Theorem 3** of larger_families.rst, second half, for the `GeneralizedGamma`: with one-sided rows and no age that explains them all there is a best
+answer exactly when some member is at least as likely as `V`, as every power law that stops at an age and as every Pareto law that begins at one
+(among those under which the data are possible). -/
+theorem gg_best_iff_one_sided {rows : List Row} (h : ∀ row ∈ rows, row.Legal) (hs : OneSided rows) (hno : ¬∃ t, ∀ row ∈ rows, t ∈ row.known.range) :
+    (∃ g, IsBest GG rows g) ↔ ∃ g ∈ GG, level rows ≤ logLik rows g ∧
+      ∀ m r, 0 < r → (PossibleD rows (powerLaw m r) → logLik rows (powerLaw m r) ≤ logLik rows g) ∧
+        (PossibleD rows (paretoLaw m r) → logLik rows (paretoLaw m r) ≤ logLik rows g) := by
+  have dens : ∀ g ∈ GG, IsDensity g := fun g hg => ⟨fun y => (gg_laws.pos g hg y).le, gg_laws.integrable g hg, gg_laws.one g hg⟩
+  refine ⟨fun hbest => ?_, fun ⟨g, hg, hV, hle⟩ => gg_best_one_sided h hs hno hg hV hle⟩
+  obtain ⟨g₁, h₁, hV, -⟩ := (families_best_iff_one_sided gg_logConcave gg_laws h hs hno fun μ hμ hp => gg_near hμ hp).1 hbest
+  obtain ⟨g, hg, hb⟩ := hbest
+  refine ⟨g, hg, hV.trans (hb _ h₁), fun m r hr => ⟨fun hp => ?_, fun hp => ?_⟩⟩
+  · obtain ⟨s, hs, -, hlim⟩ := powerLaw_near m hr
+    exact le_of_tendsto' (logLik_tendsto (fun n => dens _ (hs n)) (powerLaw_density m hr) hlim hp) fun n => hb _ (hs n)
+  · obtain ⟨s, -, hs, hlim⟩ := powerLaw_near (-m) hr
+    exact le_of_tendsto' (logLik_tendsto (fun n => dens _ (hs n)) (paretoLaw_density m hr)
+      (fun y => by rw [paretoLaw_reversed]; exact hlim (-y)) hp) fun n => hb _ (hs n)
+
+/-- **Theorem 3**, second half, for the `ExpoWeibull`, with the power laws and the Frechet laws. -/
+theorem ew_best_iff_one_sided {rows : List Row} (h : ∀ row ∈ rows, row.Legal) (hs : OneSided rows) (hno : ¬∃ t, ∀ row ∈ rows, t ∈ row.known.range) :
+    (∃ g, IsBest EW rows g) ↔ ∃ g ∈ EW, level rows ≤ logLik rows g ∧
+      ∀ r, 0 < r → ∀ a, (PossibleD rows (powerLaw a r) → logLik rows (powerLaw a r) ≤ logLik rows g) ∧
+        (PossibleD rows (frechetLaw r a) → logLik rows (frechetLaw r a) ≤ logLik rows g) := by
+  refine ⟨fun hbest => ?_, fun ⟨g, hg, hV, hle⟩ => ew_best_one_sided h hs hno hg hV hle⟩
+  obtain ⟨g₁, h₁, hV, -⟩ := (families_best_iff_one_sided ew_logConcave ew_laws h hs hno fun μ hμ hp => ew_near hμ hp).1 hbest
+  obtain ⟨g, hg, hb⟩ := hbest
+  refine ⟨g, hg, hV.trans (hb _ h₁), fun r hr a => ⟨fun hp => ?_, fun hp => ?_⟩⟩
+  · obtain ⟨s, hs, hlim⟩ := ew_power_near a hr
+    exact le_of_tendsto' (logLik_tendsto (fun n => ew_density (hs n)) (powerLaw_density a hr) hlim hp) fun n => hb _ (hs n)
+  · obtain ⟨s, hs, hlim⟩ := ew_frechet_near hr a
+    exact le_of_tendsto' (logLik_tendsto (fun n => ew_density (hs n)) (frechetLaw_density hr a) hlim hp) fun n => hb _ (hs n)
+
 end Surpyval.LargerFamiliesMeans
 
 #print axioms Surpyval.LargerFamiliesMeans.families_best_iff_one_sided
 #print axioms Surpyval.LargerFamiliesMeans.gg_best_one_sided
 #print axioms Surpyval.LargerFamiliesMeans.ew_best_one_sided
+#print axioms Surpyval.LargerFamiliesMeans.gg_best_iff_one_sided
+#print axioms Surpyval.LargerFamiliesMeans.ew_best_iff_one_sided
