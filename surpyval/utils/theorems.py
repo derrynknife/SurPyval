@@ -32,7 +32,7 @@ _READ = {
     "proofs/direct_method_its_cost": "1-5",
     "proofs/direct_moments_and_spacings": "1-8; Lemma 1-5",
     "proofs/equivalence_ageing": "1-14, 4a, 4b; Lemma 1-3; Proposition 1",
-    "proofs/frailty": "1-22, 9a, 13a, 17a, 19a; Lemma 1-6",
+    "proofs/frailty": "1-24, 9a, 13a, 17a, 19a; Lemma 1-6",
     "proofs/gamma_beta_gompertz": "1-19, 7a; Lemma 1-8",
     "proofs/gamma_direct": "1-3; Lemma 1-3; Corollary 1-2",
     "proofs/general_prover": "1-8; Lemma 1-5",
@@ -48,12 +48,13 @@ _READ = {
     "proofs/normal_direct": "1-3; Lemma 1-3; Corollary 1",
     "proofs/normal_direct_any": "1-2; Lemma 1",
     "proofs/number_of_peaks": "1-4; Lemma 1-3",
-    "proofs/offset_bounds": "1-3; Lemma 1; Proposition 1",
+    "proofs/offset_bounds": "1-3; Lemma 1-3; Proposition 1-2",
     "proofs/offsets_mixtures": "1-18, 2a, 7a, 7b",
     "proofs/other_measures": "1-33; Lemma A, B, C, D",
     "proofs/ph_one_curve": (
         "1-10, 2a, 5a, 6a, 7a, 7b, 8a; Lemma 1-3; Corollary 1, 1a, 2"
     ),
+    "proofs/quick_shapes": "1-5",
     "proofs/recurrent_frailty": "1-27; Lemma 1-10",
     "proofs/regressions": "1-16; Lemma 3-7; Corollary 1",
     "proofs/regressions_by_moments": "1-8",

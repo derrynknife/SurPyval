@@ -16,6 +16,14 @@ Design decisions made while working on the open issues, with the reason for each
 
 ## 2026-12-26
 
+### The tests of `method=` without a time limit (28 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| The two conformance tests that ask each bound method for every kind of bound, and for every spelling of it, have no time limit. The engines (likelihood-ratio searches, bootstrap, jackknife) answer them at once, with an answer made up from the question (`conformance/given.py`): the same question has the same answer; another level, side, function, parameter or likelihood has another. All that the bound method does before its engine and with the answer runs. | maintainer (28 Dec 2026): no test may pass because its call was stopped | A call still running after 20 seconds was left and the test passed, so what it showed hung on the speed of the machine: 374 calls in 168 of the 1,441 pairs of case and method. The tests are about names and options, which need no bound worked out. They now take 64 minutes of computing for 304, on the same four cores (108 with the next row's), and compare every spelling, those of `"bca"` too. | done |
+| Each kind of bound that a bound method of a model class offers and no sweep of the registry works out for it is worked out to its end, on the class's case with the fewest rows (`test_cb_method_a_kind_never_swept_is_worked_out`), a likelihood-ratio bound twice, on two new fits, to the same last bit. The list is made from the registry. Six likelihood-ratio bounds stand out of it by name (`TOO_LONG_TO_WORK_OUT`), each with the test of another file that works it out; the list is checked. | delegated (the coordinating session) | 406 bounds, 44 minutes of computing, the longest 6. The six take 10 minutes or more each on the registry's data. All 3,556 calls of a kind that a case offers and does not sweep would have taken hours. That an engine's numbers are right is for the engine's own tests. | done |
+| Given up: the numbers of the offered kinds that no sweep covers, for every case of a class, which the old tests worked out where they could in 20 seconds (and looked at only for being given). One case of each class has them. | delegated (the coordinating session) | The price of the two rows above. | done |
+
 ### The lowest versions of the packages SurPyval needs (27 Dec 2026, #2445)
 
 | Decision | By | Reason | Status |
@@ -6796,6 +6804,7 @@ The rows of 2026-10-29 and 2026-10-30 that were still proposed were reviewed by 
 | Theorems and formulas on a family are used only for SurPyval's own class (`is_own`), never by a distribution's name. | proposed | A user's law of the same name need not obey them (#2358, #2371). | done |
 | A least-squares growth fit is refused only where it is proven that no curve is closer than the model's limit. Else it is given and warns. | proposed | Least squares has no likelihood that runs off, so only a proof says that there is nothing to find. | done |
 | A `ChangePoint` with an estimated time, or of `YamadaDelayedS` or `RayleighDefects`, an `InflectionS` and a `CrowAMSAADiscrete` are proven on request, not at each fit. | proposed | The proof takes as long as the fit, or some seconds. | done |
+| A GeneralizedGamma on truncated data is held to the best of its limit laws inside the windows, as it is without windows. The limit is found by a search and not proven, so such a fit is told and never refused. | proposed | A fit that ran off could end far short of the limit, "unverified", and a peak below the limit was not told from the best answer. | done |
 
 ### Bounds of fits with weights (28 Dec 2026)
 

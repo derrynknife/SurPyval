@@ -1,5 +1,7 @@
 # truncated.rst, Theorem 8a
 
+Read: READY at be333fae4
+
 Only Theorem 8a of the page, and the check of a fit that goes with it (`surpyval/univariate/parametric/fitters/one_peak.py`, the section "A zero beside the fit").
 
 | Of the page | In one sentence | Data | Lean theorem | File | What is left out |

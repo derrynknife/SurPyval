@@ -404,6 +404,8 @@ were all seen last before :math:`x_k`. For a failure not in :math:`J`, :math:`\t
 
 The rest is word for word the same. :math:`\blacksquare`
 
+For a Gompertz and a :math:`k` that was watched from 0 the factor can be left out, whatever the entries of the others are: :math:`H_0(e_k) = 0`, and the term of :math:`k` is :math:`w_k T / \Delta_k` as it is. The code does so.
+
 It does not matter when :math:`k` entered: it can have done so after the last failure. The steep hazard that would serve the failures is as steep after them, and :math:`k` has to live through that.
 
 **Theorem 13.** (a Gompertz falling far down) *Let* :math:`J` *be a set of failures, not empty, each in a balance* :math:`B_f`, *and* :math:`m_f` *the first of the last ages* :math:`x` *in* :math:`B_f`. *Let* :math:`B` *be a balance and* :math:`j` *a unit in it, with*

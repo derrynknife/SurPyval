@@ -6,6 +6,8 @@ from typing import Any
 
 import numpy as onp
 import numpy.typing as npt
+from autograd.scipy.special import digamma as ag_digamma
+from autograd.scipy.special import polygamma as ag_polygamma
 from autograd.tracer import getval
 from scipy.special import betaincinv, digamma, expit
 
@@ -37,7 +39,7 @@ from .._weighted import searched_neg_ll
 from ._cut_off_laws import best_cut_off_law
 from ._gamma_edge import GammaEdge
 from ._generalized_f_life import mean_residual_life
-from ._laplace_limit import best_laplace, laplace_regions
+from ._laplace_limit import best_laplace, laplace_neg_ll, laplace_regions
 from ._limits import plain_likelihood
 from ._quantile import broadcast_values, solve_log_tails
 from ._stable import (
@@ -71,6 +73,32 @@ _LARGE_TAILS = 1e10
 #: of 0.178, and quantiles of 1e304. A bound whose region reaches P = 0 is
 #: searched for at such a P.
 _ONE_LARGE = 1e16
+
+
+#: A tail with a shape below the first, and a log above the second, is 1 but
+#: for a few of its last digits (``_next_to_one``).
+_SMALL_SHAPE, _NEXT_TO_ONE = 1e-6, -1e-3
+
+
+def _next_to_one(
+    tail: Boxable, s: Boxable, other: Boxable, log_y: Boxable
+) -> Boxable:
+    r"""``tail``, the log of a far tail :math:`y^s / (s B(s, t))`, with its
+    digits where it is next to 0 with the shape ``s``: the difference of
+    two logs of 50 there, it had three at a shape of 1e-22, where a window's
+    chance is 1e-12, and a fit was 0.0004 more likely than it is. It is ``s``
+    times a number: :math:`-\ln(s B(s, t))` is taken from the first two terms
+    in ``s`` of :math:`\ln \Gamma(1 + t + s) - \ln \Gamma(1 + t) - \ln
+    \Gamma(1 + s) - \ln(1 + s / t)`, with ``t`` the ``other`` shape."""
+    np = numpy_for(tail, s, other, log_y)
+    near = (getval(s) < _SMALL_SHAPE) & (getval(tail) > _NEXT_TO_ONE)
+    if not onp.any(near):
+        return tail
+    s = np.where(near, s, 0.0)
+    slope = ag_digamma(1.0 + other) + onp.euler_gamma
+    bend = ag_polygamma(1, 1.0 + other) - onp.pi**2 / 6.0
+    lead = s * (slope + 0.5 * s * bend) - np.log1p(s / other)
+    return np.where(near, s * log_y + lead, tail)
 
 
 @contextlib.contextmanager
@@ -614,13 +642,16 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
         r"""The member ``[mu, sigma, Q, P]`` on the ridge to the limit as P
         runs to infinity with shapes :math:`s_1 = a c` and :math:`s_2 = b
         c`: :math:`\delta^2 = 1/s_1 + 1/s_2`, :math:`Q = (1/s_1 - 1/s_2)
-        / \delta`, :math:`P = (\delta^2 - Q^2) / 2` and :math:`\sigma = c
-        \delta`."""
-        s1, s2 = a * c, b * c
-        d2 = 1.0 / s1 + 1.0 / s2
-        delta = onp.sqrt(d2)
-        Q = (1.0 / s1 - 1.0 / s2) / delta
-        return onp.array([mu, c * delta, Q, (d2 - Q * Q) / 2.0])
+        / \delta`, :math:`P = 2 / (s_1 + s_2)` and :math:`\sigma = c
+        \delta`. Not a number with a rate, ``a`` or ``b``, of 0:
+        the limit is then a power law with an end, and no member is on this
+        ridge (#2544)."""
+        s1, s2 = onp.float64(a * c), onp.float64(b * c)
+        with onp.errstate(all="ignore"):
+            d2 = 1.0 / s1 + 1.0 / s2
+            delta = onp.sqrt(d2)
+            Q = (1.0 / s1 - 1.0 / s2) / delta
+            return onp.array([mu, c * delta, Q, 2.0 / (s1 + s2)])
 
     def _ridge_limits(
         self, neg_ll: Any, params: Any, data: Any = None
@@ -634,9 +665,9 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
         They are searched from the fit ``params``, and that finds the peak
         next to it: there can be one at every failure. So with the ``data``
         whose plain likelihood ``neg_ll`` is, the limit's own likelihood is
-        searched too (``best_laplace``), from every failure, and what it
-        finds is taken where ``neg_ll`` has a member there that is more
-        likely."""
+        searched too (``best_laplace``), from every failure, the more
+        likely of the two is taken, and its value is the limit's own
+        (``laplace_neg_ll``)."""
         params = onp.asarray(params, dtype=float)
         if params.size != 4 or not onp.all(onp.isfinite(params)):
             return None
@@ -687,8 +718,8 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
         rates = float(onp.exp(u[1])), float(onp.exp(u[2]))
         at_best = (full, (float(u[0]), *rates))
         if data is not None and plain_likelihood(self, neg_ll, params, data):
-            symmetric = self._more_likely(nll, symmetric, data, True)
-            at_best = self._more_likely(nll, at_best, data, False)
+            symmetric = self._more_likely(symmetric, data, True)
+            at_best = self._more_likely(at_best, data, False)
         full, sym = at_best[0], symmetric[0]
         if not onp.isfinite(full):
             return None
@@ -708,16 +739,18 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
         }
 
     @staticmethod
-    def _more_likely(
-        nll: Any, found: tuple, data: Any, symmetric: bool
-    ) -> tuple:
+    def _more_likely(found: tuple, data: Any, symmetric: bool) -> tuple:
         """``found``, a ``(nll, (mu, a, b))`` of the limit, or the one that
-        ``best_laplace`` finds where its member is more likely by more than
-        the rounding of the two."""
+        ``best_laplace`` finds where it is more likely by more than the
+        rounding of the two, with the limit's own likelihood of ``data``
+        (that of the member found, where they agree)."""
+        own = laplace_neg_ll(data, found[1])
+        if not abs(own - found[0]) <= 1e-9 * max(1.0, abs(own)):
+            found = own, found[1]
         law = best_laplace(data, symmetric)
         if law is None:
             return found
-        value = nll(*law)
+        value = laplace_neg_ll(data, law)
         margin = 1e-7 * max(1.0, abs(value))
         return (value, law) if value < found[0] - margin else found
 
@@ -817,7 +850,7 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
 
         law = best_laplace(data)
         if law is not None:
-            inside = most - float(neg_ll(member(*law)))
+            inside = most - laplace_neg_ll(data, law)
             if inside > 0:
                 out += laplace_regions(data, law, inside, member)
         return out
@@ -1178,8 +1211,11 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
         if np.any(far):
             v_far = np.where(far, v, 2.0 * _FAR_V)
             lead = -betaln_accurate(s1, s2)
-            tail_f = s1 * -softplus(-v_far) - np.log(s1) + lead
-            tail_s = s2 * -softplus(v_far) - np.log(s2) + lead
+            log_b, log_c = -softplus(-v_far), -softplus(v_far)
+            tail_f = s1 * log_b - np.log(s1) + lead
+            tail_s = s2 * log_c - np.log(s2) + lead
+            tail_f = _next_to_one(tail_f, s1, s2, log_b)
+            tail_s = _next_to_one(tail_s, s2, s1, log_c)
             low = far & (v < 0)
             high = far & (v > 0)
             # and the other tail is 1 minus it, in logs: about -F (or

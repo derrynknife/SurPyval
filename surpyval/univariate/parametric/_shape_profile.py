@@ -56,6 +56,10 @@ class Law:
     #: it is only that near for a chance next to 1
     floor = 0.0
 
+    def share(self, shape: npt.NDArray) -> Any:
+        """:attr:`tail` at each shape."""
+        return self.tail
+
     def log_g(self, w: npt.NDArray, shape: npt.NDArray) -> npt.NDArray:
         raise NotImplementedError
 
@@ -181,9 +185,11 @@ def _log_between(
     gone = np.where(by_s, log_s2, log_f1) - big
     share = -np.expm1(np.minimum(gone, 0.0))
     far = big + np.log(share)
+    tail = law.share(q)
+    # (a chance of 0 has no rounding)
+    other = np.where(np.isneginf(gone), 0.0, big + gone)
     error = (
-        law.tail * (np.abs(big) + 1)
-        + law.tail * (np.abs(big + gone) + 1) * np.exp(gone)
+        tail * (np.abs(big) + 1) + tail * (np.abs(other) + 1) * np.exp(gone)
     ) / share
     half = 0.5 * (w2 - w1)
     steep = np.maximum(np.abs(law.slope(w1, q)), np.abs(law.slope(w2, q)))
@@ -246,6 +252,8 @@ def _terms(
     value, error = np.zeros(m), np.zeros(m)
     slope, curve = np.zeros((m, 2)), np.zeros((m, 2, 2))
     slope_error = np.zeros((m, 2))
+    tail = law.share(Q)
+    each = tail if np.ndim(tail) == 0 else tail[:, None]
 
     def at(y: npt.NDArray) -> tuple:
         w = rho[:, None] * y - a[:, None]
@@ -265,7 +273,7 @@ def _terms(
         curve[:, 0, 0] += (n * d2 * y * y).sum(1)
         curve[:, 0, 1] -= (n * d2 * y).sum(1)
         curve[:, 1, 1] += (n * d2).sum(1)
-        own = 4 * law.tail * np.abs(d1) + np.abs(d2) * off
+        own = 4 * each * np.abs(d1) + np.abs(d2) * off
         slope_error[:, 0] += (n * own * np.abs(y)).sum(1)
         slope_error[:, 1] += (n * own).sum(1)
         error[:] += (n * np.abs(d1) * off).sum(1)
@@ -285,13 +293,13 @@ def _terms(
         w, off, q = at(rows.r)
         log_s, m_r, d2 = law.past(w, q)
         value += (rows.n_r * log_s).sum(1)
-        error += law.tail * (rows.n_r * (np.abs(log_s) + law.floor)).sum(1)
+        error += tail * (rows.n_r * (np.abs(log_s) + law.floor)).sum(1)
         add(rows.r, rows.n_r, m_r, d2, off)
     if len(rows.l):
         w, off, q = at(rows.l)
         log_f, m_l, d2 = law.up_to(w, q)
         value += (rows.n_l * log_f).sum(1)
-        error += law.tail * (rows.n_l * (np.abs(log_f) + law.floor)).sum(1)
+        error += tail * (rows.n_l * (np.abs(log_f) + law.floor)).sum(1)
         add(rows.l, rows.n_l, m_l, d2, off)
     if len(rows.s):
         w1, off1, q = at(rows.s)
