@@ -32,7 +32,7 @@ the stresses or of their coefficients, `⬝ᵥ` their product.
 | Theorem 26 (b) | Nor is there one where the path can turn about the exact readings | the same | `positive_none_if_turns` | DegradationPositive | |
 | Theorem 26 (c) | Else, without an open end, there is one | the same | `positive_best_without_end`; what is left at the edges `positive_edges` | DegradationPositiveBest | |
 | Theorem 26 (d) | With open ends each `M_e` is reached, once, and there is one if and only if some path does as well as every `M_e` | the same | `positive_side_best`, `positive_best_iff` | DegradationPositiveSide, DegradationPositiveEnds | |
-| Theorem 26 (e) | The slope `D_e` at the greatest `M_e` that is enough; with three times and both ends open it is above 0 | the same | `positive_weibull_if_rises`, `positive_loglogistic_if_rises`, `positive_loglogistic_at_one`, `positive_three_both_open`; `D_e` is that slope: `endSlope_is` | DegradationPositiveEnds | |
+| Theorem 26 (e) | The slope `D_e` at the greatest `M_e` that is enough; with three times and both ends open it is above 0 | the same | `positive_weibull_if_rises`, `positive_loglogistic_if_rises`, `positive_loglogistic_at_one`, `positive_three_both_open`; that slope is what it is called: `endSlope_is` | DegradationPositiveEnds | |
 | Theorem 26 (f) | With three times none if `D_e ≤ 0` | the same | `positive_three_none` | DegradationPositiveEnds | |
 | Theorem 21 | A peak that is seen through a known error is one | any | `peak_seen_through_an_error` | DegradationLimits | |
 
