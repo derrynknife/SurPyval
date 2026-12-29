@@ -40,9 +40,8 @@ known to have no best answer are refused with the reason, or the model says so:
     'verified'
 
 For the Weibull, the Logistic, the LogLogistic and the Kaplan-Meier curve, among others,
-the mathematics is **proven**: every step has been checked by a computer, with the proof
-assistant Lean. :doc:`What Is Proven` says what is proven, for which models and data, and
-what is not.
+the main theorems are **proven**: Lean, a proof assistant, has checked every step of them.
+:doc:`What Is Proven` says what is proven, for which models and data, and what is not.
 
 Installation
 ------------

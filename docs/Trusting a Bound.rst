@@ -8,7 +8,8 @@ A confidence bound can be wrong in two different ways:
   they claim: a "95%" interval that holds it 88% of the time. This is the
   method's *coverage*.
 - **The calculation may stop short.** Most bounds are not a formula. A
-  likelihood-ratio bound is found by a search, and a search can miss.
+  likelihood-ratio bound is found by a search, and a search can miss. (For some models, on
+  data without truncation, most are worked out without one: :doc:`What Is Proven`.)
 
 SurPyval is tested for both, and warns where it knows that a bound is in
 doubt. It cannot promise a perfect bound for every model, every data set and

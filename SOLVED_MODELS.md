@@ -26,10 +26,10 @@ rest is written out on the page named, and can be wrong. *Last checked against t
 
 | Model | Solved for | Worked out in | In Lean | Lean theorems |
 | --- | --- | --- | --- | --- |
-| Weibull | Failures | [weibull_one_way](docs/proofs/weibull_one_way.rst) | Yes | `complete_best_iff`, `complete_best_unique`, `newton_from_above`, `shape_bounds` |
-| Weibull | Failures, running | [weibull_one_way](docs/proofs/weibull_one_way.rst) | Yes | `running_best_iff`, `running_best_exists_iff`, `one_way`, `one_way_any`, `stop_bound` |
-| Weibull | Failures, running; late entry | [weibull_direct_late](docs/proofs/weibull_direct_late.rst) | Yes | `late_shape_iff`, `late_look_start`, `late_look_late`, `late_steps_start`, `late_steps_late`, `late_search_start`, `late_search_late` |
-| Gompertz | Failures, running; late entry | [weibull_direct_late](docs/proofs/weibull_direct_late.rst) | Part: one best answer at most, when there is one, one look and the steps; not the search for a first shape | `gompertz_best_iff`, `gompertz_one_best`, `gompertz_best_exists_iff`, `gompertz_look`, `gompertz_steps` |
+| Weibull | Failures | [weibull_direct_late](docs/proofs/weibull_direct_late.rst), [weibull_one_way](docs/proofs/weibull_one_way.rst) | Part: all but the last steps that the code takes (note 1) | `complete_best_iff`, `complete_best_unique`, `newton_from_above`, `shape_bounds` |
+| Weibull | Failures, running | the same | Part: the same (note 1) | `running_best_iff`, `running_best_exists_iff`, `one_way`, `one_way_any`, `stop_bound` |
+| Weibull | Failures, running; late entry | [weibull_direct_late](docs/proofs/weibull_direct_late.rst) | Part: the same, and how far off the shape is, but not how much likelihood that is (note 1) | `late_shape_iff`, `late_look_start`, `late_look_late`, `late_steps_start`, `late_steps_late`, `late_search_start`, `late_search_late` |
+| Gompertz | Failures, running; late entry | [weibull_direct_late](docs/proofs/weibull_direct_late.rst) | Part: one best answer at most, when there is one, one look, and Newton's steps from a near shape; not the search for a near one, nor the last steps that the code takes | `gompertz_best_iff`, `gompertz_one_best`, `gompertz_best_exists_iff`, `gompertz_look`, `gompertz_steps` |
 | Gumbel | Failures, running; late entry | [weibull_direct_late](docs/proofs/weibull_direct_late.rst) | No: it is a Weibull on `exp(age)`, and that step is on paper | |
 | GumbelLEV | Failures, found failed; right truncation (`tr`) | the same, with the ages turned round | No | |
 | Normal, LogNormal | Any censoring, no windows | [normal_direct](docs/proofs/normal_direct.rst) | No | |
@@ -39,6 +39,9 @@ rest is written out on the page named, and can be wrong. *Last checked against t
 | Uniform | Any censoring, any windows, weights | [uniform_any](docs/proofs/uniform_any.rst) | No | |
 | LogNormal with an offset | A failure at a known age, any censoring, no windows | [offsets_mixtures](docs/proofs/offsets_mixtures.rst) | No | |
 
+- **Note 1.** The code takes Halley's steps at the end. Lean has Newton's from there, and Halley's only from much nearer. The
+  answer does not rest on the steps: the last look at the data says how far off the shape is, and that is in Lean. The steps
+  of `weibull_one_way` are another way to the same shape, for data without late entry; the tests hold the one to the other.
 - **A LogNormal with an offset** has no best answer: its likelihood grows without end as the offset closes on the first
   failure. What is solved for is the highest ordinary peak seen. That no other is higher is not shown.
 - **Plain formulas**: the Exponential on failures and running units, late entry or not; the Normal, the LogNormal and the
@@ -51,7 +54,7 @@ rest is written out on the page named, and can be wrong. *Last checked against t
 | Weibull | Any censoring, any windows, weights | [solved_many_peaks](docs/proofs/solved_many_peaks.rst) | Part: every ceiling that the method uses, and that no shape is left out | `ceiling_over_strip`, `ceiling_small_shapes`, `ceiling_large_shapes`, `ceiling_from_worse_rows`, `walk_covers` |
 | Gompertz | The same | [solved_gompertz](docs/proofs/solved_gompertz.rst) | Part: the ceilings | `gompertz_ceiling_over_strip`, `gompertz_ceiling_steep_down`, `gompertz_is_weibull` |
 | Gumbel, GumbelLEV | The same | [solved_many_peaks](docs/proofs/solved_many_peaks.rst) | No | |
-| ExpoWeibull, GeneralizedGamma | Any censoring, no windows | [larger_families](docs/proofs/larger_families.rst) | No | |
+| ExpoWeibull, GeneralizedGamma | Any censoring, no windows, where there is a best answer clearly above the simpler laws | [larger_families](docs/proofs/larger_families.rst) | No | |
 
 It stops after about half a minute, and where nothing is above the best law that the family only comes near to, the fit is
 that of the search. The model says which it was.
@@ -60,8 +63,8 @@ that of the search. The model says which it was.
 
 | Model | Solved for | Worked out in | In Lean | Lean theorems |
 | --- | --- | --- | --- | --- |
-| `WeibullPH`, `WeibullAFT` | Any censoring, no windows, weights | [weibull_direct_regressions](docs/proofs/weibull_direct_regressions.rst) | Part: one best answer at most, and exactly when there is one; not the steps | `ph_one_top_no_windows`, `ph_top_is_best_no_windows`, `ph_best_iff_no_windows` |
-| `AFT(LogLogistic)`, `PO(LogLogistic)`, `LogisticPO` | Any censoring, no windows, weights | [logistic_solved](docs/proofs/logistic_solved.rst) | Yes, but for how fast the last steps are | as for the Logistic |
+| `WeibullPH`, `WeibullAFT` | Any censoring, no windows, weights | [weibull_direct_regressions](docs/proofs/weibull_direct_regressions.rst) | Part: one best answer at most, and exactly when there is one; not the steps. Units that were all only found failed or running are searched for | `ph_one_top_no_windows`, `ph_top_is_best_no_windows`, `ph_best_iff_no_windows` |
+| `AFT(LogLogistic)`, `PO(LogLogistic)`, `LogisticPO` | Any censoring, no windows, weights | [logistic_solved](docs/proofs/logistic_solved.rst) | Yes, but for how fast the last steps are, and the change of the coefficients for the two proportional odds models | as for the Logistic |
 
 ## Fits: product spacing and moments
 
@@ -79,7 +82,7 @@ The moments of a Gamma, a LogNormal, a Uniform and a Beta have plain formulas.
 
 | Model | Solved for | Worked out in | In Lean |
 | --- | --- | --- | --- |
-| Weibull, Gumbel, GumbelLEV, Normal, LogNormal, Logistic, LogLogistic | Any censoring, no windows; parameters, `sf`, `ff`, `Hf`, quantiles | [direct_lr_bounds](docs/proofs/direct_lr_bounds.rst) | No |
+| Weibull, Gumbel, GumbelLEV, Normal, LogNormal, Logistic, LogLogistic | Any censoring with a unit known to have failed at an age or between two, no windows; parameters, `sf`, `ff`, `Hf`, quantiles | [direct_lr_bounds](docs/proofs/direct_lr_bounds.rst) | No |
 | Their accelerated life regressions; `WeibullPH`, `GumbelPH`, `LogisticPO`, `PO(LogLogistic)`; proportional hazards and accelerated life of the Exponential and the Rayleigh | The same, and the coefficients | [direct_lr_bounds](docs/proofs/direct_lr_bounds.rst) | No |
 
 ## Other models with proofs in Lean
@@ -97,10 +100,10 @@ These are not about a solved fit. The full list, with every statement and what i
 | Several causes with one Weibull shape | One best answer at most | `causes_one_best`, `causes_best_iff` |
 | Kaplan-Meier | The best of all distributions, and exactly when there is one | `kaplan_meier_iff`, `kaplan_meier_best` |
 | Nelson-Aalen, Fleming-Harrington | What each of them does best, their order, and what ties do | `nelson_aalen_poisson`, `fleming_harrington_pulled_apart` |
-| Turnbull | There is a best answer, how far off a fit can be, and that the EM goes to it | `exists_setBest`, `ceiling`, `turnbull_unique`, `em_rate` |
+| Turnbull with `turnbull_estimator="Kaplan-Meier"` (not the default), no truncation | There is a best answer, how much more likely any other curve can be, and that the EM brings the likelihood to the best | `exists_setBest`, `ceiling`, `turnbull_unique`, `em_rate` |
 | Aalen-Johansen (competing risks) | The best of all distributions of age and cause | `aalen_johansen_iff`, `aalen_johansen_best` |
 | Mean function from panel counts | There is a best one, and how far off a fit can be | `exists_panelBest`, `panel_ceiling`, `isotonic_panelBest` |
-| Probability plots | One best line, and when an offset has a best value | `ray_best`, `offset_best_of_bend` |
+| Probability plots | One line is the best by least squares, and it rises; when an offset has a best value | `line_best`, `ray_best`, `offset_best_iff_first`, `offset_best_iff_before` |
 
 ## Not solved
 

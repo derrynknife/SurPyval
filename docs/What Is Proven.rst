@@ -19,13 +19,16 @@ answer at all, so that what comes back is only the place where the search gave u
 So a SurPyval model says what is known of its own fit:
 
 - **Whether it is the best.** ``model.maximum`` is ``"verified"`` only where it was worked
-  out, for this fit, how much better any other parameters could be: by less than a
-  millionth in the log-likelihood. The number is ``model.maximum_gap``.
+  out, for this fit, how much better any other parameters could be: by at most a
+  millionth in the log-likelihood (times the mean weight, if units have weights; for each
+  cause, if a model is fitted a cause at a time; and for ``how="MPS"`` in the log of the
+  product of the spacings). The number is ``model.maximum_gap``.
 - **Whether there is a best answer.** Data that are known to have none are refused with the
-  reason, or the model warns and says so.
+  reason, or fitted with a warning. With an offset, and for a mixture, there never is one:
+  ``model.maximum`` is then ``"local maximum"`` and ``model.maximum_exists`` is ``False``.
 - **What is not known.** Any other word in ``model.maximum`` means that the fit was not
-  shown to be the best. ``model.maximum_check()`` tries harder on request, and names the
-  mathematics that the answer rests on.
+  shown to be the best (``"not applicable"``: it does not maximise a likelihood or a
+  product of spacings). ``model.maximum_check()`` tries harder on request.
 
 .. jupyter-execute::
 
@@ -36,7 +39,7 @@ So a SurPyval model says what is known of its own fit:
          93.12, 98.64, 105.12, 105.84, 127.92, 128.04, 173.4]
     model = surv.Weibull.fit(x)
     print(model.maximum)
-    print(model.maximum_check())
+    print(model.maximum_gap)
 
 One failure at 100, and a unit still running at 40, have no best Weibull. The higher
 the shape, the likelier the data, without end:
@@ -65,29 +68,37 @@ Checked by Lean, for any data of the kind named:
      - What is proven
    * - Weibull
      - Failures and units still running, watched from the start or from a later age
-     - Which data have a best answer; that there is only one; that the method ends at it;
-       and how far off it can still be when it stops
+     - Which data have a best answer; that there is only one; that a search between two ends
+       comes near it, and Newton's steps go to it from there; and how far off a shape can
+       still be (watched from the start, also how much likelihood that is). SurPyval's last
+       steps are a quicker kind, not all covered. The answer does not rest on them: the last
+       look says how far off the shape is.
    * - Gompertz
      - The same
-     - Which data have a best answer; that there is only one; how far off a shape is; and
-       that the steps from a near one end at the best. How a near one is found is not.
+     - Which data have a best answer; that there is only one; how far off a shape can still
+       be; and that Newton's steps go to the best from a near one. How a near one is found
+       is not covered, nor SurPyval's quicker last steps.
    * - Logistic, LogLogistic
      - Any censoring
      - Which data have a best answer; that there is only one; that the method ends at it;
        and how far off it can still be when it stops
-   * - Their regressions: ``LogisticPO``, ``PO(LogLogistic)``, ``AFT(LogLogistic)``
-     - Any censoring
-     - The same
+   * - Their regressions: ``AFT(LogLogistic)``, ``LogisticPO``, ``PO(LogLogistic)``
+     - Any censoring; covariates that are not combinations of one another
+     - The same. For the two proportional odds models the coefficients change their sign or
+       scale, and that step is on paper only.
    * - Weibull
      - Any censoring
      - Which data have a best answer, and that there is only one
    * - ``WeibullPH``
-     - Any censoring
+     - Any censoring; covariates that are not combinations of one another
      - The same
    * - Weibull with ``solve=True``
      - Any censoring, any truncation
      - The limits that no likelihood on a piece of the shapes can pass, by which the best
        of several peaks is known
+   * - Gompertz with ``solve=True``
+     - Any censoring, any truncation
+     - The same limits, over a strip of shapes and for hazards that fall steeply
    * - Exponential, Rayleigh
      - Any censoring, any truncation
      - That there is one peak at most
@@ -98,16 +109,16 @@ Checked by Lean, for any data of the kind named:
      - Failures and units still running, entered late or not
      - Which data have a best answer, and that the curve is then the most likely of all
        distributions
-   * - ``Turnbull``
+   * - ``Turnbull`` with ``turnbull_estimator="Kaplan-Meier"`` (not the default)
      - Any censoring
-     - That there is a best answer, how far off a curve can be, and that the steps of the
-       EM algorithm go to the best
+     - That there is a best answer; how much more likely any other curve can be; and that
+       the steps of the EM algorithm bring the likelihood to the best
    * - Aalen-Johansen (competing risks)
      - Failures of known causes and units still running, entered late or not
      - Which data have a best answer, and that the incidences are then the most likely
-   * - Probability plot
-     - Points that rise
-     - That there is one best line
+   * - Probability plot, ``how="MPP"``, without an offset
+     - Points that rise with age
+     - That one line is the best by least squares, and that it rises
 
 *Any censoring* is any mix of failures at known ages, units still running, units found
 failed, and failures between two ages. *Any truncation* is any late entry and any end of
@@ -116,26 +127,37 @@ the time watched, of each unit's own.
 Solved, and not proven
 ----------------------
 
-These too are worked out without a general search, and the fit says how much better any
-other parameters could be. The mathematics is written out in full, and **Lean has not
-checked it**:
+These too are worked out without a general search. The mathematics is written out in
+full, and **Lean has not checked it**. These fits say how much better any other parameters
+could be:
 
-- on failures and units still running, entered late or not: Gumbel; and on failures and
-  units found failed: GumbelLEV;
+- Gumbel, on failures and units still running, entered late or not; and GumbelLEV, on
+  failures and units found failed;
 - Normal and LogNormal, on any censoring, or on failures seen through any windows, or on
   failures and units still running that entered late;
 - Gamma, on failures and units still running;
 - Uniform, on any censoring and any truncation;
-- the steps by which a ``WeibullPH`` and a ``WeibullAFT`` are found, on any censoring;
-- ``fit(..., solve=True)`` for a Gumbel, GumbelLEV and Gompertz, and, without truncation,
-  for an ExpoWeibull and a GeneralizedGamma;
-- fits by product spacing (Weibull, Gumbel, GumbelLEV, Normal, LogNormal, Logistic,
-  LogLogistic) and by moments (Weibull, LogLogistic);
-- most likelihood-ratio bounds of the Weibull, Gumbel, GumbelLEV, Normal, LogNormal,
-  Logistic and LogLogistic, and of the regressions above (:doc:`Trusting a Bound`).
+- ``WeibullPH`` and ``WeibullAFT``, on any censoring with at least one failure at a known
+  age or between two ages: the steps by which they are found;
+- ``fit(..., solve=True)`` for a Gumbel and a GumbelLEV; and, without truncation, for an
+  ExpoWeibull and a GeneralizedGamma, where there is a best answer clearly above the
+  simpler laws that the family comes near to. Else the fit is that of the search, and says
+  so. Every ``solve=True`` stops after about half a minute;
+- fits by product spacing, ``how="MPS"``, for a Weibull, Gumbel, GumbelLEV, Normal,
+  LogNormal, Logistic and LogLogistic.
+
+These do not say it:
+
+- fits by moments, ``how="MOM"``, for a Weibull and a LogLogistic;
+- most likelihood-ratio bounds of a Weibull, Gumbel, GumbelLEV, Normal, LogNormal, Logistic
+  and LogLogistic and of the regressions above, on data without truncation and with a unit
+  known to have failed at an age or between two (:doc:`/proofs/direct_lr_bounds`). Other
+  bounds are searched for, and :doc:`Trusting a Bound` says how to check one.
 
 All other fits are searched for. Many of them are looked at afterwards in the same way,
-and say ``"verified"`` where nothing can be better. :doc:`Proof Record` has every model.
+and say ``"verified"`` where nothing can be better. For some of these the argument is not
+written out yet, and ``model.maximum_check()`` says which. :doc:`Proof Record` has every
+model.
 
 What this does not say
 ----------------------
@@ -143,6 +165,10 @@ What this does not say
 - **It does not say that the model is right.** The best Weibull for your data is the best
   *Weibull*. Whether a Weibull describes them is another question: see
   :doc:`Model Diagnostics`.
+- **The best answer is not the true one.** With few failures the best parameters can be far
+  from those of the units still to come. The bounds say how far.
+- **Some data are refused that may have a best answer**, by a rule of thumb.
+  :doc:`When a Fit Has a Solution` says where.
 - **Lean has checked the mathematics, and not the program.** That SurPyval works out the
   numbers which the theorems speak of was read and tested. The theorems are about exact
   numbers, and a computer rounds: the margin for it that goes into ``"verified"`` is an
