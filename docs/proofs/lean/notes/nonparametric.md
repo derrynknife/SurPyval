@@ -14,6 +14,7 @@ Theorems 22 to 26 and 29 to 31 are in [`nonparametric_g.md`](nonparametric_g.md)
 | Theorem 5 | For one lifetime each innermost interval has the same mass at every best answer, and a best answer has no mass elsewhere. | Ranges of ages; no truncation | `turnbull_unique`, `no_mass_outside`, `innermost_eq` | `MassesOnSets.lean` | |
 | Theorem 6 | Of all distributions there is a best one exactly if the Kaplan-Meier estimate is above 0 at every entry; then every distribution with that curve is one; at every best answer the share of those left that fails at a failure age is `d / r`. | Failures at known ages and units still running, late entry | `kaplan_meier_iff`, `kaplan_meier_iff_plain`, `kaplan_meier_best`, `exists_kaplan_meier`, `best_shares`, `lik_near`, `lik_lt_of_no_best` | `KaplanMeier.lean` | |
 | Theorem 7 | The same with causes and the Aalen-Johansen incidences. | Failures of one known cause each | `aalen_johansen_iff`, `aalen_johansen_best`, `exists_aalen_johansen`, `best_cause_shares` | `AalenJohansen.lean` | |
+| Theorem 8 | With several states, every process with the Aalen-Johansen transition probabilities is a best answer among all processes whose next move depends on the state and the time alone; and there always is one, with no condition. | Spells in the states, each given its state at its start: a move to another state at a known time, or still there; any entries, weights and ties | `aalen_johansen_states_best`, `exists_aalen_johansen_states` | `NonparametricStates.lean` | |
 | Theorem 9 | If every closed set that is not empty meets every window, there is a best answer; and masses with a likelihood of `d > 0` or more are a closed and bounded set, on which every window has a mass above some number above 0. | Any supports in any windows | `exists_windowBest`, `level_compact` | `Windows.lean` | |
 | Theorem 10 | There is no best answer exactly if some gap lies in a support that is wholly before another support; if there are gaps and none of that kind, there are two best answers. | Late entry, any censoring | `late_no_best_iff`, `late_not_unique` | `WindowsOneSided.lean` | |
 | Theorem 11 | There is a best answer exactly if in every block every closed set of failures that is not empty meets every window of the block; and only one exactly if there is one block. | Failures at known points, any windows | `exact_windowBest_iff`, `exact_unique_iff`, `exact_proportional` | `ExactWindows.lean` | |
@@ -35,6 +36,8 @@ Theorems 22 to 26 and 29 to 31 are in [`nonparametric_g.md`](nonparametric_g.md)
 | Theorem 27 | A piece that costs nothing leaves no best answer. | Any supports in any windows | `no_windowBest_of_free` | `Windows.lean` | |
 | Theorem 28 (i) | The condition of Theorem 9 holds exactly if there is no stable run. | Runs | `closed_iff_no_stable` | `WindowBlocks.lean` | |
 | Theorem 28 (ii) | There is a best answer exactly if each block has one; with two blocks or more there is another. | Any supports in any windows | `windowBest_iff_blocks`, `not_unique_of_blocks` | `WindowBlocks.lean` | |
+| Theorem 32 (i) | After the page's steps, under its condition, there is more than one best answer if the pieces left come in two groups, no window of a row left holding pieces of both. | Any supports in any windows, on finitely many pieces, that have a best answer | `others_of_groups` | `NonparametricOthers.lean` | |
+| Theorem 32 (ii) | And there is more than one if some free piece has another in its class. | The same | `others_of_class` | `NonparametricOthers.lean` | |
 | Theorem 33 | Of the cumulative hazards that rise at the failure ages alone, Nelson and Aalen's is the only one that expects, up to every failure age, as many failures as were seen. | Failures at known ages and units still running, late entry | `nelson_aalen_balance` | `NelsonAalen.lean` | |
 | Theorem 34 | It makes the Poisson form of the likelihood highest; any other hazard that is as high has the same steps at the failure ages. | The same; beside any measure on the ages, also one that is not finite | `nelson_aalen_poisson_any`; for finite ones `nelson_aalen_poisson`, `poisson_shares` | `NonparametricAnyHazard.lean`, `NelsonAalen.lean` | |
 | Theorem 35 | Kaplan-Meier's curve is nowhere above Fleming-Harrington's, nor that above Nelson-Aalen's; without ties the last two are the same; and how far apart the first and the last can be. | The same | `km_le_fh`, `fh_le_na`, `fh_eq_na`, `na_sub_km_le` | `NelsonAalen.lean` | |
@@ -59,6 +62,12 @@ Theorems 22 to 26 and 29 to 31 are in [`nonparametric_g.md`](nonparametric_g.md)
   so "every top is a best answer" says more than "every peak".
 - Theorem 12: `Step` is one step (a) or (b), `Steps` any number of them, from all rows on all pieces. In (a) any of the pieces inside
   no support that is left may go, not only all of them.
+- Theorem 32: `ClassStep` is a step of Theorem 12 with the classes; `Reaches` is the page's condition on the old supports.
+  `MoreThanOne` is two best answers with the sum 1 that differ in the mass of some piece.
+- Theorem 8: `Moves` has, for each state and time, the distribution of the next move, its time and the state it leads to. `Process` says
+  that this does not depend on what was before: from `s`, a move after `t` has the chance to stay until `t` times its chance from
+  `t`. `stayAJ` and `moveAJ` are the products of `1 - d / r` and the chance `d_gh / r_g` of a move, from which the matrix of transition
+  probabilities is made up. The likelihood of the spells needs no more of a process than its next moves.
 - Theorems 14 and 17 are for windows that run to the last piece; for windows that all start at the first piece the order of the
   pieces is taken the other way round, and Theorem 17 says both.
 - Theorems 15 and 17 ask that every piece is in some support: so the page has them.
