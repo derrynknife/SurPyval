@@ -1,6 +1,6 @@
 # larger_families.rst
 
-Read: READY at ffa824eef, but for Lemmas 4 and 7 and Theorems 5 and 6, which are not read yet
+Read: READY at be6fd5809
 
 Work in progress: what is not in the table is not in Lean yet.
 
@@ -12,7 +12,7 @@ Work in progress: what is not in the table is not in Lean yet.
 | Lemma 2 | A concave function in the plane is nowhere above the best of its values at three points about its top by more than `r² (1 + η)`. | none | `families_three_points`; on a part of the plane, as `ρ > 0` is: `families_three_points_on`, `families_three_points_of` | `LargerFamiliesCeilings`, `LargerFamiliesCells` | |
 | Lemma 3 | Between two shapes no member is above `C` plus the lower of two lines, each from a bound on all members at one shape and one member at another; and that is highest at an end or where the lines cross. | every kind of row, any weights | `families_between_shapes`, `families_highest_of_lines`; with members `families_cell`, `families_cell_at_zero`, `gg_rest_concave`, `ew_rest_concave`; for the best at each shape, with both lines or one, and down to 0: `top_concave`, `families_cell_below`, `families_cell_after`, `families_cell_before`, `families_cell_below_zero` | `LargerFamiliesCeilings`, `LargerFamiliesShapes`, `LargerFamiliesCells` | |
 | Fact 2 | If densities tend to a density and the laws of members with them, moved and stretched, converge to a law that is no single point, that law has the limit density, moved and stretched. | none | `families_types` | `LargerFamiliesTypes` | Said of log-concave densities that converge, not of any laws (the page uses no more). |
-| Limit laws of the GeneralizedGamma | They are power laws that stop at an age and Pareto laws that begin at one, and members come near their log-likelihood. | every kind of row | `gg_limit_laws`, `powerLaw_near`, `logLik_tendsto` | `LargerFamiliesGammaLimits`, `LargerFamiliesTypes` | That each of these laws is a limit law (members do converge to it: `powerLaw_near`), written as one theorem. |
+| Limit laws of the GeneralizedGamma | They are power laws that stop at an age and Pareto laws that begin at one, and members come near their log-likelihood. | every kind of row | `gg_limit_laws`, `powerLaw_near`, `logLik_tendsto` | `LargerFamiliesGammaLimits` | That each of these laws is a limit law (members do converge to it: `powerLaw_near`), written as one theorem. |
 | Limit laws of the ExpoWeibull | They are power laws that stop at an age and Frechet laws, and members come near their log-likelihood. | every kind of row | `ew_limit_laws`, `ew_power_near`, `ew_frechet_near` | `LargerFamiliesExpoLimits` | The same. |
 | Theorem 1 | If no age explains every row and some row is a failure at a known age or an interval, there is a best answer exactly when some member is at least as likely as the best limit law. | every kind of row, any weights | `gg_best_iff`, `ew_best_iff`, `gf_best_iff`; for any family `families_best_iff`, `families_best_iff_limits` | `LargerFamiliesGammaLimits`, `LargerFamiliesExpoLimits`, `LargerFamiliesFBest`, `LargerFamiliesLimits` | Nothing: the limit laws are written out in the theorem (those of the GeneralizedF in `Beats`). |
 | Theorem 2 | If one age explains every row there is no best answer, but where every finite end is that age and there are units found failed and units still running: then the laws with the right share of failures by that age are the best, one at every spread. | every kind of row, any weights | `families_no_best_of_one_age`, `families_best_of_one_age`, `families_curve_of_one_age`, `families_no_best_of_one_kind` | `LargerFamiliesOneAge` | Nothing. Shown of any set of laws that is closed under moving and stretching the log age; that the GeneralizedGamma (every `Q`), the ExpoWeibull and the GeneralizedF are such sets is `gg_laws` and `ew_laws` (`LargerFamiliesLaws`) and `gf_laws` (`LargerFamiliesFLaws`). |
@@ -39,6 +39,10 @@ The densities `ggamma` and `expow` are the package's, of the log of the age. The
 `ExpoWeibull.log_df` (plus the log of the age) at 500 random members and ages: the same to 5e-14 of their size.
 The log-likelihood `logLik` with them was compared with the package's on 120 random samples of three to eight rows of every kind, with weights: the
 same to 1.4e-12 of its size (the package's on the age, and the logs of the failures' ages added). `genF` and `beta4` were compared at 300 random members each.
+
+Not in Lean: the text of the sections "How many peaks", which has no theorem of its own. That is the least distance of a peak from a valley, that a closed range
+of `k > 0` has finitely many peaks (which uses Lemma 4 along a line, not as in `families_range_bend`), and the examples with two peaks or with two that are
+equally good, whose numbers are computed.
 
 Two shorter proofs. Theorem 13's last claim: keep the one tail's rate and slow the other, and the new density is everywhere at least `p / p'` times the
 old one; no slopes and no best answer are needed. Theorem 14, both shapes at least 1: a density that is `F` at an age has halved for every `2 / F`
