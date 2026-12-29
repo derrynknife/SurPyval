@@ -167,6 +167,54 @@ theorem positive_none_if_path (h : LogConcaveLaw F g ψ) (hy : ∀ i, 0 < y i) (
   | atLeast => exact h2 i hk
   | atMost => exact h3 i hk
 
+/-- **Under Theorem 26 (no exact reading)** of degradation_joint.rst. If no reading is exact and a closed path is strictly on the right
+side of every row, there is no best answer: every chance tends to 1, and none is 1. -/
+theorem positive_none_if_all_censored [Nonempty ι] (h : LogConcaveLaw F g ψ) (hy : ∀ i, 0 < y i) {β₀ β₁ : ℝ}
+    (h0 : ∀ i, 0 ≤ β₀ + β₁ * φ i) (hne : ∀ i, know i ≠ .exact) (h1 : ∀ i, know i = .atLeast → y i < β₀ + β₁ * φ i)
+    (h2 : ∀ i, know i = .atMost → β₀ + β₁ * φ i < y i) : ¬∃ θ, Highest (posLik F g φ y know) (Paths φ) θ := by
+  rintro ⟨θ, _, hb⟩
+  -- a little higher the path is above 0 and still on the right side
+  obtain ⟨ε, hε, hside⟩ : ∃ ε > 0, ∀ i, know i = .atMost → β₀ + ε + β₁ * φ i < y i := by
+    have hev : ∀ᶠ ε : ℝ in 𝓝[>] 0, ∀ i, know i = .atMost → β₀ + ε + β₁ * φ i < y i := by
+      refine eventually_all.2 fun i => ?_
+      by_cases hi : know i = .atMost
+      · have hc : Continuous fun ε : ℝ => β₀ + ε + β₁ * φ i := by fun_prop
+        have h3 : (fun ε : ℝ => β₀ + ε + β₁ * φ i) 0 < y i := by simpa using h2 i hi
+        exact ((hc.continuousAt.eventually (gt_mem_nhds h3)).filter_mono nhdsWithin_le_nhds).mono fun ε h _ => h
+      · exact Eventually.of_forall fun ε h => absurd h hi
+    obtain ⟨ε, h3, h4⟩ := (hev.and self_mem_nhdsWithin).exists
+    exact ⟨ε, h4, h3⟩
+  have hpath : ∀ b i, pathAt φ (β₀ + ε, β₁, b) i = β₀ + ε + β₁ * φ i := fun _ _ => rfl
+  have hpos : ∀ i, 0 < β₀ + ε + β₁ * φ i := fun i => by have := h0 i; linarith
+  have hlim : Tendsto (fun b : ℝ => posLik F g φ y know (β₀ + ε, β₁, b)) atTop (𝓝 (∑ _i : ι, 0)) := by
+    refine tendsto_finsetSum _ fun i _ => ?_
+    simp only [hpath]
+    cases hi : know i with
+    | exact => exact absurd hi (hne i)
+    | atLeast =>
+      have hl : log (y i / (β₀ + ε + β₁ * φ i)) < 0 :=
+        log_neg (div_pos (hy i) (hpos i)) ((div_lt_one (hpos i)).2 (by have := h1 i hi; linarith))
+      have h3 := h.low.comp (tendsto_id.atTop_mul_const_of_neg hl)
+      have h4 := (continuousAt_log one_ne_zero).tendsto.comp (by simpa using h3.const_sub 1)
+      rw [log_one] at h4
+      exact h4
+    | atMost =>
+      have hl : 0 < log (y i / (β₀ + ε + β₁ * φ i)) := log_pos ((one_lt_div (hpos i)).2 (hside i hi))
+      have h3 := h.high.comp (tendsto_id.atTop_mul_const hl)
+      have h4 := (continuousAt_log one_ne_zero).tendsto.comp h3
+      rw [log_one] at h4
+      exact h4
+  rw [Finset.sum_const_zero] at hlim
+  -- no answer has a chance of 1
+  have hneg : posLik F g φ y know θ < 0 := by
+    refine Finset.sum_neg (fun i _ => ?_) Finset.univ_nonempty
+    cases hi : know i with
+    | exact => exact absurd hi (hne i)
+    | atLeast => exact log_neg (sub_pos.2 (h.F_lt_one _)) (by linarith [h.F_pos (θ.2.2 * log (y i / pathAt φ θ i))])
+    | atMost => exact log_neg (h.F_pos _) (h.F_lt_one _)
+  obtain ⟨b, h3, h4⟩ := ((hlim.eventually (lt_mem_nhds hneg)).and (eventually_gt_atTop 0)).exists
+  exact absurd (hb (β₀ + ε, β₁, b) ⟨fun i => by rw [hpath]; exact hpos i, h4⟩) (not_le.2 h3)
+
 /-! ## (b) -/
 
 /-- What a row that is not exact adds rises with the path, for a reading that is at least a value, -/
@@ -237,3 +285,4 @@ end Surpyval.DegradationPositive
 #print axioms Surpyval.DegradationPositive.positive_none_if_explained
 #print axioms Surpyval.DegradationPositive.positive_none_if_path
 #print axioms Surpyval.DegradationPositive.positive_none_if_turns
+#print axioms Surpyval.DegradationPositive.positive_none_if_all_censored

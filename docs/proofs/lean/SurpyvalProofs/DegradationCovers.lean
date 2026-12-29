@@ -254,9 +254,9 @@ theorem wiener_cover_simplex {κ : Type*} (ht : ∀ j, 0 < t j) (hY : total y �
   linarith
 
 /-- **Theorem 10** of degradation_joint.rst, outside. If on the whole boundary of a set around `g₀` (a simplex on the page)
-`u ≥ u g₀`, `h ≥ h g₀` and `Q ≥ L`, then `Q ≥ L` outside it. (`S > 0` on every clock, as where there is a best answer.) -/
-theorem wiener_cover_outside (ht : ∀ j, 0 < t j) (hY : total y ≠ 0) (hS : ∀ g, 0 < left y t s g) {K : Set (Fin q → ℝ)}
-    {g₀ : Fin q → ℝ} (h0 : g₀ ∈ interior K) {L : ℝ}
+`u ≥ u g₀`, `h ≥ h g₀` and `Q ≥ L`, then `Q ≥ L` outside it. (`S > 0` at `g₀`, as at a fit.) -/
+theorem wiener_cover_outside (ht : ∀ j, 0 < t j) (hY : total y ≠ 0) {K : Set (Fin q → ℝ)}
+    {g₀ : Fin q → ℝ} (hS : 0 < left y t s g₀) (h0 : g₀ ∈ interior K) {L : ℝ}
     (hb : ∀ w ∈ frontier K, uPart y t s g₀ ≤ uPart y t s w ∧ hPart y t s g₀ ≤ hPart y t s w ∧ L ≤ bigQ y t s w)
     {g : Fin q → ℝ} (hg : g ∉ K) : L ≤ bigQ y t s g := by
   obtain ⟨w, hw, θ, hθ, hθ0, he⟩ := meets_boundary_beyond h0 hg
@@ -264,8 +264,10 @@ theorem wiener_cover_outside (ht : ∀ j, 0 < t j) (hY : total y ≠ 0) (hS : �
   have h4 := no_lower_beyond (uPart_convex (s := s) ht hY) hθ hθ0 he h1
   have h5 := no_lower_beyond (hPart_convex (s := s) ht hY) hθ hθ0 he h2
   refine h3.trans ?_
-  rw [(bigQ_eq ht hY w).2 (hS w), (bigQ_eq ht hY g).2 (hS g)]
-  have := mul_le_mul_of_nonneg_left (phi_mono ((bigQ_eq ht hY w).1.mp (hS w)) h5) (Nat.cast_nonneg (Fintype.card ι) : (0:ℝ) ≤ _)
+  have p0 := (bigQ_eq ht hY g₀).1.mp hS
+  have pw := p0.trans_le h2
+  rw [(bigQ_eq ht hY w).2 ((bigQ_eq ht hY w).1.mpr pw), (bigQ_eq ht hY g).2 ((bigQ_eq ht hY g).1.mpr (pw.trans_le h5))]
+  have := mul_le_mul_of_nonneg_left (phi_mono pw h5) (Nat.cast_nonneg (Fintype.card ι) : (0:ℝ) ≤ _)
   linarith
 
 end Surpyval.DegradationCovers

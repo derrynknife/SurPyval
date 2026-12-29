@@ -25,6 +25,10 @@ the stresses or of their coefficients, `⬝ᵥ` their product.
 | Theorem 11 (a) | The log-likelihood of a destructive test is concave in `(a, c, b)` | exact, at least, at most; Normal, LogNormal (through the logs), Logistic, Gumbel, GumbelLEV: `breaks_responses` | `breaks_concave` | DegradationBreaks | |
 | Theorem 11 (b) | With an exact row there is a best answer if and only if no direction is free, and only one | the same, two times or more | `breaks_best_iff`, `breaks_best_unique`, `breaks_none_if_free`; in plain words `breaks_exact_off_path` | DegradationBreaksBest, DegradationBreaks | |
 | Theorem 11 (c) | With none, if and only if besides the slope in `b` at the best point with `b = 0` is above 0 | the same | `breaks_censored_best_iff`, `breaks_censored_unique`, `breaks_slope_in_b` | DegradationBreaksBest | |
+| Theorem 11, the text under it | Fewer than three rows never have a single best answer | the same | `breaks_two_rows` | DegradationBreaksBest | |
+| Theorem 11, all at one time | All units broken at one time, or all readings censored at levels on one path: a best answer is never the only one | the same | `breaks_never_single` | DegradationBreaksBest | |
+| Theorem 11, peaks and convergence | One peak at most; a climb converges | the same | one best answer: `breaks_best_unique`, `breaks_censored_unique`; Theorem P4 on a whole space: `climb_arrives` | DegradationBreaksBest, DegradationClimb | that a climb with `b > 0` arrives (not in Lean yet) |
+| Theorem 11, the fit in hand | Theorems P5 and P6 with `d = 3` | the same | | | all of it: see the page of P5 and P6 |
 | Theorem 12 (a) | A path through every exact reading, on the right side of the others, leaves none | Weibull, LogLogistic | `positive_none_if_path` | DegradationPositive | |
 | Theorem 12 (b) | Exact readings on no one path, at two times or more, and none "at most" outside them: there is one | the same | `positive_best_inside` | DegradationPositiveBest | |
 | Theorem 12 (c) | With two times in all there is one peak at most | the same, with an exact reading | `positive_two_one_peak` | DegradationPositiveTwo | |
@@ -34,17 +38,26 @@ the stresses or of their coefficients, `⬝ᵥ` their product.
 | Theorem 26 (d) | With open ends each `M_e` is reached, once, and there is one if and only if some path does as well as every `M_e` | the same | `positive_side_best`, `positive_best_iff` | DegradationPositiveSide, DegradationPositiveEnds | |
 | Theorem 26 (e) | The slope `D_e` at the greatest `M_e` that is enough; with three times and both ends open it is above 0 | the same | `positive_weibull_if_rises`, `positive_loglogistic_if_rises`, `positive_loglogistic_at_one`, `positive_three_both_open`; that slope is what it is called: `endSlope_is` | DegradationPositiveEnds | |
 | Theorem 26 (f) | With three times none if `D_e ≤ 0` | the same | `positive_three_none` | DegradationPositiveEnds | |
+| Theorem 26, the text under it: no exact reading | A closed path strictly on the right side of every row leaves none | the same, no exact reading | `positive_none_if_all_censored` | DegradationPositive | |
+| Theorem 26, the text under it: convergence | A climb converges where (b) and (c) of Theorem 12 hold | the same | | | all of it (not in Lean yet) |
+| Theorem 26, in plain words | The short rule for three times and a Weibull response | the same | | | all of it (not in Lean yet); `positive_weibull_if_rises` and `positive_three_none` are the rule by `D_e` |
+| Theorem 13 | There is always a best path that is linear in its parameters; the only one exactly where the columns are independent, for the four paths with as many different times as parameters | linear, logarithmic, Lloyd-Lipow, quadratic | `linear_path_best`, `linear_path_only_iff`, `linear_path_times`, `powers_independent_iff` | DegradationLinearPaths | |
+| Theorem 14 | A best exponential path, at most `m (m - 1) / 2` peaks, and two can be equally good; the same for a power path | readings above 0, any number at a time | `exp_path_best`, `exp_path_peaks`, `exp_path_two_best`, `power_path` | DegradationExpPaths | the numbers of the example (1.0028 at 2.87, and the peak at 0), which are a computation |
+| Theorem 15, Michaelis-Menten | A best path where one is below both limits; there can be none; at most `2 m - 3` peaks, `(3 m - 4) / 2` with readings above 0 | times above 0 | `mm_path_best`, `mm_path_none`, `mm_path_peaks`, `mm_path_peaks_pos` | DegradationCurvedPaths, DegradationCurvedPeaks | |
+| Theorem 15, offset exponential | The same with its three limits; none where the middle one of three readings is the highest or the lowest; at most `(m² (m + 1) + 2 m - 2) / 4` peaks | any times | `offset_path_best`, `offset_path_none`, `offset_path_peaks` | DegradationOffset, DegradationOffsetPeaks | |
+| Theorem 16 | The angle between the readings and the path turns at no more than `Λ` | the four paths | `angle_exp_path`, `angle_power_path`, `angle_mm_path`, `angle_offset_path`; the general step `angle_lipschitz`; the least squares `least_squares_angle` | DegradationAngleRates, DegradationAngles | |
+| Theorem 17 | The restricted likelihood has a highest point over `s > 0` and all covariances | any designs with independent columns, `z` that span | `reml_best`; with `R = 0` there is no limit: `reml_no_limit` | DegradationRemlExists, DegradationRemlNone | |
 | Theorem 21 | A peak that is seen through a known error is one | any | `peak_seen_through_an_error` | DegradationLimits | |
-
-The paragraph *All at one time* under Theorem 11, on which a refusal rests, is `breaks_never_single` (DegradationBreaksBest): such a
-best answer is never the only one.
 
 **Definitions, and what they are in the package.** `gammaLogLik` is the density of `Gamma(alpha dtau, beta)` for an increment above 0 and
 the chance of at most `d` for another (`_gamma_neg_ll`); `wienerLogLik` has the variance `v = sigma^2` (`_wiener_neg_ll`); `breakLogLik` is that of a
 response with the location `beta0 + beta1 phi` and the scale `sigma`, and `posLik` that of a response with the scale `beta0 + beta1 phi` and the
 shape `b` (`DestructiveDegradation._neg_ll`). In Theorems 5 and 6 "greatest" and "least" are any numbers at least, or at most, as great; the simplex is any
 set of corners, or any set with a boundary. Theorem 26's `M_e` is the log-likelihood of the rows at other times on the paths `m |phi - phi_e|`, which is what
-the page's sample of the `u_i`, less the logs, is.
+the page's sample of the `u_i`, less the logs, is. A *peak* is a place that is no worse than all near it (`IsLocalMax`) in the theorems of the
+gamma process, of a destructive test and of Theorem 14, and one that is better than all others near it for a Wiener process (`IsWienerPeak`) and in Theorem 15
+(`IsFitPeak`, `IsOffPeak`): `Q` can be level, and on some data every `b` of a Michaelis-Menten path is as good. `remlCost` is twice `neg_reml` of
+`population._reml_pieces`: the logs of the determinants of the covariances and of the information, and the squares about the best fixed effects.
 
 **Tried against the package**, with a few lines of Python:
 
@@ -54,9 +67,12 @@ the page's sample of the `u_i`, less the logs, is.
 - on 585 small samples of the gamma process, half of them noise-free or with a standstill on purpose, the package never says other than Theorem 1: it proves
   the 262 and the 174 that it settles, and leaves open 149 that the theorem settles;
 - on 1355 destructive samples with whole numbers the package's answer for a Normal response is that of Theorem 11 (b) each time, and for a Weibull one that of
-  Theorem 26 (a) to (c) each time (1247 samples; 108 have an open end).
+  Theorem 26 (a) to (c) each time (1247 samples; 108 have an open end);
+- on 300 random populations `remlCost` is twice the package's `neg_reml` to 7.6e-15; `Λ` of Theorem 16 is `_Curve.speed` of `_path_proof.py`, read side by side.
 
-**Found wrong on the page:** nothing.
+**Found wrong on the page:** Theorem 12 (c) asked for no exact reading. Without one there can be a whole curve of highest points: "at least 5" and
+"at most 5" at one time, "at least 3" and "at most 3" at the other. The page now says "and an exact reading". No answer of the package rests on it
+(`_destructive_proof.py` has the condition).
 
 **General lemmas that another page could use:** `solved_of_nearly_solved` (finitely many linear inequalities that can be met as nearly as one likes can be
 met) and `least_multiple_of_norm` (DegradationInequalities); `climb_arrives` (Theorem P4 for any smooth function whose good places are compact, DegradationClimb);

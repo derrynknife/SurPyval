@@ -437,6 +437,34 @@ theorem breaks_never_single (h : LogConcaveLaw F g ψ) {d : ℝ × ℝ × ℝ} (
   rw [h1, h2, h3] at e
   exact hd (by simpa using e.symm.trans hθ.symm)
 
+/-- **Theorem 11, fewer than three rows** of degradation_joint.rst. They never have a single best answer. -/
+theorem breaks_two_rows (h : LogConcaveLaw F g ψ) (hn : Fintype.card ι < 3) : ¬∃ β₀ β₁ σ, IsBreakBest F g φ y know β₀ β₁ σ ∧
+    ∀ β₀' β₁' σ', IsBreakBest F g φ y know β₀' β₁' σ' → β₀' = β₀ ∧ β₁' = β₁ ∧ σ' = σ := by
+  rintro ⟨β₀, β₁, σ, hb, hu⟩
+  -- three unknowns and two equations
+  let A : ℝ × ℝ × ℝ →ₗ[ℝ] (ι → ℝ) :=
+    { toFun := fun d i => along φ y d i
+      map_add' := fun x d => funext fun i => along_add x d i
+      map_smul' := fun r d => funext fun i => along_smul r d i }
+  have hker : LinearMap.ker A ≠ ⊥ := LinearMap.ker_ne_bot_of_finrank_lt (by
+    have : Module.finrank ℝ (ℝ × ℝ × ℝ) = 3 := by simp
+    rw [this, Module.finrank_fintype_fun_eq_card]; exact hn)
+  obtain ⟨d, hd, hd0⟩ := (Submodule.ne_bot_iff _).1 hker
+  have hrow : ∀ i, along φ y d i = 0 := fun i => congrFun (LinearMap.mem_ker.1 hd) i
+  -- one of `d` and `-d` has `d_b ≥ 0`
+  obtain ⟨d, hd0, h0, hrow⟩ : ∃ d : ℝ × ℝ × ℝ, d ≠ 0 ∧ 0 ≤ d.2.2 ∧ ∀ i, along φ y d i = 0 := by
+    rcases le_total 0 d.2.2 with h1 | h1
+    · exact ⟨d, hd0, h1, hrow⟩
+    · refine ⟨-d, neg_ne_zero.2 hd0, by simpa using h1, fun i => ?_⟩
+      have := along_smul (φ := φ) (y := y) (-1) d i
+      rw [neg_one_smul, hrow, mul_zero] at this; exact this
+  by_cases he : (∃ i, know i = .exact) → d.2.2 = 0
+  · obtain ⟨_, _, _, h1, h2⟩ := breaks_never_single h hd0 h0 hrow he hb
+    exact h2 (hu _ _ _ h1)
+  · push Not at he
+    refine breaks_none_if_free h (d := d) ⟨h0, fun i _ => hrow i, fun i _ => (hrow i).le, fun i _ => (hrow i).ge,
+      Or.inr ⟨lt_of_le_of_ne h0 (Ne.symm he.2), he.1⟩⟩ ⟨β₀, β₁, σ, hb⟩
+
 /-- **Theorem 11, the responses** of degradation_joint.rst: Gumbel, GumbelLEV, Logistic and Normal (a LogNormal one through
 the logs of the readings) have such a law. -/
 theorem breaks_responses :
@@ -466,3 +494,4 @@ end Surpyval.DegradationBreaksBest
 #print axioms Surpyval.DegradationBreaksBest.breaks_censored_unique
 #print axioms Surpyval.DegradationBreaksBest.breaks_responses
 #print axioms Surpyval.DegradationBreaksBest.breaks_never_single
+#print axioms Surpyval.DegradationBreaksBest.breaks_two_rows
