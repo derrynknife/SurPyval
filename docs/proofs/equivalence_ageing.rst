@@ -3,6 +3,15 @@
 Proofs: Two Clocks and Ageing Since a Service
 =============================================
 
+.. What Lean has, written by scripts/proof_record.py: edit LEAN in
+   surpyval/utils/theorems.py
+
+**Not checked by Lean.** What this page shows is worked out here, and Lean has not
+checked it, also where this page calls it proven. :doc:`/What Is Proven` says what the
+difference is.
+
+.. (the end of what Lean has)
+
 The models are ``Equivalence``, whose combined age is :math:`T = h + k s`, and
 ``ServiceAgeing``, whose effective age adds up a rate of ageing that rises with
 the time since a service (or falls with it, where :math:`b < 0`). In both, one number (:math:`k`; :math:`b`; or a

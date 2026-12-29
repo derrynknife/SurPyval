@@ -3,6 +3,15 @@
 What a Row of Data Means
 ========================
 
+.. What Lean has, written by scripts/proof_record.py: edit LEAN in
+   surpyval/utils/theorems.py
+
+**Not checked by Lean.** What this page shows is worked out here, and Lean has not
+checked it, also where this page calls it proven. :doc:`/What Is Proven` says what the
+difference is.
+
+.. (the end of what Lean has)
+
 Every proof about a fit begins with its rows: a unit failed at an age, or was
 still running at one, or had failed by one, or failed between two; and it may be in the
 data only because it failed inside a window. This page is about the step before that:

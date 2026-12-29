@@ -3,6 +3,15 @@
 The Peaks of a Logistic and a LogLogistic on Truncated Data
 ===========================================================
 
+.. What Lean has, written by scripts/proof_record.py: edit LEAN in
+   surpyval/utils/theorems.py
+
+**Not checked by Lean.** What this page shows is worked out here, and Lean has not
+checked it, also where this page calls it proven. :doc:`/What Is Proven` says what the
+difference is.
+
+.. (the end of what Lean has)
+
 *In plain words.* For most families there is one best scale at each shape, and all peaks of the
 likelihood lie on one curve (``counting_peaks``). For a LogLogistic with several ages of entry that is
 false: at one shape there can be several best scales. This page counts them. There are no more than the

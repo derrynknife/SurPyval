@@ -3,6 +3,19 @@
 Proofs for the Parametric Regressions
 =====================================
 
+.. What Lean has, written by scripts/proof_record.py: edit LEAN in
+   surpyval/utils/theorems.py
+
+**Checked by Lean in part.** In Lean with limits: Theorem 1 (for ``WeibullPH``; for
+``AFT(LogLogistic)``); Theorem 2 (for ``WeibullPH``, left out: that the log-likelihood
+is concave; for ``AFT(LogLogistic)``, left out: that there is no lower peak); Theorem 3
+(for ``WeibullPH``; for ``AFT(LogLogistic)``, left out: the condition as a slope: Lean
+has it as the place of the highest point of all). Everything else is worked out here,
+and Lean has not checked it, also where this page calls it proven. :doc:`/What Is
+Proven` says what the difference is.
+
+.. (the end of what Lean has)
+
 This page proves, for the parametric regressions without truncation, the four
 statements of :doc:`/Proofs That a Fit Has a Solution`: when there is a best
 answer, whether it is the only one, whether a climb gets to it, and that the fit

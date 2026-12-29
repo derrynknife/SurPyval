@@ -308,8 +308,68 @@ Outside the theorem, at the version that was read:
 - The ages: their logs, scaled and rounded, are taken for the data.
 - Whether the peaks that a fit *lists* are those that were counted. The theorem gives the number alone.
 
+## Page by page
+
+The tables of the pages that were put into Lean one by one, each from its note. *What is left out* is empty where the Lean
+theorem says the whole of what the page says.
+
+<!-- The tables of the notes begin here (put_together.py) -->
+
+### first_page
+
+What was tried and found: [`notes/first_page.md`](notes/first_page.md).
+
+| Of the page | In one sentence | Data | Lean theorem | File | What is left out |
+| --- | --- | --- | --- | --- | --- |
+| Lemma 1 | The log of the chance of an interval is strictly concave in its two ends, one of which may be infinite. | Any `Law` | `interval_log_concave`, `below_log_concave`, `above_log_concave` | `FirstPageLaw.lean` |  |
+| Lemma 2 | The density is at most `A e^(-B abs(w))`, and an interval all of it `D` or more from 0 has a chance of at most `(2 A / B) e^(-B D)`. | Any `Law` | `law_tails` | `FirstPageLaw.lean` |  |
+| Theorem 1 | The log-likelihood is concave in `(a, b)`; strictly, with one peak at most and no other flat point, if there is a failure at a known age or the finite ends of the ranges are not all one time. | Any rows | `first_concave`, `first_strict_concave`, `first_only_peak`; for a family `family_only_peak` | `FirstPageRows.lean`, `FirstPageFamilies.lean` |  |
+| Theorem 2 | There is a best answer exactly if no one age explains every row, and only one. | Any rows, with a failure at a known age or a range with two finite ends | `first_best_iff`, `first_one_best_iff`, `first_level_compact`; for a family `family_best_iff`, `family_best_exists_iff`; by name `weibull_page_best_iff`, `lognormal_page_best_iff`, `loglogistic_page_best_iff`, `normal_page_best_iff`, `logistic_page_best_iff`, `gumbel_page_best_iff`, `gumbellev_page_best_iff`, `discreteweibull_page_best_iff` | `FirstPageExists.lean`, `FirstPageFamilies.lean`, `FirstPageMembers.lean` |  |
+| Theorem 3 | There is a single best answer exactly if no one age explains every row and the units found failed have the later mean time. | Units found failed and units still running only | `looked_best_iff`, `looked_level_compact`; for a family `family_looked_iff`; by name `weibull_page_looked_iff`, `lognormal_page_looked_iff`, `loglogistic_page_looked_iff`, `normal_page_looked_iff`, `logistic_page_looked_iff`, `gumbel_page_looked_iff`, `gumbellev_page_looked_iff`, `discreteweibull_page_looked_iff` | `FirstPageLooked.lean`, `FirstPageFamilies.lean`, `FirstPageMembers.lean` |  |
+| Theorem 4 | A climb with halved steps converges to the best answer: from any start where Theorem 2 gives one, and from any start better than every flat law where Theorem 3 does. The halving stops at each step. | As in Theorems 2 and 3 | `climb_to_best`, `climb_to_best_looked`, `climb_halving_stops`, `climb_converges`, in any parameters that are one-to-one with `(a, b)` and smooth both ways; for a family in its own parameters `family_climb`, `family_climb_looked` | `FirstPageClimb.lean`, `FirstPageFamilies.lean` | That a start better than every flat law exists is inside the proof of `looked_best_iff` and has no theorem of its own. |
+| Theorem 5 | If the slopes at some points have 0 between them, the log-likelihood is nowhere above that mix of its tangent planes; and the form with slopes only. | Any concave function, any number of parameters and points | `ceiling_of_slopes`, `ceiling_of_slopes_only` | `FirstPageCeiling.lean` |  |
+| Theorem 6 | With slopes computed to within `ρ`, the log-likelihood is nowhere further above the fit than `max_j (abs(G0 - Gj) + 2 ρ) abs(pj)` (`model.maximum_gap`). | Any concave function, any number of parameters; for the families of the page `family_gap` | `fit_gap`, `fit_gap_units`, `slopes_in_units`; `family_gap` | `FirstPageCeiling.lean`, `FirstPageFamilies.lean` | That each slope is computed to within `ρ` is the premise, as on the page: it is about rounding. |
+| Corollary of Theorem 6 | Further than `B / r` from the fit the log-likelihood is lower than at the fit; so there is a highest point in that ball if the ball is in the parameter space, which the corners of a simplex show. | The same | `fit_ball`, `fit_ball_highest`, `simplex_holds_ball`, `fit_verified` | `FirstPageCeiling.lean` |  |
+
+### logistic_solved
+
+What was tried and found: [`notes/logistic_solved.md`](notes/logistic_solved.md).
+
+| Of the page | In one sentence | Data | Lean theorem | File | What is left out |
+| --- | --- | --- | --- | --- | --- |
+| The unknowns, `LogisticPO` | The likelihood is that of the Logistic with the spread `sigma` and the middles `mu + sigma g'z`, and the best answers are the same. | all four kinds | `logisticPO_lik_eq`, `logisticPO_best_iff` | `LogisticSolvedOdds.lean` |  |
+| The unknowns, `PO(LogLogistic)` | The likelihood is that of `LogisticPO` at `log alpha`, `1 / beta` and `g` on the logs of the ages, less what does not hang on the parameters, and the best answers are the same. | all four kinds | `loglogisticPO_lik_eq`, `loglogisticPO_best_iff` | `LogisticSolvedOdds.lean` |  |
+| The unknowns, `AFT(LogLogistic)` | The likelihood is that of the regression of `LogisticAges.lean` at `log alpha` and `-g`. | all four kinds | `loglogisticAFT_lik_eq` | `LogisticSolvedOdds.lean` |  |
+| Theorem 1 | There is one best answer at most. | all four kinds, and the rows determine the unknowns | `logisticPO_one_best`, `loglogisticPO_one_best` | `LogisticSolvedOdds.lean` | Convexity is not said again: it is of the numbers of the line, `lineLogLik_concave` and `lineLogLik_strictConcave` |
+| Theorem 2 (a) | There is a best answer exactly if no direction with `b` not falling agrees with every row. | a failure at a known age or between two | `logisticPO_exists_iff`, `loglogisticPO_exists_iff` | `LogisticSolvedOdds.lean` |  |
+| Theorem 2 (b) | There is one exactly if no direction at all agrees and the highest place of all has `b > 0`. | units running or failed by an age only | `logisticPO_exists_iff_looked`, `loglogisticPO_exists_iff_looked` | `LogisticSolvedOdds.lean` |  |
+| Theorem 3 | Newton's steps go to the best answer from any start with `b > 0`. | all four kinds | `logisticPO_newton`, `loglogisticPO_newton` | `LogisticSolvedOdds.lean` | The last sentence: that whole steps are taken from some step on, and how fast the distances then fall |
+| Theorem 4 | One look says that there is one best answer, how far below its the likelihood is, and how far off it is. | all four kinds | `logisticPO_verified`, `loglogisticPO_verified` | `LogisticSolvedOdds.lean` |  |
+
+### weibull_direct_regressions
+
+What was tried and found: [`notes/weibull_direct_regressions.md`](notes/weibull_direct_regressions.md).
+
+| Of the page | In one sentence | Data | Lean theorem | File | What is left out |
+| --- | --- | --- | --- | --- | --- |
+| Lemma 1 | The slopes of `q` are `-ε`, `ε (z + ε - 1) > 0`, and a third one between `-z` and 1 times the second. |  | `weibull_regression_third_slope` | `WeibullRegressionsTerms.lean` |  |
+| Lemma 2 | The second slope of a unit that failed between two ages has the three parts of the page, none below 0; it is 0 only where neither log hazard moves; `w` is concave. |  | `weibull_regression_between_slopes` | `WeibullRegressionsTerms.lean` |  |
+| Theorem 1 | Minus the log-likelihood is convex; strictly, with one best answer at most, if the rows determine the unknowns; and if not there is no best answer or there are infinitely many. | Any rows, weights, no window; `WeibullPH` and `WeibullAFT` | `weibull_regression_convex`, `weibull_aft_none_or_many` | `WeibullRegressionsRows.lean` |  |
+| Newton's steps | The slope and second slopes that the steps are made of are those of minus the log-likelihood; the halving ends. | The same | `weibull_regression_steps_slopes`, `Bowl.Good.bowl_halving_ends` | `WeibullRegressionsRows.lean`, `WeibullRegressionsBowl.lean` |  |
+| Theorem 2 | From any start with a shape above 0 the steps go to the best answer; from some step on the whole step is taken, and each distance is at most a constant times the square of the one before. | The same, rows that determine the unknowns, a best answer, a failure at a known age or between two ages above 0 | `weibull_regression_newton`, `weibull_aft_newton` | `WeibullRegressionsRows.lean` |  |
+| Theorem 3, step (1) | No part of `H̄` falls faster than `e^(-Λ t)`. | The same rows | `Units.slow` | `WeibullRegressionsUnits.lean` |  |
+| Theorem 3 | One look: there is exactly one best answer, the log-likelihood is short of it by at most the number of the page, and each unknown is within `t*` times the root of its entry in the diagonal of `H̄⁻¹`. | The same rows, a positive definite `H̄`, `u ≤ 1/2`, `t* ≤ T` | `weibull_regression_look`, `weibull_aft_look` | `WeibullRegressionsRows.lean` |  |
+| Theorem 3, the series | The number is `λ̄² (1/2 + u/6 + u²/12 + ...)`, with the coefficient `1 / ((k + 1) (k + 2))` of `u^k`. |  | `Bowl.offBy_series` | `WeibullRegressionsLook.lean` |  |
+
+<!-- The tables of the notes end here -->
+
 ## The files
 
+- `SurpyvalProofs/GeneralBest.lean`, `GeneralDescent.lean`, `GeneralLogConcave.lean`: the steps that most pages take, for any
+  function: concavity from the second slopes, that there is a best answer and one at most, a parameter and its log; steps that
+  arrive (Newton's with halving, and from one side); and that the logs of all the chances that rows have are concave if the
+  density is log-concave, with the Normal, the smallest extreme value, the Logistic and the log of a Gamma as such laws. No
+  theorem of a page is in them.
 - `SurpyvalProofs/Definitions.lean`: the data, the Weibull and its log-likelihood as in SurPyval, and what a peak and a best
   answer are. All theorems on the Weibull use it, so it is the part to compare with the package.
 - `SurpyvalProofs/Row.lean`, `row_concave`: one unit whose age is known to be in a range, seen only because it is in a

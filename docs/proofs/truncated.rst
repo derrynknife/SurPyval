@@ -3,6 +3,16 @@
 Proofs for Fits to Truncated Data
 =================================
 
+.. What Lean has, written by scripts/proof_record.py: edit LEAN in
+   surpyval/utils/theorems.py
+
+**Checked by Lean in part.** In Lean with limits: Theorem 7 (for ``Weibull``; for
+``LogNormal``); Theorem 7a (for ``Logistic``, ``LogLogistic``). Everything else is
+worked out here, and Lean has not checked it, also where this page calls it proven.
+:doc:`/What Is Proven` says what the difference is.
+
+.. (the end of what Lean has)
+
 A unit is *truncated* if it is in the data only because it failed inside a
 window: after ``tl``, by ``tr``, or both. This page proves which truncated data
 have a best answer, how many peaks the likelihood can have, and how a fit in
