@@ -69,6 +69,7 @@ from surpyval.univariate.parametric.distributions.lognormal import LogNormal_
 from surpyval.univariate.parametric.distributions.normal import Normal_
 from surpyval.univariate.parametric.distributions.rayleigh import Rayleigh_
 from surpyval.univariate.parametric.distributions.weibull import Weibull_
+from surpyval.utils.aliases import class_behind
 from surpyval.utils.linalg import finite_svd
 
 from ._closed_form_qf import _family
@@ -448,7 +449,8 @@ class LinearLikelihood:
     def of(cls, search: Any) -> LinearLikelihood | None:
         fitter = search.fitted.model
         kind = _family(fitter)
-        base = _BASELINES.get(type(getattr(fitter, "dist", None)))
+        law = class_behind(getattr(fitter, "dist", None))
+        base = None if law is None else _BASELINES.get(law)
         if base is None or kind not in (
             PROPORTIONAL_HAZARD,
             PROPORTIONAL_ODDS,

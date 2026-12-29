@@ -26,6 +26,7 @@ from surpyval.univariate.parametric._at_many import (
 )
 from surpyval.univariate.parametric._since_entry import is_huge
 from surpyval.univariate.parametric.parametric_fitter import log1mexp
+from surpyval.utils.aliases import has_functions_set
 from surpyval.utils.share_window import FEW_DIGITS
 
 from ._fit_skeleton import LogLinearPhi
@@ -45,7 +46,10 @@ from .proportional_hazards.proportional_hazards_fitter import (
     ProportionalHazardsFitter,
 )
 from .proportional_odds.proportional_odds_fitter import (
-    _SMALL_BASELINE as _SMALL_ODDS_BASELINE,
+    ORDINARY,
+)
+from .proportional_odds.proportional_odds_fitter import (
+    SMALL_BASELINE as SMALL_ODDS_BASELINE,
 )
 from .proportional_odds.proportional_odds_fitter import ProportionalOddsFitter
 
@@ -63,7 +67,7 @@ _Terms = Callable[
 #: time, or between two
 _Chances = Callable[
     [npt.NDArray, npt.NDArray, npt.NDArray],
-    tuple[npt.NDArray, npt.NDArray, npt.NDArray, npt.NDArray],
+    tuple[npt.NDArray, ...],
 ]
 
 _TINY = np.finfo(float).tiny
@@ -147,6 +151,8 @@ def neg_ll_many(fitter: Any, data: Any) -> Many | None:
 
 def _terms_of(fitter: Any, x: npt.NDArray) -> _Terms | None:
     """The terms of ``fitter``'s likelihood, for the times ``x``."""
+    if has_functions_set(fitter):
+        return None
     kind, dist = type(fitter), fitter.dist
     law = _law_of(fitter)
     if law is not None:
@@ -180,7 +186,7 @@ def _chances_of(fitter: Any, terms: _Terms) -> _Chances | None:
         log_S, known = terms(x, Z, thetas, False)
         (S0, F0), also = at_many(dist, ("sf", "ff"), x, _columns(thetas, k))
         total = F0 + _multipliers(Z, thetas, k) * S0
-        known &= also & _within(F0, _SMALL_ODDS_BASELINE, np.inf)
+        known &= also & _within(F0, SMALL_ODDS_BASELINE, np.inf)
         known &= _within(total, _TINY, np.inf)
         return F0 / total, np.log(F0) - np.log(total), log_S, known
 
@@ -284,14 +290,14 @@ def _odds(fitter: Any) -> _Terms:
         names = ("df", "sf", "ff") if exact else ("log_ff", "log_sf")
         found, known = at_many(dist, names, x, _columns(thetas, k))
         phi = _multipliers(Z, thetas, k)
-        known &= _within(phi, _TINY, np.inf)
+        known &= _within(phi, *ORDINARY)
         if not exact:
             return -np.logaddexp(0.0, found[0] - np.log(phi) - found[1]), known
         f0, S0, F0 = found
         total = F0 + phi * S0
         for values, low in (
-            (f0, _SMALL_ODDS_BASELINE),
-            (S0, _SMALL_ODDS_BASELINE),
+            (f0, SMALL_ODDS_BASELINE),
+            (S0, SMALL_ODDS_BASELINE),
             (total, _TINY),
         ):
             known &= _within(values, low, np.inf)

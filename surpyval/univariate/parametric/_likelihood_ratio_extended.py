@@ -282,7 +282,7 @@ _LR_TAIL_LOST = 1e-4
 _LR_TAIL_BELOW = 0.01
 
 
-def _untraced(fn: Any, made: dict[int, Any]) -> Any:
+def untraced_function(fn: Any, made: dict[int, Any]) -> Any:
     """The formula ``fn`` as it runs on inputs that autograd is not
     tracing (``parametric_fitter._plain_numpy_clone``), with the package's
     helpers it calls taken so too: each is the same code with autograd's
@@ -300,7 +300,7 @@ def _untraced(fn: Any, made: dict[int, Any]) -> Any:
                 and helper.__module__.startswith("surpyval.")
                 and helper.__closure__ is None
             ):
-                names[key] = _untraced(helper, made)
+                names[key] = untraced_function(helper, made)
     return made[id(fn)]
 
 
@@ -353,7 +353,7 @@ class _QuickLikelihood:
         if inside is None:
             return own
         if getattr(inside, "_untraced_plain", False):
-            return _untraced(inside.__wrapped__, {})
+            return untraced_function(inside.__wrapped__, {})
         return inside
 
     @classmethod
@@ -371,7 +371,6 @@ class _QuickLikelihood:
         if (
             not isinstance(dist, ParametricFitter)
             or not is_own(dist)
-            or any(callable(getattr(type(dist), k, None)) for k in vars(dist))
             or dist.discrete
             or searches.hr != 1
             or searches._f0_idx is not None

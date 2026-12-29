@@ -8,6 +8,7 @@ from typing import Any
 
 import numpy as np
 
+from surpyval.utils.aliases import has_functions_set
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
 from surpyval.utils.no_maximum import (
     maximum_warnings_quiet,
@@ -116,6 +117,8 @@ def solved_fit(
                 raise ValueError(_TOO_CLOSE)
         found = (_solved_shapes if shaped else solved_peaks).solve(dist, data)
         if found is None:
+            if has_functions_set(dist):
+                raise ValueError(_another_law(dist))
             refuse_a_search(dist, "MLE", None)
         results = _as_results(model, data, found, start)
         if results is not None and results["maximum_gap"] is None:
@@ -134,6 +137,17 @@ def _the_higher(results: dict, plain: Callable[[], Any]) -> "dict | None":
     more = results["_neg_ll"] - other._neg_ll
     higher = more > 1e-9 * max(1.0, abs(other._neg_ll))
     return None if higher or other.maximum == "verified" else results
+
+
+def _another_law(dist: Any) -> str:
+    return (
+        "solve=True works out the best answer of another likelihood than "
+        f"the one that this {dist.name} has: one of its functions "
+        "(`log_df`, `log_sf`, ...) was replaced, or a `tr` far beyond "
+        "every age leaves too few digits of the ages. Put the package's "
+        "own function back, leave out such a `tr` (it changes nothing), "
+        "or leave `solve` out to search."
+    )
 
 
 def _as_results(
@@ -156,14 +170,7 @@ def _as_results(
     if not (np.isfinite(top) and np.all(np.isfinite(best.params)) and inside):
         return None
     if not abs(top - best.log_likelihood) <= _SAME * max(1.0, abs(top)):
-        raise ValueError(
-            "solve=True works out the best answer of another likelihood than "
-            f"the one that this {dist.name} has: one of its functions "
-            "(`log_df`, `log_sf`, ...) was replaced, or a `tr` far beyond "
-            "every age leaves too few digits of the ages. Put the package's "
-            "own function back, leave out such a `tr` (it changes nothing), "
-            "or leave `solve` out to search."
-        )
+        raise ValueError(_another_law(dist))
     proven = found.ended and found.gap <= PROVEN_WITHIN
     covariance = _covariance(model, data, best, start)
     solved = Solved(best.params, covariance, top, found.gap, found.looks)

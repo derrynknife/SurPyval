@@ -23,10 +23,13 @@ from typing import Any
 import numpy as np
 from autograd.tracer import isbox
 
-from surpyval.univariate.parametric._likelihood_ratio_extended import _untraced
-from surpyval.univariate.parametric.parametric_fitter import (
-    _OUTSIDE_SUPPORT,
+from surpyval.univariate.parametric._likelihood_ratio_extended import (
+    untraced_function,
 )
+from surpyval.univariate.parametric.parametric_fitter import (
+    OUTSIDE_SUPPORT,
+)
+from surpyval.utils.aliases import SAME_VALUES, is_own
 
 from ._likelihood import _neg_ll_given_windows
 
@@ -60,6 +63,7 @@ def _unless_boxed(formula: Any, own: Any) -> Any:
             return own(*args, **named)
         return formula(self, *args, **named)
 
+    setattr(chosen, SAME_VALUES, True)
     return chosen
 
 
@@ -102,7 +106,7 @@ def _quick(
         inside = getattr(checked[1], "_inside", None)
     if inside is None or not getattr(inside, "_untraced_plain", False):
         return own
-    formula = _untraced(inside.__wrapped__, made)
+    formula = untraced_function(inside.__wrapped__, made)
     low, high = (float(v) for v in dist.support)
 
     def quick(self: Any, x: Any, *params: Any) -> Any:
@@ -117,6 +121,7 @@ def _quick(
         with np.errstate(over="ignore", divide="ignore"):
             return formula(self, x, *params)
 
+    setattr(quick, SAME_VALUES, True)
     return quick
 
 
@@ -129,8 +134,16 @@ def untraced(fitter: Any, data: Any) -> Any:
     # fitter: a function has its module's names as they were then.)
     made = {id(_neg_ll_given_windows): _given_windows}
     dist = getattr(fitter, "dist", None)
-    if dist is not None and not getattr(dist, "discrete", False):
+    if (
+        dist is not None
+        and is_own(dist)
+        and not getattr(dist, "discrete", False)
+    ):
         out.dist = quick = copy.copy(dist)
+        # (the class's own, put back on ``dist`` after another was there)
+        for name, value in vars(dist).items():
+            if getattr(value, "__self__", None) is dist:
+                delattr(quick, name)
         low, high = (float(v) for v in dist.support)
         seen = {
             id(x): x
@@ -138,21 +151,23 @@ def untraced(fitter: Any, data: Any) -> Any:
             if type(x) is np.ndarray and x.dtype == float and x.size
             if low <= x.min() and x.max() <= high
         }
-        for name in _OUTSIDE_SUPPORT:
+        for name in OUTSIDE_SUPPORT:
             one = _quick(dist, name, seen, made)
             if isinstance(one, FunctionType):
                 setattr(quick, name, MethodType(one, quick))
             if getattr(fitter, name + "_dist", None) is not None:
                 setattr(out, name + "_dist", getattr(quick, name))
-    kind, left, seen = type(fitter), list(_ASKED), set(_ASKED)
+    kind, left, known = type(fitter), list(_ASKED), set(_ASKED)
     while left:
         name = left.pop()
         found = _own_function(kind, name)
         if found is None or name in vars(fitter):
             continue
-        one = _unless_boxed(_untraced(found, made), getattr(fitter, name))
+        one = _unless_boxed(
+            untraced_function(found, made), getattr(fitter, name)
+        )
         setattr(out, name, MethodType(one, out))
-        more = _names_in(found.__code__) - seen
-        seen |= more
+        more = _names_in(found.__code__) - known
+        known |= more
         left += [each for each in more if hasattr(kind, each)]
     return out

@@ -10,6 +10,7 @@ from typing import Any
 import numpy as np
 import numpy.typing as npt
 
+from surpyval.utils.aliases import has_functions_set, is_own
 from surpyval.utils.saddle_point import LARGE_SHAPE
 
 #: The families whose functions take, with a column of each parameter, a row
@@ -48,7 +49,11 @@ _LEAST, _MOST = 1e-12, 1e75
 def unguarded(dist: Any, name: str) -> Callable[..., Any]:
     """The distribution's function ``name`` without the wrappers of
     ``parametric_fitter`` (``_array_inputs`` and ``_support_guarded``),
-    unbound: called as ``f(dist, x, *params)``."""
+    unbound: called as ``f(dist, x, *params)``. One that was set on the
+    object is as it was set."""
+    own = getattr(dist, "__dict__", {}).get(name)
+    if callable(own) and has_functions_set(dist):
+        return lambda _, x, *params: own(x, *params)
     fn = getattr(type(dist), name)
     while hasattr(fn, "__wrapped__"):
         fn = fn.__wrapped__
@@ -58,9 +63,7 @@ def unguarded(dist: Any, name: str) -> Callable[..., Any]:
 def gives_many_at_once(dist: Any) -> bool:
     """Whether :func:`at_many` has the functions of ``dist``: one of the
     package's own (``MANY_AT_ONCE``), not one made from it."""
-    return getattr(dist, "name", None) in MANY_AT_ONCE and type(
-        dist
-    ).__module__.startswith("surpyval.univariate.parametric.distributions.")
+    return getattr(dist, "name", None) in MANY_AT_ONCE and is_own(dist)
 
 
 def _alone(

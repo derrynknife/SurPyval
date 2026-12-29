@@ -40,11 +40,11 @@ _TINY = float(np.finfo(float).tiny)
 #: so that neither the squares nor the products of the formulas do, nor those
 #: of the second slopes: from 1e-100 a standard error was still 0.71 of the
 #: right one.
-_ORDINARY = (1e-50, 1e50)
+ORDINARY = (1e-50, 1e50)
 #: Below this a value of the baseline's is taken by its own log: its square,
 #: in the second derivatives of its log, underflows long before it does
 #: (as ``SMALL_BASELINE`` of the proportional hazards)
-_SMALL_BASELINE = 1e-50
+SMALL_BASELINE = 1e-50
 
 
 def _log_far_out(
@@ -56,7 +56,7 @@ def _log_far_out(
     and its log was ``-inf`` from 39 on: a NormalPO whose location ran off
     was given a likelihood 1.1 too high). Where that is ``-inf`` too the
     value is 0 itself."""
-    small = unboxed(value) < _SMALL_BASELINE
+    small = unboxed(value) < SMALL_BASELINE
     if not small.any():
         return np.log(value)
     # (each form only at times where it is used, and at one of those
@@ -160,7 +160,7 @@ class ProportionalOddsFitter(TVCFitMixin, LogLinearRegressionFitter):
         """The function ``name`` (``sf``, ``ff``, ``hf``, ``df``, ``Hf``, and
         the logs of the first two and of the density): by its formula
         (``_plain_<name>``) at the rows whose ``phi`` is well inside the range
-        of a double (``_ORDINARY``), as if they were alone, and from the logs
+        of a double (``ORDINARY``), as if they were alone, and from the logs
         (:meth:`_by_logs`) at the others, where the formula is 0 / 0 or
         ``inf`` times 0 though the baseline can make up for ``phi``
         (covariates measured far from 0).
@@ -174,7 +174,7 @@ class ProportionalOddsFitter(TVCFitMixin, LogLinearRegressionFitter):
         )
         rows: Any = np.atleast_2d(np.asarray(Z, dtype=float))
         size = unboxed(self._phi(rows, *params[self.k_dist :]))
-        far = (size < _ORDINARY[0]) | (size > _ORDINARY[1])
+        far = (size < ORDINARY[0]) | (size > ORDINARY[1])
         if not far.any():
             return plain(ages, rows, *params)
         with np.errstate(all="ignore"):
@@ -449,7 +449,7 @@ class ProportionalOddsFitter(TVCFitMixin, LogLinearRegressionFitter):
         log_denom = _log_denominator(
             F0, phi, S0, self.dist.log_ff, log_phi, x, dist_params
         )
-        far = unboxed(S0) < _SMALL_BASELINE
+        far = unboxed(S0) < SMALL_BASELINE
         if far.any():
             # (F_0 is 1 there, and a very large phi can make up for S_0)
             log_S0 = _log_far_out(S0, self.log_sf_dist, x, dist_params)
