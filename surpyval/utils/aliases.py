@@ -18,7 +18,8 @@ Examples
 ('Gauss', 'Normal')
 """
 
-from typing import Any
+from functools import lru_cache
+from typing import Any, cast
 
 __all__ = [
     "DISTRIBUTION_ALIASES",
@@ -58,12 +59,76 @@ def canonical_name(dist: Any) -> Any:
     return _LOWER.get(dist.lower(), dist)
 
 
+#: What a function that the package itself sets on a copy of one of its
+#: distributions has, to say that its values are those of the class's
+SAME_VALUES = "_same_values_as_the_class"
+
+
+#: Functions that make a model, or draw from one: what a law is does not
+#: change with them (by the start of the name)
+_NOT_THE_LAW = ("fit", "from_", "random", "_resampling")
+
+
+@lru_cache(maxsize=None)
+def _functions_of(kind: Any) -> "frozenset[str]":
+    return frozenset(
+        k
+        for k in dir(kind)
+        if callable(getattr(kind, k, None)) and not k.startswith(_NOT_THE_LAW)
+    )
+
+
+def _is_the_class_s(dist: Any, name: str, function: Any) -> bool:
+    """Whether ``function``, set on ``dist`` as ``name``, is what it has
+    without: put back after another was there, or the same by another way."""
+    if getattr(function, SAME_VALUES, False):
+        return True
+    behind = getattr(function, "__func__", None)
+    return (
+        behind is not None
+        and behind is getattr(type(dist), name)
+        and getattr(function, "__self__", None) is dist
+    )
+
+
+def has_functions_set(dist: Any) -> bool:
+    """Whether a function of ``dist``'s class was replaced on the object
+    alone, ``dist.log_sf = ...``: its likelihood and its answers are then the
+    user's own, as a subclass's are, though its class is SurPyval's.
+
+    Examples
+    --------
+    >>> import copy
+    >>> import surpyval as surv
+    >>> from surpyval.utils.aliases import has_functions_set
+    >>> mine = copy.copy(surv.Weibull)
+    >>> has_functions_set(mine)
+    False
+    >>> mine.log_sf = lambda x, *params: 0.5 * surv.Weibull.log_sf(x, *params)
+    >>> has_functions_set(mine)
+    True
+    """
+    own = getattr(dist, "__dict__", None)
+    if not own:
+        return False
+    replaced = own.keys() & _functions_of(cast(Any, type(dist)))
+    return any(not _is_the_class_s(dist, k, own[k]) for k in replaced)
+
+
+def class_behind(dist: Any) -> "type | None":
+    """The class of ``dist``, by which a formula written for one law is
+    chosen; ``None`` where a function was set on the object
+    (:func:`has_functions_set`), which the formula is not of."""
+    return None if has_functions_set(dist) else type(dist)
+
+
 def is_own(dist: Any) -> bool:
     """Whether ``dist`` is one of SurPyval's own distributions, or processes
     of events, which are what its theorems are about. A user's subclass, or
-    custom distribution, can have any name, and any density under it. (Of a
-    distribution made of another, a ``Discretize`` or a ``PromotionTime``,
-    both have to be.)
+    custom distribution, can have any name, and any density under it, and so
+    can a copy of one of ours with a function set on it
+    (:func:`has_functions_set`). (Of a distribution made of another, a
+    ``Discretize`` or a ``PromotionTime``, both have to be.)
 
     Examples
     --------
@@ -81,6 +146,8 @@ def is_own(dist: Any) -> bool:
     module = f"{type(dist).__module__}."
     ours = module.startswith("surpyval.")
     if not ours or module.startswith("surpyval.tests."):
+        return False
+    if has_functions_set(dist):
         return False
     within = (getattr(dist, "dist", None), getattr(dist, "latency", None))
     return not is_custom_distribution(dist) and all(

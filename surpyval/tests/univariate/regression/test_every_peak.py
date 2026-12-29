@@ -597,7 +597,7 @@ def test_issue_2414_the_same_model_in_three_ways(name, center):
     assert model.maximum == "not proven"
 
 
-def test_a_fit_above_the_curve_is_of_rounding():
+def test_a_fit_above_the_curve_is_of_rounding(monkeypatch):
     # no member at a shape is above the curve there
     model = _quietly(sp.WeibullPH.fit, **_two_groups(THREE))
     real = sp.WeibullPH.neg_ll
@@ -606,7 +606,7 @@ def test_a_fit_above_the_curve_is_of_rounding():
         value = real(data, *params)
         return value - 50.0 if tuple(params) == tuple(model.params) else value
 
-    with pytest.MonkeyPatch.context() as patch:
+    with monkeypatch.context() as patch:
         patch.setattr(sp.WeibullPH, "neg_ll", lost, raising=False)
         found = _peaks(sp.WeibullPH, model)
     assert not found.fit_stands

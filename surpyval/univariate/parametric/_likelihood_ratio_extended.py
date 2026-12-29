@@ -350,7 +350,6 @@ class _QuickLikelihood:
         if (
             not isinstance(dist, ParametricFitter)
             or not is_own(dist)
-            or any(callable(getattr(type(dist), k, None)) for k in vars(dist))
             or dist.discrete
             or searches.hr != 1
             or searches._f0_idx is not None

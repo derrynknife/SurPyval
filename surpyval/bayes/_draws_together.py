@@ -38,6 +38,7 @@ import numpy as np
 import numpy.typing as npt
 
 from surpyval.univariate.regression._log_age import name_of_ours
+from surpyval.utils.aliases import has_functions_set
 
 #: The laws whose functions give a row the same number whatever is beside it,
 #: at ordinary parameters.
@@ -148,16 +149,6 @@ def _by_rows(fitter: Any) -> str | None:
     return None
 
 
-def _as_written(thing: Any) -> bool:
-    """Whether no function of its class has another set in its place on the
-    law or the fitter ``thing`` itself, which could be written for one
-    draw."""
-    kind = type(thing)
-    return not any(
-        callable(v) and hasattr(kind, k) for k, v in vars(thing).items()
-    )
-
-
 def _ours(fitter: Any) -> bool:
     """Whether the fitter's law is one of :data:`LAWS`, or units of one that
     may never fail or fail at 0, with nothing of the user's set on either."""
@@ -167,7 +158,7 @@ def _ours(fitter: Any) -> bool:
         "surpyval."
     ):
         return False
-    if not all(_as_written(thing) for thing in (dist, law, fitter)):
+    if any(has_functions_set(thing) for thing in (dist, law, fitter)):
         return False
     # (a fitter's ``Hf_dist`` is the law's ``Hf``)
     return all(

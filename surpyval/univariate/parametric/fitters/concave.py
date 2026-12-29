@@ -75,6 +75,7 @@ import numpy.typing as npt
 from autograd import hessian, jacobian, value_and_grad
 
 import surpyval.utils.boxed_numpy as np
+from surpyval.utils.aliases import has_functions_set
 from surpyval.utils.linalg import finite_lstsq, finite_svd
 from surpyval.utils.maximum_proof import Proof, prove
 from surpyval.utils.splines import lowest_slopes
@@ -347,10 +348,13 @@ def kinds_of_data(data: Any, support: npt.ArrayLike) -> frozenset:
 def family_of(dist: Any) -> str:
     """The name of ``dist``'s class where it is one of the package's own
     distributions, or ``""``: a distribution of the user's own can have any
-    name, and a likelihood of any shape."""
+    name, and a likelihood of any shape, and so can one of ours with a
+    function set on it."""
     kind = type(dist)
     ours = "surpyval.univariate.parametric.distributions."
-    return kind.__name__ if kind.__module__.startswith(ours) else ""
+    if not kind.__module__.startswith(ours) or has_functions_set(dist):
+        return ""
+    return kind.__name__
 
 
 def running_at_start(

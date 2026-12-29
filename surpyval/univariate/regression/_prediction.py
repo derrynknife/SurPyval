@@ -26,6 +26,7 @@ from typing import Any, cast
 import numpy as np
 import numpy.typing as npt
 
+from surpyval.utils.aliases import has_functions_set
 from surpyval.utils.numeric import solve_bracketed
 from surpyval.utils.shapes import check_paired_rows, keeps_query_shape
 from surpyval.utils.validation import (
@@ -57,8 +58,12 @@ _WHOLE_LINE_INSTEAD = (
 
 def _baseline_kind(distribution: Any) -> str:
     """The baseline's family, read from its class, not its name:
-    ``Gauss`` is a ``Normal_`` and ``Galton`` a ``LogNormal_``."""
-    return type(distribution).__name__.rstrip("_")
+    ``Gauss`` is a ``Normal_`` and ``Galton`` a ``LogNormal_``. (Of none of
+    the package's, where a function was set on the object.)"""
+    kind = type(distribution).__name__.rstrip("_")
+    if has_functions_set(distribution):
+        return f"{kind} with functions of your own"
+    return kind
 
 
 #: The name the packages beside this one import it by
