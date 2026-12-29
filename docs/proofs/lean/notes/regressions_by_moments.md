@@ -12,7 +12,7 @@ whole number, unless said) that failed at the known age `x i > 0` with the covar
 | Theorem 3 (c) | `s ≤ 1/4` is reached after at most `64 K̄² (Q(start) - Q(best))` steps, and there is such a `K̄`. | Any | `moments_reach`, `moments_steps_bound`, `moments_wide_bounded` | `Arrive` | `K̄` is the least upper bound of `K`; that some place reaches it is not said, and not needed |
 | Theorem 3, first sentence | The steps come to the solution from any start. | Any | `moments_newton_arrives` | `Arrive` | |
 | Theorem 4 | The mean of the ratios is 1. If `V > 0`, exactly one shape has the variance `V` in the model, that of the equation of the page. `V = 0`, and there is no shape, exactly if the covariates explain every age. | Any | `moments_ratio_mean`, `moments_model_mean`, `moments_one_shape`, `moments_shape_equation`, `moments_no_variance_iff`, `moments_shape_iff` | `Shape` | The variance of the model is the integral over the density, so the moments of a Weibull are proven too |
-| Theorem 4, "five steps give it" | Five steps leave at most `2.3e-17` of the shape's inverse. | Any | `moments_shape_five_steps` | `Shape` | **Part**: the five steps are the hypothesis `FiveSteps`, which is Theorem 1 of `direct_moments_and_spacings.rst`; to be filled in from there. That its equation has exactly one root is proven here (`moments_spread_root`) |
+| Theorem 4, "five steps give it" | Five steps leave at most `2.3e-17` of the shape's inverse. | Any | `moments_shape_in_five`, from `moments_shape_five_steps` | `Filled`, `Shape` | |
 | Theorem 5 | The product of the spacings of the ages brought to the covariates 0 has exactly one best Weibull exactly if the covariates do not explain every age, and every other top is ruled out. | Weights of 1 or more | `moments_spacings_iff`, `moments_spacings_one_peak` | `Spacings` | |
 | Theorem 5, if they do | There is no best one with more than one unit; with one unit the best ones are those with the median at its age, one scale at each shape, and (R) allows no covariate. | The same | `moments_spacings_none`, `moments_spacings_line` | `Spacings` | |
 | Theorem 5, Newton's steps | They reach the best one from any start. | The same | `moments_spacings_steps` | `Spacings` | **Part**: that they do is the hypothesis `StepsReach`, which is Theorem 5 of `direct_moments_and_spacings.rst`; to be filled in from there. That the measure is the likelihood of made-up rows (Theorem 6 of `other_measures.rst`, here for failures alone) is proven: `moments_spacings_rows` |
@@ -46,5 +46,6 @@ is halved by the same test as `TakesStep`, but for an allowance for the rounding
 
 ## Wrong on the page
 
-Nothing found. The numbers of Theorem 3 (b) are right, but they do not follow from each other as printed: from 1.1e-3 the
-bound is 6.06e-7 and not 5.2e-7. They follow from the numbers before rounding (0.04374, 0.0010145), as Lean has it.
+No statement. The numbers of Theorem 3 (b) are right, but they did not follow from each other as printed: from 1.1e-3 the
+bound is 6.06e-7 and not 5.2e-7. The page now says that they follow from the numbers before rounding (0.04374, 0.0010145), as Lean
+has them.
