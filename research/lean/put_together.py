@@ -90,6 +90,7 @@ def look(page, rows):
             yield f"{page}: a row with {len(row)} columns: {row[0][:60]}"
             continue
         files = re.findall(r"(\w+)\.lean", row[4])
+        files += [w for w in re.findall(r"\w+", row[4]) if w in file_there]
         for file in files:
             if file not in file_there:
                 yield f"{page}: {row[0][:40]}: no file {file}.lean"
@@ -97,9 +98,9 @@ def look(page, rows):
         for file in files:
             if file in file_there:
                 known |= names(file)
-        for theorem in re.findall(r"`([\w.']+)`", row[3]):
+        for theorem in re.findall(r"`([A-Za-z0-9_.']+)`", row[3]):
             if theorem.rsplit(".", 1)[-1] not in known:
-                yield f"{page}: {row[0][:40]}: {theorem} is not in {files}"
+                yield f"{page}: {row[0][:40]}: {theorem} is not in {row[4]}"
 
 
 def page_of(note):
