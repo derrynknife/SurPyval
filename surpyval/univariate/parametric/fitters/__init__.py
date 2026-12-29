@@ -551,8 +551,9 @@ def search_floor(model: Any) -> npt.NDArray:
     The spread is the standard deviation of the finite observed values
     (interval endpoints included), which scales exactly with the data. A
     parameter that has no unit (``dist._WITHOUT_A_UNIT``) has a floor of 1 on
-    any data, in a fit without an offset: with ages of 1e-6 a GeneralizedGamma passed for a maximum where
-    the slope in ``Q`` was 0.2, at a ``Q`` of 1e-10.
+    any data, in a fit without an offset: with ages of 1e-6 a
+    GeneralizedGamma passed for a maximum where the slope in ``Q`` was 0.2,
+    at a ``Q`` of 1e-10.
     """
     bounds = model.bounds
     fixed_idx = set(model.fitting_info["fixed_idx"])
