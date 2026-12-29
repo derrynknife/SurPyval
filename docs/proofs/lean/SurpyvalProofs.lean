@@ -974,3 +974,6 @@ import SurpyvalProofs.DegradationPathCover
 import SurpyvalProofs.DegradationPositiveRule
 import SurpyvalProofs.DegradationWienerBoth
 import SurpyvalProofs.DegradationWienerTie
+import SurpyvalProofs.FailuresAlone
+import SurpyvalProofs.GumbelStop
+import SurpyvalProofs.UniformOneAgeWindows
