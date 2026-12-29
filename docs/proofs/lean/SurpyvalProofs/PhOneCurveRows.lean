@@ -241,82 +241,89 @@ lemma list_slopes {α : Type*} (l : List α) {f f1 f2 : α → ℝ → ℝ} (h1 
     simp only [List.map_cons, List.sum_cons]
     exact ⟨fun s => (h1 a List.mem_cons_self s).add (this.1 s), fun s => (h2 a List.mem_cons_self s).add (this.2 s)⟩
 
-/-- **Theorem 4**, for the rows of one value: with (3) their sum is concave in the log of the rate, and strictly if one of them says something. -/
-theorem one_value_concave {rows : List (PHRow p)} (h : ∀ r ∈ rows, r.row.Legal) {b : ℝ} (hb : 0 < b) {z : Fin p → ℝ} (hm : middles (groupRows rows z) b ≤ 0) :
-    ConcaveOn ℝ univ (oneValue rows b z) ∧ ((∃ row ∈ groupRows rows z, row.Says) → StrictConcaveOn ℝ univ (oneValue rows b z)) := by
+/-- The two slopes of the rows of one value in the log of their rate: with (3) the second is at most 0, and below 0 if a row says something. -/
+lemma one_value_slopes {rows : List (PHRow p)} (h : ∀ r ∈ rows, r.row.Legal) {b : ℝ} (hb : 0 < b) {z : Fin p → ℝ} (hm : middles (groupRows rows z) b ≤ 0) :
+    ∃ G1 G2 : ℝ → ℝ, (∀ s, HasDerivAt (oneValue rows b z) (G1 s) s) ∧ (∀ s, HasDerivAt G1 (G2 s) s) ∧ (∀ s, G2 s ≤ 0) ∧ ((∃ row ∈ groupRows rows z, row.Says) → ∀ s, G2 s < 0) := by
   have legal : ∀ row ∈ groupRows rows z, row.Legal := fun row hrow => by obtain ⟨r, hr, -, rfl⟩ := mem_groupRows.1 hrow; exact h r hr
   choose! g1 g2 d1 d2 le lt _low using fun row (hrow : row ∈ groupRows rows z) => row_bend (legal row hrow) hb
   obtain ⟨D1, D2⟩ := list_slopes (groupRows rows z) d1 d2
   have m : ∀ s, middles (groupRows rows z) b * exp s = ((groupRows rows z).map fun row => row.middles b * exp s).sum := fun s => by rw [List.sum_map_mul_right]; rfl
   have up : ∀ s, ((groupRows rows z).map fun row => g2 row s).sum ≤ middles (groupRows rows z) b * exp s := fun s => by
     rw [m]; exact List.sum_le_sum fun row hrow => le row hrow s
-  have e1 : deriv (oneValue rows b z) = fun s => ((groupRows rows z).map fun row => g1 row s).sum := funext fun s => (D1 s).deriv
+  refine ⟨_, _, D1, D2, fun s => (up s).trans (mul_nonpos_of_nonpos_of_nonneg hm (exp_pos s).le), ?_⟩
+  rintro ⟨row, hrow, hs⟩ s
+  by_cases hc : ∃ row ∈ groupRows rows z, row.Says ∧ (row.r ≠ ⊤ ∨ (∃ x, row.seen = .failedBy x) ∨ ∃ a x, row.seen = .failedBetween a x)
+  · obtain ⟨row, hrow, hs, hk⟩ := hc
+    refine lt_of_lt_of_le ?_ (mul_nonpos_of_nonpos_of_nonneg hm (exp_pos s).le)
+    rw [m]; exact List.sum_lt_sum _ _ (fun row hrow => le row hrow s) ⟨row, hrow, lt row hrow hs hk s⟩
+  · -- every row that says something is an exact failure or a running unit in a window without an end
+    push Not at hc
+    have neg : ∀ row ∈ groupRows rows z, row.middles b ≤ 0 ∧ (row.Says → row.middles b < 0) := fun row hrow => by
+      have hl := legal row hrow
+      by_cases hsay : row.Says
+      · obtain ⟨hr, h1, h2⟩ := hc row hrow hsay
+        have hin : row.StartsInside := by
+          obtain ⟨seen, l, r, n⟩ := row
+          cases seen with
+          | failedAt x => exact hl.2.2.1
+          | running x => exact hsay
+          | failedBy x => exact absurd rfl (h1 x)
+          | failedBetween a x => exact absurd rfl (h2 a x)
+        have ne : row.middles b < 0 := by
+          have : row.middles b = -(row.n * (row.start ^ b - row.l ^ b)) := by unfold Row.middles; rw [hr]
+          rw [this, neg_lt_zero]
+          refine mul_pos hl.1 (sub_pos.2 (rpow_lt_rpow hl.2.1 ?_ hb))
+          obtain ⟨seen, l, r, n⟩ := row
+          cases seen <;> first | exact hin | exact absurd hin id
+        exact ⟨ne.le, fun _ => ne⟩
+      · refine ⟨?_, fun hcon => absurd hcon hsay⟩
+        obtain ⟨seen, l, r, n⟩ := row
+        obtain ⟨hn, hl0, hleg⟩ := hl
+        have A0 : ∀ x : ℝ, l ≤ x → 0 ≤ x ^ b - l ^ b := fun x hx => sub_nonneg.2 (rpow_le_rpow hl0 hx hb.le)
+        cases r with
+        | top =>
+          refine neg_nonpos.2 (mul_nonneg (le_of_lt hn) (A0 _ ?_))
+          cases seen with
+          | failedAt x => exact le_of_lt hleg.1
+          | running x => exact hleg.1
+          | failedBy x => exact le_rfl
+          | failedBetween a x => exact hleg.1
+        | coe r =>
+          cases seen with
+          | failedAt x => exact absurd trivial hsay
+          | running x =>
+            have : x = l := le_antisymm (not_lt.1 hsay) hleg.1
+            show n * ((r ^ b + l ^ b) / 2 - (r ^ b + x ^ b) / 2) ≤ 0
+            rw [this, sub_self, mul_zero]
+          | failedBy x =>
+            have : x = r := le_antisymm (WithTop.coe_le_coe.1 hleg.2) (WithTop.coe_le_coe.1 (not_lt.1 hsay))
+            show n * ((r ^ b + l ^ b) / 2 - (x ^ b + l ^ b) / 2) ≤ 0
+            rw [this, sub_self, mul_zero]
+          | failedBetween a x =>
+            have hsay := not_or.1 hsay
+            have e1 : a = l := le_antisymm (not_lt.1 hsay.1) hleg.1
+            have e2 : x = r := le_antisymm (WithTop.coe_le_coe.1 hleg.2.2) (WithTop.coe_le_coe.1 (not_lt.1 hsay.2))
+            show n * ((r ^ b + l ^ b) / 2 - (x ^ b + a ^ b) / 2) ≤ 0
+            rw [e1, e2, sub_self, mul_zero]
+    refine lt_of_le_of_lt (up s) (mul_neg_of_neg_of_pos ?_ (exp_pos s))
+    have := List.sum_lt_sum (l := groupRows rows z) (fun row => row.middles b) (fun _ => (0 : ℝ)) (fun row hrow => (neg row hrow).1) ⟨row, hrow, (neg row hrow).2 hs⟩
+    rw [List.map_const', List.sum_replicate, smul_zero] at this; exact this
+
+/-- **Theorem 4**, for the rows of one value: with (3) their sum is concave in the log of the rate, and strictly if one of them says something. -/
+theorem one_value_concave {rows : List (PHRow p)} (h : ∀ r ∈ rows, r.row.Legal) {b : ℝ} (hb : 0 < b) {z : Fin p → ℝ} (hm : middles (groupRows rows z) b ≤ 0) :
+    ConcaveOn ℝ univ (oneValue rows b z) ∧ ((∃ row ∈ groupRows rows z, row.Says) → StrictConcaveOn ℝ univ (oneValue rows b z)) := by
+  obtain ⟨G1, G2, D1, D2, le, lt⟩ := one_value_slopes h hb hm
+  have e1 : deriv (oneValue rows b z) = G1 := funext fun s => (D1 s).deriv
   have cont : ContinuousOn (oneValue rows b z) univ := fun s _ => (D1 s).continuousAt.continuousWithinAt
   constructor
   · refine concaveOn_of_deriv2_nonpos convex_univ cont (fun s _ => (D1 s).differentiableAt.differentiableWithinAt) (fun s _ => ?_) fun s _ => ?_
     · rw [e1]; exact (D2 s).differentiableAt.differentiableWithinAt
     · show deriv (deriv (oneValue rows b z)) s ≤ 0
-      rw [e1, (D2 s).deriv]; exact (up s).trans (mul_nonpos_of_nonpos_of_nonneg hm (exp_pos s).le)
-  · rintro ⟨row, hrow, hs⟩
+      rw [e1, (D2 s).deriv]; exact le s
+  · intro hs
     refine strictConcaveOn_of_deriv2_neg convex_univ cont fun s _ => ?_
     show deriv (deriv (oneValue rows b z)) s < 0
-    rw [e1, (D2 s).deriv]
-    by_cases hc : ∃ row ∈ groupRows rows z, row.Says ∧ (row.r ≠ ⊤ ∨ (∃ x, row.seen = .failedBy x) ∨ ∃ a x, row.seen = .failedBetween a x)
-    · obtain ⟨row, hrow, hs, hk⟩ := hc
-      refine lt_of_lt_of_le ?_ (mul_nonpos_of_nonpos_of_nonneg hm (exp_pos s).le)
-      rw [m]; exact List.sum_lt_sum _ _ (fun row hrow => le row hrow s) ⟨row, hrow, lt row hrow hs hk s⟩
-    · -- every row that says something is an exact failure or a running unit in a window without an end
-      push Not at hc
-      have neg : ∀ row ∈ groupRows rows z, row.middles b ≤ 0 ∧ (row.Says → row.middles b < 0) := fun row hrow => by
-        have hl := legal row hrow
-        by_cases hsay : row.Says
-        · obtain ⟨hr, h1, h2⟩ := hc row hrow hsay
-          have hin : row.StartsInside := by
-            obtain ⟨seen, l, r, n⟩ := row
-            cases seen with
-            | failedAt x => exact hl.2.2.1
-            | running x => exact hsay
-            | failedBy x => exact absurd rfl (h1 x)
-            | failedBetween a x => exact absurd rfl (h2 a x)
-          have ne : row.middles b < 0 := by
-            have : row.middles b = -(row.n * (row.start ^ b - row.l ^ b)) := by unfold Row.middles; rw [hr]
-            rw [this, neg_lt_zero]
-            refine mul_pos hl.1 (sub_pos.2 (rpow_lt_rpow hl.2.1 ?_ hb))
-            obtain ⟨seen, l, r, n⟩ := row
-            cases seen <;> first | exact hin | exact absurd hin id
-          exact ⟨ne.le, fun _ => ne⟩
-        · refine ⟨?_, fun hcon => absurd hcon hsay⟩
-          obtain ⟨seen, l, r, n⟩ := row
-          obtain ⟨hn, hl0, hleg⟩ := hl
-          have A0 : ∀ x : ℝ, l ≤ x → 0 ≤ x ^ b - l ^ b := fun x hx => sub_nonneg.2 (rpow_le_rpow hl0 hx hb.le)
-          cases r with
-          | top =>
-            refine neg_nonpos.2 (mul_nonneg (le_of_lt hn) (A0 _ ?_))
-            cases seen with
-            | failedAt x => exact le_of_lt hleg.1
-            | running x => exact hleg.1
-            | failedBy x => exact le_rfl
-            | failedBetween a x => exact hleg.1
-          | coe r =>
-            cases seen with
-            | failedAt x => exact absurd trivial hsay
-            | running x =>
-              have : x = l := le_antisymm (not_lt.1 hsay) hleg.1
-              show n * ((r ^ b + l ^ b) / 2 - (r ^ b + x ^ b) / 2) ≤ 0
-              rw [this, sub_self, mul_zero]
-            | failedBy x =>
-              have : x = r := le_antisymm (WithTop.coe_le_coe.1 hleg.2) (WithTop.coe_le_coe.1 (not_lt.1 hsay))
-              show n * ((r ^ b + l ^ b) / 2 - (x ^ b + l ^ b) / 2) ≤ 0
-              rw [this, sub_self, mul_zero]
-            | failedBetween a x =>
-              have hsay := not_or.1 hsay
-              have e1 : a = l := le_antisymm (not_lt.1 hsay.1) hleg.1
-              have e2 : x = r := le_antisymm (WithTop.coe_le_coe.1 hleg.2.2) (WithTop.coe_le_coe.1 (not_lt.1 hsay.2))
-              show n * ((r ^ b + l ^ b) / 2 - (x ^ b + a ^ b) / 2) ≤ 0
-              rw [e1, e2, sub_self, mul_zero]
-      refine lt_of_le_of_lt (up s) (mul_neg_of_neg_of_pos ?_ (exp_pos s))
-      have := List.sum_lt_sum (l := groupRows rows z) (fun row => row.middles b) (fun _ => (0 : ℝ)) (fun row hrow => (neg row hrow).1) ⟨row, hrow, (neg row hrow).2 hs⟩
-      rw [List.map_const', List.sum_replicate, smul_zero] at this; exact this
+    rw [e1, (D2 s).deriv]; exact lt hs s
 
 /-- **Theorem 4** of ph_one_curve.rst: with (3) at the shape `b` the log-likelihood is strictly concave in the log rate and the coefficients, for any covariates of full rank. -/
 theorem same_covariates_strictConcave {rows : List (PHRow p)} (h : ∀ r ∈ rows, r.row.Legal) (hf : FullRank rows) {b : ℝ} (hb : 0 < b) (hm : SameCovariatesRule rows b) : StrictConcaveOn ℝ univ (linLik rows b) := by
