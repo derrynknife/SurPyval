@@ -1,5 +1,7 @@
 # Notes: docs/proofs/frailty.rst in Lean
 
+Read: READY at c0767555d
+
 The page in the version of `claude/merge-5`. A law of the frailty is a measure on the line; the data of a fit are
 its atoms and failures (`Data`). *Every law* means any probability law above 0.
 
