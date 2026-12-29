@@ -12,10 +12,10 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
-import autograd.numpy as np
 import numpy as onp
 import numpy.typing as npt
 
+import surpyval.utils.boxed_numpy as np
 from surpyval.univariate.parametric.parametric_fitter import unboxed
 
 #: A rate, called with times and the places of their windows

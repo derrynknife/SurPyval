@@ -6,11 +6,11 @@ from typing import TYPE_CHECKING, Any, NamedTuple
 if TYPE_CHECKING:
     from ..parametric import Parametric
 
-import autograd.numpy as np
 import numpy.typing as npt
 from autograd import hessian
 from scipy.optimize import OptimizeResult
 
+import surpyval.utils.boxed_numpy as np
 from surpyval.univariate.parametric.fitters.direct_shape import by_a_search
 from surpyval.utils.maximum_check import MaximumCheck
 from surpyval.utils.no_maximum import (

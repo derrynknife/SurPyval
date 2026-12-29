@@ -15,10 +15,10 @@ from __future__ import annotations
 import warnings
 from typing import Any, NamedTuple
 
-import autograd.numpy as anp
 import numpy as np
 import numpy.typing as npt
 
+import surpyval.utils.boxed_numpy as anp
 from surpyval.univariate.parametric.fitters.runaway import search_derivatives
 from surpyval.utils.no_maximum import maximum_warnings_quiet
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings

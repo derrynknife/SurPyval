@@ -38,11 +38,11 @@ import functools
 from collections.abc import Callable
 from typing import Any, NamedTuple
 
-import autograd.numpy as np
 import numpy as onp
 import numpy.typing as npt
 from autograd import value_and_grad
 
+import surpyval.utils.boxed_numpy as np
 from surpyval.univariate.parametric.fitters.concave import (
     Coordinates,
     coordinates,

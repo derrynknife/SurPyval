@@ -69,12 +69,12 @@ eliminated by its Schur complement.
 import warnings
 from typing import Any
 
-import autograd.numpy as anp
 import numpy as np
 import numpy.typing as npt
 from autograd import elementwise_grad, grad, jacobian
 from scipy.optimize import minimize_scalar
 
+import surpyval.utils.boxed_numpy as anp
 from surpyval.utils.data_summary import data_summary
 from surpyval.utils.no_maximum import (
     PASSED_CHECKS,

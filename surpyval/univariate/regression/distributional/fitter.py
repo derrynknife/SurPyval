@@ -34,12 +34,12 @@ import itertools
 from collections.abc import Collection, Mapping
 from typing import Any, NamedTuple, cast
 
-import autograd.numpy as np
 import numpy as onp
 import numpy.typing as npt
 from autograd import jacobian
 from scipy.optimize import OptimizeResult
 
+import surpyval.utils.boxed_numpy as np
 from surpyval.univariate.parametric.fitters.concave import (
     flat_of,
     prove_in,

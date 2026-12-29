@@ -17,13 +17,13 @@ these functions.
 from collections.abc import Callable
 from typing import Any
 
-import autograd.numpy as np
 import numpy as onp
 from autograd.extend import defjvp, defvjp, primitive
 from autograd.numpy.numpy_vjps import unbroadcast_f
 from autograd.tracer import getval, isbox
 from scipy.special import erfcx as _sc_erfcx
 
+import surpyval.utils.boxed_numpy as np
 from surpyval.univariate.parametric.parametric_fitter import Boxable, Numeric
 from surpyval.utils import normal as norm
 

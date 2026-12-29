@@ -42,11 +42,11 @@ import functools
 from collections.abc import Callable, Collection
 from typing import Any
 
-import autograd.numpy as np
 import numpy
 import numpy.typing as npt
 from autograd.extend import defvjp, primitive
 
+import surpyval.utils.boxed_numpy as np
 from surpyval.univariate.information_criteria import ic_sample_size
 from surpyval.univariate.parametric.fitters import bounds_convert
 from surpyval.univariate.regression._penalty_argument import (

@@ -568,7 +568,7 @@ class RegionOutline:
         for _ in range(40):
             if crit - da < 1e-7 or abs(b - a) < 1e-12 * max(1.0, abs(a)):
                 break
-            s = (np.sqrt(crit) - np.sqrt(max(da, 0.0))) / (
+            s: float = (np.sqrt(crit) - np.sqrt(max(da, 0.0))) / (
                 np.sqrt(db) - np.sqrt(max(da, 0.0))
             )
             s = min(max(float(s), 0.05), 0.95)

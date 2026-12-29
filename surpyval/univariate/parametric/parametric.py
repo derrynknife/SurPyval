@@ -7,7 +7,6 @@ from copy import copy, deepcopy
 from functools import cached_property
 from typing import TYPE_CHECKING, Any
 
-import autograd.numpy as np
 import numpy as onp
 import numpy.typing as npt
 from autograd import grad, jacobian
@@ -17,6 +16,7 @@ from scipy.special import expit
 from scipy.special import ndtri as z
 
 import surpyval as surv
+import surpyval.utils.boxed_numpy as np
 from surpyval import ParametricDistribution
 from surpyval._likelihood_ratio.search import LN_MAX as _LN_MAX
 from surpyval._likelihood_ratio.search import LN_TINY as _LN_TINY
@@ -6292,6 +6292,11 @@ class Parametric(
                     kind, np.asarray(args)[left], alpha_ci, bound, scale
                 )
             return found
+        in_another = self._lr_summary_in_a_larger_unit(
+            kind, args, alpha_ci, bound, scale
+        )
+        if in_another is not None:
+            return in_another
         fns: list[Callable[..., Any]]
         if extended is None:
             ends = self._lr_infinite_ends(kind, args, alpha_ci, bound)
@@ -6312,10 +6317,7 @@ class Parametric(
             out = self._summary_cb_lr(
                 fns, alpha_ci, bound, kind, scale, limit_fns
             )
-            if kind in ("mean", "mrl"):
-                # The end of the log scale: the region holds infinite ones
-                out = np.where(out >= np.exp(_LN_MAX), np.inf, out)
-                self._warn_may_be_finite(out, f"on {kind}", alpha_ci, bound)
+            out = self._lr_open_ends(kind, out, alpha_ci, bound)
             if ends is not None:
                 out = np.where(np.isnan(ends), out, ends)
             return out
@@ -6393,6 +6395,18 @@ class Parametric(
                 # above 0 has some below it there)
                 out = self._lr_past_the_mass(out, args, alpha_ci, bound)
         self._warn_may_be_short(out, f"on {kind}", alpha_ci, bound)
+        return out
+
+    def _lr_open_ends(
+        self, kind: str, out: npt.NDArray, alpha_ci: float, bound: str
+    ) -> npt.NDArray:
+        """The bounds ``out`` on ``kind``, infinite where a mean or a mean
+        residual life is at the end of the log scale: the region holds
+        infinite ones."""
+        if kind not in ("mean", "mrl"):
+            return out
+        out = np.where(out >= np.exp(_LN_MAX), np.inf, out)
+        self._warn_may_be_finite(out, f"on {kind}", alpha_ci, bound)
         return out
 
     def _lr_infinite_ends(

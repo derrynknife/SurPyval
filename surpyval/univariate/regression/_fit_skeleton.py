@@ -17,7 +17,6 @@ import warnings
 from collections.abc import Callable, Iterable, Sequence
 from typing import TYPE_CHECKING, Any, NamedTuple
 
-import autograd.numpy as np
 import numpy as onp
 import numpy.typing as npt
 from autograd import elementwise_grad, jacobian
@@ -25,6 +24,7 @@ from autograd.differential_operators import make_vjp
 from autograd.tracer import isbox
 from scipy.optimize import OptimizeResult, minimize
 
+import surpyval.utils.boxed_numpy as np
 from surpyval.univariate.parametric.fitters import (
     Gradient,
     bounds_convert,

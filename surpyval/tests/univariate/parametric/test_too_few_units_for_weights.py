@@ -141,7 +141,7 @@ def test_the_rank_is_told_from_the_scores_where_the_count_is_enough():
     one, rows = np.ones(4), np.arange(4.0)[:, None]
     few = units_too_few(np.eye(3), scores, one, one, rows)
     assert few == (4, 3, 2)
-    assert "tell of 2 of the 3 parameters only" in few.why()
+    assert "tell of only 2 of the 3 parameters" in few.why()
     assert units_too_few(np.eye(3)[:2, :2], scores[:, :2], one, one, rows) is (
         None
     )

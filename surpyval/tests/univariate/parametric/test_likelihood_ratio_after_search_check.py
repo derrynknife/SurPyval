@@ -8,6 +8,7 @@ instead. Each short bound here is shown short by an independent
 calculation; the bounds the check confirms stay silent.
 """
 
+import functools
 import re
 import warnings
 
@@ -564,12 +565,18 @@ def _keep_no_points(mp):
     )
 
 
-def test_a_bound_with_no_point_is_found_one_and_checked():
+@pytest.fixture(scope="module")
+def cox_lewis():
+    """One fit for the two tests below, and so one walk of its parameters'
+    profiles; each searches for its own bounds on the faults."""
+    return fresh_conformance_fit("CoxLewis")
+
+
+def test_a_bound_with_no_point_is_found_one_and_checked(cox_lewis):
     # CoxLewis's remaining faults at 80%: an upper bound can be a root of
     # the walk of the function's profile, with no point of the region the
     # search kept. The check finds the point of least deviance where the
     # function takes the bound's value, and confirms it (silent).
-    model = fresh_conformance_fit("CoxLewis")
     seen = []
     real = check._point_on
 
@@ -582,7 +589,7 @@ def test_a_bound_with_no_point_is_found_one_and_checked():
         _keep_no_points(mp)
         mp.setattr(check, "_point_on", point_on)
         out, messages = _call(
-            lambda: model.remaining_faults_cb(
+            lambda: cox_lewis.remaining_faults_cb(
                 [10.0, 30.0, 55.0], alpha_ci=0.2, method="lr"
             )
         )
@@ -592,15 +599,14 @@ def test_a_bound_with_no_point_is_found_one_and_checked():
     assert float(out[0, 1]) == pytest.approx(579.626316, rel=1e-8)
 
 
-def test_a_bound_whose_point_cannot_be_found_warns():
+def test_a_bound_whose_point_cannot_be_found_warns(cox_lewis):
     # As above, with no point to be found: no bound is confirmed, and each
     # time's two warn, once; they are returned as they were.
-    model = fresh_conformance_fit("CoxLewis")
     with pytest.MonkeyPatch.context() as mp:
         _keep_no_points(mp)
         mp.setattr(check, "_point_on", lambda s, d, b: None)
         out, messages = _call(
-            lambda: model.remaining_faults_cb(
+            lambda: cox_lewis.remaining_faults_cb(
                 [10.0, 30.0, 55.0], alpha_ci=0.2, method="lr"
             )
         )
@@ -1170,6 +1176,43 @@ def test_the_frailty_limit_rule_cannot_fail_a_call():
 # -- new warnings at the ordinary levels, each shown true ------------------
 
 
+@functools.lru_cache(maxsize=None)
+def _fit_and_searched(name):
+    """One fit of a panel case, with the occupancy bounds searched of it."""
+    return fresh_conformance_fit(name), {}
+
+
+def _search_once(mp, model, searched):
+    """Let an occupancy bound of ``model`` that is asked for again, with
+    every argument of its search the same, be the one ``searched`` before,
+    with what it warned. (``bound_type``, a scale of the Wald bounds, is no
+    argument of the search.)"""
+    name = "_occupancy_by" if hasattr(model, "_occupancy_by") else "_bounds_by"
+    real = getattr(type(model), name)
+
+    def once(self, *asked):
+        assert self is model
+        key = tuple(
+            (
+                np.asarray(a, dtype=float).tobytes()
+                if isinstance(a, (list, np.ndarray))
+                else a
+            )
+            for a in asked
+        )
+        if key not in searched:
+            with warnings.catch_warnings(record=True) as caught:
+                warnings.simplefilter("always")
+                out = real(self, *asked)
+            searched[key] = out, [w.message for w in caught]
+        out, said = searched[key]
+        for message in said:
+            warnings.warn(message, stacklevel=2)
+        return out.copy()
+
+    mp.setattr(type(model), name, once)
+
+
 @pytest.mark.parametrize(
     "name, method, fname, kwargs, side, alpha_ci, pick, value",
     [
@@ -1259,7 +1302,8 @@ def test_bounds_shown_short_by_the_review_warn(
             and {k: v for k, v in s.kwargs.items() if k != "method"} == kwargs
         )
         spec = dataclasses.replace(spec, kwargs={**kwargs, "method": "lr"})
-        model = fresh_conformance_fit(name)
+        model, searched = _fit_and_searched(name)
+        _search_once(monkeypatch, model, searched)
         out, messages = _call(
             lambda: options._call(
                 case,

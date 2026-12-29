@@ -70,12 +70,12 @@ from __future__ import annotations
 
 from typing import Any, NamedTuple
 
-import autograd.numpy as np
 import numpy as onp
 import numpy.typing as npt
 from autograd.scipy.special import gammaln
 from scipy import special
 
+import surpyval.utils.boxed_numpy as np
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
 
 from .concave import _ENTRY, _WATCHED, Coordinates, family_of, kinds_of_data
