@@ -721,6 +721,53 @@ What was tried and found: [`notes/truncated_open_bounds.md`](notes/truncated_ope
 | Corollary, the law that falls | If twice the distance from the least upper bound of the log-likelihood to that of `X_+` is below the critical value, the allowed locations and the times by which any given share has failed have no lower end, the chance to outlive any given age comes as near to 0 as one likes, and the spreads of the normal law and the smallest value's have no upper end. | the falling law not ruled out | `open_bounds_falling`; for `alpha`, `beta` and the times of a law of the log `open_bounds_falling_log` | `TruncatedOpenBounds.lean` |  |
 | Corollary, the law that rises | The mirror image, with the normal law and the largest value's for the spreads. | the rising law not ruled out | `open_bounds_rising`; for `alpha` and the times of a law of the log `open_bounds_rising_log` | `TruncatedOpenBounds.lean` |  |
 
+### truncated_regressions
+
+What was tried and found: [`notes/truncated_regressions.md`](notes/truncated_regressions.md).
+
+| Of the page | In one sentence | Data | Lean theorem | File | What is left out |
+| --- | --- | --- | --- | --- | --- |
+| Lemma 1 | The tangent plane of a concave function is a ceiling. |  | `tangent_is_ceiling` | `Cells` |  |
+| Lemma 2 | For a convex closed function the values at the points and the steepest slopes are a ceiling; the steepest slope is the same from any point. |  | `corners_are_ceiling`, `steepest_everywhere` | `Cells` |  |
+| Lemma 3 | A row that is not an exact failure adds at most 0; a mix of two ceilings is a ceiling. | Any row | `range_adds_at_most_zero`, `mix_is_ceiling` | `Rows`, `Cells` |  |
+| `J_AB` | It is convex, its slope is the mean, its steepest slope is `B`. |  | `J_convex`, `J_slopes`, `J_steepest` | `Rows` |  |
+| Lemma 4 | What a row adds under the logistic law, with `log b` 0 or 1 times. | Any row | `logistic_row` | `Logistic` |  |
+| Its ceilings | Those of `-ζ` (every `p` from 0 to 1), `ζ`, `J`, `-J` and `log b`. |  | `zeta_is_largest`, `neg_zeta_ceiling`, `zeta_ceiling`, `J_ceiling`, `neg_J_ceiling`, `log_shape_ceiling` | `Logistic` | That the slope along a direction with `b` still is a whole number times `μ`, which is about rounding. |
+| The row, smallest value | It is `[μ + b s] - H_ls + [g(t_se)] - [g(t_lr)]`. | Any row; and an Exponential, `b = 0` with a hazard constant in the age `v` | `smallest_row`; `exponential_row` | `Smallest`, `Held` |  |
+| Lemma 5 | `g` and `χ` rise and are concave, with their bounds. |  | `smallest_lemma5` | `Smallest` |  |
+| Lemma 6 | The tangent of minus the hazard, and the slope from the point with `H0 = 1`. | `b > 0`, any entry; and any `b`, 0 included, with a finite entry | `hazard_tangent`, `hazard_tangent_slope`; `hazard_tangent_any` | `Smallest`, `Held` |  |
+| Lemma 7 | The three ceilings of a range. |  | `range_tangent`, `range_ceiling`, `range_ceiling_from_edge` | `Smallest` |  |
+| Lemma 8 | The three ceilings of a window with an end. | `b > 0`, any entry, any start of the range, `-∞` too; and any `b`, 0 included, with a finite entry | `window_tangent`, `window_ceiling`, `window_split`, `hazard_corner_ceiling`, `hazard_corner_ceiling_start`, `window_logs`; `window_tangent_any`, `window_split_any` | `Window`, `Held` |  |
+| Lemma 9 | An exact failure on a cell whose directions leave `b` alone. | `b > 0`, any entry; and any `b`, 0 included, with a finite entry | `exact_failure_held`, `exact_failure_held_concave`; `exact_failure_held_any` | `Window`, `Held` |  |
+| The row, normal | It is the log of an integral of `e^-(q v²/2 + μ v)` over the range less that over the window. | Any row | `normal_row` | `NormalRows` |  |
+| Lemma 10 | `I_AB` is convex and closed (strictly convex too), with its gradient and steepest slope; the ceilings of a range and a window. |  | `logWhole_convex`, `logWhole_strict`, `logWhole_closed`, `logWhole_gradient`, `logWhole_steepest`, `normal_range_ceiling`, `normal_window_ceiling` | `Normal`, `OnePeak`, `NormalRows` |  |
+| Lemma 11 | The normal hazard is convex, rises, and `h - z h' > 0`. |  | `normal_hazard` | `NormalRows` |  |
+| Lemma 12 | A unit that ran from `l` to `s`. | A window without an end; late entry or none | `ran_on`, `ran_on_ceiling`; `ran_on_start`, `ran_on_start_numbers`, `ran_on_start_line` | `NormalHazard`, `Held` |  |
+| Lemma 13 | A unit that failed between `s` and `e`. | A window without an end | `failed_between`, `capK_eq`, `capK_ceiling`, `capSlope_level`, `capK_steepest` | `NormalHazard` | For `s = -∞` that the slope used is the *steepest*; the ceiling, which is what a proof uses, holds there too. The bound by trapezoids where the two ends are close. |
+| Theorem 1 | Ceilings of the rows, times the weights, add up to one of the log-likelihood. | Any rows and weights above 0, each law on cells in its own coordinates | `likelihood_ceiling` (logistic, `(k, b)`), `small_likelihood_ceiling`, `normal_likelihood_ceiling`, `exponential_likelihood`, `coordinates_reach_all`, `le_of_ceiling` | `Rows`, `Held`, `Cells` |  |
+| Theorem 2 | The cells cover the half-space, and a cut leaves nothing out. | Any number of coefficients; `b` free or held | `cells_cover`, `cells_cover_held`, `cut_points`, `cut_ways`, `cut_point_way` | `Cover` |  |
+| Formula (1) | A square over an interval, with any `0 < ε < 1`. |  | `square_between` | `Near` |  |
+| Lemma 14 | Logistic: how far the second slope can move on the ellipsoid. | Any row | `ellipsoid_moves`, `ellipsoid_ends`, `zeta_bend`, `log_bend`, `varIn_falls` | `Near` |  |
+| Lemma 15 | Smallest value: the same. | Any row with `b > 0`; and an Exponential, `b` held at 0, from a finite age | `hazard_bend`, `hazard_bend_bound`, `range_bend`, `hazard_within`, `range_bend_bound`; `exponential_bend` | `NearLaws`, `Held` |  |
+| Lemma 16 | Normal: the same, as a covariance matrix. | Any row | `normal_bend`, `normal_bend_bound` | `NearLaws` |  |
+| Theorem 3 | With every second slope below 0 the log-likelihood is strictly concave there, and a mix of tangents whose slopes cancel bounds it. |  | `concave_next_to_fit`, `tangent_mix_bound` | `Cells` | That a matrix has no eigenvalue at or above 0 is written as: its form is below 0 in every direction. |
+| Theorem 4 | (1) A fit is short by at most the gap. (2) There is a best answer. | (1) any function, (2) any continuous one, on `b > 0` or on any set of parameters, such as all `k` with `b` held; the log-likelihoods are continuous | `verified_gap`, `verified_exists`; `verified_gap_any`, `verified_exists_any`; `likelihood_continuous`, `exponential_likelihood` | `Cells`, `Held` |  |
+| Theorem 5 | There is none. | Any function, on the same sets | `no_highest_of_cells`; `no_highest_of_cells_any` | `Cells`, `Held` |  |
+| Lemma 17 | The slopes of a row as sums of parts, and between which numbers each part is on a cell. | Any row, the three laws; ages at least 0 where the page asks it | `logistic_slopes`, `logistic_parts`; `smallest_slopes`, `smallest_parts`, `start_least`; `normal_slopes`, `normal_means_fall`, `means_finite`, `ran_on_slopes` | `Slopes` |  |
+| Lemma 18 | The slopes far out, by groups. | Logistic and smallest value, as there | `logistic_tail_up`, `logistic_tail_down`, `oneLess_between`, `smallest_tail`, `smallest_slope_tail`, `slope_by_groups` | `Tails` |  |
+| After Lemma 18 | The two criteria by which a slope is above 0 all over a cell, and the finitely many numbers that decide the second with one covariate. |  | `above_by_one_group`, `above_by_sides`, `stretch_above`, `beyond_above` | `Tails` |  |
+| Theorem 6 | (a) A rule that explains every row and an exact failure: no upper limit; a rule with room and no exact failure: as near to 0 as one likes. (b) A mix of the covariates that pushes no unit against its row: it rises for ever. No best answer. | Any rows and windows, the three laws | `no_limit_if_rule`, `none_if_rule_with_room`, `rises_along`, `none_if_one_way` | `None` |  |
+| Lemma 19 | An exact failure adds at most `C + log(1 + b) + log(1 + abs(z_s))`. | The three laws | `exact_adds_at_most` | `Bounds` |  |
+| Theorem 7 | Three things that are enough for a best answer. | Any rows and windows, the three laws | `best_of_three`, `level_compact` | `Enough` |  |
+| Corollary 1 | Exact both ways: there is one exactly if no rule explains every row. | The same, with units without a window that tell the covariates apart | `best_iff_no_rule` | `Enough` |  |
+| Corollary 2 | Late entry only. | The three laws | `best_late_entry` | `Enough` |  |
+| Corollary 3 | No windows: exact both ways. | The three laws | `regression_best_iff_no_windows` | `Enough` |  |
+| Theorem 8 | With the shape held 1 of Theorem 7 is enough, and without windows it is exact. | Any shape held above 0 and any of the three laws; an Exponential is `smallF` with 1 | `held_best_of_one`, `held_none_if_one_way`, `held_best_iff` | `Enough` |  |
+| Theorem 9 | Zero-inflated: a sum of two log-likelihoods without a common parameter, best exactly if both are, and the first is concave. | Any of the three laws and links | `zero_splits`, `zero_best_iff`, `zero_short_by`, `binary_concave` | `Zeros` |  |
+| Theorem 10 | A point with the slope 0 is higher than every other: (a) smallest value, failures and running units with late entry; (b) normal, failures in any windows; (c) no windows. | As there | `one_peak_followed`, `one_peak_normal`, `one_peak_no_windows`, `one_peak` | `OnePeak`, `Climb` |  |
+| Corollary 13 | With the shape held the log-likelihood of (a) is strictly concave. | Any shape held above 0 | `one_peak_held` | `OnePeak` |  |
+| Theorem 13 | A climb goes to the best answer from any start. | The kinds of Theorem 10 with 1 to 3 of Theorem 7; any smooth parameters | `climb_to_best_of_three`, `climb_arrives` | `Climb` | The cases that rest on Theorem 11. |
+
 ### uniform_any
 
 What was tried and found: [`notes/uniform_any.md`](notes/uniform_any.md).
