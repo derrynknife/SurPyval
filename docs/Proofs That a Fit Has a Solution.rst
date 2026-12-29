@@ -1,33 +1,48 @@
-Proofs That a Fit Has a Solution
-================================
+When a Fit Has a Solution: the Mathematics
+==========================================
+
+.. What Lean has, written by scripts/proof_record.py: edit LEAN in
+   surpyval/utils/theorems.py
+
+**Checked by Lean in part.** In Lean: Lemmas 1 and 2; Theorems 1, 2, 3 and 5. In Lean
+with limits: Theorem 4 (left out: that a start better than every flat law exists is
+inside the proof of `looked_best_iff` and has no theorem of its own); Theorem 6 (left
+out: that each slope is computed to within `ρ` is the premise, as on the page: it is
+about rounding). Everything else is worked out here, and Lean has not checked it, also
+where this page calls it proven. :doc:`/What Is Proven` says what the difference is.
+
+.. (the end of what Lean has)
 
 :doc:`When a Fit Has a Solution` says which data have a solution, model by
-model. This page proves it. A condition counts as proven only where a proof is
-written out like those here, with every case named. No number of random samples
-proves anything: samples are used to look for mistakes, in a proof and in the
-code that uses it.
+model. This page works out why, for the location and scale families, and the
+pages in ``docs/proofs`` do so for the other models. (SurPyval's answers call this
+page by the name of its file, "Proofs That a Fit Has a Solution".)
+
+Every case is written out, so that anyone can follow it with pencil and paper, and
+it can still be wrong. No number of random samples shows that it is right: samples
+are used to look for mistakes, here and in the code that uses it.
 
 Four statements are wanted for each model and fitting method:
 
 1. **Existence.** The condition on the data under which there is a best answer,
-   and the proof that there is none without it.
+   and why there is none without it.
 2. **Uniqueness.** There is one best answer, and no lower peak to be stopped at.
    Not every model has this.
-3. **Convergence.** A search that climbs gets to the best answer. The proof has
+3. **Convergence.** A search that climbs gets to the best answer. The argument has
    to say from which starts, and which kind of search.
 4. **The fit in hand.** A computer rounds, and stops after finitely many steps.
    So whether the numbers it returned are the best answer is a question for each
-   fit, and needs a proof of its own.
+   fit, and needs an argument of its own.
 
-This page proves them for the location and scale families, on any mix of
+This page has them for the location and scale families, on any mix of
 failures, running units, units found failed and intervals, without truncation:
 the first in Theorems 2 and 3, the second in Theorem 1, the third in Theorem 4
 and the last in Theorems 5 and 6. Theorem 4 is about one kind of climb, from any
 start, or, where every unit was only found failed or still running, from a start
 better than the same chance of failure at every age. SurPyval's own searches are
-not shown to be of that kind, and nothing rests on it: each fit is proven by
-Theorems 5 and 6, however it was found, on the one assumption about computed
-slopes that is named there.
+not shown to be of that kind, and nothing rests on it: each fit is held to
+Theorems 5 and 6, or to one for its own way of fitting, however it was found, on the
+one assumption about computed slopes that is named there.
 
 The families and the data
 -------------------------
