@@ -67,6 +67,14 @@ structure Known₂ (turn : Prop) (ψ : EReal → EReal → EReal) (V U P Q A B C
 /-- What two ranges leave. -/
 def Overlap (s t q : Option Span) : Prop := (q = none ↔ s = none ∧ t = none) ∧ ends q = ⟨max (ends s).lo (ends t).lo, min (ends s).hi (ends t).hi⟩ ∧ Alive q
 
+/-- The slope of a function of two parts: `ψ₁ f' + ψ₂ g'`, each worked out by itself and then added. -/
+def TwoOf (P Q : Span) (df dg q : Option Span) : Prop := (q = none ↔ df = none ∧ dg = none) ∧ (∃ S T, (∀ p s, P.has p → (ends df).has s → S.has (p * s)) ∧ (∀ p s, Q.has p → (ends dg).has s → T.has (p * s)) ∧ SumSpan S T (ends q)) ∧ Alive q
+
+/-- Its second derivative: `ψ₁ f'' + ψ₁₁ f' f' + ψ₂ g'' + ψ₂₂ g' g' + ψ₁₂ (f' g' + g' f')`. -/
+def Two2Span (P Q A B C : Span) (hf hg dfi dfj dgi dgj q : Option Span) : Prop := ∀ p h a s t p' k c s' t' b, P.has p → (ends hf).has h → A.has a → (ends dfi).has s → (ends dfj).has t → Q.has p' → (ends hg).has k → C.has c → (ends dgi).has s' → (ends dgj).has t' → B.has b →
+  (ends q).lo ≤ (p * h + a * (s * t)) + ((p' * k + c * (s' * t')) + (b * (s * t') + b * (t * s'))) ∧
+    plus (plus (p * h) (a * (s * t))) (plus (plus (p' * k) (c * (s' * t'))) (plus (b * (s * t')) (b * (t * s')))) ≤ (ends q).hi
+
 /-- **The rules of the code** over the box `X`. With `strict` an overlap has two ends only where both of its ranges do (`both`); without it nothing is asked there, and Theorem 1 and Lemma 5 (b) hold all the same. `turn` is for the turned parameters, see `Known`. -/
 inductive Works (X : Set (ι → ℝ)) (strict turn : Prop) : ((ι → ℝ) → EReal) → Span → (ι → Option Span) → (ι → ι → Option Span) → Prop
   /-- a parameter: its slope is 1 in itself, and none in the others. Or, where the code works in `u` with the parameters `c + S u`, a number and a sum of products of `u` with the row `s` of `S`, its slopes -/
@@ -86,6 +94,11 @@ inductive Works (X : Set (ι → ℝ)) (strict turn : Prop) : ((ι → ℝ) → 
   | through {f V D H} (φ : EReal → EReal) (P P₂ V' : Span) (D' : ι → Option Span) (H' : ι → ι → Option Span) (hf : Works X strict turn f V D H) (hφ : Known turn φ V P P₂) (hV : ∀ a, V.has a → V'.has (φ a))
       (hD : ∀ i, (D' i = none ↔ D i = none) ∧ (∀ p s, P.has p → (ends (D i)).has s → (ends (D' i)).has (p * s)) ∧ Alive (D' i))
       (hH : ∀ i j, (H' i j = none ↔ H i j = none ∧ (D i = none ∨ D j = none)) ∧ Fun2Span P P₂ (H i j) (D i) (D j) (H' i j) ∧ Alive (H' i j)) : Works X strict turn (fun x => φ (f x)) V' D' H'
+  /-- a function of two parts, as a power -/
+  | two {f g V U D E H K} (ψ : EReal → EReal → EReal) (P Q A B C V' : Span) (D' : ι → Option Span) (H' : ι → ι → Option Span) (hf : Works X strict turn f V D H) (hg : Works X strict turn g U E K) (hψ : Known₂ turn ψ V U P Q A B C) (hV : ∀ a b, V.has a → U.has b → V'.has (ψ a b))
+      (hD : ∀ i, TwoOf P Q (D i) (E i) (D' i))
+      (hH : ∀ i j, (H' i j = none ↔ H i j = none ∧ K i j = none ∧ (D i = none ∨ D j = none) ∧ (E i = none ∨ E j = none) ∧ (D i = none ∨ E j = none) ∧ (D j = none ∨ E i = none)) ∧ Two2Span P Q A B C (H i j) (K i j) (D i) (D j) (E i) (E j) (H' i j) ∧ Alive (H' i j)) :
+      Works X strict turn (fun x => ψ (f x) (g x)) V' D' H'
   /-- two ways to one range: the overlap -/
   | both {f V U D E H K} (hf : Works X strict turn f V D H) (hg : Works X strict turn f U E K) (D' : ι → Option Span) (H' : ι → ι → Option Span) (hD : ∀ i, Overlap (D i) (E i) (D' i)) (hH : ∀ i j, Overlap (H i j) (K i j) (H' i j))
       (two : strict → (∀ i, Ends (D' i) → Ends (D i) ∧ Ends (E i)) ∧ ∀ i j, Ends (H' i j) → Ends (H i j) ∧ Ends (K i j)) :
@@ -114,6 +127,7 @@ theorem ranges_hold_value (h : Works X strict turn f V D H) : ∀ x ∈ X, V.has
   | sum V' D' H' hf hg hV hD hH i1 i2 => exact fun x hx => sum_holds hV (i1 x hx) (i2 x hx)
   | mul V' D' H' hf hg hV zf zg hD jD hH i1 i2 => exact fun x hx => hV _ _ (i1 x hx) (i2 x hx)
   | through φ P P₂ V' D' H' hf hφ hV hD hH i1 => exact fun x hx => hV _ (i1 x hx)
+  | two ψ P Q A B C V' D' H' hf hg hψ hV hD hH i1 i2 => exact fun x hx => hV _ _ (i1 x hx) (i2 x hx)
   | both hf hg D' H' hD hH two i1 i2 => exact fun x hx => ⟨max_le (i1 x hx).1 (i2 x hx).1, le_min (i1 x hx).2 (i2 x hx).2⟩
 
 omit [DecidableEq ι] in
@@ -125,12 +139,34 @@ lemma works_alive (h : Works X strict turn f V D H) : ∀ i, Alive (D i) := by
   | sum V' D' H' hf hg hV hD hH i1 i2 => exact fun i => (hD i).2.2
   | mul V' D' H' hf hg hV zf zg hD jD hH i1 i2 => exact fun i => (hD i).2.2
   | through φ P P₂ V' D' H' hf hφ hV hD hH i1 => exact fun i => (hD i).2.2
+  | two ψ P Q A B C V' D' H' hf hg hψ hV hD hH i1 i2 => exact fun i => (hD i).2.2
   | both hf hg D' H' hD hH two i1 i2 => exact fun i => (hD i).2.2
 
 lemma ends_some {o : Option Span} (h : Alive o) : ∃ a, (ends o).has a := by
   cases o with
   | none => exact ⟨0, le_rfl, le_rfl⟩
   | some S => obtain ⟨a, ha, -⟩ := h S rfl; exact ⟨a, ha⟩
+
+/-- One step: a function of a part, with any range that holds the products. -/
+lemma rises_known {φ : EReal → EReal} {P P₂ S : Span} {o : Option Span} {w : ℝ} {a b : EReal} (hw : 0 < w) (hφ : Known turn φ V P P₂) (lo : Alive o) (h : Rises (ends o) w a b) (ha : V.has a) (hb : V.has b) (hS : ∀ p s, P.has p → (ends o).has s → S.has (p * s)) : Rises S w (φ a) (φ b) := by
+  obtain ⟨p, hp, p0⟩ := hφ.alive
+  rcases hφ.slopes with rfl | hk
+  · cases o with
+    | none =>
+      have m := hS p 0 hp ⟨le_rfl, le_rfl⟩
+      rw [mul_zero] at m
+      rw [(rises_none hw).mp h]; exact rises_stay hw m _
+    | some T =>
+      obtain ⟨c, hc, c0⟩ := lo T rfl
+      have t := hS ⊤ c ⟨bot_le, le_rfl⟩ hc
+      have b := hS ⊥ c ⟨le_rfl, bot_le⟩ hc
+      rcases lt_or_gt_of_ne c0 with c0 | c0
+      · rw [EReal.top_mul_of_neg c0] at t; rw [EReal.bot_mul_of_neg c0] at b
+        exact rises_of (Or.inl (le_bot_iff.mp t.1)) (Or.inl (top_le_iff.mp b.2))
+      · rw [EReal.top_mul_of_pos c0] at t; rw [EReal.bot_mul_of_pos c0] at b
+        exact rises_of (Or.inl (le_bot_iff.mp b.1)) (Or.inl (top_le_iff.mp t.2))
+  · obtain ⟨c, hc⟩ := ends_some lo
+    exact rises_through hw hk h ha hb hp hc hS
 
 /-- **The claim in the proof of Lemma 5 (b)**: between two points of the box that differ in one parameter alone every part of the formula moves as its range of slopes allows. -/
 theorem slopes_say (h : Works X strict turn f V D H) {x : ι → ℝ} {i : ι} {s : ℝ} (hx : x ∈ X) (hs : Function.update x i s ∈ X) (hlt : x i < s) : Rises (ends (D i)) (s - x i) (f x) (f (Function.update x i s)) := by
@@ -173,26 +209,13 @@ theorem slopes_say (h : Works X strict turn f V D H) {x : ι → ℝ} {i : ι} {
         beta_reduce; rw [e, (rises_none hw).mp i1, (rises_none hw).mp i2]; exact (rises_none hw).mpr rfl
       · rw [e]; exact rises_of (Or.inl rfl) (Or.inl rfl)
     · exact rises_mul hw i1 i2 (ranges_hold_value hf _ hx) (ranges_hold_value hf _ hs) (ranges_hold_value hg _ hx) (ranges_hold_value hg _ hs) ha hb (hD i).2.1 (fun h k => j (Or.inl ⟨k, h⟩)) (fun h k => j (Or.inr ⟨k, h⟩))
-  | @through f V D H φ P P₂ V' D' H' hf hφ hV hD hH i1 =>
-    obtain ⟨p, hp, p0⟩ := hφ.alive
-    rcases hφ.slopes with rfl | hk
-    · cases e : D i with
-      | none =>
-        rw [e] at i1
-        beta_reduce; rw [(hD i).1.mpr e, (rises_none hw).mp i1]; exact (rises_none hw).mpr rfl
-      | some S =>
-        obtain ⟨a, ha, a0⟩ := works_alive hf i S e
-        have m := (hD i).2.1
-        rw [e] at m
-        have t := m ⊤ a ⟨bot_le, le_rfl⟩ ha
-        have b := m ⊥ a ⟨le_rfl, bot_le⟩ ha
-        rcases lt_or_gt_of_ne a0 with a0 | a0
-        · rw [EReal.top_mul_of_neg a0] at t; rw [EReal.bot_mul_of_neg a0] at b
-          exact rises_of (Or.inl (le_bot_iff.mp t.1)) (Or.inl (top_le_iff.mp b.2))
-        · rw [EReal.top_mul_of_pos a0] at t; rw [EReal.bot_mul_of_pos a0] at b
-          exact rises_of (Or.inl (le_bot_iff.mp b.1)) (Or.inl (top_le_iff.mp t.2))
-    · obtain ⟨a, ha⟩ := ends_some (works_alive hf i)
-      exact rises_through hw hk i1 (ranges_hold_value hf _ hx) (ranges_hold_value hf _ hs) hp ha (hD i).2.1
+  | through φ P P₂ V' D' H' hf hφ hV hD hH i1 => exact rises_known hw hφ (works_alive hf i) i1 (ranges_hold_value hf _ hx) (ranges_hold_value hf _ hs) (hD i).2.1
+  | @two f g V U D E H K ψ P Q A B C V' D' H' hf hg hψ hV hD hH i1 i2 =>
+    -- first the one part, then the other
+    obtain ⟨S, T, h1, h2, h3⟩ := (hD i).2.1
+    have mf := ranges_hold_value hf
+    have mg := ranges_hold_value hg
+    exact rises_trans (rises_known (φ := fun t => ψ t (g x)) hw (hψ.first _ (mg _ hx)) (works_alive hf i) i1 (mf _ hx) (mf _ hs) h1) (rises_known (φ := fun t => ψ (f (Function.update x i s)) t) hw (hψ.second _ (mf _ hs)) (works_alive hg i) i2 (mg _ hx) (mg _ hs) h2) h3.1 h3.2
   | both hf hg D' H' hD hH two i1 i2 => rw [(hD i).2.1]; exact rises_both i1 i2
 
 /-- **Lemma 5 (b)**, upwards: where the lower end of the range of the slope in a parameter is at least `δ > 0`, and the value is above minus infinity, going up in this parameter alone adds at least `δ` times the way. -/
@@ -245,6 +268,7 @@ theorem Works.part {Y : Set (ι → ℝ)} (h : Works X strict turn f V D H) (hY 
   | sum V' D' H' hf hg hV hD hH i1 i2 => exact .sum V' D' H' i1 i2 hV hD hH
   | mul V' D' H' hf hg hV zf zg hD jD hH i1 i2 => exact .mul V' D' H' i1 i2 hV zf zg hD jD hH
   | through φ P P₂ V' D' H' hf hφ hV hD hH i1 => exact .through φ P P₂ V' D' H' i1 hφ hV hD hH
+  | two ψ P Q A B C V' D' H' hf hg hψ hV hD hH i1 i2 => exact .two ψ P Q A B C V' D' H' i1 i2 hψ hV hD hH
   | both hf hg D' H' hD hH two i1 i2 => exact .both i1 i2 D' H' hD hH two
 
 end Surpyval.GeneralProver
