@@ -530,7 +530,7 @@ Theorems 1 and 3. :math:`\blacksquare`
 **Theorem 7.** (There is none.) *Let the best power law that stops at an age,* :math:`F =
 e^{r (y - m)}`, *stop at the last failure* :math:`m = y_T`, *let every range that is
 not a failure begin before* :math:`m`, *and let it be at least as likely as the other
-limit laws. There is a* :math:`k_0 > 0`, *given in the proof, such that every member
+limit laws. Let* :math:`\lambda_T`, *of the proof, be below 1. There is a* :math:`k_0 > 0`, *given in the proof, such that every member
 with* :math:`0 < k < k_0` *is less likely. So if the ceiling over the other members is
 below it, there is no best answer.*
 
@@ -540,8 +540,9 @@ the slopes that the log-likelihood of the law has, on the scale :math:`v = r (y 
 :math:`t = e^v / (1 - e^v)`, at the beginning :math:`v` of a range that :math:`m` is in;
 :math:`-t` and :math:`1 + t` at the ends of an interval before :math:`m`, :math:`v` now
 the difference of its ends; and one number :math:`\lambda_T` for the failures at
-:math:`m` that makes the sum, by weight, 0. That :math:`m` is the best place to stop
-is :math:`\lambda_T \le 1`. That :math:`r` is the best rate says that the slopes times
+:math:`m` that makes the sum, by weight, 0. Where no range ends at :math:`m`,
+:math:`\lambda_T \le 1` says that :math:`m` is the best place to stop. Where one does,
+:math:`\lambda_T` can be above 1, and the theorem says nothing. That :math:`r` is the best rate says that the slopes times
 the places add up to :math:`-E`.
 
 For a member :math:`u = \rho y - a` the slopes times :math:`u` add up to
@@ -651,57 +652,74 @@ at :math:`m = -1` is :math:`\kappa c (v - s) + s (v - \kappa c) \ge 0`.
 
 **Theorem 9.** *For* :math:`\mu \ge 1` *the best log-likelihood* :math:`\Lambda(\mu)`
 *over* :math:`\rho` *and* :math:`a` *has* :math:`\Lambda'' \le N (1.5 + 0.25 \log \mu) /
-\mu^2` *for* :math:`\log \mu \le 160`.
+\mu^2`: :math:`\Lambda + N (1.75 \log \mu + \frac18 \log^2 \mu)` *is concave.*
 
-*Proof.* Fix :math:`\mu_0`, and let :math:`p = 0.5 + 0.25 \log \mu_0` and :math:`z_0`
-the peak of :math:`f` at :math:`\mu_0`. Write :math:`z = A(\mu) t + b(\mu)`, with
-:math:`A = 1`, :math:`b = 0`, :math:`A' = -1 / \mu_0`, :math:`A'' = (p + 2) / \mu_0^2`,
-:math:`b' = 0` and :math:`b'' = (1 - p z_0) / \mu_0^2` at :math:`\mu_0`, and
-:math:`t = \hat \rho y - \hat a`. :math:`\Lambda` is the highest value over
-:math:`(\hat \rho, \hat a)` as well. The log-likelihood is smooth and strictly concave in
-them, so :math:`\Lambda''(\mu_0)` is the highest value, over the velocities of
-:math:`(\hat \rho, \hat a)`, of its second derivative along a line through the best
-point. Along a line the ends of the ranges in :math:`t` are linear, and
-:math:`\log \hat \rho` is concave. The log density of :math:`t` is
-:math:`h(\mu, t) = \log A + f(A t + b; \mu)`. With :math:`t' = \tau`
+*Proof.* Let :math:`p(\mu) = 0.5 + 0.25 \log \mu` and :math:`z_0` the peak of :math:`f`.
+
+*An inequality:* :math:`c^2 / V + p (z - z_0) f' \le 1` *at every* :math:`z`. *Below*
+:math:`z_0`, :math:`f' \ge 0`, so the second term is at most 0. And :math:`V = (\mu - 1)
+\kappa c + v \ge (v - 1) c + v`, as :math:`(\mu - 1) \kappa \ge v - 1` there, which is at
+least :math:`c^2 = (v - 1) c + \kappa c`, as :math:`\kappa c \le v / 2`.
+*Above it* let :math:`v_0 = e^{z_0}`, :math:`\alpha = v_0 - 1 = (\mu - 1) \kappa(v_0)`,
+:math:`s = v - v_0`, :math:`B = (\mu - 1) \kappa(v)`, :math:`t = p (z - z_0)` and
+:math:`g = -f' = v - 1 - B \ge 0`. Then :math:`V = c B + v`, and it is to be shown that
 
 .. math::
 
-    z' = -\frac{z}{\mu_0} + \tau , \qquad
-    z'' = A'' z + b'' + 2 A' \tau = -\frac{2 z'}{\mu_0} + \frac{1 + p (z -
-    z_0)}{\mu_0^2} , \qquad (\log A)'' = \frac{p + 1}{\mu_0^2} .
+    V - c^2 + t g V = v - c \kappa - g c + t g (c B + v) \ge 0 .
 
-So the second derivative of :math:`h` along a line, at its highest over :math:`\tau`,
-is as in the proof of Theorem 8 with these additions:
+It is so where :math:`t B \ge 1`, as :math:`c \kappa \le v / 2`. Elsewhere put in these
+bounds, each of which makes the left side no larger:
+
+- :math:`c \le v (v + 1) / (v + 2)` and :math:`\kappa \le 6 / (6 + 3 v + v^2)`, from the
+  first terms of :math:`e^v`;
+- :math:`t \ge (\alpha + 2) s / (4 \alpha + 4 + 2 s)`, as :math:`\log \mu \ge \alpha` and
+  :math:`\log (v / v_0) \ge 2 s / (2 v_0 + s)`.
+
+What is left is a concave quadratic in :math:`B`, not below 0 at the smaller of
+:math:`v - 1` and :math:`1 / t`. As :math:`\kappa(v) e^v / (v + 2)` rises, :math:`B \ge
+\alpha \frac{v + 2}{\alpha + 3} e^{-s}`, so it is enough to look there, and with any number
+:math:`w \le e^{-s}` in the place of :math:`e^{-s}`: :math:`1 - s + s^2 / 2 - s^3 / 6` up
+to :math:`s = 1`, then lines just below the tangents at 3/2, 7/4, 5/2 and 7/2, and 0 from
+:math:`s = 4` on. Times its denominators that is a polynomial in :math:`\alpha \ge 0` and
+:math:`s`. On each of the nine stretches of :math:`s` that 1/4, 1/2, 1, 5/4, 3/2, 2, 3 and
+4 make, it is a sum of squares and of products that are not below 0. These sums are
+written out, and checked, in ``LargerFamiliesExpoCells.lean``.
+
+*Paths between two members.* Take two shapes :math:`1 \le \mu_1 < \mu_2`, a member at each,
+:math:`\hat p = p(\mu_2)` and :math:`\hat z = z_0(\mu_1)`. For an age :math:`y` let
+:math:`z(\mu)` run from its place under the first to that under the second along the
+solution of
 
 .. math::
 
-    \frac{1}{\mu_0^2} \left( \frac{c^2}{V} + f' + p (z - z_0) f' + p \right) .
+    z'' = -\frac{2 z'}{\mu} + \frac{\hat p (z - \hat z)}{\mu^2} ,
 
-By Lemma 4 each row adds at most the mean of this over its range (a failure, its value).
-At the best point the slope in :math:`\hat a` is 0: the means of :math:`f'` over the rows'
-ranges add up, by weight, to 0, and the term :math:`f'` drops out. It remains that
-:math:`c^2 / V + p (z - z_0) f' \le 1` at every :math:`z`. *Below* :math:`z_0`,
-:math:`f' \ge 0`, so the second term is at most 0, and it is to be shown that
-:math:`c^2 \le V`: :math:`V \ge v \ge c` for :math:`\mu \ge 1`, and :math:`V = (\mu - 1)
-\kappa c + v \ge c v` as :math:`(\mu - 1) \kappa \ge v - 1` there and :math:`v \ge c`.
-So :math:`c^2 / V \le c / v < 1`.
-*Above it* let :math:`D = z - z_0` and :math:`g = -f' = v - 1 - (\mu - 1) \kappa \ge 0`.
-With :math:`(\mu - 1) \kappa = v - 1 - g` it is to be shown that :math:`V - c^2 + p D g V
-= v - c \kappa + g (p D V - c) \ge 0`. It is where :math:`p D \ge
-1`, as :math:`V \ge v \ge c` and :math:`c \kappa \le v - c \le v`. The rest,
-:math:`0 \le p D \le 1` and :math:`1 \le v_0 = e^{z_0} \le 162`, which is
-:math:`0 \le \log \mu \le 160`, is a bounded set of two numbers.
-*This step rests on a computation:* that set is covered by rectangles in
-:math:`(v_0, p D)`, and on each the expression is bounded from below with every part
-taken at the end that makes it least. :math:`p` rises with :math:`v_0`, so :math:`D` goes
-from the least :math:`p D` over the largest :math:`p` to the largest over the least.
-:math:`c` rises with :math:`v` and :math:`\kappa` falls. :math:`V` is taken as :math:`c
-\, (\mu - 1) \kappa + v`, with :math:`(\mu - 1) \kappa(v) = (v_0 - 1) \kappa(v) /
-\kappa(v_0)` at its own least end: that ratio falls with :math:`D`, and with
-:math:`v_0` at a fixed :math:`D`. Every rectangle has a bound above
-:math:`10^{-3}`, in double precision (``test_the_second_bound_holds_in_every_cell``).
-:math:`\blacksquare`
+that is with :math:`z - \hat z` a sum of two powers of :math:`\mu`, whose exponents are the
+roots of :math:`x^2 + x = \hat p`. At each :math:`\mu` between, :math:`z` is linear in
+:math:`y` with a rate :math:`A > 0`, so that is a member. With :math:`f_{\mu \mu} = -1 /
+\mu^2`, :math:`f_{\mu z} = \kappa` and :math:`\kappa - f' / \mu = c / \mu`, along a path
+
+.. math::
+
+    (\log A + f)'' \le \frac{1}{\mu^2} \left( \hat p + \frac{c^2}{V} + \hat p (z - \hat z)
+    f' \right) \le \frac{1 + \hat p + \hat p (\mu_2 - \mu_1) \mu_2}{\mu^2} .
+
+The last step is the inequality above: :math:`(z - z_0) f' \le 0` and :math:`p \le \hat p`;
+:math:`0 \le z_0 - \hat z \le \mu_2 - \mu_1`, as :math:`z_0` rises by no more than
+:math:`\mu`; and :math:`f' \le \mu`. Write :math:`K / \mu^2` for it. A failure's term plus
+:math:`K \log \mu` is therefore concave along the path. So is that of a range: at a shape
+between, :math:`z = \hat z + w_1 (z_1 - \hat z) + w_2 (z_2 - \hat z)` with :math:`w_1` and
+:math:`w_2` above 0, and after a change of scale of :math:`z_1` and :math:`z_2` this is
+Fact 1. So :math:`\Lambda + N K \log \mu` is concave from :math:`\mu_1` to :math:`\mu_2`.
+As the two shapes come together :math:`K` tends to :math:`1 + p`. So for every
+:math:`\epsilon > 0`, :math:`\Lambda + N (1.75 \log \mu + \frac18 \log^2 \mu) + \epsilon
+\log \mu` is concave next to every :math:`\mu \ge 1`, and hence on all of them; let
+:math:`\epsilon` fall to 0. :math:`\blacksquare`
+
+The program uses the bound for :math:`\log \mu` up to 156, as the last :math:`L` that it
+tries is 150; the theorem holds past that. A test of the package checks the inequality in
+cells as well, up to 160 (``test_the_second_bound_holds_in_every_cell``).
 
 So Lemma 3 holds with :math:`C = N (\mu \log \mu - \mu)` on :math:`\mu > 0`, from
 :math:`\mu = 0` on, and with :math:`C = -N (1.75 \log \mu + \frac18 \log^2 \mu)`, whose
@@ -822,7 +840,8 @@ one-sided rows, there is a best answer.*
 It needs the fit to be above the Frechet law: close to it no :math:`L` is large enough,
 and the answer is "not proven".
 
-**Theorem 12.** (There is none.) *Theorem 7 holds for the ExpoWeibull with* :math:`\mu` *in
+**Theorem 12.** (There is none.) *Theorem 7 holds for the ExpoWeibull, with the same condition*
+:math:`\lambda_T < 1`, *with* :math:`\mu` *in
 the place of* :math:`k`, *with* 0 *in the place of* :math:`\gamma`,
 :math:`2 / \sqrt e` *in that of* :math:`1 / e`, *and* :math:`e^{-e^{u / k} / 2}` *in that of*
 :math:`e^{-e^{u / k}}`: *so* :math:`k_0 = \frac{n_T}{2 A} e^{1 - C / A}`, *with*
@@ -985,8 +1004,7 @@ What is not proven here
 - *GeneralizedGamma and ExpoWeibull:* whether there is a best answer where the best
   limit law stops between two ages or at the end of a range and no member is found above
   it; and near a tie with a limit law.
-- *ExpoWeibull:* the same where the Frechet law is the best limit; and Theorem 9 past
-  :math:`\log \mu = 160`.
+- *ExpoWeibull:* the same where the Frechet law is the best limit.
 - *GeneralizedF:* that a fit is the highest, and "none" beyond Theorems 2 and 3.
 - *Beta4:* whether an upper limit is reached.
 - The relative errors of the last section.
