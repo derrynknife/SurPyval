@@ -15,6 +15,7 @@ Read: READY at f73e97b17
 **The definitions.** A row is `SeenRow` of `LogisticSolved.lean` (`Seen` of `Definitions.lean` with a weight). The law is `normalChance` and `normalDens` of `NormalRegression.lean`. The unknowns are `θ = (b, a')` with `a' = -μ/σ`: the page has `a = μ/σ`,
 the other sign, which changes no length and no bound. A row may have covariates, and the mean is then `m + κ'z`; the page is the case without any (`p = 0`). `Covers` asks of `Λ` that it is at least each of the numbers that the page's `Λ` is the largest of.
 In Corollary 1 for the LogNormal the loosened rows are those on the logs of the ages.
+For the LogNormal every age is above 0 (`AgesPos`): a unit known to have failed between the age 0 and an age `y`, which the package takes, is here the row "failed by `y`".
 
 **The general parts** (`NormalDirectSteps`, `NormalDirectRate`, `NormalDirectLook`) are of any smooth, strictly convex function on a half space, `Fall`, and can be used for other pages: `Fall.Smooth.fall_newton_seq` (the halved steps get there), `Fall.Smooth.newton_ends` (whole steps
 and squares), `Fall.Smooth.fall_look` (one look).
