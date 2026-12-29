@@ -27,7 +27,12 @@ its atoms and failures (`Data`). *Every law* means any probability law above 0.
 | Theorem 11 | The Cox criterion: concave in `(β, ω)`; `P` convex, falling, at most 0; `C` concave, rising to 0; the two forms agree; when there is a best answer | Cox, Breslow or Efron, strata and late entry in the risk sets | `coxP_concave`, `coxSup_facts`, `coxC_facts`, `cox_forms_agree`, `cox_best`, `cox_none_if_separated` | `FrailtyCox`, `FrailtyCoxFit` | |
 | Theorem 12 | A bound on `P` next to a variance of 0, and that it is convex | as Theorem 11 | `cox_near_zero`, `cox_near_zero_convex` | `FrailtyCoxFit` | The remarks after it |
 | Theorem 13a | Where a combination of the covariates separates there is no fit, with any penalty on the effects | Cox, Breslow or Efron | `cox_none_if_separated`, `cox_no_fit_if_separated` | `FrailtyCox` | Several random effects are any `ω`-penalty only where they enter by one effect a unit's group |
-| Theorems 4, 6, 8, 13, 14, 16, 17, 17a, 18, 19, 19a, 20, 21, 22, 23, 24; Lemmas 4, 5, 6 | | | *not yet* | | |
+| Theorem 16 (a) | With units inspected, where a direction separates one step along it is better | failures, running, inspected | `inspected_none_if_separated` | `FrailtyInspectedBest` | |
+| Theorem 16 (b) | Where none does, and for a Weibull the data say something of the shape, there is a best answer over each compact set of variances | the same | `inspected_exists_best`, `gamma_inspected_best`, `lognormal_inspected_best`, `invGauss_inspected_best` | `FrailtyInspectedBest` | |
+| Theorem 17 | Without a gathering direction, and with a held group, there is one over all variances | the same | `gamma_inspected_all`, `lognormal_inspected_all` | `FrailtyInspectedEnd` | |
+| Theorem 17a | With a failure in every held group only a direction with a rising shape counts | the same | `gamma_inspected_failures`, `lognormal_inspected_failures` | `FrailtyInspectedEnd` | |
+| Theorem 18 | The inverse Gaussian needs no more than a unit in each group that is not one found failed | the same, with a level | `invGauss_inspected_all` | `FrailtyInspectedInvGauss` | |
+| Theorems 4, 6, 8, 13, 14, 19, 19a, 20, 21, 22, 23, 24; Lemmas 4, 5, 6 | | | *not yet* | | |
 
 The positive stable law is taken as any law with `E[exp(-s u)] = exp(-s^α)`; that there is one is not shown.
 
