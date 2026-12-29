@@ -6,7 +6,7 @@ import Mathlib
 `docs/proofs/weibull_direct_any.rst`, Theorem 4, for any function `val` of a shape `b > 0` and a second number, and any tests (`Tools`): a ceiling `C u v` of a piece of the shapes, one for all shapes up to an end and one for all from an end on, and a test
 `T u v p` that finds the one highest place `p` over a piece. `Round` is one turn through the ends and the pieces that are open. In a turn they can be taken in any order, with the highest value found so far at that moment.
 
-`search_right`: when nothing is open the highest of the places found is best, and every best one is among them. `search_ends`: every search comes to that, if each small piece passes one of the two tests.
+`weibullAny_frame_right`: when nothing is open the highest of the places found is best, and every best one is among them. `weibullAny_frame_ends`: every search comes to that, if each small piece passes one of the two tests.
 -/
 
 open Set Filter Topology
@@ -163,7 +163,7 @@ lemma search_holds {S : ℕ → State} (h : Search val C below above T S) (n : �
 
 include hT in
 /-- **It is right when it ends.** -/
-theorem search_right {S : ℕ → State} (h : Search val C below above T S) {n : ℕ} (hf : Finished (S n)) :
+theorem weibullAny_frame_right {S : ℕ → State} (h : Search val C below above T S) {n : ℕ} (hf : Finished (S n)) :
     (∃ p ∈ (S n).found, 0 < p.1 ∧ ∀ x : ℝ × ℝ, 0 < x.1 → val x ≤ val p) ∧ ∀ x : ℝ × ℝ, 0 < x.1 → (∀ y : ℝ × ℝ, 0 < y.1 → val y ≤ val x) → x ∈ (S n).found := by
   have H := search_holds hT h n
   obtain ⟨f1, f2, f3⟩ := hf
@@ -320,7 +320,7 @@ lemma finds {S : ℕ → State} (h : Search val C below above T S) : ∃ n, (S n
 
 include hT hE in
 /-- **It ends.** -/
-theorem search_ends {S : ℕ → State} (h : Search val C below above T S) : ∃ n, Finished (S n) := by
+theorem weibullAny_frame_ends {S : ℕ → State} (h : Search val C below above T S) : ∃ n, Finished (S n) := by
   have H := search_holds hT h
   obtain ⟨N, hN⟩ := finds hT hE h
   have top : ∀ n, N ≤ n → (S n).h = val x := fun n hn => by
@@ -419,5 +419,5 @@ end
 
 end Surpyval.WeibullAnySearch
 
-#print axioms Surpyval.WeibullAnySearch.search_right
-#print axioms Surpyval.WeibullAnySearch.search_ends
+#print axioms Surpyval.WeibullAnySearch.weibullAny_frame_right
+#print axioms Surpyval.WeibullAnySearch.weibullAny_frame_ends

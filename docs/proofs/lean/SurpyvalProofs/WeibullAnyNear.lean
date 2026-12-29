@@ -3,7 +3,7 @@ import Mathlib
 /-!
 # Near enough to a peak: Theorem 1
 
-`docs/proofs/weibull_direct_any.rst`, Theorem 1, for any function `ℓ` of finitely many numbers with continuous third slopes on an open convex set, and the known fact that it uses (Banach 1938, `cubic_mixed`): a bound of the
+`docs/proofs/weibull_direct_any.rst`, Theorem 1, for any function `ℓ` of finitely many numbers with continuous third slopes on an open convex set, and the known fact that it uses (Banach 1938, `weibullAny_cubic_mixed`): a bound of the
 third slope along one direction three times is one along any three directions.
 
 `slope ℓ p v`, `bend ℓ p v w` and `third ℓ p u v w` are the slopes of `ℓ` at `p` along the directions given. Lengths are `len ℓ p0 v = √(v'Jv)` with `J` minus the second slopes at `p0`.
@@ -201,7 +201,7 @@ lemma cubic_two {T : V →L[ℝ] V →L[ℝ] V →L[ℝ] ℝ} (hT : Triple T) {�
     exact key
 
 /-- **The known fact** (Banach 1938): a symmetric form of three vectors, bounded along one direction three times, is so along any three. -/
-theorem cubic_mixed {T : V →L[ℝ] V →L[ℝ] V →L[ℝ] ℝ} (hT : Triple T) {Λ : ℝ} (hL : 0 ≤ Λ) (h : ∀ v, |T v v v| ≤ Λ * size B v ^ 3) (u v w : V) : |T u v w| ≤ Λ * size B u * size B v * size B w := by
+theorem weibullAny_cubic_mixed {T : V →L[ℝ] V →L[ℝ] V →L[ℝ] ℝ} (hT : Triple T) {Λ : ℝ} (hL : 0 ≤ Λ) (h : ∀ v, |T v v v| ≤ Λ * size B v ^ 3) (u v w : V) : |T u v w| ≤ Λ * size B u * size B v * size B w := by
   refine square_mixed hB (hT.last u) (mul_nonneg hL (size_nonneg u)) (fun v => ?_) v w
   rcases eq_or_ne u 0 with rfl | hu
   · simp [size_zero]
@@ -222,4 +222,4 @@ end
 
 end Surpyval.WeibullAnyNear
 
-#print axioms Surpyval.WeibullAnyNear.cubic_mixed
+#print axioms Surpyval.WeibullAnyNear.weibullAny_cubic_mixed

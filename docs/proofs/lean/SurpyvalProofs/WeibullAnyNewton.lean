@@ -105,7 +105,7 @@ lemma Near.seg {p q : V} (hp : p ∈ Ball ℓ p0 ρ) (hq : q ∈ Ball ℓ p0 ρ)
   rw [e]; exact size_seg h.product hp hq h0 h1
 
 lemma Near.third_mixed {p : V} (hp : p ∈ Ball ℓ p0 ρ) (u v w : V) : |third ℓ p u v w| ≤ Λ * len ℓ p0 u * len ℓ p0 v * len ℓ p0 w :=
-  cubic_mixed h.product (third_triple h.opn h.smooth (h.ball p hp)) h.lam_nonneg (h.bound p hp) u v w
+  weibullAny_cubic_mixed h.product (third_triple h.opn h.smooth (h.ball p hp)) h.lam_nonneg (h.bound p hp) u v w
 
 /-- The second slopes change by at most `Λ` times the distance. -/
 lemma Near.bend_moves {p q : V} (hp : p ∈ Ball ℓ p0 ρ) (hq : q ∈ Ball ℓ p0 ρ) (v w : V) : |bend ℓ q v w - bend ℓ p v w| ≤ Λ * len ℓ p0 (q - p) * len ℓ p0 v * len ℓ p0 w := by
