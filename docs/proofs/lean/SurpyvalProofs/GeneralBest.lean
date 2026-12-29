@@ -6,7 +6,8 @@ import SurpyvalProofs.RidgeConcave
 Nothing here is a statement of a page. These are the steps that most pages take, for any function, so that a file about one
 family has only to give its own slopes and limits.
 
-* **Concave.** `concaveOn_of_derivs`, `strictConcaveOn_of_derivs`: from the second derivative. `highest_of_flat`: a flat place
+* **Concave.** `concaveOn_of_derivs`, `strictConcaveOn_of_derivs`: from the second derivative;
+  `concaveOn_of_lines`, `strictConcaveOn_of_lines`: the same for any number of numbers, line by line. `highest_of_flat`: a flat place
   of a concave function is a highest one. `highest_unique`. `highest_of_top`, `highest_of_peak`: no peak but the best.
 * **There is a best answer.** `exists_highest_of_bounded`: the places as high as one given place are in a compact part.
   `exists_highest_line`, `exists_highest_pos`, `exists_highest_Ioo`: the function falls to `-∞` at both ends.
@@ -93,6 +94,32 @@ lemma highest_unique (hf : StrictConcaveOn ℝ J f) (hx : Highest f J x) (hy : H
 lemma highest_lt (hf : StrictConcaveOn ℝ J f) (hx : Highest f J x) (hy : y ∈ J) (hne : y ≠ x) : f y < f x := by
   refine lt_of_le_of_ne (hx.2 y hy) fun he => hne ?_
   exact highest_unique hf ⟨hy, fun z hz => by rw [he]; exact hx.2 z hz⟩ hx
+
+/-- A function is concave if it is concave along each line, seen from its slopes: `d1`, `d2` are the first and the second one on
+the way from `x` to `y`. -/
+lemma concaveOn_of_lines (hJ : Convex ℝ J)
+    (h : ∀ x ∈ J, ∀ y ∈ J, ∃ d1 d2 : ℝ → ℝ, ∀ t ∈ Icc (0 : ℝ) 1,
+      HasDerivAt (fun t : ℝ => f (x + t • (y - x))) (d1 t) t ∧ HasDerivAt d1 (d2 t) t ∧ d2 t ≤ 0) : ConcaveOn ℝ J f := by
+  refine ⟨hJ, fun x hx y hy a b ha hb hab => ?_⟩
+  obtain ⟨d1, d2, hd⟩ := h x hx y hy
+  have := (concaveOn_of_derivs (convex_Icc (0 : ℝ) 1) hd).2 (left_mem_Icc.2 zero_le_one) (right_mem_Icc.2 zero_le_one) ha hb hab
+  have e : x + (a • (0 : ℝ) + b • (1 : ℝ)) • (y - x) = a • x + b • y := by
+    obtain rfl : a = 1 - b := by linarith
+    simp only [smul_eq_mul, mul_zero, mul_one, zero_add, smul_sub, sub_smul, one_smul]; abel
+  beta_reduce at this; rw [e] at this; simpa using this
+
+/-- The same, strictly. -/
+lemma strictConcaveOn_of_lines (hJ : Convex ℝ J)
+    (h : ∀ x ∈ J, ∀ y ∈ J, x ≠ y → ∃ d1 d2 : ℝ → ℝ, ∀ t ∈ Icc (0 : ℝ) 1,
+      HasDerivAt (fun t : ℝ => f (x + t • (y - x))) (d1 t) t ∧ HasDerivAt d1 (d2 t) t ∧ d2 t < 0) : StrictConcaveOn ℝ J f := by
+  refine ⟨hJ, fun x hx y hy hne a b ha hb hab => ?_⟩
+  obtain ⟨d1, d2, hd⟩ := h x hx y hy hne
+  have := (strictConcaveOn_of_derivs (convex_Icc (0 : ℝ) 1) hd).2 (left_mem_Icc.2 zero_le_one) (right_mem_Icc.2 zero_le_one)
+    zero_ne_one ha hb hab
+  have e : x + (a • (0 : ℝ) + b • (1 : ℝ)) • (y - x) = a • x + b • y := by
+    obtain rfl : a = 1 - b := by linarith
+    simp only [smul_eq_mul, mul_zero, mul_one, zero_add, smul_sub, sub_smul, one_smul]; abel
+  beta_reduce at this; rw [e] at this; simpa using this
 
 variable [TopologicalSpace E] [IsTopologicalAddGroup E] [ContinuousSMul ℝ E]
 

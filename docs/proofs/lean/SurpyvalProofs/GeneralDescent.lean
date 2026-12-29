@@ -146,7 +146,7 @@ structure Halves (D : Set E) (f : E → ℝ) (g : E → E →L[ℝ] ℝ) (v : E 
   first_pos : ∀ x ∈ D, ∃ r > 0, ∀ᶠ y in 𝓝 x, y ∈ D → r ≤ first y
 
 /-- The halving ends, and its step stays in the domain and goes down. -/
-theorem halving_ends (h : Halves D f g v c first s) (hx : x ∈ D) :
+theorem halving_stops (h : Halves D f g v c first s) (hx : x ∈ D) :
     (∃ i : ℕ, Enough D f g v c x (first x / 2 ^ i)) ∧ halved D f g v c first x ∈ D ∧ f (halved D f g v c first x) ≤ f x := by
   classical
   have fp : 0 < first x := by
@@ -184,7 +184,7 @@ lemma halving_falls (h : Halves D f g v c first s) (hx : x ∈ D) (hne : x ≠ s
   have hc := h.share.1
   refine ⟨c * l * (-(g x (v x)) / 2), mul_pos (mul_pos hc hl) (by linarith), ?_⟩
   filter_upwards [hev, hfirst, cgv.eventually (gt_mem_nhds (show g x (v x) < g x (v x) / 2 by linarith))] with y hy hfy h2 hyD
-  have hex := (halving_ends h hyD).1
+  have hex := (halving_stops h hyD).1
   have e : halvings D f g v c first y = Nat.find hex := by rw [halvings, dite_eq_left hex]
   have hs := Nat.find_spec hex
   rw [← e] at hs
@@ -209,7 +209,7 @@ lemma halving_falls (h : Halves D f g v c first s) (hx : x ∈ D) (hne : x ≠ s
 it. -/
 theorem halving_arrives (h : Halves D f g v c first s) (hs : ∀ x ∈ D, f s ≤ f x) (hx₀ : x₀ ∈ D)
     (hK : IsCompact {x | x ∈ D ∧ f x ≤ f x₀}) : Tendsto (fun i => (halved D f g v c first)^[i] x₀) atTop (𝓝 s) :=
-  steps_arrive (fun _ hx => (halving_ends h hx).2) (fun _ hx hne => halving_falls h hx hne) hx₀ hK ⟨f s, hs⟩
+  steps_arrive (fun _ hx => (halving_stops h hx).2) (fun _ hx hne => halving_falls h hx hne) hx₀ hK ⟨f s, hs⟩
 
 end Halving
 
