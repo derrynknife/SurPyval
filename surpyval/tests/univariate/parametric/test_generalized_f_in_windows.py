@@ -7,6 +7,11 @@ import numpy as np
 import pytest
 
 import surpyval as sp
+from surpyval.univariate.parametric.distributions._laplace_limit import (
+    best_laplace,
+    laplace_neg_ll,
+)
+from surpyval.utils.surpyval_data import SurpyvalData
 
 #: Seven failures and two units still running. The Laplace law of the log time
 #: that fits best has no failures above its middle to 1e-12 of its rates
@@ -43,3 +48,44 @@ def test_no_member_is_on_a_ridge_with_a_rate_of_0(number):
     # (the shapes a c = 0.05 and b c = 0.2)
     assert mu == 1.0 and sigma == pytest.approx(0.1 * 5)
     assert Q == pytest.approx(15 / 5) and P == pytest.approx((25 - 9) / 2)
+
+
+#: Laws ``(mu, a, b)`` and their negative log-likelihood of the sample at 60
+#: digits
+LAWS = [
+    ((1.108827, 15330.31, 1.024e-12), 14.776882311310),
+    ((1.108892598075666, 1e6, 1e-9), 14.776314036794),
+    ((1.5, 3.0, 2.0), 19.606183764846),
+    ((1.5, 3.0, 1e-9), 16.908657054270),
+    ((1.5, 1e-9, 3.0), 65.294591701996),
+]
+
+
+def _data():
+    windows = np.column_stack([WINDOWS["tl"], WINDOWS["tr"]])
+    return SurpyvalData(X, WINDOWS["c"], None, windows)
+
+
+@pytest.mark.parametrize("law, exact", LAWS)
+def test_the_limit_keeps_its_digits_at_a_rate_next_to_0(law, exact):
+    """The member next to the first was 0.015 more likely than it, and
+    than every law."""
+    assert laplace_neg_ll(_data(), law) == pytest.approx(exact, abs=1e-10)
+
+
+def test_the_limits_value_is_that_of_the_law_it_names():
+    data = _data()
+
+    def neg_ll(params):
+        return sp.GeneralizedF._neg_ll_func(data, *params, 0.0, 0.0, 1.0)
+
+    with np.errstate(all="ignore"):
+        found = sp.GeneralizedF._ridge_limits(neg_ll, [2.0, 0.5, 0.3, 1], data)
+    value, law = found["best"]
+    assert value == laplace_neg_ll(data, law)
+    # The laws come down to this one at 60 digits, its rate below mu without
+    # end and that above it 0
+    assert 14.7763096597 - 1e-10 < value < 14.7763096597 + 1e-7
+    assert laplace_neg_ll(data, best_laplace(data)) == pytest.approx(
+        14.7763096597, abs=1e-8
+    )

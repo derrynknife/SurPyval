@@ -37,7 +37,7 @@ from .._weighted import searched_neg_ll
 from ._cut_off_laws import best_cut_off_law
 from ._gamma_edge import GammaEdge
 from ._generalized_f_life import mean_residual_life
-from ._laplace_limit import best_laplace, laplace_regions
+from ._laplace_limit import best_laplace, laplace_neg_ll, laplace_regions
 from ._limits import plain_likelihood
 from ._quantile import broadcast_values, solve_log_tails
 from ._stable import (
@@ -637,9 +637,9 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
         They are searched from the fit ``params``, and that finds the peak
         next to it: there can be one at every failure. So with the ``data``
         whose plain likelihood ``neg_ll`` is, the limit's own likelihood is
-        searched too (``best_laplace``), from every failure, and what it
-        finds is taken where ``neg_ll`` has a member there that is more
-        likely."""
+        searched too (``best_laplace``), from every failure, the more
+        likely of the two is taken, and its value is the limit's own
+        (``laplace_neg_ll``)."""
         params = onp.asarray(params, dtype=float)
         if params.size != 4 or not onp.all(onp.isfinite(params)):
             return None
@@ -690,8 +690,8 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
         rates = float(onp.exp(u[1])), float(onp.exp(u[2]))
         at_best = (full, (float(u[0]), *rates))
         if data is not None and plain_likelihood(self, neg_ll, params, data):
-            symmetric = self._more_likely(nll, symmetric, data, True)
-            at_best = self._more_likely(nll, at_best, data, False)
+            symmetric = self._more_likely(symmetric, data, True)
+            at_best = self._more_likely(at_best, data, False)
         full, sym = at_best[0], symmetric[0]
         if not onp.isfinite(full):
             return None
@@ -711,16 +711,15 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
         }
 
     @staticmethod
-    def _more_likely(
-        nll: Any, found: tuple, data: Any, symmetric: bool
-    ) -> tuple:
+    def _more_likely(found: tuple, data: Any, symmetric: bool) -> tuple:
         """``found``, a ``(nll, (mu, a, b))`` of the limit, or the one that
-        ``best_laplace`` finds where its member is more likely by more than
-        the rounding of the two."""
+        ``best_laplace`` finds where it is more likely by more than the
+        rounding of the two, with the limit's own likelihood of ``data``."""
+        found = laplace_neg_ll(data, found[1]), found[1]
         law = best_laplace(data, symmetric)
         if law is None:
             return found
-        value = nll(*law)
+        value = laplace_neg_ll(data, law)
         margin = 1e-7 * max(1.0, abs(value))
         return (value, law) if value < found[0] - margin else found
 
@@ -820,7 +819,7 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
 
         law = best_laplace(data)
         if law is not None:
-            inside = most - float(neg_ll(member(*law)))
+            inside = most - laplace_neg_ll(data, law)
             if inside > 0:
                 out += laplace_regions(data, law, inside, member)
         return out
