@@ -335,7 +335,7 @@ theorem weibull_cover_under (hD : D.Legal) {xb L g : ℝ} (hxb : 0 < xb) (h : We
 
 /-- **Theorems 6 and 17** of additive_weibull.rst, for a Weibull of which some unit was watched from 0 (all of them, in Theorem 6). `L` is no more than the log-likelihood of the fit. If the code
 reports the gap `g`, no shape, scale and coefficients are more than `g` above the fit. -/
-theorem weibull_fit_in_hand (hD : D.Legal) {xb L g : ℝ} (hxb : 0 < xb) (h : WeibullCover D xb L g) {s₀ t₀ : ℝ} {β₀ : Fin p → ℝ} (hL : L ≤ D.logLik (weib xb s₀ t₀) β₀) :
+theorem weibull_fit_in_hand (hD : D.Legal) {xb L g : ℝ} (hxb : 0 < xb) (h : WeibullCover D xb L g) {s₀ t₀ : ℝ} {β₀ : Fin p → ℝ} (_ : D.Finite (weib xb s₀ t₀) β₀) (hL : L ≤ D.logLik (weib xb s₀ t₀) β₀) :
     ∀ s t β, 0 < s → 0 < t → D.Finite (weib xb s t) β → D.logLik (weib xb s t) β ≤ D.logLik (weib xb s₀ t₀) β₀ + g :=
   fun s t β hs ht hβ => (weibull_cover_under hD hxb h s hs t ht β hβ).trans (add_le_add_left hL g)
 
@@ -380,7 +380,7 @@ theorem gompertz_cover_under (hD : D.Legal) {xb L g : ℝ} (hxb : 0 < xb) (h : G
     (fun a ha t _ i => by rw [gomp_cum_eq, gomp_cum_eq]; have := (u0 a ha).ne'; field_simp) a hsr t ht β hβ
 
 /-- **Theorems 10 and 17** of additive_weibull.rst, of Theorem 6: the same for a Gompertz, with late entry or without. -/
-theorem gompertz_fit_in_hand (hD : D.Legal) {xb L g : ℝ} (hxb : 0 < xb) (h : GompertzCover D xb L g) {a₀ t₀ : ℝ} {β₀ : Fin p → ℝ} (hL : L ≤ D.logLik (gomp xb a₀ t₀) β₀) :
+theorem gompertz_fit_in_hand (hD : D.Legal) {xb L g : ℝ} (hxb : 0 < xb) (h : GompertzCover D xb L g) {a₀ t₀ : ℝ} {β₀ : Fin p → ℝ} (_ : D.Finite (gomp xb a₀ t₀) β₀) (hL : L ≤ D.logLik (gomp xb a₀ t₀) β₀) :
     ∀ a t β, 0 < t → D.Finite (gomp xb a t) β → D.logLik (gomp xb a t) β ≤ D.logLik (gomp xb a₀ t₀) β₀ + g :=
   fun a t β ht hβ => (gompertz_cover_under hD hxb h a (mem_univ a) t ht β hβ).trans (add_le_add_left hL g)
 
@@ -438,7 +438,7 @@ theorem late_cover_under (hD : D.Legal) {xb L g : ℝ} (hxb : 0 < xb) (h : LateC
     exact this
 
 /-- **Theorem 17** of additive_weibull.rst, for a Weibull of which every unit entered late: no member, and no limit of members at the shape 0, is more than the gap above the fit. -/
-theorem weibull_late_fit_in_hand (hD : D.Legal) {xb L g : ℝ} (hxb : 0 < xb) (h : LateCover D xb L g) {s₀ t₀ : ℝ} {β₀ : Fin p → ℝ} (hL : L ≤ D.logLik (weib xb s₀ t₀) β₀) :
+theorem weibull_late_fit_in_hand (hD : D.Legal) {xb L g : ℝ} (hxb : 0 < xb) (h : LateCover D xb L g) {s₀ t₀ : ℝ} {β₀ : Fin p → ℝ} (_ : D.Finite (weib xb s₀ t₀) β₀) (hL : L ≤ D.logLik (weib xb s₀ t₀) β₀) :
     (∀ s t β, 0 < s → 0 < t → D.Finite (weib xb s t) β → D.logLik (weib xb s t) β ≤ D.logLik (weib xb s₀ t₀) β₀ + g) ∧
       ∀ v β, 0 ≤ v → (∀ i, 0 ≤ v / D.x i + β ⬝ᵥ D.z i) → (∀ i ∈ D.failed, 0 < v / D.x i + β ⬝ᵥ D.z i) → limitLik D v β ≤ D.logLik (weib xb s₀ t₀) β₀ + g := by
   obtain ⟨a, b⟩ := late_cover_under hD hxb h

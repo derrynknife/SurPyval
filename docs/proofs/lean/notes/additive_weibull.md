@@ -35,11 +35,12 @@ cover the shapes in between, each with the numbers of Theorem 2 (`RangeProof`); 
 member, and in `LateCover` no point of the limit at the shape 0, is then more than the gap above the fit. They allow for the `10⁻⁸` that the code adds at large shapes, and for the units in which it counts the
 scale of a falling Gompertz. Not in Lean:
 - that the code's ranges hold the exact numbers (rounding; `general_prover.rst`), and that it has such numbers whenever it reports a gap. That was read, and not proven.
-- a fit on the edge of the support, of which Theorem 6 is about the number reported. In Lean the level `L` is at most the log-likelihood of the fit.
+- that the gap is at most 1e-6: the code reports none that is larger. Lean's gap `g` is any number.
+- a fit on the edge of the support, of which Theorem 6 is about the number reported. In Lean the fit is a point at which the log-likelihood is a number, and the level `L` is at most that.
 
 **Theorem 7.** The rows are the page's. The page shows a point above -23.39 at the shape 0.6 and one at 2.35, and all below -23.8 at 1.2. In Lean the points are at 1/2 and 2, above -23.6, and all at
-the shape 1 are below -23.9, as there the numbers are fractions. It then takes the highest member up to the shape 1 and the highest from there on; nothing near either is higher. That the peaks are at 0.60
-and 2.35 and are as high as each other to within 0.003 is not in Lean.
+the shape 1 are below -23.9, as there the numbers are fractions. It then takes the highest member up to the shape 1 and the highest from there on; nothing near either is higher. So these are tops, and it is not
+shown that they are strict. That they are at 0.60 and 2.35, as high as each other to within 0.003, and the page's levels at 0.6, 1.2 and 2.35 are computed, and not in Lean.
 
 **Tried against the package.** `logLik` and the support as they stand here, worked out in Python, beside `neg_ll` of the additive hazards models with a Weibull and a Gompertz baseline: 210 random
 samples of 6 to 15 units with one or two covariates and weights of 1 to 3, a third with no late entry, a third with some, a third where all entered late, each at 60 random shapes, scales and
