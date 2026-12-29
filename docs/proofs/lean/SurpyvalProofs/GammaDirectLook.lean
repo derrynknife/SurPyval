@@ -10,14 +10,14 @@ Theorem 3 of `docs/proofs/gamma_direct.rst` for SurPyval's rows, failures (one a
   within the length `ρ`, and the log-likelihood is higher there by at most `γ² / μ`.
 * `rTwo_rises`, `rOne_rises`, `rOne_le_rZero`, `gamma_one_look_fewer`: Corollary 1, fewer places to look at.
 
-That the best answer is one rests on `T`, the inequality of Lemma 8 of `docs/proofs/gamma_beta_gompertz.rst` (Theorem 19 there).
+That the best answer is one is Theorem 19 of `docs/proofs/gamma_beta_gompertz.rst` (`GammaRunningTilts`).
 -/
 
 open Real Set Filter Topology MeasureTheory
 
 namespace Surpyval.GammaDirectLook
 
-open GammaDirectLaw GammaDirectDigamma GammaDirectScale GammaDirectSlopes GammaDirectRunning GammaDirectThird GammaDirectUnit GammaBetaGompertzExists GammaDirectLik GammaBetaGompertzTilts GammaDirectBest
+open GammaRunningTilts GammaDirectLaw GammaDirectDigamma GammaDirectScale GammaDirectSlopes GammaDirectRunning GammaDirectThird GammaDirectUnit GammaBetaGompertzExists GammaDirectLik GammaBetaGompertzTilts GammaDirectBest
 
 variable {rows : List Row}
 
@@ -129,7 +129,7 @@ lemma compact_near (κ θ ρ : ℝ) : IsCompact {p : ℝ × ℝ | moveSq κ (p.1
 
 /-- **Theorem 3** of gamma_direct.rst. Failures, one at least, and units still running, with any weights; `(κ, θ)` is any point. `γ = slopeLen` is the length of the slope there, `μ > 0` is at most the least eigenvalue of `H` on the scale of `diag(A, k)`, and
 `Λ = 1030 q³ ∑ n R` with `R` the page's (or larger numbers). If `ρ = 5 γ / μ` is at most `1 / (500 q)` and `μ / (2 Λ)`, there is a best answer, within the length `ρ`, and the log-likelihood is higher there by at most `γ² / μ`. -/
-theorem gamma_one_look (h : ∀ row ∈ rows, row.Watched) (hf : ∃ row ∈ rows, IsFailure row) (T : ∀ k, 0 < k → ∀ s, Tilted k s) {κ θ μ : ℝ} {R : Row → ℝ} (hR : ∀ row ∈ rows, rowR κ θ row ≤ R row)
+theorem gamma_one_look (h : ∀ row ∈ rows, row.Watched) (hf : ∃ row ∈ rows, IsFailure row) {κ θ μ : ℝ} {R : Row → ℝ} (hR : ∀ row ∈ rows, rowR κ θ row ≤ R row)
     (hμ : 0 < μ) (eig : ∀ a b, μ * moveSq κ a b ≤ -likTwo rows a b κ θ) (h1 : 5 * slopeLen rows κ θ / μ ≤ 1 / (500 * reach κ))
     (h2 : 5 * slopeLen rows κ θ / μ ≤ μ / (2 * (1030 * reach κ ^ 3 * (rows.map fun row => row.n * R row).sum))) :
     ∃ z : ℝ × ℝ, (∀ p, p ≠ z → scaledLik rows p < scaledLik rows z) ∧ moveSq κ (z.1 - κ) (z.2 - θ) ≤ (5 * slopeLen rows κ θ / μ) ^ 2 ∧
@@ -158,7 +158,7 @@ theorem gamma_one_look (h : ∀ row ∈ rows, row.Watched) (hf : ∃ row ∈ row
       rcases div_eq_zero_iff.1 this with e | e
       · exact pow_eq_zero_iff two_ne_zero |>.1 e
       · exact absurd e hk.ne'
-    exact ⟨(κ, θ), gamma_one_peak_of_tilts h hf T e1 e2, by simp [moveSq]; positivity, by simp; positivity⟩
+    exact ⟨(κ, θ), gamma_one_peak_of_tilts h hf tilted e1 e2, by simp [moveSq]; positivity, by simp; positivity⟩
   · -- the numbers
     have ρpos : 0 < ρ := by positivity
     have Lpos : 0 < Lam := by
@@ -220,7 +220,7 @@ theorem gamma_one_look (h : ∀ row ∈ rows, row.Watched) (hf : ∃ row ∈ row
       have m : IsLocalMax (fun s => scaledLik rows (z.1 + s * a, z.2 + s * b)) 0 := near a b
       have := m.hasDerivAt_eq_zero d
       simpa using this
-    refine ⟨z, gamma_one_peak_of_tilts h hf T (flat 1 0) (flat 0 1), hz, ?_⟩
+    refine ⟨z, gamma_one_peak_of_tilts h hf tilted (flat 1 0) (flat 0 1), hz, ?_⟩
     have sq : γ * t - μ / 4 * t ^ 2 ≤ γ ^ 2 / μ := by
       have : γ ^ 2 / μ - (γ * t - μ / 4 * t ^ 2) = (2 * γ - μ * t) ^ 2 / (4 * μ) := by field_simp; ring
       have : 0 ≤ (2 * γ - μ * t) ^ 2 / (4 * μ) := by positivity
@@ -315,13 +315,13 @@ lemma rOne_le_last {q q' : ℝ} (hq : q ≤ q') (κ θ : ℝ) : min (rOne q κ �
   · rw [ite_eq_right hs]; exact rOne_le_rZero (hq.trans (not_lt.1 hs))
 
 /-- **Corollary 1** of gamma_direct.rst. In Theorem 3 the `R` of all the units still running (or of any group of them) of which the last is at `last` can be replaced by the smaller of `R₂` there and the larger of `R₀` and, where that age is above the mean, `R₁` there. -/
-theorem gamma_one_look_fewer (h : ∀ row ∈ rows, row.Watched) (hf : ∃ row ∈ rows, IsFailure row) (T : ∀ k, 0 < k → ∀ s, Tilted k s) {κ θ μ : ℝ} {last : Row → ℝ} (hlast : ∀ row ∈ rows, ¬IsFailure row → row.age ≤ last row)
+theorem gamma_one_look_fewer (h : ∀ row ∈ rows, row.Watched) (hf : ∃ row ∈ rows, IsFailure row) {κ θ μ : ℝ} {last : Row → ℝ} (hlast : ∀ row ∈ rows, ¬IsFailure row → row.age ≤ last row)
     (hμ : 0 < μ) (eig : ∀ a b, μ * moveSq κ a b ≤ -likTwo rows a b κ θ) (h1 : 5 * slopeLen rows κ θ / μ ≤ 1 / (500 * reach κ)) {R : Row → ℝ}
     (hR : ∀ row ∈ rows, (IsFailure row → R row = size κ θ (log row.age)) ∧ (¬IsFailure row → R row = rLast (log (last row)) κ θ))
     (h2 : 5 * slopeLen rows κ θ / μ ≤ μ / (2 * (1030 * reach κ ^ 3 * (rows.map fun row => row.n * R row).sum))) :
     ∃ z : ℝ × ℝ, (∀ p, p ≠ z → scaledLik rows p < scaledLik rows z) ∧ moveSq κ (z.1 - κ) (z.2 - θ) ≤ (5 * slopeLen rows κ θ / μ) ^ 2 ∧
       scaledLik rows z ≤ scaledLik rows (κ, θ) + slopeLen rows κ θ ^ 2 / μ := by
-  refine gamma_one_look h hf T (fun row hr => ?_) hμ eig h1 h2
+  refine gamma_one_look h hf (fun row hr => ?_) hμ eig h1 h2
   have hw := h row hr
   have hx := Watched.age_pos hw
   obtain ⟨r1, r2⟩ := hR row hr

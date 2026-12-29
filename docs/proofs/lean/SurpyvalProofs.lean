@@ -742,3 +742,17 @@ import SurpyvalProofs.OffsetsMixturesThirdRow
 import SurpyvalProofs.OffsetsMixturesTwoParts
 import SurpyvalProofs.OffsetsMixturesTwoPeaks
 import SurpyvalProofs.OffsetsMixturesZigzag
+import SurpyvalProofs.GammaDirectLookSums
+import SurpyvalProofs.GammaDirectNet
+import SurpyvalProofs.GammaDirectOff
+import SurpyvalProofs.GammaDirectPieces
+import SurpyvalProofs.GammaDirectSums
+import SurpyvalProofs.GammaRunningBound
+import SurpyvalProofs.GammaRunningCurve
+import SurpyvalProofs.GammaRunningLists
+import SurpyvalProofs.GammaRunningRest
+import SurpyvalProofs.GammaRunningSeries
+import SurpyvalProofs.GammaRunningShare
+import SurpyvalProofs.GammaRunningSigns
+import SurpyvalProofs.GammaRunningSmall
+import SurpyvalProofs.GammaRunningTilts

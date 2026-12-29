@@ -668,12 +668,24 @@ What was tried and found: [`notes/first_page.md`](notes/first_page.md).
 | Theorem 6 | With slopes computed to within `ρ`, the log-likelihood is nowhere further above the fit than `max_j (abs(G0 - Gj) + 2 ρ) abs(pj)` (`model.maximum_gap`). | Any concave function, any number of parameters; for the families of the page `family_gap` | `fit_gap`, `fit_gap_units`, `slopes_in_units`; `family_gap` | `FirstPageCeiling.lean`, `FirstPageFamilies.lean` | That each slope is computed to within `ρ` is the premise, as on the page: it is about rounding. |
 | Corollary of Theorem 6 | Further than `B / r` from the fit the log-likelihood is lower than at the fit; so there is a highest point in that ball if the ball is in the parameter space, which the corners of a simplex show. | The same | `fit_ball`, `fit_ball_highest`, `simplex_holds_ball`, `fit_verified` | `FirstPageCeiling.lean` |  |
 
+### gamma_beta_gompertz_one_peak
+
+What was tried and found: [`notes/gamma_beta_gompertz_one_peak.md`](notes/gamma_beta_gompertz_one_peak.md).
+
+| Of the page | In one sentence | Data | Lean theorem | File | What is left out |
+| --- | --- | --- | --- | --- | --- |
+| Lemma 8 | If for every shape and direction there are `α`, `λ` with (i) and (ii), a point without a slope is the best answer, and a strict peak | failures at known ages, one at least, units still running at ages above 0, any weights | `gamma_one_peak_of_tilts`, `gamma_strict_peak_of_tilts` | `GammaBetaGompertzTilts.lean`, `GammaBetaGompertzOnePath.lean` |  |
+| Theorem 19, part 1 | There are such numbers for shapes up to 2 | none | `tilted_small` | `GammaRunningSmall.lean` |  |
+| Theorem 19, part 2 | And for shapes from 2 on | none | `tilted_large` | `GammaRunningTilts.lean` |  |
+| Theorem 19 | One point without a slope at most, and it is the best answer | as Lemma 8 | `gamma_one_peak` (`tilted`) | `GammaRunningTilts.lean` |  |
+
 ### gamma_direct
 
 What was tried and found: [`notes/gamma_direct.md`](notes/gamma_direct.md).
 
 | Of the page | In one sentence | Data | Lean theorem | File | What is left out |
 | --- | --- | --- | --- | --- | --- |
+| The unknowns, and *A unit that nearly all of its kind outlast* | The means over all ages: `E[σ] = E[ρ] = E[σρ] = 0`, `E[σ²] = A`, `E[ρ²] = 1/q²`, `ρ = √k e / q` | one law | `whole_means` | `GammaDirectSums.lean` |  |
 | The unknowns | `log k - ψ(k) = ∫ η(t) e^{-kt} dt`, `1/2 < β < 1`, `A` falls from 1 to 1/2, and `e^{-P} / N` is the density of `log x` | none | `log_sub_psi`, `beta_bounds`, `gamma_spread_falls`, `gamma_spread_at_zero`, `gamma_spread_at_infinity`, `gammaDens_scaled`, `gammaSurv_scaled`, `integral_core` | `GammaDirectDigamma.lean`, `GammaDirectScale.lean` |  |
 | Lemma 1 | The first three slopes of a failure's part and of a running unit's, along any line, and `-1/√12 ≤ k A'(k) ≤ 0` | one unit | `slope_one`, `slope_two`, `slope_three`, `spread_slope_bounds`, `running_slopes` | `GammaDirectSlopes.lean`, `GammaDirectDigamma.lean`, `GammaDirectRunning.lean` |  |
 | Before Theorem 1 | `s ≥ 0`, 0 only where all are at one age, and then no Gamma is the best | failures at known ages, any weights | `gamma_failed_one_age` | `GammaDirectFailed.lean` |  |
@@ -681,14 +693,17 @@ What was tried and found: [`notes/gamma_direct.md`](notes/gamma_direct.md).
 | Theorem 1 | Newton's steps fall, never pass the root, and are off by at most 0.29, 0.025, 1.8e-4, 9e-9, 3e-17 | the same | `gamma_failed_steps` | `GammaDirectFailed.lean` |  |
 | Theorem 1 | How far below the highest the log-likelihood is at any `u ≥ u*` | the same | `gamma_failed_ceiling` | `GammaDirectFailed.lean` |  |
 | Theorem 2 (i) | There is a best Gamma exactly where failures are at two ages or some unit runs on beyond theirs | failures, one at least, and units still running, any weights | `gamma_running_best_iff` | `GammaDirectBest.lean` |  |
-| Theorem 2 (i) | Then `L → -∞` on every way out, and one point alone has no slope: the best answer, a strict peak | the same | `gamma_running_one_best` | `GammaDirectBest.lean` | `T` is a hypothesis (for the one point; the ways out are `gamma_ways_out`, without it) |
-| Theorem 2 (ii) | The steps of the page go to the best answer from any start | the same | `gamma_climb_arrives` | `GammaDirectBest.lean` | `T` is a hypothesis |
-| Theorem 2 (ii) | Where the `w_i` are above 1e-9, in the end `t = 1`, `M = H`, and the distance is squared | the same | `gamma_climb_squares` | `GammaDirectBest.lean` | `T` is a hypothesis |
+| Theorem 2 (i) | Then `L → -∞` on every way out, and one point alone has no slope: the best answer, a strict peak | the same | `gamma_running_one_best` | `GammaDirectBest.lean` |  |
+| Theorem 2 (ii) | The steps of the page go to the best answer from any start | the same | `gamma_climb_arrives` | `GammaDirectBest.lean` |  |
+| Theorem 2 (ii) | Where the `w_i` are above 1e-9, in the end `t = 1`, `M = H`, and the distance is squared | the same | `gamma_climb_squares` | `GammaDirectBest.lean` |  |
 | Lemma 2 | In a move of the length `1 / (500 q)` at most the third slope of one unit is at most `1030 q³ R` | one unit | `third_failed`, `third_running_one`, `third_running_two` | `GammaDirectUnit.lean` |  |
-| Theorem 3 | One look: a best answer within `ρ`, higher by `γ² / μ` at most | as Theorem 2 | `gamma_one_look`, `least_eigenvalue` | `GammaDirectLook.lean` | `T` is a hypothesis |
-| Corollary 1 | One `R` for all the units still running up to an age | as Theorem 2 | `rTwo_rises`, `rOne_rises`, `rOne_le_rZero`, `gamma_one_look_fewer` | `GammaDirectLook.lean` | `T` is a hypothesis (in the last) |
-| Lemma 3 | What the sums over the pieces are off by |  |  |  | not yet in Lean |
-| Corollary 2 | Theorem 3 with that allowed for |  |  |  | not yet in Lean |
+| Theorem 3 | One look: a best answer within `ρ`, higher by `γ² / μ` at most | as Theorem 2 | `gamma_one_look`, `least_eigenvalue` | `GammaDirectLook.lean` |  |
+| Corollary 1 | One `R` for all the units still running up to an age | as Theorem 2 | `rTwo_rises`, `rOne_rises`, `rOne_le_rZero`, `gamma_one_look_fewer` | `GammaDirectLook.lean` |  |
+| Lemma 3 (i) | A sum over Gauss's twelve places on a piece is off by at most `ε(ϱ)` times the integral of `Π^p e^{-P}`, that for `h` by `ε(ϱ)` of itself | one piece of the net, or a shorter one inside it | `piece_products`, `piece_heavy` (`gauss_error`) | `GammaDirectPieces.lean`, `GammaDirectGauss.lean` | the twelve places and weights are taken as a rule that is exact up to the degree 23 (`Rule`); that the numbers in the program are such a rule is not shown |
+| Lemma 3 (ii) | What is beyond the ends of the net is nothing beside the rest | a net with `P ≥ 60.5` at its left end, and 60.5 more than at the last unit at its right end | `sums_beyond`, `sums_before` | `GammaDirectNet.lean` |  |
+| Lemma 3 (ii) | So the slope of a running unit is off by `75 q (ε' R + 1e-20)` at most and its second slopes by `900 q² (ε' R + 1e-20)` | one unit | `beyond_off`, `before_off` | `GammaDirectSums.lean`, `GammaDirectOff.lean` |  |
+| Corollary 2 | Theorem 3 with that allowed for | as Theorem 2 | `gamma_one_look_sums`, `slopeLen_le`, `half_by_sums` | `GammaDirectLookSums.lean` |  |
+| Corollary 2 | `R` by its sums, and the number of Corollary 1 for a group of units by its sums, are not too small by more than a share 0.001 and `1e-15` a unit | one unit, or a group; the means of `Π` at most 700 | `rowR_off`, `rZero_off`, `rLast_off` | `GammaDirectLookSums.lean` |  |
 
 ### larger_families
 

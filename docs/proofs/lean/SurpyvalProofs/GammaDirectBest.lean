@@ -1,3 +1,4 @@
+import SurpyvalProofs.GammaRunningTilts
 import SurpyvalProofs.GammaBetaGompertzGamma
 import SurpyvalProofs.GammaBetaGompertzTilts
 import SurpyvalProofs.GammaDirectClimb
@@ -14,14 +15,14 @@ Theorem 2 of `docs/proofs/gamma_direct.rst`, for SurPyval's rows: failures at kn
 * `gamma_climb_arrives`: from any start the steps of the page go there.
 * `gamma_climb_squares`: where the `w_i` there are above `1e-9`, from some step on the whole step is taken, `M = H`, and each distance is at most a constant times the square of the one before.
 
-The last three rest on `T : ∀ k, 0 < k → ∀ s, Tilted k s`: the inequality of Lemma 8 of `docs/proofs/gamma_beta_gompertz.rst`, which is Theorem 19 there.
+That there is no more than one point without a slope is Theorem 19 of `docs/proofs/gamma_beta_gompertz.rst` (`GammaRunningTilts`).
 -/
 
 open Real Set Filter Topology
 
 namespace Surpyval.GammaDirectBest
 
-open GammaDirectLaw GammaDirectDigamma GammaBetaGompertzExists GammaBetaGompertzGamma GammaDirectLik GammaDirectMix GammaBetaGompertzTilts GammaDirectClimb GammaDirectEigen
+open GammaRunningTilts GammaDirectLaw GammaDirectDigamma GammaBetaGompertzExists GammaBetaGompertzGamma GammaDirectLik GammaDirectMix GammaBetaGompertzTilts GammaDirectClimb GammaDirectEigen
 
 variable {rows : List Row}
 
@@ -77,7 +78,7 @@ theorem gamma_running_best_iff (h : ∀ row ∈ rows, row.Watched) (hf : ∃ row
   (gamma_best_iff (fun row hr => (h row hr).1) (twoEnded_of_failure hf)).trans (spread_iff h hf).symm
 
 /-- **Theorem 2 (i)** of gamma_direct.rst, second part. Then the log-likelihood goes to minus infinity wherever `(κ, θ) = (log k, log m)` leaves every bounded set; one point alone has no slope; it is strictly the highest; and there the second slope along every line is below 0. -/
-theorem gamma_running_one_best (h : ∀ row ∈ rows, row.Watched) (hf : ∃ row ∈ rows, IsFailure row) (sp : Spread rows) (T : ∀ k, 0 < k → ∀ s, Tilted k s) :
+theorem gamma_running_one_best (h : ∀ row ∈ rows, row.Watched) (hf : ∃ row ∈ rows, IsFailure row) (sp : Spread rows) :
     Tendsto (scaledLik rows) (cocompact (ℝ × ℝ)) atBot ∧ ∃ z : ℝ × ℝ, (∀ p : ℝ × ℝ, (likOne rows 1 0 p.1 p.2 = 0 ∧ likOne rows 0 1 p.1 p.2 = 0) ↔ p = z) ∧
       (∀ p, p ≠ z → scaledLik rows p < scaledLik rows z) ∧ ∀ a b, a ≠ 0 ∨ b ≠ 0 → likTwo rows a b z.1 z.2 < 0 := by
   have plain := fun row hr => (h row hr).1
@@ -88,10 +89,10 @@ theorem gamma_running_one_best (h : ∀ row ∈ rows, row.Watched) (hf : ∃ row
     simp only [zero_mul, add_zero] at d
     have m : IsLocalMax (fun t => scaledLik rows (z.1 + t * a, z.2 + t * b)) 0 := Eventually.of_forall fun t => by simpa using hz (z.1 + t * a, z.2 + t * b)
     exact m.hasDerivAt_eq_zero d
-  have best := gamma_one_peak_of_tilts h hf T (flat 1 0) (flat 0 1)
-  refine ⟨out, z, fun p => ⟨fun ⟨p1, p2⟩ => ?_, fun e => by subst e; exact ⟨flat 1 0, flat 0 1⟩⟩, best, gamma_strict_peak_of_tilts h hf T (flat 1 0) (flat 0 1)⟩
+  have best := gamma_one_peak_of_tilts h hf tilted (flat 1 0) (flat 0 1)
+  refine ⟨out, z, fun p => ⟨fun ⟨p1, p2⟩ => ?_, fun e => by subst e; exact ⟨flat 1 0, flat 0 1⟩⟩, best, gamma_strict_peak_of_tilts h hf tilted (flat 1 0) (flat 0 1)⟩
   by_contra hne
-  have := gamma_one_peak_of_tilts h hf T p1 p2 z (Ne.symm hne)
+  have := gamma_one_peak_of_tilts h hf tilted p1 p2 z (Ne.symm hne)
   exact absurd (best p hne) (not_lt.2 this.le)
 
 /-! ## (ii): the climb of the page -/
@@ -320,9 +321,9 @@ lemma gamma_fair (h : ∀ row ∈ rows, row.Watched) (hf : ∃ row ∈ rows, IsF
   whole z := (firstLen_spec _).2.2.2
 
 /-- The best answer in the plane, and a bound on the points as high as a start. -/
-lemma plane_best (h : ∀ row ∈ rows, row.Watched) (hf : ∃ row ∈ rows, IsFailure row) (sp : Spread rows) (T : ∀ k, 0 < k → ∀ s, Tilted k s) :
+lemma plane_best (h : ∀ row ∈ rows, row.Watched) (hf : ∃ row ∈ rows, IsFailure row) (sp : Spread rows) :
     ∃ z : Plane, (∀ y, slopeG rows y = 0 ↔ y = z) ∧ (∀ p, p ≠ (z 0, z 1) → scaledLik rows p < scaledLik rows (z 0, z 1)) ∧ ∀ z₀ : Plane, ∃ R, ∀ y : Plane, scaledLik rows (z₀ 0, z₀ 1) ≤ scaledLik rows (y 0, y 1) → ‖y‖ ≤ R := by
-  obtain ⟨out, p, one, best, -⟩ := gamma_running_one_best h hf sp T
+  obtain ⟨out, p, one, best, -⟩ := gamma_running_one_best h hf sp
   refine ⟨!₂[p.1, p.2], fun y => ?_, by simpa using best, fun z₀ => ?_⟩
   · have e : slopeG rows y = 0 ↔ likOne rows 1 0 (y 0) (y 1) = 0 ∧ likOne rows 0 1 (y 0) (y 1) = 0 := by
       constructor
@@ -348,9 +349,9 @@ lemma plane_best (h : ∀ row ∈ rows, row.Watched) (hf : ∃ row ∈ rows, IsF
     linarith [norm_le_coords y, b.1, b.2]
 
 /-- **Theorem 2 (ii)** of gamma_direct.rst, first part. Let there be a best answer. From any start the steps of the page go to it. -/
-theorem gamma_climb_arrives (h : ∀ row ∈ rows, row.Watched) (hf : ∃ row ∈ rows, IsFailure row) (sp : Spread rows) (T : ∀ k, 0 < k → ∀ s, Tilted k s) :
+theorem gamma_climb_arrives (h : ∀ row ∈ rows, row.Watched) (hf : ∃ row ∈ rows, IsFailure row) (sp : Spread rows) :
     ∃ z : Plane, (∀ p, p ≠ (z 0, z 1) → scaledLik rows p < scaledLik rows (z 0, z 1)) ∧ ∀ z₀ : Plane, Tendsto (fun n => (gammaStep rows)^[n] z₀) atTop (𝓝 z) := by
-  obtain ⟨z, one, best, far⟩ := plane_best h hf sp T
+  obtain ⟨z, one, best, far⟩ := plane_best h hf sp
   refine ⟨z, best, fun z₀ => ?_⟩
   obtain ⟨R, hR⟩ := far z₀
   exact climb_arrives (gamma_smooth h) (gamma_fair h hf) z₀ hR fun y hy => (one y).1 hy
@@ -513,13 +514,13 @@ lemma lip_at (h : ∀ row ∈ rows, row.Watched) (z' : Plane) :
 
 /-- **Theorem 2 (ii)** of gamma_direct.rst, second part. Let `z` be the best answer, and the eigenvalues `w_i` of `J^{-1/2} H J^{-1/2}` there above `1e-9`. Then from some step on the whole step is taken (`t = 1`), `M = H` (`M⁻¹ v` is what `H` takes to `v`), and each
 distance to `z` is at most a constant times the square of the one before. -/
-theorem gamma_climb_squares (h : ∀ row ∈ rows, row.Watched) (hf : ∃ row ∈ rows, IsFailure row) (sp : Spread rows) (T : ∀ k, 0 < k → ∀ s, Tilted k s) {z : Plane}
+theorem gamma_climb_squares (h : ∀ row ∈ rows, row.Watched) (hf : ∃ row ∈ rows, IsFailure row) (sp : Spread rows) {z : Plane}
     (best : ∀ p, p ≠ (z 0, z 1) → scaledLik rows p < scaledLik rows (z 0, z 1)) (w : ∀ i, (1e-9 : ℝ) < val (scaled rows z) (scaled_symmetric rows z) i) (z₀ : Plane) :
     ∃ C, ∀ᶠ n in atTop, (gammaClimb rows).len ((gammaStep rows)^[n] z₀) = 1 ∧ (∀ v, matH rows ((gammaStep rows)^[n] z₀) (matD rows ((gammaStep rows)^[n] z₀) v) = v) ∧
       ‖(gammaStep rows)^[n + 1] z₀ - z‖ ≤ C * ‖(gammaStep rows)^[n] z₀ - z‖ ^ 2 := by
   have hW := total_pos h hf
   -- `z` is where the steps go
-  obtain ⟨z', one, best', far⟩ := plane_best h hf sp T
+  obtain ⟨z', one, best', far⟩ := plane_best h hf sp
   have same : z' = z := by
     by_contra hne
     have hd : ((z' 0, z' 1) : ℝ × ℝ) ≠ (z 0, z 1) := fun q => hne (plane_ext (Prod.ext_iff.1 q).1 (Prod.ext_iff.1 q).2)
