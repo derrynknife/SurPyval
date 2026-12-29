@@ -220,7 +220,7 @@ _THETAS = (1.0, 0.05, 20.0)
 
 #: The most ways for the hazards of some groups to grow whose limits are
 #: searched for, for a bound at one row of covariates.
-_MOST_LIMITS = 40
+_MOST_LIMITS = 30
 
 #: How far below the fit, in deviance, the likelihood's limit is to be for
 #: the walks to be told of it.

@@ -894,6 +894,50 @@ def test_an_end_not_shown_of_a_baseline_that_nothing_scales(dist):
     assert 0.5 < lower < 5.0 and upper == np.inf
 
 
+@pytest.mark.parametrize(
+    "seed, uppers",
+    [
+        # (of these two the limit of some of the groups alone is, too)
+        (0, [2.770, 3.464]),
+        (4, [4.201, 2.729]),
+        (1, [2.079, 1.942]),
+        (5, [2.873, 2.573]),
+    ],
+)
+def test_an_end_of_a_baseline_that_nothing_scales_is_kept(seed, uppers):
+    """The multiples of a LogLogistic's hazards, a larger family, have one in
+    the region that is found only from a large theta, and that is none of the
+    model's: it opens no end."""
+    r = np.random.default_rng(seed)
+    g = np.repeat(np.arange(8), 4)
+    Z = (g % 2).astype(float)
+    u = r.gamma(2, 0.5, 8)[g]
+    wear = r.exponential(size=32) / (u * np.exp(0.5 * Z))
+    shock = r.exponential(size=32) / (u * np.exp(-0.3 * Z))
+    x, y = 10 * wear ** (1 / 1.5), 14 * shock ** (1 / 1.2)
+    e = np.where(x < y, "a", "b").astype(object)
+    x = np.minimum(x, y)
+    late = r.uniform(size=32) < 0.5
+    late[::4] = True
+    tl = np.where(late, x * r.uniform(0.2, 0.9, 32), 0)
+    e[x > 15] = None
+    x = np.where(x > 15, np.maximum(15, tl * 1.1), x)
+    model = CompetingRisksFrailty.fit(
+        x,
+        Z[:, None],
+        e=e,
+        groups=g,
+        tl=tl,
+        entry_selects="groups",
+        distribution=LogLogistic,
+    )
+    with warnings.catch_warnings(record=True) as told:
+        warnings.simplefilter("always")
+        ends = model.cb([5.0, 5.0], [[0], [1]], on="Hf", method="lr")
+    np.testing.assert_allclose(ends[:, 1], uppers, atol=2e-3)
+    assert not [w for w in told if "region at this level" in str(w.message)]
+
+
 def test_gammas_whose_hazards_grow_without_bound():
     """A Gamma's hazard grows without bound in the shape ``1 - c / t`` past
     an age ``c``, as beta and ``alpha = beta c`` do: with a beta of 2000 in
@@ -1047,26 +1091,6 @@ def test_the_ways_for_the_hazards_of_some_groups_to_grow(late):
     assert ways_to_grow(CompetingRisksFrailty.fit(**rows)._lik) == ([], True)
 
 
-def test_a_larger_familys_limit_does_not_open_an_end():
-    """The limit of the groups at 0 alone is inside the 95% region of
-    multiples of a LogLogistic's hazards, which are no LogLogistic's: the
-    ends are those that a profile has (2.770 at 0), and are said not to be
-    shown to be ends."""
-    rows = {**_groups_apart(0), "distribution": LogLogistic}
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore")
-        model = CompetingRisksFrailty.fit(**rows)
-    ways, _ = model._ways()
-    inside = [model._limit_on(j) < chi2.ppf(0.95, 1) for j in range(2)]
-    at_0 = [(way.at(np.zeros((1, 1))) > 0).any() for way in ways]
-    assert inside == at_0
-    # (those at 1 grow by the coefficients alone, and are the model's own)
-    assert [model._is_own(way) for way in ways] == [not a for a in at_0]
-    with pytest.warns(UserWarning, match="is not shown to have an end"):
-        ends = model.cb([5.0, 5.0], [[0], [1]], on="Hf", method="lr")
-    np.testing.assert_allclose(ends[:, 1], [2.770, 3.464], atol=2e-3)
-
-
 def _two_covariates(seed):
     """Twelve groups of three, all entered late, and two covariates that are
     the same for all of a group: three groups of each pattern."""
@@ -1195,11 +1219,13 @@ def test_extreme_rays_against_every_choice_of_equalities():
             assert {tuple(np.round(y, 6) + 0.0) for y in rays} == by_choice
 
 
-def test_more_ways_than_are_looked_at_are_warned_of(monkeypatch):
+@pytest.mark.parametrize("cap", ["rays", "limits"])
+def test_more_ways_than_are_looked_at_are_warned_of(monkeypatch, cap):
     """The end is the one that the search finds, as without a look at some
     of the groups alone."""
     from surpyval.univariate.competing_risks.regression import (
         _growing_groups,
+        shared_frailty,
     )
 
     with warnings.catch_warnings():
@@ -1208,7 +1234,10 @@ def test_more_ways_than_are_looked_at_are_warned_of(monkeypatch):
     asked = ([5.0, 5.0], [[0, 0], [1, 1]])
     closed = model.cb(*asked, on="Hf", method="lr")
     assert np.isfinite(closed).all()
-    monkeypatch.setattr(_growing_groups, "_MOST", 2)
+    if cap == "rays":
+        monkeypatch.setattr(_growing_groups, "_MOST", 2)
+    else:
+        monkeypatch.setattr(shared_frailty, "_MOST_LIMITS", 1)
     with pytest.warns(UserWarning, match="more ways than were looked at"):
         found = again.cb(*asked, on="Hf", method="lr")
     np.testing.assert_array_equal(found, closed)
