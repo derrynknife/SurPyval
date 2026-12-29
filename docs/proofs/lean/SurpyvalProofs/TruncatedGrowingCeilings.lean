@@ -192,4 +192,96 @@ lemma gain_start {A a d C : ℝ} (hA : 0 < A) (ha : A ≤ a) (hd : 0 ≤ d) : lo
   have g := log_le_sub_one_of_pos (show 0 < a / A by positivity)
   push_cast at this; linarith
 
+/-! ## A mode ever farther off -/
+
+lemma at_farther (a m t y : ℝ) : at' a (m - t) y = at' a m y + a * t := by unfold at'; ring
+
+/-- **For a mode ever farther off, the smallest value's law:** a loss is multiplied by `exp (a t)`. -/
+theorem farther_smallest {a m c w p t : ℝ} (ha : 0 < a) (hwp : w ≤ p) (ht : 0 ≤ t) :
+    lossRange smallest a (m - t) c p = exp (a * t) * lossRange smallest a m c p ∧ exp (a * t) * lossKnown smallest a m w p ≤ lossKnown smallest a (m - t) w p := by
+  have e1 : ∀ z, log (live smallest z) = -exp z := fun z => by unfold live; simp [smallest]
+  have e2 : ∀ z, top smallest z = z - exp z := fun z => by
+    unfold top; simp only [smallest]; rw [log_mul (exp_pos _).ne' (exp_pos _).ne', log_exp, log_exp]; ring
+  constructor
+  · unfold lossRange; simp only [e1, at_farther, exp_add]; ring
+  · unfold lossKnown; simp only [e2, at_farther, exp_add]
+    have : 1 ≤ exp (a * t) := one_le_exp (by positivity)
+    have d : at' a m p - at' a m w = a * (p - w) := by unfold at'; ring
+    nlinarith [mul_nonneg (sub_nonneg.mpr this) (mul_nonneg ha.le (sub_nonneg.mpr hwp))]
+
+lemma half_le_slope : 1 / 2 ≤ hazN 0 * hazN 0 := by
+  -- the area above 0 is half of `√(2π)`, and `π ≤ 4`
+  have h : hazN 0 = 2 / allArea := by
+    have a0 := area_eq_tail 0
+    rw [neg_zero] at a0
+    have : tailN 0 = allArea / 2 := by unfold tailN at a0 ⊢; linarith
+    unfold hazN; rw [this]; have := allArea_pos; field_simp; simp [bell]
+  have sq : allArea ^ 2 = 2 * π := by rw [allArea_eq, Real.sq_sqrt (by positivity)]
+  rw [h, div_mul_div_comm, div_le_div_iff₀ (by norm_num) (by have := allArea_pos; positivity)]
+  nlinarith [pi_le_four]
+
+/-- **For a mode ever farther off, the normal law:** a loss grows by at least `a (p - c) / 2` for every `1 / a` that the mode moves. -/
+theorem farther_normal {a m c w p t : ℝ} (ha : 0 < a) (hm : m ≤ c) (hcp : c ≤ p) (ht : 0 ≤ t) (hw : w = (c + p) / 2) :
+    lossRange normal a m c p + a * t * (a * (p - c) / 2) ≤ lossRange normal a (m - t) c p ∧ lossKnown normal a m w p + a * t * (a * (p - c) / 2) ≤ lossKnown normal a (m - t) w p := by
+  constructor
+  · -- `loss' = a (hazard at p - hazard at c)`
+    set K := a * (p - c) / 2
+    have at0 : ∀ y, HasDerivAt (fun s => at' a m y + a * s) a y := fun y => by simpa using ((hasDerivAt_id y).const_mul a).const_add (at' a m y)
+    have d : ∀ s, HasDerivAt (fun s => log (live normal (at' a m c + a * s)) - log (live normal (at' a m p + a * s)) - a * s * K) (a * (haz normal (at' a m p + a * s) - haz normal (at' a m c + a * s)) - a * K) s := fun s => by
+      have g : ∀ y, HasDerivAt (fun s => at' a m y + a * s) a s := fun y => by simpa using ((hasDerivAt_id s).const_mul a).const_add (at' a m y)
+      have p1 := (deriv_live (L := normal) (at' a m c + a * s)).comp s (g c)
+      have p2 := (deriv_live (L := normal) (at' a m p + a * s)).comp s (g p)
+      have p3 : HasDerivAt (fun s => a * s * K) (a * K) s := by simpa using ((hasDerivAt_id s).const_mul a).mul_const K
+      exact ((p2.sub p1).sub p3).congr_deriv (by ring) |>.congr_of_eventuallyEq (Eventually.of_forall fun s => by simp only [Pi.sub_apply, Function.comp]; ring)
+    have mono : MonotoneOn (fun s => log (live normal (at' a m c + a * s)) - log (live normal (at' a m p + a * s)) - a * s * K) (Ici 0) := by
+      refine monotoneOn_of_deriv_nonneg (convex_Ici 0) (fun x _ => (d x).continuousAt.continuousWithinAt) (fun x _ => (d x).differentiableAt.differentiableWithinAt) fun s hs => ?_
+      have hs : 0 ≤ s := interior_subset hs
+      rw [(d s).deriv, haz_normal, haz_normal]
+      set u := at' a m c + a * s
+      have u0 : 0 ≤ u := add_nonneg (mul_nonneg ha.le (by linarith)) (by positivity)
+      have e : at' a m p + a * s = u + a * (p - c) := by simp only [u, at']; ring
+      rw [e]
+      have k0 : 0 ≤ a * (p - c) := mul_nonneg ha.le (by linarith)
+      have k1 := (hazN_tangent (u + a * (p - c)) u).1
+      have k2 := hazN_slope_mono.monotone u0
+      simp only [sub_zero] at k2
+      have k3 := half_le_slope
+      have k4 : 1 / 2 * (a * (p - c)) ≤ hazN u * (hazN u - u) * (a * (p - c)) := mul_le_mul_of_nonneg_right (by linarith) k0
+      have k5 : K = 1 / 2 * (a * (p - c)) := by simp only [K]; ring
+      have : K ≤ hazN (u + a * (p - c)) - hazN u := by rw [k5]; nlinarith
+      nlinarith
+    have := mono (mem_Ici.mpr le_rfl) (mem_Ici.mpr ht) ht
+    simp only [mul_zero, add_zero, zero_mul, sub_zero] at this
+    unfold lossRange; rw [at_farther, at_farther]; linarith
+  · have e : ∀ x y : ℝ, top normal x - top normal y = (y ^ 2 - x ^ 2) / 2 := fun x y => by
+      unfold top; rw [TruncatedSaunders.normal_ratio x y, log_mul (normal.pos _).ne' (exp_pos _).ne', log_exp]; ring
+    unfold lossKnown; rw [e, e, at_farther, at_farther]
+    refine le_of_eq ?_
+    unfold at'; rw [hw]; ring
+
+/-- So where the losses' growth is at least that of the terms of (v), the ceiling does not rise as the mode moves off: `n` and `K` are the growths for each `1 / a`. -/
+theorem farther_no_higher {loss₀ loss gain₀ gain n K s : ℝ} (hs : 0 ≤ s) (h1 : loss₀ + s * K ≤ loss) (h2 : gain ≤ gain₀ + s * n) (h3 : n ≤ K) : gain - loss ≤ gain₀ - loss₀ := by
+  nlinarith
+
+/-- What the normal's term of (v) gains. -/
+lemma gain_farther {a d t C : ℝ} (ha : 0 < a) (hd : 0 ≤ d) (ht : 0 ≤ t) : log (max C (a * (1 + a * (d + t)))) ≤ log (max C (a * (1 + a * d))) + a * t := by
+  have p0 : 0 < max C (a * (1 + a * d)) := lt_max_of_lt_right (by positivity)
+  have l1 : 1 + a * t ≤ exp (a * t) := by linarith [add_one_le_exp (a * t)]
+  have k : max C (a * (1 + a * (d + t))) ≤ exp (a * t) * max C (a * (1 + a * d)) := by
+    refine max_le ((le_max_left _ _).trans (le_mul_of_one_le_left p0.le (one_le_exp (by positivity)))) ?_
+    refine le_trans ?_ (mul_le_mul_of_nonneg_left (le_max_right C _) (exp_pos _).le)
+    refine le_trans ?_ (mul_le_mul_of_nonneg_right l1 (by positivity))
+    have : 0 ≤ a * (a * t * (a * d)) := by positivity
+    nlinarith
+  have := log_le_log (lt_max_of_lt_right (by positivity)) k
+  rw [log_mul (exp_pos _).ne' p0.ne', log_exp] at this; linarith
+
 end Surpyval.TruncatedGrowingCeilings
+
+#print axioms Surpyval.TruncatedGrowingCeilings.start_bounded
+#print axioms Surpyval.TruncatedGrowingCeilings.start_smallest
+#print axioms Surpyval.TruncatedGrowingCeilings.start_normal
+#print axioms Surpyval.TruncatedGrowingCeilings.steeper_no_higher
+#print axioms Surpyval.TruncatedGrowingCeilings.farther_smallest
+#print axioms Surpyval.TruncatedGrowingCeilings.farther_normal
+#print axioms Surpyval.TruncatedGrowingCeilings.farther_no_higher
