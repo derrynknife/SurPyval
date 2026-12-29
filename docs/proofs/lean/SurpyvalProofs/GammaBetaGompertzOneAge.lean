@@ -18,7 +18,7 @@ namespace Surpyval.GammaBetaGompertzOneAge
 open GammaDirectLaw GammaBetaGompertzSharper
 
 /-- A row of units whose ages are in `s`: nothing truncated, and what is known to have been reached is inside. -/
-def Within (s : Set ℝ) (row : Row) : Prop := row.Plain ∧ match row.seen with
+def InAges (s : Set ℝ) (row : Row) : Prop := row.Plain ∧ match row.seen with
   | .failedAt x => x ∈ s
   | .running x => x ∈ s
   | .failedBy _ => True
@@ -53,7 +53,7 @@ noncomputable def runWeight (s : Set ℝ) (row : Row) : ℝ :=
 
 variable {ι : Type*} {s : Set ℝ} {d S : ι → ℝ → ℝ} {rows : List Row}
 
-lemma within_pos (F : Family s d S) (i : ι) {row : Row} (h : Within s row) : 0 < lawSeen (d i) (S i) row := by
+lemma inAges_pos (F : Family s d S) (i : ι) {row : Row} (h : InAges s row) : 0 < lawSeen (d i) (S i) row := by
   obtain ⟨seen, l, r, n⟩ := row
   obtain ⟨⟨⟨-, -, hl⟩, ⟨rfl, rfl⟩, -⟩, hs⟩ := h
   cases seen with
@@ -63,13 +63,13 @@ lemma within_pos (F : Family s d S) (i : ι) {row : Row} (h : Within s row) : 0 
   | failedBetween a b => exact sub_pos.2 (F.fall i a b hs hl.2.1)
 
 /-- If `t` explains every row, and some row is not one-sided at `t`, every member of the family has a better one. -/
-theorem none_explained (F : Family s d S) (h : ∀ row ∈ rows, Within s row) {t : ℝ} (ht : t ∈ s) (he : ∀ row ∈ rows, row.ExplainedBy t) (hn : ∃ row ∈ rows, ¬row.OneSidedAt s t) (i : ι) :
+theorem none_explained (F : Family s d S) (h : ∀ row ∈ rows, InAges s row) {t : ℝ} (ht : t ∈ s) (he : ∀ row ∈ rows, row.ExplainedBy t) (hn : ∃ row ∈ rows, ¬row.OneSidedAt s t) (i : ι) :
     ∃ j, lawLogLik (d i) (S i) rows < lawLogLik (d j) (S j) rows := by
   obtain ⟨j, sh⟩ := F.sharp i t ht
-  exact ⟨j, sharper_lik (F.ages t ht) sh (F.start i) (F.start j) (fun row hr => (h row hr).1) he (fun row hr => within_pos F i (h row hr)) hn⟩
+  exact ⟨j, sharper_lik (F.ages t ht) sh (F.start i) (F.start j) (fun row hr => (h row hr).1) he (fun row hr => inAges_pos F i (h row hr)) hn⟩
 
 /-- Rows that are all one-sided at `t` hang on the chance to outlive `t` alone. -/
-lemma oneSided_lik (F : Family s d S) (h : ∀ row ∈ rows, Within s row) {t : ℝ} (ho : ∀ row ∈ rows, row.OneSidedAt s t) (i : ι) :
+lemma oneSided_lik (F : Family s d S) (h : ∀ row ∈ rows, InAges s row) {t : ℝ} (ho : ∀ row ∈ rows, row.OneSidedAt s t) (i : ι) :
     lawLogLik (d i) (S i) rows = (rows.map (failWeight s)).sum * log (1 - S i t) + (rows.map (runWeight s)).sum * log (S i t) := by
   rw [lawLogLik_whole (fun row hr => (h row hr).1) (F.start i)]
   induction rows with
@@ -122,7 +122,7 @@ lemma oneSided_lik (F : Family s d S) (h : ∀ row ∈ rows, Within s row) {t : 
 lemma below_one (F : Family s d S) (i : ι) {t : ℝ} (ht : t ∈ s) : S i t < 1 := F.start i ▸ F.fall i 0 t (Or.inl rfl) (F.ages t ht)
 
 /-- Rows that are all one-sided at the same age, and of one kind: every member of the family has a better one. -/
-theorem one_kind (F : Family s d S) (h : ∀ row ∈ rows, Within s row) {t : ℝ} (ht : t ∈ s) (ho : ∀ row ∈ rows, row.OneSidedAt s t)
+theorem one_kind (F : Family s d S) (h : ∀ row ∈ rows, InAges s row) {t : ℝ} (ht : t ∈ s) (ho : ∀ row ∈ rows, row.OneSidedAt s t)
     (one : ((rows.map (failWeight s)).sum = 0 ∧ 0 < (rows.map (runWeight s)).sum) ∨ (0 < (rows.map (failWeight s)).sum ∧ (rows.map (runWeight s)).sum = 0)) (i : ι) :
     ∃ j, lawLogLik (d i) (S i) rows < lawLogLik (d j) (S j) rows := by
   have a := F.live i t ht
@@ -140,7 +140,7 @@ theorem one_kind (F : Family s d S) (h : ∀ row ∈ rows, Within s row) {t : �
     linarith
 
 /-- Rows that are all one-sided at the same age `t`, some of each kind: the best members of the family are those by which the share found failed fails by `t`. -/
-theorem both_kinds (F : Family s d S) (h : ∀ row ∈ rows, Within s row) {t : ℝ} (ht : t ∈ s) (ho : ∀ row ∈ rows, row.OneSidedAt s t)
+theorem both_kinds (F : Family s d S) (h : ∀ row ∈ rows, InAges s row) {t : ℝ} (ht : t ∈ s) (ho : ∀ row ∈ rows, row.OneSidedAt s t)
     (hF : 0 < (rows.map (failWeight s)).sum) (hR : 0 < (rows.map (runWeight s)).sum) (i : ι) :
     (∀ j, lawLogLik (d j) (S j) rows ≤ lawLogLik (d i) (S i) rows) ↔ S i t = (rows.map (runWeight s)).sum / ((rows.map (failWeight s)).sum + (rows.map (runWeight s)).sum) := by
   set W := (rows.map (failWeight s)).sum with hW
@@ -156,6 +156,35 @@ theorem both_kinds (F : Family s d S) (h : ∀ row ∈ rows, Within s row) {t : 
     by_cases q : S j t = R / (W + R)
     · rw [q]
     · exact (GammaBetaGompertzGamma.two_kinds hF hR (F.live j t ht) (below_one F j ht) q).le
+
+/-- If the ratio of a second density to a first rises with the age, the second law fails later: its chance to outlive any age inside is higher. -/
+lemma later {f g F G ρ : ℝ → ℝ} (ho : IsOpen s) {t : ℝ} (ht : t ∈ s) (h0 : 0 ≤ t) (h : IsLaw s f F) (h₁ : IsLaw s g G) (pos : ∀ x ∈ s, 0 < f x) (e : ∀ x ∈ s, g x = ρ x * f x) (up : StrictMonoOn ρ s) : F t < G t := by
+  obtain ⟨i, tot, hS⟩ := h
+  obtain ⟨i₁, tot₁, hS₁⟩ := h₁
+  have hm := ho.measurableSet
+  have split : ∀ (f : ℝ → ℝ), IntegrableOn f s → (∫ y in s ∩ Iic t, f y) + ∫ y in s ∩ Ioi t, f y = ∫ y in s, f y := fun f hf => by
+    have disj : Disjoint (s ∩ Iic t) (s ∩ Ioi t) := disjoint_left.2 fun y h1 h2 => absurd (mem_Ioi.1 h2.2) (not_lt.2 h1.2)
+    rw [← setIntegral_union disj (hm.inter measurableSet_Ioi) (hf.mono_set inter_subset_left) (hf.mono_set inter_subset_left),
+      ← inter_union_distrib_left, Iic_union_Ioi, inter_univ]
+  obtain ⟨ε, hε, near⟩ := Metric.isOpen_iff.1 ho t ht
+  have inn : ∀ x, t - ε < x → x < t + ε → x ∈ s := fun x h1 h2 => near (by rw [Metric.mem_ball, Real.dist_eq, abs_lt]; constructor <;> linarith)
+  rw [hS t h0, hS₁ t h0]
+  by_cases q : 1 ≤ ρ t
+  · have a := piece_pos (h := fun x => g x - f x) (hm.inter measurableSet_Ioi) ((i₁.mono_set inter_subset_left).sub (i.mono_set inter_subset_left)) (by linarith : t < t + ε)
+      (fun x hx => ⟨inn x (by linarith [hx.1]) hx.2, hx.1⟩) fun x hx => by
+        have := up ht hx.1 hx.2
+        have := pos x hx.1
+        rw [e x hx.1]; nlinarith
+    rw [integral_sub (i₁.mono_set inter_subset_left) (i.mono_set inter_subset_left)] at a
+    linarith
+  · have a := piece_pos (h := fun x => f x - g x) (hm.inter measurableSet_Iic) ((i.mono_set inter_subset_left).sub (i₁.mono_set inter_subset_left)) (by linarith : t - ε < t)
+      (fun x hx => ⟨inn x hx.1 (by linarith [hx.2]), hx.2.le⟩) fun x hx => by
+        have := up.monotoneOn hx.1 ht hx.2
+        have := pos x hx.1
+        rw [e x hx.1]; nlinarith [not_le.1 q]
+    rw [integral_sub (i.mono_set inter_subset_left) (i₁.mono_set inter_subset_left)] at a
+    have := split f i; have := split g i₁
+    linarith
 
 end Surpyval.GammaBetaGompertzOneAge
 
