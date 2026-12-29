@@ -135,43 +135,50 @@ lemma riccati {β σ t : ℝ} (hβ : 0 ≤ β) (hσ : 0 ≤ σ) (ht : 0 ≤ t) :
   have e : β * cc β t + σ * (β * ss β t) = β * yy β σ t := by unfold yy; ring
   rw [e]; field_simp
 
+/-- The slope of `log y` in the time. -/
+noncomputable def vv (β σ t : ℝ) : ℝ := (β * ss β t + σ * cc β t) / yy β σ t
+
+/-- `y' / y` is concave in `β` and `σ` together. -/
+lemma vv_concave {t : ℝ} (ht : 0 ≤ t) {β₁ σ₁ β₂ σ₂ p q : ℝ} (h1 : 0 ≤ β₁) (k1 : 0 ≤ σ₁) (h2 : 0 ≤ β₂) (k2 : 0 ≤ σ₂) (hp : 0 ≤ p) (hq : 0 ≤ q) (hpq : p + q = 1) :
+    p * vv β₁ σ₁ t + q * vv β₂ σ₂ t ≤ vv (p * β₁ + q * β₂) (p * σ₁ + q * σ₂) t := by
+  set β := p * β₁ + q * β₂ with eβ
+  set σ := p * σ₁ + q * σ₂ with eσ
+  have hβ : 0 ≤ β := by positivity
+  have hσ : 0 ≤ σ := by positivity
+  let E (t : ℝ) : ℝ := vv β σ t - (p * vv β₁ σ₁ t + q * vv β₂ σ₂ t)
+  let H (t : ℝ) : ℝ := log (yy β σ t) + (p * log (yy β₁ σ₁ t) + q * log (yy β₂ σ₂ t))
+  have dE : ∀ t, 0 ≤ t → HasDerivAt E ((β - vv β σ t ^ 2) - (p * (β₁ - vv β₁ σ₁ t ^ 2) + q * (β₂ - vv β₂ σ₂ t ^ 2))) t := fun t ht =>
+    (riccati hβ hσ ht).sub (((riccati h1 k1 ht).const_mul p).add ((riccati h2 k2 ht).const_mul q))
+  have dH : ∀ t, 0 ≤ t → HasDerivAt H (vv β σ t + (p * vv β₁ σ₁ t + q * vv β₂ σ₂ t)) t := fun t ht =>
+    (log_slope hβ hσ ht).add (((log_slope h1 k1 ht).const_mul p).add ((log_slope h2 k2 ht).const_mul q))
+  have dEH : ∀ t, 0 ≤ t → HasDerivAt (fun t => E t * exp (H t)) (((β - vv β σ t ^ 2) - (p * (β₁ - vv β₁ σ₁ t ^ 2) + q * (β₂ - vv β₂ σ₂ t ^ 2))) * exp (H t) + E t * (exp (H t) * (vv β σ t + (p * vv β₁ σ₁ t + q * vv β₂ σ₂ t)))) t :=
+    fun t ht => (dE t ht).mul (dH t ht).exp
+  have up : MonotoneOn (fun t => E t * exp (H t)) (Ici 0) := by
+    refine monotoneOn_of_deriv_nonneg (convex_Ici 0) (fun t ht => (dEH t ht).continuousAt.continuousWithinAt) (fun t ht => (dEH t (interior_subset ht)).differentiableAt.differentiableWithinAt) fun t ht => ?_
+    rw [(dEH t (interior_subset ht)).deriv]
+    have sq : 0 ≤ p * q * (vv β₁ σ₁ t - vv β₂ σ₂ t) ^ 2 := by positivity
+    have eq : ((β - vv β σ t ^ 2) - (p * (β₁ - vv β₁ σ₁ t ^ 2) + q * (β₂ - vv β₂ σ₂ t ^ 2))) * exp (H t) + E t * (exp (H t) * (vv β σ t + (p * vv β₁ σ₁ t + q * vv β₂ σ₂ t))) = p * q * (vv β₁ σ₁ t - vv β₂ σ₂ t) ^ 2 * exp (H t) := by
+      have eq1 : q = 1 - p := by linarith
+      simp only [E, eβ, eq1]; ring
+    rw [eq]; positivity
+  have E0 : E 0 = 0 := by simp [E, vv, ss_zero, cc_zero, yy_zero, eσ]
+  have := up (self_mem_Ici : (0:ℝ) ∈ Ici 0) (show t ∈ Ici 0 from ht) ht
+  simp only [E0, zero_mul] at this
+  exact sub_nonneg.1 (nonneg_of_mul_nonneg_left this (exp_pos _))
+
 /-- **Lemma 4** of growth.rst: `log y` is concave in `β` and `σ` together. -/
 theorem growth_curve_concave {u : ℝ} (hu : 0 ≤ u) : ConcaveOn ℝ (Ici (0:ℝ) ×ˢ Ici (0:ℝ)) fun z : ℝ × ℝ => log (yy z.1 z.2 u) := by
   refine ⟨(convex_Ici 0).prod (convex_Ici 0), ?_⟩
   rintro ⟨β₁, σ₁⟩ ⟨h1 : 0 ≤ β₁, k1 : 0 ≤ σ₁⟩ ⟨β₂, σ₂⟩ ⟨h2 : 0 ≤ β₂, k2 : 0 ≤ σ₂⟩ p q hp hq hpq
   simp only [smul_eq_mul, Prod.smul_mk, Prod.mk_add_mk]
-  set β := p * β₁ + q * β₂ with eβ
-  set σ := p * σ₁ + q * σ₂ with eσ
-  have hβ : 0 ≤ β := by positivity
-  have hσ : 0 ≤ σ := by positivity
-  let v (β σ t : ℝ) : ℝ := (β * ss β t + σ * cc β t) / yy β σ t
-  let E (t : ℝ) : ℝ := v β σ t - (p * v β₁ σ₁ t + q * v β₂ σ₂ t)
-  let H (t : ℝ) : ℝ := log (yy β σ t) + (p * log (yy β₁ σ₁ t) + q * log (yy β₂ σ₂ t))
-  have dE : ∀ t, 0 ≤ t → HasDerivAt E ((β - v β σ t ^ 2) - (p * (β₁ - v β₁ σ₁ t ^ 2) + q * (β₂ - v β₂ σ₂ t ^ 2))) t := fun t ht =>
-    (riccati hβ hσ ht).sub (((riccati h1 k1 ht).const_mul p).add ((riccati h2 k2 ht).const_mul q))
-  have dH : ∀ t, 0 ≤ t → HasDerivAt H (v β σ t + (p * v β₁ σ₁ t + q * v β₂ σ₂ t)) t := fun t ht =>
-    (log_slope hβ hσ ht).add (((log_slope h1 k1 ht).const_mul p).add ((log_slope h2 k2 ht).const_mul q))
-  have dEH : ∀ t, 0 ≤ t → HasDerivAt (fun t => E t * exp (H t)) (((β - v β σ t ^ 2) - (p * (β₁ - v β₁ σ₁ t ^ 2) + q * (β₂ - v β₂ σ₂ t ^ 2))) * exp (H t) + E t * (exp (H t) * (v β σ t + (p * v β₁ σ₁ t + q * v β₂ σ₂ t)))) t :=
-    fun t ht => (dE t ht).mul (dH t ht).exp
-  have up : MonotoneOn (fun t => E t * exp (H t)) (Ici 0) := by
-    refine monotoneOn_of_deriv_nonneg (convex_Ici 0) (fun t ht => (dEH t ht).continuousAt.continuousWithinAt) (fun t ht => (dEH t (interior_subset ht)).differentiableAt.differentiableWithinAt) fun t ht => ?_
-    rw [(dEH t (interior_subset ht)).deriv]
-    have sq : 0 ≤ p * q * (v β₁ σ₁ t - v β₂ σ₂ t) ^ 2 := by positivity
-    have eq : ((β - v β σ t ^ 2) - (p * (β₁ - v β₁ σ₁ t ^ 2) + q * (β₂ - v β₂ σ₂ t ^ 2))) * exp (H t) + E t * (exp (H t) * (v β σ t + (p * v β₁ σ₁ t + q * v β₂ σ₂ t))) = p * q * (v β₁ σ₁ t - v β₂ σ₂ t) ^ 2 * exp (H t) := by
-      have eq1 : q = 1 - p := by linarith
-      simp only [E, eβ, eq1]; ring
-    rw [eq]; positivity
-  have E0 : E 0 = 0 := by simp [E, v, ss_zero, cc_zero, yy_zero, eσ]
-  have Ep : ∀ t, 0 ≤ t → 0 ≤ E t := fun t ht => by
-    have := up (self_mem_Ici : (0:ℝ) ∈ Ici 0) (show t ∈ Ici 0 from ht) ht
-    simp only [E0, zero_mul] at this
-    exact nonneg_of_mul_nonneg_left this (exp_pos _)
-  let F (t : ℝ) : ℝ := log (yy β σ t) - (p * log (yy β₁ σ₁ t) + q * log (yy β₂ σ₂ t))
-  have dF : ∀ t, 0 ≤ t → HasDerivAt F (E t) t := fun t ht =>
+  have hβ : 0 ≤ p * β₁ + q * β₂ := by positivity
+  have hσ : 0 ≤ p * σ₁ + q * σ₂ := by positivity
+  let F (t : ℝ) : ℝ := log (yy (p * β₁ + q * β₂) (p * σ₁ + q * σ₂) t) - (p * log (yy β₁ σ₁ t) + q * log (yy β₂ σ₂ t))
+  have dF : ∀ t, 0 ≤ t → HasDerivAt F (vv (p * β₁ + q * β₂) (p * σ₁ + q * σ₂) t - (p * vv β₁ σ₁ t + q * vv β₂ σ₂ t)) t := fun t ht =>
     (log_slope hβ hσ ht).sub (((log_slope h1 k1 ht).const_mul p).add ((log_slope h2 k2 ht).const_mul q))
   have upF : MonotoneOn F (Ici 0) := by
     refine monotoneOn_of_deriv_nonneg (convex_Ici 0) (fun t ht => (dF t ht).continuousAt.continuousWithinAt) (fun t ht => (dF t (interior_subset ht)).differentiableAt.differentiableWithinAt) fun t ht => ?_
-    rw [(dF t (interior_subset ht)).deriv]; exact Ep t (interior_subset ht)
+    rw [(dF t (interior_subset ht)).deriv]; exact sub_nonneg.2 (vv_concave (interior_subset ht) h1 k1 h2 k2 hp hq hpq)
   have := upF (self_mem_Ici : (0:ℝ) ∈ Ici 0) (show u ∈ Ici 0 from hu) hu
   simp only [F, yy_zero, log_one, mul_zero, add_zero, sub_zero] at this
   linarith
@@ -196,8 +203,28 @@ theorem growth_swing_concave {u : ℝ} (hu : 0 < u) : ConcaveOn ℝ (Ici (0:ℝ)
     linear_combination this - log σ * hpq
   exact le_of_tendsto_of_tendsto (((lim β₁).const_mul p).add ((lim β₂).const_mul q)) (lim _) key
 
+/-- The edge `ψ = -1` of the early chart, `σ = √β coth(√β s)`, is a concave curve; so a triangle with its corners before the edge is before it. -/
+theorem growth_edge_concave {s : ℝ} (hs : 0 < s) : ConcaveOn ℝ (Ici (0:ℝ)) fun β => cc β s / ss β s := by
+  refine ⟨convex_Ici 0, fun β₁ h1 β₂ h2 p q hp hq hpq => ?_⟩
+  have lim : ∀ β, Tendsto (fun σ : ℝ => vv β σ s) atTop (𝓝 (cc β s / ss β s)) := fun β => by
+    have t : Tendsto (fun σ : ℝ => (β * ss β s / σ + cc β s) / (cc β s / σ + ss β s)) atTop (𝓝 ((0 + cc β s) / (0 + ss β s))) :=
+      ((tendsto_const_nhds.div_atTop tendsto_id).add_const _).div ((tendsto_const_nhds.div_atTop tendsto_id).add_const _) (by rw [zero_add]; exact (ss_pos β hs).ne')
+    rw [zero_add, zero_add] at t
+    refine t.congr' ?_
+    filter_upwards [eventually_gt_atTop 0] with σ hσ
+    have := (yy_pos (β := β) hσ.le hs.le).ne'
+    have e1 : β * ss β s / σ + cc β s = (β * ss β s + σ * cc β s) / σ := by field_simp
+    have e2 : cc β s / σ + ss β s = yy β σ s / σ := by unfold yy; field_simp
+    unfold vv; rw [e1, e2]; field_simp
+  have key : ∀ᶠ σ : ℝ in atTop, p * vv β₁ σ s + q * vv β₂ σ s ≤ vv (p * β₁ + q * β₂) σ s := by
+    filter_upwards [eventually_ge_atTop 0] with σ hσ
+    have := vv_concave hs.le h1 hσ h2 hσ hp hq hpq
+    rwa [show p * σ + q * σ = σ by rw [← add_mul, hpq, one_mul]] at this
+  exact le_of_tendsto_of_tendsto (((lim β₁).const_mul p).add ((lim β₂).const_mul q)) (lim _) key
+
 end Surpyval.GrowthInflectionCurve
 
 #print axioms Surpyval.GrowthInflectionCurve.growth_curve_integral
 #print axioms Surpyval.GrowthInflectionCurve.growth_curve_concave
 #print axioms Surpyval.GrowthInflectionCurve.growth_swing_concave
+#print axioms Surpyval.GrowthInflectionCurve.growth_edge_concave
