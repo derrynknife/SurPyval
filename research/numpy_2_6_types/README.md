@@ -16,8 +16,8 @@ Python 3.13):
 
 So at least one expression in the package itself still never ends. It is not
 known which. Checked one by one, against the package with its function bodies
-left out, none of 125 modules outside the ring did (multivariate, multistate, ml,
-metrics, test_planning, pymc, torch, forecasting), nor any file of
+left out, none of 119 modules did (from multivariate, multistate, ml,
+metrics, test_planning, pymc, torch and forecasting), nor any file of
 `surpyval/tests`. The slowest there: `forecasting.py` 160 s (lines 2235, 1265,
 2433) and `elliptical_nd.py` 113 s (lines 629, 1250).
 
