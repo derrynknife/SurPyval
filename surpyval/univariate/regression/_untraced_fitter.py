@@ -52,10 +52,6 @@ def _given_windows(model: Any, *args: Any) -> Any:
     return _neg_ll_given_windows(model._traced, *args)
 
 
-#: What was made of each function (by ``id``: a module or a class keeps them)
-_MADE: dict[int, Any] = {id(_neg_ll_given_windows): _given_windows}
-
-
 def _unless_boxed(formula: Any, own: Any) -> Any:
     """``formula``, and ``own`` where an argument is a box."""
 
@@ -92,11 +88,13 @@ def _names_in(code: Any) -> set[str]:
     return out
 
 
-def _quick(dist: Any, name: str, seen: dict[int, Any]) -> Any:
+def _quick(
+    dist: Any, name: str, seen: dict[int, Any], made: dict[int, Any]
+) -> Any:
     """``dist``'s function ``name`` for an array of times: inside its checks
     where one look at the times and the parameters says that they change
     nothing, and as it is elsewhere. ``seen`` has the arrays, those of the
-    data, that were looked at once."""
+    data, that were looked at once, and ``made`` the functions done."""
     own = getattr(dist, name)
     checked = getattr(getattr(type(dist), name, None), "_unchecked", None)
     inside = None
@@ -104,7 +102,7 @@ def _quick(dist: Any, name: str, seen: dict[int, Any]) -> Any:
         inside = getattr(checked[1], "_inside", None)
     if inside is None or not getattr(inside, "_untraced_plain", False):
         return own
-    formula = _untraced(inside.__wrapped__, _MADE)
+    formula = _untraced(inside.__wrapped__, made)
     low, high = (float(v) for v in dist.support)
 
     def quick(self: Any, x: Any, *params: Any) -> Any:
@@ -127,6 +125,9 @@ def untraced(fitter: Any, data: Any) -> Any:
     that autograd is not tracing; for likelihoods of ``data``."""
     out = copy.copy(fitter)
     out._traced = fitter
+    # What was made of each function, by its ``id``. (Not kept for the next
+    # fitter: a function has its module's names as they were then.)
+    made = {id(_neg_ll_given_windows): _given_windows}
     dist = getattr(fitter, "dist", None)
     if dist is not None and not getattr(dist, "discrete", False):
         out.dist = quick = copy.copy(dist)
@@ -138,9 +139,9 @@ def untraced(fitter: Any, data: Any) -> Any:
             if low <= x.min() and x.max() <= high
         }
         for name in _OUTSIDE_SUPPORT:
-            made = _quick(dist, name, seen)
-            if isinstance(made, FunctionType):
-                setattr(quick, name, MethodType(made, quick))
+            one = _quick(dist, name, seen, made)
+            if isinstance(one, FunctionType):
+                setattr(quick, name, MethodType(one, quick))
             if getattr(fitter, name + "_dist", None) is not None:
                 setattr(out, name + "_dist", getattr(quick, name))
     kind, left, seen = type(fitter), list(_ASKED), set(_ASKED)
@@ -149,8 +150,8 @@ def untraced(fitter: Any, data: Any) -> Any:
         found = _own_function(kind, name)
         if found is None or name in vars(fitter):
             continue
-        made = _unless_boxed(_untraced(found, _MADE), getattr(fitter, name))
-        setattr(out, name, MethodType(made, out))
+        one = _unless_boxed(_untraced(found, made), getattr(fitter, name))
+        setattr(out, name, MethodType(one, out))
         more = _names_in(found.__code__) - seen
         seen |= more
         left += [each for each in more if hasattr(kind, each)]

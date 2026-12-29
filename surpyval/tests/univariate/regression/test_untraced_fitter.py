@@ -116,6 +116,23 @@ def test_a_likelihood_put_in_its_place_is_asked(monkeypatch):
     assert lr_search(model, True).neg_ll(np.asarray(model.params)) == 7.0
 
 
+def test_a_function_replaced_for_a_while_is_not_kept(monkeypatch):
+    """The copies of one fitter are not those of the next."""
+    from surpyval.univariate.regression import _likelihood
+
+    model = _fit("WeibullPH", "window")
+    theta = np.asarray(model.params, dtype=float)
+    there = float(model.model.neg_ll(model.data, *theta))
+    with monkeypatch.context() as patch:
+        patch.setattr(
+            _likelihood, "truncation_log_mass", lambda *a: np.zeros(1)
+        )
+        for_a_while = untraced(model.model, model.data)
+        assert float(for_a_while.neg_ll(model.data, *theta)) != there
+    after = untraced(model.model, model.data)
+    assert float(after.neg_ll(model.data, *theta)) == there
+
+
 def test_a_model_pickles_after_a_bound():
     model = _fit("WeibullPO", "seen")
     ends = model.param_cb("coef_0", method="lr")
