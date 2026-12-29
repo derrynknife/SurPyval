@@ -6,6 +6,7 @@ import SurpyvalProofs.CountsTwoStagesBest
 
 **Theorem 12** of `docs/proofs/counts.rst`, for failures at known ages. `meanAge` is their mean, `varAge` their variance, divided by their number.
 
+* `equal_stages_stay`: at equal stages the slope in the share of the rates is 0, for any rows.
 * `equal_stages_flat`: at two equal stages with the rate 2 over the mean both slopes are 0, for any data.
 * `equal_stages_peak`: they are a peak if the variance is below half the square of the mean; `equal_stages_no_peak`: not even a top if it is above.
 * `two_peaks`: seven failures at 1 and eleven at 11: the equal stages are a peak, and the best law is another, and higher.
@@ -153,6 +154,35 @@ lemma rate_eq (hr : ∀ r ∈ rows, r.Legal) (ha : Ages rows) (hne : rows ≠ []
   have m : 0 < meanAge rows := div_pos b a
   refine ⟨m, div_pos two_pos m, ?_⟩
   unfold rate meanAge; field_simp
+
+/-- After Theorem 12 of counts.rst: the law with `-c` is that with `c`, so at equal stages the slope in `c` is 0 at every `u`, and a climb from there never leaves them. -/
+theorem equal_stages_stay (hr : ∀ r ∈ rows, r.Legal) {u : ℝ} (hu : 0 < u) : (∀ c, -1 < c → c < 1 → stageLik rows (pair u (-c)) = stageLik rows (pair u c)) ∧ deriv (fun c => log (stageLik rows (pair u c))) 0 = 0 := by
+  have even : ∀ c, -1 < c → c < 1 → stageLik rows (pair u (-c)) = stageLik rows (pair u c) := fun c h0 h1 => by
+    have sw : ∀ z, swell (-c) z = swell c z := fun z => by
+      unfold swell
+      by_cases h : c = 0
+      · simp [h]
+      · simp only [neg_eq_zero, h, ite_false, neg_mul, sinh_neg]; field_simp
+    have F : ∀ x, failBy (fun i => (pair u (-c) i)⁻¹) x = failBy (fun i => (pair u c i)⁻¹) x := fun x => by
+      rcases le_or_gt x 0 with h | h
+      · simp [failBy, not_lt.2 h]
+      · rw [two_failBy hu (by linarith) (by linarith) h, two_failBy hu h0 h1 h, outlive, outlive, sw, neg_mul, cosh_neg]
+    unfold stageLik meanLik lifeLik
+    congr 1
+    refine List.map_congr_left fun r m => ?_
+    have h := hr r m
+    cases r with
+    | seen x n => simp only [LifeRow.chance]; rw [two_density hu (by linarith) (by linarith) h.1, two_density hu h0 h1 h.1, sw, neg_sq]
+    | between l r n => simp only [LifeRow.chance, F]
+    | after l n => simp only [LifeRow.chance, F]
+  refine ⟨even, ?_⟩
+  set g := fun c => log (stageLik rows (pair u c)) with hg
+  have e : (fun c => g (-c)) =ᶠ[𝓝 0] g := by
+    filter_upwards [Ioo_mem_nhds (show (-1:ℝ) < 0 by norm_num) one_pos] with c hc
+    simp only [hg, even c hc.1 hc.2]
+  have h1 := e.deriv_eq
+  rw [deriv_comp_neg, neg_zero] at h1
+  linarith
 
 /-- **Theorem 12** of counts.rst, first. Two equal stages with the rate 2 over the mean age are a point at which both slopes are 0, for any failures at known ages. -/
 theorem equal_stages_flat (hr : ∀ r ∈ rows, r.Legal) (ha : Ages rows) (hne : rows ≠ []) :
@@ -375,4 +405,5 @@ end Surpyval.CountsTwoPeaks
 #print axioms Surpyval.CountsTwoPeaks.equal_stages_flat
 #print axioms Surpyval.CountsTwoPeaks.equal_stages_peak
 #print axioms Surpyval.CountsTwoPeaks.equal_stages_no_peak
+#print axioms Surpyval.CountsTwoPeaks.equal_stages_stay
 #print axioms Surpyval.CountsTwoPeaks.two_peaks
