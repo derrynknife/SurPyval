@@ -28,14 +28,15 @@ Theorems 22 to 26 and 29 to 31 are in [`nonparametric_g.md`](nonparametric_g.md)
 | Theorem 15 | Every peak is a best answer; and in one block no masses are better by more than the page's sum over the pieces. | Failures at known pieces, any windows; for the ceiling runs of pieces | `exact_top_best`, `exists_row_across`, `exact_ceiling` | `NonparametricExactPeaks.lean` | |
 | Theorem 16 | The page's first masses are a peak, higher than all others near them, and its second masses are better. | The page's 19 units on four pieces | `two_peaks` | `NonparametricFourPieces.lean` | |
 | Theorem 17 | A step of the EM with truncation never falls (any windows); under the page's conditions the likelihood goes to its highest value, and every limit of the masses is a best answer. | Windows open on one side, or failures at known pieces; the condition of Theorem 9; masses above 0 at the start | `window_em_never_falls`, `window_em_converges` | `NonparametricWindowEM.lean` | |
-| Theorem 18 | There is always a best mean function, and no lower peak; with no events 0 is a best one. | Panel counts, both likelihoods | `exists_panelBest`, `panel_no_lower_peak`, `zero_panelBest` | `PanelCounts.lean` | That with no events 0 is the only best one, up to the last inspection |
+| Theorem 18 | There is always a best mean function, and no lower peak; with no events 0 is a best one. | Panel counts, both likelihoods | `exists_panelBest`, `panel_no_lower_peak`, `zero_panelBest`; that it is 0 until every last inspection: `no_events_zero` | `PanelCounts.lean`, `NonparametricPanelOnly.lean` | |
 | Theorem 19 | From any fit, a ceiling for every mean function. | The same | `panel_ceiling`, `panel_best_of_gain` | `PanelCounts.lean` | |
+| Theorem 20 | Two best mean functions are the same at both ends of the run of each count that is not 0, and at each unit's last inspection; for the pseudo-likelihood at every inspection. | Units with their inspections and weights | `mle_best_only`, `pseudo_best_only` | `NonparametricPanelOnly.lean` | |
 | Theorem 21 | For the pseudo-likelihood the isotonic regression of the mean counts is a best mean function. | The same | `isotonic_panelBest` | `PanelCounts.lean` | That pooling gives the isotonic regression, in finitely many steps |
 | Theorem 27 | A piece that costs nothing leaves no best answer. | Any supports in any windows | `no_windowBest_of_free` | `Windows.lean` | |
 | Theorem 28 (i) | The condition of Theorem 9 holds exactly if there is no stable run. | Runs | `closed_iff_no_stable` | `WindowBlocks.lean` | |
 | Theorem 28 (ii) | There is a best answer exactly if each block has one; with two blocks or more there is another. | Any supports in any windows | `windowBest_iff_blocks`, `not_unique_of_blocks` | `WindowBlocks.lean` | |
 | Theorem 33 | Of the cumulative hazards that rise at the failure ages alone, Nelson and Aalen's is the only one that expects, up to every failure age, as many failures as were seen. | Failures at known ages and units still running, late entry | `nelson_aalen_balance` | `NelsonAalen.lean` | |
-| Theorem 34 | It makes the Poisson form of the likelihood highest; any other hazard that is as high has the same steps at the failure ages. | The same | `nelson_aalen_poisson`, `poisson_shares` | `NelsonAalen.lean` | A cumulative hazard that is not finite |
+| Theorem 34 | It makes the Poisson form of the likelihood highest; any other hazard that is as high has the same steps at the failure ages. | The same; beside any measure on the ages, also one that is not finite | `nelson_aalen_poisson_any`; for finite ones `nelson_aalen_poisson`, `poisson_shares` | `NonparametricAnyHazard.lean`, `NelsonAalen.lean` | |
 | Theorem 35 | Kaplan-Meier's curve is nowhere above Fleming-Harrington's, nor that above Nelson-Aalen's; without ties the last two are the same; and how far apart the first and the last can be. | The same | `km_le_fh`, `fh_le_na`, `fh_eq_na`, `na_sub_km_le` | `NelsonAalen.lean` | |
 | Theorem 36 | Nelson and Aalen's steps for tied failures pulled apart add to Fleming and Harrington's step. | The same | `fleming_harrington_pulled_apart` | `NelsonAalen.lean` | |
 | Theorem 37 (a) | Where failures happen at set times, Nelson and Aalen's sum is on average the sum of the chances to fail, each times the chance that somebody is at risk. | The number that fail binomial, given how many are at risk | `nelson_aalen_mean`, `nelson_aalen_mean_sum` | `HazardAverages.lean` | |
@@ -44,7 +45,7 @@ Theorems 22 to 26 and 29 to 31 are in [`nonparametric_g.md`](nonparametric_g.md)
 | Theorem 40 | With `n` units that enter at `m` ages the curve is at least `exp(-m (1 + 1/2 + ... + 1/n))`, so at least `1 / (e n)^m`; and at least `exp(-D)`. | Units of weight 1 | `fh_above_zero`, `fh_above_zero_plain`, `fh_above_failures` | `FlemingHarrington.lean` | |
 | Theorem 41 | With more and more units Kaplan-Meier's and Fleming-Harrington's reliability go to the true one, and Nelson-Aalen's to a larger one. | The number that fail binomial, given how many are at risk | `reliability_limits`, `nelson_aalen_limit_larger` | `FlemingHarrington.lean` | |
 
-## How the statements of Theorems 12 to 17 are put
+## How the statements are put
 
 - The pieces are a finite set `κ`, in an order where the page needs one; the row `i` has the support `S i` in the window `W i`,
   sets of pieces, and the count or weight `n i > 0`. `pieceLik` (`Windows.lean`) is the likelihood of masses, a product and not a
@@ -59,6 +60,9 @@ Theorems 22 to 26 and 29 to 31 are in [`nonparametric_g.md`](nonparametric_g.md)
 - Theorems 15 and 17 ask that every piece is in some support: so the page has them.
 - In Theorem 15 the row `c k` whose window holds `k` and `k + 1` is any; the package takes the one with the largest `m_k`.
 
+- Theorem 20: `Panel` is a set of units, each with its own times of inspection from 0 on, the events between them, and a weight;
+  `mleRows` and `pseudoRows` are the rows of the two likelihoods. `panel_best_only` is the same for any rows of which no more weight
+  starts than ends at each time after 0.
 - What the page says after the theorems is not in Lean: that the ceilings of blocks of both kinds are added (Theorem 28 (ii) with
   Theorem 14 for each block), and that the package's EM starts on the innermost pieces only with late entry, exact failures and
   running units alone.
