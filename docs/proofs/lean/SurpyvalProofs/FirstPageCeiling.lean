@@ -395,6 +395,52 @@ theorem fit_ball_highest (H : InHand D f e η ρ G₀ g₀ G g) (hD : IsOpen D)
     exact (fit_ball H hq hq').le.trans (hmax h0)
 end
 
+/-! ### The check that the code makes: the corners of a simplex that holds the ball -/
+
+/-- If the points `d R e j` are all in a convex set, so is the ball of radius `R` around 0. -/
+theorem simplex_holds_ball {d : ℕ} {e : Fin (d + 1) → Params d} (he : RegularSimplex e) (hd : 0 < d) {D : Set (Params d)}
+    (hD : Convex ℝ D) {R : ℝ} (hR : 0 ≤ R) (h : ∀ j, (d * R) • e j ∈ D) : Metric.closedBall (0 : Params d) R ⊆ D := by
+  have hd' : (0 : ℝ) < d := by exact_mod_cast hd
+  rcases hR.eq_or_lt with rfl | hR
+  · intro x hx
+    rw [Metric.closedBall_zero, mem_singleton_iff] at hx
+    have := h 0
+    rwa [mul_zero, zero_smul, ← hx] at this
+  set H := convexHull ℝ (range fun j => (d * R) • e j) with eH
+  have hHD : H ⊆ D := convexHull_min (by rintro _ ⟨j, rfl⟩; exact h j) hD
+  have hHc : IsClosed H := ((finite_range _).isCompact_convexHull ℝ).isClosed
+  refine Subset.trans ?_ hHD
+  rw [← closure_ball (0 : Params d) hR.ne']
+  refine hHc.closure_subset_iff.mpr fun x hx => ?_
+  rw [Metric.mem_ball, dist_zero_right] at hx
+  obtain ⟨c, hc, hc1, h0⟩ := zero_is_mix (g := fun j => (d * R) • e j - x) fun u hu => by
+    obtain ⟨j, hj⟩ := he.reaches hd (u := -u) (by rw [norm_neg, hu])
+    refine ⟨j, ?_⟩
+    rw [inner_neg_left, neg_div] at hj
+    have h1 : R ≤ d * R * ⟪u, e j⟫_ℝ := by
+      have := mul_le_mul_of_nonneg_left (neg_le_neg_iff.mp hj) (mul_pos hd' hR).le
+      rwa [show (d : ℝ) * R * (1 / d) = R by field_simp] at this
+    have h2 : ⟪u, x⟫_ℝ ≤ ‖x‖ := by have := real_inner_le_norm u x; rwa [hu, one_mul] at this
+    rw [inner_sub_right, inner_smul_right]; linarith
+  have : x = ∑ j, c j • ((d * R) • e j) := by
+    have : ∑ j, c j • ((d * R) • e j - x) = ∑ j, c j • ((d * R) • e j) - x := by
+      simp only [smul_sub, Finset.sum_sub_distrib, ← Finset.sum_smul, hc1, one_smul]
+    rw [h0] at this; exact (sub_eq_zero.mp this.symm).symm
+  rw [this]
+  exact (convex_convexHull ℝ _).sum_mem (fun j _ => hc j) hc1 fun j _ => subset_convexHull ℝ _ ⟨j, rfl⟩
+
+/-- What a fit called `"verified"` has shown: with the points `d B / r e j` inside the parameters there is a highest point, it is
+within `B / r` of the fit, and it is higher than the fit by `B` at most. -/
+theorem fit_verified {d : ℕ} {D : Set (Params d)} {f : Params d → ℝ} {e : Fin (d + 1) → Params d} {η ρ : ℝ} {G₀ g₀ : Params d}
+    {G g : Fin (d + 1) → Params d} (H : InHand D f e η ρ G₀ g₀ G g) (hD : IsOpen D)
+    (hc : ∀ j, (d * (gap e η ρ G₀ G / reach e η ρ G)) • e j ∈ D) :
+    ∃ p ∈ D, ‖p‖ ≤ gap e η ρ G₀ G / reach e η ρ G ∧ (∀ q ∈ D, f q ≤ f p) ∧ f p ≤ f 0 + gap e η ρ G₀ G := by
+  have hB : 0 ≤ gap e η ρ G₀ G := by
+    have := fit_gap H H.fit_mem; linarith
+  have hb := simplex_holds_ball H.simplex H.d_pos H.concave.1 (div_nonneg hB H.reach_pos.le) hc
+  obtain ⟨p, hp, hq⟩ := fit_ball_highest H hD hb
+  exact ⟨p, hb hp, by rwa [Metric.mem_closedBall, dist_zero_right] at hp, hq, fit_gap H (hb hp)⟩
+
 /-! ### In the parameters themselves -/
 
 /-- `ℓ` in the units `p` of `θ = x₀ + S p`: it is concave there, and its slopes are `Sᵀ ∇ℓ`. -/
@@ -441,3 +487,5 @@ end Surpyval.FirstPageCeiling
 #print axioms Surpyval.FirstPageCeiling.fit_ball_highest
 #print axioms Surpyval.FirstPageCeiling.slopes_in_units
 #print axioms Surpyval.FirstPageCeiling.fit_gap_units
+#print axioms Surpyval.FirstPageCeiling.simplex_holds_ball
+#print axioms Surpyval.FirstPageCeiling.fit_verified
