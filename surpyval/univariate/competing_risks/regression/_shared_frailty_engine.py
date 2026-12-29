@@ -143,18 +143,27 @@ class Likelihood:
         return out
 
     def _cumulative(
-        self, v: Any, ops: Any, raised: float = 0.0
+        self,
+        v: Any,
+        ops: Any,
+        counted: npt.NDArray | None = None,
+        raised: float = 0.0,
     ) -> tuple[Any, Any, Any]:
         """``(ll, H, A)``: the failures' log hazards, summed (without the
         frailty), and each group's summed all-cause cumulative hazard
         given ``u = 1``, to its rows' times and to their entries (with
         ``by_unit``, ``H`` counts only what is after them and ``A`` is
-        0). ``raised`` is added to every log hazard."""
+        0). ``counted`` says of each cause and row whether its hazard is
+        in the sums, if not all are, and ``raised`` is added to every log
+        hazard."""
         xp = ops.np
         ll: Any = 0.0
         at_x: Any = np.zeros(self.late.size)
         at_tl: Any = np.zeros(self.entry.size)
-        for part in self.parts:
+        every = np.ones((len(self.parts), self.x.size))
+        for part, share in zip(
+            self.parts, every if counted is None else counted
+        ):
             params = v[part.base]
             log_eta: Any = np.full(self.x.size, raised)
             if part.kept.size:
@@ -163,15 +172,15 @@ class Likelihood:
             log_h0 = log_hazard(part.dist, self.x[f], params, xp)
             ll = ll + xp.sum(self.n[f] * (log_h0 + log_eta[f]))
             rows = self.late
-            at_x = at_x + xp.exp(log_eta[rows]) * part.dist.Hf(
+            at_x = at_x + share[rows] * xp.exp(log_eta[rows]) * part.dist.Hf(
                 self.x[rows], *params
             )
             if self.entry.size:
                 rows, tl = self.entry, self.tl
                 assert tl is not None
-                at_tl = at_tl + xp.exp(log_eta[rows]) * part.dist.Hf(
-                    tl[rows], *params
-                )
+                at_tl = at_tl + share[rows] * xp.exp(
+                    log_eta[rows]
+                ) * part.dist.Hf(tl[rows], *params)
         rows, groups = self.late, self.n_groups
         H = ops.group_sum(self.n[rows] * at_x, self.inv[rows], groups)
         A: Any = np.zeros(groups)
@@ -207,7 +216,7 @@ class Likelihood:
         """The marginal negative log-likelihood at ``v``; ``ops`` the
         functions it is written in (numpy's, or autograd's), ``raised``
         an amount added to every log hazard."""
-        ll, H, A = self._cumulative(v, ops, raised)
+        ll, H, A = self._cumulative(v, ops, raised=raised)
         theta = v[-1]
         ll = ll + ops.np.sum(group_frailty_ll(self.D, H, theta, ops))
         if self.entry.size and not self.by_unit:
@@ -217,6 +226,39 @@ class Likelihood:
                 group_frailty_ll(none, A[entered], theta, ops)
             )
         return -ll
+
+    def neg_ll_grown(
+        self,
+        v: Any,
+        ops: Any,
+        rate: npt.NDArray,
+        left_out: npt.NDArray,
+    ) -> Any:
+        """The limit of :meth:`neg_ll` as the log hazard of each cause and
+        row grows from what it is at ``v`` by ``rate`` times an amount
+        without bound: in a group whose fastest growth is above 0 the
+        hazards that grow so are all that counts, and
+        ``-(D + 1/theta) log(1 + theta H) + log(1 + theta A) / theta`` is
+        ``-D log(theta H) - log(H / A) / theta``, their common factor gone;
+        in the others those that fall are gone. Every failure has its
+        group's fastest growth, and so has a late entry of each group with a
+        failure that grows (``_growing_groups``). The groups ``left_out``,
+        with no failure, are not in it: a bound on it with any growth of
+        theirs, as their likelihood is at most 1."""
+        xp, theta = ops.np, v[-1]
+        G = np.zeros(self.n_groups)
+        np.maximum.at(G, self.inv[self.late], rate[:, self.late].max(axis=0))
+        same = np.abs(rate - G[self.inv]) < 1e-7
+        ll, H, A = self._cumulative(v, ops, same.astype(float))
+        grown = (G > 0) & ~left_out
+        still = np.where((G > 0) | left_out, 0.0, 1.0)
+        ll = ll + xp.sum(group_frailty_ll(self.D, still * H, theta, ops))
+        ll = ll - xp.sum(
+            group_frailty_ll(np.zeros(self.n_groups), still * A, theta, ops)
+        )
+        log_H, log_A = xp.log(H[grown]), xp.log(A[grown])
+        ll = ll - xp.sum(self.D[grown] * (xp.log(theta) + log_H))
+        return -(ll - xp.sum(log_H - log_A) / theta)
 
     def posterior_means(self, v: npt.NDArray) -> npt.NDArray:
         """Each group's mean frailty given its rows, ``(D + 1/theta) / (H +
