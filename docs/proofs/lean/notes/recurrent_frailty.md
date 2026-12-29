@@ -40,12 +40,17 @@ with the weights `1 - j / m` of Efron's ties; `rateLik` and `RecurrentFrailtyPoo
 | Theorem 16 | Nothing is more than `lambda^2` above a point near the best, and the best is within `2 lambda` | finite sums of exponentials; gamma, log-normal | `recurrent_near`, with `recurrent_gamma_tame`, `recurrent_lognormal_tame` | `RecurrentFrailtyNear` | the bound on `W` from the jumps' block, below Lemma 8; "The end" |
 | Theorem 17 | Concave at a given variance; both forms of Theorem 9 | `Spline`: `SplineNHPP`, with or without covariates and a frailty; three laws, the second form without the gamma | `recurrent_spline_concave`, `recurrent_spline_ceiling`, `recurrent_spline_ceiling_plane` | `RecurrentFrailtySpline` | the paragraph after it, on fits with a best answer |
 | Theorem 18 | No direction, an event before the end of its window, something watched from age 0 for a power law: a best answer, with both variances finite | the nested model, `nestedLogLik`; gamma, gamma | `recurrent_nested_best` | `RecurrentFrailtyNestedBest` | every item has a window |
-| After Theorem 18 | With one variance 0 it is the shared model | nested | `recurrent_nested_no_cluster`, `recurrent_nested_no_item` | `RecurrentFrailtyNested` | the concavity at given variances; the two peaks |
+| After Theorem 18 | With one variance 0 it is the shared model | nested | `recurrent_nested_no_cluster`, `recurrent_nested_no_item` | `RecurrentFrailtyNested` | the two peaks |
+| After Theorem 18 | At given variances the log-likelihood is concave, so tangent planes whose slopes cancel give a ceiling | nested | `recurrent_nested_concave`, `recurrent_nested_planes` | `RecurrentFrailtyNestedBetween`, `RecurrentFrailtyNestedLarge` | that there are slopes is a hypothesis of the second |
+| Theorem 18, its two bounds | As numbers, at each variance of the items and of the clusters, whatever the other is | nested | `recurrent_nested_large` | `RecurrentFrailtyNestedLarge` | nothing |
+| Lemma 9 | `P` less `c` for each factor is convex in the inverse variances; in a cell `P` is at most its corners and the two terms | nested | `recurrent_nested_between_convex`, `recurrent_nested_between`, with `gammaC_chord`, `digamma_hasDerivAt` | `RecurrentFrailtyNestedBetween`, `RecurrentFrailtyDigamma` | the integral for `F' - 1 / a`: it is a series there, from which it falls |
+| Lemma 10 | Next to a variance of 0: `n kappa(delta)`, with `kappa` above 0 and going to 0 | nested | `recurrent_nested_next`, `recurrent_nested_kappa` | `RecurrentFrailtyNestedBetween` | both variances at once is the first part used twice |
+| Theorem 25 | Where no best variance is 0 the splitting into cells ends, for every `epsilon`, and what it shows is so | nested | `recurrent_nested_cover`, `recurrent_nested_cell`, `recurrent_nested_settled`, `recurrent_nested_tails` | `RecurrentFrailtyNestedCover` | cells are split into four equal ones; the integration and rounding |
 | Theorem 19 | As Theorem 2, where an event is before the last `v` watched in its cluster and the covariates stay in a cluster | shared; gamma, log-normal | `recurrent_cluster_best` | `RecurrentFrailtyBest` | nothing |
 | Theorem 20 | `T` is reached and above 0; a best answer if and only if some point reaches `B`; below `B` where every window is from age 0 and each `I_g = 1` | the data `Ends`; gamma | `recurrent_least_reached`, `recurrent_least_pos`, `recurrent_ends_ceiling` (the bound (*)), `recurrent_ends_gamma_iff`, `recurrent_below_limit` | `RecurrentFrailtyEnds`, `RecurrentFrailtyLimit` | "Without covariates `T` is the sum of `(v_g - v_0)_+`" |
 | "In the fit" of Theorem 20 | From a variance on that meets the page's conditions, with a `T'` not below `T`, the likelihood is below `B`; with the ceilings up to there, there is no best | `Ends`; gamma | `recurrent_ends_tail`, `recurrent_ends_tail_fresh`, `recurrent_ends_refused` | `RecurrentFrailtyRunsOff` | how the code finds the best slope, and rounding |
 
-Not done yet: Theorems 7, 8, 12 (second half), 21 to 27, and Lemmas 9 and 10.
+Not done yet: Theorems 7, 8, 12 (second half), 21 to 24, 26 and 27.
 
 **Tried against the package.** The log-likelihoods of the Lean definitions, each with the mean over the frailty taken
 from the law itself by numerical integration, less those of the package, were the same constant at 4 or 5 points for
@@ -58,6 +63,9 @@ The nested model (two baselines, with and without covariates, from age 0 and lat
 32 points, both factors integrated numerically) to 4e-14.
 
 **What was found.** Nothing on the page was wrong. For large variances Theorem 18 has two arguments on the page; the Lean
-proof has one, as the two factors of an item can change places (`one_swap`). The page proves Lemma 5 for one process and Theorem 14 "as for
+proof has one, as the two factors of an item can change places (`one_swap`).
+The same step gives a bound for large variances of the clusters that is a little lower than the page's: `J(n, n, theta)` in
+the place of `log Gamma(n) + log rho` (`ownJ_le`). Lemma 10 is proved from the closed form of one factor (`mass_next`),
+without the beta variable. The page proves Lemma 5 for one process and Theorem 14 "as for
 Theorem 2"; the Lean proof is one for both, and needs of each type only that some event of the same slope is before the
 end. Theorem 9 needs no slope of the integrated intensities, only that of the log-likelihood, and that is proved.
