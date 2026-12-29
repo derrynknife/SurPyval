@@ -395,8 +395,13 @@ lemma ends_there {r : List (ℝ × ℝ)} {u : ℝ} (hu : Holds u r) (hn : ¬Room
 
 /-- **Lemma 2** of copulas.rst, `k = 0`: no series is seen, and the ranges share `u` only. The
 likelihood times `θ` tends to a number above 0. -/
-theorem touch_limit {r : List (ℝ × ℝ)} (hr : Legal r) {u : ℝ} (hu : Holds u r) (hn : ¬Room r) :
-    ∃ L > 0, Tendsto (fun θ => θ * (G θ).like ⟨[], r⟩) atTop (𝓝 L) := by
+theorem touch_limit' {r : List (ℝ × ℝ)} (hr : Legal r) {u : ℝ} (hu : Holds u r) (hn : ¬Room r) :
+    ∃ a b rest, r.Perm ((a, u) :: (u, b) :: rest) ∧ a < u ∧ u < b ∧
+      0 < rng (logs (γ u)) flat 0 (rest.map (place u)) 1
+        - rng (logs (γ u)) flat 0 (rest.map (place u)) 2 ∧
+      Tendsto (fun θ => θ * (G θ).like ⟨[], r⟩) atTop
+        (𝓝 (rng (logs (γ u)) flat 0 (rest.map (place u)) 1
+          - rng (logs (γ u)) flat 0 (rest.map (place u)) 2)) := by
   obtain ⟨⟨p, hp, e1⟩, q, hq, e2⟩ := ends_there hu hn
   obtain ⟨a, b'⟩ := p
   obtain ⟨a', b⟩ := q
@@ -428,7 +433,7 @@ theorem touch_limit {r : List (ℝ × ℝ)} (hr : Legal r) {u : ℝ} (hu : Holds
   have falls := rng_anti (logs_chain (γ b')) flat_falls (logs_pos (hG.gpos b' hu1))
     (place_legal (u := b') (r := rest) fun p hp => (hl p hp).2.1) (k := 0) (by omega)
     (mem_Ioi.mpr one_pos) (mem_Ioi.mpr two_pos) one_lt_two
-  refine ⟨_, sub_pos.mpr falls, ?_⟩
+  refine ⟨a, b, rest, perm, p1.2.1, q1.2.1, sub_pos.mpr falls, ?_⟩
   -- the part with the lower end of the first range
   have d2 : Tendsto (fun θ => if a = 0 then 0 else
       rng (scaled G b' θ) (fun w => (G θ).tau w / (G θ).tau b') 0 rest
@@ -463,6 +468,12 @@ theorem touch_limit {r : List (ℝ × ℝ)} (hr : Legal r) {u : ℝ} (hu : Holds
   rw [rng_perm perm]
   simp only [rng, hu1.1.ne', ite_false, zero_add, add_mul, div_mul_cancel₀ _ hp, one_mul, two_mul]
   split_ifs <;> ring
+
+/-- The same, without the number. -/
+theorem touch_limit {r : List (ℝ × ℝ)} (hr : Legal r) {u : ℝ} (hu : Holds u r) (hn : ¬Room r) :
+    ∃ L > 0, Tendsto (fun θ => θ * (G θ).like ⟨[], r⟩) atTop (𝓝 L) := by
+  obtain ⟨a, b, rest, -, -, -, h1, h2⟩ := touch_limit' hG hr hu hn
+  exact ⟨_, h1, h2⟩
 
 end Family
 
