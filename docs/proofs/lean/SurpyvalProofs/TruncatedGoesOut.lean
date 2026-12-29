@@ -42,25 +42,34 @@ theorem ends_best_iff (hc : Continuous f) (h : Ends f B) : (∃ x, ∀ y, f y �
     · push Not at hc'
       exact ⟨x, fun y => EReal.coe_le_coe_iff.mp ((hc' y).trans hx)⟩
 
-theorem ends_sequences [(cocompact X).NeBot] [(cocompact X).IsCountablyGenerated] (h : Ends f B) :
+/-- Sets that shrink to nothing on the way out. -/
+lemma exists_ways [WeaklyLocallyCompactSpace X] [SigmaCompactSpace X] : ∃ V : ℕ → Set X, (∀ k, V k ∈ cocompact X) ∧ ∀ x : ℕ → X, (∀ k, x k ∈ V k) → Tendsto x atTop (cocompact X) := by
+  let K : CompactExhaustion X := default
+  refine ⟨fun k => (K k)ᶜ, fun k => (K.isCompact k).compl_mem_cocompact, fun x hx => (hasBasis_cocompact.tendsto_right_iff).mpr fun C hC => ?_⟩
+  obtain ⟨n, hn⟩ := K.exists_superset_of_isCompact hC
+  filter_upwards [eventually_ge_atTop n] with k hk h'
+  exact hx k (K.subset hk (hn h'))
+
+theorem ends_sequences [WeaklyLocallyCompactSpace X] [SigmaCompactSpace X] [NoncompactSpace X] (h : Ends f B) :
     (∀ x : ℕ → X, Tendsto x atTop (cocompact X) → limsup (fun k => (f (x k) : EReal)) atTop ≤ B) ∧
       ∃ x : ℕ → X, Tendsto x atTop (cocompact X) ∧ Tendsto (fun k => (f (x k) : EReal)) atTop (𝓝 B) := by
   have up : ∀ x : ℕ → X, Tendsto x atTop (cocompact X) → ∀ y : EReal, B < y → ∀ᶠ k in atTop, (f (x k) : EReal) < y := fun x hx y hy => by
     obtain ⟨M, h1, h2⟩ := EReal.lt_iff_exists_real_btwn.mp hy
     exact (hx.eventually (h.below M h1)).mono fun k hk => (EReal.coe_lt_coe_iff.mpr hk).trans h2
   refine ⟨fun x hx => le_of_forall_gt_imp_ge_of_dense fun y hy => limsup_le_of_le (by isBoundedDefault) ((up x hx y hy).mono fun k h => h.le), ?_⟩
+  obtain ⟨V, hV, hV'⟩ := exists_ways (X := X)
   rcases eq_or_ne B ⊥ with hB | hB
-  · obtain ⟨x, hx⟩ := exists_seq_tendsto (cocompact X)
+  · choose x hx' using fun k => (cocompact X).nonempty_of_mem (hV k)
+    have hx := hV' x hx'
     refine ⟨x, hx, tendsto_order.mpr ⟨fun y hy => ?_, up x hx⟩⟩
     rw [hB] at hy; exact absurd hy not_lt_bot
   · obtain ⟨y, -, hy, hlim⟩ := exists_seq_strictMono_tendsto' (bot_lt_iff_ne_bot.mpr hB)
-    obtain ⟨V, hV⟩ := (cocompact X).exists_antitone_basis
     have ex : ∀ k : ℕ, ∃ x, x ∈ V k ∧ y k < (f x : EReal) := fun k => by
       obtain ⟨z, h1, h2⟩ := EReal.lt_iff_exists_real_btwn.mp (hy k).2
-      obtain ⟨x, h3, h4⟩ := ((h.near z h2).and_eventually (hV.mem k)).exists
+      obtain ⟨x, h3, h4⟩ := ((h.near z h2).and_eventually (hV k)).exists
       exact ⟨x, h4, h1.trans (EReal.coe_lt_coe_iff.mpr h3)⟩
     choose x hx hxy using ex
-    have out : Tendsto x atTop (cocompact X) := hV.tendsto hx
+    have out : Tendsto x atTop (cocompact X) := hV' x hx
     exact ⟨x, out, tendsto_order.mpr ⟨fun z hz => (hlim.eventually (lt_mem_nhds hz)).mono fun k hk => hk.trans (hxy k), up x out⟩⟩
 
 /-- An ultrafilter has a limit on the line with its two ends. -/

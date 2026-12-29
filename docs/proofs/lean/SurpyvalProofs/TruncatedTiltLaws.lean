@@ -292,15 +292,25 @@ lemma share_cont (t : ℝ) : Continuous fun θ : Inside => (h.member θ).upTo t 
   have c2 := (cont_whole h (inner_corner θ.2) θ.2.1 (.inl θ.2.2)).tendsto.comp in'
   exact c1.div c2 (total_pos h θ).ne'
 
-/-- Members as steep as one likes with a given share before `t`. -/
-lemma exists_share (t : ℝ) {z : ℝ} (h0 : 0 < z) (h1 : z < 1) (K : ℝ) : ∃ θ : Inside, K < (θ : ℝ × ℝ).1 + (θ : ℝ × ℝ).2 ∧ (h.member θ).upTo t = z := by
-  -- a connected set
+/-- The members with `u + v` above a number are a connected set. -/
+lemma steep_connected (K : ℝ) : IsPreconnected {θ : Inside | K < (θ : ℝ × ℝ).1 + (θ : ℝ × ℝ).2} := by
   have conv : Convex ℝ (Inside ∩ {θ : ℝ × ℝ | K < θ.1 + θ.2}) := by
     refine Convex.inter ?_ ?_
     · exact (convex_Ioi (0 : ℝ)).prod (convex_Ioi (0 : ℝ)) |> fun c => by
         have : Inside = Ioi (0 : ℝ) ×ˢ Ioi (0 : ℝ) := rfl
         rw [this]; exact c
     · exact (convex_Ioi K).is_linear_preimage (f := fun θ : ℝ × ℝ => θ.1 + θ.2) ⟨fun x y => by simp only [Prod.fst_add, Prod.snd_add]; ring, fun c x => by simp only [Prod.smul_fst, Prod.smul_snd, smul_eq_mul]; ring⟩
+  let S : Set Inside := {θ | K < (θ : ℝ × ℝ).1 + (θ : ℝ × ℝ).2}
+  have hS : IsPreconnected S := by
+    have : ((↑) : Inside → ℝ × ℝ) '' S = Inside ∩ {θ : ℝ × ℝ | K < θ.1 + θ.2} := by
+      ext x; constructor
+      · rintro ⟨θ, hθ, rfl⟩; exact ⟨θ.2, hθ⟩
+      · rintro ⟨h1, h2⟩; exact ⟨⟨x, h1⟩, h2, rfl⟩
+    rw [← Topology.IsInducing.subtypeVal.isPreconnected_image, this]; exact conv.isPreconnected
+  exact hS
+
+/-- Members as steep as one likes with a given share before `t`. -/
+lemma exists_share (t : ℝ) {z : ℝ} (h0 : 0 < z) (h1 : z < 1) (K : ℝ) : ∃ θ : Inside, K < (θ : ℝ × ℝ).1 + (θ : ℝ × ℝ).2 ∧ (h.member θ).upTo t = z := by
   have small : ∀ e : ℝ, 0 < e → ∃ R : ℝ, 0 ≤ R ∧ exp (-(R * 1)) < e := fun e he => by
     obtain ⟨R, hR, hR0⟩ := ((tendsto_exp_neg_atTop_nhds_zero.eventually (gt_mem_nhds he)).and (eventually_ge_atTop 0)).exists
     exact ⟨R, hR0, by rwa [mul_one]⟩
@@ -328,20 +338,12 @@ lemma exists_share (t : ℝ) {z : ℝ} (h0 : 0 < z) (h1 : z < 1) (K : ℝ) : ∃
       exact this.trans_lt (mul_lt_mul_of_pos_right hRz (total_pos h ⟨(1, v), one_pos, hu1⟩))
     linarith
   -- and between them
-  let S : Set Inside := {θ | K < (θ : ℝ × ℝ).1 + (θ : ℝ × ℝ).2}
-  have hS : IsPreconnected S := by
-    have : ((↑) : Inside → ℝ × ℝ) '' S = Inside ∩ {θ : ℝ × ℝ | K < θ.1 + θ.2} := by
-      ext x; constructor
-      · rintro ⟨θ, hθ, rfl⟩; exact ⟨θ.2, hθ⟩
-      · rintro ⟨h1, h2⟩; exact ⟨⟨x, h1⟩, h2, rfl⟩
-    rw [← Topology.IsInducing.subtypeVal.isPreconnected_image, this]; exact conv.isPreconnected
-  obtain ⟨θ, hθ, e⟩ := hS.intermediate_value ka kb (share_cont h t).continuousOn ⟨ha.le, hb.le⟩
+  obtain ⟨θ, hθ, e⟩ := (steep_connected K).intermediate_value ka kb (share_cont h t).continuousOn ⟨ha.le, hb.le⟩
   exact ⟨θ, hθ, e⟩
 
-/-- **Some members gather at any time**, with any share of the failures before it, and as steeply as one likes. -/
-theorem tilt_gatherer (t : ℝ) : Gatherer h.member t := fun z h0 h1 => by
-  choose θ hK hz using fun k : ℕ => exists_share h t h0 h1 k
-  have hW : Tendsto (fun k => (θ k : ℝ × ℝ).1 + (θ k : ℝ × ℝ).2) atTop atTop := tendsto_atTop_mono (fun k => (hK k).le) tendsto_natCast_atTop_atTop
+/-- Ever larger `u + v` with a share `z` before `t` that stays: they gather at `t`, as steeply as one likes. -/
+theorem gathers_of_share {t z : ℝ} (h0 : 0 < z) (h1 : z < 1) {θ : ℕ → Inside} (hW : Tendsto (fun k => (θ k : ℝ × ℝ).1 + (θ k : ℝ × ℝ).2) atTop atTop) (hz : ∀ k, (h.member (θ k)).upTo t = z) :
+    Gathers atTop (fun k => h.member (θ k)) t z ∧ Steeply atTop (fun k => h.member (θ k)) t := by
   have up : ∀ x < t, Tendsto (fun k => h.slope (θ k) x) atTop atTop := fun x hx => rises_before h hW h1 (.of_forall fun k => (hz k).le) hx
   have down : ∀ x > t, Tendsto (fun k => h.slope (θ k) x) atTop atBot := fun x hx => falls_after h hW h0 (.of_forall fun k => (hz k).ge) hx
   have small : ∀ {d : ℝ}, 0 < d → ∀ {g : ℕ → ℝ}, Tendsto g atTop atTop → Tendsto (fun k => exp (-(g k * d))) atTop (𝓝 0) := fun hd g hg =>
@@ -372,7 +374,7 @@ theorem tilt_gatherer (t : ℝ) : Gatherer h.member t := fun z h0 h1 => by
         have := (far_right h.toSlopes (inner_corner (θ k).2) (whole h (θ k).2 x ⊤) hk (by rw [neg_neg]) (EReal.coe_le_coe_iff.mpr (by linarith)) (show (x + y) / 2 < y by linarith)).1 ⊤ le_rfl
         rw [div_le_iff₀ (sub_pos.mpr ((h.member (θ k)).lt_one x)), member_over, member_over, ← mul_div_assoc]
         exact div_le_div_of_nonneg_right this (total_pos h (θ k)).le
-  refine ⟨θ, G, fun y hy => tendsto_atTop.mpr fun K => ?_⟩
+  refine ⟨G, fun y hy => tendsto_atTop.mpr fun K => ?_⟩
   -- the log of the chance up to a time is concave, and it still has to get from `log z` to 0
   have lz : 0 < -log z := by have := log_neg h0 h1; linarith
   set d := -log z / (2 * max K 1) with hd
@@ -397,6 +399,48 @@ theorem tilt_gatherer (t : ℝ) : Gatherer h.member t := fun z h0 h1 => by
   have : max K 1 * d = -log z / 2 := by rw [hd]; field_simp
   calc K * d ≤ max K 1 * d := by gcongr; exact le_max_left _ _
     _ ≤ _ := by rw [this]; linarith
+
+/-- **Some members gather at any time**, with any share of the failures before it, and as steeply as one likes. -/
+theorem tilt_gatherer (t : ℝ) : Gatherer h.member t := fun z h0 h1 => by
+  choose θ hK hz using fun k : ℕ => exists_share h t h0 h1 k
+  exact ⟨θ, gathers_of_share h h0 h1 (tendsto_atTop_mono (fun k => (hK k).le) tendsto_natCast_atTop_atTop) hz⟩
+
+include h in
+/-- Of the members with `u + v` above any number some give the side of a window up to `t` any share that is asked for. -/
+lemma window_share {t : ℝ} {lw rw : EReal} (hl : lw < t) (hr : (t : EReal) < rw) {w : ℝ} (h0 : 0 < w) (h1 : w < 1) (K : ℝ) :
+    ∃ θ : Inside, K < (θ : ℝ × ℝ).1 + (θ : ℝ × ℝ).2 ∧ T.mass θ lw t / T.mass θ lw rw = w := by
+  -- with the share `z` before `t` the share of the window tends to `z`
+  have at_z : ∀ z, 0 < z → z < 1 → ∀ V ∈ 𝓝 z, ∃ θ : Inside, K < (θ : ℝ × ℝ).1 + (θ : ℝ × ℝ).2 ∧ T.mass θ lw t / T.mass θ lw rw ∈ V := fun z z0 z1 V hV => by
+    choose θ hK hz using fun k : ℕ => exists_share h t z0 z1 (max K k)
+    have G := (gathers_of_share h z0 z1 (tendsto_atTop_mono (fun k => ((le_max_right _ _).trans_lt (hK k)).le) tendsto_natCast_atTop_atTop) hz).1
+    have lim := (G.here.sub (G.low hl)).div ((G.high hr).sub (G.low hl)) (by norm_num)
+    rw [sub_zero, sub_zero, div_one] at lim
+    obtain ⟨k, hk⟩ := (lim.eventually_mem hV).exists
+    refine ⟨θ k, (le_max_left _ _).trans_lt (hK k), ?_⟩
+    have e : ((h.member (θ k)).upTo t - (h.member (θ k)).upTo lw) / ((h.member (θ k)).upTo rw - (h.member (θ k)).upTo lw) = T.mass (θ k) lw t / T.mass (θ k) lw rw := by
+      have c1 := member_chance h (θ k) hl.le
+      have c2 := member_chance h (θ k) (hl.trans hr).le
+      unfold Member.chance at c1 c2
+      rw [c1, c2, div_div_div_cancel_right₀ (total_pos h (θ k)).ne']
+    rw [← e]; exact hk
+  obtain ⟨θa, ka, ha⟩ := at_z (w / 2) (by linarith) (by linarith) (Iio w) (Iio_mem_nhds (by linarith))
+  obtain ⟨θb, kb, hb⟩ := at_z ((1 + w) / 2) (by linarith) (by linarith) (Ioi w) (Ioi_mem_nhds (by linarith))
+  have cont : Continuous fun θ : Inside => T.mass θ lw t / T.mass θ lw rw := by
+    refine continuous_iff_continuousAt.mpr fun θ => ?_
+    have c : ∀ e : EReal, ContinuousAt (fun θ : Inside => T.mass θ ⊥ e) θ := fun e => by
+      have in' : Tendsto (fun θ : Inside => (θ : ℝ × ℝ)) (𝓝 θ) (𝓝[Corner] (θ : ℝ × ℝ)) :=
+        tendsto_nhdsWithin_iff.mpr ⟨continuous_subtype_val.continuousAt, .of_forall fun θ => inner_corner θ.2⟩
+      induction e with
+      | bot => simp only [mass_self]; exact continuousAt_const
+      | top => exact (cont_whole h (inner_corner θ.2) θ.2.1 (.inl θ.2.2)).tendsto.comp in'
+      | coe e => exact (cont_left h (inner_corner θ.2) θ.2.1 e).tendsto.comp in'
+    have d : ∀ {p q : EReal}, p ≤ q → ContinuousAt (fun θ : Inside => T.mass θ p q) θ := fun {p q} hpq => by
+      refine ((c q).sub (c p)).congr (.of_forall fun θ => ?_)
+      have := mass_split (T := T) (θ := θ) bot_le hpq (whole h θ.2 ⊥ q)
+      simp only [Pi.sub_apply]; linarith
+    exact (d hl.le).div (d (hl.trans hr).le) (mass_pos (hl.trans hr) (whole h θ.2 lw rw)).ne'
+  obtain ⟨θ, hθ, e⟩ := (steep_connected K).intermediate_value ka kb cont.continuousOn ⟨le_of_lt ha, le_of_lt hb⟩
+  exact ⟨θ, hθ, e⟩
 
 end
 
