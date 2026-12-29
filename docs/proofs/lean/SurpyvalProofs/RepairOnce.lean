@@ -60,7 +60,7 @@ theorem logLik_tendsto_firsts (h : S.Legal) (h2 : ¬Twice S) {b : ℝ} (hb : 0 <
   simp only [logLik_eq_firsts h h2 _ hb]
   suffices H : Tendsto (fun q => ∑ r, if S.d r = 0 then 0 else exp (eta S θ r) * S.J r q b) atTop (𝓝 0) by
     simpa using H.const_sub (firsts S b θ)
-  rw [← sum_const_zero (s := (univ : Finset ι))]
+  rw [show 𝓝 (0 : ℝ) = 𝓝 (∑ _r : ι, (0 : ℝ)) by simp]
   refine tendsto_finsetSum _ fun r _ => ?_
   split_ifs with h0
   · exact tendsto_const_nhds
