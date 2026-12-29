@@ -6,7 +6,7 @@ import SurpyvalProofs.GammaRunningSmall
 For Theorem 19 of `docs/proofs/gamma_beta_gompertz.rst`, shapes from 2 on. `τ` is the log of the age, `W = τ - s e^τ` less its mean, `e` the tilt of Lemma 8 at the age `e^τ`. `Uz` is the difference of the two sides of (ii) times the chance above `τ`. Its slope is
 `dn (Δ² - e)` with `Δ` the mean of `W` above `τ` less `W`.
 
-`left_nonneg`: up to a `τc` it is not below 0 if some `B ≥ 0` has `B' + (k - e^τ) B ≤ W² - e` there. `right_nonneg`: beyond it is not below 0 if `Δ² - e` falls wherever it is 0. `tilted_of` puts the two together.
+`left_start`, `left_step`: it is at least `B dn` for a `B` with `B' + (k - e^τ) B ≤ W² - e`, from `-∞` on or from one `τ` to the next. `right_nonneg`: beyond it is not below 0 if `Δ² - e` falls wherever it is 0. `tilted_of_U` is what Lemma 8 asks for.
 -/
 
 open Real Set Filter Topology MeasureTheory
@@ -129,35 +129,58 @@ lemma total_zero : (∫ τ, (fun τ => eo κ s α lam τ + -1 * (Wo κ s τ * Wo
 
 /-! ## From the left -/
 
-/-- **From the left.** -/
-theorem left_nonneg {τc : ℝ} {B B' : ℝ → ℝ} (d : ∀ τ ≤ τc, HasDerivAt B (B' τ) τ) (h : ∀ τ ≤ τc, B' τ + (exp κ - exp τ) * B τ ≤ Wo κ s τ ^ 2 - eo κ s α lam τ)
-    (hB : ∀ τ ≤ τc, 0 ≤ B τ) (l : Tendsto (fun τ => B τ * dn κ τ) atBot (𝓝 0)) {τ : ℝ} (hτ : τ ≤ τc) : 0 ≤ Uz κ s α lam τ := by
+/-- `∫ (W² - e)` up to `τ`. -/
+noncomputable def Al (τ : ℝ) : ℝ := E1 κ s α lam τ - V2 κ s τ
+
+lemma A_slope (τ : ℝ) : HasDerivAt (Al κ s α lam) ((Wo κ s τ ^ 2 - eo κ s α lam τ) * dn κ τ) τ :=
+  ((E1_slope κ s α lam τ).sub (V2_slope κ s τ)).congr_deriv (by ring)
+
+lemma A_bot : Tendsto (Al κ s α lam) atBot (𝓝 0) := by
   have iW := (small_Wo κ s).mul_int (small_Wo κ s)
   have ie := (small_eo κ s α lam).int
-  -- `∫ (e - W²)` above, less `B dn`, rises from 0
-  set G : ℝ → ℝ := fun τ => E1 κ s α lam τ - V2 κ s τ - B τ * dn κ τ with hG
+  have t1 := tail_bot ie; have t2 := tail_bot iW
+  have z := total_zero κ s α lam
+  have e : (fun τ => (fun τ => eo κ s α lam τ + -1 * (Wo κ s τ * Wo κ s τ)) τ * dn κ τ) = fun τ => (1 * eo κ s α lam τ + -1 * (Wo κ s τ * Wo κ s τ)) * dn κ τ := by funext τ; simp only; ring
+  rw [e, whole_lin ie iW] at z
+  have := t1.sub t2
+  rw [show (∫ τ, eo κ s α lam τ * dn κ τ) - (∫ τ, Wo κ s τ * Wo κ s τ * dn κ τ) = 0 by linarith] at this
+  exact this
+
+/-- `A ≥ B dn` is kept where `B' + (k - e^τ) B ≤ W² - e`. -/
+theorem left_step {τ0 τc : ℝ} {B B' : ℝ → ℝ} (d : ∀ τ, τ0 ≤ τ → τ ≤ τc → HasDerivAt B (B' τ) τ) (h : ∀ τ, τ0 ≤ τ → τ ≤ τc → B' τ + (exp κ - exp τ) * B τ ≤ Wo κ s τ ^ 2 - eo κ s α lam τ)
+    (h0 : B τ0 * dn κ τ0 ≤ Al κ s α lam τ0) {τ : ℝ} (h1 : τ0 ≤ τ) (hτ : τ ≤ τc) : B τ * dn κ τ ≤ Al κ s α lam τ := by
+  set G : ℝ → ℝ := fun τ => Al κ s α lam τ - B τ * dn κ τ with hG
+  have dG : ∀ x, τ0 ≤ x → x ≤ τc → HasDerivAt G ((Wo κ s x ^ 2 - eo κ s α lam x - (B' x + (exp κ - exp x) * B x)) * dn κ x) x := fun x hx hx' =>
+    ((A_slope κ s α lam x).sub ((d x hx hx').mul (dn_slope κ x))).congr_deriv (by ring)
+  have mono : MonotoneOn G (Icc τ0 τc) := by
+    refine monotoneOn_of_deriv_nonneg (convex_Icc τ0 τc) (fun x hx => (dG x hx.1 hx.2).continuousAt.continuousWithinAt) (fun x hx => ?_) fun x hx => ?_
+    · rw [interior_Icc] at hx; exact (dG x hx.1.le hx.2.le).differentiableAt.differentiableWithinAt
+    · rw [interior_Icc] at hx; rw [(dG x hx.1.le hx.2.le).deriv]
+      exact mul_nonneg (by linarith [h x hx.1.le hx.2.le]) (dn_pos κ x).le
+  have := mono (left_mem_Icc.mpr (h1.trans hτ)) ⟨h1, hτ⟩ h1
+  simp only [hG] at this; linarith
+
+/-- The same from `-∞` on. -/
+theorem left_start {τc : ℝ} {B B' : ℝ → ℝ} (d : ∀ τ ≤ τc, HasDerivAt B (B' τ) τ) (h : ∀ τ ≤ τc, B' τ + (exp κ - exp τ) * B τ ≤ Wo κ s τ ^ 2 - eo κ s α lam τ)
+    (l : Tendsto (fun τ => B τ * dn κ τ) atBot (𝓝 0)) {τ : ℝ} (hτ : τ ≤ τc) : B τ * dn κ τ ≤ Al κ s α lam τ := by
+  set G : ℝ → ℝ := fun τ => Al κ s α lam τ - B τ * dn κ τ with hG
   have dG : ∀ x ≤ τc, HasDerivAt G ((Wo κ s x ^ 2 - eo κ s α lam x - (B' x + (exp κ - exp x) * B x)) * dn κ x) x := fun x hx =>
-    (((E1_slope κ s α lam x).sub (V2_slope κ s x)).sub ((d x hx).mul (dn_slope κ x))).congr_deriv (by ring)
+    ((A_slope κ s α lam x).sub ((d x hx).mul (dn_slope κ x))).congr_deriv (by ring)
   have mono : MonotoneOn G (Iic τc) := by
     refine monotoneOn_of_deriv_nonneg (convex_Iic τc) (fun x hx => (dG x hx).continuousAt.continuousWithinAt) (fun x hx => ?_) fun x hx => ?_
     · rw [interior_Iic] at hx; exact (dG x hx.le).differentiableAt.differentiableWithinAt
     · rw [interior_Iic] at hx; rw [(dG x hx.le).deriv]
       exact mul_nonneg (by linarith [h x hx.le]) (dn_pos κ x).le
-  have lim : Tendsto G atBot (𝓝 0) := by
-    have t1 := tail_bot ie; have t2 := tail_bot iW
-    have z := total_zero κ s α lam
-    have e : (fun τ => (fun τ => eo κ s α lam τ + -1 * (Wo κ s τ * Wo κ s τ)) τ * dn κ τ) = fun τ => (1 * eo κ s α lam τ + -1 * (Wo κ s τ * Wo κ s τ)) * dn κ τ := by funext τ; simp only; ring
-    rw [e, whole_lin ie iW] at z
-    have := (t1.sub t2).sub l
-    rw [show (∫ τ, eo κ s α lam τ * dn κ τ) - (∫ τ, Wo κ s τ * Wo κ s τ * dn κ τ) - 0 = 0 by linarith] at this
-    exact this
+  have lim : Tendsto G atBot (𝓝 0) := by have := (A_bot κ s α lam).sub l; rwa [sub_zero] at this
   have G0 : 0 ≤ G τ := by
     refine le_of_tendsto lim ?_
     filter_upwards [eventually_le_atBot τ] with x hx using mono (hx.trans hτ) hτ hx
-  have p1 := mul_nonneg (hB τ hτ) (dn_pos κ τ).le
+  simp only [hG] at G0; linarith
+
+/-- **From the left.** `U ≥ A`. -/
+theorem left_nonneg {τ : ℝ} (h : 0 ≤ Al κ s α lam τ) : 0 ≤ Uz κ s α lam τ := by
   have p2 : 0 ≤ V1 κ s τ ^ 2 / Fz κ τ := div_nonneg (sq_nonneg _) (F_pos κ τ).le
-  simp only [hG] at G0
-  unfold Uz; linarith
+  unfold Al at h; unfold Uz; linarith
 
 /-! ## From the right -/
 
