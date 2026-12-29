@@ -1383,6 +1383,11 @@ def _search(
         # rungs after it need no derivatives.
         if below and method == "Newton-CG":
             continue
+        if method == "Newton-CG":
+            near = _from_a_ridge(model, judge, derivatives, best)
+            if near is not None:
+                best_result, best_method, verified = near, "BFGS", True
+                break
         jac_i, hess_i = by_name[jac_name], by_name[hess_name]
         for x0 in _rung_starts(method, init, first_success):
             res = _run_rung(
@@ -1436,16 +1441,9 @@ def _search(
         )
         first, checked = not checked, True
         if runaway:
-            # (not where the top is within the rounding of the likelihood)
-            top = _verified_beside(
-                fun, derivatives, best_result, args, floor, obj_scale
+            best_result, verified, runaway = _unless_beside_the_top(
+                judge, derivatives, best_result, runaway
             )
-            if top is not None:
-                best_result, verified, runaway = top, True, ()
-            elif judge.short_of_a_law(best_result.x):
-                # (the rungs after it get there, and ``_beside_a_limit``
-                # then names what runs off)
-                runaway = ()
         if verified or runaway:
             break
         # Or onto the first failure with the offset (#622)
@@ -1517,6 +1515,69 @@ def _search(
         falling,
         verified and bool(judge.level),
     )
+
+
+def _unless_beside_the_top(
+    judge: _Judge,
+    derivatives: tuple[Callable[..., Any], Callable[..., Any]],
+    res: Any,
+    runaway: tuple[int, ...],
+) -> tuple[Any, bool, tuple[int, ...]]:
+    """``(res, verified, runaway)`` for the end ``res`` of a search at which
+    the parameters ``runaway`` seem to run off: not where the top is within
+    the rounding of the likelihood, and not short of a law of the family (the
+    searches after it get there, and ``_beside_a_limit`` then names what runs
+    off)."""
+    top = _verified_beside(
+        judge.fun, derivatives, res, judge.args, judge.floor, judge.obj_scale
+    )
+    if top is not None:
+        return top, True, ()
+    return res, False, () if judge.short_of_a_law(res.x) else runaway
+
+
+def _from_a_ridge(
+    model: "Parametric",
+    judge: _Judge,
+    derivatives: tuple[Callable[..., Any], Callable[..., Any]],
+    best: float,
+) -> Any:
+    """The verified maximum that a search from the family's own place on a
+    ridge (``dist._start_on_a_ridge``) ends at, or ``None``; no less likely,
+    but for rounding, than the ``best`` of the searches so far (their least
+    negative log-likelihood). In place of Newton's method, which crawls along
+    the ridge."""
+    fun, args = judge.fun, judge.args
+    if not _is_plain(model) or not is_own(model.dist):
+        return None
+    start = model.dist._start_on_a_ridge(model.surv_data)
+    if start is None:
+        return None
+    x0 = np.asarray(model.fitting_info["transform"](start), dtype=float)
+    if not np.all(np.isfinite(x0)):
+        return None
+    res = _run_rung(
+        fun,
+        "BFGS",
+        x0,
+        args,
+        derivatives[0],
+        None,
+        judge.floor,
+        judge.obj_scale,
+    )
+    _count_calls(res)
+    if not _usable(res):
+        return None
+    # (the likelihood is so level there that the search stops some way short)
+    top = _verified_beside(
+        fun, derivatives, res, args, judge.floor, judge.obj_scale
+    )
+    res = res if top is None else top
+    # (one of the searches before can have stopped at the top, unverified)
+    if not judge.worth(res) <= best + 1e-12 * max(abs(best), 1.0):
+        return None
+    return res if judge.verdict(res.x, False)[0] else None
 
 
 #: How far, as a share of its scale, Newton's method may move a parameter
