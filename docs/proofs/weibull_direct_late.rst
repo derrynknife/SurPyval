@@ -136,14 +136,15 @@ If all entered late :math:`1 + b F = 1` at :math:`b = 0` whatever the data are, 
 
 .. math:: e^{q'} \left( e^{q'} - 1 - q' + \frac{q^2 / 2}{1 - q / 2} \right) ,
 
-which is a power series in :math:`q` that begins with :math:`q^2` and has no term below 0; divided by :math:`q^2` it is largest at :math:`q = \frac14`, where it is 1.719. This is a bound for the worst case: near the answer the step triples the digits, as Halley's does. 
+which is a power series in :math:`q` that begins with :math:`q^2` and has no term below 0; divided by :math:`q^2` it is largest at :math:`q = \frac14`, where it is 1.719. This is a bound for the worst case: near the answer the step triples the digits, as Halley's does.
+
 *And for Halley's step in* :math:`\log b` *with units from the start.* Let :math:`q \le \frac14` and :math:`|b F| \le \frac12`. Then the next :math:`q` is at most :math:`0.94 \, q`, and at most :math:`0.6 \, q` if :math:`q \le \frac18`. So after :math:`12 + n` steps, each of them this one or Newton's, :math:`q \le \frac18 \, 0.6^n`. In outline: put :math:`x = b F`, :math:`y = b^2 F'`,
 :math:`z = b^3 F''` and :math:`\beta = b k \ge 6`. Then :math:`\beta |x| = q y \le y / 4`, and :math:`|z| \le (\beta - 3) y` by Lemma 1. For such numbers the step leaves of the tangent of :math:`F`, that is of :math:`F + F' \delta`, at most :math:`0.364 \, |F|`. So :math:`p = k |\delta| \le 1.364 \, q`, and as above, with the :math:`k` of the new place, the next :math:`q` is at most
 
 .. math:: \frac{e^p \left( 0.364 \, q + e^p - 1 - p \right)}{1 - p / 6} .
 
 The bound on :math:`b F` is needed: the step's divisor has a zero near :math:`b F = -0.86`, and beside it the step has no limit. This is met: with :math:`5 \cdot 10^8` units running at 0, two failures at 1 and two at 3.187, one look with :math:`q = 0.248` has :math:`b F = -0.863`, and the step would take :math:`b` times :math:`2 \cdot 10^{-19}`. (That is outside the two ends, so it was never gone to.)
-On 3.4 million samples made to be hard, of 40 to :math:`10^8` units and more, the condition changed the way in five and the answer in none by more than its last digit; no fit took a look more.
+On 3.4 million samples made to be hard, of 40 to :math:`10^8` units and more, the condition changed the way in five and the answer in none by more than its last digit or two; no fit took a look more.
 
 *In numbers.* A thousand failures from the start with :math:`R = 8` and :math:`c = 3`, :math:`l = 1/8` have :math:`h = 9`: at most 20 looks, and then five steps at the most. Such a bound is for the worst of all data. By computation, on 4,400 samples of 2 to 400 units, with late entry for none, some or all of them, with two groups, and with one failure a
 thousand times later or a million times earlier, from the middle of the range, :math:`q \le \frac14` came after 2 to 4 looks in the median and 11 at most with Theorem 4. With Theorem 5, :math:`J = 10` and the proposals named, from the plain start :math:`\min \{ 1.28255 / \text{sd}(u), (1 + \log (N / n_M)) / M \}` moved into the range, 3 to 4 looks in the median and 6 at most were enough on 3,500 other such samples for :math:`|b F| \le 10^{-12}`
@@ -233,7 +234,7 @@ in all: that one, also if the two are equal, or if* :math:`1 - e^{-c_1} > r / N`
 infinity, with :math:`p = 1` on the curve for :math:`b \le b_0` and :math:`p < 1` beyond, and the curve's height has a continuous slope.
 
 (a) For :math:`b \le b_0` the height is that of the plain fit, :math:`- r \log I(b)` with :math:`t` from the failures' mean, strictly concave by Theorem 1. So it has a peak below :math:`b_0` exactly if :math:`b_1 < b_0`, that is if :math:`c_1 < c_0`, and it is that of the plain fit. The slope at :math:`b_0` is that of the plain fit, so a peak at :math:`b_0` itself needs :math:`b_1 = b_0`; and with :math:`b_1 > b_0` none has :math:`p = 1`.
-If :math:`b_1 = b_0` the slope is 0 there, and beyond it can rise. *An example:* 10 failures at 0.539876061381642, one at 0.00559339874858397, and 100 units still running at :math:`T = 1`. Rounded so far the plain fit has the shape 1 and :math:`F(T) = r / N = 11 / 111`, both to 14 digits. The shape 1.01 with :math:`p = 0.7541` has a log-likelihood that is :math:`5.3 \cdot 10^{-5}` higher,
+If :math:`b_1 = b_0` the slope is 0 there, and beyond it can rise. *An example:* 10 failures at 0.539876061381642, one at 0.00559339874858397, and 100 units still running at :math:`T = 1`. With the ages rounded so, the plain fit has the shape 1 to 10 digits, and :math:`F(T) = r / N = 11 / 111` to 12. The shape 1.01 with :math:`p = 0.7541` has a log-likelihood that is :math:`5.3 \cdot 10^{-5}` higher,
 and 1.1 with :math:`p = 0.26853` one that is 0.0051 higher. (An earlier text of this page said that the plain fit is a peak there too. That was wrong.)
 
 (b) :math:`c_0 \ge 3`. Beyond :math:`b_0` the height is that of failures with one right truncation, on which :math:`c \ge 3`: there its slope falls at each of its zeros (``counting_peaks``, Theorem 9). So once at 0 or below it is below 0 from there on. If :math:`b_1 \le b_0` the slope at :math:`b_0` is at most 0, so it is below 0 beyond, where there is no peak, and the plain fit is one. If :math:`b_1 > b_0` it is above 0 at :math:`b_0`, and there is one zero beyond at most, a peak. There is one, as the height goes to minus infinity with
