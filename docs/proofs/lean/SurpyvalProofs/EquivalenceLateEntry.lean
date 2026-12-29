@@ -194,26 +194,25 @@ lemma below_surface {k c t b : ℝ} (h : t0 < t1) (hb : b0 < b1) (ht : t ∈ Icc
   · exact side t0
   · exact side t1
 
-/-- **Theorem 14** of equivalence_ageing.rst: a ceiling of `P` on a rectangle of the share `t` and the shape `β`. The page takes the tangents' place `tm` and the shape `bm` in the middle, and for `c i` the value of `β y i` there; any do. If the `V` so got is above
-0 at the four corners, the largest of the four values of `U - N log V` is a ceiling for `P`. -/
-theorem late_entry_rectangle (hn : ∀ i, 0 ≤ D.n i) (hf : ∀ i, 0 ≤ D.failed i) (hm : ∀ j, 0 ≤ D.m j) (ht : t0 < t1) (hb0 : 0 < b0) (hb : b0 < b1)
+/-- **Theorem 14** of equivalence_ageing.rst with a known term `C` that moves with `t`, as that of a power rate does: on the rectangle it is replaced by a straight line that is not below it. The rest is as in `late_entry_rectangle`. -/
+theorem late_entry_rectangle_known (hn : ∀ i, 0 ≤ D.n i) (hf : ∀ i, 0 ≤ D.failed i) (hm : ∀ j, 0 ≤ D.m j) (ht : t0 < t1) (hb0 : 0 < b0) (hb : b0 < b1)
     (hu : ∀ i, ∀ t ∈ Icc t0 t1, 0 < age (D.u i) t) (he : ∀ j, ∀ t ∈ Icc t0 t1, 0 < age (D.entry j) t) {tm bm : ℝ} (htm : tm ∈ Icc t0 t1) (hbm : 0 < bm)
-    (c : ι → ℝ) (C : ℝ) {Q : ℝ → ℝ → ℝ} (hQ : Q = fun t b => D.U C tm bm t b - D.N * log (D.V t0 t1 b0 b1 tm c t b))
+    (c : ι → ℝ) {C : ℝ → ℝ} (l0 l1 : ℝ) (hC : ∀ t ∈ Icc t0 t1, C t ≤ l0 + l1 * t) {Q : ℝ → ℝ → ℝ} (hQ : Q = fun t b => D.U (l0 + l1 * t) tm bm t b - D.N * log (D.V t0 t1 b0 b1 tm c t b))
     (v00 : 0 < D.V t0 t1 b0 b1 tm c t0 b0) (v01 : 0 < D.V t0 t1 b0 b1 tm c t0 b1) (v10 : 0 < D.V t0 t1 b0 b1 tm c t1 b0) (v11 : 0 < D.V t0 t1 b0 b1 tm c t1 b1)
-    {t b : ℝ} (hti : t ∈ Icc t0 t1) (hbi : b ∈ Icc b0 b1) : D.P C t b ≤ max (max (Q t0 b0) (Q t0 b1)) (max (Q t1 b0) (Q t1 b1)) := by
+    {t b : ℝ} (hti : t ∈ Icc t0 t1) (hbi : b ∈ Icc b0 b1) : D.P (C t) t b ≤ max (max (Q t0 b0) (Q t0 b1)) (max (Q t1 b0) (Q t1 b1)) := by
   have hN : 0 ≤ D.N := Finset.sum_nonneg fun i _ => mul_nonneg (hn i) (hf i)
   have hbp : 0 < b := hb0.trans_le hbi.1
   have line : ∀ (u : ℝ × ℝ) (t : ℝ), tangent u tm t = (logAge u tm - (u.2 - u.1) / age u tm * tm) + (u.2 - u.1) / age u tm * t := fun u t => by unfold tangent; ring
   have cline : ∀ (u : ℝ × ℝ) (t : ℝ), chord u t0 t1 t = (logAge u t0 - (logAge u t1 - logAge u t0) / (t1 - t0) * t0) + (logAge u t1 - logAge u t0) / (t1 - t0) * t := fun u t => by
     unfold chord; ring
-  have sU : Straight (D.U C tm bm) := by
-    have h1 : Straight fun _ b => D.N * (log bm + (b - bm) / bm) + C := ⟨D.N * (log bm - 1) + C, 0, D.N / bm, 0, fun t b => by field_simp; ring⟩
+  have sU : Straight (fun t b => D.U (l0 + l1 * t) tm bm t b) := by
+    have h1 : Straight fun t b => D.N * (log bm + (b - bm) / bm) + (l0 + l1 * t) := ⟨D.N * (log bm - 1) + l0, l1, D.N / bm, 0, fun t b => by field_simp; ring⟩
     have h2 : Straight fun t b => ∑ i, (D.n i * D.failed i) * (0 + b * ((logAge (D.u i) tm - ((D.u i).2 - (D.u i).1) / age (D.u i) tm * tm) + ((D.u i).2 - (D.u i).1) / age (D.u i) tm * t)) :=
       Straight.sum _ fun i _ => (straight_line 0 _ _).smul _
     obtain ⟨k0, k1, k2, k3, h⟩ := h1.add h2
     refine ⟨k0, k1, k2, k3, fun t b => ?_⟩
-    rw [← h t b, Data.U]
-    simp only [line, zero_add]
+    rw [← h t b]
+    simp only [Data.U, line, zero_add]
     rw [Finset.mul_sum]
     have : ∀ i, b * (D.n i * D.failed i * ((logAge (D.u i) tm - ((D.u i).2 - (D.u i).1) / age (D.u i) tm * tm) + ((D.u i).2 - (D.u i).1) / age (D.u i) tm * t)) =
         D.n i * D.failed i * (b * ((logAge (D.u i) tm - ((D.u i).2 - (D.u i).1) / age (D.u i) tm * tm) + ((D.u i).2 - (D.u i).1) / age (D.u i) tm * t)) := fun i => by ring
@@ -245,7 +244,8 @@ theorem late_entry_rectangle (hn : ∀ i, 0 ≤ D.n i) (hf : ∀ i, 0 ≤ D.fail
       simp only [← line] at h2
       exact (exp_le_exp.2 (mul_le_mul_of_nonneg_left h1 hbp.le)).trans h2
   -- and the rest is not above `U`
-  have hU : D.N * log b + b * ∑ i, D.n i * D.failed i * logAge (D.u i) t + C ≤ D.U C tm bm t b := by
+  have hU : D.N * log b + b * ∑ i, D.n i * D.failed i * logAge (D.u i) t + C t ≤ D.U (l0 + l1 * t) tm bm t b := by
+    have hCt := hC t hti
     unfold Data.U
     have h1 : log b ≤ log bm + (b - bm) / bm := by
       have : log (b / bm) ≤ b / bm - 1 := log_le_sub_one_of_pos (by positivity)
@@ -260,9 +260,47 @@ theorem late_entry_rectangle (hn : ∀ i, 0 ≤ D.n i) (hf : ∀ i, 0 ≤ D.fail
   refine le_trans ?_ hle
   unfold Data.P; linarith
 
+
+/-- **Theorem 14** of equivalence_ageing.rst: a ceiling of `P` on a rectangle of the share `t` and the shape `β`. The page takes the tangents' place `tm` and the shape `bm` in the middle, and for `c i` the value of `β y i` there; any do. If the `V` so got is above
+0 at the four corners, the largest of the four values of `U - N log V` is a ceiling for `P`. -/
+theorem late_entry_rectangle (hn : ∀ i, 0 ≤ D.n i) (hf : ∀ i, 0 ≤ D.failed i) (hm : ∀ j, 0 ≤ D.m j) (ht : t0 < t1) (hb0 : 0 < b0) (hb : b0 < b1)
+    (hu : ∀ i, ∀ t ∈ Icc t0 t1, 0 < age (D.u i) t) (he : ∀ j, ∀ t ∈ Icc t0 t1, 0 < age (D.entry j) t) {tm bm : ℝ} (htm : tm ∈ Icc t0 t1) (hbm : 0 < bm)
+    (c : ι → ℝ) (C : ℝ) {Q : ℝ → ℝ → ℝ} (hQ : Q = fun t b => D.U C tm bm t b - D.N * log (D.V t0 t1 b0 b1 tm c t b))
+    (v00 : 0 < D.V t0 t1 b0 b1 tm c t0 b0) (v01 : 0 < D.V t0 t1 b0 b1 tm c t0 b1) (v10 : 0 < D.V t0 t1 b0 b1 tm c t1 b0) (v11 : 0 < D.V t0 t1 b0 b1 tm c t1 b1)
+    {t b : ℝ} (hti : t ∈ Icc t0 t1) (hbi : b ∈ Icc b0 b1) : D.P C t b ≤ max (max (Q t0 b0) (Q t0 b1)) (max (Q t1 b0) (Q t1 b1)) :=
+  late_entry_rectangle_known hn hf hm ht hb0 hb hu he htm hbm c (C := fun _ => C) C 0 (fun _ _ => by simp) (by rw [hQ]; simp) v00 v01 v10 v11 hti hbi
+
+/-- The known term of a power rate with `p` held: at the share `t` the rate of the failure `i` is `(1 - t) + t w i` (`w i = s i ^ p`), over its age. It is at most the tangents of the logs of the rates less the chords of the log ages. -/
+theorem late_entry_known_line {κ' : Type*} [Fintype κ'] {q w : κ' → ℝ} {u : κ' → ℝ × ℝ} (hq : ∀ i, 0 ≤ q i) (ht : t0 < t1) {tm t : ℝ} (htm : tm ∈ Icc t0 t1) (hti : t ∈ Icc t0 t1)
+    (hw : ∀ i, ∀ t ∈ Icc t0 t1, 0 < age (1, w i) t) (hu : ∀ i, ∀ t ∈ Icc t0 t1, 0 < age (u i) t) :
+    ∑ i, q i * (log ((1 - t) + t * w i) - logAge (u i) t) ≤ (∑ i, q i * (logAge (1, w i) tm - (w i - 1) / age (1, w i) tm * tm - (logAge (u i) t0 - (logAge (u i) t1 - logAge (u i) t0) / (t1 - t0) * t0))) +
+      (∑ i, q i * ((w i - 1) / age (1, w i) tm - (logAge (u i) t1 - logAge (u i) t0) / (t1 - t0))) * t := by
+  rw [Finset.sum_mul, ← Finset.sum_add_distrib]
+  refine Finset.sum_le_sum fun i _ => ?_
+  have h1 := tangent_above (u := (1, w i)) (hw i tm htm) (hw i t hti)
+  have h2 := chord_below ht (hu i t0 (left_mem_Icc.2 ht.le)) (hu i t1 (right_mem_Icc.2 ht.le)) hti
+  have e : logAge (1, w i) t = log ((1 - t) + t * w i) := by simp [logAge, age]
+  rw [e] at h1
+  unfold tangent at h1; unfold chord at h2
+  have := mul_le_mul_of_nonneg_left (sub_le_sub h1 h2) (hq i)
+  refine this.trans (le_of_eq ?_)
+  simp only; ring
+
+/-- "The rectangles, strips and ends cover `[0, 1] × (0, ∞)`": if each `(t, β)` of the model is in a piece on which `P` is at most a number above that of the fit, no parameters are more than that number above the fit. -/
+theorem late_entry_cover {γ : Type*} (hN : 0 < D.N) {C : ℝ → ℝ} {Q : Set ℝ} {piece : γ → Set (ℝ × ℝ)} (hcov : ∀ t ∈ Q, ∀ b, 0 < b → ∃ k, (t, b) ∈ piece k) (hW : ∀ t ∈ Q, ∀ b, 0 < b → 0 < D.W t b) {fit eps : ℝ}
+    (settled : ∀ k, ∀ x ∈ piece k, D.P (C x.1) x.1 x.2 + (D.N * log D.N - D.N) ≤ fit + eps) : ∀ t ∈ Q, ∀ b, 0 < b → ∀ a, D.ell (C t) t b a ≤ fit + eps := by
+  intro t ht b hb a
+  obtain ⟨k, hk⟩ := hcov t ht b hb
+  have h1 := (late_entry_best_scale D (C := C t) hN (hW t ht b hb)).1 a
+  have h2 : D.P (C t) t b + (D.N * log D.N - D.N) ≤ fit + eps := settled k (t, b) hk
+  exact h1.trans h2
+
 end
 
 end Surpyval.EquivalenceLateEntry
 
 #print axioms Surpyval.EquivalenceLateEntry.late_entry_best_scale
 #print axioms Surpyval.EquivalenceLateEntry.late_entry_rectangle
+#print axioms Surpyval.EquivalenceLateEntry.late_entry_rectangle_known
+#print axioms Surpyval.EquivalenceLateEntry.late_entry_known_line
+#print axioms Surpyval.EquivalenceLateEntry.late_entry_cover
