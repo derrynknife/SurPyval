@@ -16,7 +16,7 @@ its atoms and failures (`Data`). *Every law* means any probability law above 0.
 | Prékopa's theorem | The inequality of Prékopa and Leindler on the line, which Theorems 7 and 15 use | | `prekopa_leindler` | `FrailtyPrekopa` | |
 | Theorem 15 | With units inspected the log-likelihood at one variance is concave | failures, running, found between two ages, found failed | `gamma_inspected`, `lognormal_inspected`, `invGauss_inspected` | `FrailtyInspected` | |
 | Theorem 9 | The best at `1 / ν` is a concave `C(ν)` plus a convex `P(ν)`, with the functions of the table | failures and running units, with a level | `gamma_split`, `gammaC_concave`, `gammaP_convex`; the other two laws by `frailty_split` | `FrailtyLevels`, `FrailtyCeiling` | The second pair for the inverse Gaussian, in `ν²`, but for its form (`mass_half`) |
-| Theorem 9a | The same for any baseline and any likelihood of a group given its frailty | any, units inspected among them | `frailty_split`, `gamma_mixes`, `lognormal_mixes`, `invGauss_mixes`, `concaveOn_gamma`, `gamma_split_any`, `gammaP'_convex` | `FrailtyCeiling`, `FrailtyLevels` | |
+| Theorem 9a | The same for any baseline and any likelihood of a group given its frailty | any, units inspected among them | `frailty_split`, `gamma_mixes`, `lognormal_mixes`, `invGauss_mixes`, `concaveOn_gamma`, `gamma_any_baseline` | `FrailtyCeiling`, `FrailtyLevels`, `FrailtyAnyBaseline` | |
 | Corollary | Bounds at two variances and one tangent bound every variance between | as Theorems 9 and 9a | `frailty_corollary`, `frailty_ceiling`, `gamma_ceiling`, `cox_ceiling` | `FrailtyCeiling`, `FrailtyLevels`, `FrailtyCoxFit` | |
 | Lemma 3 | A bound on a concave function from one point near its top | any function | `near_line`, `near_falloff`, `frailty_near` | `FrailtyNear` | |
 | The number `R` | `R = 2 max(max abs(v · y), abs(v_b) / b)` will do for the gamma's braces | failures and running units | `gamma_falloff` | `FrailtyNear` | The same for the brackets of Theorem 11 |
@@ -26,7 +26,7 @@ its atoms and failures (`Data`). *Every law* means any probability law above 0.
 | Breslow's ties | With the best jumps the likelihood is the criterion of Theorem 11, plus a constant | Cox, Breslow | `breslow_le`, `breslow_ge` | `FrailtyModels` | |
 | Theorem 11 | The Cox criterion: concave in `(β, ω)`; `P` convex, falling, at most 0; `C` concave, rising to 0; the two forms agree; when there is a best answer | Cox, Breslow or Efron, strata and late entry in the risk sets | `coxP_concave`, `coxSup_facts`, `coxC_facts`, `cox_forms_agree`, `cox_best`, `cox_none_if_separated` | `FrailtyCox`, `FrailtyCoxFit` | |
 | Theorem 12 | A bound on `P` next to a variance of 0, and that it is convex | as Theorem 11 | `cox_near_zero`, `cox_near_zero_convex` | `FrailtyCoxFit` | The remarks after it |
-| Theorem 13a | Where a combination of the covariates separates there is no fit, with any penalty on the effects | Cox, Breslow or Efron | `cox_none_if_separated`, `cox_no_fit_if_separated` | `FrailtyCox` | Several random effects are any `ω`-penalty only where they enter by one effect a unit's group |
+| Theorem 13a | Where a combination of the covariates separates there is no fit, with any penalty and random effects of any kind | Cox, Breslow or Efron, strata and late entry in the risk sets | `cox_none_if_separated`, `cox_none_any_effects` | `FrailtyCox`, `FrailtyAnyBaseline` | |
 | Theorem 16 (a) | With units inspected, where a direction separates one step along it is better | failures, running, inspected | `inspected_none_if_separated` | `FrailtyInspectedBest` | |
 | Theorem 16 (b) | Where none does, and for a Weibull the data say something of the shape, there is a best answer over each compact set of variances | the same | `inspected_exists_best`, `gamma_inspected_best`, `lognormal_inspected_best`, `invGauss_inspected_best` | `FrailtyInspectedBest` | |
 | Theorem 17 | Without a gathering direction, and with a held group, there is one over all variances | the same | `gamma_inspected_all`, `lognormal_inspected_all` | `FrailtyInspectedEnd` | |
@@ -50,6 +50,9 @@ its atoms and failures (`Data`). *Every law* means any probability law above 0.
 | Theorem 23 (c) | The limit along a way is not above that along one of its rays | the same | `ways_sup`, `grows_on_ray` | `FrailtyRays` | |
 | Theorem 24 | The incidence where the hazards at some covariates grow | several Weibull or Exponential causes, any law | `incidence_limit` | `FrailtyIncidence` | |
 | Theorems 4, 6, 8, 13, 14 | | | *not yet* | | |
+
+The theorems on failures and running units are on any such data, so also for a Weibull for one cause beside an
+Exponential for another; `FrailtyModels` writes the tie out for causes that are all of one kind.
 
 The positive stable law is taken as any law with `E[exp(-s u)] = exp(-s^α)`; that there is one is not shown.
 
