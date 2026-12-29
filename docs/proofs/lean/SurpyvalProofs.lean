@@ -296,3 +296,10 @@ import SurpyvalProofs.AdditiveWeibullHighest
 import SurpyvalProofs.AdditiveWeibullNearZero
 import SurpyvalProofs.AdditiveWeibullShapes
 import SurpyvalProofs.AdditiveWindows
+import SurpyvalProofs.NumberOfPeaksAnalytic
+import SurpyvalProofs.NumberOfPeaksBound
+import SurpyvalProofs.NumberOfPeaksCircle
+import SurpyvalProofs.NumberOfPeaksFunctions
+import SurpyvalProofs.NumberOfPeaksMatrices
+import SurpyvalProofs.NumberOfPeaksPrimitive
+import SurpyvalProofs.NumberOfPeaksTame
