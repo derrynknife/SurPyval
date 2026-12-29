@@ -1,6 +1,6 @@
 # direct_lr_bounds.rst in Lean
 
-The files are `DirectLrBoundsLaw`, `DirectLrBoundsMembers`, `DirectLrBoundsReach`, `DirectLrBoundsZeros` and
+The files are `DirectLrBoundsLaw`, `DirectLrBoundsMembers`, `DirectLrBoundsReach`, `DirectLrBoundsZeros`, `DirectLrBoundsOpen` and
 `DirectLrBoundsFamilies`. `L : Law` is any law that the page allows. In `DirectLrBoundsReach` `l` is any concave function,
 and a direction is a linear function.
 
@@ -14,7 +14,10 @@ and a direction is a linear function.
 | Lemma 1a | The same on a flat that held parameters leave; with `b` held no failure is needed | as above | the same two theorems, with the map `A` | Members | which equation a held parameter is (the list above the lemma) |
 | Theorem 1 | The members that a bound allows are convex, closed and bounded, with `b` above a number above 0 | as above, with a failure at a known time or between two, or `b` held; a highest point with a negative definite matrix of second slopes | `members_page_closed_bounded` (general: `members_closed_bounded`, `members_core`) | Members | |
 | "So nothing is open" | A continuous function has its least and greatest value among the members, at members | as in Theorem 1 | `members_extremes` | Members | |
-| "Where it is open" | What the bounds are if nothing ended at a known time or between two | - | - | - | all of it; the package solves nothing there |
+| "Where it is open": `ℓ` goes on to `b = 0` | Without a failure at a known time or between two, the log-likelihood is concave on the whole space | rows still running or found failed | `open_lik_concave` | Open | |
+| "Where it is open", `R_0` empty | The members are convex, closed and bounded, with `b` above a number above 0 | any concave function on the whole space with a top that bends | `open_edge_empty` | Open | |
+| "Where it is open", `R_0` not empty | `b` has no bound above 0; the time of a share has no upper bound where `R_0` has a point with `a + g'z < q`, and no lower one where it has one with `a + g'z > q` | as above | `open_no_least`, `open_time_unbounded` | Open | the time is on the scale of the law: no lower bound there is the start of the support for a law of the log of the time |
+| "And only then" | If all of `R_0` has `a + g'z > q` there is an upper bound, and if all has `a + g'z < q` a lower one | as above | `open_time_bounded` | Open | a point with `a + g'z = q` is left open, as on the page |
 | Lemma 2 | The planes at some places fence the members in, and give a number for each direction | any concave function | `fence_plane`, `fence_every_direction`, `fence_reach` | Reach | |
 | The rest `ρ` and the distance `ϱ`, below Lemma 2 | What is added where the weights give a direction only nearly, and how far a member can be | as above | `fence_reach_with_rest`, `fence_distance` | Reach | |
 | Theorem 2 | From any place the end is at most so far, and the place drawn in is a member | any concave function | `reach_from_place`, `reach_member`; both in one: `reach_encloses` | Reach | |
