@@ -893,11 +893,14 @@ def test_an_end_not_shown_of_a_baseline_that_nothing_scales(dist):
     assert 0.5 < lower < 5.0 and upper == np.inf
 
 
-def test_an_end_of_a_baseline_that_nothing_scales_is_kept():
+@pytest.mark.parametrize(
+    "seed, uppers", [(1, [2.079, 1.942]), (5, [2.873, 2.573])]
+)
+def test_an_end_of_a_baseline_that_nothing_scales_is_kept(seed, uppers):
     """The multiples of a LogLogistic's hazards, a larger family, have one in
     the region that is found only from a large theta, and that is none of the
     model's: it opens no end."""
-    r = np.random.default_rng(5)
+    r = np.random.default_rng(seed)
     g = np.repeat(np.arange(8), 4)
     Z = (g % 2).astype(float)
     u = r.gamma(2, 0.5, 8)[g]
@@ -921,7 +924,7 @@ def test_an_end_of_a_baseline_that_nothing_scales_is_kept():
         distribution=LogLogistic,
     )
     ends = model.cb([5.0, 5.0], [[0], [1]], on="Hf", method="lr")
-    np.testing.assert_allclose(ends[:, 1], [2.873, 2.573], atol=2e-3)
+    np.testing.assert_allclose(ends[:, 1], uppers, atol=2e-3)
 
 
 def test_gammas_whose_hazards_grow_without_bound():
