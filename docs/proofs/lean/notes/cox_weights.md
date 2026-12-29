@@ -3,13 +3,14 @@
 Files that begin with `CoxWeights`. Theorems 1, 2, 4 and 5 are about given data: any units with covariates and weights above 0, and any event times,
 each made of *shares* (`Share`): with Breslow's ties an event time is one share; with Efron's as many as it has failures, each with the part `1 / m` of them and
 `S_k = S_0 - (k / m) D_0`. `breslowShare` and `efronShare` (`CoxWeightsTies.lean`) are these for the rows of `CoxRows.lean`: late entry, any ties; a
-count of `n` is `n` rows. Theorem 3 is about chance: units whose failures have the intensities `Y_i e^(β' Z_i) λ` given the past (`Cohort`), by the
+count of `n` is `n` rows. The rows are those of ONE stratum: `Lam`, `q`, `a` and `curve` add up all shares given, so that with two
+strata they would not be the curve of one (the page speaks of no strata; `weights_row_at_risk` has it as a hypothesis). Theorem 3 is about chance: units whose failures have the intensities `Y_i e^(β' Z_i) λ` given the past (`Cohort`), by the
 `Failures` of `AalenWeightsCounting.lean`.
 
 | Of the page | In one sentence | Data | Lean theorem | File | What is left out |
 | --- | --- | --- | --- | --- | --- |
-| "The setting" | The shares give the page's `S_0`, `dΛ` and `dM̂` for Breslow's ties. | Any rows | `breslow_words` | `Ties` | |
-| "The setting", the score | `U(β)` is the slope of the log partial likelihood of `cox.rst`, for Breslow's ties and for Efron's. | Any rows | `breslow_score`, `efron_score` | `Ties` | |
+| "The setting" | The shares give the page's `S_0`, `dΛ` and `dM̂` for Breslow's ties. | Any rows of one stratum | `breslow_words` | `Ties` | |
+| "The setting", the score | `U(β)` is the slope of the log partial likelihood of `cox.rst`, for Breslow's ties and for Efron's. | Any rows of one stratum | `breslow_score`, `efron_score` | `Ties` | |
 | The variance, its two forms | `e^(2 β' z) ∑ {a + q' D}²` is `e^(2 β' z) {A + 2 q' C + q' Σ q}`, by clusters too. | Any | `weights_two_forms` | `Curve` | |
 | Theorem 1 | With the log of one weight moved by a little there is exactly one root of the score; the derivative of that root is `D_i`, and that of the curve is `e^(β' z) {a_i(t) + q(t)' D_i}`, at every `t` and `z`. | Any, where the information has an inverse at the fit | `weights_influence`, `breslow_influence` | `Influence`, `Ties` | |
 | Theorem 1, Efron's ties | The same with Efron's `U_i` and `I`; and the page's formulas for the growth of `Λ` and for `a_i`. | The same | `efron_influence_curve`, `efron_S`, `efron_growth`, `efron_influence` | `Ties` | |
