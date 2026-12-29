@@ -189,7 +189,7 @@ theorem ceiling_general {F : (Fin p → ℝ) → ℝ} {level never : (Fin p → 
       have h1 : ConcaveOn ℝ univ fun y => F (b + y) := by
         have := hconc.translate_right b
         simpa [Function.comp_def] using this
-      obtain ⟨c, hc⟩ := exists_highest h1 (hcont.comp (continuous_const.add continuous_id)) ⊥
+      obtain ⟨c, hc⟩ := cox_has_best h1 (hcont.comp (continuous_const.add continuous_id)) ⊥
         (fun d hd x => by rw [(Submodule.mem_bot ℝ).mp hd, add_zero]) fun d hd => by
           simpa using hfall d fun h => hd ((Submodule.mem_bot ℝ).mpr h)
       exact ⟨b + c, fun y => by simpa using hc (y - b)⟩

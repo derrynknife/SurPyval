@@ -35,7 +35,7 @@ which each is watched, and whether it failed there; weights above 0 for Breslow'
 | Theorem 8 | With exact ties the number of Theorem 6 of "Proofs That a Fit Has a Solution" is a ceiling, and there is a best answer. | Any | `exact_fit_in_hand` | `ExactFit` | How near the slopes are is Theorem 10 of `semiparametric.rst`: here `ρ` is any bound on their errors |
 | "What the code asks" | The code's "strict" is "not level" where the conditions hold; asking the kept columns is asking all; the information at any `β` is level in the same directions; the linear programme's sum for Self-Prentice tells the directions outside `L`; the series for a small `y` is no lower. | Any | `code_strict`, `code_no_survivor`, `code_columns_kept`, `code_information`, `subcohort_code`, `ceiling_small` | `Code`, `Subcohort`, `ExactFit` | The rounding of all these |
 
-Of others: Theorem 6 of the first page (`fit_gap`, `fit_ball_highest`). Lemma A of `semiparametric.rst` is not used: `exists_highest` in `CoxHill.lean`
+Of others: Theorem 6 of the first page (`fit_gap`, `fit_ball_highest`). Lemma A of `semiparametric.rst` is not used: `cox_has_best` in `CoxHill.lean`
 says what is needed, with level directions.
 
 Not in Lean: what the page says it does not prove; what was computed (0.467 for the eight units by `prentice`, the counts of samples).
