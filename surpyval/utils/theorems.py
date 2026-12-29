@@ -48,7 +48,7 @@ _READ = {
     "proofs/normal_direct": "1-3; Lemma 1-3; Corollary 1",
     "proofs/normal_direct_any": "1-2; Lemma 1",
     "proofs/number_of_peaks": "1-4; Lemma 1-3",
-    "proofs/offset_bounds": "1-3; Lemma 1; Proposition 1",
+    "proofs/offset_bounds": "1-3; Lemma 1-3; Proposition 1-2",
     "proofs/offsets_mixtures": "1-18, 2a, 7a, 7b",
     "proofs/other_measures": "1-33; Lemma A, B, C, D",
     "proofs/ph_one_curve": (
