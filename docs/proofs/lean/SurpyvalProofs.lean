@@ -129,3 +129,9 @@ import SurpyvalProofs.NormalDirectRate
 import SurpyvalProofs.NormalDirectRows
 import SurpyvalProofs.NormalDirectSteps
 import SurpyvalProofs.NormalDirectVerified
+import SurpyvalProofs.NonparametricExactPeaks
+import SurpyvalProofs.NonparametricFourPieces
+import SurpyvalProofs.NonparametricLeaveOut
+import SurpyvalProofs.NonparametricOneSided
+import SurpyvalProofs.NonparametricSlopes
+import SurpyvalProofs.NonparametricWindowEM
