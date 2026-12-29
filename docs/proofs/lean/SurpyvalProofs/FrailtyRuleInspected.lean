@@ -437,13 +437,9 @@ lemma gammaF_exp (hd : d.Legal) {φ : κ → ℝ} (hφ : φ ∈ d.range) (g : γ
     gammaF d φ g ν w = exp (log (d.lik φ g (exp w)) + ν * (w - exp w)) := by
   rw [exp_add, exp_log (lik_exp_pos hd hφ g w), gammaF]
 
-/-- **Lemma 5, the ends**, of `frailty.rst`, for both laws: `f` is `gammaF d φ g ν` or `lognormalF d φ g ν`, and
-`w₀` its highest point. Cut off where `f` has fallen to `exp (-45)` of its highest value or less, at the
-distance `T`, the rule loses at most `1.01 exp (-45) (1 + 45 h / T)` of the integral, on the right and on the
-left. (The first point past the end is at the distance `T + a`.) -/
-theorem ends_inspected (hd : d.Legal) {φ : κ → ℝ} (hφ : φ ∈ d.range) (g : γ) {ν h w₀ T a : ℝ} (hν : 0 < ν)
-    (hh : 0 < h) (hT : 0 < T) (ha : 0 ≤ a) {f : ℝ → ℝ} (hf : f = gammaF d φ g ν ∨ f = lognormalF d φ g ν)
-    (hw : ∀ w, f w ≤ f w₀) :
+/-- The ends, from any point `w₀`, the highest or not. -/
+theorem ends_from (hd : d.Legal) {φ : κ → ℝ} (hφ : φ ∈ d.range) (g : γ) {ν h w₀ T a : ℝ} (hν : 0 < ν)
+    (hh : 0 < h) (hT : 0 < T) (ha : 0 ≤ a) {f : ℝ → ℝ} (hf : f = gammaF d φ g ν ∨ f = lognormalF d φ g ν) :
     (f (w₀ + T) ≤ exp (-45) * f w₀ →
       h * ∑' k : ℕ, f (w₀ + (T + a + k * h)) ≤ 1.01 * exp (-45) * (1 + 45 * h / T) * ∫ w, f w) ∧
     (f (w₀ - T) ≤ exp (-45) * f w₀ →
@@ -485,6 +481,19 @@ theorem ends_inspected (hd : d.Legal) {φ : κ → ℝ} (hφ : φ ∈ d.range) (
     simpa using side 1 (by norm_num) (by simpa using h1)
   · intro h1
     simpa [sub_eq_add_neg] using side (-1) (by norm_num) (by simpa [sub_eq_add_neg] using h1)
+
+/-- **Lemma 5, the ends**, of `frailty.rst`, for both laws: `f` is `gammaF d φ g ν` or `lognormalF d φ g ν`, and
+`w₀` its highest point. Cut off where `f` has fallen to `exp (-45)` of its highest value or less, at the
+distance `T`, the rule loses at most `1.01 exp (-45) (1 + 45 h / T)` of the integral, on the right and on the
+left. (The first point past the end is at the distance `T + a`.) -/
+theorem ends_inspected (hd : d.Legal) {φ : κ → ℝ} (hφ : φ ∈ d.range) (g : γ) {ν h w₀ T a : ℝ} (hν : 0 < ν)
+    (hh : 0 < h) (hT : 0 < T) (ha : 0 ≤ a) {f : ℝ → ℝ} (hf : f = gammaF d φ g ν ∨ f = lognormalF d φ g ν)
+    (_hw : ∀ w, f w ≤ f w₀) :
+    (f (w₀ + T) ≤ exp (-45) * f w₀ →
+      h * ∑' k : ℕ, f (w₀ + (T + a + k * h)) ≤ 1.01 * exp (-45) * (1 + 45 * h / T) * ∫ w, f w) ∧
+    (f (w₀ - T) ≤ exp (-45) * f w₀ →
+      h * ∑' k : ℕ, f (w₀ - (T + a + k * h)) ≤ 1.01 * exp (-45) * (1 + 45 * h / T) * ∫ w, f w) :=
+  ends_from hd hφ g hν hh hT ha hf
 
 #print axioms gamma_rule
 #print axioms ends_inspected
