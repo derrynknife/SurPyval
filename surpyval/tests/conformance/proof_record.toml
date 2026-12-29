@@ -1821,8 +1821,8 @@ none = [
 ]
 peaks = [
     "proofs/counting_peaks: Theorem 8",
-    "proofs/counting_peaks: Theorem 2",
-    "proofs/truncated: Theorem 7",
+    "proofs/truncated: Theorem 8",
+    "proofs/truncated: Theorem 8a",
 ]
 fit = [
     "proofs/normal_direct_any: Theorem 1",
@@ -1830,6 +1830,7 @@ fit = [
     "proofs/counting_peaks: Theorem 14",
     "proofs/counting_peaks: Theorem 15",
     "proofs/truncated: Theorem 12",
+    "proofs/truncated: Theorem 8a",
 ]
 
 [row.lean]
@@ -1843,10 +1844,18 @@ none = [
     "no_best_of_flat",
     "TruncatedBestLate.late_best_iff",
 ]
-peaks = ["many_peaks_line", "many_peaks_lognormal", "CountingPeaksKnown.known_strict", "forward_flat_best"]
+peaks = [
+    "many_peaks_line",
+    "many_peaks_lognormal",
+    "normal_windows_one",
+    "normal_win_one_best",
+    "lognormal_win_one_best",
+    "late_normal_flat_is_best",
+    "late_lognormal_flat_is_best",
+]
 
 [row.lean_part]
-fit = "Lean has it for failures at known ages in any windows (``normal_win_verified``, ``lognormal_win_verified``). For other rows it has the ceilings (``normal_ceiling_over_strip``, ``normal_ceiling_from_worse_rows``, ``normal_ceiling_small_spreads``, ``normal_ceiling_large_spreads``), and not that together they leave no spread out, nor the other arguments."
+fit = "Lean has it for failures at known ages in any windows (``normal_win_verified``, ``lognormal_win_verified``), and for failures and units still running that entered late (``late_normal_beside``, ``late_lognormal_beside``). For other rows it has the ceilings (``normal_ceiling_over_strip``, ``normal_ceiling_from_worse_rows``, ``normal_ceiling_small_spreads``, ``normal_ceiling_large_spreads``), and not that together they leave no spread out, nor the other arguments."
 
 [[row]]
 section = "One sample, by maximum likelihood"
@@ -1875,7 +1884,7 @@ just_short = [
     "sp.LogLogistic.fit([12, 14, 20, 900], tl=10)",
 ]
 peaks = "no limit"
-peaks_on = "on failures alone. One at most: for failures and units still running that all entered at one age"
+peaks_on = "on failures alone, or on units looked at once, some in windows shut at both ends (that the first holds for a LogLogistic too is not checked by Lean). One at most: for failures and units still running that all entered at one age"
 
 [row.proofs]
 existence = ["proofs/truncated: Theorem 5"]
@@ -1912,6 +1921,7 @@ none = [
     "loglogistic_best_iff_page",
 ]
 peaks = [
+    "logistic_many_peaks",
     "strips_logistic",
     "strips_loglogistic",
     "LogisticEntry.logistic_flat_best",
@@ -7546,24 +7556,20 @@ climb = "no"
 [row.proofs]
 existence = ["proofs/copulas: Theorem 6"]
 peaks = ["proofs/copulas: Theorem 6", "proofs/copulas: Theorem 7"]
-fit = ["proofs/copulas: Theorem 6", "proofs/copulas: Theorem 7", "proofs/copulas: Theorem 8"]
+fit = [
+    "proofs/copulas: Theorem 6",
+    "proofs/copulas: Theorem 7",
+    "proofs/copulas: Theorem 8",
+    "Proofs That a Fit Has a Solution: Theorem 5",
+    "Proofs That a Fit Has a Solution: Theorem 6",
+]
 
 [row.lean]
 existence = ["six"]
 peaks = ["CopulasSixPeaks.six_two_best", "seven_one"]
-fit = [
-    "six",
-    "fit_convex",
-    "seven_bowl",
-    "seven_one",
-    "eight",
-    "step_one",
-    "step_one_seen",
-    "step_one_none",
-    "step_two",
-    "step_two_any",
-    "step_three",
-]
+
+[row.lean_part]
+fit = "Lean has it where every row is seen in every series (``six``, ``fit_convex``, ``seven_bowl``, ``seven_one``, ``ceiling_of_slopes``, ``FirstPageCeiling.fit_gap``). For rows with a series censored it has the steps (``eight``, ``step_one``, ``step_two``, ``step_three``), and not two numbers that go into them: an integral over several series, and slopes taken as differences."
 
 [[row]]
 section = "Copulas and other multivariate models"

@@ -377,6 +377,17 @@ _LEAN: "dict[str, dict[str, tuple[InLean, ...]]]" = {
         ),
     },
     "proofs/truncated": {
+        "Theorem 8": (
+            _in_lean("normal_win_one_best", of="Normal"),
+            _in_lean("lognormal_win_one_best", of="LogNormal"),
+        ),
+        # (and the check of a fit in hand that rests on it)
+        "Theorem 8a": (
+            _in_lean(
+                "late_normal_beside late_lognormal_beside",
+                of="Normal LogNormal",
+            ),
+        ),
         "Theorem 7": (
             _in_lean(
                 "best_iff_from_start best_iff_late one_top_followed "
@@ -454,6 +465,7 @@ _LEAN: "dict[str, dict[str, tuple[InLean, ...]]]" = {
             _in_lean(
                 "gumbel_is_score lev_is_gumbel lev_best_iff lev_top_iff "
                 "LateGumbel.gumbel_best_iff gumbel_top_is_best gumbel_exists_start "
+                ""
                 "gumbel_exists_late",
                 "Gumbel GumbelLEV",
             ),

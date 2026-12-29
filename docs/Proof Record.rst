@@ -47,8 +47,8 @@ The models of the conformance suite, on the data that each is registered with. T
      - 15
      - 216
    * - Is the fit in hand it?
-     - 112
-     - 47
+     - 110
+     - 49
      - 78
      - 64
 
@@ -423,15 +423,15 @@ One sample, by maximum likelihood
      - With truncation, any censoring
      - Likelihood
      - Enough, *proven*: :doc:`Theorem 5 </proofs/truncated>`
-     - No limit, on units found failed or still running, with windows shut at both ends among them. One at most: for failures with any truncation, and for failures and units still running, with left truncation, *proven*: :doc:`Theorem 8 </proofs/counting_peaks>`, :doc:`Theorem 2 </proofs/counting_peaks>`, :doc:`Theorem 7 </proofs/truncated>`
+     - No limit, on units found failed or still running, with windows shut at both ends among them. One at most: for failures with any truncation, and for failures and units still running, with left truncation, *proven*: :doc:`Theorem 8 </proofs/counting_peaks>`, :doc:`Theorem 8 </proofs/truncated>`, :doc:`Theorem 8a </proofs/truncated>`
      - Open
-     - At the fit; on request: any, *worked out, not checked by Lean*: :doc:`Theorem 1 </proofs/normal_direct_any>`, :doc:`Theorem 13 </proofs/counting_peaks>`, :doc:`Theorem 14 </proofs/counting_peaks>`, :doc:`Theorem 15 </proofs/counting_peaks>`, :doc:`Theorem 12 </proofs/truncated>` (failures at known ages in any windows, and failures and units still running with late entries alone, nearly always; and any rows in any windows, up to about 100 different ranges and windows (failures at known ages that share a window count once), where the ceiling over all the other laws comes out below the fit)
+     - At the fit; on request: any, *worked out, not checked by Lean*: :doc:`Theorem 1 </proofs/normal_direct_any>`, :doc:`Theorem 13 </proofs/counting_peaks>`, :doc:`Theorem 14 </proofs/counting_peaks>`, :doc:`Theorem 15 </proofs/counting_peaks>`, :doc:`Theorem 12 </proofs/truncated>`, :doc:`Theorem 8a </proofs/truncated>` (failures at known ages in any windows, and failures and units still running with late entries alone, nearly always; and any rows in any windows, up to about 100 different ranges and windows (failures at known ages that share a window count once), where the ceiling over all the other laws comes out below the fit)
      - ``univariate/parametric/fitters/direct_windows.py``, ``univariate/parametric/fitters/_normal_ceiling.py``, ``univariate/parametric/fitters/_curve_ceiling.py``, ``univariate/parametric/fitters/_truncated_maximum.py``, ``univariate/parametric/fitters/windowed_proof.py``, ``univariate/parametric/fitters/one_peak.py``, ``univariate/parametric/fitters/concave.py``, :doc:`Parametric Estimation`
    * - LogLogistic, Logistic
      - With truncation, any censoring
      - Likelihood
      - Enough, *proven*: :doc:`Theorem 5 </proofs/truncated>`
-     - No limit, on failures alone. One at most: for failures and units still running that all entered at one age, *proven*: :doc:`Theorem 10 </proofs/truncated>`, :doc:`Theorem 8 </proofs/counting_peaks>`, :doc:`Theorem 7a </proofs/truncated>`
+     - No limit, on failures alone, or on units looked at once, some in windows shut at both ends (that the first holds for a LogLogistic too is not checked by Lean). One at most: for failures and units still running that all entered at one age, *proven*: :doc:`Theorem 10 </proofs/truncated>`, :doc:`Theorem 8 </proofs/counting_peaks>`, :doc:`Theorem 7a </proofs/truncated>`
      - Open
      - At the fit; on request: any, *worked out, not checked by Lean*: :doc:`Theorem 4 </proofs/logistic_peaks>`, :doc:`Theorem 5 </proofs/logistic_peaks>`, :doc:`Theorem 6 </proofs/logistic_peaks>`, :doc:`Theorem 7 </proofs/logistic_peaks>`, :doc:`Theorem 8 </proofs/logistic_peaks>`, :doc:`Theorem 12 </proofs/truncated>` (any rows in any windows, up to about 1,000 different ages, where the ceiling over all the other laws comes out below the fit)
      - ``univariate/parametric/fitters/_logistic_ceiling.py``, ``univariate/parametric/fitters/_logistic_peaks.py``, ``univariate/parametric/fitters/_truncated_maximum.py``, ``univariate/parametric/fitters/windowed_proof.py``, :doc:`Parametric Estimation`
@@ -995,14 +995,14 @@ One sample, by maximum likelihood
 - **LogNormal, Normal** (With truncation, any censoring)
 
   - *Is there a best answer?* ``families_four_things``
-  - *How many peaks?* ``many_peaks_line``, ``many_peaks_lognormal``, ``CountingPeaksKnown.known_strict``, ``forward_flat_best``
-  - *Is the fit in hand it?* In part only. Lean has it for failures at known ages in any windows (``normal_win_verified``, ``lognormal_win_verified``). For other rows it has the ceilings (``normal_ceiling_over_strip``, ``normal_ceiling_from_worse_rows``, ``normal_ceiling_small_spreads``, ``normal_ceiling_large_spreads``), and not that together they leave no spread out, nor the other arguments.
+  - *How many peaks?* ``many_peaks_line``, ``many_peaks_lognormal``, ``normal_windows_one``, ``normal_win_one_best``, ``lognormal_win_one_best``, ``late_normal_flat_is_best``, ``late_lognormal_flat_is_best``
+  - *Is the fit in hand it?* In part only. Lean has it for failures at known ages in any windows (``normal_win_verified``, ``lognormal_win_verified``), and for failures and units still running that entered late (``late_normal_beside``, ``late_lognormal_beside``). For other rows it has the ceilings (``normal_ceiling_over_strip``, ``normal_ceiling_from_worse_rows``, ``normal_ceiling_small_spreads``, ``normal_ceiling_large_spreads``), and not that together they leave no spread out, nor the other arguments.
   - *Which data have none?* ``families_no_best_of_one_time``, ``no_upper_limit``, ``near_zero_never_there``, ``families_touch``, ``touch_best_iff``, ``no_best_of_flat``, ``TruncatedBestLate.late_best_iff``
 
 - **LogLogistic, Logistic** (With truncation, any censoring)
 
   - *Is there a best answer?* ``families_four_things``
-  - *How many peaks?* ``strips_logistic``, ``strips_loglogistic``, ``LogisticEntry.logistic_flat_best``, ``loglogistic_flat_best``
+  - *How many peaks?* ``logistic_many_peaks``, ``strips_logistic``, ``strips_loglogistic``, ``LogisticEntry.logistic_flat_best``, ``loglogistic_flat_best``
   - *Is the fit in hand it?* In part only. Lean has every ceiling, and that they are enough on parts that leave no member out (``logisticPeaks_ceiling``), and not that the parts of a fit leave none out.
   - *Which data have none?* ``families_no_best_of_one_time``, ``no_upper_limit``, ``near_zero_never_there``, ``families_touch``, ``touch_best_iff``, ``no_best_of_flat``, ``logistic_best_iff_page``, ``loglogistic_best_iff_page``
 
@@ -4047,7 +4047,7 @@ Copulas and other multivariate models
      - Enough, *proven*: :doc:`Theorem 6 </proofs/copulas>`
      - More than one, the most not known, and one best answer where the fit is verified, *proven*: :doc:`Theorem 6 </proofs/copulas>`, :doc:`Theorem 7 </proofs/copulas>`
      - No, *argued*
-     - At the fit, *proven*: :doc:`Theorem 6 </proofs/copulas>`, :doc:`Theorem 7 </proofs/copulas>`, :doc:`Theorem 8 </proofs/copulas>` (every row seen in every series, or all but about one in twenty, without windows, where the fits of the margins are verified too)
+     - At the fit, *worked out, not checked by Lean*: :doc:`Theorem 6 </proofs/copulas>`, :doc:`Theorem 7 </proofs/copulas>`, :doc:`Theorem 8 </proofs/copulas>`, :doc:`Theorem 5 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 6 </Proofs That a Fit Has a Solution>` (every row seen in every series, or all but about one in twenty, without windows, where the fits of the margins are verified too)
      - :doc:`proofs/copulas`, ``multivariate/parametric/copula/_proof.py``, ``multivariate/parametric/copula/_proof_gaussian.py``
    * - ``CopulaRegression``
      - ``how="IFM"``, given the fitted regressions: one dependence for every row
@@ -4158,7 +4158,7 @@ Copulas and other multivariate models
 
   - *Is there a best answer?* ``six``
   - *How many peaks?* ``CopulasSixPeaks.six_two_best``, ``seven_one``
-  - *Is the fit in hand it?* ``six``, ``fit_convex``, ``seven_bowl``, ``seven_one``, ``eight``, ``step_one``, ``step_one_seen``, ``step_one_none``, ``step_two``, ``step_two_any``, ``step_three``
+  - *Is the fit in hand it?* In part only. Lean has it where every row is seen in every series (``six``, ``fit_convex``, ``seven_bowl``, ``seven_one``, ``ceiling_of_slopes``, ``FirstPageCeiling.fit_gap``). For rows with a series censored it has the steps (``eight``, ``step_one``, ``step_two``, ``step_three``), and not two numbers that go into them: an integral over several series, and slopes taken as differences.
 
 - **CopulaRegression** (``how="IFM"``, given the fitted regressions: one dependence for every row)
 
