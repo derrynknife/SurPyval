@@ -343,6 +343,6 @@ end
 
 end Surpyval.GrowthMusaEnd
 
-#print axioms Surpyval.GrowthMusaSteep.steep_ceiling
+#print axioms Surpyval.GrowthMusaSteep.growth_steep_ceiling
 #print axioms Surpyval.GrowthMusaEnd.musa_end
 #print axioms Surpyval.GrowthMusaEnd.musa_end_any

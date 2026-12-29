@@ -106,7 +106,7 @@ theorem steep_convex {S : Set ℝ} (hS : Convex ℝ S) (hf : ∀ c ∈ S, Fine D
     exact Finset.sum_congr rfl fun j _ => by rw [← intervalIntegral.integral_of_le (h.a_lt j).le, int_steep (fine_pos h (hf c hc)).1 (a0 j c hc) (h.a_lt j).le]; rfl
 
 /-- **Theorem 6** of growth.rst for `MusaOkumoto` in `σ = 1 / s`: a ceiling of `P` from `a` to `b`; `a` can be 0 where no system was watched from the time 0. -/
-theorem steep_ceiling {a b c : ℝ} (hab : a < b) (hf : ∀ c ∈ Icc a b, Fine D c) (hc : c ∈ Icc a b) :
+theorem growth_steep_ceiling {a b c : ℝ} (hab : a < b) (hf : ∀ c ∈ Icc a b, Fine D c) (hc : c ∈ Icc a b) :
     profile D (steep c) ≤ max (steepC D a + steepD1 D ((a + b) / 2) * ((b - a) / 2)) (steepC D b - steepD1 D ((a + b) / 2) * ((b - a) / 2)) - steepD D ((a + b) / 2) := by
   obtain ⟨c1, c2⟩ := steep_convex h hx (convex_Icc a b) hf
   rw [steep_parts h hx (hf c hc)]

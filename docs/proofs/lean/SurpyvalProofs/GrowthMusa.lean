@@ -298,7 +298,7 @@ theorem musa_best_iff_limits (h : D.Legal) (hx : ∀ i, 0 < D.x i) {L : EReal} (
     (∃ A s, BestMusa D A s) ↔ ∃ s, 0 < s ∧ profile D (fun _ => 1) ≤ profile D (musa s) ∧ L ≤ profile D (musa s) := by
   have hc := musa_cont h hx
   have t0 : Tendsto (fun s => (profile D (musa s) : EReal)) (𝓝[>] 0) (𝓝 (profile D fun _ => 1 : ℝ)) := (continuous_coe_real_ereal.tendsto _).comp (musa_near h)
-  have b := best_iff_limits hc (l0 := 𝓝[>] 0) (l1 := atTop) self_mem_nhdsWithin (eventually_gt_atTop 0) half_ends t0 t1
+  have b := growth_highest_iff_limits hc (l0 := 𝓝[>] 0) (l1 := atTop) self_mem_nhdsWithin (eventually_gt_atTop 0) half_ends t0 t1
   have c : (∃ A s, BestMusa D A s) ↔ ∃ s ∈ Ioi (0:ℝ), ∀ s' ∈ Ioi (0:ℝ), profile D (musa s') ≤ profile D (musa s) := by
     constructor
     · rintro ⟨A, s, hb⟩

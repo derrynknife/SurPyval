@@ -101,9 +101,9 @@ include h hx h1 h2
 
 lemma rising_best_iff (K : ℕ) {A b c : ℝ} : IsRisingBest K D τ A b c ↔ 0 < b ∧ 0 < c ∧ A = D.hist.N / D.hist.G (pacedK K (1 / K) b c τ) ∧ ∀ b' c', 0 < b' → 0 < c' → riseL K D (upTo D τ) (1 / K) b' c' τ ≤ riseL K D (upTo D τ) (1 / K) b c τ := by
   have H := hist_legal h
-  have fin : ∀ b c, 0 < b → 0 < c → D.hist.Finite (pacedK K (1 / K) b c τ) := fun b c hb hc => (rise_model h hx hb hc h1 h2 K _).1.1
+  have fin : ∀ b c, 0 < b → 0 < c → D.hist.Finite (pacedK K (1 / K) b c τ) := fun b c hb hc => (rising_change_model h hx hb hc h1 h2 K _).1.1
   have val : ∀ b c, 0 < b → 0 < c → growthLik D.hist (pacedK K (1 / K) b c τ) (D.hist.N / D.hist.G (pacedK K (1 / K) b c τ)) = riseL K D (upTo D τ) (1 / K) b c τ + D.hist.N * log D.hist.N - D.hist.N := fun b c hb hc => by
-    rw [(growth_best_scale H (fin b c hb hc)).1, (rise_model h hx hb hc h1 h2 K _).1.2]
+    rw [(growth_best_scale H (fin b c hb hc)).1, (rising_change_model h hx hb hc h1 h2 K _).1.2]
   have sp : ∀ b c, 0 < b → 0 < c → 0 < D.hist.N / D.hist.G (pacedK K (1 / K) b c τ) := fun b c hb hc => div_pos H.N_pos (fin b c hb hc).over_all
   constructor
   · rintro ⟨hA, hb, hc, top⟩

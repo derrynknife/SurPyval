@@ -51,15 +51,15 @@ lemma sqQ_continuousOn (hy : Some y) {X : Type*} [TopologicalSpace X] {A : Set X
 /-- The curve of a model of the table with the scale 1. -/
 noncomputable def curve (K : Kind) (t : ι → ℝ) (s : ℝ) (i : ι) : ℝ := ∫ u in (0:ℝ)..(t i), K.rate s u
 
-lemma curve_pos {K : Kind} (ht : ∀ i, 0 < t i) {s : ℝ} (hs : s ∈ K.shapes) (i : ι) : 0 < curve K t s i := (curve_is (ht i) (Or.inl hs)).1
+lemma curve_pos {K : Kind} (ht : ∀ i, 0 < t i) {s : ℝ} (hs : s ∈ K.shapes) (i : ι) : 0 < curve K t s i := (growth_curve_is (ht i) (Or.inl hs)).1
 
 /-- What growth.rst says below **Theorem 23**, for the models of the table: there is a closest curve exactly if some curve has a `Q` that is at least as high as both limits; in particular if some curve is closer than each. -/
 theorem growth_closest_iff_limits (hy : Some y) (ht : ∀ i, 0 < t i) {K : Kind} {L0 L1 : EReal} (t0 : Tendsto (fun s => (sqQ y (fun i => log (curve K t s i)) : EReal)) (lowEnd K) (𝓝 L0)) (t1 : Tendsto (fun s => (sqQ y (fun i => log (curve K t s i)) : EReal)) atTop (𝓝 L1)) :
     (∃ a s, IsClosest y K.shapes (curve K t) a s) ↔ ∃ s ∈ K.shapes, L0 ≤ sqQ y (fun i => log (curve K t s i)) ∧ L1 ≤ sqQ y (fun i => log (curve K t s i)) := by
   have hc : ContinuousOn (fun s => sqQ y (fun i => log (curve K t s i))) K.shapes := sqQ_continuousOn hy fun i s hs => by
     have d := (growth_log_slopes (dm_of (K := K) (s := s) ⟨le_rfl, ht i⟩ (Or.inl hs))).1.continuousAt.continuousWithinAt (s := K.shapes)
-    exact d.congr (fun r hr => (curve_is (ht i) (Or.inl hr)).2) (curve_is (ht i) (Or.inl hs)).2
-  rw [← best_iff_limits hc (shapes_low K) (by filter_upwards [eventually_ge_atTop 1] with s hs using shapes_up hs) (shapes_ends K) t0 t1]
+    exact d.congr (fun r hr => (growth_curve_is (ht i) (Or.inl hr)).2) (growth_curve_is (ht i) (Or.inl hs)).2
+  rw [← growth_highest_iff_limits hc (shapes_low K) (by filter_upwards [eventually_ge_atTop 1] with s hs using shapes_up hs) (shapes_ends K) t0 t1]
   constructor
   · rintro ⟨a, s, hb⟩
     obtain ⟨hs, -, top⟩ := (closest_iff hy fun s hs i => curve_pos ht hs i).1 hb
@@ -79,7 +79,7 @@ lemma musaCurve_pos (ht : ∀ i, 0 < t i) {s : ℝ} (hs : 0 < s) (i : ι) : 0 < 
 theorem growth_closest_musa (hy : Some y) (ht : ∀ i, 0 < t i) {L0 L1 : EReal} (t0 : Tendsto (fun s => (sqQ y (fun i => log (musaCurve t s i)) : EReal)) (𝓝[>] 0) (𝓝 L0)) (t1 : Tendsto (fun s => (sqQ y (fun i => log (musaCurve t s i)) : EReal)) atTop (𝓝 L1)) :
     (∃ a s, IsClosest y (Ioi 0) (musaCurve t) a s) ↔ ∃ s, 0 < s ∧ L0 ≤ sqQ y (fun i => log (musaCurve t s i)) ∧ L1 ≤ sqQ y (fun i => log (musaCurve t s i)) := by
   have hc : ContinuousOn (fun s => sqQ y (fun i => log (musaCurve t s i))) (Ioi 0) := sqQ_continuousOn hy fun i s hs => (musa_cell_cont hs le_rfl (ht i).le).continuousWithinAt.log (musaCurve_pos ht hs i).ne'
-  have := best_iff_limits hc (l0 := 𝓝[>] (0:ℝ)) (l1 := atTop) self_mem_nhdsWithin (eventually_gt_atTop 0) half_ends t0 t1
+  have := growth_highest_iff_limits hc (l0 := 𝓝[>] (0:ℝ)) (l1 := atTop) self_mem_nhdsWithin (eventually_gt_atTop 0) half_ends t0 t1
   refine Iff.trans ?_ this
   constructor
   · rintro ⟨a, s, hb⟩

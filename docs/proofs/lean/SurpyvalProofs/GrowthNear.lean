@@ -195,7 +195,7 @@ theorem growth_exists_enough (h : D.Legal) (ht : Timed K D) (hK : K ≠ .cox) (h
     exact EReal.tendsto_coe_nhds_bot_iff.2 this
   rw [growth_best_iff_limits h ht t0 t1]
   -- it rises from 0
-  have p : 0 < slopeP K D 0 := by rw [slope_zero h hl]; unfold Zx; linarith
+  have p : 0 < slopeP K D 0 := by rw [growth_slope_zero h hl]; unfold Zx; linarith
   have d := (prof_slopes h (late_able h hl 0)).1
   have sl := (hasDerivAt_iff_tendsto_slope.1 d).eventually (lt_mem_nhds p)
   have sl := sl.filter_mono (nhdsWithin_mono (0:ℝ) (s := Ioi 0) (t := {0}ᶜ) fun x hx => (show 0 < x from hx).ne')

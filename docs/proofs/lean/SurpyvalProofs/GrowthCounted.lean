@@ -131,7 +131,7 @@ lemma best_of_fall (h : D.Legal) (ht : Timed K D) (fall : StrictAntiOn (slopeP K
       subst e
       exact above_from0 h hj (h0 rfl ⟨j, hj⟩)
     · have hl : Late K D := fun e j hj => hp ⟨e, j, hj⟩
-      rw [or_iff_right hp, above_iff h fall hK hl, slope_zero h hl]
+      rw [or_iff_right hp, above_iff h fall hK hl, growth_slope_zero h hl]
       unfold Zx; constructor <;> intro <;> linarith
   cases K with
   | goel => exact and_congr (low (by simp)) Iff.rfl

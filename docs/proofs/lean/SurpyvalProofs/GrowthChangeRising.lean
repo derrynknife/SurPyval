@@ -5,7 +5,7 @@ import SurpyvalProofs.GrowthChangeBest
 
 `docs/proofs/growth.rst`, the second half of "A change at a time". On the model's clock the rate is `v e^(-v ^ K / K)`, `K = 1` for `YamadaDelayedS` and 2 for `RayleighDefects`; the clock runs at the pace `b` up to `τ` and at `c` after it.
 
-`riseL r b c τ` is `P` with `r` in the place of `1 / K` (`rise_model`). Only `r b ^ K` and the ratio of the paces matter (`rise_rescale`), so the clock can be made to end at 1, as on the page: `riseQ r p τ` is the page's `P(r, p)` with what depends on `τ` alone (`rise_page_form`), and the models are the places with `r > 0` (`rise_places`).
+`riseL r b c τ` is `P` with `r` in the place of `1 / K` (`rising_change_model`). Only `r b ^ K` and the ratio of the paces matter (`rise_rescale`), so the clock can be made to end at 1, as on the page: `riseQ r p τ` is the page's `P(r, p)` with what depends on `τ` alone (`rise_page_form`), and the models are the places with `r > 0` (`rise_places`).
 -/
 
 set_option linter.unusedSectionVars false
@@ -104,7 +104,7 @@ lemma split_rise (K : ℕ) (r : ℝ) {E : Finset ι} {f : ℝ → ℝ} (hE : ∀
   rw [P, S]; unfold riseL; congr
 
 /-- `P` of the model with a change at `τ`, and just before it. -/
-theorem rise_model (K : ℕ) (r : ℝ) : (D.hist.Finite (pacedK K r b c τ) ∧ profile D.hist (pacedK K r b c τ) = riseL K D (upTo D τ) r b c τ) ∧ (D.hist.Finite (pacedKL K r b c τ) ∧ profile D.hist (pacedKL K r b c τ) = riseL K D (before D τ) r b c τ) := by
+theorem rising_change_model (K : ℕ) (r : ℝ) : (D.hist.Finite (pacedK K r b c τ) ∧ profile D.hist (pacedK K r b c τ) = riseL K D (upTo D τ) r b c τ) ∧ (D.hist.Finite (pacedKL K r b c τ) ∧ profile D.hist (pacedKL K r b c τ) = riseL K D (before D τ) r b c τ) := by
   obtain ⟨i1, i2⟩ := pacedK_int K r (b := b) (c := c) h1.le h2.le
   have n1 : ∀ i, i ∉ upTo D τ → ¬D.x i ≤ τ := fun i hi l => hi (Finset.mem_filter.2 ⟨Finset.mem_univ i, l⟩)
   have n2 : ∀ i, i ∉ before D τ → ¬D.x i < τ := fun i hi l => hi (Finset.mem_filter.2 ⟨Finset.mem_univ i, l⟩)
@@ -199,6 +199,6 @@ end
 
 end Surpyval.GrowthChangeRising
 
-#print axioms Surpyval.GrowthChangeRising.rise_model
+#print axioms Surpyval.GrowthChangeRising.rising_change_model
 #print axioms Surpyval.GrowthChangeRising.rise_page_form
 #print axioms Surpyval.GrowthChangeRising.rise_places

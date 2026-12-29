@@ -5,7 +5,7 @@ import SurpyvalProofs.GrowthStretches
 
 Theorem 5 of `docs/proofs/growth.rst` for the models of the table (`MusaOkumoto` is in `GrowthMusa.lean`). Any mix of events, any stretches.
 
-* `best_iff_limits`: a function on an open interval has a highest value exactly if one of its values is at least as high as both of its limits.
+* `growth_highest_iff_limits`: a function on an open interval has a highest value exactly if one of its values is at least as high as both of its limits.
 * The far end: `far_falls`, `far_counted`, `far_exact`. The end at 0: `near_late`, `near_from0`, `near_counted`. The other end of `CoxLewis` is the far end of the times seen backwards (`cox_back`).
 -/
 
@@ -22,7 +22,7 @@ variable {ι κ σ : Type*} [Fintype ι] [Fintype κ] [Fintype σ] {K : Kind} {D
 /-! ## A highest value from the limits -/
 
 /-- **There is a highest value exactly if some value is at least as high as both limits.** `l0` and `l1` are the two ends of the set `S`: what is outside a closed bounded part of `S` is near one of them. -/
-theorem best_iff_limits {S : Set ℝ} {f : ℝ → ℝ} (hc : ContinuousOn f S) {l0 l1 : Filter ℝ} [l0.NeBot] [l1.NeBot] (h0 : ∀ᶠ s in l0, s ∈ S) (h1 : ∀ᶠ s in l1, s ∈ S)
+theorem growth_highest_iff_limits {S : Set ℝ} {f : ℝ → ℝ} (hc : ContinuousOn f S) {l0 l1 : Filter ℝ} [l0.NeBot] [l1.NeBot] (h0 : ∀ᶠ s in l0, s ∈ S) (h1 : ∀ᶠ s in l1, s ∈ S)
     (ends : ∀ p0 ∈ l0, ∀ p1 ∈ l1, ∃ C ⊆ S, IsCompact C ∧ S ⊆ C ∪ p0 ∪ p1) {L0 L1 : EReal} (t0 : Tendsto (fun s => (f s : EReal)) l0 (𝓝 L0)) (t1 : Tendsto (fun s => (f s : EReal)) l1 (𝓝 L1)) :
     (∃ s ∈ S, ∀ s' ∈ S, f s' ≤ f s) ↔ ∃ s ∈ S, L0 ≤ f s ∧ L1 ≤ f s := by
   constructor
@@ -96,7 +96,7 @@ lemma shapes_ends (K : Kind) : ∀ p0 ∈ lowEnd K, ∀ p1 ∈ (atTop : Filter �
 theorem growth_best_iff_limits (h : D.Legal) (ht : Timed K D) {L0 L1 : EReal} (t0 : Tendsto (fun s => (prof K D s : EReal)) (lowEnd K) (𝓝 L0)) (t1 : Tendsto (fun s => (prof K D s : EReal)) atTop (𝓝 L1)) :
     (∃ A s, BestCurve K D A s) ↔ ∃ s ∈ K.shapes, L0 ≤ prof K D s ∧ L1 ≤ prof K D s := by
   have hc : ContinuousOn (prof K D) K.shapes := fun s hs => (prof_slopes h (Or.inl hs)).1.continuousAt.continuousWithinAt
-  rw [← best_iff_limits hc (shapes_low K) (by filter_upwards [eventually_ge_atTop 1] with s hs using shapes_up hs) (shapes_ends K) t0 t1]
+  rw [← growth_highest_iff_limits hc (shapes_low K) (by filter_upwards [eventually_ge_atTop 1] with s hs using shapes_up hs) (shapes_ends K) t0 t1]
   constructor
   · rintro ⟨A, s, hb⟩
     obtain ⟨hs, -, top⟩ := (growth_best_iff h ht).1 hb

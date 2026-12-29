@@ -100,7 +100,7 @@ lemma mW_zero (hl : Late K D) : mW K D 0 = muW K D := by
   · exact Finset.sum_congr rfl fun j _ => (b j).symm
 
 /-- The slope of `P` at the rate `h`. -/
-theorem slope_zero (hl : Late K D) : slopeP K D 0 = Zx K D + ∑ k, D.n k * meanH K (D.l k) (D.r k) - D.N * muW K D := by
+theorem growth_slope_zero (hl : Late K D) : slopeP K D 0 = Zx K D + ∑ k, D.n k * meanH K (D.l k) (D.r k) - D.N * muW K D := by
   unfold slopeP
   rw [mW_zero h hl]
   congr 2
@@ -340,6 +340,6 @@ lemma near_of_better (h : D.Legal) (ht : Timed K D) {c : ℝ} (hs : (K = .power 
 
 end Surpyval.GrowthEnds
 
-#print axioms Surpyval.GrowthEnds.slope_zero
+#print axioms Surpyval.GrowthEnds.growth_slope_zero
 #print axioms Surpyval.GrowthEnds.prof_down
 #print axioms Surpyval.GrowthEnds.slope_down

@@ -51,7 +51,7 @@ lemma fall_exact : StrictAntiOn (slopeP K D) K.shapes := by
   rw [Finset.univ_eq_empty, Finset.sum_empty]; linarith
 
 lemma slope_zero_exact (hl : Late K D) : 0 < slopeP K D 0 ↔ muW K D < Zx K D / D.N := by
-  rw [slope_zero h hl, Finset.univ_eq_empty, Finset.sum_empty, add_zero, lt_div_iff₀ h.N_pos]
+  rw [growth_slope_zero h hl, Finset.univ_eq_empty, Finset.sum_empty, add_zero, lt_div_iff₀ h.N_pos]
   constructor <;> intro <;> linarith
 
 lemma miss_exact (ht : Timed K D) : 0 < miss K D h ↔ ∃ i, K.z (D.x i) < top K D h := by

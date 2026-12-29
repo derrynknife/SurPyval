@@ -95,7 +95,7 @@ lemma qK_cont : ContinuousOn (qK K) K.shapes := by
   exact (c t13).div (c t05) fun s hs => (cell_pos t05 hs).ne'
 
 /-- **Theorem 4** of growth.rst for the models of the table: if `q` is above `n₁ / n₂` at a shape and below it at one on each side, two curves with different shapes are both best. -/
-theorem two_best {n₁ n₂ : ℝ} (h1 : 0 < n₁) (h2 : 0 < n₂) {s0 s1 s2 : ℝ} (h0 : s0 ∈ K.shapes) (h2' : s2 ∈ K.shapes) (l01 : s0 < s1) (l12 : s1 < s2) (q0 : qK K s0 < n₁ / n₂) (q1 : n₁ / n₂ < qK K s1) (q2 : qK K s2 < n₁ / n₂) :
+theorem growth_two_best {n₁ n₂ : ℝ} (h1 : 0 < n₁) (h2 : 0 < n₂) {s0 s1 s2 : ℝ} (h0 : s0 ∈ K.shapes) (h2' : s2 ∈ K.shapes) (l01 : s0 < s1) (l12 : s1 < s2) (q0 : qK K s0 < n₁ / n₂) (q1 : n₁ / n₂ < qK K s1) (q2 : qK K s2 < n₁ / n₂) :
     ∃ A s A' s', s ≠ s' ∧ BestCurve K (pair n₁ n₂) A s ∧ BestCurve K (pair n₁ n₂) A' s' ∧ ∀ A'' s'', 0 < A'' → s'' ∈ K.shapes → qK K s'' ≠ n₁ / n₂ → curveLik K (pair n₁ n₂) A'' s'' < curveLik K (pair n₁ n₂) A s := by
   have h := pair_legal h1 h2
   have ht : Timed K (pair n₁ n₂) := fun i => i.elim
@@ -137,7 +137,7 @@ lemma qK_exp {K : Kind} {b y : ℝ} (h0 : 0 < y) (h1 : y < 1) (rt : ∀ t, K.rat
 /-- **Theorem 4** of growth.rst, `GoelOkumoto`: 21 and 50 events. -/
 theorem goel_two_best : ∃ A s A' s', s ≠ s' ∧ BestCurve .goel (pair 21 50) A s ∧ BestCurve .goel (pair 21 50) A' s' := by
   have q := fun {y : ℝ} (h0 : 0 < y) (h1 : y < 1) => qK_exp (K := .goel) (b := -log y) h0 h1 fun t => by simp [Kind.rate, Kind.h, Kind.z]
-  obtain ⟨A, s, A', s', a, b, c, -⟩ := two_best (K := .goel) (n₁ := 21) (n₂ := 50) (by norm_num) (by norm_num) (s0 := -log (99 / 100)) (s1 := -log (3 / 4)) (s2 := -log (1 / 10))
+  obtain ⟨A, s, A', s', a, b, c, -⟩ := growth_two_best (K := .goel) (n₁ := 21) (n₂ := 50) (by norm_num) (by norm_num) (s0 := -log (99 / 100)) (s1 := -log (3 / 4)) (s2 := -log (1 / 10))
     (neg_pos.2 (log_neg (by norm_num) (by norm_num))) (neg_pos.2 (log_neg (by norm_num) (by norm_num))) (neg_lt_neg (log_lt_log (by norm_num) (by norm_num))) (neg_lt_neg (log_lt_log (by norm_num) (by norm_num)))
     (by rw [q (by norm_num) (by norm_num)]; norm_num) (by rw [q (by norm_num) (by norm_num)]; norm_num) (by rw [q (by norm_num) (by norm_num)]; norm_num)
   exact ⟨A, s, A', s', a, b, c⟩
@@ -145,7 +145,7 @@ theorem goel_two_best : ∃ A s A' s', s ≠ s' ∧ BestCurve .goel (pair 21 50)
 /-- **Theorem 4** of growth.rst, `CoxLewis`: 21 and 50 events. -/
 theorem cox_two_best : ∃ A s A' s', s ≠ s' ∧ BestCurve .cox (pair 21 50) A s ∧ BestCurve .cox (pair 21 50) A' s' := by
   have q := fun {y : ℝ} (h0 : 0 < y) (h1 : y < 1) => qK_exp (K := .cox) (b := log y) h0 h1 fun t => by simp [Kind.rate, Kind.h, Kind.z]
-  obtain ⟨A, s, A', s', a, b, c, -⟩ := two_best (K := .cox) (n₁ := 21) (n₂ := 50) (by norm_num) (by norm_num) (s0 := log (1 / 10)) (s1 := log (3 / 4)) (s2 := log (99 / 100))
+  obtain ⟨A, s, A', s', a, b, c, -⟩ := growth_two_best (K := .cox) (n₁ := 21) (n₂ := 50) (by norm_num) (by norm_num) (s0 := log (1 / 10)) (s1 := log (3 / 4)) (s2 := log (99 / 100))
     trivial trivial (log_lt_log (by norm_num) (by norm_num)) (log_lt_log (by norm_num) (by norm_num))
     (by rw [q (by norm_num) (by norm_num)]; norm_num) (by rw [q (by norm_num) (by norm_num)]; norm_num) (by rw [q (by norm_num) (by norm_num)]; norm_num)
   exact ⟨A, s, A', s', a, b, c⟩
@@ -172,7 +172,7 @@ theorem rayleigh_two_best : ∃ A s A' s', s ≠ s' ∧ BestCurve .rayleigh (pai
     field_simp; ring
   have m : ∀ {y : ℝ}, 0 < y → y < 1 → 0 < -2 * log y := fun h0 h1 => by have := log_neg h0 h1; linarith
   have l : ∀ {y y' : ℝ}, 0 < y → y < y' → -2 * log y' < -2 * log y := fun h0 h1 => by have := log_lt_log h0 h1; linarith
-  obtain ⟨A, s, A', s', a, b, c, -⟩ := two_best (K := .rayleigh) (n₁ := 4) (n₂ := 9) (by norm_num) (by norm_num) (s0 := -2 * log (99 / 100)) (s1 := -2 * log (9 / 10)) (s2 := -2 * log (1 / 10))
+  obtain ⟨A, s, A', s', a, b, c, -⟩ := growth_two_best (K := .rayleigh) (n₁ := 4) (n₂ := 9) (by norm_num) (by norm_num) (s0 := -2 * log (99 / 100)) (s1 := -2 * log (9 / 10)) (s2 := -2 * log (1 / 10))
     (m (by norm_num) (by norm_num)) (m (by norm_num) (by norm_num)) (l (by norm_num) (by norm_num)) (l (by norm_num) (by norm_num))
     (by rw [q (by norm_num) (by norm_num)]; norm_num) (by rw [q (by norm_num) (by norm_num)]; norm_num) (by rw [q (by norm_num) (by norm_num)]; norm_num)
   exact ⟨A, s, A', s', a, b, c⟩
@@ -194,7 +194,7 @@ theorem power_two_best : ∃ A s A' s', s ≠ s' ∧ BestCurve .power (pair 3 8)
     field_simp
   have s3 : √3 < 1.7321 := by rw [sqrt_lt' (by norm_num)]; norm_num
   have s5 : 2.236 < √5 := lt_sqrt_of_sq_lt (by norm_num)
-  obtain ⟨A, s, A', s', a, b, c, -⟩ := two_best (K := .power) (n₁ := 3) (n₂ := 8) (by norm_num) (by norm_num) (s0 := 1 / 2) (s1 := 1) (s2 := 2)
+  obtain ⟨A, s, A', s', a, b, c, -⟩ := growth_two_best (K := .power) (n₁ := 3) (n₂ := 8) (by norm_num) (by norm_num) (s0 := 1 / 2) (s1 := 1) (s2 := 2)
     (show (0:ℝ) < 1 / 2 by norm_num) (show (0:ℝ) < 2 by norm_num) (by norm_num) (by norm_num)
     (by rw [q (by norm_num), ← sqrt_eq_rpow, ← sqrt_eq_rpow, div_lt_div_iff₀ (by positivity) (by norm_num)]; norm_num at s3 s5 ⊢; linarith)
     (by rw [q (by norm_num), rpow_one, rpow_one]; norm_num) (by rw [q (by norm_num), rpow_two, rpow_two]; norm_num)
@@ -228,7 +228,7 @@ theorem yamada_two_best : ∃ A s A' s', s ≠ s' ∧ BestCurve .yamada (pair 4 
   -- the numbers
   have e1 := exp_one_gt_d9
   have e2 := exp_one_lt_d9
-  obtain ⟨A, s, A', s', a, b, c, -⟩ := two_best (K := .yamada) (n₁ := 4) (n₂ := 9) (by norm_num) (by norm_num) (s0 := 1 / 10) (s1 := 1) (s2 := 10)
+  obtain ⟨A, s, A', s', a, b, c, -⟩ := growth_two_best (K := .yamada) (n₁ := 4) (n₂ := 9) (by norm_num) (by norm_num) (s0 := 1 / 10) (s1 := 1) (s2 := 10)
     (show (0:ℝ) < 1 / 10 by norm_num) (show (0:ℝ) < 10 by norm_num) (by norm_num) (by norm_num)
     (by
       obtain ⟨e, p⟩ := q (show (0:ℝ) < 1 / 10 by norm_num)

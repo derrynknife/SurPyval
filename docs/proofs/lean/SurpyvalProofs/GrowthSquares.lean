@@ -141,7 +141,7 @@ noncomputable def curveLog (K : Kind) (t s : ℝ) : ℝ := lg (fun z => z) (Tm K
 noncomputable def curveMean (K : Kind) (t s : ℝ) : ℝ := mn (fun z => z) (Tm K 0 t) s
 
 /-- It is that of the integral of the rate from 0. -/
-theorem curve_is {K : Kind} {t s : ℝ} (ht : 0 < t) (hs : s ∈ K.shapes ∨ K ≠ .power) : 0 < ∫ u in (0:ℝ)..t, K.rate s u ∧ log (∫ u in (0:ℝ)..t, K.rate s u) = curveLog K t s := by
+theorem growth_curve_is {K : Kind} {t s : ℝ} (ht : 0 < t) (hs : s ∈ K.shapes ∨ K ≠ .power) : 0 < ∫ u in (0:ℝ)..t, K.rate s u ∧ log (∫ u in (0:ℝ)..t, K.rate s u) = curveLog K t s := by
   have T : Times 0 t := ⟨le_rfl, ht⟩
   have hs' : s ∈ K.shapes ∨ (K = .power → (0:ℝ) ≠ 0) := hs.imp_right fun h e => absurd e h
   rw [rate_span T hs']
