@@ -742,8 +742,11 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
     def _more_likely(found: tuple, data: Any, symmetric: bool) -> tuple:
         """``found``, a ``(nll, (mu, a, b))`` of the limit, or the one that
         ``best_laplace`` finds where it is more likely by more than the
-        rounding of the two, with the limit's own likelihood of ``data``."""
-        found = laplace_neg_ll(data, found[1]), found[1]
+        rounding of the two, with the limit's own likelihood of ``data``
+        (that of the member found, where they agree)."""
+        own = laplace_neg_ll(data, found[1])
+        if not abs(own - found[0]) <= 1e-9 * max(1.0, abs(own)):
+            found = own, found[1]
         law = best_laplace(data, symmetric)
         if law is None:
             return found
