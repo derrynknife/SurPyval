@@ -260,7 +260,7 @@ section
 variable (h : D.Legal) (ht : Timed K D)
 include h ht
 
-lemma lik2_eq {v : Pl} (hv : v ∈ Places K) : lik2 K D v = ∑ i, D.w i * log (K.h (D.x i)) + D.N * v 0 + v 1 * Zx K D + ∑ k, D.n k * lk K D k (v 1) - exp (v 0 + lW K D (v 1)) := by
+lemma lik2_eq {v : Pl} (hv : v ∈ Places K) : lik2 K D v = ∑ i, D.w i * log (K.h (D.x i)) + D.N * v 0 + v 1 * Zx K D + ∑ k, D.n k * lI K D k (v 1) - exp (v 0 + lW K D (v 1)) := by
   have hs : Able K D (v 1) := Or.inl hv
   obtain ⟨e, f⟩ := profile_eq h ht hs
   have hN := h.N_pos
@@ -275,13 +275,13 @@ lemma lik2_eq {v : Pl} (hv : v ∈ Places K) : lik2 K D v = ∑ i, D.w i * log (
   field_simp; ring
 
 lemma lik2_smooth : ContDiffOn ℝ 2 (lik2 K D) (Places K) := by
-  have e : EqOn (lik2 K D) (fun v => ∑ i, D.w i * log (K.h (D.x i)) + D.N * v 0 + v 1 * Zx K D + ∑ k, D.n k * lk K D k (v 1) - exp (v 0 + lW K D (v 1))) (Places K) := fun v hv => lik2_eq h ht hv
+  have e : EqOn (lik2 K D) (fun v => ∑ i, D.w i * log (K.h (D.x i)) + D.N * v 0 + v 1 * Zx K D + ∑ k, D.n k * lI K D k (v 1) - exp (v 0 + lW K D (v 1))) (Places K) := fun v hv => lik2_eq h ht hv
   refine ContDiffOn.congr (fun v hv => ContDiffAt.contDiffWithinAt ?_) e
   have hs : Able K D (v 1) := Or.inl hv
   have c0 : ContDiffAt ℝ 2 (fun v : Pl => v 0) v := by fun_prop
   have c1 : ContDiffAt ℝ 2 (fun v : Pl => v 1) v := by fun_prop
-  have ck : ∀ k, ContDiffAt ℝ 2 (fun v : Pl => lk K D k (v 1)) v := fun k =>
-    ContDiffAt.comp (g := lk K D k) (f := fun v : Pl => v 1) v (ProbabilityTheory.analyticAt_cgf (dm_of (h.cell k) (able_cell h hs k))).contDiffAt c1
+  have ck : ∀ k, ContDiffAt ℝ 2 (fun v : Pl => lI K D k (v 1)) v := fun k =>
+    ContDiffAt.comp (g := lI K D k) (f := fun v : Pl => v 1) v (ProbabilityTheory.analyticAt_cgf (dm_of (h.cell k) (able_cell h hs k))).contDiffAt c1
   have cW : ContDiffAt ℝ 2 (fun v : Pl => lW K D (v 1)) v := ContDiffAt.comp (g := lW K D) (f := fun v : Pl => v 1) v (ProbabilityTheory.analyticAt_cgf (dm_W h hs)).contDiffAt c1
   exact ((((contDiffAt_const.add (contDiffAt_const.mul c0)).add (c1.mul contDiffAt_const)).add (ContDiffAt.sum fun k _ => contDiffAt_const.mul (ck k))).sub (c0.add cW).exp)
 

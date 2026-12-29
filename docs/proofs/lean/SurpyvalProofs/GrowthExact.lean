@@ -143,7 +143,7 @@ theorem growth_exact_one_system {D : History ι κ Unit} {T : ℝ} (hT : 0 < T) 
   have e2 : ∑ i, D.w i * (-D.x i ^ 2 / 2) = -(∑ i, D.w i * D.x i ^ 2) / 2 := by rw [← Finset.sum_neg_distrib, Finset.sum_div]; exact Finset.sum_congr rfl fun i _ => by ring
   have hT' := hT.ne'
   unfold muW zbar
-  simp only [Fintype.sum_unique, PUnit.default_eq_unit, ha, he, Kind.z, Kind.h, mul_one, e1, e2]
+  simp only [Fintype.sum_unique, ha, he, Kind.z, Kind.h, mul_one, e1, e2]
   refine ⟨?_, ?_, ?_⟩
   · have a : ∫ t in (0:ℝ)..T, -t = -(T ^ 2 / 2) := by rw [intervalIntegral.integral_neg, integral_id]; ring
     rw [a, intervalIntegral.integral_const, smul_eq_mul, mul_one, sub_zero, neg_div, neg_div, neg_lt_neg_iff, show T ^ 2 / 2 / T = T / 2 by field_simp]

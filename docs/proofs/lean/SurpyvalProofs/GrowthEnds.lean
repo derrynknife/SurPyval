@@ -155,12 +155,12 @@ theorem prof_down {D : History ι κ σ} (h : D.Legal) {j0 : σ} (hj : D.a j0 = 
       have : 0 ≤ ∑ i, D.w i := Finset.sum_nonneg fun i _ => (h.w_pos i).le
       unfold History.N; linarith
   -- each part near 0
-  have ck : ∀ k, ∃ C, ∀ᶠ s in 𝓝[>] (0:ℝ), D.n k * lk .power D k s ≤ C - (if D.l k = 0 then D.n k else 0) * log s := fun k => by
+  have ck : ∀ k, ∃ C, ∀ᶠ s in 𝓝[>] (0:ℝ), D.n k * lI .power D k s ≤ C - (if D.l k = 0 then D.n k else 0) * log s := fun k => by
     by_cases hk : D.l k = 0
     · have r0 : 0 < D.r k := by have := h.l_lt k; rwa [hk] at this
       refine ⟨D.n k * |log (D.r k)|, ?_⟩
       filter_upwards [Ioo_mem_nhdsGT (zero_lt_one' ℝ)] with s hs
-      have : lk .power D k s = s * log (D.r k) - log s := by unfold lk; rw [hk]; exact lg_from0 r0 hs.1
+      have : lI .power D k s = s * log (D.r k) - log s := by unfold lI; rw [hk]; exact lg_from0 r0 hs.1
       rw [this, ite_eq_left hk]
       have : s * log (D.r k) ≤ |log (D.r k)| := by
         have := mul_le_mul_of_nonneg_left (le_abs_self (log (D.r k))) hs.1.le
@@ -169,8 +169,8 @@ theorem prof_down {D : History ι κ σ} (h : D.Legal) {j0 : σ} (hj : D.a j0 = 
       have := mul_le_mul_of_nonneg_left this (h.n_pos k).le
       linarith
     · have c := (growth_log_slopes (dm_of (K := .power) (s := 0) (h.cell k) (Or.inr fun _ => hk))).1.continuousAt.tendsto.mono_left (nhdsWithin_le_nhds (s := Ioi (0:ℝ)))
-      refine ⟨D.n k * (lk .power D k 0 + 1), ?_⟩
-      filter_upwards [c.eventually (gt_mem_nhds (show lk .power D k 0 < lk .power D k 0 + 1 by linarith))] with s hs
+      refine ⟨D.n k * (lI .power D k 0 + 1), ?_⟩
+      filter_upwards [c.eventually (gt_mem_nhds (show lI .power D k 0 < lI .power D k 0 + 1 by linarith))] with s hs
       rw [ite_eq_right hk, zero_mul, sub_zero]
       exact mul_le_mul_of_nonneg_left (le_of_lt hs) (h.n_pos k).le
   choose C hC using ck
@@ -182,7 +182,7 @@ theorem prof_down {D : History ι κ σ} (h : D.Legal) {j0 : σ} (hj : D.a j0 = 
     have := mul_le_mul_of_nonneg_left (le_abs_self (Zx .power D)) h2.1.le
     have := mul_le_mul_of_nonneg_right h2.2.le (abs_nonneg (Zx .power D))
     linarith
-  have a2 : ∑ k, D.n k * lk .power D k s ≤ ∑ k, C k - N0 * log s := by
+  have a2 : ∑ k, D.n k * lI .power D k s ≤ ∑ k, C k - N0 * log s := by
     rw [hN0, Finset.sum_mul, ← Finset.sum_sub_distrib]; exact Finset.sum_le_sum fun k _ => h1 k
   have a3 : -|log (D.e j0)| - log s ≤ lW .power D s := by
     have : lg (fun z => z) (Tm .power (D.a j0) (D.e j0)) s ≤ lW .power D s := by
