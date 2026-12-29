@@ -47,6 +47,9 @@ _VALLEYS = 3
 #: A likelihood this far above the best there is is one that lost its digits.
 #: (Or the fit had stopped below a higher peak: that one is then left out.)
 _ABOVE = 1e-6
+#: A deviance that falls by less than this to the last place looked at is at
+#: its limit there (its last digits come to 1e-9 or so far out)
+_FLAT = 1e-7
 #: How far from the level the deviance at an end may be
 _ON_IT = 1e-6
 #: The most likelihoods that one end may take, and the most rows of the data
@@ -125,7 +128,10 @@ class TailRegion:
         # (a Normal's runs off as the square of its spread)
         far = np.sinh(np.linspace(-33.0, 33.0, 111)) * self.wide
         out = [self.middle + far, *(t + _NEAR * size for t in self.around)]
-        return np.unique(np.concatenate(out))
+        at = np.unique(np.concatenate(out))
+        # (as far as a double holds the scale of a time: past the last of them
+        # is not seen, as past the widest spread)
+        return at[np.abs(at) < self.most]
 
     def _spreads(self, from_: float, slope: float) -> npt.NDArray:
         """The logs of the spread that are looked at on the line ``m = from_ -
@@ -137,20 +143,29 @@ class TailRegion:
             for t in self.around:
                 at = np.log((from_ - t) / (slope + _NEAR))
                 out.append(at[np.isfinite(at) & (at > low) & (at < high)])
-        return np.unique(np.concatenate(out))
+        at = np.unique(np.concatenate(out))
+        return at[np.abs(from_ - np.exp(at) * slope) < self.most]
 
     def _least(
         self, f: Callable[[float], float], at: npt.NDArray, enough: float
     ) -> float:
         """The least of ``f``, from the lowest of its places ``at``; the first
         that is below ``enough`` will do. Where it is lowest at the last of
-        them on either side, what is past that is not known (``unseen``)."""
-        self.unseen = False
+        them on either side, what is past that is not known (``unseen``),
+        unless it has stopped falling there: the limit is then reached, as a
+        Logistic's is at one spread as its location runs off."""
+        self.unseen = at.size < 2
+        if self.unseen:
+            # (all of the line is past what a double holds)
+            return np.inf
         values = np.array([f(float(v)) for v in at])
         best = float(np.min(values, initial=np.inf))
         if best < enough:
             return best
-        self.unseen = best in (values[0], values[-1])
+        self.unseen = any(
+            best == last and not before - last < _FLAT
+            for last, before in (values[:2], values[:-3:-1])
+        )
         padded = np.r_[np.inf, values, np.inf]
         low = np.flatnonzero(
             np.isfinite(values)

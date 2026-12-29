@@ -368,9 +368,8 @@ given time :math:`a_k y + b_k \to \infty`. :math:`\blacksquare`
 The allowed values need not be in one piece. The bound that is given ends at the first value outside
 of them, seen from the estimate; it is given as open where the search met no such value on its way.
 
-Of other functions, as a mean, nothing is proven here. The code follows them along the same members,
-four of them, each twice as far out as the last, and takes a side as open where they go on by as much
-each time.
+The mean of a law on the whole line is one of its quantiles. Of other functions, as the mean of a law of
+the log or a hazard, nothing is proven here, and their bounds are searched for as those of other data.
 
 The list is the same for the four laws. What differs is how fast each is
 approached, and from which side.

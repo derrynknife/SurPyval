@@ -33,6 +33,8 @@ from surpyval._likelihood_ratio.check import (
     side_text,
 )
 from surpyval._likelihood_ratio.search import (
+    _LN_MAX,
+    _LN_TINY,
     LikelihoodProblem,
     LimitFit,
     critical_value,
@@ -1673,6 +1675,9 @@ class ParametricSearches(EstimateAtOneHalf):
                 end = way * np.inf if opened[k] else None
                 if end is None and np.isfinite(z):
                     end = region.time_end(z, crit, way)
+                    if end is not None and region.log:
+                        # (an end past the last double is not "no end")
+                        end = float(np.clip(end, _LN_TINY, _LN_MAX))
                 if end is not None and region.log:
                     end = float(np.exp(end))
                 pair[k] = end

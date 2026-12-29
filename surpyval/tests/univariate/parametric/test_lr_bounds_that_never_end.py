@@ -8,6 +8,7 @@ import warnings
 import numpy as np
 import pytest
 from scipy.optimize import minimize_scalar
+from scipy.special import expit
 from scipy.stats import chi2
 
 import surpyval as sp
@@ -598,3 +599,73 @@ def test_an_edge_that_no_law_leads_to_is_an_end():
         warnings.simplefilter("error")
         got = model.param_cb("sigma", method="lr")
     np.testing.assert_allclose(got, [33316.38, 270046.465], rtol=1e-6)
+
+
+def test_an_end_reached_as_the_other_parameter_runs_off():
+    """``beta``'s profile turns up on the way to the law that the level
+    allows, and there it is lowest as ``alpha`` runs off: the lower end was 0,
+    with a warning. The likelihood is that of a density ``x ** (beta - 1)`` in
+    the windows by then, and its least over all of the region is by a scan."""
+    x = np.array([2.0, 1.027, 2.0, 1.479, 2.0, 2.0, 2.0])
+    late = np.array([3001.0, 3000.76, 3001.0, 3001.0])
+    model = sp.LogLogistic.fit(
+        np.r_[x, late, 3000.69],
+        c=[0] * 11 + [1],
+        tl=[1.0] * 7 + [3000.0] * 5,
+        tr=[2.1] * 7 + [3001.1] * 5,
+    )
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        got = model.param_cb("beta", method="lr", alpha_ci=0.25)
+
+    def nll(m, b):
+        # (the law of the log of the time, from its own middle)
+        def ff(t):
+            return expit(b * (np.log(t) - m))
+
+        def sf(t):
+            return expit(-b * (np.log(t) - m))
+
+        def ln_mass(low, high):
+            # ff(high) - ff(low), with nothing cancelled
+            gap = -np.expm1(-b * np.log(high / low))
+            return np.log(ff(high)) + np.log(sf(low)) + np.log(gap)
+
+        dead = np.r_[x, late]
+        value = np.log(b) - np.log(dead) + np.log(ff(dead)) + np.log(sf(dead))
+        value = np.sum(value) + ln_mass(3000.69, 3001.1)
+        return -(value - 7 * ln_mass(1.0, 2.1) - 5 * ln_mass(3000.0, 3001.1))
+
+    def profile(b):
+        places = np.linspace(-60 / b, 8 + 60 / b, 400)
+        j = int(np.argmin([nll(m, b) for m in places]))
+        found = minimize_scalar(
+            nll,
+            args=(b,),
+            bounds=(places[max(j - 1, 0)], places[min(j + 1, 399)]),
+            method="bounded",
+            options={"xatol": 1e-10},
+        )
+        return found.fun
+
+    best = min(profile(b) for b in np.linspace(0.5, 12, 400))
+    inner = [2 * (profile(b) - best) for b in got]
+    np.testing.assert_allclose(inner, chi2.isf(0.25, 1), atol=2e-4)
+    assert 2 * (profile(got[0] * 0.99) - best) > chi2.isf(0.25, 1) + 1e-3
+
+
+def test_a_scale_near_the_smallest_double():
+    """The fit has run off to an ``alpha`` of 1e-305, at the edge of what is
+    looked at: the bounds are those of an independent profile."""
+    model = sp.Weibull.fit(
+        [3.37958569e-06, 2.1629752e-06, 1.09979387e-06]
+        + [4.33374394e-06, 3.49273665e-06, 1.23973255e-06],
+        c=[0, 0, -1, 0, 0, 0],
+        tl=[2e-6, 2e-6, 1e-6, 2e-6, 3e-6, 1e-6],
+    )
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        alpha = model.param_cb("alpha", method="lr", alpha_ci=0.3)
+        time = model.quantile_cb([0.9], method="lr", alpha_ci=0.3)
+    np.testing.assert_allclose(alpha, [0, 3.99669505e-07], rtol=1e-6)
+    np.testing.assert_allclose(np.ravel(time), [0, 1.19417421e-06], rtol=1e-6)
