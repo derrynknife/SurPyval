@@ -122,6 +122,23 @@ theorem peak_of_profile {f : ℝ → E → ℝ} {V : Set ℝ} {U : Set E} (hU : 
   filter_upwards [(isOpen_Ioo.prod hU).mem_nhds (show (γ, p γ) ∈ Ioo γ₁ γ₂ ×ˢ U from ⟨hγ, (hp γ (hV hγ)).1⟩)] with q hq
   exact (hp.le (hV hq.1) hq.2).trans (htop _ hq.1)
 
+/-- And every peak of `f` is one of the best value: `q` is the best there, and the best value has a local maximum. -/
+theorem profile_of_peak {f : ℝ → E → ℝ} {V : Set ℝ} {U : Set E} (hV : IsOpen V) (hU : IsOpen U) (hf : ∀ γ ∈ V, ConcaveOn ℝ U (f γ))
+    {p : ℝ → E} (hp : OneBest f V U p) (hpc : ContinuousOn p V) {γ : ℝ} {q : E} (hγ : γ ∈ V) (hq : q ∈ U)
+    (h : IsLocalMax (fun z : ℝ × E => f z.1 z.2) (γ, q)) : q = p γ ∧ IsLocalMax (fun γ => f γ (p γ)) γ := by
+  have h1 : IsLocalMax (f γ) q := by
+    have : Tendsto (fun q' : E => (γ, q')) (𝓝 q) (𝓝 (γ, q)) := (by fun_prop : Continuous fun q' : E => (γ, q')).tendsto q
+    exact this.eventually h
+  have h2 : ∀ q' ∈ U, f γ q' ≤ f γ q := fun q' hq' => IsMaxOn.of_isLocalMaxOn_of_concaveOn hq (h1.filter_mono nhdsWithin_le_nhds) (hf γ hγ) hq'
+  have h3 : q = p γ := by
+    by_contra hne
+    exact absurd (h2 (p γ) (hp γ hγ).1) (not_le.mpr ((hp γ hγ).2 q hq hne))
+  refine ⟨h3, ?_⟩
+  have hc : Tendsto (fun x => (x, p x)) (𝓝 γ) (𝓝 (γ, q)) := by
+    rw [h3]; exact tendsto_id.prodMk_nhds (hpc.continuousAt (hV.mem_nhds hγ))
+  filter_upwards [hc.eventually h] with x hx
+  rw [← h3]; exact hx
+
 /-- Where the best value rises at one place and falls at a later one, `f` has a peak between them. -/
 theorem peak_between [ProperSpace E] {f f' : ℝ → E → ℝ} {V : Set ℝ} {U : Set E} (hV : IsOpen V) (hU : IsOpen U)
     (hc : ContinuousOn (fun q : ℝ × E => f q.1 q.2) (V ×ˢ U)) (hf : ∀ γ ∈ V, ConcaveOn ℝ U (f γ))

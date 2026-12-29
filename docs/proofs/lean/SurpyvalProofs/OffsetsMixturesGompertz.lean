@@ -254,7 +254,7 @@ theorem gompertz_offset_peaks (h : ∀ i, FitsGom x₁ (rows i)) (hs : ∃ i, (r
     rw [hx] at hsay; exact (mem_Iic.mp hγ').trans hsay
 
 /-- **Theorem 2 (b)** for a Gompertz: every unit entered late, none before `e`. Then the likelihood is level in the offset up to
-`e` with the shape and the hazard at birth held, and lower than at `x₁`; and where the family has a peak with such an offset
+`e` with the shape and the hazard at birth held, and lower than at `x₁` (`gompertz_offset_lower`); and where the family has a peak with such an offset
 held, it is a local maximum in all three, and so is the same law at every other offset before `e`. -/
 theorem gompertz_offset_level {e : ℝ} (h : ∀ i, FitsGom x₁ (rows i)) (he : ∀ i, (e : WithBot ℝ) ≤ (rows i).l) (hx : e ≤ x₁) :
     (∀ γ ≤ e, ∀ a B, 0 < B → gomLik rows γ (a, B * exp (a * γ)) = gomLik rows e (a, B * exp (a * e))) ∧
@@ -290,8 +290,17 @@ theorem gompertz_offset_level {e : ℝ} (h : ∀ i, FitsGom x₁ (rows i)) (he :
     refine peaks_level (g := birthLik rows γ) (fun γ'' h'' θ _ => ?_) hγ' (hγ'.le.trans hx) ht
     rw [level γ'' h''.le, level γ hγ.le]
 
+/-- **Theorem 2 (b)** for a Gompertz: with the shape and the hazard at birth held the likelihood is strictly lower at every offset
+before `x₁` than at `x₁`, whether the units entered late or not. -/
+theorem gompertz_offset_lower (h : ∀ i, FitsGom x₁ (rows i)) (h1 : ∃ i, (rows i).seen = .failedAt x₁) (a : ℝ) {B : ℝ} (hB : 0 < B)
+    {γ : ℝ} (hγ : γ < x₁) : gomLik rows γ (a, B * exp (a * γ)) < gomLik rows x₁ (a, B * exp (a * x₁)) := by
+  have back (γ : ℝ) : atBirth γ (a, B * exp (a * γ)) = (a, B) := (atBirth γ).right_inv (a, B)
+  rw [gomLik_is h hγ.le (mul_pos hB (exp_pos _)), gomLik_is h le_rfl (mul_pos hB (exp_pos _)), back, back]
+  exact birthLik_low h h1 (θ := (a, B)) hB hγ
+
 end Surpyval.OffsetsMixturesGompertz
 
 #print axioms Surpyval.OffsetsMixturesGompertz.gompertz_offset_first
 #print axioms Surpyval.OffsetsMixturesGompertz.gompertz_offset_peaks
 #print axioms Surpyval.OffsetsMixturesGompertz.gompertz_offset_level
+#print axioms Surpyval.OffsetsMixturesGompertz.gompertz_offset_lower

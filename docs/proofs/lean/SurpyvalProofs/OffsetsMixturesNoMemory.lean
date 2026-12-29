@@ -318,6 +318,23 @@ lemma expLik_mono {rows : ι → WinRow} {x₁ : ℝ} (h : ∀ i, (rows i).Fits 
     ∀ rate ∈ Ioi (0 : ℝ), MonotoneOn (fun γ => expLik rows γ rate) (Iic x₁) :=
   fun _ hr _ _ _ hγ' hle => Finset.sum_le_sum fun i _ => (expRow_rises hr (h i) hle hγ').1
 
+/-- **Theorem 2 (b)** for an Exponential: with the rate held the likelihood is strictly lower at every offset before `x₁` than at `x₁`,
+whether the units entered late or not. -/
+theorem exponential_offset_lower {rows : ι → WinRow} {x₁ : ℝ} (h : ∀ i, (rows i).Fits x₁) (h1 : ∃ i, (rows i).seen = .failedAt x₁)
+    {rate : ℝ} (hr : 0 < rate) {γ : ℝ} (hγ : γ < x₁) : expLik rows γ rate < expLik rows x₁ rate := by
+  obtain ⟨i, hi⟩ := h1
+  refine Finset.sum_lt_sum (fun j _ => (expRow_rises hr (h j) hγ.le le_rfl).1) ⟨i, Finset.mem_univ _, ?_⟩
+  refine (expRow_rises hr (h i) hγ.le le_rfl).2 ?_ fun x hx => by rw [hi] at hx; cases hx
+  have hf := (h i).2
+  rw [hi] at hf
+  have hl := hf.2.1
+  cases hr' : (rows i).l with
+  | bot => exact hγ
+  | coe l =>
+    rw [hr'] at hl
+    have : l < x₁ := WithBot.coe_lt_coe.mp hl
+    simp only [start, max_eq_right this.le]; exact max_lt this hγ
+
 /-- **Theorem 2 (b)** of offsets_mixtures.rst for an Exponential: the highest point. For every rate the likelihood never falls
 as the offset rises to `x₁`; there is a highest point exactly where the family without an offset has one on the ages less `x₁`
 (the offset held there); and it is that one: a highest point has the offset `x₁`. -/
@@ -326,19 +343,7 @@ theorem exponential_offset_first {rows : ι → WinRow} {x₁ : ℝ} (h : ∀ i,
     ((∃ q, Highest (both (expLik rows)) (Iic x₁ ×ˢ Ioi 0) q) ↔ ∃ rate, Highest (expLik rows x₁) (Ioi 0) rate) ∧
     (∀ γ rate, Highest (both (expLik rows)) (Iic x₁ ×ˢ Ioi 0) (γ, rate) ↔ γ = x₁ ∧ Highest (expLik rows x₁) (Ioi 0) rate) := by
   have hm := expLik_mono h
-  have low (rate : ℝ) (hr : 0 < rate) (γ : ℝ) (hγ : γ < x₁) : expLik rows γ rate < expLik rows x₁ rate := by
-    obtain ⟨i, hi⟩ := h1
-    refine Finset.sum_lt_sum (fun j _ => (expRow_rises hr (h j) hγ.le le_rfl).1) ⟨i, Finset.mem_univ _, ?_⟩
-    refine (expRow_rises hr (h i) hγ.le le_rfl).2 ?_ fun x hx => by rw [hi] at hx; cases hx
-    have hf := (h i).2
-    rw [hi] at hf
-    have hl := hf.2.1
-    cases hr' : (rows i).l with
-    | bot => exact hγ
-    | coe l =>
-      rw [hr'] at hl
-      have : l < x₁ := WithBot.coe_lt_coe.mp hl
-      simp only [start, max_eq_right this.le]; exact max_lt this hγ
+  have low (rate : ℝ) (hr : 0 < rate) (γ : ℝ) (hγ : γ < x₁) := exponential_offset_lower h h1 hr hγ
   refine ⟨fun rate hr γ hγ => hm rate hr hγ (mem_Iic.mpr le_rfl) hγ, best_exists_iff hm, fun γ rate => ⟨fun hq => ?_, ?_⟩⟩
   · obtain rfl : γ = x₁ := by
       by_contra hne
@@ -358,7 +363,7 @@ theorem exponential_offset_peaks {rows : ι → WinRow} {x₁ : ℝ} (h : ∀ i,
   rw [hx] at hsay; exact hsay
 
 /-- **Theorem 2 (b)** for an Exponential: every unit entered late, none before `e`. Then the likelihood is level in the offset
-up to `e`, and lower than at `x₁` (by `exponential_offset_first`); and where the family has a peak with such an offset held, it
+up to `e`, and lower than at `x₁` (`exponential_offset_lower`); and where the family has a peak with such an offset held, it
 is a local maximum in both, at that offset and at every other one before `e`. -/
 theorem exponential_offset_level {rows : ι → WinRow} {x₁ e : ℝ} (h : ∀ i, (rows i).Fits x₁) (he : ∀ i, (e : WithBot ℝ) ≤ (rows i).l)
     (hx : e ≤ x₁) : (∀ γ ≤ e, ∀ rate, 0 < rate → expLik rows γ rate = expLik rows e rate) ∧
@@ -393,6 +398,7 @@ theorem exponential_offset_level {rows : ι → WinRow} {x₁ e : ℝ} (h : ∀ 
 
 end Surpyval.OffsetsMixturesNoMemory
 
+#print axioms Surpyval.OffsetsMixturesNoMemory.exponential_offset_lower
 #print axioms Surpyval.OffsetsMixturesNoMemory.exponential_offset_first
 #print axioms Surpyval.OffsetsMixturesNoMemory.exponential_offset_peaks
 #print axioms Surpyval.OffsetsMixturesNoMemory.exponential_offset_level
