@@ -1,4 +1,4 @@
-"""Which written theorems somebody has read.
+"""Which written theorems Lean has checked, and which somebody has read.
 
 A claim about a best answer is called *proven* only by a theorem whose proof
 is written out in the documentation and has been read by somebody who did not
@@ -9,6 +9,7 @@ the page by its path under ``docs`` without ``.rst``.
 
 import re
 from collections.abc import Iterator
+from typing import NamedTuple
 
 #: The theorems whose proofs somebody who did not write them has read, as
 #: they now stand, and found to hold, a line for each page. A theorem or a
@@ -98,6 +99,593 @@ def _expanded(page: str, listed: str) -> "Iterator[str]":
 READ = frozenset(
     name for page, listed in _READ.items() for name in _expanded(page, listed)
 )
+
+
+class InLean(NamedTuple):
+    """What Lean has checked of a theorem of the documentation."""
+
+    #: Its Lean theorems, in ``docs/proofs/lean/SurpyvalProofs``; with the
+    #: file before it (``LogisticEntry.logistic_best_iff``) where another
+    #: file has one of the same name
+    by: "tuple[str, ...]"
+    #: The families or models that they are about; none where they are about
+    #: all that the theorem is about
+    of: "tuple[str, ...]" = ()
+    #: What they leave out for those; ``""`` where that is nothing
+    but: str = ""
+
+
+def _in_lean(by: str, of: str = "", but: str = "") -> InLean:
+    return InLean(tuple(by.split()), tuple(of.split()), but)
+
+
+_ONE, _LOGIS = "Weibull", "Logistic LogLogistic"
+_LOG_LINES = "AFT(LogLogistic)"
+_FIRST = "Proofs That a Fit Has a Solution"
+
+#: What Lean has checked, theorem by theorem of the documentation, taken from
+#: the Lean files (``docs/proofs/lean/README.md`` says what each one states).
+#: Only this is called *proven*. A theorem that is not here is worked out on
+#: its page and not checked by Lean, whoever has read it. One can be here
+#: more than once, for different families. Nothing here is about the
+#: package's code or its rounding.
+_LEAN: "dict[str, dict[str, tuple[InLean, ...]]]" = {
+    "proofs/counting_peaks": {
+        "Theorem 1": (
+            _in_lean("peaks_of_curve peaks_bijOn isTop_iff", but="(c), (d)"),
+        ),
+        "Theorem 7": (_in_lean("three_peaks exactly_three best_of_200"),),
+        "Theorem 8": (_in_lean("many_peaks", _ONE),),
+        "Theorem 10a": (
+            _in_lean("ceiling_over_strip", _ONE),
+            _in_lean("gompertz_ceiling_over_strip", "Gompertz"),
+        ),
+        "Theorem 10b": (
+            _in_lean("ceiling_over_strip gain_any gain_falling", _ONE),
+            _in_lean("gompertz_ceiling_over_strip", "Gompertz"),
+        ),
+        "Theorem 11": (
+            _in_lean(
+                "ceiling_small_shapes ceiling_from_worse_rows "
+                "ceiling_large_shapes walk_covers",
+                _ONE,
+                "that the rows have limits at the shape 0",
+            ),
+            _in_lean(
+                "gompertz_is_weibull",
+                "Gompertz",
+                "(a)",
+            ),
+        ),
+        "Theorem 12": (_in_lean("gompertz_ceiling_steep_down", "Gompertz"),),
+        "Theorem 13": (
+            _in_lean(
+                "normal_ceiling_over_strip",
+                "Normal LogNormal",
+                "a regression, with more than one mean",
+            ),
+        ),
+        "Theorem 14": (
+            _in_lean(
+                "normal_ceiling_from_worse_rows normal_ceiling_small_spreads",
+                "Normal LogNormal",
+            ),
+        ),
+        "Theorem 15": (
+            _in_lean(
+                "normal_drop normal_ceiling_large_spreads",
+                "Normal LogNormal",
+                "that chords find the highest of the sum",
+            ),
+        ),
+        "Theorem 16": (
+            _in_lean("no_flat_large no_peak_large large_end_there", _ONE),
+        ),
+        "Theorem 17": (
+            _in_lean("no_flat_small no_peak_small small_end_iff", _ONE),
+        ),
+        "Theorem 18": (
+            _in_lean(
+                "peaks_counted_page peaks_counted_whole first_by_start "
+                "first_by_rate",
+                _ONE,
+                "a count that begins at the shape 0",
+            ),
+        ),
+        "Theorem 19": (
+            _in_lean(
+                "one_scale_top one_scale_iff exponential_best_iff "
+                "rayleigh_best_iff",
+                "Exponential Rayleigh",
+            ),
+        ),
+    },
+    "proofs/logistic_solved": {
+        "Lemma 1": (
+            _in_lean(
+                "lineLogLik_eq row_log lookBend_slow gap_slow",
+                but="the bounds on a third slope",
+            ),
+        ),
+        "Lemma 2": (_in_lean("bend_slow"),),
+        "Theorem 1": (
+            _in_lean(
+                "lineLogLik_concave lineLogLik_strictConcave "
+                "logistic_one_best LogisticSolved.logistic_flat_best",
+                "Logistic",
+            ),
+            _in_lean(
+                "loglogistic_one_best isLoglogisBest_iff",
+                "LogLogistic AFT(LogLogistic)",
+                "that there is no lower peak",
+            ),
+        ),
+        "Theorem 2": (
+            _in_lean(
+                "LogisticSolved.logistic_best_iff logistic_best_iff_looked "
+                "lookedLik_concave looked_highest logistic_plain_iff "
+                "logistic_plain_iff_looked loglogistic_best_iff_dir "
+                "loglogistic_plain_iff loglogistic_plain_iff_looked "
+                "isLoglogisBest_iff loglogisLik_eq loglogisticAFT_lik_eq"
+            ),
+        ),
+        "Theorem 3": (
+            _in_lean(
+                "halving_ends logistic_newton loglogistic_newton",
+                but="how fast the last steps are",
+            ),
+        ),
+        "Theorem 4": (
+            _in_lean(
+                "logistic_verified loglogistic_verified "
+                "loglogisticAFT_lik_eq verified_simple "
+                "lineLogLik_slopes"
+            ),
+        ),
+    },
+    "proofs/nonparametric": {
+        "Lemma 1": (_in_lean("exists_points masses_enough"),),
+        "Theorem 1": (_in_lean("exists_setBest"),),
+        "Theorem 2": (
+            _in_lean(
+                "log_setLik_concave no_lower_peak same_chances "
+                "best_of_same_chances"
+            ),
+        ),
+        "Theorem 3": (
+            _in_lean(
+                "ceiling MassesOnSets.log_ceiling gain_le_of_points "
+                "exists_gain_ge best_iff_gain"
+            ),
+        ),
+        "Theorem 4": (_in_lean("em_never_falls em_rate em_rate_equal"),),
+        "Theorem 5": (
+            _in_lean("turnbull_unique no_mass_outside innermost_eq"),
+        ),
+        "Theorem 6": (
+            _in_lean(
+                "kaplan_meier_iff kaplan_meier_best exists_kaplan_meier "
+                "best_shares"
+            ),
+        ),
+        "Theorem 7": (
+            _in_lean(
+                "aalen_johansen_iff aalen_johansen_best "
+                "exists_aalen_johansen best_cause_shares"
+            ),
+        ),
+        "Theorem 9": (_in_lean("exists_windowBest level_compact"),),
+        "Theorem 10": (_in_lean("late_no_best_iff late_not_unique"),),
+        "Theorem 11": (_in_lean("exact_windowBest_iff exact_unique_iff"),),
+        "Theorem 18": (
+            _in_lean(
+                "exists_panelBest panel_no_lower_peak zero_panelBest",
+                but="that with no events every best one is 0",
+            ),
+        ),
+        "Theorem 19": (_in_lean("panel_ceiling panel_best_of_gain"),),
+        "Theorem 21": (
+            _in_lean(
+                "isotonic_panelBest",
+                but="that pooling gives the isotonic regression",
+            ),
+        ),
+        "Theorem 27": (_in_lean("no_windowBest_of_free"),),
+        "Theorem 28": (
+            _in_lean(
+                "closed_iff_no_stable windowBest_iff_blocks "
+                "not_unique_of_blocks"
+            ),
+        ),
+        "Theorem 33": (_in_lean("nelson_aalen_balance"),),
+        "Theorem 34": (
+            _in_lean(
+                "nelson_aalen_poisson poisson_shares",
+                but="a hazard without an end",
+            ),
+        ),
+        "Theorem 35": (_in_lean("km_le_fh fh_le_na fh_eq_na na_sub_km_le"),),
+        "Theorem 36": (_in_lean("fleming_harrington_pulled_apart"),),
+        "Theorem 37": (
+            _in_lean(
+                "nelson_aalen_mean nelson_aalen_mean_sum "
+                "fleming_harrington_mean fleming_harrington_mean_less "
+                "fleming_harrington_mean_sum rounded_nelson_aalen_low",
+                but="that independent lives give the binomial numbers",
+            ),
+        ),
+        "Theorem 39": (
+            _in_lean(
+                "fh_step_only fh_recorded_more_coarsely",
+                but="the other two estimates",
+            ),
+        ),
+        "Theorem 40": (
+            _in_lean(
+                "fh_above_zero fh_above_zero_plain fh_above_failures",
+                but="counts above 1, and that two of the bounds are reached",
+            ),
+        ),
+        "Theorem 41": (
+            _in_lean("reliability_limits nelson_aalen_limit_larger"),
+        ),
+    },
+    "proofs/other_measures": {
+        "Theorem 1": (
+            _in_lean(
+                "line_best line_excess line_one_age rises_of_plot ray_best"
+            ),
+        ),
+        "Theorem 2": (
+            _in_lean(
+                "offset_best_iff_first offset_best_iff_before "
+                "offset_best_of_bend"
+            ),
+        ),
+        "Theorem 27": (
+            _in_lean(
+                "pivot pivot_ratios pivot_weibull pivot_ray",
+                but="its second half",
+            ),
+        ),
+        "Theorem 28": (
+            _in_lean("slope_two_ways slope_two_ways_eq ray_two_ways"),
+        ),
+        "Theorem 30": (
+            _in_lean(
+                "three_ages_one_peak three_ages_best_iff three_ages_line "
+                "three_ages_best_exists_iff"
+            ),
+        ),
+    },
+    "proofs/ph_one_curve": {
+        "Theorem 1": (
+            _in_lean("isPeak_iff_highCurve peaks_bijOn_highCurve", but="(c)"),
+        ),
+        "Theorem 3": (
+            _in_lean("concave_iff_middleRule strict_of_middleRule"),
+        ),
+        "Theorem 5a": (_in_lean("two_best_at_one_shape"),),
+        "Theorem 7": (
+            _in_lean(
+                "normal_peaks_of_curve lognormal_peaks_of_curve "
+                "normal_best_iff lognormal_best_iff strictConcave_lineLik "
+                "strictConcave_lognormalLik"
+            ),
+        ),
+        "Corollary 1": (
+            _in_lean(
+                "ph_peaks_of_curve_below best_iff_middleRule "
+                "middleRule_shapes strict_of_middleRule",
+                "WeibullPH",
+            ),
+        ),
+    },
+    "proofs/regressions": {
+        "Theorem 1": (
+            _in_lean("ph_best_iff_no_windows", "WeibullPH"),
+            _in_lean(
+                "LogisticSolved.logistic_best_iff isLoglogisBest_iff "
+                "loglogistic_best_iff_dir",
+                _LOG_LINES,
+            ),
+        ),
+        "Theorem 2": (
+            _in_lean(
+                "ph_one_top_no_windows ph_top_is_best_no_windows "
+                "ph_flat_is_best_no_windows ph_one_best_no_windows",
+                "WeibullPH",
+                "that the log-likelihood is concave",
+            ),
+            _in_lean(
+                "loglogistic_one_best isLoglogisBest_iff",
+                _LOG_LINES,
+                "that there is no lower peak",
+            ),
+        ),
+        "Theorem 3": (
+            _in_lean(
+                "ph_best_iff_only_censored ph_one_top_no_windows "
+                "ph_top_is_best_no_windows",
+                "WeibullPH",
+            ),
+            _in_lean(
+                "logistic_best_iff_looked isLoglogisBest_iff",
+                _LOG_LINES,
+                "the condition as a slope: Lean has it as the place of the "
+                "highest point of all",
+            ),
+        ),
+    },
+    "proofs/truncated": {
+        "Theorem 7": (
+            _in_lean(
+                "best_iff_from_start best_iff_late one_top_followed "
+                "top_is_best_followed flat_is_best_followed",
+                _ONE,
+            ),
+            _in_lean(
+                "lognormal_best_iff_from_start lognormal_best_iff_late",
+                "LogNormal",
+            ),
+        ),
+        "Theorem 7a": (
+            _in_lean(
+                "logistic_best_iff_page LogisticEntry.logistic_flat_best "
+                "logistic_top_best loglogistic_best_iff_page "
+                "loglogistic_flat_best loglogistic_top_best",
+                _LOGIS,
+            ),
+        ),
+    },
+    "proofs/truncated_regressions": {
+        "Lemma 20": (_in_lean("way_behind", "WeibullPH"),),
+        "Theorem 6": (
+            _in_lean(
+                "none_if_rule_windows none_if_rule_loose no_top_if_separated",
+                "WeibullPH",
+                "(b) with right truncation",
+            ),
+        ),
+        "Theorem 10": (
+            _in_lean(
+                "ph_one_top_followed ph_top_is_best_followed "
+                "ph_flat_is_best_followed ph_one_top_no_windows",
+                "WeibullPH",
+            ),
+        ),
+        "Theorem 11": (
+            _in_lean("ph_best_iff_from_start ph_best_iff_late", "WeibullPH"),
+        ),
+        "Theorem 14": (_in_lean("ph_best_of_no_way", "WeibullPH"),),
+        "Theorem 15": (
+            _in_lean(
+                "ph_best_iff_reaches_edge ph_best_of_rises",
+                "WeibullPH",
+                "(c)",
+            ),
+        ),
+        "Theorem 16": (_in_lean("ph_best_of_no_way", "WeibullPH"),),
+        "Theorem 17": (
+            _in_lean("shapeBest_highest groups_best_iff", "WeibullPH"),
+        ),
+        "Theorem 18": (
+            _in_lean(
+                "runs_off_to_a_way way_is_limit finitely_many_ways "
+                "ph_best_iff_reaches_every_limit",
+                "WeibullPH",
+            ),
+        ),
+        "Corollary 4": (_in_lean("ph_best_iff_one_from_start", "WeibullPH"),),
+        "Corollary 6": (_in_lean("groups_best_iff_no_rule", "WeibullPH"),),
+        "Corollary 8": (_in_lean("best_at_shape_iff", "WeibullPH"),),
+        "Corollary 9": (
+            _in_lean(
+                "groups_best_iff_any",
+                "WeibullPH",
+                "its second and third part",
+            ),
+        ),
+        "Corollary 11": (
+            _in_lean("none_if_rule_loose", "WeibullPH", "(b), (c)"),
+        ),
+    },
+    "proofs/weibull_direct_late": {
+        "Lemma 1": (_in_lean("third_bounded third_tail"),),
+        "Lemma 2": (
+            _in_lean("late_upper_end late_lower_end_page late_lower_end_late"),
+        ),
+        "Theorem 1": (
+            _in_lean("late_shape_iff best_iff_from_start best_iff_late"),
+        ),
+        "Theorem 2": (
+            _in_lean(
+                "late_look_start late_look_late gompertz_look "
+                "OneLook.look OneLook.look'",
+                but="that with units watched from the start it is at most "
+                "0.24 q of b",
+            ),
+        ),
+        "Theorem 3": (
+            _in_lean("late_steps_start late_steps_late gompertz_steps steps"),
+        ),
+        "Theorem 4": (_in_lean("late_search_start late_search_late"),),
+        "Theorem 5": (_in_lean("late_search_start late_search_late"),),
+        "Theorem 6": (
+            _in_lean(
+                "tilted_best_iff bounded_root_iff bounded_root_place "
+                "slowBend_bounded gompertz_best_iff gompertz_one_best "
+                "gompertz_best_exists_iff gompertz_rising_iff"
+            ),
+        ),
+    },
+    "proofs/weibull_direct_looks": {
+        "Lemma 1": (_in_lean("look_error product_bound", but="(a)"),),
+        "Theorem 6": (_in_lean("products_converge factors_near grid_near"),),
+        "Theorem 7": (
+            _in_lean(
+                "guarded_converges factor_halves mean_halves "
+                "guarded_looks_page look_near"
+            ),
+        ),
+    },
+    "proofs/weibull_one_way": {
+        "Lemma 1": (_in_lean("range_one range_two range_three range_four"),),
+        "Theorem 1": (
+            _in_lean(
+                "running_best_iff running_best_exists_iff running_bounds "
+                "one_over_mean"
+            ),
+        ),
+        "Theorem 2": (
+            _in_lean(
+                "one_way one_way_is_newton",
+                but="that the steps are quadratic in the end",
+            ),
+        ),
+        "Theorem 3": (_in_lean("one_way_any"),),
+        "Theorem 4": (_in_lean("look_error stop_bound"),),
+    },
+}
+
+#: The same from the notes of the pages, ``docs/proofs/lean/notes``, of those
+#: that somebody has compared with the page and the package
+# fmt: off
+_FROM_NOTES: "dict[str, dict[str, tuple[InLean, ...]]]" = {
+    # (written by scripts/lean_notes.py from the notes: begin)
+    "Proofs That a Fit Has a Solution": {
+        "Lemma 1": (
+            _in_lean(
+                "interval_log_concave below_log_concave above_log_concave",
+            ),
+        ),
+        "Lemma 2": (
+            _in_lean(
+                "law_tails",
+            ),
+        ),
+        "Theorem 1": (
+            _in_lean(
+                "first_concave first_strict_concave first_only_peak "
+                "family_only_peak",
+            ),
+        ),
+        "Theorem 2": (
+            _in_lean(
+                "first_best_iff first_one_best_iff first_level_compact "
+                "family_best_iff family_best_exists_iff "
+                "weibull_page_best_iff lognormal_page_best_iff "
+                "loglogistic_page_best_iff normal_page_best_iff "
+                "logistic_page_best_iff gumbel_page_best_iff "
+                "gumbellev_page_best_iff discreteweibull_page_best_iff",
+            ),
+        ),
+        "Theorem 3": (
+            _in_lean(
+                "looked_best_iff looked_level_compact family_looked_iff "
+                "weibull_page_looked_iff lognormal_page_looked_iff "
+                "loglogistic_page_looked_iff normal_page_looked_iff "
+                "logistic_page_looked_iff gumbel_page_looked_iff "
+                "gumbellev_page_looked_iff discreteweibull_page_looked_iff",
+            ),
+        ),
+        "Theorem 4": (
+            _in_lean(
+                "climb_to_best climb_to_best_looked climb_halving_stops "
+                "climb_converges family_climb family_climb_looked",
+                but=(
+                    "that a start better than every flat law exists is "
+                    "inside the proof of `looked_best_iff` and has no "
+                    "theorem of its own"
+                ),
+            ),
+        ),
+        "Theorem 5": (
+            _in_lean(
+                "ceiling_of_slopes ceiling_of_slopes_only",
+            ),
+        ),
+        "Theorem 6": (
+            _in_lean(
+                "fit_gap fit_gap_units slopes_in_units family_gap",
+                but=(
+                    "that each slope is computed to within `ρ` is the "
+                    "premise, as on the page: it is about rounding"
+                ),
+            ),
+        ),
+    },
+    "proofs/logistic_solved": {
+        "Theorem 1": (
+            _in_lean(
+                "logisticPO_one_best loglogisticPO_one_best",
+                but=(
+                    "convexity is not said again: it is of the numbers of "
+                    "the line, `lineLogLik_concave` and "
+                    "`lineLogLik_strictConcave`"
+                ),
+            ),
+        ),
+        "Theorem 2": (
+            _in_lean(
+                "logisticPO_exists_iff loglogisticPO_exists_iff "
+                "logisticPO_exists_iff_looked "
+                "loglogisticPO_exists_iff_looked",
+            ),
+        ),
+        "Theorem 3": (
+            _in_lean(
+                "logisticPO_newton loglogisticPO_newton",
+                but=(
+                    "the last sentence: that whole steps are taken from "
+                    "some step on, and how fast the distances then fall"
+                ),
+            ),
+        ),
+        "Theorem 4": (
+            _in_lean(
+                "logisticPO_verified loglogisticPO_verified",
+            ),
+        ),
+    },
+    "proofs/weibull_direct_regressions": {
+        "Lemma 1": (
+            _in_lean(
+                "weibull_regression_third_slope",
+            ),
+        ),
+        "Lemma 2": (
+            _in_lean(
+                "weibull_regression_between_slopes",
+            ),
+        ),
+        "Theorem 1": (
+            _in_lean(
+                "weibull_regression_convex weibull_aft_none_or_many",
+            ),
+        ),
+        "Theorem 2": (
+            _in_lean(
+                "weibull_regression_newton weibull_aft_newton",
+            ),
+        ),
+        "Theorem 3": (
+            _in_lean(
+                "weibull_regression_look weibull_aft_look",
+            ),
+        ),
+    },
+    # (end: written by scripts/lean_notes.py)
+}
+# fmt: on
+
+#: Both together, each theorem by its name
+LEAN: "dict[str, tuple[InLean, ...]]" = {}
+for _of in (_LEAN, _FROM_NOTES):
+    for _page, _theorems in _of.items():
+        for _name, _found in _theorems.items():
+            _key = f"{_page}: {_name}"
+            LEAN[_key] = (*LEAN.get(_key, ()), *_found)
 
 #: Those that rest on a theorem quoted from elsewhere that nobody has compared
 #: with its source

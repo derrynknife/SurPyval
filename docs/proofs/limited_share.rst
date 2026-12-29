@@ -3,6 +3,15 @@
 Proofs: A Limited Share That Can Fail
 =====================================
 
+.. What Lean has, written by scripts/proof_record.py: edit LEAN in
+   surpyval/utils/theorems.py
+
+**Not checked by Lean.** What this page shows is worked out here, and Lean has not
+checked it, also where this page calls it proven. :doc:`/What Is Proven` says what the
+difference is.
+
+.. (the end of what Lean has)
+
 With ``lfp=True`` only a share :math:`p` of the units can ever fail. This page
 proves which data have a best answer then, for the location and scale families,
 the Exponential and the Rayleigh; that there is one peak for seven families on

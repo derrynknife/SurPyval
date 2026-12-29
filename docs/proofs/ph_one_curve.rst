@@ -3,6 +3,16 @@
 One Curve for a Weibull Regression
 ==================================
 
+.. What Lean has, written by scripts/proof_record.py: edit LEAN in
+   surpyval/utils/theorems.py
+
+**Checked by Lean in part.** In Lean: Theorems 3, 5a and 7. In Lean with limits: Theorem
+1 (left out: (c)); Corollary 1 (for ``WeibullPH``). Everything else is worked out here,
+and Lean has not checked it, also where this page calls it proven. :doc:`/What Is
+Proven` says what the difference is.
+
+.. (the end of what Lean has)
+
 *In plain words.* A Weibull regression has a shape, a rate and one coefficient for each covariate. Hold the shape. If the likelihood then has one best set
 of all the others, every peak of the whole likelihood lies on one curve, with the shape running along it, however many covariates there are. The hills can then be
 looked for along a line, and counted. This page says for which data that is so.
