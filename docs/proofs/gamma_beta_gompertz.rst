@@ -677,7 +677,8 @@ Its least value over :math:`s` is at :math:`s = (\mu + 1 / k) / m`. Let :math:`N
 
     N = \bar F \left[ \psi' \left( 1 + \frac{h}{k} \right) - V - \frac{h}{m} \left( \mu + \frac{1}{k} \right)^2 \right] .
 
-:math:`N \to 0` as :math:`q \to 0`, as there (ii) is an equality, and as :math:`q \to \infty`. Write a dot for :math:`q \, d / dq`. Then
+:math:`N \to 0` as :math:`q \to 0`, as there (ii) is an equality, and as :math:`q \to \infty`, as
+:math:`h \bar F \to 0` there, and :math:`\bar F` times :math:`\mu`, :math:`V` and :math:`h / m`. Write a dot for :math:`q \, d / dq`. Then
 :math:`\dot h = h m`, :math:`\dot m = h m - q`, :math:`\dot \mu = h \mu - 1`, :math:`\dot V = h (V - \mu^2)`, and
 
 .. math::

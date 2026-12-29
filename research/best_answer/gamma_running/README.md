@@ -1,16 +1,18 @@
 # A Gamma with failures and running units: one peak at most
 
 Lemma 8 and Theorem 19 of `docs/proofs/gamma_beta_gompertz.rst`. The proof
-rests on three sets of enclosures. Run each script from this folder; it prints
+rests on two sets of enclosures. Run each script from this folder; it prints
 `shown` only if every box is done, and stops with `NOT SHOWN` and a box if not. Tried with a false
 inequality (`THETA = 0.6` in `middle.py`, `large_shapes.py 26`): the run stops by itself, also
 through the pool of workers, after 76 s with the box named.
 
 | script | part of the proof | time |
 |---|---|---|
-| `small_shapes.py` | 1: shapes up to 2, `q >= 0.004` | half a minute |
+| `small_shapes.py` | none: part 1, shapes up to 2, is proven by hand and in Lean. It checks the same inequality by enclosures | half a minute |
 | `deep.py` | 3: `Psi > 0`, `x0 <= 12`, `x <= 18` | seconds |
 | `large_shapes.py` | 4 and 5: shapes from 2 on, `z` from -4.2 or -3 | about seven minutes, four cores |
+
+`no_integrals.md` has a plan for a proof of all shapes from 2 on that needs no cut integrals; it is not carried out yet.
 
 `ball.py` has the interval arithmetic, `tables.py` the cut integrals and
 `middle.py` the sign of `T`. They need numpy only.

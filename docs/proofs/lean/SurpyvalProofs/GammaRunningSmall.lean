@@ -559,3 +559,5 @@ theorem tilted_small {k : ℝ} (hk : 0 < k) (h2 : k ≤ 2) (s : ℝ) : Tilted k 
     linarith
 
 end Surpyval.GammaRunningSmall
+
+#print axioms Surpyval.GammaRunningSmall.tilted_small
