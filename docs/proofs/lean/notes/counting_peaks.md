@@ -1,5 +1,7 @@
 # `counting_peaks.rst` in Lean
 
+Read: READY at f8bb1f885
+
 `logLik` (`Definitions.lean`) is the Weibull's log-likelihood in the scale and the shape, `gompLogLik` (`GompertzStrip.lean`) that of a Gompertz, `Law.lik` (`TruncatedDefinitions.lean`) that of a law on the line, all for rows of every kind in every window. `IsPeakOf f S` is a
 point of `S` near which every other point of `S` is lower, `IsTopOf` one near which none is higher. `ridgeSet` is the page's `R`, `bestAt` its `a(b)`, `curve` its `ℓ*`, and `HasRidge` its (H); `OneWay` is (H) at one value of the first number.
 

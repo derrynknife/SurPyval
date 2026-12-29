@@ -1,5 +1,7 @@
 # `solved_gompertz.rst` in Lean
 
+Read: READY at 9ee6f1dd0
+
 `gompLogLik rows b k` (`GompertzRows.lean`) is the log-likelihood of a Gompertz with the hazard `k e ^ (b y)`, for any shape `b`, below 0, 0 or above. `gHighest rows b` is the page's `ℓ*(b)`: the least upper bound over all
 rates `k > 0`, the limit as the rate goes to 0 included. `Apart` is (D), as on the first page. `gValues rows` is the set of all values of the log-likelihood, and `L` its least upper bound.
 

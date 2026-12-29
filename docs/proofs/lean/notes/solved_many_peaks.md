@@ -1,5 +1,7 @@
 # `solved_many_peaks.rst` in Lean
 
+Read: READY at 9ee6f1dd0
+
 `highest rows b` is the page's `ℓ*(b)`: the least upper bound over all scales of `logLik` (`Definitions.lean`) at the shape `b`, the
 limit as the rate goes to 0 included. `Apart` is (D). The rate is `k = b * alpha ^ (-b)`, the factor of the hazard on the
 log age, as in the proof of Lemma 2.
