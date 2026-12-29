@@ -3,7 +3,7 @@ import SurpyvalProofs.TruncatedRegressionsEdgeSmall
 /-!
 # Theorem 11 (a), an Exponential, and a climb
 
-The statement of Theorem 11 of `docs/proofs/truncated_regressions.rst` for the smallest value's law (`late_best_iff`) and an Exponential (`exponential_best_iff`), and the rest of Theorem 13 for the
+The statement of Theorem 11 of `docs/proofs/truncated_regressions.rst` for the smallest value's law (`late_best_iff`) and an Exponential (`exponential_late_best_iff`), and the rest of Theorem 13 for the
 first.
 -/
 
@@ -225,7 +225,7 @@ theorem late_edge_is_the_limit (y : Fin p → ℝ) :
 
 omit ho in
 /-- **Theorem 11, an Exponential** and data of the kind (a), with the shape held at any `b > 0` (for an Exponential at 1, `v` the log age): 1 alone is the condition for a best answer. -/
-theorem exponential_best_iff [Nonempty ι] (hrank : LawFullRank x) (ho : ∃ o, ∀ i, x i ⬝ᵥ o = 1) {b : ℝ} (hb : 0 < b) :
+theorem exponential_late_best_iff [Nonempty ι] (hrank : LawFullRank x) (ho : ∃ o, ∀ i, x i ⬝ᵥ o = 1) {b : ℝ} (hb : 0 < b) :
     (∃ k, IsBestAt smallF smallDens rows x b k) ↔ ¬∃ κ, OneWay rows x κ ∧ ∃ i, x i ⬝ᵥ κ ≠ 0 := by
   refine ⟨fun hk ⟨κ, a, c⟩ => held_none_if_one_way small_tame hr hsay a c hb hk, fun h1 => ?_⟩
   have st := (one_peak_held hr hsay hf hrank ho hb).1
@@ -284,7 +284,7 @@ end rows
 
 #print axioms late_best_iff
 #print axioms late_edge_is_the_limit
-#print axioms exponential_best_iff
+#print axioms exponential_late_best_iff
 #print axioms late_climb_arrives
 
 end Surpyval.TruncatedRegressions

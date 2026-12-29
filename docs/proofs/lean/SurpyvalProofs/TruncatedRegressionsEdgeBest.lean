@@ -3,7 +3,7 @@ import SurpyvalProofs.TruncatedRegressionsEdgeNormal
 /-!
 # Theorem 11 (b), and a climb
 
-The statement of Theorem 11 of `docs/proofs/truncated_regressions.rst` for the normal law (`normal_best_iff`), the checks that the laws at the edge and their slope are what the page says, and the
+The statement of Theorem 11 of `docs/proofs/truncated_regressions.rst` for the normal law (`normal_edge_best_iff`), the checks that the laws at the edge and their slope are what the page says, and the
 rest of Theorem 13 for that law.
 -/
 
@@ -119,7 +119,7 @@ lemma best_natural (hr : ∀ i, (rows i).Legal) : (∃ θ, IsBest normF normDens
 /-- **Theorem 11 (b)** of truncated_regressions.rst. The law is the normal, each row an exact failure, in any window, and the covariates have full rank. There is a best answer exactly if (1) no mix
 of the covariates is as in Theorem 6 (b), (2) no rule explains every row, and (3) either no law at the edge has a finite likelihood, or at the best of them the slope of the log-likelihood in `q` is
 above 0. -/
-theorem normal_best_iff [Nonempty ι] (hr : ∀ i, (rows i).Legal) (he : ∀ i, Exact (rows i)) (hrank : LawFullRank x) : (∃ θ, IsBest normF normDens rows x θ) ↔
+theorem normal_edge_best_iff [Nonempty ι] (hr : ∀ i, (rows i).Legal) (he : ∀ i, Exact (rows i)) (hrank : LawFullRank x) : (∃ θ, IsBest normF normDens rows x θ) ↔
     (¬∃ κ, OneWay rows x κ ∧ ∃ i, x i ⬝ᵥ κ ≠ 0) ∧ (¬∃ γ, RuleExplains rows x γ) ∧ ((¬∃ y, EdgeLaw rows x y) ∨ ∃ y, EdgeBest rows x y ∧ 0 < edgeRise rows x y) := by
   have hsay : ∀ i, (rows i).Says := fun i => by obtain ⟨s, hs⟩ := he i; simp [LineRow.Says, hs]
   constructor
@@ -242,7 +242,7 @@ theorem normal_climb_arrives [Nonempty ι] (hr : ∀ i, (rows i).Legal) (he : �
 
 end rows
 
-#print axioms normal_best_iff
+#print axioms normal_edge_best_iff
 #print axioms edge_is_the_limit
 #print axioms edgeRise_is_the_slope
 #print axioms normal_climb_arrives
