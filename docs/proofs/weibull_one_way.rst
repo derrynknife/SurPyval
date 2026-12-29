@@ -3,6 +3,16 @@
 The Weibull Fit Without a Search
 ================================
 
+.. What Lean has, written by scripts/proof_record.py: edit LEAN in
+   surpyval/utils/theorems.py
+
+**Checked by Lean in part.** In Lean: Lemma 1; Theorems 1, 3 and 4. In Lean with limits:
+Theorem 2 (left out: that the steps are quadratic in the end). Everything else is worked
+out here, and Lean has not checked it, also where this page calls it proven. :doc:`/What
+Is Proven` says what the difference is.
+
+.. (the end of what Lean has)
+
 *In plain words.* The best Weibull for failures at known ages and units still running is found from one equation in
 the shape. The equation has one root. Newton's method can be set up so that every step goes towards the root and
 none passes it. So nothing has to be guessed well, and no step has to be checked and taken back. That holds for any

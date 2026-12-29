@@ -3,6 +3,15 @@
 Regression With a Free Baseline
 ===============================
 
+.. What Lean has, written by scripts/proof_record.py: edit LEAN in
+   surpyval/utils/theorems.py
+
+**Not checked by Lean.** What this page shows is worked out here, and Lean has not
+checked it, also where this page calls it proven. :doc:`/What Is Proven` says what the
+difference is.
+
+.. (the end of what Lean has)
+
 This page is about ``IntervalCoxPH``, ``CoxPH`` where it uses the full
 likelihood (intervals, right truncation), and ``ProportionalOdds``. Their
 baseline is a step function that the data choose. The Cox partial likelihood,

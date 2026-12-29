@@ -3,6 +3,15 @@
 Proofs for the Copulas
 ======================
 
+.. What Lean has, written by scripts/proof_record.py: edit LEAN in
+   surpyval/utils/theorems.py
+
+**Not checked by Lean.** What this page shows is worked out here, and Lean has not
+checked it, also where this page calls it proven. :doc:`/What Is Proven` says what the
+difference is.
+
+.. (the end of what Lean has)
+
 This page proves when a copula fit has a best answer, says how many peaks its
 likelihood can have, and gives the ceiling by which a fit is proven to be the
 best one. It follows the page *Proofs That a Fit Has a Solution*, called "the first

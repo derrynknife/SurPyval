@@ -3,6 +3,16 @@
 Proofs for the Measures Other Than the Likelihood
 =================================================
 
+.. What Lean has, written by scripts/proof_record.py: edit LEAN in
+   surpyval/utils/theorems.py
+
+**Checked by Lean in part.** In Lean: Theorems 1, 2, 28 and 30. In Lean with limits:
+Theorem 27 (left out: its second half). Everything else is worked out here, and Lean has
+not checked it, also where this page calls it proven. :doc:`/What Is Proven` says what
+the difference is.
+
+.. (the end of what Lean has)
+
 This page is about the best answer of a fit by ``how="MPP"``, ``"MOM"``,
 ``"MPS"`` or ``"MSE"``, and of the regressions that solve estimating equations.
 For each it gives the statements of :doc:`/Proofs That a Fit Has a Solution`:
