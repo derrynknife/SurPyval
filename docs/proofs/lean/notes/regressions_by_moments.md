@@ -1,5 +1,7 @@
 # regressions_by_moments.rst in Lean
 
+Read: READY at 0245797f1
+
 Files that begin with `RegressionsByMoments`. The data are finitely many rows: `n i` units (a weight above 0, not necessarily a
 whole number, unless said) that failed at the known age `x i > 0` with the covariates `z i`, and condition (R), `FullRank`.
 
