@@ -410,6 +410,33 @@ theorem breaks_censored_unique {β₀ β₁ σ β₀' β₁' σ' : ℝ} (h1 : Is
 
 end Censored
 
+/-- **All at one time, or every censored level on one path** (the paragraph under Theorem 11 of degradation_joint.rst). If some
+`d ≠ 0` with `d_b ≥ 0` has `d(i) = 0` for every row, with `d_b = 0` where a row is exact, no best answer is the only one. All units
+broken at one time `T` is `d = (-T, 1, 0)`; all readings censored, at levels on one path, is a `d` with `d_b > 0`. -/
+theorem breaks_never_single (h : LogConcaveLaw F g ψ) {d : ℝ × ℝ × ℝ} (hd : d ≠ 0) (h0 : 0 ≤ d.2.2)
+    (hrow : ∀ i, along φ y d i = 0) (he : (∃ i, know i = .exact) → d.2.2 = 0) {β₀ β₁ σ : ℝ}
+    (hb : IsBreakBest F g φ y know β₀ β₁ σ) :
+    ∃ β₀' β₁' σ', IsBreakBest F g φ y know β₀' β₁' σ' ∧ ¬(β₀' = β₀ ∧ β₁' = β₁ ∧ σ' = σ) := by
+  have hH := (best_iff_highest h hb.1 β₀ β₁).1 hb
+  set θ : ℝ × ℝ × ℝ := (-β₀ / σ, -β₁ / σ, 1 / σ) with hθ
+  have hpos : 0 < θ.2.2 := hH.1
+  have hpos' : 0 < (θ + d).2.2 := by simp only [Prod.snd_add]; linarith
+  have same : lineLik F g φ y know (θ + d) = lineLik F g φ y know θ := by
+    refine Finset.sum_congr rfl fun i _ => ?_
+    rw [along_add, hrow, add_zero]
+    by_cases hk : know i = .exact
+    · simp only [hk, ite_true, Prod.snd_add, he ⟨i, hk⟩, add_zero]
+    · simp only [hk, ite_false]
+  have e : (-(-(θ + d).1 / (θ + d).2.2) / (1 / (θ + d).2.2), -(-(θ + d).2.1 / (θ + d).2.2) / (1 / (θ + d).2.2),
+      1 / (1 / (θ + d).2.2)) = θ + d := by
+    have := hpos'.ne'
+    refine Prod.ext ?_ (Prod.ext ?_ ?_) <;> field_simp
+  refine ⟨-(θ + d).1 / (θ + d).2.2, -(θ + d).2.1 / (θ + d).2.2, 1 / (θ + d).2.2,
+    (best_iff_highest h (by positivity) _ _).2 ⟨by rw [e]; exact hpos', fun x hx => by rw [e, same]; exact hH.2 x hx⟩, ?_⟩
+  rintro ⟨h1, h2, h3⟩
+  rw [h1, h2, h3] at e
+  exact hd (by simpa using e.symm.trans hθ.symm)
+
 /-- **Theorem 11, the responses** of degradation_joint.rst: Gumbel, GumbelLEV, Logistic and Normal (a LogNormal one through
 the logs of the readings) have such a law. -/
 theorem breaks_responses :
@@ -438,3 +465,4 @@ end Surpyval.DegradationBreaksBest
 #print axioms Surpyval.DegradationBreaksBest.breaks_censored_best_iff
 #print axioms Surpyval.DegradationBreaksBest.breaks_censored_unique
 #print axioms Surpyval.DegradationBreaksBest.breaks_responses
+#print axioms Surpyval.DegradationBreaksBest.breaks_never_single
