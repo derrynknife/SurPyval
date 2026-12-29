@@ -47,4 +47,4 @@ is halved by the same test as `TakesStep`, but for an allowance for the rounding
 ## Wrong on the page
 
 Nothing found. The numbers of Theorem 3 (b) are right, but they do not follow from each other as printed: from 1.1e-3 the
-bound is 6.1e-7 and not 5.2e-7. They follow from the numbers before rounding (0.04374, 0.0010145), as Lean has it.
+bound is 6.06e-7 and not 5.2e-7. They follow from the numbers before rounding (0.04374, 0.0010145), as Lean has it.
