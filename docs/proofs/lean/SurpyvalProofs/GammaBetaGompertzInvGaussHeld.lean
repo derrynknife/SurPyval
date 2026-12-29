@@ -170,7 +170,7 @@ theorem invgauss_scale_held_iff (hr : ∀ row ∈ rows, row.Plain) (ne : rows �
       have := conc.min_le_of_mem_segment (mem_Ici.2 le_rfl) (mem_Ici.2 hv.le) (z := v / 2) (by rw [segment_eq_Icc hv.le]; constructor <;> linarith)
       have q := best z hz
       rcases min_le_iff.1 this with k | k <;> linarith [top0 v hv.le]
-    have := GeneralAnalytic.one_top an (conc.subset Ioi_subset_Ici_self (convex_Ioi 0)) (drift_falls hr hA p0 hh) hv (by positivity : 0 < v / 2) (fun z hz => best z hz) half
+    have := GeneralAnalytic.one_top (an.mono (subset_univ _)) (conc.subset Ioi_subset_Ici_self (convex_Ioi 0)) (drift_falls hr hA p0 hh) hv (by positivity : 0 < v / 2) (fun z hz => best z hz) half
     linarith
   · rintro ⟨⟨A, hA, p0⟩, up⟩
     -- a point above the value at 0
@@ -224,7 +224,7 @@ theorem invgauss_scale_held_one (hr : ∀ row ∈ rows, row.Plain) (low : ∃ ro
   refine ⟨best, fun m hm' hne => lt_of_le_of_ne (best m hm') fun e => hne ?_⟩
   obtain ⟨A, hA, p0⟩ := low
   rw [back m hm', back mu hm] at e
-  have := GeneralAnalytic.one_top an conc (drift_falls hr hA p0 hh) (div_pos hh hm') v0 (fun z hz => by rw [e]; exact top z hz) top
+  have := GeneralAnalytic.one_top (an.mono (subset_univ _)) conc (drift_falls hr hA p0 hh) (div_pos hh hm') v0 (fun z hz => by rw [e]; exact top z hz) top
   rw [hv, div_eq_div_iff hm'.ne' hm.ne'] at this
   exact (mul_left_cancel₀ hh.ne' this).symm
 
