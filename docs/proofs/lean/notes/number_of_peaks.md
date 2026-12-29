@@ -13,13 +13,15 @@ are parts, and what is missing is the quoted theorems themselves and Lemma 3 for
 | Theorem 2, closure | Sums, products, quotients, one in another, inverses and highest values of definable functions are definable. | – | `numberOfPeaks_arith`, `numberOfPeaks_finite`, `numberOfPeaks_comp`, `numberOfPeaks_inverse`, `numberOfPeaks_highest` | `NumberOfPeaksFunctions` | – |
 | Theorem 2, 1 | `e^x`, `log x` and `x^a`. | – | `numberOfPeaks_exp` | `NumberOfPeaksFunctions` | Rests on (K3) |
 | Theorem 2, 2 | `Γ` and `B`. | – | `numberOfPeaks_gamma` | `NumberOfPeaksFunctions` | Rests on (K3) |
-| Theorem 2, 3 | `Φ` and its inverse. | – | `numberOfPeaks_normal` | `NumberOfPeaksFunctions` | `Φ_n` for `n ≥ 2` |
+| Theorem 2, 3 | `Φ` and its inverse. | – | `numberOfPeaks_normal` | `NumberOfPeaksFunctions` | **`Φ_n` for `n ≥ 2`**; rests on (K3), (K4) |
 | Theorem 2, 4 | The incomplete Gamma and Beta functions with their shapes held. | – | `numberOfPeaks_incomplete` | `NumberOfPeaksFunctions` | Rests on (K3), (K4) |
 | Theorem 2, 5 | The entries of `e^(t Q)`, for real eigenvalues. | visits | `numberOfPeaks_states` | `NumberOfPeaksMatrices` | Rests on (K3) |
 | Theorem 2, 5, the models | The eigenvalues are real for two states, with no way back, in a row, and for groups of these. | visits | `numberOfPeaks_two`, `numberOfPeaks_onward`, `numberOfPeaks_row`, `numberOfPeaks_groups` | `NumberOfPeaksMatrices` | – |
 | "A parameter that is a whole number" | At most as many whole `N` better than both neighbours as `h` has flat tops. | – | `numberOfPeaks_whole` | `NumberOfPeaksBound` | – |
 | Theorem 3 (a), (b), (c) | An analytic `ℓ` has finitely many strict peaks in a closed and bounded part, above a level, and as good as the best. | given data | `numberOfPeaks_compact`, `numberOfPeaks_high`, `numberOfPeaks_best` | `NumberOfPeaksAnalytic` | Rests on (K1), (K5) |
 | Theorem 4 | Three units at two visits, three states in a circle: a strict peak at `a = b = c = s_j`. | visits | `numberOfPeaks_circle`, `numberOfPeaks_infinite` | `NumberOfPeaksCircle` | – |
+
+("Rests on (K3)" in the rows for `e^x`, `Γ` and `e^(t Q)`: the theorems ask for `Good L`, a structure as `numberOfPeaks_structure` finds it from (K3) and (K4) together. In Theorem 3 (c) the hypothesis on the closed part `B` follows from the page's "highest limit"; that step is not in Lean.)
 
 There is a structure in which all of Theorem 2 holds, given (K3) and (K4): `numberOfPeaks_structure`. The definable sets are Mathlib's `Set.Definable`, with real numbers for parameters.
 
