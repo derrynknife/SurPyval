@@ -439,7 +439,14 @@ theorem inverse_finitely_many_peaks (h : Ages x n x₁) (hf : share x n x₁ ≠
   obtain ⟨e1, e2, e3⟩ := ig_peak h hs hmu hl hm
   exact ⟨s, ⟨hs, e3⟩, (congrArg₂ (fun a b => (offsetAt x n x₁ s, a, b)) e1 e2).symm⟩
 
+/-- After Theorem 3: with exactly a third of the failures at the first age `P` has a finite limit there. -/
+theorem inverse_third_limit (h : Ages x n x₁) (hf : share x n x₁ = 1 / 3) : ∃ l, Tendsto (pP n (d x n x₁)) (𝓝[<] 1) (𝓝 l) := by
+  refine ⟨_, (restP_limit h).congr' ?_⟩
+  filter_upwards [Ioo_mem_nhdsLT one_pos] with s hs
+  rw [P_split h ⟨hs.1.le, hs.2⟩, hf]; ring
+
 end Surpyval.OffsetsMixturesFinite
 
 #print axioms Surpyval.OffsetsMixturesFinite.gamma_finitely_many_peaks
 #print axioms Surpyval.OffsetsMixturesFinite.inverse_finitely_many_peaks
+#print axioms Surpyval.OffsetsMixturesFinite.inverse_third_limit
