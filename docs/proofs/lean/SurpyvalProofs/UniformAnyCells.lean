@@ -144,7 +144,7 @@ lemma weight_eq (hl : ∀ row ∈ rows, row.Legal) : overRows rows (holdsOne a�
 theorem cell_formula (hl : ∀ row ∈ rows, row.Legal) (hab : a < b) (hp : ∀ row ∈ rows, row.Possible a b) (hc : ∀ row ∈ rows, row.Clear a)
     (hs : SameCell rows a₀ b₀ a b) :
     log (lik rows a b) = cellEnd rows a₀ b₀ b + cellStart rows a₀ b₀ a + cellRest rows a₀ b₀ - cellWeight rows a₀ b₀ * log (b - a) := by
-  rw [(log_lik hab hl hp hc).2]
+  rw [(uniform_log_lik hab hl hp hc).2]
   have e : logLik rows a b = overRows rows fun s e => endLog a₀ b₀ s e b + startLog a₀ b₀ s e a + restLog a₀ b₀ s e + holdsOne a₀ b₀ s e * log (b - a) := by
     unfold logLik overRows
     congr 1
@@ -288,7 +288,7 @@ theorem cell_best (hl : ∀ row ∈ rows, row.Legal) (hB : IsBest rows a b) (hp 
     intro row hrow s e hs
     have := hp row hrow
     rwa [Row.Possible, hs] at this
-  have pos := (log_lik hab hl hp hc).1
+  have pos := (uniform_log_lik hab hl hp hc).1
   constructor
   · have d1 : DifferentiableAt ℝ (cellEnd rows a b) b := overRows_deriv (F := fun y s e => endLog a b s e y) fun row hrow =>
       ⟨endLog_diff (wpos row hrow), fun s e hs => endLog_diff (rpos row hrow s e hs)⟩
@@ -298,7 +298,7 @@ theorem cell_best (hl : ∀ row ∈ rows, row.Legal) (hB : IsBest rows a b) (hp 
       filter_upwards [near', (near_sameCell h).1] with b' h1 h2
       have e1 := cell_formula hl h1.1 (fun row hrow => (h1.2 row hrow).1) (fun row hrow => (h1.2 row hrow).2) h2
       have e2 := cell_formula hl hab hp hc ((near_sameCell h).1.self_of_nhds)
-      have p1 := (log_lik h1.1 hl (fun row hrow => (h1.2 row hrow).1) (fun row hrow => (h1.2 row hrow).2)).1
+      have p1 := (uniform_log_lik h1.1 hl (fun row hrow => (h1.2 row hrow).1) (fun row hrow => (h1.2 row hrow).2)).1
       have := log_le_log p1 (hB.2 a b' h1.1)
       rw [e1, e2] at this
       linarith
@@ -315,7 +315,7 @@ theorem cell_best (hl : ∀ row ∈ rows, row.Legal) (hB : IsBest rows a b) (hp 
       filter_upwards [near', (near_sameCell h).2] with a' h1 h2
       have e1 := cell_formula hl h1.1 (fun row hrow => (h1.2 row hrow).1) (fun row hrow => (h1.2 row hrow).2) h2
       have e2 := cell_formula hl hab hp hc ((near_sameCell h).2.self_of_nhds)
-      have p1 := (log_lik h1.1 hl (fun row hrow => (h1.2 row hrow).1) (fun row hrow => (h1.2 row hrow).2)).1
+      have p1 := (uniform_log_lik h1.1 hl (fun row hrow => (h1.2 row hrow).1) (fun row hrow => (h1.2 row hrow).2)).1
       have := log_le_log p1 (hB.2 a' b h1.1)
       rw [e1, e2] at this
       linarith

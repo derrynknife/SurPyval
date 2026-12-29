@@ -9,7 +9,7 @@ What the theorems of `docs/proofs/uniform_any.rst` are about.
   its start is `⊥` or its end `⊤`. (`chance_eq_ff`: it is the difference of two values of `Uniform.ff`.)
 * A row is a failure at a known age `x`, or in a range `(s, e]`; it is seen through the window `(t, r]` and has the weight `w`. In SurPyval's words a unit still running at `x` is the range `(x, r]`, one found failed at `x` is `(t, x]`. A range that
   is all of its window says nothing and is no row (`Row.Legal`).
-* `lik rows a b` is the likelihood, a product of powers, 0 where a row is impossible. **Lemma 1** is `log_lik`, `lik_eq_zero` and `lik_pos_iff`.
+* `lik rows a b` is the likelihood, a product of powers, 0 where a row is impossible. **Lemma 1** is `uniform_log_lik`, `lik_eq_zero` and `lik_pos_iff`.
 -/
 
 open Real Set Filter Topology
@@ -287,7 +287,7 @@ lemma log_share {a b : ℝ} (hab : a < b) {row : Row} (hl : row.Legal) (hp : row
   | within s e => rw [share_within hab, log_div (ne_of_gt hp) hw.ne']; rfl
 
 /-- **Lemma 1** of uniform_any.rst. Where every known age lies in `[a, b]` and every range has a length above 0 in it, the log of the likelihood is the sum of the logs of the lengths of the ranges less that of the windows. -/
-theorem log_lik {rows : List Row} {a b : ℝ} (hab : a < b) (hl : ∀ row ∈ rows, row.Legal) (hp : ∀ row ∈ rows, row.Possible a b)
+theorem uniform_log_lik {rows : List Row} {a b : ℝ} (hab : a < b) (hl : ∀ row ∈ rows, row.Legal) (hp : ∀ row ∈ rows, row.Possible a b)
     (hc : ∀ row ∈ rows, row.Clear a) : 0 < lik rows a b ∧ log (lik rows a b) = logLik rows a b := by
   induction rows with
   | nil => simp [lik, logLik]
@@ -311,6 +311,6 @@ lemma lik_nonneg {rows : List Row} {a b : ℝ} (hab : a < b) : 0 ≤ lik rows a 
 
 end Surpyval.UniformAnyDefinitions
 
-#print axioms Surpyval.UniformAnyDefinitions.log_lik
+#print axioms Surpyval.UniformAnyDefinitions.uniform_log_lik
 #print axioms Surpyval.UniformAnyDefinitions.lik_eq_zero
 #print axioms Surpyval.UniformAnyDefinitions.chance_eq_ff

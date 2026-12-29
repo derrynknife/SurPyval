@@ -84,10 +84,10 @@ lemma term_lt (h : Failures rows first last) (he : NoneEndsAt rows first) (hfl :
 /-- **Theorem 1** of uniform_any.rst, the best answer. On failures at known ages no Uniform is better than that from the first failure to the last, whatever the windows and weights. -/
 theorem failures_best (h : Failures rows first last) (he : NoneEndsAt rows first) (hfl : first < last) : IsBest rows first last := by
   refine ⟨hfl, fun a b hab => ?_⟩
-  have best := log_lik hfl h.legal ((possible_iff h hfl).2 ⟨le_rfl, le_rfl⟩) (clear_of h he le_rfl)
+  have best := uniform_log_lik hfl h.legal ((possible_iff h hfl).2 ⟨le_rfl, le_rfl⟩) (clear_of h he le_rfl)
   by_cases hp : ∀ row ∈ rows, row.Possible a b
   · obtain ⟨ha, hb⟩ := (possible_iff h hab).1 hp
-    have here := log_lik hab h.legal hp (clear_of h he ha)
+    have here := uniform_log_lik hab h.legal hp (clear_of h he ha)
     rw [← log_le_log_iff here.1 best.1, here.2, best.2]
     exact List.sum_le_sum (term_le h he hfl ha hb)
   · rw [lik_eq_zero h.legal hp]; exact best.1.le
@@ -95,8 +95,8 @@ theorem failures_best (h : Failures rows first last) (he : NoneEndsAt rows first
 /-- An answer with a term below that of `[first, last]` is worse. -/
 lemma worse (h : Failures rows first last) (he : NoneEndsAt rows first) (hfl : first < last) (hab : a < b) (ha : a ≤ first) (hb : last ≤ b)
     (hlt : ∃ row ∈ rows, len first last row.t row.r < len a b row.t row.r) : lik rows a b < lik rows first last := by
-  have best := log_lik hfl h.legal ((possible_iff h hfl).2 ⟨le_rfl, le_rfl⟩) (clear_of h he le_rfl)
-  have here := log_lik hab h.legal ((possible_iff h hab).2 ⟨ha, hb⟩) (clear_of h he ha)
+  have best := uniform_log_lik hfl h.legal ((possible_iff h hfl).2 ⟨le_rfl, le_rfl⟩) (clear_of h he le_rfl)
+  have here := uniform_log_lik hab h.legal ((possible_iff h hab).2 ⟨ha, hb⟩) (clear_of h he ha)
   obtain ⟨row, hrow, hr⟩ := hlt
   rw [← log_lt_log_iff here.1 best.1, here.2, best.2]
   exact sum_lt (term_le h he hfl ha hb) ⟨row, hrow, term_lt h he hfl hrow hr⟩
@@ -106,7 +106,7 @@ lemma best_possible (h : Failures rows first last) (he : NoneEndsAt rows first) 
   have h0 := lik_eq_zero h.legal (mt (possible_iff h hB.1).1 hn)
   have := hB.2 first last hfl
   rw [h0] at this
-  exact absurd (log_lik hfl h.legal ((possible_iff h hfl).2 ⟨le_rfl, le_rfl⟩) (clear_of h he le_rfl)).1 (not_lt.2 this)
+  exact absurd (uniform_log_lik hfl h.legal ((possible_iff h hfl).2 ⟨le_rfl, le_rfl⟩) (clear_of h he le_rfl)).1 (not_lt.2 this)
 
 /-- **Theorem 1** of uniform_any.rst, one `a`. Every best answer begins at the first failure. -/
 theorem failures_first_only (h : Failures rows first last) (he : NoneEndsAt rows first) (hfl : first < last) (hB : IsBest rows a b) : a = first := by
@@ -151,8 +151,8 @@ theorem failures_level (hr : ∀ row ∈ rows, row.r ≤ (last : WithTop ℝ)) (
     (he : NoneEndsAt rows first) : IsBest rows first b := by
   have hfb : first < b := hfl.trans_le hb
   have same : lik rows first b = lik rows first last := by
-    have l1 := log_lik hfl h.legal ((possible_iff h hfl).2 ⟨le_rfl, le_rfl⟩) (clear_of h he le_rfl)
-    have l2 := log_lik hfb h.legal ((possible_iff h hfb).2 ⟨le_rfl, hb⟩) (clear_of h he le_rfl)
+    have l1 := uniform_log_lik hfl h.legal ((possible_iff h hfl).2 ⟨le_rfl, le_rfl⟩) (clear_of h he le_rfl)
+    have l2 := uniform_log_lik hfb h.legal ((possible_iff h hfb).2 ⟨le_rfl, hb⟩) (clear_of h he le_rfl)
     suffices hs : logLik rows first b = logLik rows first last from log_injOn_pos l2.1 l1.1 ((l2.2.trans hs).trans l1.2.symm)
     unfold logLik
     congr 1
@@ -211,7 +211,7 @@ theorem failures_no_limit (h : Failures rows first last) (hfl : first < last) (h
   have ha1 : first - 1 ≤ a := by have := min_le_left 1 (exp (-T)); linarith
   have ha2 : a < first := by linarith
   refine ⟨a, last, by linarith, ?_⟩
-  have pos := log_lik (show a < last by linarith) h.legal ((possible_iff h (by linarith)).2 ⟨ha2.le, le_rfl⟩) (by
+  have pos := uniform_log_lik (show a < last by linarith) h.legal ((possible_iff h (by linarith)).2 ⟨ha2.le, le_rfl⟩) (by
     intro q hq
     obtain ⟨x, sq, hx1, -⟩ := h.known q hq
     rw [Row.Clear, sq]; exact Or.inl (by linarith))
