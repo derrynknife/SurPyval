@@ -259,7 +259,7 @@ theorem at_infinity (hv : 0 < v) (hh : 0 < h) : Tendsto (pas v h) atTop (𝓝 1)
 /-! ## In `v` and `h` -/
 
 /-- How a chance `F`, with the integrals `M` of `x f`, `K` of `f / x`, `M2` of `x² f` and `K2` of `f / x²`, moves with `v` and `h`: as `∂ log f / ∂v = h - v x` and `∂ log f / ∂h = v - h / x + 1 / h`. -/
-def Flows (F M K M2 K2 : ℝ → ℝ → ℝ) : Prop := ∀ {p q : ℝ → ℝ} {a b t : ℝ}, HasDerivAt p a t → HasDerivAt q b t → 0 < p t → 0 < q t →
+def Flows (F M K M2 K2 : ℝ → ℝ → ℝ) : Prop := ∀ (p q : ℝ → ℝ) (a b t : ℝ), HasDerivAt p a t → HasDerivAt q b t → 0 < p t → 0 < q t →
   HasDerivAt (fun t => F (p t) (q t)) (a * (q t * F (p t) (q t) - p t * M (p t) (q t)) + b * (p t * F (p t) (q t) + F (p t) (q t) / q t - q t * K (p t) (q t))) t ∧
   HasDerivAt (fun t => M (p t) (q t)) (a * (q t * M (p t) (q t) - p t * M2 (p t) (q t)) + b * (p t * M (p t) (q t) + M (p t) (q t) / q t - q t * F (p t) (q t))) t ∧
   HasDerivAt (fun t => K (p t) (q t)) (a * (q t * K (p t) (q t) - p t * F (p t) (q t)) + b * (p t * K (p t) (q t) + K (p t) (q t) / q t - q t * K2 (p t) (q t))) t
@@ -267,8 +267,8 @@ def Flows (F M K M2 K2 : ℝ → ℝ → ℝ) : Prop := ∀ {p q : ℝ → ℝ} 
 lemma Flows.sub {F M K M2 K2 F' M' K' M2' K2' : ℝ → ℝ → ℝ} (h1 : Flows F M K M2 K2) (h2 : Flows F' M' K' M2' K2') :
     Flows (fun v h => F v h - F' v h) (fun v h => M v h - M' v h) (fun v h => K v h - K' v h) (fun v h => M2 v h - M2' v h) (fun v h => K2 v h - K2' v h) := by
   intro p q a b t hp hq h0 h0'
-  obtain ⟨a1, a2, a3⟩ := h1 hp hq h0 h0'
-  obtain ⟨b1, b2, b3⟩ := h2 hp hq h0 h0'
+  obtain ⟨a1, a2, a3⟩ := h1 p q a b t hp hq h0 h0'
+  obtain ⟨b1, b2, b3⟩ := h2 p q a b t hp hq h0 h0'
   exact ⟨(a1.sub b1).congr_deriv (by ring), (a2.sub b2).congr_deriv (by ring), (a3.sub b3).congr_deriv (by ring)⟩
 
 /-- At the age 0. -/
