@@ -571,9 +571,9 @@ v0.37 (unreleased)
   (``how="MLE"``), about a fifth of it where units entered late: the bound on the dependence
   took 7.0 s for 8.9 s, the median of 20 fits, with the same ends (#2521).
 - **Likelihood-ratio bounds of a CompetingRisksFrailty whose groups all entered late**
-  (``entry_selects="groups"``) take about two thirds of the time with Exponential and Weibull
-  baselines, with the same ends: 168 of them on 12 fits took 730 s and take 470 s. An
-  infinite end that the likelihood is shown to have there no longer comes with a warning
+  (``entry_selects="groups"``) take about two thirds of the time with Exponential and
+  Weibull baselines, with the same ends: 168 of them on 12 fits took 730 s and take 470 s.
+  An infinite end that the likelihood is shown to have there no longer comes with a warning
   (#2521).
 - **CoxFrailty is faster, with the same answers to the last bit:** beside 0.36, on 40 and
   200 lives, a likelihood-ratio bound takes 0.4 to 0.9 of the time and a bootstrap bound
