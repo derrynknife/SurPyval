@@ -166,6 +166,33 @@ class PanelTarget(RegionTarget):
         # points in one parameter, not its tens of thousands in two)
         return "grid" if bound.d == 1 else "laplace"
 
+    def log_lik_of_draws(self, theta: npt.NDArray) -> npt.NDArray:
+        """The log-likelihood at rows of parameters, a piece of them at a
+        time (on the clock going forward, whose grid is one for all of
+        them): :meth:`log_lik`, to rounding. A row of which a hazard is not
+        a number is asked alone."""
+        from surpyval.multistate._bounds import rebuild
+        from surpyval.multistate._draws import in_pieces
+
+        theta = np.atleast_2d(np.asarray(theta, dtype=float))
+        if self.mle.clock != "forward":
+            return self.log_lik(theta)
+        models = self.mle._models()
+        out = []
+        for piece in in_pieces(list(theta), self.lik.size()):
+            try:
+                with ignoring_warnings(), np.errstate(all="ignore"):
+                    many = [rebuild(models, row) for row in piece]
+                    values = -self.lik.neg_ll_of(many)
+            except (ValueError, FloatingPointError, ZeroDivisionError):
+                # (one of them is refused: which, each says alone)
+                values = np.full(len(piece), np.nan)
+            alone = np.flatnonzero(np.isnan(values))
+            if alone.size:
+                values[alone] = self.log_lik(np.array(piece)[alone])
+            out.append(values)
+        return np.concatenate(out)
+
     def unit_log_lik(self, theta: npt.NDArray) -> npt.NDArray:
         """Each distinct unit's visits' log-likelihood at rows of
         parameters."""

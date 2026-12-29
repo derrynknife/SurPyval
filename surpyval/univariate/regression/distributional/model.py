@@ -5,9 +5,9 @@ from __future__ import annotations
 import warnings
 from typing import TYPE_CHECKING, Any
 
-import autograd.numpy as np
 import numpy.typing as npt
 
+import surpyval.utils.boxed_numpy as np
 from surpyval._likelihood_ratio.check import (
     found_so_far,
     reports,

@@ -957,8 +957,10 @@ def _refuses_without_maximum(model, name):
     """Whether the bound method ``name`` refuses as documented on a fit
     with no maximum (#1862): a ValueError that it has no bound of any
     kind, saying why and naming how='MPS'. Called with its own defaults
-    and a query at the middle of the data."""
-    if getattr(model, "maximum", None) != "no finite maximum":
+    and a query at the middle of the data. Or of a Uniform on censored rows,
+    which has the estimates alone (#2524)."""
+    alone = getattr(model, "_is_solved_uniform", bool)()
+    if getattr(model, "maximum", None) != "no finite maximum" and not alone:
         return False
     method = getattr(model, name, None)
     if not callable(method):
@@ -974,8 +976,9 @@ def _refuses_without_maximum(model, name):
         method(*args)
     except ValueError as error:
         message = str(error)
+        use = "Use the estimates alone" if alone else "how='MPS'"
         return "has no bound on this fit, of any kind" in message and (
-            "how='MPS'" in message
+            use in message
         )
     except Exception:  # noqa: BLE001 (not the documented refusal)
         return False

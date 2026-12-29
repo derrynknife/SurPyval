@@ -2,9 +2,9 @@ from abc import ABC, abstractmethod
 from collections.abc import Sequence
 from typing import NamedTuple
 
-from autograd import numpy as np
 from numpy import ndarray
 
+import surpyval.utils.boxed_numpy as np
 from surpyval.utils.errors import NotAvailable
 from surpyval.utils.fitter_repr import FitterRepr
 

@@ -2,11 +2,11 @@ from __future__ import annotations
 
 from typing import Any
 
-import autograd.numpy as np
 import numpy.typing as npt
 from autograd.numpy.numpy_boxes import ArrayBox
 from autograd.scipy.special import gammaln
 
+import surpyval.utils.boxed_numpy as np
 from surpyval.univariate.parametric.discrete_fitter import (
     DiscreteParametricFitter,
     eulerian_numbers,

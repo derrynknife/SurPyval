@@ -110,10 +110,12 @@ def bind(target: Any, priors: Any) -> tuple[BoundPriors, dict[str, str]]:
     return bound, said
 
 
-def log_posterior(target: Any, bound: BoundPriors) -> Any:
+def log_posterior(target: Any, bound: BoundPriors, draws: bool = False) -> Any:
     """The log posterior at rows of the free parameters' unconstrained
     values: the priors (with the change of scale) plus the family's own
-    log-likelihood."""
+    log-likelihood (``draws``: as it gives it for the Laplace draws,
+    ``Target.log_lik_of_draws``)."""
+    log_lik = target.log_lik_of_draws if draws else target.log_lik
 
     def log_post(phi: npt.NDArray) -> npt.NDArray:
         phi = np.atleast_2d(phi)
@@ -122,10 +124,23 @@ def log_posterior(target: Any, bound: BoundPriors) -> Any:
         if finite.any():
             theta = bound.full_theta(phi[finite])
             with np.errstate(all="ignore"):
-                out[finite] = out[finite] + target.log_lik(theta)
+                out[finite] = out[finite] + log_lik(theta)
         return np.where(np.isnan(out), -np.inf, out)
 
     return log_post
+
+
+def _in_coordinates(log_post: Any, rp: Any) -> Any:
+    """``log_post`` in the working coordinates ``rp``, with the change of
+    variables in the density."""
+
+    def in_u(u: npt.NDArray) -> npt.NDArray:
+        u = np.atleast_2d(u)
+        with np.errstate(all="ignore"):
+            out = log_post(rp.inverse(u)) + rp.log_det(u)
+        return np.where(np.isnan(out), -np.inf, out)
+
+    return in_u
 
 
 def grid_summary_table(target: Any, bound: BoundPriors) -> Any:
@@ -281,15 +296,11 @@ def fit_target(
     rp = target.reparam(bound)
     plain_summary = grid_summary_table(target, bound)
     work: Any = log_post
+    # (the same, for the draws once the peak is found)
+    of_draws: Any = log_posterior(target, bound, draws=True)
     summary: Any = plain_summary
     where: Any = bound
     if rp is not None:
-
-        def in_u(u: npt.NDArray) -> npt.NDArray:
-            u = np.atleast_2d(u)
-            with np.errstate(all="ignore"):
-                out = log_post(rp.inverse(u)) + rp.log_det(u)
-            return np.where(np.isnan(out), -np.inf, out)
 
         def summary_in_u(
             u: npt.NDArray, w: npt.NDArray, shape: tuple
@@ -297,7 +308,8 @@ def fit_target(
             out: npt.NDArray = plain_summary(rp.inverse(u), w, shape)
             return out
 
-        work, summary = in_u, summary_in_u
+        work, summary = _in_coordinates(log_post, rp), summary_in_u
+        of_draws = _in_coordinates(of_draws, rp)
         with np.errstate(all="ignore"):
             starts = [rp.forward(s[None, :])[0] for s in starts]
         starts = [s for s in starts if np.all(np.isfinite(s))]
@@ -314,14 +326,14 @@ def fit_target(
         )
         if method == "laplace":
             approx = run_laplace(
-                work,
+                of_draws,
                 mode,
                 cov,
                 importance=importance or target.strict,
                 draws=target.laplace_draws,
             )
             if target.strict:
-                approx = _checked_twice(target, work, approx, where)
+                approx = _checked_twice(target, of_draws, approx, where)
         else:
             grid = run_grid(
                 work,

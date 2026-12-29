@@ -1704,6 +1704,11 @@ def test_json_round_trip_reproduces_every_public_method(
         # simulation among its methods, and the bootstrap's bounds below
         monkeypatch.setitem(_RANKED, "include", None)
         monkeypatch.setattr(_REFITS, "all_made", True)
+        # (one by one, so that they can be counted: a Weibull's are worked
+        # out together, which ``test_bootstrap_together`` holds to these)
+        from surpyval.univariate.parametric import _bootstrap
+
+        monkeypatch.setattr(_bootstrap, "_solved_together", lambda *_: None)
     model = models[name]
     expected = {}
     if name in _EVERY_METHOD_WITH_DATA:

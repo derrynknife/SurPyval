@@ -31,11 +31,11 @@ from copy import copy
 from dataclasses import replace
 from typing import Any
 
-import autograd.numpy as anp
 import numpy as np
 from autograd import elementwise_grad, jacobian
 from numpy.typing import ArrayLike
 
+import surpyval.utils.boxed_numpy as anp
 from surpyval import Weibull
 from surpyval.recurrent.inference import bic_sample_size, check_alpha_ci
 from surpyval.recurrent.parametric._no_best_fit import run_offs_are_kept

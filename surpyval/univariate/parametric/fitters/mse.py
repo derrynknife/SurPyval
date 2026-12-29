@@ -6,12 +6,12 @@ from typing import TYPE_CHECKING, Any
 if TYPE_CHECKING:
     from ..parametric import Parametric
 
-import autograd.numpy as np
 import numpy as onp
 import numpy.typing as npt
 from autograd import hessian
 from autograd.tracer import getval
 
+import surpyval.utils.boxed_numpy as np
 from surpyval.univariate.nonparametric.fleming_harrington import (
     fleming_harrington,
 )

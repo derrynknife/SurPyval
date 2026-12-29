@@ -1,16 +1,26 @@
 """The slopes of the frailty models' likelihoods that are written by hand,
 beside automatic differentiation and beside differences."""
 
+from decimal import Decimal, localcontext
+
 import numpy as np
 import pytest
 from autograd import grad
 
-from surpyval.recurrent import HPP, CoxLewis, CrowAMSAA, Duane
+from surpyval.recurrent import (
+    HPP,
+    CoxLewis,
+    CrowAMSAA,
+    Duane,
+    joint_frailty,
+    shared_frailty,
+)
 from surpyval.recurrent._baseline_slopes import baseline_slopes
 from surpyval.recurrent.competing_risks.regression import (
     _cause_frailty_engine as engine,
 )
 from surpyval.recurrent.nested_frailty import _NestedGradient
+from surpyval.recurrent.parametric.spline_nhpp import SplineNHPP
 from surpyval.tests.conformance.registry import CASE_BY_NAME, fitted
 
 BASELINES = [
@@ -134,3 +144,118 @@ def test_the_ends_from_a_variance_of_0_are_those_by_differences(monkeypatch):
     model = CrowAMSAA.fit(**_clusters(), frailty="gamma", nested=True)
     want = [model.param_cb(p, method="lr") for p in model.parameter_names]
     np.testing.assert_allclose(by_slopes, want, rtol=1e-9)
+
+
+@pytest.mark.parametrize("theta", [2e-3, 0.3, 4.0])
+@pytest.mark.parametrize(
+    "case",
+    [
+        "Duane[frailty=lognormal]",
+        "ProportionalIntensityNHPP[frailty=lognormal]",
+    ],
+)
+def test_the_slope_with_a_log_normal_frailty(case, theta):
+    model = fitted(CASE_BY_NAME[case])
+    lik, at = model._lik, np.array(model._p(), dtype=float)
+    at[lik.k] = theta
+    np.testing.assert_allclose(
+        shared_frailty._LikelihoodGradient(lik)(at),
+        grad(lik)(at),
+        rtol=1e-8,
+        atol=1e-9,
+    )
+
+
+def _joint(time_scale, family, spline):
+    """Forty units of up to six events, some watched from an age on, with
+    two covariates."""
+    rng = np.random.default_rng(2521)
+    x, i, c, t, tl, Z = [], [], [], [], [], []
+    for unit in range(40):
+        end = rng.uniform(5, 20)
+        entry = 0.4 * end if time_scale == "calendar" and unit % 3 else 0.0
+        at = np.sort(rng.uniform(entry, end, rng.integers(0, 7)))
+        x += [*at, end]
+        i += [unit] * (at.size + 1)
+        c += [0] * at.size + [1]
+        t += [False] * at.size + [bool(rng.integers(0, 2))]
+        tl += [entry] * (at.size + 1)
+        Z += [rng.normal(size=2)] * (at.size + 1)
+    units, _ = joint_frailty._prepare(
+        x,
+        np.array(Z),
+        i,
+        c,
+        t,
+        tl if time_scale == "calendar" else None,
+        time_scale,
+    )
+    knots = None
+    if spline:
+        knots = SplineNHPP(knots=1)._for_events(units.event_times)
+    return joint_frailty._Likelihood(units, units.Z, family, knots)
+
+
+@pytest.mark.parametrize("family", ["gamma", "lognormal"])
+@pytest.mark.parametrize("time_scale", ["calendar", "gap"])
+@pytest.mark.parametrize(
+    "theta, alpha",
+    [(0.4, 1.2), (0.01, -2.0), (3.0, 0.0), (0.05, 40.0), (2.0, 300.0)],
+)
+def test_the_slope_of_a_joint_frailty(family, time_scale, theta, alpha):
+    # (the last takes the adaptive rule)
+    lik = _joint(time_scale, family, False)
+    at = np.array([7.0, 1.3, 18.0, 1.7, theta, alpha, 0.2, -0.3, 0.1, 0.4])
+    np.testing.assert_allclose(
+        lik.slopes(at), grad(lik)(at), rtol=1e-8, atol=1e-8
+    )
+
+
+def test_the_slope_of_a_joint_frailty_over_a_spline():
+    lik = _joint("calendar", "gamma", True)
+    at = [-2.5, 1.3, 0.02, 18.0, 1.7, 0.4, 1.2, 0.2, -0.3, 0.1, 0.4]
+    np.testing.assert_allclose(
+        lik.slopes(at), grad(lik)(np.array(at)), rtol=1e-8, atol=1e-8
+    )
+    # (a spline that falls has no likelihood, and no slope)
+    at[1] = -1.3
+    assert np.all(np.isnan(lik.slopes(at)))
+
+
+@pytest.mark.parametrize("theta", [1e-6, 0.4])
+def test_the_slope_in_a_gamma_frailty_s_variance(theta):
+    """Beside the closed form of the integral without a terminal term; the
+    traced one has lost its digits at the small variance."""
+    D, A = np.array([0.0, 3.0, 9.0]), np.array([1.0, 2.5, 4.0])
+    *_, found = joint_frailty.log_frailty_slopes(
+        D, A, 1.0, theta, "gamma", np.full(3, -np.inf)
+    )
+    with localcontext() as digits:
+        digits.prec = 50
+        t = Decimal(theta)
+
+        def slope(d, a):
+            # (of sum(log(1 + j t), j < d) - (d + 1 / t) log(1 + t a))
+            a, inside = Decimal(a), 1 + t * Decimal(a)
+            events = sum(j / (1 + j * t) for j in range(int(d)))
+            return events - (int(d) + 1 / t) * a / inside + inside.ln() / t**2
+
+        want = [float(slope(d, a)) for d, a in zip(D, A)]
+    np.testing.assert_allclose(found, want, rtol=1e-8)
+
+
+@pytest.mark.parametrize("family", ["gamma", "lognormal"])
+def test_nodes_kept_from_the_last_look_change_no_digit(family):
+    lik = _joint("calendar", family, False)
+    first = np.array([7.0, 1.3, 18.0, 1.7, 0.4, 1.2, 0.2, -0.3, 0.1, 0.4])
+    looks = [first, first * 1.01, first]
+    alone = []
+    for at in looks:
+        joint_frailty._KEPT.clear()
+        value = lik(at)
+        joint_frailty._KEPT.clear()
+        alone.append((value, lik.slopes(at).tolist()))
+    joint_frailty._KEPT.clear()
+    # (a late entry's integral and the one to the end: both are kept)
+    assert [(lik(at), lik.slopes(at).tolist()) for at in looks] == alone
+    assert len(joint_frailty._KEPT) == 2

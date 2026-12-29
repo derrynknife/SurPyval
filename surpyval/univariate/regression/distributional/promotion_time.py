@@ -31,13 +31,14 @@ contributing :math:`\\theta f_0 e^{-\\theta F_0}`, a unit still running
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from typing import Any
 
-import autograd.numpy as np
 import numpy as onp
 import numpy.typing as npt
+from scipy.optimize import minimize
 
+import surpyval.utils.boxed_numpy as np
 from surpyval.univariate.parametric.distributions.promotion_time import (
     LR_FAR_LOOKS,
 )
@@ -88,6 +89,13 @@ THETA = "theta"
 #: The smallest and largest starting value of theta (cure fractions of
 #: 0.98 and 0.02).
 _START = (-onp.log(0.98), -onp.log(0.02))
+
+
+#: The ``theta`` past which the plateau is too low for the data to show, the
+#: one that a likelihood-ratio profile is searched from there besides, and the
+#: ones from which on it has run off, and where it has
+#: (``_lr_profile_starts``).
+_NO_PLATEAU, _FEW, _RUN_OFF, _FAR_OFF = 30.0, 10.0, 1e3, 1e8
 
 
 class PromotionTimeDistribution:
@@ -182,6 +190,139 @@ class PromotionTimeDistribution:
     def mean(self, *params: float) -> float:
         # Some units never fail, whatever theta (exp(-theta) > 0)
         return float("inf")
+
+    def _lr_profile_starts(
+        self, searches: Any, params: npt.NDArray, idx: int
+    ) -> list:
+        """A start for the profile of the parameter ``idx`` at its value in
+        ``params``, besides those from the fit, where the data show no
+        plateau. The fit's ``theta`` then runs off and a search from it stays
+        there, with the likelihood level in ``theta``, though away from the
+        estimate a ``theta`` of a few units can have the higher one.
+
+        It is where a search held to ``theta`` below ``_RUN_OFF`` comes to
+        from ``theta = _FEW``, where the likelihood is higher than with
+        ``theta`` run off, and inside the region that the walk goes to the end
+        of: past it a lower deviance does not move the crossing. None
+        elsewhere, for a search that is started twice on a level goes further
+        along it, to where doubles cannot confirm a crossing."""
+        k = self.k - 1
+        if k not in searches._free() or idx == k:
+            return []
+        fitter = searches.fitted.model
+        if self.latency._time_roles is None or fitter.links[k] != "log":
+            return []
+        data = searches.surv_data
+        middle = onp.mean(onp.atleast_2d(data.Z), axis=0, keepdims=True)
+        fitted = fitter._dist_params_at(middle, searches.params)
+        *lat, theta = onp.ravel(fitted)
+        if not theta > _NO_PLATEAU:
+            return []
+
+        def at_middle(at: npt.NDArray) -> Any:
+            """``theta`` at the mean covariates, over that at 0: numpy's
+            number, of which one over 0 is infinite."""
+            return onp.divide(fitter._dist_params_at(middle, at)[k][0], at[k])
+
+        t = float(onp.median(data.x))
+        with onp.errstate(all="ignore"):
+            H = theta * onp.ravel(self._F0(t, lat))[0]
+            unit = 1.0 / at_middle(params)
+            few = self._with_theta(params, idx, _FEW, unit, t, H)
+            found, value = self._best_from(searches, few, idx, at_middle, True)
+            theta = found[k] * at_middle(found)
+            if not theta < 0.99 * _RUN_OFF:
+                return []
+            above = 2.0 * (value - searches._lr_reference_nll())
+            if not above < searches._lr_walked_to:
+                return []
+            unit = 1.0 / at_middle(found)
+            far = self._with_theta(found, idx, _FAR_OFF, unit, t, H)
+            _, off = self._best_from(searches, far, idx, at_middle, False)
+        return [found] if value < off - 1e-6 else []
+
+    def _with_theta(
+        self,
+        params: npt.NDArray,
+        idx: int,
+        theta: float,
+        unit: float,
+        t: float,
+        H: float,
+    ) -> npt.NDArray:
+        """``params`` with ``theta`` at the mean covariates, ``unit`` times it
+        at the reference, and the latency's time scale such that the
+        cumulative hazard at ``t`` is ``H``; where that scale is the parameter
+        ``idx``, which is held, with the ``theta`` that it leaves."""
+        out, k = onp.array(params, dtype=float), self.k - 1
+        roles = self.latency._time_roles
+        if idx < k and roles[idx] != "shape":
+            out[k] = unit * H / onp.ravel(self._F0(t, out[:k]))[0]
+            return out
+        out[k] = unit * theta
+        longer = t / onp.ravel(self.latency.qf(H / theta, *out[:k]))[0]
+        for i, role in enumerate(roles):
+            if role == "log_time":
+                out[i] += onp.log(longer)
+            elif role != "shape":
+                out[i] *= longer if role == "time" else 1 / longer
+        return out
+
+    def _best_from(
+        self,
+        searches: Any,
+        start: npt.NDArray,
+        idx: int,
+        at_middle: Callable[[npt.NDArray], Any],
+        few: bool,
+    ) -> tuple[npt.NDArray, float]:
+        """The best parameters found from ``start`` with the one at ``idx``
+        held, and ``theta`` at the mean covariates held too or, for a ``few``,
+        at most ``_RUN_OFF``; and their negative log-likelihood. Not a number
+        where there is none, or the search did not leave a place that is not
+        the best.
+
+        The search moves over that ``theta``, and over each coefficient by the
+        spread of its covariate, so that neither the unit of a covariate nor
+        its 0 has a part in it."""
+        k, coords = self.k - 1, searches._lr_coords()[0]
+        free = [j for j in searches._free() if j not in (idx, k)]
+        lost = onp.full(start.size, onp.nan), onp.nan
+        size = onp.ones(start.size)
+        columns = onp.concatenate(
+            searches.fitted.model._require_positions()
+        ).astype(int)
+        spread = onp.std(onp.atleast_2d(searches.surv_data.Z), axis=0)
+        spread = spread[columns]
+        size[self.k :] = 1.0 / onp.where(spread > 0, spread, 1.0)
+        size = onp.append(size[free], [1.0] if few else [])
+
+        def params_at(v: npt.NDArray) -> npt.NDArray:
+            out, u = start.copy(), v * size
+            out[free] = [coords[j].from_u(w) for j, w in zip(free, u)]
+            theta = onp.exp(u[-1]) if few else theta_0
+            out[k] = theta / at_middle(out)
+            return out
+
+        def nll(v: npt.NDArray) -> float:
+            value = float(searches.neg_ll(params_at(v)))
+            return value if onp.isfinite(value) else 1e300
+
+        theta_0 = start[k] * at_middle(start)
+        at = [coords[j].to_u(start[j]) for j in free]
+        if few:
+            at.append(float(onp.log(theta_0)))
+        v = onp.array(at, dtype=float) / size
+        if not onp.all(onp.isfinite(v)) or not nll(v) < 1e300:
+            return lost
+        if not v.size:
+            return params_at(v), nll(v)
+        ends: list[Any] = [(None, None)] * len(free)
+        ends += [(None, onp.log(_RUN_OFF))] if few else []
+        found = minimize(nll, v, method="L-BFGS-B", bounds=ends)
+        if not found.success and not found.fun < nll(v) - 1e-6:
+            return lost
+        return params_at(found.x), float(found.fun)
 
     def _latency_start(
         self, data: Any, held: dict | None, words: Words
@@ -772,6 +913,13 @@ class PromotionTimeCureModel(CuredShareBounds, DistributionalRegressionModel):
                 with ignoring_warnings():
                     out[j] = integrate_life(of("sf"), 0.0, of("Hf"))
         return float(out[0]) if out.size == 1 else out
+
+    def _mean_at(self, rows_c: npt.NDArray, params: Any) -> npt.NDArray:
+        """The mean that the bounds are of: infinite at any parameters, as
+        :meth:`mean` has it. (An integral of the survival is finite where the
+        share that never fails is too small for it to see.)"""
+        known = onp.all(onp.isfinite(rows_c), axis=1)
+        return onp.where(known, onp.inf, onp.nan)
 
     def distribution_at(self, Z: Any) -> Any:
         """

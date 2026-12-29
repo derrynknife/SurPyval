@@ -9,8 +9,15 @@ import numpy as np
 import pytest
 
 import surpyval as sp
+from surpyval.tests._helpers import keeping_likelihoods
 from surpyval.univariate.parametric import optimised_fit
+from surpyval.univariate.parametric._likelihood_ratio import (
+    ParametricSearches,
+)
 from surpyval.utils.no_maximum import state_of_checks
+
+#: (Most of these tests' time is that of the likelihood)
+likelihoods_kept = keeping_likelihoods()
 
 
 def lives(running):
@@ -51,9 +58,81 @@ def everything(x, c):
     return model, [np.ravel(v).tolist() for v in out], said
 
 
+class Profiles:
+    """The points of a likelihood-ratio search's profiles, kept from one fit
+    to another of the same data: the least of the negative log-likelihood
+    with one parameter held, nearly all of such a bound's time. A point is
+    taken from the first fit only where all that it is worked out from is the
+    same to the last bit: the estimate, the parameter held and its value, and
+    the points it is searched from. Every tenth is worked out again all the
+    same, and must be the same. All else of the bound, the walks that ask for
+    these points among it, is done in full for each fit."""
+
+    def __init__(self):
+        self.kept, self.asked_again, self.checked = {}, 0, 0
+
+    def use(self, monkeypatch):
+        """Keep them for as long as ``monkeypatch`` holds."""
+        real = ParametricSearches._profile_neg_ll
+
+        def solve(searches, idx, value, path, only):
+            """The least, what became of the walk's own points, and the
+            lowest that was not taken."""
+            had = 0 if path is None else len(path.w)
+            least = real(searches, idx, value, path=path, only=only)
+            if path is None:
+                return least, [], None
+            new = zip(path.w[had:], path.u[had:], path.f[had:])
+            return (
+                least,
+                [(w, u.tolist(), f) for w, u, f in new],
+                (path.guarded_low),
+            )
+
+        def kept(searches, idx, value, path=None, only=None):
+            w = searches._lr_coords()[0][idx].to_u(value)
+            starts, level = [], False
+            if path is not None:
+                starts, level = path.starts(w), path.beyond_level(w)
+            key = (
+                np.asarray(searches.params, dtype=float).tobytes(),
+                idx,
+                float(value).hex(),
+                tuple(np.asarray(u, dtype=float).tobytes() for u in starts),
+                level,
+                path is None,
+                (
+                    None
+                    if only is None
+                    else tuple(
+                        np.asarray(u, dtype=float).tobytes() for u in only
+                    )
+                ),
+            )
+            if key not in self.kept:
+                self.kept[key] = solve(searches, idx, value, path, only)
+                return self.kept[key][0]
+            found = self.kept[key]
+            self.asked_again += 1
+            if self.asked_again % 10 == 1:
+                self.checked += 1
+                # (repr: every digit, and a nan is a nan)
+                again = solve(searches, idx, value, path, only)
+                assert repr(again) == repr(found)
+            elif path is not None:
+                for at in found[1]:
+                    path.add(*at)
+                path.guarded_low = found[2]
+            return found[0]
+
+        monkeypatch.setattr(ParametricSearches, "_profile_neg_ll", kept)
+
+
 @pytest.mark.parametrize("running", [False, True])
 def test_the_fit_is_as_it_was_but_for_the_word(running, monkeypatch):
     x, c = lives(running)
+    profiles = Profiles()
+    profiles.use(monkeypatch)
     model, now, said = everything(x, c)
     assert model.maximum == "local maximum" and model._no_highest_point
     assert model.maximum_exists is False
@@ -67,6 +146,7 @@ def test_the_fit_is_as_it_was_but_for_the_word(running, monkeypatch):
     assert before.maximum == "not proven"
     assert now == then
     assert said == said_then
+    assert profiles.checked > 20
 
 
 def test_fit_best_ranks_it_as_it_did(monkeypatch):

@@ -62,6 +62,13 @@ def _quiet(f, *args, **kwargs):
         return f(*args, **kwargs)
 
 
+@pytest.fixture
+def by_the_search(monkeypatch):
+    """Newton's method (``_newton``), asked before the region's search, is to
+    leave every bound to it."""
+    monkeypatch.setattr(_bounds, "_by_newton", lambda *args: None)
+
+
 @pytest.fixture(scope="module")
 def data():
     return joint_data()
@@ -816,7 +823,7 @@ def test_the_likelihood_far_from_the_fit(n, seed):
     assert got == pytest.approx(expected, rel=1e-8)
 
 
-def test_a_search_without_end_stops_and_warns(monkeypatch):
+def test_a_search_without_end_stops_and_warns(monkeypatch, by_the_search):
     # A 99% bound of a fit to 12 items wanders far outside the region and had
     # no end in reach after 3,000 s, so each side of a search stops at
     # ``_MOST_LIKELIHOODS`` likelihoods. The bound is then the furthest point
@@ -889,7 +896,9 @@ def test_a_point_a_little_better_than_the_fit_does_not_stop_a_bound():
     assert upper == pytest.approx([0.9927907037], rel=1e-8)
 
 
-def test_the_check_after_a_search_leaves_the_likelihood_as_it_was():
+def test_the_check_after_a_search_leaves_the_likelihood_as_it_was(
+    by_the_search,
+):
     # The searches keep each likelihood they computed, and the check after
     # a search evaluates points of its own: it leaves what they kept as it
     # found it, so the bound at 300 asked with 100 before it is the same
@@ -1009,7 +1018,7 @@ def test_the_gradient_with_every_kind_of_censoring_and_truncation(model):
     np.testing.assert_allclose(exact * se, by_differences * se, atol=1e-8)
 
 
-def test_a_likelihood_ratio_bound_takes_the_gradient():
+def test_a_likelihood_ratio_bound_takes_the_gradient(by_the_search):
     # #1775: with differences in place of the gradient this bound took
     # 20,823 likelihoods, and ended at the same two numbers.
     from surpyval.tests._helpers import fresh_conformance_fit
