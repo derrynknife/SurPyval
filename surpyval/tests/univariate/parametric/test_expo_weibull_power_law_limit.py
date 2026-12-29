@@ -481,6 +481,17 @@ def test_a_level_that_holds_the_fit_is_bounded_from_the_limit():
         warnings.simplefilter("always")
         found = model.quantile_cb(0.1, method="lr")
     assert found == pytest.approx([0.045849, 3.524078], rel=1e-4)
+    # (shown to be the furthest: ``_shape_bounds``)
+    assert not caught
+
+
+def test_a_search_for_such_a_bound_says_it_can_be_short(searched_for):
+    # The same bounds where they are searched for
+    model = _quietly(OUTSIDE)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        found = model.quantile_cb(0.1, method="lr")
+    assert found == pytest.approx([0.045849, 3.524078], rel=1e-4)
     assert len(caught) == 1 and caught[0].filename == __file__
     assert "can be short of the region's extreme" in str(caught[0].message)
 
@@ -507,7 +518,9 @@ def test_a_level_that_holds_the_fit_is_bounded_from_the_limit():
     ],
     ids=["quantile", "mean", "sf", "parameter"],
 )
-def test_a_bound_of_such_a_fit_says_how_to_check_it(bound, check):
+def test_a_bound_of_such_a_fit_says_how_to_check_it(
+    bound, check, searched_for
+):
     found, said = _said(lambda: bound(_quietly(EIGHT)))
     assert len(said) == 1 and np.isfinite(np.ravel(found)[0])
     assert "can be short of the region's extreme: a limit of the" in said[0]
@@ -517,9 +530,11 @@ def test_a_bound_of_such_a_fit_says_how_to_check_it(bound, check):
 def test_the_check_finds_one_that_is_short(monkeypatch):
     # The 95% upper bound on the time by which 80% fail was 28.759 with no
     # warning. The region reaches 29.8758 (a grid of every ExpoWeibull),
-    # and the bound does now; it still says that it can be short
+    # and the bound does now, with nothing to say: it is shown to be the
+    # furthest
     model = _quietly(EIGHT)
-    with pytest.warns(RuntimeWarning, match="can be short"):
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
         right = model.bound_check(0.8, on="quantile", values=[29.8, 29.9])
     assert right.status == ["agrees", "agrees", "inside", "outside"]
     bounds = _quietly(EIGHT).quantile_cb(0.8, method="lr")
@@ -571,7 +586,7 @@ def test_another_familys_bound_there_says_it_can_be_short(monkeypatch):
     assert "starts at the fit, outside them, so it can be short" in said[0]
 
 
-def test_a_limit_is_the_fits_to_name_only_where_it_does():
+def test_a_limit_is_the_fits_to_name_only_where_it_does(searched_for):
     # An unverified fit's own warning does not name the limit
     model = _quietly(EIGHT)
     model.maximum = "unverified"
@@ -605,7 +620,9 @@ def test_a_limit_is_the_fits_to_name_only_where_it_does():
     ],
     ids=["quantile", "sf", "Hf", "parameter"],
 )
-def test_a_bound_of_a_fit_that_ran_off_says_it_can_be_short(bound, check):
+def test_a_bound_of_a_fit_that_ran_off_says_it_can_be_short(
+    bound, check, searched_for
+):
     model = _quietly(RAN_OFF)
     assert model.maximum == "no finite maximum"
     _, said = _said(lambda: bound(model))
@@ -659,11 +676,16 @@ def test_the_check_of_an_upper_bound_of_0_says_how_to_look(monkeypatch):
 
 
 @pytest.mark.parametrize("rows", [EIGHT, RAN_OFF], ids=["local", "ran off"])
-def test_a_function_at_time_0_is_known(rows):
+def test_a_function_at_time_0_is_known(rows, request):
     model = _quietly(rows)
     for on, value in (("sf", 1.0), ("ff", 0.0), ("Hf", 0.0)):
         found, said = _said(lambda: model.cb(0.0, on=on, method="lr"))
         assert list(np.ravel(found)) == [value, value] and said == []
+    # (nor is there anything to say of a bound shown to be the furthest)
+    _, said = _said(lambda: model.cb([0.0, 8.0], on="sf", method="lr"))
+    assert said == []
+    # A search says it once
+    request.getfixturevalue("searched_for")
     _, said = _said(lambda: model.cb([0.0, 8.0], on="sf", method="lr"))
     assert len(said) == 1
 

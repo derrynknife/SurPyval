@@ -54,7 +54,7 @@ theorem Fall.Smooth.full_step (hS : S.Smooth) (hs : S.Lowest θs) : ∀ᶠ x in 
   have near : ∀ᶠ x in 𝓝 θs, x + S.dir x ∈ Metric.ball θs r := ce.eventually (Metric.ball_mem_nhds _ hr)
   have dom : ∀ᶠ x in 𝓝 θs, x + S.dir x ∈ S.Dom := ce.eventually (S.isOpen_dom.mem_nhds hs.1)
   filter_upwards [near, dom, Metric.ball_mem_nhds _ hr, S.isOpen_dom.mem_nhds hs.1] with x h1 h2 h3 h4
-  have first : S.firstLen x = 1 := ite_eq_right (not_le.2 h2)
+  have first : S.firstLen x = 1 := ite_eq_right fun h => absurd h.2 (not_le.2 (h2 h.1))
   have enough : S.Enough x 1 := by
     set d := S.dir x with hd
     have mem : ∀ t ∈ Icc (0 : ℝ) 1, x + t • d ∈ S.Dom := fun t ht => S.line_mem h4 h2 ht.1 ht.2

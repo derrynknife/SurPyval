@@ -1,5 +1,7 @@
 # regressions.rst
 
+Read: READY at 56c1da39b
+
 Parts 1 to 3 are proven for *any* law with a strictly log-concave density (`Law` of `RegressionsLaw.lean`: Weibull and Gumbel, Normal and LogNormal, Logistic and LogLogistic, GumbelLEV), and each model of the page is then tied to it in the parameters that SurPyval has.
 
 *Rows.* Part 1 and 3: units failed at a known age, still running, failed by an age or failed between two, in any number, with weights above 0; no truncation. Part 2: failures and running units, each with an age of entry. The ages of a law on the log of the age are above 0: the page leaves out a unit running at the age 0, and a range from 0

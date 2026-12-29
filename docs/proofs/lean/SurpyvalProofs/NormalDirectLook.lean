@@ -77,10 +77,10 @@ def Fall.Slow (S : Fall m) (θ : m → ℝ) (Λ T : ℝ) : Prop :=
   ∀ h, S.len θ h = 1 → ∀ t ∈ Icc 0 T, θ + t • h ∈ S.Dom ∧ exp (-(Λ * t)) ≤ h ⬝ᵥ (S.H (θ + t • h) *ᵥ h)
 
 /-- How `G` and its slope go up from `θ`, at the least. -/
-lemma Fall.Smooth.grows (hS : S.Smooth) (hθ : θ ∈ S.Dom) {Λ T : ℝ} (L0 : 0 < Λ) (hs : S.Slow θ Λ T) (h1 : S.len θ h = 1) {t : ℝ} (ht : t ∈ Icc 0 T) :
+lemma Fall.Smooth.grows (hS : S.Smooth) (hθ : θ ∈ S.Dom) {Λ T : ℝ} (L0 : 0 < Λ) (hs : ∀ t ∈ Icc 0 T, θ + t • h ∈ S.Dom ∧ exp (-(Λ * t)) ≤ h ⬝ᵥ (S.H (θ + t • h) *ᵥ h)) (h1 : S.len θ h = 1) {t : ℝ} (ht : t ∈ Icc 0 T) :
     -S.dec θ + (1 - exp (-(Λ * t))) / Λ ≤ S.g (θ + t • h) ⬝ᵥ h ∧ S.G θ - S.dec θ * t + (exp (-(Λ * t)) - 1 + Λ * t) / Λ ^ 2 ≤ S.G (θ + t • h) := by
   set l := S.dec θ with hl
-  have mem : ∀ t ∈ Icc (0 : ℝ) T, θ + t • h ∈ S.Dom := fun t ht => (hs h h1 t ht).1
+  have mem : ∀ t ∈ Icc (0 : ℝ) T, θ + t • h ∈ S.Dom := fun t ht => (hs t ht).1
   have z0 : (0 : ℝ) ∈ Icc (0 : ℝ) T := ⟨le_rfl, ht.1.trans ht.2⟩
   have dexp : ∀ t : ℝ, HasDerivAt (fun t : ℝ => exp (-(Λ * t))) (-(Λ * exp (-(Λ * t)))) t := fun t => by
     refine (((hasDerivAt_id t).const_mul Λ).neg.exp).congr_deriv ?_
@@ -91,7 +91,7 @@ lemma Fall.Smooth.grows (hS : S.Smooth) (hθ : θ ∈ S.Dom) {Λ T : ℝ} (L0 : 
   have m1 : MonotoneOn (fun t : ℝ => S.g (θ + t • h) ⬝ᵥ h - (1 - exp (-(Λ * t))) / Λ) (Icc 0 T) :=
     monotoneOn_of_deriv_nonneg (convex_Icc 0 T) (fun t ht => (d1 t ht).continuousAt.continuousWithinAt) (fun t ht => (d1 t (interior_subset ht)).differentiableAt.differentiableWithinAt) fun t ht => by
       have ht := interior_subset ht
-      rw [(d1 t ht).deriv]; linarith [(hs h h1 t ht).2]
+      rw [(d1 t ht).deriv]; linarith [(hs t ht).2]
   have s0 : -l ≤ S.g θ ⬝ᵥ h := by
     have := (abs_le.1 (S.dot_le_reach (hS.pos θ hθ) (S.g θ) h)).1
     rw [h1, mul_one] at this; exact this
@@ -111,6 +111,25 @@ lemma Fall.Smooth.grows (hS : S.Smooth) (hθ : θ ∈ S.Dom) {Λ T : ℝ} (L0 : 
   refine ⟨low t ht, ?_⟩
   have := m2 z0 ht ht.1
   simp only [zero_smul, add_zero, mul_zero, neg_zero, exp_zero, sub_self, zero_div, sub_zero] at this
+  linarith
+
+/-- How much lower `G` can be at a place on a line along which the second slope falls so slowly. -/
+lemma Fall.Smooth.off_along (hS : S.Smooth) (hθ : θ ∈ S.Dom) {Λ T : ℝ} (L0 : 0 < Λ) (hu : S.dec θ * Λ < 1) (h1 : S.len θ h = 1) (T0 : 0 ≤ T)
+    (hs : ∀ t ∈ Icc 0 T, θ + t • h ∈ S.Dom ∧ exp (-(Λ * t)) ≤ h ⬝ᵥ (S.H (θ + t • h) *ᵥ h)) : S.G θ - S.G (θ + T • h) ≤ offBy (S.dec θ * Λ) / Λ ^ 2 := by
+  have := (hS.grows hθ L0 hs h1 ⟨T0, le_rfl⟩).2
+  set l := S.dec θ
+  set u := l * Λ with hud
+  have u1 : 0 < 1 - u := by linarith
+  -- the exponential is above its tangent
+  have tan : (1 - u) * (1 - Λ * T - log (1 - u)) ≤ exp (-(Λ * T)) := by
+    have a := add_one_le_exp (-(Λ * T) - log (1 - u))
+    rw [exp_sub, exp_log u1, le_div_iff₀ u1] at a; linarith
+  have key : -offBy u / Λ ^ 2 ≤ -(l * T) + (exp (-(Λ * T)) - 1 + Λ * T) / Λ ^ 2 := by
+    have e2 : -(l * T) = -(u * (Λ * T)) / Λ ^ 2 := by rw [hud]; field_simp
+    rw [e2, ← add_div]
+    refine div_le_div_of_nonneg_right ?_ (sq_nonneg Λ)
+    rw [offBy]; nlinarith
+  rw [neg_div] at key
   linarith
 
 /-- **Theorem 3**, for any `Fall`: with `u = λ Λ ≤ 1/2` there is one lowest point, `G` is no lower there than the page says, and it is no further off. -/
@@ -164,7 +183,7 @@ theorem Fall.Smooth.fall_look (hS : S.Smooth) (hθ : θ ∈ S.Dom) {Λ : ℝ} (L
     refine (hmin (show T • k ∈ B from lk)).trans ?_
     have t1 := hS.above_tangent' (ball _ lk) hy
     have up : 0 ≤ S.g (θ + T • k) ⬝ᵥ k := by
-      have g := (hS.grows hθ L0 hs a ⟨T0, le_rfl⟩).1
+      have g := (hS.grows hθ L0 (hs _ a) a ⟨T0, le_rfl⟩).1
       rw [eT, ← hl] at g
       have e0 : -l + (1 - (1 - u)) / Λ = 0 := by rw [hud]; field_simp; ring
       rwa [e0] at g
@@ -184,20 +203,8 @@ theorem Fall.Smooth.fall_look (hS : S.Smooth) (hθ : θ ∈ S.Dom) {Λ : ℝ} (L
     rw [mul_inv_cancel₀ u1.ne'] at h2
     rw [offBy]; linarith
   obtain ⟨a, b⟩ := split h1 h0
-  have := (hS.grows hθ L0 hs a ⟨S.len_nonneg θ h1, hh1⟩).2
-  rw [b, ← hl] at this
-  set L := S.len θ h1
-  -- the exponential is above its tangent
-  have tan : (1 - u) * (1 - Λ * L - log (1 - u)) ≤ exp (-(Λ * L)) := by
-    have a := add_one_le_exp (-(Λ * L) - log (1 - u))
-    rw [exp_sub, exp_log u1, le_div_iff₀ u1] at a; linarith
-  have key : -offBy u / Λ ^ 2 ≤ -(l * L) + (exp (-(Λ * L)) - 1 + Λ * L) / Λ ^ 2 := by
-    have e2 : -(l * L) = -(u * (Λ * L)) / Λ ^ 2 := by rw [hud]; field_simp
-    rw [e2, ← add_div]
-    refine div_le_div_of_nonneg_right ?_ (sq_nonneg Λ)
-    rw [offBy]; nlinarith
-  rw [neg_div] at key
-  linarith
+  have := hS.off_along hθ L0 (by rw [← hl, ← hud]; linarith) a (S.len_nonneg θ h1) fun t ht => hs _ a t ⟨ht.1, ht.2.trans hh1⟩
+  rwa [b] at this
 
 end Surpyval.NormalDirectSteps
 
