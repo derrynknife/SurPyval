@@ -206,7 +206,9 @@ together or taking a row with a count* :math:`n` *apart into* :math:`n` *rows.*
 *(b) A life may be cut into stays: a unit seen from* :math:`l` *on, with no upper end to
 its window, that failed at* :math:`x` *or was running there, may be typed as one running
 at* :math:`s`\ *, entered at* :math:`l`\ *, and one failed at* :math:`x` *or running
-there, entered at* :math:`s`\ *, for any* :math:`l < s < x`\ *.*
+there, entered at* :math:`s`\ *, for any* :math:`l < s < x`\ *. Without weights that does
+not change* :math:`\ell`\ *. With weights (both stays with that of the unit) it does not
+change* :math:`\ell / k`\ *, with the scale* :math:`k` *of (c), nor the best answer.*
 
 *(c) Without weights the* :math:`\ell` *of joined data is the sum of the two. With
 weights, let* :math:`k = \sum n / \sum n w` *be the scale of each data set and of the
@@ -229,6 +231,7 @@ and so is each region of the likelihood ratio.*
 *Proof.* (a) :math:`\ell` is a sum over units, by Theorem 1. The scale of the weights is
 made of sums over units too. (b) The two terms are
 :math:`\log S(s) - \log S(l)` and what is known at :math:`x` less :math:`\log S(s)`.
+But the data have a row more, so with weights :math:`k` is another number.
 (c) The likelihood weighs a unit by :math:`k w`; so :math:`\ell / k` is
 :math:`\sum n w \log(\cdot)`, a sum over rows without any scale. (d) A number is
 written with the digits that single it out among the computer's numbers, the infinite
@@ -261,8 +264,8 @@ The other measures
      - Another clock
    * - Likelihood
      - same
-     - same
-     - adds up (c)
+     - same; with weights :math:`\ell / k` (b)
+     - adds up; with weights :math:`\ell / k` (c)
      - plus :math:`m \log q`
    * - Numbers at risk; Kaplan-Meier, Nelson-Aalen
      - same
