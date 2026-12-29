@@ -135,8 +135,8 @@ def unlike_the_pages(notes):
         }
         for name in sorted(named - there):
             yield f"{page.stem}: the page has no {name}"
-        for name in sorted(there - named):
-            yield f"{page.stem}: no row for {name}"
+        if there - named:
+            yield f"{page.stem}: no row for {', '.join(sorted(there - named))}"
 
 
 def main(check):
