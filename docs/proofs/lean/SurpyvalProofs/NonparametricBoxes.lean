@@ -38,7 +38,7 @@ lemma row_nonpos (hR : IsRows S V w n) (hp : IsMass p) (h : Possible S p) (i : �
   mul_nonpos_of_nonneg_of_nonpos (hR.pos i).le (sub_nonpos.2 (Real.log_le_log (h i) (massOf_mono hp.nonneg (hR.sub i))))
 
 /-- `logLik` is the log of the likelihood of the rows. -/
-lemma log_pieceLik (hR : IsRows S V w n) (hp : IsMass p) (h : Possible S p) : Real.log (pieceLik S (windowOf V w) n p) = logLik S V w n p := by
+lemma boxes_log_lik (hR : IsRows S V w n) (hp : IsMass p) (h : Possible S p) : Real.log (pieceLik S (windowOf V w) n p) = logLik S V w n p := by
   have hr : ∀ i, 0 < massOf p (S i) / massOf p (windowOf V w i) := fun i => div_pos (h i) (window_pos' hR hp h i)
   rw [pieceLik, Real.log_prod fun i _ => (Real.rpow_pos_of_pos (hr i) _).ne', logLik]
   exact Finset.sum_congr rfl fun i _ => by rw [Real.log_rpow (hr i), Real.log_div (h i).ne' (window_pos' hR hp h i).ne']
@@ -275,7 +275,7 @@ lemma massOf_sub (p q : κ → ℝ) (A : Set κ) : massOf (fun k => p k - q k) A
 
 open Classical in
 /-- The first-order change of the log-likelihood is the sum of the slopes times the changes. -/
-lemma sum_slope (p v : κ → ℝ) : ∑ k, slope S V w n p k * v k = ∑ i, (n i * (massOf v (S i) / massOf p (S i)) - n i * (massOf v (windowOf V w i) / massOf p (windowOf V w i))) := by
+lemma boxes_sum_slope (p v : κ → ℝ) : ∑ k, slope S V w n p k * v k = ∑ i, (n i * (massOf v (S i) / massOf p (S i)) - n i * (massOf v (windowOf V w i) / massOf p (windowOf V w i))) := by
   have e : ∀ (A : ι → Set κ), ∑ k, (∑ i, if k ∈ A i then n i / massOf p (A i) else 0) * v k = ∑ i, n i * (massOf v (A i) / massOf p (A i)) := fun A => by
     simp only [Finset.sum_mul]
     rw [Finset.sum_comm]
@@ -324,10 +324,10 @@ theorem boxes_near_fit (hR : IsRows S V w n) (hl : ∀ j, 0 < l j) (hq : IsMass 
     rw [countOf, Finset.sum_mul, Finset.sum_div]
     exact Finset.sum_congr rfl fun i _ => by split_ifs <;> ring
   have sum1 : logLik S V w n p - logLik S V w n q ≤ ∑ k, D k * v k + ((∑ j, countOf w n j * (massOf v (V j) / l j) ^ 2) / 2 - (∑ i, n i * (massOf v (S i) / t i) ^ 2) / 2) := by
-    rw [hD, sum_slope, ← hN, Finset.sum_div, logLik, logLik, ← Finset.sum_sub_distrib, ← Finset.sum_sub_distrib, ← Finset.sum_add_distrib]
+    rw [hD, boxes_sum_slope, ← hN, Finset.sum_div, logLik, logLik, ← Finset.sum_sub_distrib, ← Finset.sum_sub_distrib, ← Finset.sum_add_distrib]
     exact Finset.sum_le_sum fun i _ => by have := rowS i; have := rowW i; linarith
   have hDq : ∑ k, D k * q k = 0 := by
-    rw [hD, sum_slope]
+    rw [hD, boxes_sum_slope]
     refine Finset.sum_eq_zero fun i _ => ?_
     rw [div_self (hqS i).ne', div_self (window_pos' hR hq hqS i).ne', sub_self]
   have hDv : ∑ k, D k * v k = ∑ k, D k * p k := by
