@@ -477,6 +477,41 @@ What was tried and found: [`notes/counts_15bc.md`](notes/counts_15bc.md).
 | Theorem 15b, *the best* `π` | A number at which the page's slope is at most 0 at the largest `θ` is above every best `π` of the range; and one with the latest trials below. | the same | `betaGeo_best_below`, `betaGeo_best_above` | `CountsCeilingBetaBest` |  |
 | Theorem 15b (iii) | The bound next to `φ = 0`, by the rows that start late and end, or else in its closed form over `w`. | the same | `betaGeo_near_late`, `betaGeo_near_early` | `CountsCeilingBetaBest` |  |
 
+### counts_windows
+
+What was tried and found: [`notes/counts_windows.md`](notes/counts_windows.md).
+
+| Of the page | In one sentence | Data | Lean theorem | File | What is left out |
+| --- | --- | --- | --- | --- | --- |
+| Theorem 16 | If every row starts at the first number of its window, or every row ends at the last one, there is no best NegativeBinomial. | any windows | `negBin_window_none` | `CountsWindowNegBin` |  |
+| Theorem 17 | Else there is one exactly if some member is at least as likely, in the same windows, as every edge law of (a) to (d), each under its own condition. | any windows | `negBin_window_best_iff` | `CountsWindowNegBinIff` |  |
+| Theorem 18 | The log-likelihood is `C - W`, both convex in `(log a, log q)`, and neither falls. | any windows; with every window shut also at `q ≥ 1` | `negBin_window_two_convex`, `negBin_shut_two_convex` | `CountsWindowCeiling` |  |
+| Theorem 19 (a) | Over a box it is at most the highest `C - Λ` at the corners, `Λ` any plane nowhere above `W`; on an edge with the corners of the far side. | any windows | `negBin_window_ceiling_plane`, `negBin_window_ceiling_edge_a`, `negBin_window_ceiling_edge_q` | `CountsWindowCeiling` |  |
+| Theorem 19 (b) | It is at most `C` at the far corner less `W` at the near one. | any windows | `negBin_window_ceiling_ends` | `CountsWindowCeiling` |  |
+| Theorem 19 (c) | It is at most the sum of `n log P(y ≤ b)` at the near corner over the rows that end. | any windows | `negBin_window_ceiling_low` | `CountsWindowCeiling` |  |
+| after Theorem 19 | Near `a = 0`, `q = 1`: the ceiling by the chance `w` to pass the first trial, and the closed form of the best `w`. | rows seen from the start in open windows; the other rows by themselves | `negBin_window_corner`, `corner_best_share` | `CountsWindowCover` |  |
+| Theorem 20 | If finitely many boxes cover, with ceilings at most `ℓ₀` at the edges and `ℓ₀ + δ` elsewhere, there is a best answer, and none is above `ℓ₀ + δ`. | any windows | `negBin_window_cover` | `CountsWindowCover` |  |
+| Theorem 21 | The log-likelihood is strictly concave in the page's numbers; so there is one peak at most, and one point of slope 0. | failures and running units, late entry too; `F₀` a Gamma, LogNormal, InverseGaussian or Rayleigh | `promotion_concave`, `promotion_one_peak`, `promotion_flat_best`, `promotion_four_one_peak` | `PromotionRows`, `PromotionBest` | The climb, which is Lemma 2. |
+| Theorem 22 | There is one highest point with `q = 0`; there is a best answer exactly if `s > 0`; else that point is above every member, and they come as near to it as one likes. | watched from new; failures at two ages, for the Rayleigh at one | `promotion_gamma_exists`, `promotion_lognormal_exists`, `promotion_inverse_gaussian_exists`, `promotion_rayleigh_exists` | `PromotionBest` |  |
+| Theorem 23 (a) | At each shape there is one highest point, a member exactly if `s(b) > 0`. | watched from new, one failure age is enough; `F₀` a Weibull | `promotion_weibull_shape` | `PromotionWeibull` |  |
+| Theorem 23 (b) | The two bounds on `P(b)`, and `P(b) → -∞` at both ends. | the same, failures at two ages | `promotion_weibull_bound_one`, `promotion_weibull_bound_two`, `promotion_weibull_ends` | `PromotionWeibullEnds` |  |
+| Theorem 23 (c), (d), (e) | There is a highest point over all shapes; if `s > 0` at the shape of the best Weibull there is a best answer; and when there is none. | the same | `promotion_weibull_highest`, `promotion_weibull_best`, `promotion_weibull_none` | `PromotionWeibullBest` |  |
+| Theorem 24 | The ceiling between two shapes, the cover, and the test that `s(b) < 0`. | the same | `promotion_weibull_chord`, `promotion_weibull_cover`, `promotion_weibull_edge_test` | `PromotionCeiling` |  |
+| Theorem 25 | With every failure at one age the log-likelihood has no upper limit. | failures and running units, late entry too; the eight families of the page | `promotion_one_age` | `PromotionOneAge` |  |
+| Theorem 26 | When there is no best BetaGeometric: (a), (b) and (c). | any windows | `betaGeo_window_none` | `CountsWindowBetaIff` |  |
+| Theorem 26a | Units all looked at once: a whole curve of best answers if `φ > v`, none if `φ ≤ v`. | one shut window, the two rows of the page | `betaGeo_looked_once` | `CountsWindowBetaOnce` |  |
+| Theorem 27 | There is a best BetaGeometric exactly if some member is at least as likely, in the same windows, as every edge law under which the data are possible. | any windows, some row with `s > e` | `betaGeo_window_best_iff` | `CountsWindowBetaIff` |  |
+| Theorem 28 (a) | On each square `log A`, `log g_j`, `log h_j` and `log M(s, t)` are convex and do not fall. |  | `betaGeo_logs_convex` | `CountsBetaParts` |  |
+| Theorem 28 (b), (c) | So are `Ψ_j` and `G` where the page's `k_j` and `K` are large enough. |  | `betaGeo_psi_convex`, `betaGeo_G_convex` | `CountsBetaParts` |  |
+| Theorem 28 (d) | In which directions `R(s, t)` and `A / h_j` rise, and at which corners they are highest. |  | `betaGeo_pass_rises`, `betaGeo_square_rises`, `betaGeo_box_corners` | `CountsBetaParts` |  |
+| after Theorem 28 | `ℓ = C - W` with the weights of the page, whichever sets are written in the first way; both are convex and do not fall. | any windows | `ell_eq`, `betaGeo_two_parts`, `betaGeo_sides_convex` | `CountsBetaSplit`, `CountsBetaCeiling` |  |
+| Theorem 29 (a) | Over a box `ℓ` is at most the highest `C - Λ` at the corners; on an edge at those of the far side. | any windows; at `A = B = 0` no unit seen from the start in an open window | `betaGeo_ceiling_plane`, `betaGeo_ceiling_edge_u`, `betaGeo_ceiling_edge_v`, `tangent_below` | `CountsBetaCeiling` |  |
+| Theorem 29 (b) | It is at most `C` at the far corner less `W` at the near one, on an edge, on two or on none. | the same | `betaGeo_ceiling_ends` | `CountsBetaCeiling` |  |
+| Theorem 29 (c) | Near `A = B = 0`: `E log(1 + δ - w) + L log w` and the other rows. | any windows | `betaGeo_ceiling_corner` | `CountsBetaCover` |  |
+| Theorem 29 (d) | The cover. | any windows | `betaGeo_window_cover` | `CountsBetaCover` |  |
+| Theorem 30 | At a given baseline the log-likelihood is concave in the coefficients, strictly if the covariates of the rows that say something span the space. | any censoring, no windows | `odds_one_peak` | `CountsOdds` |  |
+| Theorem 31 | The page's four units have two local maxima, at the page's points and with its values. | the four units | `odds_two_peaks` | `CountsOddsTwo`, `IntervalJets` |  |
+
 ### cox
 
 What was tried and found: [`notes/cox.md`](notes/cox.md).
@@ -838,7 +873,7 @@ What was tried and found: [`notes/limited_share.md`](notes/limited_share.md).
 | "With no running row" | A share below 1 is worse than `p = 1`, and there the log-likelihood is strictly concave in `θ`. | exact failures | `limited_share_none_running` | `LimitedShareOwn` | – |
 | Theorem 6 | No member is more than `Δ + (n_F - W) abs φ₁ + abs(s (φ₁ - φ₀))` above the numbers of a search. | exact failures and running units | `limited_share_gap` | `LimitedShareGap` | `Δ` is a hypothesis, as on the page; the rounding |
 | Theorem 7 | The bound on a triangle of `(a, b)`. | all rows of the page | `limited_share_triangle` | `LimitedShareGap` | – |
-| Theorem 8 | Gamma, Beta: as Theorem 1, *if* `C` goes to minus infinity on every way out of the parameters. | all rows of the page, and for the Beta ranges that end at 1 | `limited_share_gamma_iff`, `limited_share_gamma_exists`, `limited_share_beta_iff`, `limited_share_beta_exists` | `LimitedShareGather`, `LimitedShareGammaBeta` | What is supposed is the hypothesis `WaysOut` |
+| Theorem 8 | Gamma, Beta: as Theorem 1. | all rows of the page, and for the Beta ranges that end at 1 | `limited_share_gamma_best`, `limited_share_beta_best`; on the way `gamma_all_ways_out`, `beta_ways_out`, `limited_share_gamma_iff`, `limited_share_gamma_exists`, `limited_share_beta_iff`, `limited_share_beta_exists` | `LimitedShareSolved`, `GammaBetaGompertzBetaWays`, `LimitedShareGather`, `LimitedShareGammaBeta` |  |
 | Theorem 9 | No member is as high as the best of all masses with three ends or more; with two and with one, exactly when the page says so. | rows without an exact failure | `limited_share_three`, `limited_share_two`, `limited_share_one` | `LimitedShareLevel` | – |
 | "How the code knows that no choice is above `S`" | None is, if no slope is above the weight of all rows, and only then. | rows without an exact failure | `limited_share_no_law`, `limited_share_moved` | `LimitedShareAnyLaw` | The rounding |
 
