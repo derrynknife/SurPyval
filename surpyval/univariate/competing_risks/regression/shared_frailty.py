@@ -1654,7 +1654,7 @@ class CompetingRisksFrailty(
         rates: npt.NDArray,
     ) -> tuple[float, float] | None:
         """:meth:`_share_ends` on one way, where no two causes are
-        Exponentials: the age of the failure goes to 0, and there the cause
+        Exponentials (docs/proofs/frailty.rst, Theorem 24): the age of the failure goes to 0, and there the cause
         with the largest rate for its shape, ``rate / beta``, has all of
         them. So the share is 0 or 1, and either is an end where the
         parameters that make it so are within the level; where both are, the
@@ -1691,13 +1691,13 @@ class CompetingRisksFrailty(
             other = j if place == shape[k] else k
             own = np.arange(lik.size) == place
             to = np.log(rates[k if place == shape[k] else j])
-            deviance, there = self._least_from(
-                [best],
-                rate,
-                tied=lambda u, own=own, to=to, other=other, place=place: (
-                    u + own * (to - pace(u, other) - u[place])
-                ),
-            )
+
+            def level_with(
+                u: Any, own: Any = own, to: Any = to, at: Any = (place, other)
+            ) -> Any:
+                return u + own * (to - pace(u, at[1]) - u[at[0]])
+
+            deviance, there = self._least_from([best], rate, tied=level_with)
             if deviance <= crit:
                 if any(pace(there, k) < pace(there, i) - 1e-9 for i in others):
                     return None

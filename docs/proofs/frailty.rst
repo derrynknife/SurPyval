@@ -701,20 +701,27 @@ the causes one rate there. Then every hazard in it has the same rate, above 0, o
 all of it, on both; and along :math:`w'` its hazards change by one factor, which leaves
 that as it is. :math:`\blacksquare`
 
-**The incidence there.** Let the hazard of some cause at :math:`z` grow on a way :math:`w`,
-and let the baselines be :math:`\Lambda_k(t) = t^{b_k}`, :math:`b_k = 1` for an Exponential.
-*The chance to have failed by any age* :math:`t > 0` *tends to 1, and the incidence of
-cause* :math:`k` *at* :math:`t` *to its share of the failures among the causes with the
-largest* :math:`r_j(z) / b_j`: *all of them if it is alone there, none if it is not one of
-these, and its hazard over the sum of theirs if they have the same shape.* Given the
-frailty :math:`u`, the cumulative hazard of cause :math:`j` at the age :math:`e^{-s v} y`,
-:math:`v` that largest number, is :math:`u \, e^{s (r_j - b_j v)} e^{a_j + z \cdot \beta_j}
-y^{b_j}`. It does not depend on :math:`s` for those causes, and goes to 0 for the others. So
-on the scale of :math:`y` the first failure has a law in the limit, of those causes alone
-and with every unit failing, and :math:`e^{s v} t \to \infty` as :math:`v > 0`. The share
-depends on :math:`u` in no case named, and so it is that of the population.
-So the extremes of the incidence over a likelihood region include those of
-this share over the :math:`\phi` and :math:`\theta` with :math:`\ell_w(\phi, \theta) > c`.
+**Theorem 24.** *(The incidence there.) Let the hazard of some cause at* :math:`z` *grow
+on a way* :math:`w`, *and let the cumulative hazards of the baselines be in proportion to*
+:math:`t^{b_k}`, :math:`b_k = 1` *for an Exponential. Let* :math:`J` *be the causes with
+the largest* :math:`r_j(z) / b_j`. *As* :math:`s \to \infty` *the chance to have failed by
+any age* :math:`t > 0` *tends to 1, and the incidence at* :math:`t` *of a cause outside*
+:math:`J` *to 0. That of a cause in* :math:`J` *tends to 1 if it is alone there, and to its
+hazard at* :math:`z` *over the sum of those of* :math:`J` *if these have one shape.*
+
+*Proof.* Let :math:`v` be that largest number, above 0. Given the frailty :math:`u`, the
+cumulative hazard of cause :math:`j` at the age :math:`e^{-s v} y` is :math:`u \, e^{s (r_j -
+b_j v)}` times what it is at :math:`y` for :math:`\phi`. For the causes in :math:`J` that
+does not depend on :math:`s`, and for the others it goes to 0. So on the scale of
+:math:`y` the age and the cause of the failure have a law in the limit, that of the causes
+of :math:`J` alone, in which every unit fails; and :math:`t` is at :math:`y = e^{s v} t \to
+\infty`. The share of a cause in it is 1 if it is alone. With one shape the hazards of
+:math:`J` are in one proportion at every age, and the share is that of its own. Neither
+depends on :math:`u`, so the average over :math:`u` is the same. :math:`\blacksquare`
+
+So the extremes of the incidence over a likelihood region that holds
+hazards on :math:`w` include those of this share over the :math:`\phi` and :math:`\theta`
+with :math:`\ell_w(\phi, \theta) > c`.
 
 **What this says of each model.**
 

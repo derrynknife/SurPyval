@@ -194,6 +194,13 @@ label changes. What it needed beyond section 5:
   times as far as a parabola's, and the steps missed a second branch of the
   profile (2.0934 for 2.1887; today's search finds it). Past 1.5 it is today's
   search that answers. With 25 items and more it was below 1.4.
+- A look for another branch (`_no_other_branch`). Where the end is aside of
+  straight out from the estimate, the target is held just beyond the end and
+  the steps go downhill, from straight out and from the other side of it. If
+  they come to a place in the region, the end is not the first crossing of the
+  profile, and the search is asked. On seven models of the conformance suite
+  none of 172 ends changed or was handed over by it, and the time is the same
+  to a fifth (`other_branch_cost.py`).
 
 Trials, seeds fixed before the first run:
 
@@ -201,7 +208,8 @@ Trials, seeds fixed before the first run:
 |---|---|
 | Against today's search (`trial_against_search.py`), several versions of the code in turn | 48 bounds that both gave, all within 1e-6; today's was stopped after 200 s on others |
 | Against a constrained optimiser from 3 or 6 random starts (`trial_further_out.py`), the last version | 187 ends, 15 to 25 items, 95% and 99%: none with anything further out. Before the look along the axes: 1 in 356 |
-| Made-up wavy regions in two dimensions (`made_up_regions.py`) | 700: 2 short ends and 8 handed over; today's search 2 short ends. (Before the look along the axes; not run again) |
+| Made-up wavy regions in two dimensions (`made_up_regions.py`) | 700: 2 short ends and silent (numbers 286, 463), 8 handed over. With the look for another branch: 0 short, 10 handed over |
+| 3,000 more, other seeds (`made_up_regions_again.py`), against the first crossing of the profile on a grid | 2 short and 25 handed over; without that look 5 and 22; today's search 7 short, silent. The 2 are short in today's search too, by the same |
 
 Seconds on the conformance fits, one thread, one other program running, today |
 new: `param_cb` of the marker's effect 34 | 2.2 (value), 35 | 3.4 (AFT), 75 | 5.6
@@ -228,11 +236,45 @@ the ages there are, the sums are the same to the last bit: `b` 36 s to 11 s,
 | `coef_0` | -0.26164, 1.30609 | same to 4e-10 | 9, 529 |
 | `cumulative_effect` | 0.0041113, **0.0110651** | 0.0041113, **infinite** | 26, 670 |
 
-The infinite end is wrong. `effect_of_a_fading_exposure.py` holds the effect and
-frees all else, from four starts that all come to the same lowest point: half
-the deviance is 1.9143 at 0.01106 and 1.9395 at 0.01108 (the critical value is
-1.9207), 5.1 at 0.013, 9.7 at 0.015 and 18.3 at 0.018. On the way the baseline's
-shape falls from 0.40 to 0.09, and `alpha` runs far past any number of days.
+The infinite end is wrong, and not by the definition only: the region closes on
+that side for good. Half the deviance with the effect held and all else free
+(`effect_of_a_fading_exposure.py`, the lowest from four starts; the critical
+value is 1.9207):
+
+| Effect | 0.01106 | 0.01108 | 0.013 | 0.02 | 0.03 | 0.05 | 0.1 | 0.3 | 1 |
+|---|---|---|---|---|---|---|---|---|---|
+| | 1.9143 | 1.9395 | 5.10 | 24.7 | 58.9 | 120 | 212 | 269.8 | 272.4 |
+
+To 0.1 all four starts came to the same, at 0.3 three, at 1 one alone (so that
+is only known to be no more than 272.4). Without bound it goes to a limit: an
+item then fails when its exposure crosses a level, for which there is a closed
+formula (`effect_without_bound.py`), and its least is 269.8 from nine starts. So
+it does not come down again far out. On the way the baseline's shape falls from
+0.40 to 0.
 
 `alpha` and `beta` of this fit are left to the search: the steps do not settle
 (`alpha` is estimated at 2.9e7 days: these 40 items do not tell it).
+
+Fits of this model before and after, 16 items (two causes: the suite's data),
+exponential and window weights: right, left and interval censored, late entry
+(`tl`, and as `t`) and two causes have the same parameters, likelihood and
+covariance to the last bit; right truncation the same first 12 likelihoods (its
+fit takes too long). `fading_fits_to_the_bit.py`. Accelerated models take no
+`weight`.
+
+Another end that differs, met in a second reading of this code: a sample of 12
+to 30 items, the lower 99% end of `corr_a_b`, Newton -1 and the search -0.8315.
+Newton is right: with a likelihood written from the model alone and `sd_b` next
+to 0, half the deviance is 2.926 at every correlation from -0.85 to -1 (the
+critical value is 3.317).
+
+## 8. What was left out, and what it would save
+
+- The reduced likelihood (sections 2 to 4): one likelihood and its slopes 3 to 5
+  times quicker, two markers' slopes 1.8. In today's search that made 40 s into
+  18 and 18 into 12, and nothing with two causes. With Newton in place it was
+  not measured; the bounds that take 2 to 6 s could at most follow the
+  likelihood. Written in compiled code it is far quicker (both ends in 20 ms),
+  but the package has none. Further out it needs more nodes, and a check.
+- A fit by Newton: 8 to 10 evaluations where it was tried. Not tried in the
+  package.
