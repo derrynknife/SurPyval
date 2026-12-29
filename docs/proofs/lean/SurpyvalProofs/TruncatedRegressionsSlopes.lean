@@ -102,39 +102,41 @@ theorem logistic_slopes {row : LineRow} (hr : row.Legal) (hb : 0 < b) :
       filter_upwards [lt_mem_nhds hb] with b' hb'
       exact log_density hb'
 
-variable {μ0 μ1 b0 b1 : ℝ} (h0 : 0 < b0) (hμ : μ0 ≤ μ) (hμ' : μ ≤ μ1) (hb0 : b0 ≤ b) (hb1 : b ≤ b1)
-include h0 hμ hμ' hb0 hb1
+variable {μ0 μ1 b0 b1 : ℝ} (hb : 0 < b) (hμ : μ0 ≤ μ) (hμ' : μ ≤ μ1) (hb0 : b0 ≤ b) (hb1 : b ≤ b1)
+include hb hμ hμ' hb0 hb1
 
-/-- **Lemma 17**, logistic: between which numbers each part is. -/
+/-- **Lemma 17**, logistic: between which numbers each part is. The least `b0` of the cell may be 0; then `1/b` has no upper number. (And where the cell goes on for ever in `b`, `p` is still at
+most 1 and the means at most `B`: `J_slopes`.) -/
 theorem logistic_parts :
-    (∀ v : ℝ, 0 ≤ v → logisF (μ0 + b0 * v) ≤ logisF (μ + b * v) ∧ logisF (μ + b * v) ≤ logisF (μ1 + b1 * v)) ∧ (1 / b1 ≤ 1 / b ∧ 1 / b ≤ 1 / b0) ∧
+    (∀ v : ℝ, 0 ≤ v → logisF (μ0 + b0 * v) ≤ logisF (μ + b * v) ∧ logisF (μ + b * v) ≤ logisF (μ1 + b1 * v)) ∧ (1 / b1 ≤ 1 / b ∧ (0 < b0 → 1 / b ≤ 1 / b0)) ∧
       ∀ A B : ℝ, A < B → meanIn A B b0 ≤ meanIn A B b ∧ meanIn A B b ≤ meanIn A B b1 := by
   have m := logis_tame.strictMono.monotone
-  have hb := h0.trans_le hb0
   refine ⟨fun v hv => ⟨m (add_le_add hμ (mul_le_mul_of_nonneg_right hb0 hv)), m (add_le_add hμ' (mul_le_mul_of_nonneg_right hb1 hv))⟩,
-    ⟨one_div_le_one_div_of_le hb hb1, one_div_le_one_div_of_le h0 hb0⟩, fun A B hAB => ?_⟩
+    ⟨one_div_le_one_div_of_le hb hb1, fun h => one_div_le_one_div_of_le h hb0⟩, fun A B hAB => ?_⟩
   have mm : StrictMono (meanIn A B) := strictMono_of_deriv_pos fun b => by rw [(J_slopes hAB b).2.1.deriv]; exact (J_slopes hAB b).2.2.1
   exact ⟨mm.monotone hb0, mm.monotone hb1⟩
 
 /-! ## The smallest value's law -/
 
 /-- **Lemma 17**, smallest value: between which numbers each part is. The hazard from a finite age `A ≥ 0` rises with `μ` and `b`; from the start it is `e^(μ + b B) / b`, whose part in `b` falls to
-`b = 1/B` and rises after it; `f(H)` falls with the hazard; the means rise with `b`. -/
+`b = 1/B` and rises after it (`start_least`); `f(H)` falls with the hazard; the means rise with `b`. The least `b0` of the cell may be 0, but for the mean from the start, `B - 1/b`, which has no
+lower number then. -/
 theorem smallest_parts :
     (∀ A B : ℝ, 0 ≤ A → A < B → hazIn μ0 b0 A B ≤ hazIn μ b A B ∧ hazIn μ b A B ≤ hazIn μ1 b1 A B) ∧
       (∀ B : ℝ, hazIn μ b ⊥ B = exp μ * (exp (b * B) / b) ∧ exp μ0 ≤ exp μ ∧ exp μ ≤ exp μ1) ∧
       (∀ t t' : ℝ, t ≤ t' → eps t' ≤ eps t ∧ 0 < eps t' ∧ eps t < 1) ∧
-      ∀ (A : EReal) (B : ℝ), A < B → meanE A B b0 ≤ meanE A B b ∧ meanE A B b ≤ meanE A B b1 := by
-  have hb := h0.trans_le hb0
-  refine ⟨fun A B hA hAB => ?_, fun B => ⟨?_, exp_le_exp.2 hμ, exp_le_exp.2 hμ'⟩, fun t t' h => ⟨eps_anti h, eps_pos _, eps_lt_one _⟩, fun A B hAB => ?_⟩
+      (∀ A B : ℝ, A < B → meanIn A B b0 ≤ meanIn A B b ∧ meanIn A B b ≤ meanIn A B b1) ∧ ∀ B : ℝ, (0 < b0 → meanE ⊥ B b0 ≤ meanE ⊥ B b) ∧ meanE ⊥ B b ≤ meanE ⊥ B b1 := by
+  refine ⟨fun A B hA hAB => ?_, fun B => ⟨?_, exp_le_exp.2 hμ, exp_le_exp.2 hμ'⟩, fun t t' h => ⟨eps_anti h, eps_pos _, eps_lt_one _⟩, fun A B hAB => ?_, fun B => ⟨fun h => ?_, ?_⟩⟩
   · have mJ : Monotone (J A B) := monotone_of_deriv_nonneg (fun b => (J_slopes hAB b).1.differentiableAt) fun b => by
       rw [(J_slopes hAB b).1.deriv]; exact hA.trans (J_slopes hAB b).2.2.2.1
     exact ⟨exp_le_exp.2 (add_le_add hμ (mJ hb0)), exp_le_exp.2 (add_le_add hμ' (mJ hb1))⟩
   · rw [hazIn, JE_bot, ← add_sub_assoc, exp_sub, exp_log hb, exp_add]; ring
-  · have := mean_var_between hAB h0 hb0 hb1
-    exact ⟨this.1, this.2.1⟩
+  · have mm : StrictMono (meanIn A B) := strictMono_of_deriv_pos fun b => by rw [(J_slopes hAB b).2.1.deriv]; exact (J_slopes hAB b).2.2.1
+    exact ⟨mm.monotone hb0, mm.monotone hb1⟩
+  · simp only [meanE_bot]; exact sub_le_sub_left (inv_anti₀ h hb0) B
+  · simp only [meanE_bot]; exact sub_le_sub_left (inv_anti₀ hb hb1) B
 
-omit h0 hμ hμ' hb0 hb1
+omit hb hμ hμ' hb0 hb1
 
 /-- `e^(b B) / b` for `B > 0`: least at `b = 1/B`, falling before it and rising after it. (For `B = 0` it falls all the way.) -/
 theorem start_least {B : ℝ} (hB : 0 < B) : AntitoneOn (fun b : ℝ => exp (b * B) / b) (Ioc 0 (1 / B)) ∧ MonotoneOn (fun b : ℝ => exp (b * B) / b) (Ici (1 / B)) := by
@@ -225,6 +227,25 @@ theorem smallest_slopes {row : LineRow} (hr : row.Legal) (hb : 0 < b) :
             filter_upwards [lt_mem_nhds hb] with b' hb' using e μ b' hb'
     simp only [smallRow]
     exact ⟨(way.1.neg.add (far hse).1).sub (far w).1, (way.2.neg.add (far hse).2).sub (far w).2⟩
+
+/-- **Lemma 17** for an Exponential, `b` held at 0 and every entry at a finite age: the slope of a row in `μ`. (Its parts are between the numbers of `smallest_parts` with `b0 = b = b1 = 0`:
+`hazOver_constant`, `eps_anti`.) -/
+theorem exponential_slope {l : ℝ} {r : EReal} {n μ : ℝ} (hlr : (l : EReal) < r) :
+    (∀ s : ℝ, HasDerivAt (expTerm ⟨.at s, l, r, n⟩) (1 - exp μ * (s - l) - atEnd (fun r => eps (μ + J l r 0)) r) μ) ∧
+      ∀ (s : ℝ) (e : EReal), s < e → HasDerivAt (expTerm ⟨.within s e, l, r, n⟩) (-(exp μ * (s - l)) + atEnd (fun e => eps (μ + J s e 0)) e - atEnd (fun r => eps (μ + J l r 0)) r) μ := by
+  have far : ∀ (A : ℝ) (B : EReal), HasDerivAt (fun μ => atEnd (fun r => -q (μ + J A r 0)) B) (atEnd (fun r => eps (μ + J A r 0)) B) μ := fun A B => by
+    induction B with
+    | bot => simp only [atEnd_bot]; exact hasDerivAt_const _ _
+    | top => simp only [atEnd_top]; exact hasDerivAt_const _ _
+    | coe B => simp only [atEnd_coe]; exact failing_by_mu (A := (A : EReal)) μ 0
+  have ran : ∀ s : ℝ, HasDerivAt (fun μ => hazOver μ 0 l s) (exp μ * (s - l)) μ := fun s => by
+    simp only [hazOver_constant]; exact (hasDerivAt_exp μ).mul_const _
+  refine ⟨fun s => ?_, fun s e hse => ?_⟩
+  · rw [show expTerm ⟨.at s, l, r, n⟩ = fun μ => μ - hazOver μ 0 l s - atEnd (fun r => -q (μ + J l r 0)) r from funext fun μ => (exponential_row hlr).1 s]
+    exact ((hasDerivAt_id μ).sub (ran s)).sub (far l r)
+  · rw [show expTerm ⟨.within s e, l, r, n⟩ = fun μ => -hazOver μ 0 l s + atEnd (fun e => -q (μ + J s e 0)) e - atEnd (fun r => -q (μ + J l r 0)) r from
+      funext fun μ => (exponential_row hlr).2 s e hse]
+    exact ((ran s).neg.add (far s e)).sub (far l r)
 
 end moves
 
@@ -433,6 +454,7 @@ theorem ran_on_slopes {l s : ℝ} (hls : l < s) {μ q : ℝ} (h : 0 < q) :
 #print axioms logistic_parts
 #print axioms smallest_slopes
 #print axioms smallest_parts
+#print axioms exponential_slope
 #print axioms start_least
 #print axioms normal_slopes
 #print axioms normal_means_fall

@@ -3,6 +3,15 @@
 Proofs: Shared Frailty
 ======================
 
+.. What Lean has, written by scripts/proof_record.py: edit LEAN in
+   surpyval/utils/theorems.py
+
+**Not checked by Lean.** What this page shows is worked out here, and Lean has not
+checked it, also where this page calls it proven. :doc:`/What Is Proven` says what the
+difference is.
+
+.. (the end of what Lean has)
+
 This page proves what SurPyval says of the shared frailty fits:
 ``WeibullFrailty``, ``ExponentialFrailty``, ``CompetingRisksFrailty``,
 ``CoxFrailty`` and, for one random intercept, ``CoxMixedEffects``. For each: on
@@ -635,9 +644,9 @@ units alone whose rate is :math:`G_g`.
 *nothing. Otherwise the log-likelihood tends to* :math:`-\infty`.
 
 *(b) The ways that meet the conditions of (a) in the groups with a failure, those on*
-:math:`A'_g` *left out, and have* :math:`G_g \le 0` *in each group with neither a failure
-nor a late entry, are a closed convex cone given by linear equations and
-inequalities. Each is a sum, with weights above 0, of its rays: of the extreme rays of
+:math:`A'_g` *left out, and have* :math:`G_g = 0` *in each group with a failure and no
+late entry and* :math:`G_g \le 0` *in each with neither a failure nor a late entry, are a
+closed convex cone given by linear equations and inequalities. Each is a sum, with weights above 0, of its rays: of the extreme rays of
 its part across the lines that it holds, and of vectors of a basis of these lines and
 their negatives. And if the way meets the condition on* :math:`A'_g` *in the groups with a
 failure, so does each of these rays.*
@@ -649,13 +658,6 @@ Then* :math:`\sup \ell_w \le \sup \bar\ell_\rho`. *If* :math:`r_k(z) > 0` *on*
 causes have one rate at* :math:`z`, *a group with no failure whose units all have the
 covariates* :math:`z` *may be kept in* :math:`\bar\ell_\rho`, *for such* :math:`w` *and*
 :math:`\rho`.
-
-So let :math:`c` be the log-likelihood at the edge of a likelihood region. If
-:math:`\sup \ell_\rho > c` on a ray whose hazards at :math:`z` grow, and whose groups with no
-failure meet (a) too, the region holds hazards at :math:`z` of any size, and an upper
-bound on them has no end. If :math:`\sup \bar\ell_\rho < c` on every ray whose hazards at
-:math:`z` grow, it holds none on any way. Without groups that have no failure the
-two are the same number, and one or the other is the case.
 
 *Proof.* (a) A group adds :math:`\sum_f \log h_f + \sum_{j < D} \log(1 + j \theta) - (D +
 1/\theta) \log(1 + \theta H_g) + (1/\theta) \log(1 + \theta A_g)`. Along the way :math:`H_g =
@@ -700,6 +702,13 @@ the causes one rate there. Then every hazard in it has the same rate, above 0, o
 :math:`w` and on :math:`\rho`. So it adds :math:`-(1/\theta) \log (H_g / A_g)`, the sums over
 all of it, on both; and along :math:`w'` its hazards change by one factor, which leaves
 that as it is. :math:`\blacksquare`
+
+So let :math:`c` be the log-likelihood at the edge of a likelihood region. If
+:math:`\sup \ell_\rho > c` on a ray whose hazards at :math:`z` grow, and whose groups with no
+failure meet (a) too, the region holds hazards at :math:`z` of any size, and an upper
+bound on them has no end. If :math:`\sup \bar\ell_\rho < c` on every ray whose hazards at
+:math:`z` grow, it holds none on any way. Without groups that have no failure the
+two are the same number, and one or the other is the case.
 
 **Theorem 24.** *(The incidence there.) Let the hazard of some cause at* :math:`z` *grow
 on a way* :math:`w`, *and let the cumulative hazards of the baselines be in proportion to*
@@ -1475,7 +1484,8 @@ all :math:`\phi` and all :math:`\theta \le \theta_1`.
 :math:`\mathcal{L}(1)` is log-concave in :math:`\phi`, so the first is highest and
 lowest, and the second lowest, at a corner. :math:`E[\tau_i]` rises with both ends,
 and :math:`\mathrm{Var}(\tau_i) = 1 - \Delta^2 e^{-\Delta} / (1 - e^{-\Delta})^2` with
-:math:`\Delta = H_R - H_L`. The third derivative over :math:`\mathcal{L}` is
+:math:`\Delta = H_R - H_L`, with which it rises (it is :math:`1 - (x / \sinh x)^2`,
+:math:`x = \Delta / 2`). The third derivative over :math:`\mathcal{L}` is
 :math:`s_1^3 + 3 s_1 s_2 + s_3`, with :math:`s_k` the derivatives of :math:`\log
 \mathcal{L}`: :math:`s_1` is the bracket above, :math:`-m \le s_2 \le 0`, and
 :math:`|s_3| \le 2 m + \sum_i \Delta_i`, as the third cumulant of a variable in a range

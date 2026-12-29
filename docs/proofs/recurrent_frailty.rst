@@ -3,6 +3,15 @@
 Recurrent Events: Systems That Differ
 =====================================
 
+.. What Lean has, written by scripts/proof_record.py: edit LEAN in
+   surpyval/utils/theorems.py
+
+**Not checked by Lean.** What this page shows is worked out here, and Lean has not
+checked it, also where this page calls it proven. :doc:`/What Is Proven` says what the
+difference is.
+
+.. (the end of what Lean has)
+
 This page proves when the recurrent-event models with a frailty, and
 ``pooled_rate``, have a best answer, how many peaks their likelihoods can have,
 when a climb reaches the best, and what the package shows of the fit in hand.
@@ -1355,7 +1364,7 @@ The likelihood at :math:`\delta` is the mean over :math:`\beta` of
 and as :math:`\theta \to 0` for a variance of 0. :math:`\blacksquare`
 
 **Theorem 25.** (the fit in hand). *Let there be a best answer by Theorem 18. If
-the best variances are both above 0, then for every* :math:`\epsilon > 0`
+no best answer has a variance of 0, then for every* :math:`\epsilon > 0`
 *finitely many ceilings show that nothing is more than* :math:`\epsilon` *above a
 fit that is best.*
 

@@ -3,6 +3,15 @@
 The Weibull Shape Without a Search
 ==================================
 
+.. What Lean has, written by scripts/proof_record.py: edit LEAN in
+   surpyval/utils/theorems.py
+
+**Checked by Lean in part.** In Lean: Theorems 6 and 7. In Lean with limits: Lemma 1
+(left out: (a)). Everything else is worked out here, and Lean has not checked it, also
+where this page calls it proven. :doc:`/What Is Proven` says what the difference is.
+
+.. (the end of what Lean has)
+
 *In plain words.* The best Weibull for failures at known ages, with or without units still running, is found by solving one equation for the shape. Can the answer be written down instead?
 
 - **Not with** :math:`+, -, \times, /` **and roots.** With failures at three different ages or more no such formula in the logs of the ages gives the best shape, whatever constants are in it (Theorems 1 and 2).

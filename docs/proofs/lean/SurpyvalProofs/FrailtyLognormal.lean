@@ -27,15 +27,20 @@ lemma moment_lognormal {θ : ℝ} (hθ : 0 ≤ θ) (s : ℝ) :
   rw [← h]
   congr 1; ext w; rw [← exp_mul]; simp only [id]; ring_nf
 
-/-- **Lemma 1** of `frailty.rst` for the lognormal, over the variances up to `Θ`. -/
-theorem lognormal_tails (Θ : ℝ) (N : ℕ) :
-    ∃ C c, 0 < c ∧ ∀ θ ∈ Icc 0 Θ, Tails (lognormalLaw θ) N C c := by
-  refine ⟨_, 1, one_pos, fun θ hθ => tails_of_moments (lognormalLaw_isFrailty θ)
-    (B := exp (|Θ| / 2)) one_pos le_rfl (one_le_exp (by positivity)) ?_ N⟩
+/-- A lognormal frailty and its inverse have a bounded mean over the variances up to `Θ`. -/
+lemma lognormal_moments (Θ : ℝ) :
+    1 ≤ exp (|Θ| / 2) ∧ ∀ θ ∈ Icc 0 Θ, Moments (lognormalLaw θ) 1 (exp (|Θ| / 2)) := by
+  refine ⟨one_le_exp (by positivity), fun θ hθ => ?_⟩
   have h : exp (θ * 1 ^ 2 / 2) ≤ exp (|Θ| / 2) := exp_le_exp.mpr (by linarith [hθ.2, le_abs_self Θ])
   refine ⟨integrable_exp_gauss _ _, ?_, integrable_exp_gauss _ _, ?_⟩
   · rw [moment_lognormal hθ.1]; exact h
   · rw [moment_lognormal hθ.1, neg_sq]; exact h
+
+/-- **Lemma 1** of `frailty.rst` for the lognormal, over the variances up to `Θ`. -/
+theorem lognormal_tails (Θ : ℝ) (N : ℕ) :
+    ∃ C c, 0 < c ∧ ∀ θ ∈ Icc 0 Θ, Tails (lognormalLaw θ) N C c :=
+  ⟨_, 1, one_pos, fun θ hθ => tails_of_moments (lognormalLaw_isFrailty θ) one_pos le_rfl
+    (lognormal_moments Θ).1 ((lognormal_moments Θ).2 θ hθ) N⟩
 
 /-- What a group adds with a lognormal frailty, over a normal variable of variance 1. -/
 lemma mass_lognormal_std {θ : ℝ} (hθ : 0 ≤ θ) (D : ℕ) (H : ℝ) :
@@ -74,7 +79,7 @@ theorem lognormal_best_bounded (hs : d.Spans) (hn : ∀ v, ¬ d.Separates v) {K 
       d.logLik φ' (lognormalLaw θ') ≤ d.logLik φ (lognormalLaw θ) := by
   obtain ⟨Θ, hΘ⟩ := hK.bddAbove
   obtain ⟨C, c, hc, h⟩ := lognormal_tails Θ (Fintype.card F)
-  exact exists_best d hs hn hK hK0 (fun θ _ => lognormalLaw_isFrailty θ) hc
+  exact frailty_exists_best d hs hn hK hK0 (fun θ _ => lognormalLaw_isFrailty θ) hc
     (fun θ hθ => h θ ⟨hKp θ hθ, hΘ hθ⟩) fun D H hH => (lognormal_continuousOn D hH).mono hKp
 
 #print axioms lognormal_tails

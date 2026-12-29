@@ -1,5 +1,7 @@
 # offsets_mixtures.rst in Lean
 
+Read: READY at 9abffd455
+
 Files `OffsetsMixtures*.lean`. "Any row" is an exact failure, a unit still running, one found failed by an age, and an interval,
 with weights above 0 and ties.
 

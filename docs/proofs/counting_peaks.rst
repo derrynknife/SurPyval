@@ -3,6 +3,24 @@
 Counting the Peaks of One Likelihood
 ====================================
 
+.. What Lean has, written by scripts/proof_record.py: edit LEAN in
+   surpyval/utils/theorems.py
+
+**Checked by Lean in part.** In Lean: Theorem 7. In Lean with limits: Theorem 1 (left
+out: (c), (d)); Theorem 8 (for ``Weibull``); Theorem 10a (for ``Weibull``; for
+``Gompertz``); Theorem 10b (for ``Weibull``; for ``Gompertz``); Theorem 11 (for
+``Weibull``, left out: that the rows have limits at the shape 0; for ``Gompertz``, left
+out: (a)); Theorem 12 (for ``Gompertz``); Theorem 13 (for ``Normal``, ``LogNormal``,
+left out: a regression, with more than one mean); Theorem 14 (for ``Normal``,
+``LogNormal``); Theorem 15 (for ``Normal``, ``LogNormal``, left out: that chords find
+the highest of the sum); Theorem 16 (for ``Weibull``); Theorem 17 (for ``Weibull``);
+Theorem 18 (for ``Weibull``, left out: a count that begins at the shape 0); Theorem 19
+(for ``Exponential``, ``Rayleigh``). Everything else is worked out here, and Lean has
+not checked it, also where this page calls it proven. :doc:`/What Is Proven` says what
+the difference is.
+
+.. (the end of what Lean has)
+
 *In plain words.* A likelihood with two parameters is a landscape, and a search can stop on the
 wrong hill. For some families the second parameter has one best value at each value of the first. Then
 the landscape has a ridge, the ridge is a curve in one number, and the hills of the landscape are the
@@ -108,15 +126,19 @@ exactly at an age in :math:`F`. Every kind of row is of this form: failures, run
 **Theorem 2.** *At a given value of the first parameter let the density of the age* :math:`y` *be*
 :math:`g(y) e^{\eta \, T(y)} / Z(\eta)`, *with* :math:`T` *strictly monotone and* :math:`\eta` *in an open interval,
 one to one with the second parameter. (a) If every row is an exact failure, the log-likelihood is strictly concave in*
-:math:`\eta`, *in any windows. (b) If* :math:`T` *has a log-concave density, the same is true of all rows in all windows, but for one case: the law of* :math:`T` *is exponential, and the range and the window
-of every row both run on to the side on which that law has no end. These are units still running for the Weibull, the Gumbel and the Gompertz, and units
-found failed, not seen late, for the GumbelLEV. Then the log-likelihood is linear and not level. So (H) holds in both cases.*
+:math:`\eta`, *in any windows. (b) If* :math:`T` *has a log-concave density, the same is true of all rows in all windows, unless for every row the law of* :math:`T` *is exponential on the window, and the range and the
+window both run on without an end on one side. Then the log-likelihood is linear, and not level if that is the same side for all rows. So (H) holds in both cases, but where such rows of the two sides are
+all there is. For the families named below there is one such side at most, and the rows of that case are units still running for the Weibull, the Gumbel and the Gompertz, and units
+found failed, not seen late, for the GumbelLEV.*
 
 *Proof.* The derivatives of :math:`\log \int_F g e^{\eta T}` in :math:`\eta` are the mean and the variance of :math:`T` given
 :math:`F`. So a range has the second derivative :math:`\text{Var}(T | E) - \text{Var}(T | F)`, and an exact failure
 :math:`- \text{Var}(T | F) < 0`. That is (a). In (b) it is at most 0 by Lemma 1, as :math:`T` turns ranges into stretches, and below 0 but in the
-exception there. For that one the slope is the mean of :math:`T` in :math:`F` less that in :math:`E`, which has the same sign for each such row.
+exception there. For that one the slope is the mean of :math:`T` in :math:`E` less that in :math:`F`: the distance between the two ends, with the sign of the side, and the same at every :math:`\eta`.
 :math:`\blacksquare`
+
+*Two sides.* A law can be exponential on both. With the density :math:`e^{-|t|}` of :math:`T` and :math:`-1 < \eta < 1`, a unit with the range below :math:`-2` in the window below :math:`-1` adds
+:math:`-(1 + \eta)`, and one with the range above 2 in the window above 1 adds :math:`-(1 - \eta)`. Together they are level.
 
 What that gives:
 

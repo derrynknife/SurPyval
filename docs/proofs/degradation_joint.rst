@@ -3,6 +3,15 @@
 Proofs: Degradation and Joint Models
 ====================================
 
+.. What Lean has, written by scripts/proof_record.py: edit LEAN in
+   surpyval/utils/theorems.py
+
+**Not checked by Lean.** What this page shows is worked out here, and Lean has not
+checked it, also where this page calls it proven. :doc:`/What Is Proven` says what the
+difference is.
+
+.. (the end of what Lean has)
+
 This page proves, for the degradation and joint models, what
 ``docs/Proofs That a Fit Has a Solution.rst`` proves for a location and scale
 family: when a best answer exists, how many peaks there can be, whether a climb
@@ -466,7 +475,7 @@ from any start above the best with :math:`b = 0` in (c), by the proof of Theorem
 exact reading, of which there is one, and is at or above every reading known to be at least a value and at or below
 those known to be at most one, there is no best answer. (b) If the exact readings are at two times or more and lie on no
 one path, and no reading that is known only to be at most a value is at a time outside those of the exact ones, there is one.
-(c) With two times in all there is one peak at most.*
+(c) With two times in all, and an exact reading, there is one peak at most.*
 
 *Proof.* (a) Keep the path and let :math:`b \to \infty`. An exact row adds :math:`\log b` and a constant. A censored one that the
 path is off tends to a chance of 1, and one that it touches keeps its own.
@@ -482,7 +491,8 @@ where :math:`\alpha` is a mix of two values above 0. Outside there is only a rea
 chance tends to 0. So Lemma 1 applies.
 
 (c) At two times :math:`\alpha` can take any two values above 0, and :math:`(-b \log \alpha_1, - b \log \alpha_2, b)` any values with
-:math:`b > 0`. In these :math:`W` is linear, and Theorem 11 (a) and (b) hold. :math:`\blacksquare`
+:math:`b > 0`. In these :math:`W` is linear, and Theorem 11 (a) and (b) hold. (Without an exact reading there can be a whole curve of highest points:
+"at least 5" and "at most 5" at one time, and "at least 3" and "at most 3" at the other.) :math:`\blacksquare`
 
 **What Theorem 12 leaves out.** Below, a path is a line that is above 0 at every time in the data. A *closed* one is above 0 at some time and nowhere below 0, so it can be 0 at the first or at the last time
 only, and explains a row there if its reading is known only to be at most a value. A time :math:`e` is an **open end** if it is the first or the last and every reading at it is known only to be at most a value. For an open end
@@ -698,7 +708,7 @@ and never 0. So :math:`L_i \ge c \, \sigma^{r_i - n_i}`, and :math:`\sum (n_i - 
 Another marker's density is bounded below there as well. :math:`\blacksquare`
 
 **Theorem 19.** (None: separation, and one law.) *(a) Without late entry or truncation: if some* :math:`d` *has* :math:`d \cdot (1, z_i) = 0` *for every item that
-failed at a known age, in an interval or by an age (found failed), and* :math:`\le 0` *for all others,* :math:`< 0` *for one, there is no best answer. (b) If some item failed at a known age, and the hazard's covariates
+failed at a known age, in an interval or by an age (found failed), and* :math:`\le 0` *for all others,* :math:`< 0` *for one that was seen past the age 0, there is no best answer. (b) If some item failed at a known age, and the hazard's covariates
 and one Weibull law put every failure at its own age (or in its interval), and no item outlived the age that they give it, there is none.*
 
 *Proof.* (a) Move :math:`(\log` of the hazard's level, its coefficients :math:`)` along :math:`d`. Given any path, the failed items' terms stay
@@ -707,7 +717,8 @@ the readings times that of a Weibull regression, which has no upper limit then (
 
 *Two stages.* A fit with ``how="two-stage"`` maximises another likelihood: that of the lifetimes, each given one path, which stage one predicts. *(a)* and *(b)* hold for
 it. In (a) the failed items' terms stay and the others' rise on every path, so on the predicted ones. In (b) :math:`\zeta = 0` leaves the Weibull regression alone. With several
-failure modes whose laws have no parameter in common the likelihood is a product, one for each mode, and one mode without a best answer is enough, in both ways of fitting. Theorem 18 is not
+failure modes whose laws have no parameter in common what the lives add is, given the paths, a product, one for each mode, and one mode without a best answer is enough, in both ways of fitting: the
+others are held, in *(b)* with no effect of the marker on them. An item that failed by another mode is one still running to this one; of one whose mode is not known *(a)* asks 0 as well. Theorem 18 is not
 of a two-stage fit: stage one goes by moments, which need no noise.
 
 **Lemma 7.** *Let the path be a polynomial of the age, or a spline whose slope is continuous (as the natural cubic one of the package), and* :math:`\log \alpha, \log \beta, \gamma, \zeta` *in a bounded set. Then*

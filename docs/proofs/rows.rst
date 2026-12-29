@@ -3,6 +3,15 @@
 What a Row of Data Means
 ========================
 
+.. What Lean has, written by scripts/proof_record.py: edit LEAN in
+   surpyval/utils/theorems.py
+
+**Not checked by Lean.** What this page shows is worked out here, and Lean has not
+checked it, also where this page calls it proven. :doc:`/What Is Proven` says what the
+difference is.
+
+.. (the end of what Lean has)
+
 Every proof about a fit begins with its rows: a unit failed at an age, or was
 still running at one, or had failed by one, or failed between two; and it may be in the
 data only because it failed inside a window. This page is about the step before that:
@@ -206,7 +215,9 @@ together or taking a row with a count* :math:`n` *apart into* :math:`n` *rows.*
 *(b) A life may be cut into stays: a unit seen from* :math:`l` *on, with no upper end to
 its window, that failed at* :math:`x` *or was running there, may be typed as one running
 at* :math:`s`\ *, entered at* :math:`l`\ *, and one failed at* :math:`x` *or running
-there, entered at* :math:`s`\ *, for any* :math:`l < s < x`\ *.*
+there, entered at* :math:`s`\ *, for any* :math:`l < s < x`\ *. Without weights that does
+not change* :math:`\ell`\ *. With weights (both stays with that of the unit) it does not
+change* :math:`\ell / k`\ *, with the scale* :math:`k` *of (c), nor the best answer.*
 
 *(c) Without weights the* :math:`\ell` *of joined data is the sum of the two. With
 weights, let* :math:`k = \sum n / \sum n w` *be the scale of each data set and of the
@@ -229,6 +240,7 @@ and so is each region of the likelihood ratio.*
 *Proof.* (a) :math:`\ell` is a sum over units, by Theorem 1. The scale of the weights is
 made of sums over units too. (b) The two terms are
 :math:`\log S(s) - \log S(l)` and what is known at :math:`x` less :math:`\log S(s)`.
+But the data have a row more, so with weights :math:`k` is another number.
 (c) The likelihood weighs a unit by :math:`k w`; so :math:`\ell / k` is
 :math:`\sum n w \log(\cdot)`, a sum over rows without any scale. (d) A number is
 written with the digits that single it out among the computer's numbers, the infinite
@@ -261,8 +273,8 @@ The other measures
      - Another clock
    * - Likelihood
      - same
-     - same
-     - adds up (c)
+     - same; with weights :math:`\ell / k` (b)
+     - adds up; with weights :math:`\ell / k` (c)
      - plus :math:`m \log q`
    * - Numbers at risk; Kaplan-Meier, Nelson-Aalen
      - same
@@ -499,9 +511,10 @@ which depends on the size of :math:`d_j` and :math:`r_j` and not on their share 
     h_j \to - \log \left( 1 - \frac{d_j}{r_j} \right) , \qquad
     e^{-h_j} \to 1 - \frac{d_j}{r_j} :
 
-with many silent rows Fleming-Harrington's estimate becomes Kaplan-Meier's. For failures
-at 3, 5, 8 and 9 and one between 4 and 7, :math:`S(8)` is 0.277; with 300 units running at
-0 it is 0.201; Kaplan-Meier's is 0.2. Fleming-Harrington is the default there.
+with many silent rows in it Fleming-Harrington's estimate becomes Kaplan-Meier's. For
+failures at 3, 5, 8 and 9 and one between 4 and 7, :math:`S(8)` is 0.277; with 300 units
+running at 0 among the counts it is 0.201; Kaplan-Meier's is 0.2. Fleming-Harrington is the
+default there.
 
 *The bounds see* :math:`\lambda` *for every one of the three.* The variance adds up
 :math:`d_j / (r_j (r_j - d_j))` or :math:`d_j / r_j^2`, each in proportion to
@@ -509,8 +522,12 @@ at 3, 5, 8 and 9 and one between 4 and 7, :math:`S(8)` is 0.277; with 300 units 
 :math:`h_j`, which come to that proportion as the counts grow: the silent units are
 counted as if they had
 told of the failures. In the example Kaplan-Meier's :math:`S(5.5)` is 0.4 throughout,
-with 95% bounds of 0.052 and 0.753; with 40 units running at 0 they are 0.258 and 0.538,
-and with 3,000 of them 0.382 and 0.417.
+with 95% bounds of 0.052 and 0.753; with 40 units running at 0 among the counts they are
+0.258 and 0.538, and with 3,000 of them 0.382 and 0.417.
+
+*So* ``Turnbull`` *leaves the silent rows out,* and gives the estimate and the bounds of the
+others: 0.277, and 0.052 and 0.753, whatever number of units ran at 0. (Up to version 0.36 it
+counted them, and gave the other numbers above.)
 
 This is the step of the likelihood, which the fit takes by its default algorithm, and for
 data with windows by both. With ``turnbull_algorithm="EM"`` and no windows it repeats
@@ -532,7 +549,9 @@ where :math:`G` has the failures and the units at risk there in it, and no silen
 The position :math:`((N + 1) G - A) / (N + B)` is free of :math:`N` for every :math:`G`
 if and only if :math:`A = 0` and :math:`B = 1`. So the positions ``Mean``, ``Weibull``
 and ``ECDF_Adj`` don't see the silent rows, and every other one does (``Blom``,
-``Median``, ``Benard``, ``Hazen``, ``Filliben``, ``Exact`` and the rest).
+``Median``, ``Benard``, ``Hazen``, ``Filliben``, ``Exact`` and the rest). A fit with
+``how="MPP"``, its plot and its pivotal bounds therefore rank the other rows alone.
+``plotting_positions`` called directly is given no law, and ranks all the rows it is given.
 
 **(e) Spacings.** A unit running at 0 adds :math:`\log S(0) = 0` to the sum of the log
 spacings. The mean is over all units, so it is another multiple of the same function.
@@ -542,9 +561,11 @@ the fit refuse.
 
 **(g) The size of the sample** in AIC\ :sub:`c` and BIC is the number of failures, exact
 or in a range; where there is none, the number of units. A range as wide as its window,
-and a unit found failed by its ``tr``, are counted as failures, though nothing is known
-of when or whether they would have failed but what the window says of every unit. With no
-failure at all a unit running at 0 is counted.
+and a unit found failed by its ``tr``, look like failures, though nothing is known
+of when or whether they would have failed but what the window says of every unit; and with
+no failure at all a unit running at 0 would be counted. The parametric fits, their mixtures, the
+parametric regressions, ``RoystonParmar`` and the fits of ``CoxPH`` to ranges leave such rows
+out. The other models count them.
 
 **(h) Drawing again** (a bootstrap, a jackknife, a permutation, a forest's trees). A
 silent row that is drawn takes the place of one that says something, so that these are
@@ -755,16 +776,11 @@ no others.
    * - File
      - Function
      - Why
-   * - ``nonparametric/turnbull.py``
-     - ``_em``, ``turnbull``
-     - (c): the variance and ``cb`` for every estimator; Fleming-Harrington's estimate,
-       the default; the split of a piece at a new age; with
-       ``turnbull_algorithm="EM"`` and no windows Nelson-Aalen's too
    * - ``nonparametric/plotting_positions.py``, ``rank_adjust.py``, ``filliben.py``
      - ``plotting_positions``, ``rank_adjust``, ``filliben``
-     - (d), but for ``Mean``, ``Weibull``, ``ECDF_Adj``
+     - (d), called directly, but for ``Mean``, ``Weibull``, ``ECDF_Adj``
    * - ``information_criteria.py``
-     - ``ic_sample_size``, for all that call it
+     - ``ic_sample_size``, for the models that (g) does not name
      - (g)
    * - ``nonparametric/_bands.py``
      - ``band``, ``_band_sample_size``
@@ -784,9 +800,6 @@ no others.
    * - ``pseudo.py``
      - ``_jackknife``, ``pseudo_survival`` and the others
      - (h): the number of units
-   * - ``parametric/_pivotal.py``
-     - ``_units``
-     - the units that the bounds are simulated for
    * - ``parametric/_bootstrap.py``, ``nonparametric/_bands.py``, ``regression/_bootstrap.py``, ``../_bootstrap.py``, ``../utils/data_ops.py``
      - ``Resample`` and ``resample``
      - (h)
@@ -832,7 +845,9 @@ no others.
      - the same
 
 *Nothing changed* in the parametric fits by likelihood, with a share, an offset or a
-mixture, with their Wald and likelihood-ratio bounds; the Kaplan-Meier, Nelson-Aalen and
+mixture, with their Wald and likelihood-ratio bounds; the fits with ``how="MPP"`` and their
+pivotal bounds; the ``Turnbull`` estimate with its bounds, for each estimator and both
+algorithms; the Kaplan-Meier, Nelson-Aalen and
 Fleming-Harrington estimates with their variances and means; the log-rank, trend and
 max-combo tests; ``CoxPH`` with its robust variance and Firth's penalty, ``CoxAalen``,
 ``AalenAdditive``, ``AdditiveHazards``, ``ProportionalOdds``, the Weibull regressions

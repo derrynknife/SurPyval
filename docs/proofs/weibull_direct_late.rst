@@ -3,6 +3,16 @@
 The Weibull Shape With Late Entry
 =================================
 
+.. What Lean has, written by scripts/proof_record.py: edit LEAN in
+   surpyval/utils/theorems.py
+
+**Checked by Lean in part.** In Lean: Lemmas 1 and 2; Theorems 1, 3, 4, 5 and 6. In Lean
+with limits: Theorem 2 (left out: that with units watched from the start it is at most
+0.24 q of b). Everything else is worked out here, and Lean has not checked it, also
+where this page calls it proven. :doc:`/What Is Proven` says what the difference is.
+
+.. (the end of what Lean has)
+
 *In plain words.* Units can come under watch when they already have some age. For failures at known ages and units still running, with any ages of entry, the best Weibull shape is again found by one equation. It says something plain: *weight every moment of watched time, on the log scale, by*
 :math:`e^{b t}`; *the best shape is the one at which the mean of the watched log age is the mean log age of the failures* (Theorem 1). One look at the data at any shape tells how far off it is (Theorem 2), three to five steps from a place that is near enough give all digits but for rounding (Theorem 3),
 and such a place is found in a number of looks known beforehand (Theorems 4 and 5). One rule serves for data with and without late entry. That is so for all data that have a best shape; by Theorem 1 the others are known beforehand.

@@ -37,6 +37,8 @@ Not numbered on the page, and not in Lean:
 * the remark after Theorem 4 that its mirror image is for failures and units found failed;
 * the two examples with numbers (3, 5, 9 and a unit running at 12; the data with two peaks);
 * *What* `Λ` *is* and *When all agree with one age* where some unit has a window. (Without windows the second is Theorem 3 (a) and (b).)
+* under *Between two ends*, that the triangle with the corners `(0, 0)` and the points of `(a₁, b₁)` and `(a₂, b₁)` holds the box;
+* the paragraph *Where a figure has the whole side* `u = 0`;
 * *The search*: that a program which drops every figure whose ceiling is below `L* + ε`, until none is left, has looked at every law. That it covers them all is about the program.
 
 How the statements are put:

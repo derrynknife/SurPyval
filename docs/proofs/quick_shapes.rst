@@ -3,6 +3,15 @@
 Proofs: Likelihood-ratio Bounds of Two Shape Families
 =====================================================
 
+.. What Lean has, written by scripts/proof_record.py: edit LEAN in
+   surpyval/utils/theorems.py
+
+**Not checked by Lean.** What this page shows is worked out here, and Lean has not
+checked it, also where this page calls it proven. :doc:`/What Is Proven` says what the
+difference is.
+
+.. (the end of what Lean has)
+
 What is proven of the likelihood-ratio bounds of an ``ExpoWeibull`` and a
 ``GeneralizedGamma`` on the chance to be alive at an age, the chance to have
 failed, the cumulative hazard and the quantiles, on data without truncation and
