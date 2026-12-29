@@ -1,0 +1,164 @@
+import SurpyvalProofs.GammaBetaGompertzSharper
+import SurpyvalProofs.GammaBetaGompertzGamma
+
+/-!
+# When one age explains every row: any family
+
+Theorem 1 of `docs/proofs/gamma_beta_gompertz.rst`, of any family of laws on the ages `s` that has, about each age, a sharper member to each, and members with any chance to outlive any one age. The Beta, the Gompertz and the InverseGaussian use it.
+
+* `none_explained`: if `t` explains every row, and some row is not one-sided at `t`, every member has a better one.
+* `one_kind`: rows that are all one-sided at `t`, and of one kind: every member has a better one.
+* `both_kinds`: rows of both kinds: the best members are those by which the share found failed fails by `t`.
+-/
+
+open Real Set Filter Topology MeasureTheory
+
+namespace Surpyval.GammaBetaGompertzOneAge
+
+open GammaDirectLaw GammaBetaGompertzSharper
+
+/-- A row of units whose ages are in `s`: nothing truncated, and what is known to have been reached is inside. -/
+def Within (s : Set ℝ) (row : Row) : Prop := row.Plain ∧ match row.seen with
+  | .failedAt x => x ∈ s
+  | .running x => x ∈ s
+  | .failedBy _ => True
+  | .failedBetween a _ => a = 0 ∨ a ∈ s
+
+/-- What is used of a family with the densities `d i` and the chances `S i` to live longer. -/
+structure Family {ι : Type*} (s : Set ℝ) (d S : ι → ℝ → ℝ) : Prop where
+  ages : ∀ x ∈ s, 0 < x
+  start : ∀ i, S i 0 = 1
+  fall : ∀ i x y, (x = 0 ∨ x ∈ s) → x < y → S i y < S i x
+  live : ∀ i, ∀ x ∈ s, 0 < S i x
+  gone : ∀ i, ∀ x ∉ s, 0 < x → S i x = 0
+  dens : ∀ i, ∀ x ∈ s, 0 < d i x
+  sharp : ∀ i, ∀ t ∈ s, ∃ j, Sharper s t (d i) (S i) (d j) (S j)
+  every : ∀ t ∈ s, ∀ p, 0 < p → p < 1 → ∃ j, S j t = p
+
+open Classical in
+/-- The weight of a unit that is known to have failed by an age of `s`. -/
+noncomputable def failWeight (s : Set ℝ) (row : Row) : ℝ :=
+  match row.seen with
+  | .failedBy x => if x ∈ s then row.n else 0
+  | .failedBetween _ b => if b ∈ s then row.n else 0
+  | _ => 0
+
+open Classical in
+/-- The weight of a unit that is known to have outlived an age of `s`. -/
+noncomputable def runWeight (s : Set ℝ) (row : Row) : ℝ :=
+  match row.seen with
+  | .running x => if x ∈ s then row.n else 0
+  | .failedBetween a _ => if a ∈ s then row.n else 0
+  | _ => 0
+
+variable {ι : Type*} {s : Set ℝ} {d S : ι → ℝ → ℝ} {rows : List Row}
+
+lemma within_pos (F : Family s d S) (i : ι) {row : Row} (h : Within s row) : 0 < lawSeen (d i) (S i) row := by
+  obtain ⟨seen, l, r, n⟩ := row
+  obtain ⟨⟨⟨-, -, hl⟩, ⟨rfl, rfl⟩, -⟩, hs⟩ := h
+  cases seen with
+  | failedAt x => exact F.dens i x hs
+  | running x => exact F.live i x hs
+  | failedBy x => exact sub_pos.2 (F.fall i 0 x (Or.inl rfl) hl.1)
+  | failedBetween a b => exact sub_pos.2 (F.fall i a b hs hl.2.1)
+
+/-- If `t` explains every row, and some row is not one-sided at `t`, every member of the family has a better one. -/
+theorem none_explained (F : Family s d S) (h : ∀ row ∈ rows, Within s row) {t : ℝ} (ht : t ∈ s) (he : ∀ row ∈ rows, row.ExplainedBy t) (hn : ∃ row ∈ rows, ¬row.OneSidedAt s t) (i : ι) :
+    ∃ j, lawLogLik (d i) (S i) rows < lawLogLik (d j) (S j) rows := by
+  obtain ⟨j, sh⟩ := F.sharp i t ht
+  exact ⟨j, sharper_lik (F.ages t ht) sh (F.start i) (F.start j) (fun row hr => (h row hr).1) he (fun row hr => within_pos F i (h row hr)) hn⟩
+
+/-- Rows that are all one-sided at `t` hang on the chance to outlive `t` alone. -/
+lemma oneSided_lik (F : Family s d S) (h : ∀ row ∈ rows, Within s row) {t : ℝ} (ho : ∀ row ∈ rows, row.OneSidedAt s t) (i : ι) :
+    lawLogLik (d i) (S i) rows = (rows.map (failWeight s)).sum * log (1 - S i t) + (rows.map (runWeight s)).sum * log (S i t) := by
+  rw [lawLogLik_whole (fun row hr => (h row hr).1) (F.start i)]
+  induction rows with
+  | nil => simp
+  | cons row rest ih =>
+    simp only [List.map_cons, List.sum_cons]
+    rw [ih (fun q hq => h q (by simp [hq])) fun q hq => ho q (by simp [hq])]
+    have hp := h row (by simp)
+    have o := ho row (by simp)
+    obtain ⟨seen, l, r', n⟩ := row
+    obtain ⟨⟨⟨-, -, hl⟩, ⟨rfl, rfl⟩, -⟩, hs⟩ := hp
+    have s0 := F.start i
+    cases seen with
+    | failedAt x => exact absurd o id
+    | running x =>
+      have e : x = t := o hs
+      subst e
+      have : lawSeen (d i) (S i) ⟨.running x, 0, ⊤, n⟩ = S i x := rfl
+      have hs : x ∈ s := hs
+      rw [this]; simp only [failWeight, runWeight, ite_eq_left hs]; ring
+    | failedBy x =>
+      have e0 : lawSeen (d i) (S i) ⟨.failedBy x, 0, ⊤, n⟩ = 1 - S i x := by rw [← s0]; rfl
+      rw [e0]
+      by_cases hx : x ∈ s
+      · have e : x = t := o hx
+        subst e
+        simp only [failWeight, runWeight, ite_eq_left hx]; ring
+      · rw [F.gone i x hx hl.1, sub_zero, log_one]
+        simp only [failWeight, runWeight, ite_eq_right hx]; ring
+    | failedBetween a b =>
+      obtain ⟨h1, h2, -⟩ := hl
+      have h1 : 0 ≤ a := h1
+      have e0 : lawSeen (d i) (S i) ⟨.failedBetween a b, 0, ⊤, n⟩ = S i a - S i b := rfl
+      rw [e0]
+      by_cases ha : a ∈ s <;> by_cases hb : b ∈ s
+      · exact absurd ((o.1 ha).trans (o.2 hb).symm) h2.ne
+      · have e : a = t := o.1 ha
+        subst e
+        rw [F.gone i b hb (h1.trans_lt h2), sub_zero]
+        simp only [failWeight, runWeight, ite_eq_left ha, ite_eq_right hb]; ring
+      · have e : b = t := o.2 hb
+        subst e
+        rw [show a = 0 from hs.resolve_right ha, s0]
+        rw [show a = 0 from hs.resolve_right ha] at ha
+        simp only [failWeight, runWeight, ite_eq_right ha, ite_eq_left hb]; ring
+      · rw [show a = 0 from hs.resolve_right ha, s0, F.gone i b hb (h1.trans_lt h2), sub_zero, log_one]
+        rw [show a = 0 from hs.resolve_right ha] at ha
+        simp only [failWeight, runWeight, ite_eq_right ha, ite_eq_right hb]; ring
+
+lemma below_one (F : Family s d S) (i : ι) {t : ℝ} (ht : t ∈ s) : S i t < 1 := F.start i ▸ F.fall i 0 t (Or.inl rfl) (F.ages t ht)
+
+/-- Rows that are all one-sided at the same age, and of one kind: every member of the family has a better one. -/
+theorem one_kind (F : Family s d S) (h : ∀ row ∈ rows, Within s row) {t : ℝ} (ht : t ∈ s) (ho : ∀ row ∈ rows, row.OneSidedAt s t)
+    (one : ((rows.map (failWeight s)).sum = 0 ∧ 0 < (rows.map (runWeight s)).sum) ∨ (0 < (rows.map (failWeight s)).sum ∧ (rows.map (runWeight s)).sum = 0)) (i : ι) :
+    ∃ j, lawLogLik (d i) (S i) rows < lawLogLik (d j) (S j) rows := by
+  have a := F.live i t ht
+  have b := below_one F i ht
+  rcases one with ⟨e, w⟩ | ⟨w, e⟩
+  · obtain ⟨j, hj⟩ := F.every t ht ((1 + S i t) / 2) (by linarith) (by linarith)
+    refine ⟨j, ?_⟩
+    rw [oneSided_lik F h ho i, oneSided_lik F h ho j, e, hj]
+    have := mul_lt_mul_of_pos_left (log_lt_log a (by linarith : S i t < (1 + S i t) / 2)) w
+    linarith
+  · obtain ⟨j, hj⟩ := F.every t ht (S i t / 2) (by linarith) (by linarith)
+    refine ⟨j, ?_⟩
+    rw [oneSided_lik F h ho i, oneSided_lik F h ho j, e, hj]
+    have := mul_lt_mul_of_pos_left (log_lt_log (by linarith) (by linarith : 1 - S i t < 1 - S i t / 2)) w
+    linarith
+
+/-- Rows that are all one-sided at the same age `t`, some of each kind: the best members of the family are those by which the share found failed fails by `t`. -/
+theorem both_kinds (F : Family s d S) (h : ∀ row ∈ rows, Within s row) {t : ℝ} (ht : t ∈ s) (ho : ∀ row ∈ rows, row.OneSidedAt s t)
+    (hF : 0 < (rows.map (failWeight s)).sum) (hR : 0 < (rows.map (runWeight s)).sum) (i : ι) :
+    (∀ j, lawLogLik (d j) (S j) rows ≤ lawLogLik (d i) (S i) rows) ↔ S i t = (rows.map (runWeight s)).sum / ((rows.map (failWeight s)).sum + (rows.map (runWeight s)).sum) := by
+  set W := (rows.map (failWeight s)).sum with hW
+  set R := (rows.map (runWeight s)).sum with hRd
+  have p1 : R / (W + R) < 1 := by rw [div_lt_one (by linarith)]; linarith
+  refine ⟨fun best => ?_, fun e j => ?_⟩
+  · by_contra hne
+    obtain ⟨j, e⟩ := F.every t ht (R / (W + R)) (by positivity) p1
+    have b := best j
+    rw [oneSided_lik F h ho i, oneSided_lik F h ho j, e] at b
+    exact absurd b (not_le.2 (GammaBetaGompertzGamma.two_kinds hF hR (F.live i t ht) (below_one F i ht) hne))
+  · rw [oneSided_lik F h ho i, oneSided_lik F h ho j, e]
+    by_cases q : S j t = R / (W + R)
+    · rw [q]
+    · exact (GammaBetaGompertzGamma.two_kinds hF hR (F.live j t ht) (below_one F j ht) q).le
+
+end Surpyval.GammaBetaGompertzOneAge
+
+#print axioms Surpyval.GammaBetaGompertzOneAge.none_explained
+#print axioms Surpyval.GammaBetaGompertzOneAge.one_kind
+#print axioms Surpyval.GammaBetaGompertzOneAge.both_kinds
