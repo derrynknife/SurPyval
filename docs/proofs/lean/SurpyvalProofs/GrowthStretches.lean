@@ -218,7 +218,7 @@ theorem growth_from0_best (hd : ∃ j j', D.e j ≠ D.e j') :
     have := mul_lt_mul_of_pos_left (mono trivial trivial hxy) h.N_pos
     linarith
   have ht : Timed .power D := fun i => isEmptyElim i
-  refine ⟨concave_of_fall h fall, ?_, fun A s A' s' hb hb' => one_best h fall ht hb hb'⟩
+  refine ⟨concave_of_fall h fall, ?_, fun A s A' s' hb hb' => growth_one_best h fall ht hb hb'⟩
   rw [best_iff_turns h fall ht, below_iff h fall, miss_times h ht]
   have m0 : mn z μ 0 = (∑ j, log (D.e j)) / Fintype.card σ := by
     unfold mn it; rw [hμ, integral_count, integral_count]; simp [hz]
@@ -254,7 +254,7 @@ theorem growth_from0_none {e : ℝ} (he : ∀ j, D.e j = e) : ((∃ k, D.r k < e
     rw [← eN]; ring
   constructor
   · rintro ⟨k, hk⟩ ⟨A, s, hb⟩
-    obtain ⟨hs, -, top⟩ := (best_iff h fun i => isEmptyElim i).1 hb
+    obtain ⟨hs, -, top⟩ := (growth_best_iff h fun i => isEmptyElim i).1 hb
     have hs : 0 < s := hs
     have neg : ∑ k, D.n k * (log (D.r k) - log e) < 0 := Finset.sum_neg' (fun k _ => mul_nonpos_of_nonneg_of_nonpos (h.n_pos k).le (sub_nonpos.2 (log_le_log (r0 k) (re k)))) ⟨k, Finset.mem_univ k, mul_neg_of_pos_of_neg (h.n_pos k) (sub_neg.2 (log_lt_log (r0 k) hk))⟩
     obtain ⟨t, t0, ts⟩ := exists_between hs

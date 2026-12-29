@@ -153,7 +153,7 @@ theorem growth_none_near (h : D.Legal) (hl : Late K D) {H : ℝ} (hc : Zx K D + 
 theorem growth_none (h : D.Legal) (ht : Timed K D) (hK : K ≠ .cox) (hl : Late K D) {H : ℝ} (hc : Zx K D + ∑ k, D.n k * mI K D k H < D.N * mW K D 0) {ν : Type*} [Finite ν] (cover : ν → Set ℝ) (top : ν → ℝ) (hcov : Ici H ⊆ ⋃ i, cover i) (htop : ∀ i, ∀ s ∈ cover i, prof K D s ≤ top i)
     (hlow : ∀ i, top i < prof K D 0) : ¬∃ A s, BestCurve K D A s := by
   rintro ⟨A, s, hb⟩
-  obtain ⟨hs, -, best⟩ := (best_iff h ht).1 hb
+  obtain ⟨hs, -, best⟩ := (growth_best_iff h ht).1 hb
   have s0 : 0 < s := by cases K <;> first | exact hs | exact absurd rfl hK
   have below : prof K D s < prof K D 0 := by
     rcases le_or_gt s H with l | l
@@ -161,7 +161,7 @@ theorem growth_none (h : D.Legal) (ht : Timed K D) (hK : K ≠ .cox) (hl : Late 
     · obtain ⟨i, hi⟩ := mem_iUnion.1 (hcov (show s ∈ Ici H from l.le))
       exact (htop i s hi).trans_lt (hlow i)
   -- near 0 there are better ones
-  obtain ⟨t, h1, h2⟩ := (((slope_near h hl).2.eventually (lt_mem_nhds below)).and self_mem_nhdsWithin).exists
+  obtain ⟨t, h1, h2⟩ := (((growth_slope_near h hl).2.eventually (lt_mem_nhds below)).and self_mem_nhdsWithin).exists
   have h2 : 0 < t := h2
   exact absurd (best t (by cases K <;> first | exact h2 | trivial)) (not_le.2 h1)
 

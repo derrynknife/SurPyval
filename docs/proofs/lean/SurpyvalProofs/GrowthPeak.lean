@@ -54,7 +54,7 @@ lemma curve_top {s : ℝ} (hs : Able K D s) : growthLik D (K.rate s) (bestScale 
   rw [bestScale, (growth_best_scale h f).1, e]; unfold rest; ring
 
 /-- A best curve is a highest point of `P`, with the scale of Theorem 1. -/
-theorem best_iff {A s : ℝ} : BestCurve K D A s ↔ s ∈ K.shapes ∧ A = bestScale K D s ∧ ∀ s' ∈ K.shapes, prof K D s' ≤ prof K D s := by
+theorem growth_best_iff {A s : ℝ} : BestCurve K D A s ↔ s ∈ K.shapes ∧ A = bestScale K D s ∧ ∀ s' ∈ K.shapes, prof K D s' ≤ prof K D s := by
   constructor
   · rintro ⟨hA, hs, hb⟩
     have f := (profile_eq h ht (Or.inl hs)).2
@@ -140,7 +140,7 @@ lemma flat_top {s0 : ℝ} (h0 : s0 ∈ K.shapes) (z : slopeP K D s0 = 0) {s : �
 
 /-- **The best curves are the flat ones**, and there is one at most. -/
 theorem best_iff_flat (ht : Timed K D) {A s : ℝ} : BestCurve K D A s ↔ s ∈ K.shapes ∧ A = bestScale K D s ∧ slopeP K D s = 0 := by
-  rw [best_iff h ht]
+  rw [growth_best_iff h ht]
   constructor
   · rintro ⟨hs, eA, hb⟩
     refine ⟨hs, eA, ?_⟩
@@ -152,7 +152,7 @@ theorem best_iff_flat (ht : Timed K D) {A s : ℝ} : BestCurve K D A s ↔ s ∈
     · rw [e]
     · exact (flat_top h fall hs z hs' e).le
 
-theorem one_best (ht : Timed K D) {A s A' s' : ℝ} (hb : BestCurve K D A s) (hb' : BestCurve K D A' s') : A' = A ∧ s' = s := by
+theorem growth_one_best (ht : Timed K D) {A s A' s' : ℝ} (hb : BestCurve K D A s) (hb' : BestCurve K D A' s') : A' = A ∧ s' = s := by
   obtain ⟨hs, eA, z⟩ := (best_iff_flat h fall ht).1 hb
   obtain ⟨hs', eA', z'⟩ := (best_iff_flat h fall ht).1 hb'
   have : s' = s := fall.injOn hs' hs (z'.trans z.symm)
@@ -160,7 +160,7 @@ theorem one_best (ht : Timed K D) {A s A' s' : ℝ} (hb : BestCurve K D A s) (hb
   exact ⟨eA'.trans eA.symm, rfl⟩
 
 /-- A flat place is the best curve. -/
-theorem flat_is_best (ht : Timed K D) {A s : ℝ} (hA : 0 < A) (hs : s ∈ K.shapes) (hf : FlatCurve K D A s) : BestCurve K D A s := by
+theorem growth_flat_is_best (ht : Timed K D) {A s : ℝ} (hA : 0 < A) (hs : s ∈ K.shapes) (hf : FlatCurve K D A s) : BestCurve K D A s := by
   obtain ⟨eA, z⟩ := flat_gives h ht hA hs hf
   exact (best_iff_flat h fall ht).2 ⟨hs, eA, z⟩
 

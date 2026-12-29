@@ -17,7 +17,7 @@
 | Theorem 7 | Ceilings beyond the intervals, (1) to (4). | the page's | `growth_far_end`, `growth_far_end_cox`; `growth_all_at_once`; `growth_low_shapes`; `musa_end`, `musa_end_any` | `GrowthCeiling`, `GrowthCeilingEnds`, `GrowthMusaEnd` | |
 | Theorem 8 | That there is no best fit, from the slopes and a cover; and where the mean time is just that of a constant rate. | the page's | `growth_none_near`, `growth_none`, `musa_none_near`, `musa_none`, `musa_tie`, `musa_slope_zero` | `GrowthCeiling`, `GrowthMusaCover` | |
 
-The theorems from 9 on, with Lemmas 4 and 5, are not here yet.
+Theorems 9 to 12 with Lemmas 4 and 5 are not here yet; Theorems 13 to 23 have a note of their own (`growth_end.md`).
 
 **The definitions.** A `History` has events at the times `x`, with a weight each, counts `n` in the intervals from `l` to `r`, and the stretches from `a` to `e`; every event is in a stretch. The log-likelihood is that of a Poisson process without the logs of the factorials of the counts. On the page two stretches of one system of which
 the second starts as the first ends are one; here the two may be left apart, which changes nothing in the theorems but Theorem 3, whose stretches are then those of the page. A model of the table is a `Kind`; `power` is `CrowAMSAA` and `Duane`. `Timed` is what the page assumes of failures at the time 0. `prof` is `P` without the sum of

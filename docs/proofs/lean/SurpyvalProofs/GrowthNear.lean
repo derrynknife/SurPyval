@@ -20,7 +20,7 @@ variable {ι κ σ : Type*} [Fintype ι] [Fintype κ] [Fintype σ] {K : Kind} {D
 
 /-- **Theorem 5**: as the shape goes to 0 `P` goes to its value at the limiting rate `h`: with `rest` added, the log-likelihood of the best multiple of `h`. -/
 theorem near_late (h : D.Legal) (ht : Timed K D) (hl : Late K D) : Tendsto (prof K D) (𝓝[>] 0) (𝓝 (prof K D 0)) ∧ (∀ A, 0 < A → growthLik D K.h A ≤ prof K D 0 + rest K D) ∧ growthLik D K.h (bestScale K D 0) = prof K D 0 + rest K D :=
-  ⟨(slope_near h hl).2, fun _ hA => (prof_zero h ht hl hA).1, (prof_zero h ht hl one_pos).2⟩
+  ⟨(growth_slope_near h hl).2, fun _ hA => (prof_zero h ht hl hA).1, (prof_zero h ht hl one_pos).2⟩
 
 /-- **Theorem 5**: for a power law with a system watched from the time 0 and an event not counted from it, to minus infinity. -/
 theorem near_from0 (h : D.Legal) (ha : ∃ j, D.a j = 0) (hn : NotFrom0 D) : Tendsto (prof .power D) (𝓝[>] 0) atBot := by
@@ -180,7 +180,7 @@ theorem cox_low_exact [Nonempty ι] (h : D.Legal) (hn : ¬NotFirst D) :
   refine ⟨⟨C, (hC.comp tendsto_neg_atBot_atTop).congr fun s => ?_⟩, up', ?_⟩
   · simp only [Function.comp]; rw [cox_back h hT, neg_neg]; rfl
   · rintro ⟨A, s, hb⟩
-    obtain ⟨-, -, top⟩ := (best_iff h fun _ => Or.inr (Or.inr rfl)).1 hb
+    obtain ⟨-, -, top⟩ := (growth_best_iff h fun _ => Or.inr (Or.inr rfl)).1 hb
     obtain ⟨s', hs'⟩ := (up'.eventually_gt_atTop (prof .cox D s)).exists
     exact absurd (top s' trivial) (not_le.2 hs')
 

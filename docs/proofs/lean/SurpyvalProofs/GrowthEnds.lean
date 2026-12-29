@@ -3,7 +3,7 @@ import SurpyvalProofs.GrowthPeak
 /-!
 # Growth models with one shape: the lower end of the shapes
 
-As the shape goes to 0 the models go to the rate `h` of the table of `docs/proofs/growth.rst`; there the slope of `P` is the first condition of Theorems 2 and 3 (`slope_near`), with the means of `z` that `h` gives as integrals over the times (`meanH`, `muW`). For a power law with a system watched from the time 0 `P` goes to minus infinity instead, if some event is not counted from 0 (`prof_down`). For `CoxLewis` the lower end is minus infinity (`slope_down`).
+As the shape goes to 0 the models go to the rate `h` of the table of `docs/proofs/growth.rst`; there the slope of `P` is the first condition of Theorems 2 and 3 (`growth_slope_near`), with the means of `z` that `h` gives as integrals over the times (`meanH`, `muW`). For a power law with a system watched from the time 0 `P` goes to minus infinity instead, if some event is not counted from 0 (`prof_down`). For `CoxLewis` the lower end is minus infinity (`slope_down`).
 -/
 
 set_option linter.unusedSectionVars false
@@ -107,7 +107,7 @@ theorem slope_zero (hl : Late K D) : slopeP K D 0 = Zx K D + ∑ k, D.n k * mean
   exact Finset.sum_congr rfl fun k _ => by rw [mk_zero h hl]
 
 /-- As the shape goes to 0 the slope and `P` go to those at the rate `h`. -/
-theorem slope_near (hl : Late K D) : Tendsto (slopeP K D) (𝓝[>] 0) (𝓝 (slopeP K D 0)) ∧ Tendsto (prof K D) (𝓝[>] 0) (𝓝 (prof K D 0)) := by
+theorem growth_slope_near (hl : Late K D) : Tendsto (slopeP K D) (𝓝[>] 0) (𝓝 (slopeP K D 0)) ∧ Tendsto (prof K D) (𝓝[>] 0) (𝓝 (prof K D 0)) := by
   have a := prof_slopes h (late_able h hl 0)
   exact ⟨a.2.continuousAt.tendsto.mono_left nhdsWithin_le_nhds, a.1.continuousAt.tendsto.mono_left nhdsWithin_le_nhds⟩
 
@@ -288,7 +288,7 @@ lemma below_iff : (∃ s ∈ K.shapes, slopeP K D s < 0) ↔ 0 < miss K D h := b
 /-- Somewhere it is above 0 exactly if it is at the rate `h`. -/
 lemma above_iff (hK : K ≠ .cox) (hl : Late K D) : (∃ s ∈ K.shapes, 0 < slopeP K D s) ↔ 0 < slopeP K D 0 := by
   have e : K.shapes = Ioi 0 := by cases K <;> first | rfl | exact absurd rfl hK
-  have t := (slope_near h hl).1
+  have t := (growth_slope_near h hl).1
   rw [e] at fall ⊢
   constructor
   · rintro ⟨s, hs, hp⟩
@@ -336,7 +336,7 @@ lemma near_of_better (h : D.Legal) (ht : Timed K D) {c : ℝ} (hs : (K = .power 
     filter_upwards [(prof_down h hj hn).eventually_lt_atBot (c - rest .power D)] with s hs; linarith
   · have a := hc _ (scale_pos h ht (late_able h hl 0))
     rw [(prof_zero h ht hl one_pos).2] at a
-    filter_upwards [(slope_near h hl).2.eventually (gt_mem_nhds (show prof K D 0 < c - rest K D by linarith))] with s hs; linarith
+    filter_upwards [(growth_slope_near h hl).2.eventually (gt_mem_nhds (show prof K D 0 < c - rest K D by linarith))] with s hs; linarith
 
 end Surpyval.GrowthEnds
 

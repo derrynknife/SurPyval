@@ -105,7 +105,7 @@ theorem two_best {n₁ n₂ : ℝ} (h1 : 0 < n₁) (h2 : 0 < n₂) {s0 s1 s2 : �
     rw [pair_profile (cell_pos t13 hs) (cell_pos t05 hs)] at a
     rw [Finset.univ_eq_empty, Finset.sum_empty, zero_add] at a; exact a.symm
   have qp : ∀ s ∈ K.shapes, 0 < qK K s := fun s hs => div_pos (cell_pos t13 hs) (cell_pos t05 hs)
-  have b : ∀ t ∈ K.shapes, qK K t = n₁ / n₂ → BestCurve K (pair n₁ n₂) (bestScale K (pair n₁ n₂) t) t := fun t m e => (best_iff h ht).2 ⟨m, rfl, fun s hs => by rw [form s hs, form t m, e]; exact (inQ_top h1 h2 (qp s hs)).1⟩
+  have b : ∀ t ∈ K.shapes, qK K t = n₁ / n₂ → BestCurve K (pair n₁ n₂) (bestScale K (pair n₁ n₂) t) t := fun t m e => (growth_best_iff h ht).2 ⟨m, rfl, fun s hs => by rw [form s hs, form t m, e]; exact (inQ_top h1 h2 (qp s hs)).1⟩
   refine ⟨_, t, _, t', ne, b t m e, b t' m' e', fun A s hA hs hq => ?_⟩
   have a1 := curve_le h ht hA (Or.inl hs)
   have a2 := curve_top h ht (Or.inl m)

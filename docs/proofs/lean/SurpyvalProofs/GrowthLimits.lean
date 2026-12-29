@@ -99,10 +99,10 @@ theorem growth_best_iff_limits (h : D.Legal) (ht : Timed K D) {L0 L1 : EReal} (t
   rw [← best_iff_limits hc (shapes_low K) (by filter_upwards [eventually_ge_atTop 1] with s hs using shapes_up hs) (shapes_ends K) t0 t1]
   constructor
   · rintro ⟨A, s, hb⟩
-    obtain ⟨hs, -, top⟩ := (best_iff h ht).1 hb
+    obtain ⟨hs, -, top⟩ := (growth_best_iff h ht).1 hb
     exact ⟨s, hs, top⟩
   · rintro ⟨s, hs, top⟩
-    exact ⟨_, s, (best_iff h ht).2 ⟨hs, rfl, top⟩⟩
+    exact ⟨_, s, (growth_best_iff h ht).2 ⟨hs, rfl, top⟩⟩
 
 /-! ## The far end -/
 
@@ -366,7 +366,7 @@ theorem far_exact [Nonempty ι] (h : D.Legal) (ht : Timed K D) (hd : miss K D h 
     exact this.congr fun s => by ring
   refine ⟨⟨_, t'⟩, up, ?_⟩
   rintro ⟨A, s, hb⟩
-  obtain ⟨-, -, top⟩ := (best_iff h ht).1 hb
+  obtain ⟨-, -, top⟩ := (growth_best_iff h ht).1 hb
   obtain ⟨s', h1, h2⟩ := ((up.eventually_gt_atTop (prof K D s)).and (eventually_ge_atTop 1)).exists
   exact absurd (top s' (shapes_up h2)) (not_le.2 h1)
 

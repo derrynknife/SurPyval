@@ -29,8 +29,8 @@ structure OnePeak (K : Kind) (D : History ι κ σ) (A s : ℝ) : Prop where
 /-- Where the slope of `P` falls a best curve is the one peak. -/
 lemma one_peak_of (h : D.Legal) (ht : Timed K D) (fall : StrictAntiOn (slopeP K D) K.shapes) {A s : ℝ} (hb : BestCurve K D A s) : OnePeak K D A s where
   best := hb
-  only A' s' hb' := one_best h fall ht hb hb'
-  flat A' s' hA hs hf := one_best h fall ht hb (flat_is_best h fall ht hA hs hf)
+  only A' s' hb' := growth_one_best h fall ht hb hb'
+  flat A' s' hA hs hf := growth_one_best h fall ht hb (growth_flat_is_best h fall ht hA hs hf)
   climb {lo hi} hlo Q v hv h0 good := by
     obtain ⟨hs, eA, z⟩ := (best_iff_flat h fall ht).1 hb
     rw [eA]
