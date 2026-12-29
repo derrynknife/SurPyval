@@ -51,7 +51,7 @@ for rep in range(600):
         for i in range(k)
     ]
     g = np.average(t[failed], weights=n[failed])
-    exists = g < t.max()
+    exists = g < t.max() - 1e-9  # (not all failures at the last age)
     if late.all():
         exists &= moment(rows, 1) / moment(rows, 0) < g
     running = np.where(failed, 0, 1)
