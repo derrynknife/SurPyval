@@ -114,11 +114,6 @@ lemma mean_small (h : p < q) (hp : |p - o| ≤ 1 / 2) (hq : |q - o| ≤ 1 / 2) (
 
 /-! ## A row on the line at a held rate at the age `o` -/
 
-lemma onEnd_congr {F G : ℝ → ℝ} {q : WithTop ℝ} (h : ∀ x : ℝ, q = x → F x = G x) : onEnd F q = onEnd G q := by
-  induction q with
-  | top => rfl
-  | coe q => exact h q rfl
-
 noncomputable def onValue (o c : ℝ) (row : Row) (b : ℝ) : ℝ :=
   row.n * (row.exact * (log c + b * (row.aliveAt - o)) - c * mom o 0 row.l row.aliveAt b + onEnd (fun q => log (1 - exp (-(c * mom o 0 row.aliveAt q b)))) row.goneBy -
     onEnd (fun r => log (1 - exp (-(c * mom o 0 row.l r b)))) row.r)

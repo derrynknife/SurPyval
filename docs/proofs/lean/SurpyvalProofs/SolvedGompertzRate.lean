@@ -137,10 +137,10 @@ theorem gomp_rate_zero (h : ∀ row ∈ rows, row.Legal) (hD : Apart rows) (h0 :
 /-! ## Lemma 4 -/
 
 /-- The slope in `log k` at a held shape, from the stretched rows. -/
-noncomputable def rateSum (rows : List Row) (b k : ℝ) : ℝ := sumRows (rows.map (stretched b)) fun row => row.inRate 1 k
+noncomputable def gRateSum (rows : List Row) (b k : ℝ) : ℝ := sumRows (rows.map (stretched b)) fun row => row.inRate 1 k
 
-lemma rateSum_is (h : ∀ row ∈ rows, row.Legal) (b : ℝ) (hk : 0 < k) : rateSum rows b k = inRate (gTwo rows) (b, k) * k := by
-  rw [rateSum, ← inRate_rows (all_legal h b) one_pos hk, ← (rate_same h (Or.inr hk)).1]
+lemma gRateSum_is (h : ∀ row ∈ rows, row.Legal) (b : ℝ) (hk : 0 < k) : gRateSum rows b k = inRate (gTwo rows) (b, k) * k := by
+  rw [gRateSum, ← inRate_rows (all_legal h b) one_pos hk, ← (rate_same h (Or.inr hk)).1]
 
 /-- **Lemma 4 (a)** at every shape of a Gompertz: each row known to have failed adds at least `Row.leastBend`, a number that is not below 0, to minus the second slope in the rate; with `μ` at most their sum, a slope of at most `s` in size in the log of the rate at the rate `k`, and `s ≤ f μ`, no rate is higher by more than `s ^ 2 / (2 μ)`. -/
 theorem gomp_better_rate (h : ∀ row ∈ rows, row.Legal) (b : ℝ) (hk : 0 < k) {f s μ : ℝ} (most least : Row → ℝ)
@@ -155,7 +155,7 @@ theorem gomp_better_rate (h : ∀ row ∈ rows, row.Legal) (b : ℝ) (hk : 0 < k
     obtain ⟨e1, -, e3, -, e5, e6⟩ := stretched_parts b row
     simp only [Row.leastBend, e1, e3, e5, e6, carried_at, ageOf_top, ne_eq]
   have := better_rate_adds (all_legal h b) one_pos hk (f := f) (s := s) (μ := μ) (carried b most) (carried b least) (fun row hr q hq => ?_) (fun row hr r hr' => ?_) hμ (hμ'.trans e.ge)
-    (by rw [← rateSum, rateSum_is h b hk]; exact hs) hsf (div_pos hk' hk)
+    (by rw [← gRateSum, gRateSum_is h b hk]; exact hs) hsf (div_pos hk' hk)
   · rw [div_mul_cancel₀ _ hk.ne'] at this
     rw [lik_values h b hk, lik_values h b hk']; linarith
   · obtain ⟨row, hrow, rfl⟩ := List.mem_map.mp hr
@@ -178,8 +178,8 @@ theorem gomp_rate_steps (h : ∀ row ∈ rows, row.Legal) (b : ℝ) (hk : 0 < k)
     induction i with
     | zero => exact fun _ => h0 ▸ one_pos
     | succ i ih => exact fun hi => (ih (Nat.le_of_succ_le hi)).trans (hx i hi)
-  have := rows_steps_gain (all_legal h b) one_pos hk h0 hx (S := S) (S' := S') (fun i hi => by rw [← rateSum, rateSum_is h b (mul_pos (pos i hi) hk)]; exact hS i hi)
-    (by rw [← rateSum, rateSum_is h b hk]; exact hS') hm (div_pos hk' hk)
+  have := rows_steps_gain (all_legal h b) one_pos hk h0 hx (S := S) (S' := S') (fun i hi => by rw [← gRateSum, gRateSum_is h b (mul_pos (pos i hi) hk)]; exact hS i hi)
+    (by rw [← gRateSum, gRateSum_is h b hk]; exact hS') hm (div_pos hk' hk)
   rw [div_mul_cancel₀ _ hk.ne'] at this
   rw [lik_values h b hk, lik_values h b hk']; linarith
 
