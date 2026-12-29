@@ -8,8 +8,10 @@ The Logistic and the LogLogistic Without a Search
 
 **Checked by Lean in part.** In Lean: Lemma 2; Theorems 1, 2 and 4. In Lean with limits:
 Lemma 1 (left out: the bounds on a third slope); Theorem 3 (left out: how fast the last
-steps are). Everything else is worked out here, and Lean has not checked it, also where
-this page calls it proven. :doc:`/What Is Proven` says what the difference is.
+steps are; for ``LogisticPO``, ``PO(LogLogistic)``, left out: that whole steps are taken
+from some step on, and how fast the distances then fall). Everything else is worked out
+here, and Lean has not checked it, also where this page calls it proven. :doc:`/What Is
+Proven` says what the difference is.
 
 .. (the end of what Lean has)
 

@@ -301,7 +301,7 @@ existence = ["proofs/counting_peaks: Theorem 19"]
 peaks = ["proofs/counting_peaks: Theorem 19"]
 
 [row.lean]
-existence = ["exponential_best_iff", "rayleigh_best_iff"]
+existence = ["exponential_best_iff", "OneNumber.rayleigh_best_iff"]
 peaks = ["one_scale_top"]
 
 [[row]]
@@ -1930,12 +1930,16 @@ peaks = "one"
 [row.proofs]
 existence = ["proofs/limited_share: Theorem 1"]
 peaks = ["proofs/limited_share: Theorem 5"]
-fit = ["proofs/limited_share: Theorem 6"]
+fit = [
+    "proofs/limited_share: Theorem 6",
+    "Proofs That a Fit Has a Solution: Theorem 5",
+    "Proofs That a Fit Has a Solution: Theorem 6",
+]
 
 [row.lean]
 existence = ["limited_share_best_iff"]
 peaks = ["limited_share_only_peak", "limited_share_own_peak"]
-fit = ["limited_share_gap"]
+fit = ["limited_share_gap", "fit_gap"]
 
 [[row]]
 section = "One sample, with an option"
@@ -1959,12 +1963,16 @@ peaks = "one"
 [row.proofs]
 existence = ["proofs/limited_share: Theorem 3"]
 peaks = ["proofs/limited_share: Theorem 5"]
-fit = ["proofs/limited_share: Theorem 6"]
+fit = [
+    "proofs/limited_share: Theorem 6",
+    "Proofs That a Fit Has a Solution: Theorem 5",
+    "Proofs That a Fit Has a Solution: Theorem 6",
+]
 
 [row.lean]
 existence = ["limited_share_one_exists", "limited_share_one_none"]
 peaks = ["limited_share_only_peak", "limited_share_own_peak"]
-fit = ["limited_share_gap"]
+fit = ["limited_share_gap", "fit_gap"]
 
 [[row]]
 section = "One sample, with an option"
@@ -2101,11 +2109,15 @@ peaks = "one"
 [row.proofs]
 existence = ["proofs/gamma_beta_gompertz: Theorem 18"]
 peaks = ["proofs/limited_share: Theorem 5"]
-fit = ["proofs/limited_share: Theorem 6"]
+fit = [
+    "proofs/limited_share: Theorem 6",
+    "Proofs That a Fit Has a Solution: Theorem 5",
+    "Proofs That a Fit Has a Solution: Theorem 6",
+]
 
 [row.lean]
 peaks = ["limited_share_only_peak", "limited_share_own_peak"]
-fit = ["limited_share_gap"]
+fit = ["limited_share_gap", "fit_gap"]
 
 [[row]]
 section = "One sample, with an option"
@@ -2122,11 +2134,15 @@ peaks = "one"
 
 [row.proofs]
 peaks = ["proofs/limited_share: Theorem 5"]
-fit = ["proofs/limited_share: Theorem 6"]
+fit = [
+    "proofs/limited_share: Theorem 6",
+    "Proofs That a Fit Has a Solution: Theorem 5",
+    "Proofs That a Fit Has a Solution: Theorem 6",
+]
 
 [row.lean]
 peaks = ["limited_share_only_peak", "limited_share_own_peak"]
-fit = ["limited_share_gap"]
+fit = ["limited_share_gap", "fit_gap"]
 
 [[row]]
 section = "One sample, with an option"
@@ -8008,10 +8024,10 @@ mixed = {existence = ["proofs/counting_peaks: Theorem 19"]}
 inspected = {existence = ["proofs/counting_peaks: Theorem 19"]}
 
 [line.lean.none]
-failures = {existence = ["exponential_best_iff", "rayleigh_best_iff"]}
-running = {existence = ["exponential_best_iff", "rayleigh_best_iff"]}
-mixed = {existence = ["exponential_best_iff", "rayleigh_best_iff"]}
-inspected = {existence = ["exponential_best_iff", "rayleigh_best_iff"]}
+failures = {existence = ["exponential_best_iff", "OneNumber.rayleigh_best_iff"]}
+running = {existence = ["exponential_best_iff", "OneNumber.rayleigh_best_iff"]}
+mixed = {existence = ["exponential_best_iff", "OneNumber.rayleigh_best_iff"]}
+inspected = {existence = ["exponential_best_iff", "OneNumber.rayleigh_best_iff"]}
 
 [[line]]
 table = "without"

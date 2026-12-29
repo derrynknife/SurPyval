@@ -6,8 +6,10 @@ Likelihood-Ratio Bounds Without a Search
 .. What Lean has, written by scripts/proof_record.py: edit LEAN in
    surpyval/utils/theorems.py
 
-**Checked by Lean:** every theorem of this page. :doc:`/What Is Proven` says what that
-means.
+**Checked by Lean in part.** In Lean: Lemmas 1, 2 and 3; Theorems 1, 2, 3 and 4. In Lean
+with limits: Lemma 1a (left out: which equation a held parameter is (the list above the
+lemma)). Everything else is worked out here, and Lean has not checked it, also where
+this page calls it proven. :doc:`/What Is Proven` says what the difference is.
 
 .. (the end of what Lean has)
 

@@ -29,7 +29,7 @@ _READ = {
     "proofs/cox": "1-8; Lemma D, E",
     "proofs/cox_weights": "1-5",
     "proofs/degradation_joint": "1-26; Lemma 1-7",
-    "proofs/direct_lr_bounds": "1-4; Lemma 1-3",
+    "proofs/direct_lr_bounds": "1-4; Lemma 1-3, 1a",
     "proofs/direct_method_its_cost": "1-5",
     "proofs/direct_moments_and_spacings": "1-8; Lemma 1-5",
     "proofs/equivalence_ageing": "1-14, 4a, 4b; Lemma 1-3; Proposition 1",
@@ -195,7 +195,7 @@ _LEAN: "dict[str, dict[str, tuple[InLean, ...]]]" = {
         "Theorem 19": (
             _in_lean(
                 "one_scale_top one_scale_iff exponential_best_iff "
-                "rayleigh_best_iff",
+                "OneNumber.rayleigh_best_iff",
                 "Exponential Rayleigh",
             ),
         ),
@@ -916,7 +916,8 @@ _FROM_NOTES: "dict[str, dict[str, tuple[InLean, ...]]]" = {
                 "logisticPO_newton loglogisticPO_newton",
                 of="LogisticPO PO(LogLogistic)",
                 but=(
-                    "how fast the last steps are"
+                    "that whole steps are taken from some step on, and how "
+                    "fast the distances then fall"
                 ),
             ),
         ),

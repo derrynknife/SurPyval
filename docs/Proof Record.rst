@@ -825,7 +825,7 @@ One sample, by maximum likelihood
 
 - **Exponential, Rayleigh** (Without windows, any censoring)
 
-  - *Is there a best answer?* ``exponential_best_iff``, ``rayleigh_best_iff``
+  - *Is there a best answer?* ``exponential_best_iff``, ``OneNumber.rayleigh_best_iff``
   - *How many peaks?* ``one_scale_top``
 
 - **Exponential, Rayleigh** (With truncation, any censoring)
@@ -946,7 +946,7 @@ One sample, with an option
      - Exact condition, *proven*: :doc:`Theorem 1 </proofs/limited_share>`
      - One, *proven*: :doc:`Theorem 5 </proofs/limited_share>`
      - Open
-     - At the fit, *proven*: :doc:`Theorem 6 </proofs/limited_share>`
+     - At the fit, *proven*: :doc:`Theorem 6 </proofs/limited_share>`, :doc:`Theorem 5 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 6 </Proofs That a Fit Has a Solution>`
      - ``univariate/parametric/_maximum_exists.py``, ``univariate/parametric/fitters/share_proof.py``
    * - With a limited share: Exponential, Rayleigh
      - Failures at known ages and units still running, without windows
@@ -954,7 +954,7 @@ One sample, with an option
      - Exact condition, *proven*: :doc:`Theorem 3 </proofs/limited_share>`
      - One, *proven*: :doc:`Theorem 5 </proofs/limited_share>`
      - Open
-     - At the fit, *proven*: :doc:`Theorem 6 </proofs/limited_share>`
+     - At the fit, *proven*: :doc:`Theorem 6 </proofs/limited_share>`, :doc:`Theorem 5 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 6 </Proofs That a Fit Has a Solution>`
      - ``univariate/parametric/_maximum_exists.py``, ``univariate/parametric/fitters/share_proof.py``
    * - With a limited share: Weibull, LogLogistic, Logistic, Gumbel, GumbelLEV; and the Normal and LogNormal with units found failed or intervals
      - Any other censoring with a failure at a known age, without windows
@@ -994,7 +994,7 @@ One sample, with an option
      - Exact condition, *worked out, not checked by Lean*: :doc:`Theorem 18 </proofs/gamma_beta_gompertz>`
      - One, *proven*: :doc:`Theorem 5 </proofs/limited_share>`
      - Open
-     - At the fit, *proven*: :doc:`Theorem 6 </proofs/limited_share>`
+     - At the fit, *proven*: :doc:`Theorem 6 </proofs/limited_share>`, :doc:`Theorem 5 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 6 </Proofs That a Fit Has a Solution>`
      - ``univariate/parametric/_maximum_exists.py``, ``univariate/parametric/fitters/share_proof.py``
    * - With a limited share: InverseGaussian
      - Failures at known ages and units still running, without windows
@@ -1002,7 +1002,7 @@ One sample, with an option
      - Open
      - One, *proven*: :doc:`Theorem 5 </proofs/limited_share>`
      - Open
-     - At the fit, *proven*: :doc:`Theorem 6 </proofs/limited_share>`
+     - At the fit, *proven*: :doc:`Theorem 6 </proofs/limited_share>`, :doc:`Theorem 5 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 6 </Proofs That a Fit Has a Solution>`
      - ``univariate/parametric/fitters/share_proof.py``
    * - With a limited share: Gompertz; and the Gamma and Beta with units found failed or intervals
      - Any other mix with a failure at a known age, without windows
@@ -1310,13 +1310,13 @@ One sample, with an option
 
   - *Is there a best answer?* ``limited_share_best_iff``
   - *How many peaks?* ``limited_share_only_peak``, ``limited_share_own_peak``
-  - *Is the fit in hand it?* ``limited_share_gap``
+  - *Is the fit in hand it?* ``limited_share_gap``, ``fit_gap``
 
 - **With a limited share: Exponential, Rayleigh** (Failures at known ages and units still running, without windows)
 
   - *Is there a best answer?* ``limited_share_one_exists``, ``limited_share_one_none``
   - *How many peaks?* ``limited_share_only_peak``, ``limited_share_own_peak``
-  - *Is the fit in hand it?* ``limited_share_gap``
+  - *Is the fit in hand it?* ``limited_share_gap``, ``fit_gap``
 
 - **With a limited share: Weibull, LogLogistic, Logistic, Gumbel, GumbelLEV; and the Normal and LogNormal with units found failed or intervals** (Any other censoring with a failure at a known age, without windows)
 
@@ -1339,12 +1339,12 @@ One sample, with an option
 - **With a limited share: Gamma, Beta** (Failures at known ages and units still running, without windows)
 
   - *How many peaks?* ``limited_share_only_peak``, ``limited_share_own_peak``
-  - *Is the fit in hand it?* ``limited_share_gap``
+  - *Is the fit in hand it?* ``limited_share_gap``, ``fit_gap``
 
 - **With a limited share: InverseGaussian** (Failures at known ages and units still running, without windows)
 
   - *How many peaks?* ``limited_share_only_peak``, ``limited_share_own_peak``
-  - *Is the fit in hand it?* ``limited_share_gap``
+  - *Is the fit in hand it?* ``limited_share_gap``, ``fit_gap``
 
 - **With a limited share, zeros or both, and truncation: Weibull, LogNormal, LogLogistic, Normal, Logistic, Gumbel, GumbelLEV, DiscreteWeibull** (With truncation, any censoring)
 

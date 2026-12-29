@@ -137,7 +137,7 @@ Checked by Lean, for any data of the kind named:
      - For each of 14 distributions, that one member has the mean and the variance of the
        ages, or, with one parameter, their mean; and for a Weibull and a LogLogistic that a
        few steps give it
-   * - ``WeibullPH``, ``WeibullAFT`` and ``AFT(LogLogistic)`` by moments
+   * - ``WeibullPH``, ``WeibullAFT``, ``LogNormalAFT`` and ``AFT(LogLogistic)`` by moments
      - Failures, with any covariates
      - When there is an answer, that there is only one, and that the steps end at it
    * - Weibull, LogNormal, LogLogistic, Normal, Logistic, Gumbel, GumbelLEV, Gamma, Beta
@@ -145,7 +145,8 @@ Checked by Lean, for any data of the kind named:
      - Four things that are enough for a best answer, and data that have none
    * - The seven of a position and a spread, with a limited share, ``lfp=True``
      - Any censoring
-     - Which data have a best answer
+     - Which data have a best answer: known from the rows with a failure at a known age, else
+       exactly where some member is as good as the best single step
    * - Normal, LogNormal, Exponential, Rayleigh, Gamma, Beta and InverseGaussian, with a
        limited share
      - Failures and units still running
@@ -159,7 +160,8 @@ Checked by Lean, for any data of the kind named:
        is so
    * - Proportional odds and proportional hazards of the other baselines (a LogNormal, say)
      - Any censoring, with a failure at a known age
-     - What is enough for a best answer, and when the likelihood grows without end
+     - What is enough for a best answer, and data that have none; for the hazards, also
+       when the likelihood grows without end
    * - Weibull with ``solve=True``
      - Any censoring, any truncation
      - The limits that no likelihood on a piece of the shapes can pass, by which the best
@@ -204,6 +206,13 @@ Checked by Lean, for any data of the kind named:
 failed, and failures between two ages. *Any truncation* is any late entry and any end of
 the time watched, of each unit's own.
 
+Most likelihood-ratio bounds of a Weibull, Gumbel, GumbelLEV, Normal, LogNormal, Logistic
+and LogLogistic and of the regressions above are solved too, not searched for, on data
+without truncation and with a unit known to have failed at an age or between two. That such
+a bound is one, and how far it can be from the end of the region, is proven
+(:doc:`/proofs/direct_lr_bounds`). Other bounds are searched for, and :doc:`Trusting a
+Bound` says how to check one.
+
 Solved, and not proven
 ----------------------
 
@@ -218,12 +227,6 @@ could be:
   ExpoWeibull and a GeneralizedGamma, where there is a best answer clearly above the
   simpler laws that the family comes near to. Else the fit is that of the search, and says
   so. Every ``solve=True`` gives up after about half a minute.
-
-Most likelihood-ratio bounds of a Weibull, Gumbel, GumbelLEV, Normal, LogNormal, Logistic and
-LogLogistic and of the regressions above are solved too, on data without truncation and with
-a unit known to have failed at an age or between two. That such a bound is one, and how far it
-can be from the end of the region, is proven (:doc:`/proofs/direct_lr_bounds`). Other bounds
-are searched for, and :doc:`Trusting a Bound` says how to check one.
 
 All other fits are searched for. Many of them are looked at afterwards in the same way,
 and say ``"verified"`` where nothing can be better. For some of these the argument is not
