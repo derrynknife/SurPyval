@@ -1,6 +1,6 @@
 # degradation_joint.rst in Lean
 
-Read: READY at d2d0968ea, but for what is later and not yet read: the rows of the joint models (Theorems 18 to 20 and 22 to 25 and Lemma 7), and of Theorem 8 both happen, of Theorem 9 `wiener_two_best`, of Theorem 11 convergence and the fit in hand, under Theorem 16 what the code does, and of Theorem 26 convergence and in plain words.
+Read: READY whole at 23bd42e1a (since then the files of the joint models changed only in that helpers are lemmas), but for what is later and not yet read: Theorem 8 both happen, Theorem 9 `wiener_two_best`, Theorem 11 convergence and the fit in hand, under Theorem 16 what the code does, and Theorem 26 convergence and in plain words.
 
 Files `SurpyvalProofs/Degradation*.lean`, each with the namespace `Surpyval.<File>`. `ι` is the set of rows, `Fin q → ℝ` a point of
 the stresses or of their coefficients, `⬝ᵥ` their product.
@@ -52,7 +52,7 @@ the stresses or of their coefficients, `⬝ᵥ` their product.
 | Under Theorem 16, what the code does | Beyond the cells the angle is next to that of a limit; no path has a sum of squares below `‖y‖² sin² m`, so none is more than `n log(here / sin m)` better; and there is a best path where the limits are farther | the four paths, `y` less its mean for the offset one | the ends `exp_path_end`, `offset_path_end`, `mm_path_end_low`, `mm_path_end_high`; the cover `exp_path_cover`, `power_path_cover`, `mm_path_cover`, `offset_path_cover`; the gap `path_gap`; a best path `exp_path_best_by_ends`, `mm_path_best_by_ends`, `offset_path_best_by_ends` | DegradationPathCover | the arithmetic of the computer (rounding) in the angles at the middles; the ends and the best path of a power path are those of the exponential one in `log x` |
 | Theorem 17 | The restricted likelihood has a highest point over `s > 0` and all covariances | any designs with independent columns, `z` that span | `reml_best`; with `R = 0` there is no limit: `reml_no_limit` | DegradationRemlExists, DegradationRemlNone | |
 | Theorem 18 | None where a marker is without noise | any joint model: several markers, links, failure modes, a proportional hazard or a clock, late entry and right truncation, any correlations | `joint_none_without_noise` | DegradationJointNoise | |
-| Theorem 19 (a) | None where the hazard's covariates separate the items | several modes, no late entry nor truncation | `joint_none_separated` | DegradationJointSeparation | |
+| Theorem 19 (a) | None where the hazard's covariates separate the items | several modes, no late entry nor truncation | `joint_none_separated` | DegradationJointSeparation | it asks that the likelihood is finite at the parameters in hand; where the rows settle (Lemma 7) it always is |
 | Theorem 19 (b) | None where one law puts every failure at its own age | several modes, late entry and right truncation | `joint_none_one_law` | DegradationJointOneLaw | |
 | Theorem 19, two stages | (a) and (b) for the lives, each given one path | the same | `joint_two_stage_none_separated`, `joint_two_stage_none_one_law` | DegradationJointSeparation, DegradationJointOneLaw | |
 | Lemma 7 | What a life adds is at most a multiple of 1 and the sizes of the path parameters for a failure at a known age, and at most 1 else | several modes, both ways | `joint_life_le`; a row with a continuous slope is as it asks: `smooth_settles` | DegradationJointDensity | |
@@ -75,7 +75,7 @@ gamma process, of a destructive test and of Theorem 14, and one that is better t
 
 **The joint models.** `jointLikelihood` (DegradationJointModel) is the product over the items of `jointSeen / jointChance`: the integral over the item's
 varying path parameters, normal with the mean `B z` and the covariance `𝒟` (`multivariateGaussian`), of the normal density of its readings times what its life
-adds, over the chance of being in the data. It is a number of `[0, ∞]`. A reading holds its marker, its rows and its value; a life is a failure at a known age, one in an interval (each by a known
+adds, over the chance of being in the data. It is a number of `[0, ∞]`. An item whose right truncation is before its entry is not ruled out: it is in no data. A reading holds its marker, its rows and its value; a life is a failure at a known age, one in an interval (each by a known
 failure mode or not), or still running; what the hazard follows is given by the rows of each link at every age, whatever the link is. The marker's centre is left out: it is a
 change of the scale. In Theorems 22 to 25 the link `l₀` has the rows `1` and `t` in the start and the slope (`Straight`), and everything else that varies, is read or is followed is as it likes: it
 is given a variance as near 0 as is needed, or no coefficient. "No upper limit" is over covariances that are not singular (`Inside`), so the closed set has none either; Theorem 18's are the unit
