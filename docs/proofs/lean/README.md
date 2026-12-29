@@ -315,6 +315,31 @@ theorem says the whole of what the page says.
 
 <!-- The tables of the notes begin here (put_together.py) -->
 
+### direct_moments_and_spacings
+
+What was tried and found: [`notes/direct_moments_and_spacings.md`](notes/direct_moments_and_spacings.md).
+
+| Of the page | In one sentence | Data | Lean theorem | File | What is left out |
+| --- | --- | --- | --- | --- | --- |
+| Lemma 1 | The curve `G` has these three slopes, with these signs, bounds and values at 0 and 1. | Any `t > 0` | `weibull_moment_curve` | `DirectMomentsCurve.lean` |  |
+| Lemma 2 | The root of `G` is strictly concave, 0 at 0, and starts with the slope `π / √6`. | `t ≥ 0` | `weibull_moment_root_concave` | `DirectMomentsCurve.lean` |  |
+| Theorem 1 | There is one root, and five steps from the start leave at most `2.3e-17` of it. | Any `c > 0` | `weibull_moment_steps` | `DirectMomentsWeibull.lean` |  |
+| "As a product" (no number) | The gamma functions as a product whose factors are all above 1. | `t ≥ 0` | `weibull_moment_product` | `DirectMomentsSeries.lean` |  |
+| Lemma 3 | `G` as a sum by powers, and how much is left after a term. | `0 ≤ t < 1` | `weibull_moment_series` | `DirectMomentsSeries.lean` |  |
+| Theorem 2 | The root moves by between a half and the whole of the part by which `c` moves. | Any `c > 0` | `weibull_moment_root_slope`; without a second order term `weibull_moment_root_moves` | `DirectMomentsWeibull.lean` |  |
+| Lemma 4 | The curve `P` is these two sums; it rises, bends up, and has these values and this bound on its bend. | `0 ≤ s < π²` | `loglogistic_moment_curve` | `DirectMomentsTangent.lean` |  |
+| Theorem 3 | There is one root, and four steps from the start leave at most `1.7e-18` of it. | Any `p` between 0 and 1 | `loglogistic_moment_steps` | `DirectMomentsLogLogistic.lean` |  |
+| Theorem 4 | The root moves by between `8 / π²` and the whole of the part by which `p` moves. | The same | `loglogistic_moment_root_slope` | `DirectMomentsLogLogistic.lean` |  |
+| "A shape near 2" (no number) | The shape is at least `(8 / π²) (1 - p)` above 2. | The same | `loglogistic_shape_above_two` | `DirectMomentsLogLogistic.lean` | That `1 - p > 1 / n` for `n` ages: it is Theorem 8 in other words, not written out |
+| Theorem 5 | The matrix of second slopes is below 0 in every direction; there is one best answer; Newton's halved steps reach it from any start, and in the end square the distance. | Seven families; failures at two different ages, or two or more at one age and a unit found failed before it or running after it; any censored units | `spacings_newton`, `spacings_one_best`; the steps for any such function `halved_newton_arrives`; the rows `rows_hill`; the families' distribution functions `weibull_ff`, `loglogistic_ff`, `lognormal_ff`, `normal_ff`, `logistic_ff`, `gumbel_ff`, `gumbel_lev_ff` | `DirectSpacingsFit.lean`, `DirectSpacingsNewton.lean`, `DirectSpacingsRows.lean` |  |
+| Lemma 5 | The second slope of the log of the chance of a range is minus the mean of something above 0. | Any law whose log density bends down; two ends, or one | `range_second_slope`, `left_second_slope`, `right_second_slope` | `DirectSpacingsLaw.lean` |  |
+| Theorem 6 | In one window the product of spacings is the likelihood of the made-up rows, each seen only in the window. | Any distribution function; a window with or without each end | `spacings_window`; without the logs `spacings_product_window` | `DirectSpacingsWindow.lean` |  |
+| Theorem 7 | For just the pairs named there is one member with the mean `m` and the variance `v`, and it is the one given. | Any `m`, and `v > 0` | `weibull_one_member`, `loglogistic_one_member`, `lognormal_one_member`, `normal_one_member`, `logistic_one_member`, `gumbel_one_member`, `gumbel_lev_one_member` | `DirectMomentsOne.lean`, with the moments in `DirectMomentsLaws.lean` |  |
+|  |  |  | `gamma_one_member`, `exponential_one_member`, `rayleigh_one_member`, `uniform_one_member`, `beta_one_member` | `DirectMomentsOthers.lean` |  |
+|  |  |  | `inverse_gaussian_one_member`, `birnbaum_saunders_one_member`, `birnbaum_saunders_other_form` | `DirectMomentsRoots.lean` |  |
+|  |  |  | `poisson_one_member`, `geometric_one_member`, `negative_binomial_one_member`, `beta_geometric_one_member` | `DirectMomentsCounts.lean` |  |
+| Theorem 8 | The variance over the squared mean is below the number of units less 1, and what follows for a LogNormal and a Weibull. | Two units or more, ages above 0, counts (or weights) of 1 or more | `sample_moments_bound` | `DirectMomentsWeibull.lean` |  |
+
 ### first_page
 
 What was tried and found: [`notes/first_page.md`](notes/first_page.md).
