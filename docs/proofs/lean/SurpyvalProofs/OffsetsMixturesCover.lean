@@ -377,11 +377,36 @@ lemma settled_tops {P : ℝ → ℝ} {a b σ σ' : ℝ} (hab : a < b) (h : Settl
         · exact lt_trans (by rw [eb]; exact g2) (hp hx' mb hx.2)
         · exact lt_trans (by rw [ea]; exact g1) (hp ma hx' hx.1)
 
+/-- At an end of a stretch from which `P` rises into it, or up to which it falls, there are higher places next to it inside the stretch. -/
+lemma settled_ends {P : ℝ → ℝ} {a b σ σ' : ℝ} (hab : a < b) (h : Settled P a b σ σ') :
+    (0 < σ → ∃ᶠ x in 𝓝 a, P a < P x) ∧ (σ' < 0 → ∃ᶠ x in 𝓝 b, P b < P x) := by
+  have ma : a ∈ Icc a b := left_mem_Icc.mpr hab.le
+  have mb : b ∈ Icc a b := right_mem_Icc.mpr hab.le
+  have right (h : ∀ᶠ x in 𝓝[>] a, P a < P x) : ∃ᶠ x in 𝓝 a, P a < P x := h.frequently.filter_mono nhdsWithin_le_nhds
+  have left (h : ∀ᶠ x in 𝓝[<] b, P b < P x) : ∃ᶠ x in 𝓝 b, P b < P x := h.frequently.filter_mono nhdsWithin_le_nhds
+  cases h with
+  | rises h1 h2 hm =>
+    refine ⟨fun _ => right ?_, fun h => absurd h2 (not_lt.mpr h.le)⟩
+    filter_upwards [Ioo_mem_nhdsGT hab] with x hx using hm ma (Ioo_subset_Icc_self hx) hx.1
+  | falls h1 h2 hm =>
+    refine ⟨fun h => absurd h1 (not_lt.mpr h.le), fun _ => left ?_⟩
+    filter_upwards [Ioo_mem_nhdsLT hab] with x hx using hm (Ioo_subset_Icc_self hx) mb hx.2
+  | bends p hd ea eb hp =>
+    refine ⟨fun h1 => right ?_, fun h1 => left ?_⟩
+    · have d : HasDerivWithinAt P (p a) (Ioi a) a := (hd a ma).mono_of_mem_nhdsWithin (Icc_mem_nhdsGT hab)
+      have t := (hasDerivWithinAt_iff_tendsto_slope' (fun h => lt_irrefl a h)).mp d
+      filter_upwards [t.eventually (lt_mem_nhds (by rw [ea]; exact h1)), self_mem_nhdsWithin] with x h2 h3
+      rw [slope_def_field, lt_div_iff₀ (sub_pos.mpr h3), zero_mul] at h2; linarith
+    · have d : HasDerivWithinAt P (p b) (Iio b) b := (hd b mb).mono_of_mem_nhdsWithin (Icc_mem_nhdsLT hab)
+      have t := (hasDerivWithinAt_iff_tendsto_slope' (fun h => lt_irrefl b h)).mp d
+      filter_upwards [t.eventually (gt_mem_nhds (by rw [eb]; exact h1)), self_mem_nhdsWithin] with x h2 h3
+      rw [slope_def_field, div_lt_iff_of_neg (sub_neg.mpr h3), zero_mul] at h2; linarith
+
 /-- **Theorem 11** of offsets_mixtures.rst: every peak is known. The range from `a 0` to `a n` is cut into settled stretches at places
-where `P` has the slopes `σ i`, none of them 0. Then a place inside the range is a local maximum exactly if it is the one top of a
+where the slope of `P` has the sign of `σ i`, from both sides (it need not have one slope there, as where a running unit is passed), none of them 0. Then a place inside the range is a local maximum exactly if it is the one top of a
 stretch with `σ i > 0 > σ (i + 1)`; and each such stretch has exactly one. -/
 theorem every_peak_known {P : ℝ → ℝ} {n : ℕ} {a σ : ℕ → ℝ} (ha : ∀ i < n, a i < a (i + 1))
-    (hσ : ∀ i ≤ n, σ i ≠ 0) (hjoint : ∀ i, 0 < i → i < n → HasDerivAt P (σ i) (a i))
+    (hσ : ∀ i ≤ n, σ i ≠ 0)
     (hcell : ∀ i < n, Settled P (a i) (a (i + 1)) (σ i) (σ (i + 1))) :
     (∀ s ∈ Ioo (a 0) (a n), IsLocalMax P s → ∃ i < n, 0 < σ i ∧ σ (i + 1) < 0 ∧ s ∈ Ioo (a i) (a (i + 1))) ∧
       ∀ i < n, 0 < σ i → σ (i + 1) < 0 → ∃! c, c ∈ Ioo (a i) (a (i + 1)) ∧ IsLocalMax P c := by
@@ -402,14 +427,18 @@ theorem every_peak_known {P : ℝ → ℝ} {n : ℕ} {a σ : ℕ → ℝ} (ha : 
       exact not_le.mp (Nat.find_min h1 (show j - 1 < j by omega))
     obtain ⟨i, hi, hs1, hs2⟩ := hex
     rcases hs2.eq_or_lt with he | hlt
-    · -- at a joint the slope is not 0
+    · -- at a joint one of the two stretches has higher places next to it
       have hin : i + 1 < n := by
         rcases Nat.lt_or_ge (i + 1) n with h | h
         · exact h
         · have : i + 1 = n := by omega
           rw [this] at he; exact absurd hs.2 (by rw [he]; exact lt_irrefl _)
       rw [he] at hl
-      exact absurd (hl.hasDerivAt_eq_zero (hjoint (i + 1) (Nat.succ_pos i) hin)) (hσ (i + 1) hin.le)
+      rcases lt_or_gt_of_ne (hσ (i + 1) hin.le) with h | h
+      · obtain ⟨x, h1, h2⟩ := (((settled_ends (ha i hi) (hcell i hi)).2 h).and_eventually hl).exists
+        exact absurd h1 (not_lt.mpr h2)
+      · obtain ⟨x, h1, h2⟩ := (((settled_ends (ha (i + 1) hin) (hcell (i + 1) hin)).1 h).and_eventually hl).exists
+        exact absurd h1 (not_lt.mpr h2)
     · by_contra hcon
       push Not at hcon
       refine (settled_tops (ha i hi) (hcell i hi) (hσ i hi.le) (hσ (i + 1) hi)).2 (fun ⟨h1, h2⟩ => ?_) s ⟨hs1, hlt⟩ hl
