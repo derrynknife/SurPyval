@@ -329,7 +329,7 @@ theorem late_normal_beside (hD : ∀ i, LateRow (D i)) (hf : ∃ i, FailedRow (D
   refine ⟨-c / b, 1 / b, p, fun x y hy hne => ?_, ?_⟩
   · obtain ⟨i, hi⟩ := hf
     rw [lateLik_eq hD _ hy, lateLik_eq hD _ p, ec, one_div_one_div]
-    refine ridge_best (fun i => life_legal (hD i)) ⟨i, life_failed (hD i) hi⟩ hb e1 e2 (by positivity) fun e => hne ?_
+    refine late_normal_ridge_best (fun i => life_legal (hD i)) ⟨i, life_failed (hD i) hi⟩ hb e1 e2 (by positivity) fun e => hne ?_
     obtain ⟨g1, g2⟩ := Prod.mk.inj e
     have := hy.ne'
     rw [← g1, ← g2]

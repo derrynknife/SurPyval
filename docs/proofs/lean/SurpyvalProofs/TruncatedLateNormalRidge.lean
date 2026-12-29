@@ -6,8 +6,8 @@ import SurpyvalProofs.LateNormal
 
 Step 3 of the proof of Theorem 8a of `docs/proofs/truncated.rst`, on the line `z = β y + c`, `β = 1 / σ`, `c = -μ / σ`. A `Life` is `n` units that were watched from `u` (`none`: all along) to `y` and failed there (`f = n`) or not (`f = 0`).
 
-* `bend_neg`: where both slopes are 0 the second slope is below 0 in every direction. It is the page's `G'' < 0`, for every `γ` and not only for that of the ridge; the integrals over the time watched are differences at its ends (`Rest`).
-* `ridge_best`: so such a place is higher than any other. The page has the slope of `G`; here the lowest place of `G` between two such places does it, which needs no slope of the ridge.
+* `late_normal_bend_neg`: where both slopes are 0 the second slope is below 0 in every direction. It is the page's `G'' < 0`, for every `γ` and not only for that of the ridge; the integrals over the time watched are differences at its ends (`Rest`).
+* `late_normal_ridge_best`: so such a place is higher than any other. The page has the slope of `G`; here the lowest place of `G` between two such places does it, which needs no slope of the ridge.
 -/
 
 open Real Set Filter Topology
@@ -223,7 +223,7 @@ lemma Life.cc_neg {w : Life} (hw : w.Legal) (hb : 0 < b) (c : ℝ) : w.cc b c �
   unfold Life.cc; linarith
 
 /-- The number that `(1, γ)` has with the slopes taken away. -/
-lemma Life.bend_neg {w : Life} (hw : w.Legal) (hb : 0 < b) (c γ : ℝ) {v0 : ℝ} (hA : X v0 = c - b * γ) :
+lemma Life.share_neg {w : Life} (hw : w.Legal) (hb : 0 < b) (c γ : ℝ) {v0 : ℝ} (hA : X v0 = c - b * γ) :
     b ^ 2 * (w.bb b c + 2 * γ * w.bc b c + γ ^ 2 * w.cc b c) + (K v0 + e v0 * X v0) * w.sc b c - e v0 * (b * w.sb b c + c * w.sc b c) ≤ 0 ∧
     (w.f ≠ 0 → b ^ 2 * (w.bb b c + 2 * γ * w.bc b c + γ ^ 2 * w.cc b c) + (K v0 + e v0 * X v0) * w.sc b c - e v0 * (b * w.sb b c + c * w.sc b c) < 0) := by
   obtain ⟨n, f, y, u⟩ := w
@@ -263,7 +263,7 @@ lemma Cc_neg (hW : ∀ i, (W i).Legal) (hf : ∃ i, (W i).f ≠ 0) (hb : 0 < b) 
   exact Finset.sum_neg' (fun j _ => (Life.cc_neg (hW j) hb c).1) ⟨i, Finset.mem_univ i, (Life.cc_neg (hW i) hb c).2 hi⟩
 
 /-- **Step 3** of the proof of Theorem 8a of truncated.rst: where both slopes are 0 the second slope is below 0 in every direction. -/
-theorem bend_neg (hW : ∀ i, (W i).Legal) (hf : ∃ i, (W i).f ≠ 0) (hb : 0 < b) (s1 : Sb W b c = 0) (s2 : Sc W b c = 0) {h k : ℝ} (hk : (h, k) ≠ (0, 0)) : bend W b c h k < 0 := by
+theorem late_normal_bend_neg (hW : ∀ i, (W i).Legal) (hf : ∃ i, (W i).f ≠ 0) (hb : 0 < b) (s1 : Sb W b c = 0) (s2 : Sc W b c = 0) {h k : ℝ} (hk : (h, k) ≠ (0, 0)) : bend W b c h k < 0 := by
   by_cases h0 : h = 0
   · subst h0
     have hk : k ≠ 0 := fun e => hk (by rw [e])
@@ -272,7 +272,7 @@ theorem bend_neg (hW : ∀ i, (W i).Legal) (hf : ∃ i, (W i).f ≠ 0) (hb : 0 <
   · obtain ⟨v0, hv⟩ := X_onto (c - b * (k / h))
     obtain ⟨i, hi⟩ := hf
     have sum : ∑ i, (b ^ 2 * ((W i).bb b c + 2 * (k / h) * (W i).bc b c + (k / h) ^ 2 * (W i).cc b c) + (K v0 + e v0 * X v0) * (W i).sc b c - e v0 * (b * (W i).sb b c + c * (W i).sc b c)) < 0 :=
-      Finset.sum_neg' (fun j _ => (Life.bend_neg (hW j) hb c (k / h) hv).1) ⟨i, Finset.mem_univ i, (Life.bend_neg (hW i) hb c (k / h) hv).2 hi⟩
+      Finset.sum_neg' (fun j _ => (Life.share_neg (hW j) hb c (k / h) hv).1) ⟨i, Finset.mem_univ i, (Life.share_neg (hW i) hb c (k / h) hv).2 hi⟩
     have e : ∑ i, (b ^ 2 * ((W i).bb b c + 2 * (k / h) * (W i).bc b c + (k / h) ^ 2 * (W i).cc b c) + (K v0 + e v0 * X v0) * (W i).sc b c - e v0 * (b * (W i).sb b c + c * (W i).sc b c)) =
         b ^ 2 * (Bb W b c + 2 * (k / h) * Bc W b c + (k / h) ^ 2 * Cc W b c) + (K v0 + e v0 * X v0) * Sc W b c - e v0 * (b * Sb W b c + c * Sc W b c) := by
       simp only [Bb, Bc, Cc, Sb, Sc, Finset.sum_sub_distrib, Finset.sum_add_distrib, ← Finset.mul_sum]
@@ -332,7 +332,7 @@ lemma lower_beside (hW : ∀ i, (W i).Legal) (hf : ∃ i, (W i).f ≠ 0) (hb : 0
   have nC := Cc_neg hW hf hb c
   -- the discriminant is above 0 there
   have disc : 0 < Bb W b c * Cc W b c - Bc W b c ^ 2 := by
-    have k := bend_neg hW hf hb s1 s2 (h := -Cc W b c) (k := Bc W b c) (by simp [nC.ne])
+    have k := late_normal_bend_neg hW hf hb s1 s2 (h := -Cc W b c) (k := Bc W b c) (by simp [nC.ne])
     have : bend W b c (-Cc W b c) (Bc W b c) = Cc W b c * (Bb W b c * Cc W b c - Bc W b c ^ 2) := by unfold bend; ring
     rw [this] at k
     exact (neg_iff_pos_of_mul_neg k).1 nC
@@ -601,7 +601,7 @@ lemma ridge_other {b' : ℝ} (hb : 0 < b) (hb' : 0 < b') (h0 : b' ≠ b) (s1 : S
 end Ridge
 
 /-- **The ridge**: a place where both slopes are 0 is higher than any other. -/
-theorem ridge_best (hW : ∀ i, (W i).Legal) (hf : ∃ i, (W i).f ≠ 0) (hb : 0 < b) (s1 : Sb W b c = 0) (s2 : Sc W b c = 0) {b' c' : ℝ} (hb' : 0 < b') (hne : (b', c') ≠ (b, c)) :
+theorem late_normal_ridge_best (hW : ∀ i, (W i).Legal) (hf : ∃ i, (W i).f ≠ 0) (hb : 0 < b) (s1 : Sb W b c = 0) (s2 : Sc W b c = 0) {b' c' : ℝ} (hb' : 0 < b') (hne : (b', c') ≠ (b, c)) :
     lik W b' c' < lik W b c := by
   choose! cb hcb using fun b (hb : 0 < b) => exists_c (W := W) hW hf hb
   have e0 : c = cb b := (Sc_anti hW hf hb).injective (s2.trans (hcb _ hb).symm)
@@ -614,5 +614,5 @@ theorem ridge_best (hW : ∀ i, (W i).Legal) (hf : ∃ i, (W i).f ≠ 0) (hb : 0
 
 end Surpyval.TruncatedLateNormalRidge
 
-#print axioms Surpyval.TruncatedLateNormalRidge.bend_neg
-#print axioms Surpyval.TruncatedLateNormalRidge.ridge_best
+#print axioms Surpyval.TruncatedLateNormalRidge.late_normal_bend_neg
+#print axioms Surpyval.TruncatedLateNormalRidge.late_normal_ridge_best

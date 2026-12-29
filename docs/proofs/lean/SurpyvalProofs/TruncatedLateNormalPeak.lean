@@ -174,7 +174,7 @@ theorem late_normal_flat_is_best (hD : ∀ i, LateRow (D i)) (hf : ∃ i, Failed
   obtain ⟨h1, h2⟩ := flat_line hD hs h
   obtain ⟨i, hi⟩ := hf
   rw [lateLik_eq hD m hs, lateLik_eq hD m' hs']
-  refine ridge_best (fun i => life_legal (hD i)) ⟨i, life_failed (hD i) hi⟩ (by positivity) h1 h2 (by positivity) fun e => hne ?_
+  refine late_normal_ridge_best (fun i => life_legal (hD i)) ⟨i, life_failed (hD i) hi⟩ (by positivity) h1 h2 (by positivity) fun e => hne ?_
   obtain ⟨e1, e2⟩ := Prod.mk.inj e
   have es : s' = s := by simpa using e1
   subst es
