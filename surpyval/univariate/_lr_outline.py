@@ -872,7 +872,13 @@ class RegionOutline:
                 fa, fb = f(a), f(b)
                 if not fa * fb < 0:
                     return np.inf
-                return self.deviance(k, w, float(brentq(f, a, b, xtol=1e-9)))
+                v, run = brentq(
+                    f, a, b, xtol=1e-9, full_output=True, disp=False
+                )
+                # (not known, where the search did not settle on the line)
+                return (
+                    self.deviance(k, w, float(v)) if run.converged else np.inf
+                )
 
             found: list[tuple[float, int, int]] = []
             for i, (w, row) in enumerate(zip(here, rows)):

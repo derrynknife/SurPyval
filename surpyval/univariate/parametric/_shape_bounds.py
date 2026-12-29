@@ -622,7 +622,8 @@ class Region:
                     return kept[high]
                 return None
             return self._limit_end(alive, level, y, i)
-        root = brentq(over, low, high, xtol=1e-11, rtol=1e-14)
+        # (one that has not settled is told by ``off``)
+        root = brentq(over, low, high, xtol=1e-11, rtol=1e-14, disp=False)
         if root not in kept:
             over(root)
         psi, m, law = kept[root]
