@@ -539,3 +539,13 @@ import SurpyvalProofs.SpreadNormal
 import SurpyvalProofs.StressBest
 import SurpyvalProofs.StressCovered
 import SurpyvalProofs.StressLine
+import SurpyvalProofs.DirectLooksAlgebraic
+import SurpyvalProofs.DirectLooksAnywhere
+import SurpyvalProofs.DirectLooksExpressions
+import SurpyvalProofs.DirectLooksInverse
+import SurpyvalProofs.DirectLooksNoFormula
+import SurpyvalProofs.DirectLooksNoRoots
+import SurpyvalProofs.DirectLooksPasses
+import SurpyvalProofs.DirectLooksSeries
+import SurpyvalProofs.DirectLooksSum
+import SurpyvalProofs.OneWayQuadratic

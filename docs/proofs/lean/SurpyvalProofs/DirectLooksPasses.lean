@@ -402,7 +402,42 @@ theorem passes_near (hD : D.Nonempty) {j : ι} (hj : j ∈ S) (hmax : ∀ i ∈ 
     exact mul_le_mul_of_nonneg_left hJ hN.le
   linarith
 
+/-- **Lemma 1 (c)** of weibull_direct_looks.rst: `1 < b* M ≤ B`, all units of the greatest age counted together. -/
+theorem looks_product_between (hD : D.Nonempty) {j : ι} (hj : j ∈ S) (hmax : ∀ i ∈ S, u i ≤ u j) (hu : 0 < u j) {bs : ℝ} (hbs : 0 < bs) (hroot : looksG S n u bs = 0) {B : ℝ} (hB : 1 ≤ B)
+    (hW : (B - 1) * exp (B - 1) = (∑ i ∈ S, n i - atTop S n u (u j)) / (exp 1 * atTop S n u (u j))) : 1 < bs * u j ∧ bs * u j ≤ B := by
+  have hM : ∃ i ∈ S, 0 < u i := ⟨j, hj, hu⟩
+  refine ⟨(above_first hn hM hbs hroot hmax).lt_of_ne fun h => ?_, looks_product_bound hn hM hbs hroot hj hB hW⟩
+  -- some failure is not above the mean
+  obtain ⟨k, hkD, hk0⟩ : ∃ k ∈ D, u k ≤ 0 := by
+    by_contra hc
+    push Not at hc
+    exact (Finset.sum_pos (fun i hi => mul_pos (hn i (hDS hi)) (hc i hi)) hD).ne' h0
+  have hr := (looksG_zero hn hM hbs).mp hroot
+  have neg : shapeP S n u bs < 0 := by
+    refine sum_neg' (fun i hi => ?_) ⟨k, hDS hkD, ?_⟩
+    · have := mul_le_mul_of_nonneg_left (hmax i hi) hbs.le
+      exact mul_nonpos_of_nonneg_of_nonpos (hn i hi).le (mul_nonpos_of_nonneg_of_nonpos (exp_pos _).le (by linarith))
+    · have := mul_nonpos_of_nonneg_of_nonpos hbs.le hk0
+      exact mul_neg_of_pos_of_neg (hn k (hDS hkD)) (mul_neg_of_pos_of_neg (exp_pos _) (by linarith))
+  linarith
+
+/-- The first two steps of the page lead somewhere, for any whole number `Q` in the place of 8: there is a place `l` with `Q ≤ l < ⌈Q B⌉` at which `G` changes its sign. -/
+theorem passes_place (hD : D.Nonempty) {j : ι} (hj : j ∈ S) (hmax : ∀ i ∈ S, u i ≤ u j) (hu : 0 < u j) {bs : ℝ} (hbs : 0 < bs) (hroot : looksG S n u bs = 0) {B : ℝ} (hB : 1 ≤ B)
+    (hW : (B - 1) * exp (B - 1) = (∑ i ∈ S, n i - atTop S n u (u j)) / (exp 1 * atTop S n u (u j))) {Q : ℕ} (hQ : 0 < Q) :
+    ∃ l : ℕ, Q ≤ l ∧ l < ⌈Q * B⌉₊ ∧ looksG S n u (l / (Q * u j)) ≤ 0 ∧ 0 ≤ looksG S n u ((l + 1 : ℕ) / (Q * u j)) := by
+  obtain ⟨h1, h2⟩ := looks_product_between hn hDS h0 hD hj hmax hu hbs hroot hB hW
+  exact place_exists hn ⟨j, hj, hu⟩ hbs hroot hmax (h1.trans_le h2) h2 hQ
+
 end Three
+
+/-- The root of `G` is the shape of the best Weibull: with some age above the mean log age of the failures, `(a, b)` is a best Weibull if and only if `b > 0` is the root of `G` and `a` the scale at which the sum of
+`n (x / a) ^ b` over all units is the number of failures, that is `(∑ n x ^ b / r) ^ (1 / b)`. -/
+theorem looks_best_iff [DecidableEq ι] {S D : Finset ι} {n x : ι → ℝ} (hDS : D ⊆ S) (hD : D.Nonempty) (hn : ∀ i ∈ S, 0 < n i) (hx : ∀ i ∈ S, 0 < x i) (hM : ∃ i ∈ S, 0 < centred D n x i) (a b : ℝ) :
+    IsBest (runningRows S D n x) a b ↔ 0 < a ∧ 0 < b ∧ looksG S n (centred D n x) b = 0 ∧ ∑ i ∈ S, n i * (x i / a) ^ b = ∑ i ∈ D, n i := by
+  rw [running_best_iff hDS hD hn hx hM a b]
+  constructor
+  · rintro ⟨h1, h2, h3, h4⟩; exact ⟨h1, h2, (looksG_zero hn hM h2).mpr h3, h4⟩
+  · rintro ⟨h1, h2, h3, h4⟩; exact ⟨h1, h2, (looksG_zero hn hM h2).mp h3, h4⟩
 
 end Surpyval.DirectLooksPasses
 
@@ -412,3 +447,6 @@ end Surpyval.DirectLooksPasses
 #print axioms Surpyval.DirectLooksPasses.place_exists
 #print axioms Surpyval.DirectLooksPasses.pass_exists
 #print axioms Surpyval.DirectLooksPasses.passes_near
+#print axioms Surpyval.DirectLooksPasses.looks_product_between
+#print axioms Surpyval.DirectLooksPasses.passes_place
+#print axioms Surpyval.DirectLooksPasses.looks_best_iff
