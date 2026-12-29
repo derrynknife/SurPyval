@@ -598,3 +598,8 @@ import SurpyvalProofs.RepairTail
 import SurpyvalProofs.RepairTwoPeaks
 import SurpyvalProofs.RepairValleys
 import SurpyvalProofs.RepairWay
+import SurpyvalProofs.TruncatedGomp
+import SurpyvalProofs.TruncatedGompKnown
+import SurpyvalProofs.TruncatedGompLimits
+import SurpyvalProofs.TruncatedGompRows
+import SurpyvalProofs.TruncatedGompertz
