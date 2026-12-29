@@ -1,7 +1,8 @@
 """The definitions of the Lean files on shared frailty, tried against the
 package on random samples: ``mass``, ``Data.logLik`` and ``Cox.PL`` written
 out here as in ``FrailtyDefinitions.lean``, ``FrailtyModels.lean``,
-``FrailtyInspected.lean``, ``FrailtyCox.lean`` and ``FrailtyCoxFit.lean``.
+``FrailtyInspected.lean``, ``FrailtyCox.lean``, ``FrailtyCoxFit.lean`` and
+``FrailtyLate.lean``.
 
     python3 research/lean/check_frailty.py
 """
@@ -162,6 +163,37 @@ def cox(rng, ties):
     return a2 - a1, b2 - b1
 
 
+def late(rng, family, shaped):
+    """The same with late entry by groups: ``Late.lateLik``."""
+    x, c, z, g = sample(rng)
+    entered = np.where(rng.uniform(size=x.size) < 0.4, 0.4 * x, 0.0)
+    dist = sp.Weibull if shaped else sp.Exponential
+    model = Frailty(dist, family).fit(
+        x, Z=z, c=c, groups=g, tl=entered, entry_selects="groups"
+    )
+    if shaped:
+        alpha, b = model.dist_params
+        level = -b * np.log(alpha)
+    else:
+        b, level = 1.0, np.log(model.dist_params[0])
+    # the atoms at the exits, and the lags
+    atoms = np.exp(level + b * np.log(x) + z @ np.asarray(model.beta))
+    there = entered > 0
+    lag = np.log(x[there] / entered[there])
+    entry = np.zeros(x.size)
+    entry[there] = atoms[there] * np.exp(-lag * b)
+    ours = np.sum(np.log(atoms[c == 0]) + np.log(b) - np.log(x[c == 0]))
+    for group in np.unique(g):
+        rows = g == group
+        D = int(np.sum(c[rows] == 0))
+        H, A = atoms[rows].sum(), entry[rows].sum()
+        ours += np.log(
+            over_law(family, model.theta, lambda u: u**D * np.exp(-u * H))
+        )
+        ours -= np.log(over_law(family, model.theta, lambda u: np.exp(-u * A)))
+    return -model.neg_ll(), ours, model.theta
+
+
 if __name__ == "__main__":
     rng = np.random.default_rng(20261229)
     for family in ("gamma", "lognormal", "inverse_gaussian"):
@@ -171,6 +203,18 @@ if __name__ == "__main__":
                 print(
                     family,
                     "inspected" if inspected else "exact",
+                    round(theta, 3),
+                    theirs,
+                    ours,
+                    f"{theirs - ours:.1e}",
+                )
+    for family in ("gamma", "inverse_gaussian"):
+        for shaped in (True, False):
+            for _ in range(2):
+                theirs, ours, theta = late(rng, family, shaped)
+                print(
+                    family,
+                    "late, Weibull" if shaped else "late, Exponential",
                     round(theta, 3),
                     theirs,
                     ours,
