@@ -1,5 +1,7 @@
 # Proofs That a Fit Has a Solution (`docs/Proofs That a Fit Has a Solution.rst`)
 
+Read: READY at cb2555cd3
+
 Every theorem and lemma of the page is here, but for one remark in Theorem 4 (below), for any mix of failures at known ages, units still running, units found failed and
 ranges, with any weights above 0, and no truncation, as on the page.
 
