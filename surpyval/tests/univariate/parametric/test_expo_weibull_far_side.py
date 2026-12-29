@@ -132,7 +132,8 @@ def test_a_bound_reaches_the_far_side_of_the_region(name):
             got = np.ravel(model.cb(at, on="sf", method="lr"))
         else:
             got = np.ravel(model.quantile_cb(at, method="lr"))
-    assert bool(caught) is (name != "verified")
+    # (shown to be the furthest, whatever the fit is: ``_shape_bounds``)
+    assert not caught
     assert got[side] == pytest.approx(reaches, rel=1e-5)
     assert abs(got[side] / was - 1) > 0.03
     with warnings.catch_warnings():

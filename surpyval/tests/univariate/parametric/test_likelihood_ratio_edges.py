@@ -1164,7 +1164,9 @@ def test_an_expo_weibull_bound_reaches_its_power_law_limit(ew):
     np.testing.assert_array_equal(fit.model.params[1:3], [1.0, 0.0])
     fns = theirs.model._lr_plain_fns("qf", [0.2])
     limit = theirs._summary_cb_lr_at(fns, crit, "two-sided", "qf")
-    assert found[0, 1] == limit[0, 1]
+    # (found by two ways: by the law of the family's own likelihood, and by
+    # that of the Beta4's)
+    assert found[0, 1] == pytest.approx(limit[0, 1], rel=1e-9)
 
 
 def _normal_like(name):
