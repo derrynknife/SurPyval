@@ -63,7 +63,7 @@ Of use to other pages: `psi_is`, `hasDerivAt_psi`, `psi_slope_bounds` (the digam
 
 ## How a proof differs from the page's
 
-- Theorem 2a: the proof gives the bound without the factor `3 / 2` (`edge_ceiling`); the theorem has it as on the page. The step
+- Theorem 2a: the proof gives the bound without the factor `3 / 2` (`offset_edge_ceiling`); the theorem has it as on the page. The step
   "below each of its tangent planes" uses that the slope in `b` is there from both sides, which it is.
 - Theorems 6, 7 and 7a: in place of uniform limits the best log-likelihood is followed at finitely many offsets, low, high, low,
   ..., and failures are added one age at a time (`one_more`). Theorem 6 comes from the data of 7a, with one running unit added
