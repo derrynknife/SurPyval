@@ -387,6 +387,25 @@ theorem looked_groups (hD : ∀ i, (D i).Legal) (hE : AllLooked D) (hz : ∀ i, 
     have : w' = w := funext fun g => L.F_strictMono.injective ((h1 g).trans (share g).symm)
     rwa [this] at h2
 
+/-- After Corollary 1: for the Weibull `N φ(w) = R log (N / R)`, and for the odds `F R / N`. -/
+theorem looked_groups_terms {F R w : ℝ} (hF : 0 < F) (hR : 0 < R) : (minLaw.F w = F / (F + R) → (F + R) * minLaw.f w = R * log ((F + R) / R)) ∧ (logisticLaw.F w = F / (F + R) → (F + R) * logisticLaw.f w = F * R / (F + R)) := by
+  constructor
+  · intro h
+    have e : exp (-exp w) = R / (F + R) := by
+      have : 1 - exp (-exp w) = F / (F + R) := h
+      have h2 : R / (F + R) = 1 - F / (F + R) := by field_simp; ring
+      rw [h2, ← this]; ring
+    have e2 : exp w = log ((F + R) / R) := by rw [← inv_div, log_inv, ← e, log_exp, neg_neg]
+    show (F + R) * exp (w - exp w) = _
+    rw [sub_eq_add_neg, exp_add, e, e2]; field_simp
+  · intro h
+    have h' : 1 / (1 + exp (-w)) = F / (F + R) := h
+    have p0 := exp_pos (-w)
+    have e : exp (-w) = R / F := by rw [div_eq_div_iff (by positivity) (by positivity)] at h'; rw [eq_div_iff hF.ne']; linarith
+    have e2 : exp w = F / R := by rw [← neg_neg w, exp_neg, e, inv_div]
+    show (F + R) * exp (w - 2 * log (1 + exp w)) = _
+    rw [exp_sub, two_mul, exp_add, exp_log (by positivity), e2]; field_simp; ring
+
 end Groups
 
 end Surpyval.RegressionsLooked
@@ -397,3 +416,4 @@ end Surpyval.RegressionsLooked
 #print axioms Surpyval.RegressionsLooked.looked_level_compact
 #print axioms Surpyval.RegressionsLooked.only_groups_of_rank
 #print axioms Surpyval.RegressionsLooked.looked_groups
+#print axioms Surpyval.RegressionsLooked.looked_groups_terms
