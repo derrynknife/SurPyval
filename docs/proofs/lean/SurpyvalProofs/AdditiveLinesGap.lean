@@ -32,19 +32,46 @@ lemma below_tangent {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E] {S : 
 
 variable {p : ℕ} {ι : Type*} [Fintype ι] {L : Line} {D : ι → EveryRow p}
 
-/-- **Theorem A14** of additive_distributional.rst. Take points `q j` of the free parameters at which the log-likelihood is finite, with its slopes `s j`, the fit `v'`
-with the slope `s'`, and limits `c k` of the support. If weights `w` that add to 1 and numbers `m ≥ 0` make the slopes and the limits level in every free direction, then no
+/-- Each unit that is known to have failed has a number above 0: the hazard at its age, or its cumulative hazard over the range in which it was found failed. This is all that the
+code asks of the points at which it lays planes: they can be a little outside the support. -/
+def EventsAbove (L : Line) (D : ι → EveryRow p) (v : Par p) : Prop := ∀ i, (D i).known ≠ .running → 0 < (D i).dead L v
+
+/-- The formula of the log-likelihood is concave wherever these numbers are above 0, in the support or not. -/
+lemma concave_events_above (L : Line) (hD : ∀ i, (D i).Legal) : ConcaveOn ℝ {v | EventsAbove L D v} (logLik L D) := by
+  have hc : Convex ℝ {v | EventsAbove L D v} := fun v hv w hw a b ha hb hab i hi =>
+    convex_Ioi (𝕜 := ℝ) (0 : ℝ) |>.is_linear_preimage ((D i).dead L).isLinear (hv i hi) (hw i hi) ha hb hab
+  have h1 : ConcaveOn ℝ {v | EventsAbove L D v} fun v => ∑ i, (D i).n * (D i).gain ((D i).dead L v) := by
+    refine ⟨hc, fun v hv w hw a b ha hb hab => ?_⟩
+    simp only [smul_eq_mul]
+    rw [Finset.mul_sum, Finset.mul_sum, ← Finset.sum_add_distrib]
+    refine Finset.sum_le_sum fun i _ => ?_
+    by_cases hi : (D i).known = .running
+    · simp [gain_running hi]
+    · have : a * (D i).gain ((D i).dead L v) + b * (D i).gain ((D i).dead L w) ≤ (D i).gain (a * (D i).dead L v + b * (D i).dead L w) :=
+        (gain_strictConcave hi).concaveOn.2 (hv i hi) (hw i hi) ha hb hab
+      rw [map_add, map_smul, map_smul, smul_eq_mul, smul_eq_mul]
+      nlinarith [(hD i).1]
+  refine ⟨hc, fun v hv w hw a b ha hb hab => ?_⟩
+  have h2 := h1.2 hv hw ha hb hab
+  have h3 : ∑ i, (D i).n * (D i).alive L (a • v + b • w) = a * ∑ i, (D i).n * (D i).alive L v + b * ∑ i, (D i).n * (D i).alive L w := by
+    rw [Finset.mul_sum, Finset.mul_sum, ← Finset.sum_add_distrib]
+    exact Finset.sum_congr rfl fun i _ => by rw [map_add, map_smul, map_smul, smul_eq_mul, smul_eq_mul]; ring
+  simp only [smul_eq_mul, logLik] at h2 ⊢
+  rw [h3]; linarith
+
+/-- **Theorem A14** of additive_distributional.rst. Take points `q j` of the free parameters at which every failure's number is above 0 (in the support or not), with the
+slopes `s j` of the log-likelihood, the fit `v'` with the slope `s'`, and limits `c k` of the support. If weights `w` that add to 1 and numbers `m ≥ 0` make the slopes and the limits level in every free direction, then no
 member is higher than the fit by more than a sum that these numbers give. -/
 theorem line_gap (hD : ∀ i, (D i).Legal) {v0 : Par p} {W : Submodule ℝ (Par p)} {J K : Type*} [Fintype J] [Fintype K]
-    {q : J → Par p} (hq : ∀ j, q j - v0 ∈ W ∧ Finite L D (q j)) {s : J → Par p →L[ℝ] ℝ} (hs : ∀ j, HasFDerivAt (logLik L D) (s j) (q j))
+    {q : J → Par p} (hq : ∀ j, EventsAbove L D (q j)) {s : J → Par p →L[ℝ] ℝ} (hs : ∀ j, HasFDerivAt (logLik L D) (s j) (q j))
     {v' : Par p} (hv' : v' - v0 ∈ W ∧ Finite L D v') {s' : Par p →L[ℝ] ℝ} (hs' : HasFDerivAt (logLik L D) s' v')
     {c : K → Par p →ₗ[ℝ] ℝ} (hc : ∀ k v, InSupport L D v → 0 ≤ c k v) {w : J → ℝ} (hw : ∀ j, 0 ≤ w j) (hw1 : ∑ j, w j = 1) {m : K → ℝ}
     (hm : ∀ k, 0 ≤ m k) (hlevel : ∀ d ∈ W, ∑ j, w j * s j d + ∑ k, m k * c k d = 0) {v : Par p} (hv : v - v0 ∈ W ∧ Finite L D v) :
     logLik L D v ≤ logLik L D v' + ∑ j, w j * (s' - s j) (q j - v') + ∑ k, m k * c k v' := by
-  have hconc := lines_concave L hD
+  have hconc := concave_events_above L hD
   have h1 : ∀ j, logLik L D v ≤ logLik L D v' + s' (q j - v') + s j (v - q j) := fun j => by
-    have a1 := below_tangent hconc (hq j).2 hv.2 (hs j)
-    have a2 := below_tangent hconc hv'.2 (hq j).2 hs'
+    have a1 := below_tangent hconc (hq j) hv.2.2 (hs j)
+    have a2 := below_tangent hconc hv'.2.2 (hq j) hs'
     linarith
   have h2 : logLik L D v ≤ ∑ j, w j * (logLik L D v' + s' (q j - v') + s j (v - q j)) := by
     calc logLik L D v = ∑ j, w j * logLik L D v := by rw [← Finset.sum_mul, hw1, one_mul]
@@ -73,16 +100,16 @@ lemma limits_nonneg (L : Line) (D : ι → EveryRow p) (k : Option (ι × Fin 5)
   | none => exact hv.1
   | some q => exact (allows_iff L _ v).1 (hv.2 q.1) q.2
 
-/-- The log-likelihood has a slope wherever it is finite, so `line_gap` can be used at any such point. -/
-lemma line_has_slope {v : Par p} (hv : Finite L D v) : ∃ s : Par p →L[ℝ] ℝ, HasFDerivAt (logLik L D) s v := by
+/-- The log-likelihood has a slope wherever every failure's number is above 0, so `line_gap` can be used at any such point. -/
+lemma line_has_slope {v : Par p} (hv : EventsAbove L D v) : ∃ s : Par p →L[ℝ] ℝ, HasFDerivAt (logLik L D) s v := by
   have h1 : ∀ i, DifferentiableAt ℝ (fun v => (D i).gain ((D i).dead L v)) v := fun i => by
     have hc : DifferentiableAt ℝ (fun v => (D i).dead L v) v := (LinearMap.toContinuousLinearMap ((D i).dead L)).differentiableAt
     unfold EveryRow.gain
     cases hk : (D i).known with
-    | failed => exact hc.log (hv.2 i (by rw [hk]; simp)).ne'
+    | failed => exact hc.log (hv i (by rw [hk]; simp)).ne'
     | foundBy b =>
       refine DifferentiableAt.log (hc.neg.exp.const_sub 1) ?_
-      have := hv.2 i (by rw [hk]; simp)
+      have := hv i (by rw [hk]; simp)
       have : 0 < 1 - exp (-(D i).dead L v) := by rw [sub_pos, exp_lt_one_iff]; linarith
       exact this.ne'
     | running => exact differentiableAt_const 0

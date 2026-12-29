@@ -140,13 +140,10 @@ noncomputable def cornerValue (D : AddData ι p) (L : Law) (μ : ι → ℝ) (a0
   ∑ i ∈ D.failed, D.n i * μ i * (lineBase L a0 s0).haz (D.x i) * exp (ds / s0 + q L (a0 + s0 * L.y (D.x i)) * (da + ds * L.y (D.x i))) -
     ∑ i, D.n i * (L.G (a0 + s0 * L.y (D.x i)) + L.g (a0 + s0 * L.y (D.x i)) * (da + ds * L.y (D.x i))) - ∑ i ∈ D.failed, D.n i * (1 + log (μ i))
 
-/-- **Theorem A7** of additive_distributional.rst. Over a box of places and spreads `C` is at most the largest of four numbers, one for each corner: if none of them is above `M`,
-`C` is nowhere in the box above `M`. -/
-theorem additive_ceiling_box (L : Law) {D : AddData ι p} (hD : D.Legal) {μ : ι → ℝ} (hμ : ∀ i ∈ D.failed, 0 < μ i) {a0 s0 α τ M : ℝ} (hs0 : τ < s0)
-    (h : ∀ da ∈ ({-α, α} : Set ℝ), ∀ ds ∈ ({-τ, τ} : Set ℝ), cornerValue D L μ a0 s0 da ds ≤ M) {a s : ℝ} (ha : |a - a0| ≤ α) (hs : |s - s0| ≤ τ) :
+/-- The proof of Theorem A7. It asks of the box only that its middle has `s0 > 0`, and holds at each of its points with `s ≥ 0`: a strip of the code can go down to `s = 0`. -/
+lemma ceiling_box (L : Law) {D : AddData ι p} (hD : D.Legal) {μ : ι → ℝ} (hμ : ∀ i ∈ D.failed, 0 < μ i) {a0 s0 α τ M : ℝ} (hs0' : 0 < s0)
+    (h : ∀ da ∈ ({-α, α} : Set ℝ), ∀ ds ∈ ({-τ, τ} : Set ℝ), cornerValue D L μ a0 s0 da ds ≤ M) {a s : ℝ} (hs' : 0 ≤ s) (ha : |a - a0| ≤ α) (hs : |s - s0| ≤ τ) :
     ceil D μ (lineBase L a s) ≤ M := by
-  have hs0' : 0 < s0 := by linarith [abs_nonneg (s - s0)]
-  have hs' : 0 < s := by linarith [(abs_le.1 hs).1]
   -- the number of the page is convex
   have hexp : ∀ (c u v w : ℝ), 0 ≤ c → ConvexOn ℝ univ fun d : ℝ × ℝ => c * exp (d.2 * u + v * (d.1 + d.2 * w)) := by
     intro c u v w hc
@@ -191,6 +188,14 @@ theorem additive_ceiling_box (L : Law) {D : AddData ι p} (hD : D.Legal) {μ : �
     intro i hi
     have hJ := L.J_pos (hD.x_pos i)
     have h2 := log_g_tangent L (a + s * L.y (D.x i)) (a0 + s0 * L.y (D.x i))
+    rcases hs'.eq_or_lt with rfl | hs'
+    · have p2 := L.g_pos (a0 + s0 * L.y (D.x i))
+      have p3 := hD.n_pos i
+      have p4 := hμ i hi
+      have e : (lineBase L a 0).haz (D.x i) = 0 := by simp only [lineBase, zero_mul]
+      have : 0 ≤ D.n i * μ i * (lineBase L a0 s0).haz (D.x i) * exp ((0 - s0) / s0 + q L (a0 + s0 * L.y (D.x i)) * ((a - a0) + (0 - s0) * L.y (D.x i))) := by
+        simp only [lineBase]; positivity
+      rw [e, mul_zero]; linarith
     have h3 : log s ≤ log s0 + (s - s0) / s0 := by
       have := log_le_sub_one_of_pos (div_pos hs' hs0')
       rw [log_div hs'.ne' hs0'.ne'] at this
@@ -215,6 +220,13 @@ theorem additive_ceiling_box (L : Law) {D : AddData ι p} (hD : D.Legal) {μ : �
   have h4 := Finset.sum_le_sum fun i (_ : i ∈ Finset.univ) => h2 i
   unfold ceil cornerValue
   linarith
+
+/-- **Theorem A7** of additive_distributional.rst. Over a box of places and spreads `C` is at most the largest of four numbers, one for each corner: if none of them is above `M`,
+`C` is nowhere in the box above `M`. -/
+theorem additive_ceiling_box (L : Law) {D : AddData ι p} (hD : D.Legal) {μ : ι → ℝ} (hμ : ∀ i ∈ D.failed, 0 < μ i) {a0 s0 α τ M : ℝ} (hs0 : τ < s0)
+    (h : ∀ da ∈ ({-α, α} : Set ℝ), ∀ ds ∈ ({-τ, τ} : Set ℝ), cornerValue D L μ a0 s0 da ds ≤ M) {a s : ℝ} (ha : |a - a0| ≤ α) (hs : |s - s0| ≤ τ) :
+    ceil D μ (lineBase L a s) ≤ M :=
+  ceiling_box L hD hμ (by linarith [abs_nonneg (s - s0)]) h (by linarith [(abs_le.1 hs).1]) ha hs
 
 end Surpyval.AdditiveCeiling
 
