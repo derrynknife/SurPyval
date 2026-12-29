@@ -32,21 +32,12 @@ lemma dens_nonneg (ha : 0 < a) (hb : 0 < b) (x : ℝ) : 0 ≤ betaDens a b x := 
   · exact (dens_pos ha hb hx).le
   · rw [dens_outside hx]
 
-/-- If `c f ≤ k g` on a piece of `s`, and the total of `g ≥ 0` over `s` is 1, `c` times the integral of `f` over the piece is at most `k`. -/
-lemma piece_le {s A : Set ℝ} {f g : ℝ → ℝ} {c k : ℝ} (hA : MeasurableSet A) (sub : A ⊆ s) (hf : IntegrableOn f s) (hg : IntegrableOn g s) (tot : ∫ x in s, g x = 1) (nn : ∀ x, 0 ≤ g x) (hk : 0 ≤ k) (h : ∀ x ∈ A, c * f x ≤ k * g x) :
-    c * ∫ x in A, f x ≤ k := by
-  have h1 : ∫ x in A, g x ≤ 1 := by rw [← tot]; exact setIntegral_mono_set hg (Eventually.of_forall nn) (Eventually.of_forall sub)
-  have h2 : c * ∫ x in A, f x ≤ k * ∫ x in A, g x := by
-    rw [← integral_const_mul, ← integral_const_mul]
-    exact setIntegral_mono_on ((hf.mono_set sub).const_mul c) ((hg.mono_set sub).const_mul k) hA h
-  exact h2.trans ((mul_le_mul_of_nonneg_left h1 hk).trans_eq (mul_one k))
-
 /-- The chance to outlive `t` is at most the mean age over `t`. -/
 lemma outlive_le (ha : 0 < a) (hb : 0 < b) (ht : 0 < t) : betaSurv a b t ≤ a / (a + b) / t := by
   have L := law ha hb
   have L' := law (by linarith : 0 < a + 1) hb
   rw [L.2.2 t ht.le, le_div_iff₀ ht, mul_comm]
-  refine piece_le (measurableSet_Ioo.inter measurableSet_Ioi) inter_subset_left L.1 L'.1 L'.2.1 (dens_nonneg (by linarith) hb) (by positivity) fun x hx => ?_
+  refine piece_le measurableSet_Ioo (measurableSet_Ioo.inter measurableSet_Ioi) inter_subset_left L.1 L'.1 L'.2.1 (fun x _ => dens_nonneg (by linarith) hb x) (by positivity) fun x hx => ?_
   rw [← dens_up ha hb hx.1]
   exact mul_le_mul_of_nonneg_right (le_of_lt hx.2) (dens_nonneg ha hb x)
 
@@ -62,7 +53,7 @@ lemma fail_le (ha : 0 < a) (hb : 0 < b) (ht : t ∈ Ioo (0 : ℝ) 1) : 1 - betaS
   have L := law ha hb
   have L' := law ha (by linarith : 0 < b + 1)
   rw [← both_sides ha hb ht.1.le, le_div_iff₀ (by linarith [ht.2]), mul_comm]
-  refine piece_le (measurableSet_Ioo.inter measurableSet_Iic) inter_subset_left L.1 L'.1 L'.2.1 (dens_nonneg ha (by linarith)) (by positivity) fun x hx => ?_
+  refine piece_le measurableSet_Ioo (measurableSet_Ioo.inter measurableSet_Iic) inter_subset_left L.1 L'.1 L'.2.1 (fun x _ => dens_nonneg ha (by linarith) x) (by positivity) fun x hx => ?_
   rw [← dens_down ha hb hx.1]
   exact mul_le_mul_of_nonneg_right (by linarith [mem_Iic.1 hx.2]) (dens_nonneg ha hb x)
 

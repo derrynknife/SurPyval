@@ -198,6 +198,15 @@ lemma later {f g F G ρ : ℝ → ℝ} (ho : IsOpen s) {t : ℝ} (ht : t ∈ s) 
     have := split f i; have := split g i₁
     linarith
 
+/-- If `c f ≤ k g` on a piece of `s`, and the total of `g ≥ 0` over `s` is 1, `c` times the integral of `f` over the piece is at most `k`. -/
+lemma piece_le {s A : Set ℝ} {f g : ℝ → ℝ} {c k : ℝ} (hs : MeasurableSet s) (hA : MeasurableSet A) (sub : A ⊆ s) (hf : IntegrableOn f s) (hg : IntegrableOn g s) (tot : ∫ x in s, g x = 1) (nn : ∀ x ∈ s, 0 ≤ g x) (hk : 0 ≤ k) (h : ∀ x ∈ A, c * f x ≤ k * g x) :
+    c * ∫ x in A, f x ≤ k := by
+  have h1 : ∫ x in A, g x ≤ 1 := by rw [← tot]; exact setIntegral_mono_set hg (ae_restrict_of_forall_mem hs nn) (Eventually.of_forall sub)
+  have h2 : c * ∫ x in A, f x ≤ k * ∫ x in A, g x := by
+    rw [← integral_const_mul, ← integral_const_mul]
+    exact setIntegral_mono_on ((hf.mono_set sub).const_mul c) ((hg.mono_set sub).const_mul k) hA h
+  exact h2.trans ((mul_le_mul_of_nonneg_left h1 hk).trans_eq (mul_one k))
+
 /-- If a function without jumps is below any number outside some closed and bounded set, it has a highest value. -/
 lemma top_of_ways {α : Type*} [TopologicalSpace α] {f : α → ℝ} {U : Set α} (c : ContinuousOn f U) {z : α} (hz : z ∈ U) (ways : ∀ c : ℝ, ∃ K ⊆ U, IsCompact K ∧ ∀ v ∈ U, v ∉ K → f v < c) : ∃ v ∈ U, ∀ w ∈ U, f w ≤ f v := by
   obtain ⟨K, hK, cK, low⟩ := ways (f z)
