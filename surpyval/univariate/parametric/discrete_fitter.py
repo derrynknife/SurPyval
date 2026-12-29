@@ -22,7 +22,7 @@ between.
 
 from math import comb
 
-import autograd.numpy as np
+import surpyval.utils.boxed_numpy as np
 
 from .parametric_fitter import ParametricFitter
 

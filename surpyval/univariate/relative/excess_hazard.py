@@ -45,13 +45,13 @@ from __future__ import annotations
 import copy
 from typing import Any, NamedTuple
 
-import autograd.numpy as anp
 import numpy as np
 import numpy.typing as npt
 from autograd import grad, hessian
 from scipy.optimize import minimize
 from scipy.stats import norm
 
+import surpyval.utils.boxed_numpy as anp
 from surpyval.serialisation import (
     FLOAT,
     INT,

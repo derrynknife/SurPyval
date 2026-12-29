@@ -1,8 +1,8 @@
 from typing import Any
 
-import autograd.numpy as np
 import numpy.typing as npt
 
+import surpyval.utils.boxed_numpy as np
 from surpyval.univariate.parametric.discrete_fitter import (
     DiscreteParametricFitter,
 )

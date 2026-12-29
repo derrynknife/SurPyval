@@ -18,12 +18,12 @@ from __future__ import annotations
 
 from typing import Any
 
-import autograd.numpy as anp
 import numpy as np
 import numpy.typing as npt
 from autograd import grad as ag_grad
 from autograd import hessian as ag_hessian
 
+import surpyval.utils.boxed_numpy as anp
 from surpyval.utils.covariates import coefficient_names, in_age_units
 from surpyval.utils.no_maximum import reached, warn_unverified
 from surpyval.utils.no_maximum_proof import rows_of

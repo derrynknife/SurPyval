@@ -20,12 +20,12 @@ import warnings
 from collections.abc import Callable, Iterable
 from typing import Any
 
-import autograd.numpy as np
 import numpy as onp
 import numpy.typing as npt
 from autograd import grad, hessian, jacobian, value_and_grad
 from scipy.optimize import OptimizeResult, minimize, nnls
 
+import surpyval.utils.boxed_numpy as np
 from surpyval.univariate.parametric.fitters import OPTIMUM_GTOL
 from surpyval.univariate.parametric.fitters.runaway import search_derivatives
 from surpyval.utils.linalg import finite_svd

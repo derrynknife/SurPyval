@@ -18,6 +18,7 @@ from scipy.stats import chi2
 import surpyval as sp
 from surpyval._likelihood_ratio.engine import LikelihoodRatioSearches
 from surpyval.tests._helpers import no_warnings, quietly
+from surpyval.univariate import _direct_lr
 from surpyval.univariate.parametric._likelihood_ratio_extended import (
     ExtendedLikelihoodRatio,
 )
@@ -141,11 +142,13 @@ def test_with_units_dead_on_arrival_and_with_the_share_held(data, model):
     assert no_warnings(held.cb, t, method="lr")[0] >= 0.05
 
 
-def test_a_value_not_confirmed_leaves_the_others_right():
+def test_a_value_not_confirmed_leaves_the_others_right(monkeypatch):
     # With units dead on arrival as well: the search of the second quantile
     # with a share of 1 is not confirmed. Its end was left infinite in
     # silence, and the first's with it, at 37.110. The right ends are the
-    # region's by a likelihood written apart from the package's
+    # region's by a likelihood written apart from the package's. (The bounds
+    # of the model with a share of 1 are solved now, and right to more digits.
+    # So they are asked for first, and then the searches'.)
     x = np.array(
         "4.329 .907 16.765 9.521 16.765 13.964 4.757 11.683 16.765 16.765 "
         "3.247 11.678 8.693 16.765 4.657 12.377 16.765 7.474 10.54 16.765 "
@@ -157,6 +160,11 @@ def test_a_value_not_confirmed_leaves_the_others_right():
     c = (x == 16.765).astype(int)
     model = quietly(sp.Weibull.fit, x, c=c, lfp=True, zi=True)
     kwds = {"alpha_ci": 0.01, "method": "lr"}
+    solved = no_warnings(model.quantile_cb, [1 - 1e-8, 1 - 2e-10], **kwds)
+    np.testing.assert_allclose(solved[:, 0], [37.0278083, 39.9061592], 1e-8)
+    assert np.isinf(solved[:, 1]).all()
+    monkeypatch.setattr(_direct_lr, "_LEAST_CRIT", np.inf)
+    model = quietly(sp.Weibull.fit, x, c=c, lfp=True, zi=True)
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         both = model.quantile_cb([1 - 1e-8, 1 - 2e-10], **kwds)

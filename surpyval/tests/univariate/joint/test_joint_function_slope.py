@@ -17,6 +17,8 @@ def _asked(monkeypatch, name, on, mode=None):
         return np.zeros(2)
 
     model = fitted(CASE_BY_NAME[name])
+    # (Newton's method is asked first, and is to leave it to the region)
+    monkeypatch.setattr(_bounds, "_by_newton", lambda *args: None)
     monkeypatch.setattr(_bounds, "profile_bounds", door)
     model.cb([200.0], [0.5], on=on, mode=mode, method="lr")
     monkeypatch.undo()

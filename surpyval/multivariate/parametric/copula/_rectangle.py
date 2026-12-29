@@ -610,19 +610,19 @@ def rectangle(
     both, back = onp.unique(
         onp.concatenate([lo, hi, given], axis=1), axis=0, return_inverse=True
     )
-    lo, hi = both[:, :k], both[:, k : 2 * k]
+    low, high = both[:, :k], both[:, k : 2 * k]
     if k >= 4:
         order = (
-            _order(lo, hi, corr)
+            _order(low, high, corr)
             if order is None
             else both[:, 2 * k :].astype(int)
         )
     if k == 1:
-        out = _rect1(lo[:, 0], hi[:, 0], nu)
+        out = _rect1(low[:, 0], high[:, 0], nu)
     elif k == 2:
         rho = float(corr[0, 1])
         out = _refining(
-            lambda a, b, refine: _rect2(a, b, rho, nu, refine), lo, hi
+            lambda a, b, refine: _rect2(a, b, rho, nu, refine), low, high
         )
     elif k == 3:
         out = _refining(
@@ -631,9 +631,9 @@ def rectangle(
                 if refine and nu is not None
                 else _rect3(a, b, corr, nu, refine)
             ),
-            lo,
-            hi,
+            low,
+            high,
         )
     else:
-        out = _rect_lattice(lo, hi, corr, nu, order)
+        out = _rect_lattice(low, high, corr, nu, order)
     return onp.asarray(out, dtype=float)[onp.ravel(back)]

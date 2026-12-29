@@ -102,12 +102,12 @@ from __future__ import annotations
 import warnings
 from typing import Any
 
-import autograd.numpy as anp
 import numpy as np
 import numpy.typing as npt
 from autograd import grad, hessian
 from scipy.stats import chi2
 
+import surpyval.utils.boxed_numpy as anp
 from surpyval.serialisation import (
     SerialisableMixin,
     require_model_tag,

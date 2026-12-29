@@ -6,7 +6,6 @@ import warnings
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
-import autograd.numpy as np
 import numpy as onp
 import numpy.typing as npt
 from autograd import grad, hessian, jacobian, value_and_grad
@@ -16,6 +15,7 @@ from scipy.optimize import minimize
 from scipy.special import logsumexp
 from scipy.special import ndtri as z
 
+import surpyval.utils.boxed_numpy as np
 from surpyval import Distribution
 from surpyval._parameter_bounds import ParameterBoundsMixin
 from surpyval.serialisation import (

@@ -815,6 +815,150 @@ def test_a_likelihood_region_with_no_end():
     np.testing.assert_allclose(least, 0.5, rtol=1e-3)
 
 
+def test_a_scale_stops_at_the_limit_of_hazards_without_bound(monkeypatch):
+    """At 99% (99.5% one-sided) the likelihood's limit is inside the region,
+    and the lower end of a baseline's scale is 0: the walk to it ends once it
+    is level with the limit. It was followed on to scales whose hazards no
+    double holds, in 111,000 likelihoods. At 95% the profile crosses before
+    the limit, at the same place whether the searches know it or not."""
+    rows = _all_late()
+    model = CompetingRisksFrailty.fit(**rows)
+    name = model.parameter_names[0]
+    assert name == "a: alpha"
+    crossing = model.param_cb(name, method="lr")
+    asked = []
+    plain = type(model._lik).neg_ll
+
+    def counted(self, *args):
+        asked.append(1)
+        return plain(self, *args)
+
+    monkeypatch.setattr(type(model._lik), "neg_ll", counted)
+    lower = model.param_cb(name, method="lr", alpha_ci=0.005, bound="lower")
+    assert lower == 0
+    assert len(asked) < 2000
+    monkeypatch.setattr(
+        CompetingRisksFrailty, "_limits_of_the_sides", lambda self: {}
+    )
+    alone = CompetingRisksFrailty.fit(**rows).param_cb(name, method="lr")
+    np.testing.assert_allclose(crossing, alone, rtol=1e-9)
+    assert (crossing > 0).all()
+
+
+@pytest.mark.parametrize("twice", [False, True])
+def test_an_open_end_is_warned_of_where_the_limit_does_not_show_it(twice):
+    """Of exponential baselines the likelihood's limit is inside the 99.8%
+    region (one-sided), and a rate has no upper end: shown by the limit,
+    where the searches know it. With a covariate given twice, one of its
+    coefficients held, they do not, and say that the walk only stopped."""
+    rows = _all_late()
+    if twice:
+        rows["Z"] = np.column_stack([rows["Z"], rows["Z"]])
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = CompetingRisksFrailty.fit(**rows, distribution=Exponential)
+    assert bool(model._limits_of_the_sides()) is not twice
+    with warnings.catch_warnings(record=True) as told:
+        warnings.simplefilter("always")
+        upper = model.param_cb(
+            "a: failure_rate", method="lr", alpha_ci=0.002, bound="upper"
+        )
+    assert upper == np.inf
+    said = [w for w in told if "end short of the edge" in str(w.message)]
+    assert len(said) == twice
+
+
+#: Twelve units of four groups, every one entered late (#2537)
+_LATE_TWELVE = {
+    "x": [22.7, 16.8, 35.7, 8.6, 10.6, 2.4, 2.8, 3.6, 7.1, 4.0, 2.9, 2.4],
+    "Z": [[0], [1], [1], [1], [0], [1], [1], [1], [0], [1], [0], [0]],
+    "e": list("aabababaaaba"),
+    "groups": np.repeat([1, 2, 3, 4], 3),
+    "tl": [9.3, 4.9, 9.6, 4.0, 3.2, 1.2, 0.5, 0.9, 4.4, 1.8, 0.7, 0.5],
+    "entry_selects": "groups",
+}
+
+
+@pytest.mark.parametrize("dist", [Gamma, LogNormal, LogLogistic])
+def test_an_end_not_shown_of_a_baseline_that_nothing_scales(dist):
+    """The limit that is known is that of multiples of the fit's hazards, a
+    larger family's: where it is in the region the bound is open, with a
+    warning, and the walks are not told of it."""
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = CompetingRisksFrailty.fit(**_LATE_TWELVE, distribution=dist)
+    assert not model._lik.scaled and not model._limits_of_the_sides()
+    with pytest.warns(UserWarning, match="is not shown to have an end"):
+        lower, upper = model.cb(10.0, [0], on="Hf", method="lr")
+    assert 0.5 < lower < 5.0 and upper == np.inf
+
+
+@pytest.mark.parametrize("seed, uppers", [(1, None), (5, None)])
+def test_an_end_of_a_baseline_that_nothing_scales_is_kept(seed, uppers):
+    """The multiples of a LogLogistic's hazards, a larger family, have one in
+    the region that is found only from a large theta, and that is none of the
+    model's: it opens no end."""
+    r = np.random.default_rng(seed)
+    g = np.repeat(np.arange(8), 4)
+    Z = (g % 2).astype(float)
+    u = r.gamma(2, 0.5, 8)[g]
+    wear = r.exponential(size=32) / (u * np.exp(0.5 * Z))
+    shock = r.exponential(size=32) / (u * np.exp(-0.3 * Z))
+    x, y = 10 * wear ** (1 / 1.5), 14 * shock ** (1 / 1.2)
+    e = np.where(x < y, "a", "b").astype(object)
+    x = np.minimum(x, y)
+    late = r.uniform(size=32) < 0.5
+    late[::4] = True
+    tl = np.where(late, x * r.uniform(0.2, 0.9, 32), 0)
+    e[x > 15] = None
+    x = np.where(x > 15, np.maximum(15, tl * 1.1), x)
+    model = CompetingRisksFrailty.fit(
+        x,
+        Z[:, None],
+        e=e,
+        groups=g,
+        tl=tl,
+        entry_selects="groups",
+        distribution=LogLogistic,
+    )
+    ends = model.cb([5.0, 5.0], [[0], [1]], on="Hf", method="lr")
+    if uppers is None:
+        # (where the search stops differs with the platform: 2.08, 1.94
+        # or 1.98 for seed 1, 2.79 to 2.87, 2.30 or 2.57 for seed 5)
+        assert ((ends[:, 1] > 1.5) & (ends[:, 1] < 4)).all()
+    else:
+        np.testing.assert_allclose(ends[:, 1], uppers, atol=2e-3)
+
+
+def test_gammas_whose_hazards_grow_without_bound():
+    """A Gamma's hazard grows without bound in the shape ``1 - c / t`` past
+    an age ``c``, as beta and ``alpha = beta c`` do: with a beta of 2000 in
+    both causes such a pair has a deviance of 1.78, so that at 95% the
+    cumulative hazard has no upper end."""
+    from scipy.optimize import minimize
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = CompetingRisksFrailty.fit(**_LATE_TWELVE, distribution=Gamma)
+
+    def params(u):
+        a, b, theta = np.exp(np.clip(u[:3], -300, 300))
+        return np.array([a, 2000.0, u[3], b, 2000.0, u[4], theta])
+
+    def deviance(u):
+        with np.errstate(all="ignore"):
+            nll = model._lik.neg_ll(params(u))
+        return 2 * (nll - model.neg_ll()) if np.isfinite(nll) else 1e9
+
+    start = np.r_[np.log(600.0), np.log(600.0), 0.0, 0.0, 0.0]
+    for _ in range(3):
+        best = minimize(deviance, start, method="Nelder-Mead", tol=1e-6)
+        start = best.x
+    assert model._limit_deviance() < best.fun < 1.8
+    far = model.with_params(params(best.x))
+    assert far.Hf(10.0, [0]) > 5.0
+
+
 def test_the_region_ends_where_a_group_has_no_late_entry(data):
     rows = _all_late()
     units = CompetingRisksFrailty.fit(**rows, entry_selects="units")

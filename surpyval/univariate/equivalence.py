@@ -101,13 +101,13 @@ from __future__ import annotations
 
 from typing import Any
 
-import autograd.numpy as anp
 import numpy as np
 import numpy.typing as npt
 from autograd import grad, hessian, jacobian
 from scipy.special import expit
 from scipy.stats import chi2, norm
 
+import surpyval.utils.boxed_numpy as anp
 from surpyval.serialisation import (
     SerialisableMixin,
     require_model_tag,

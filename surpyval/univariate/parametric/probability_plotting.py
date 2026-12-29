@@ -13,8 +13,7 @@ carried their own near-identical copy of this logic.
 import re
 import warnings
 
-import autograd.numpy as np
-
+import surpyval.utils.boxed_numpy as np
 from surpyval.univariate.nonparametric._heuristics import (
     PLOTTING_METHODS,
     canonical_heuristic,

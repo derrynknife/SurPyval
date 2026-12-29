@@ -18,10 +18,10 @@ across each fitter.
 from collections.abc import Callable
 from typing import Any
 
-import autograd.numpy as np
 import numpy as onp
 import numpy.typing as npt
 
+import surpyval.utils.boxed_numpy as np
 from surpyval.univariate.parametric._rate_across import where_it_changes
 from surpyval.univariate.parametric._since_entry import (
     AS_IT_WAS,
