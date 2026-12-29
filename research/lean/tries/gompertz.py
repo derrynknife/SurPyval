@@ -1,6 +1,7 @@
-"""The definitions of the Lean files SolvedGompertz* (`gLik`, `gBetween`,
-`entryOrNever`, `laterSum`, `entrySum`), worked out from their words and held
-to the package on random rows of every kind:
+"""The definitions of the Lean files on the solved Gompertz, worked out from
+their words and held to the package on random rows of every kind:
+`gompLogLik` (GompertzStrip), `entryLimit` and the sum of `Row.downCost`, whose
+highest value is Lemma 2's ceiling (SolvedGompertzDown).
 
     PYTHONPATH=. python research/lean/tries/gompertz.py
 """
@@ -44,7 +45,7 @@ def between(b, k, p, q):
 
 
 def lik(rows, b, k):
-    """gLik: a row is (kind, x, y, l, r, n)."""
+    """gompLogLik: a row is (kind, x, y, l, r, n)."""
     b, k, total = mp.mpf(b), mp.mpf(k), mp.mpf(0)
     for kind, x, y, l, r, n in rows:
         if kind == "at":
@@ -99,7 +100,7 @@ def last(kind, x, l):
 
 
 def never(rows):
-    """entryOrNever, the page's R"""
+    """entryLimit, the page's R"""
     later = [r for r in rows if last(*r[:2], r[3]) > r[3] and is_known(r)]
     entry = [r for r in rows if r[0] == "by" and r[4] == INF]
     runs = [
@@ -123,7 +124,7 @@ def is_known(row):
 
 
 def fall(rows, B, c):
-    """laterSum + entryBest, by a search over the hazard to come"""
+    """the highest sum of downCost, by a search over the hazard to come"""
     first, later = 0.0, []
     for row in rows:
         kind, x, _, l, r, n = row
@@ -172,8 +173,8 @@ for rep in range(400):
         continue
     for _ in range(4):
         b, k = float(rng.normal() * 0.6), float(np.exp(rng.normal() - 1.5))
-        held("gLik", lik(rows, b, k), its([b, k]))
-    held("gLik at a level hazard", lik(rows, 0, 0.3), its([0.0, 0.3]))
+        held("gompLogLik", lik(rows, b, k), its([b, k]))
+    held("gompLogLik at a level hazard", lik(rows, 0, 0.3), its([0.0, 0.3]))
     top = lik(rows, *model.params)
     for _ in range(40):
         b = float(rng.normal() * 2)
