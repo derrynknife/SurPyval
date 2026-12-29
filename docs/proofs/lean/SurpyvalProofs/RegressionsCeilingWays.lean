@@ -69,12 +69,12 @@ theorem omega_below {d0 ξ η e k ε : ℝ} (h0 : 0 < d0) (h1 : 0 < d0 + (ξ + �
   have := mul_le_mul_of_nonneg_left sq (by linarith : (0 : ℝ) ≤ k / 2)
   linarith
 
-/-- The second slope of `d = ψ(v_2) - ψ(v_1)` along a line, `v_1` and `v_2` moving by `V1` and `V1 + G`, and the bound of how far its two brackets move: by `|ψ''''|` times the range and by `|ψ'''|`. -/
+/-- The second slope of `d = ψ(v_2) - ψ(v_1)` along a line, `v_1` and `v_2` moving by `V1` and `V1 + G`, and the bound of how far its two brackets move: by the most of `|ψ''''|` between the two ages times the range, and by `|ψ'''|` at the second. -/
 theorem range_bend {C : Curve} {ψ2 ψ3 ψ4 : ℝ → ℝ} (h2 : ∀ v, HasDerivAt C.ψ' (ψ2 v) v) (h3 : ∀ v, HasDerivAt ψ2 (ψ3 v) v) (h4 : ∀ v, HasDerivAt ψ3 (ψ4 v) v) (v1 v2 V1 G t : ℝ) :
     HasDerivAt (fun t => C.ψ' (v2 + t * (V1 + G)) * (V1 + G) - C.ψ' (v1 + t * V1) * V1) ((ψ2 (v2 + t * (V1 + G)) - ψ2 (v1 + t * V1)) * V1 ^ 2 + ψ2 (v2 + t * (V1 + G)) * (2 * V1 * G + G ^ 2)) t ∧
     HasDerivAt (fun t => C.ψ (v2 + t * (V1 + G)) - C.ψ (v1 + t * V1)) (C.ψ' (v2 + t * (V1 + G)) * (V1 + G) - C.ψ' (v1 + t * V1) * V1) t ∧
     HasDerivAt (fun t => ψ2 (v2 + t * (V1 + G)) - ψ2 (v1 + t * V1)) ((ψ3 (v2 + t * (V1 + G)) - ψ3 (v1 + t * V1)) * V1 + ψ3 (v2 + t * (V1 + G)) * G) t ∧
-    ∀ {M4 M3 : ℝ}, (∀ v, |ψ4 v| ≤ M4) → (∀ v, |ψ3 v| ≤ M3) → |(ψ3 (v2 + t * (V1 + G)) - ψ3 (v1 + t * V1)) * V1 + ψ3 (v2 + t * (V1 + G)) * G| ≤ M4 * |v2 + t * (V1 + G) - (v1 + t * V1)| * |V1| + M3 * |G| := by
+    ∀ {M4 M3 : ℝ}, (∀ v ∈ uIcc (v1 + t * V1) (v2 + t * (V1 + G)), |ψ4 v| ≤ M4) → |ψ3 (v2 + t * (V1 + G))| ≤ M3 → |(ψ3 (v2 + t * (V1 + G)) - ψ3 (v1 + t * V1)) * V1 + ψ3 (v2 + t * (V1 + G)) * G| ≤ M4 * |v2 + t * (V1 + G) - (v1 + t * V1)| * |V1| + M3 * |G| := by
   have line : ∀ x w : ℝ, HasDerivAt (fun t : ℝ => x + t * w) w t := fun x w => by simpa using ((hasDerivAt_id t).mul_const w).const_add x
   have c : ∀ {f f' : ℝ → ℝ}, (∀ v, HasDerivAt f (f' v) v) → ∀ x w, HasDerivAt (fun t => f (x + t * w)) (f' (x + t * w) * w) t := fun h x w => by have := (h (x + t * w)).comp t (line x w); exact this
   refine ⟨?_, (c C.slope _ _).sub (c C.slope _ _), ((c h3 _ _).sub (c h3 _ _)).congr_deriv (by ring), fun {M4 M3} m4 m3 => ?_⟩
@@ -82,9 +82,9 @@ theorem range_bend {C : Curve} {ψ2 ψ3 ψ4 : ℝ → ℝ} (h2 : ∀ v, HasDeriv
   · refine (abs_add_le _ _).trans (add_le_add ?_ ?_)
     · rw [abs_mul]
       refine mul_le_mul_of_nonneg_right ?_ (abs_nonneg _)
-      have := convex_univ.norm_image_sub_le_of_norm_hasDerivWithin_le (𝕜 := ℝ) (f := ψ3) (f' := ψ4) (fun v _ => (h4 v).hasDerivWithinAt) (fun v _ => m4 v) (mem_univ (v1 + t * V1)) (mem_univ (v2 + t * (V1 + G)))
+      have := (convex_uIcc (v1 + t * V1) (v2 + t * (V1 + G))).norm_image_sub_le_of_norm_hasDerivWithin_le (𝕜 := ℝ) (f := ψ3) (f' := ψ4) (fun v _ => (h4 v).hasDerivWithinAt) m4 left_mem_uIcc right_mem_uIcc
       simpa only [norm_eq_abs] using this
-    · rw [abs_mul]; exact mul_le_mul_of_nonneg_right (m3 _) (abs_nonneg _)
+    · rw [abs_mul]; exact mul_le_mul_of_nonneg_right m3 (abs_nonneg _)
 
 /-- The numbers for the two parts of each row. -/
 def twoOf (s1 s2 : ι → ℝ) : ι × Bool → ℝ := fun j => if j.2 then s2 j.1 else s1 j.1

@@ -55,4 +55,4 @@ random samples each), and `modelLik` for the twelve models of Part 4 (80 each). 
 
 For Part 5: `ψ`, `ψ'` and `λ'` of the six curves beside `Curve.at` (200 places each, `1.5e-13`), `g`, its slope and `|g''|` beside `_hazard_terms` and `_odds_terms` (`2e-16`), and the formula of `square_most` beside `_top` (4,000 squares, no difference).
 
-*Found wrong on the page.* Nothing. Two things are more than is needed: (R) in Theorem 3, and "d + 1 points" in Theorem 5.
+*Found wrong on the page.* Theorem 15 did not say in its second sentence that some row has to be an exact failure; without one it is false. The package asks for one. The page says it now. Nothing else. Two things are more than is needed: (R) in Theorem 3, and "d + 1 points" in Theorem 5.
