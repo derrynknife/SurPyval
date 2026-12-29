@@ -2,7 +2,7 @@
 import sys,re; src=open("../gg5.py").read(); sys.argv=["x","gg","0"]; exec(src[:src.index("if len(sys.argv)>3")])
 import surpyval as sp; from surpyval.univariate.parametric.fitters import windowed_generalized_gamma as W; import time
 O={}
-for f in glob.glob("../gg1_gg_*.pkl"): O.update(pickle.load(open(f,"rb")))
+for f in glob.glob("../gg1n_gg_*.pkl"): O.update(pickle.load(open(f,"rb")))
 end=time.time()+330; n=0; bad=[]; mx=0; kinds={}
 for s in sorted(O):
     if O[s][0][0] not in("local maximum","no finite maximum") or time.time()>end: continue

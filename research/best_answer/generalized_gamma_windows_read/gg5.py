@@ -41,7 +41,7 @@ def ll(s,p):
 if len(sys.argv)>3:
     s=int(sys.argv[3]); o=G.fit(s)[0]; print(s,o,'exact',ll(s,o[1])); sys.exit()
 O={}; tag=sys.argv[1]
-for f in glob.glob(f"../gg1_{tag}_*.pkl"): O.update(pickle.load(open(f,"rb")))
+for f in glob.glob(f"../gg1n_{tag}_*.pkl"): O.update(pickle.load(open(f,"rb")))
 end=time.time()+float(sys.argv[2]); n=0; off=[]; skip=[]
 # (the far ones first)
 for s in sorted(O,key=lambda s:-(np.log(O[s][0][1][1])+np.log(abs(O[s][0][1][2])+1e-9)) if O[s][0][1] is not None else 0):

@@ -3,8 +3,8 @@ import sys,glob,pickle,collections,warnings,numpy as np; warnings.simplefilter("
 import importlib.util; sp_=importlib.util.spec_from_file_location("gg1","../gg1.py"); G=importlib.util.module_from_spec(sp_); sp_.loader.exec_module(G)
 import surpyval as sp; from scipy.optimize import minimize; from surpyval.univariate.parametric.fitters import windowed_generalized_gamma as W
 D=sp.GeneralizedGamma; A,B={},{}
-for f in glob.glob("../gg1_gg_*.pkl"): A.update(pickle.load(open(f,"rb")))
-for f in glob.glob("../gg1_ggb_*.pkl"): B.update(pickle.load(open(f,"rb")))
+for f in glob.glob("../gg1n_gg_*.pkl"): A.update(pickle.load(open(f,"rb")))
+for f in glob.glob("../gg1n_ggb_*.pkl"): B.update(pickle.load(open(f,"rb")))
 C=collections.Counter(); print(len(A),len(B))
 for s in sorted(set(A)&set(B)): C[B[s][0][0]+" -> "+A[s][0][0]]+=1
 for k,v in C.most_common(): print("  ",k,v)
