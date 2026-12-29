@@ -1,5 +1,7 @@
 # mixture_highest_peak.rst in Lean
 
+Read: READY at 31444eefe
+
 Files `MixtureHighestPeak*.lean`. All eight statements of the page, whole. A part is `θ = (b, c)`, `c = a b`, `z = b y - c`; the first two theorems are stated in `(a, b)`. A row is a number of failures at one age, or of units last seen running at one. The numbers of units are any numbers above 0
 (in Theorems 3 and 5 to 7 also 0), whole or not. A *peak* is a local maximum with every weight above 0, not only a strict one.
 
