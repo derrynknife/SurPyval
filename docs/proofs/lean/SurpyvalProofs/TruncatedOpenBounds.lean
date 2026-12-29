@@ -74,7 +74,7 @@ noncomputable def lik (w : Law) (rows : List LineRow) (m s : ℝ) : ℝ := (rows
 /-- The integral of `exp (-(k * y))` over the places above `a` and at most `b`. -/
 noncomputable def mass (k : ℝ) (a b : EReal) : ℝ := ∫ y in {y : ℝ | a < y ∧ (y : EReal) ≤ b}, exp (-(k * y))
 
-/-- What a row whose window starts at a number adds for the exponential law cut to its window; `0` for a row that `open` says is to add nothing. -/
+/-- What a row whose window starts at a number adds for the exponential law cut to its window. (`fallLik` and `riseLik` leave out the rows that add nothing.) -/
 noncomputable def expRow (k : ℝ) (row : LineRow) : ℝ :=
   row.n * ((match row.seen with
     | .at y => log (exp (-(k * y)))

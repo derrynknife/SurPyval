@@ -1,4 +1,5 @@
 import SurpyvalProofs.SemiparametricOdds
+import SurpyvalProofs.SemiparametricArrives
 
 /-!
 # Proportional odds with no entry after the first failure: the best answer
@@ -8,7 +9,7 @@ import SurpyvalProofs.SemiparametricOdds
 * `odds_best_iff`: there is a best answer exactly if no direction of the coefficients has every failure at least as high as every unit last seen at its age or later;
 * `odds_one_best`: it is the only one;
 * `odds_flat_is_best`: a point where the slope is zero is it;
-* `odds_good_compact`: the points as good as a given one are a closed and bounded set inside the parameters.
+* `odds_climb`: the climb of Lemma B tends to it from any start.
 -/
 
 open Real Finset
@@ -184,6 +185,32 @@ lemma falls_running {D : ι → OddsRow p M} (hD : Legal D) {i : ι} (hi : ¬(D 
   have := mul_le_mul_of_nonneg_left (log1_ge (S D i x + S D i w * s)).2 (hD.pos i).le
   simp only [part, one, hi]; simp; linarith
 
+/-- A baseline to start from. -/
+def start0 : Par p M := (0, fun k => (k : ℝ))
+
+lemma start_rises : Rises (start0 : Par p M) := fun k => by simp [start0]
+
+/-- If no direction agrees with the data, the log-likelihood goes to minus infinity along every open direction but 0. -/
+lemma open_falls {D : ι → OddsRow p M} (hD : Legal D) (hno : ¬∃ d, d ≠ 0 ∧ Agrees D d) {w : Par p M} (hw0 : w ≠ 0) (hw : ∀ k, 0 ≤ W k w) :
+    ∃ x ∈ Poly (W (p := p) (M := M)) 0, all D x ∈ Fine (ι := ι) ∧ Falls (all D) Fine (total D) x w := by
+  refine ⟨start0, fun k => (sub_pos.2 (start_rises k)).le, (fine_iff D _).2 start_rises, ?_⟩
+  by_contra hf
+  have f1 : ∀ i, (D i).failed → S D i w = 0 := fun i hi => by by_contra h; exact hf (falls_failure hD hi _ h)
+  have f2 : ∀ i, S D i w ≤ 0 := fun i => by
+    by_cases hi : (D i).failed
+    · exact (f1 i hi).le
+    · by_contra h; exact hf (falls_running hD hi _ (not_le.1 h))
+  have mono : Monotone w.2 := Fin.monotone_iff_le_succ.2 fun k => by have := hw k; rw [W_apply] at this; linarith
+  have hd : w.1 = 0 := by
+    by_contra h
+    refine hno ⟨w.1, h, fun i j hi hij => ?_⟩
+    have a := f1 i hi; have b := f2 j; have c := mono hij
+    rw [S_apply] at a b; linarith
+  have hg : w.2 = 0 := funext fun k => by
+    obtain ⟨i, hi, rfl⟩ := hD.fails k
+    have := f1 i hi; rw [S_apply, hd, zero_dotProduct, add_zero] at this; exact this
+  exact hw0 (Prod.ext hd hg)
+
 /-- **Theorem 4** of semiparametric.rst, existence: there is a best answer exactly if no direction `d ≠ 0` of the coefficients agrees with the data. -/
 theorem odds_best_iff {D : ι → OddsRow p M} (hD : Legal D) (hs : NoShift D) : (∃ x, BestOdds D x) ↔ ¬∃ d, d ≠ 0 ∧ Agrees D d := by
   constructor
@@ -250,26 +277,8 @@ theorem odds_best_iff {D : ι → OddsRow p M} (hD : Legal D) (hs : NoShift D) :
     rw [← total_eq D hx, ← total_eq D hy] at h2
     exact absurd this (not_lt.2 h2)
   · intro hno
-    have start : Rises ((0, fun k => (k : ℝ)) : Par p M) := fun k => by simp
     obtain ⟨x, hx⟩ := lemmaA_exists (total_strict hD).concaveOn (total_closed hD) (A := W (p := p) (M := M)) (b := 0) (M := all D)
-      ⟨_, fun k => (sub_pos.2 (start k)).le, (fine_iff D _).2 start⟩ fun w hw hMw => by
-        refine ⟨_, fun k => (sub_pos.2 (start k)).le, (fine_iff D _).2 start, ?_⟩
-        by_contra hf
-        have f1 : ∀ i, (D i).failed → S D i w = 0 := fun i hi => by by_contra h; exact hf (falls_failure hD hi _ h)
-        have f2 : ∀ i, S D i w ≤ 0 := fun i => by
-          by_cases hi : (D i).failed
-          · exact (f1 i hi).le
-          · by_contra h; exact hf (falls_running hD hi _ (not_le.1 h))
-        have mono : Monotone w.2 := Fin.monotone_iff_le_succ.2 fun k => by have := hw k; rw [W_apply] at this; linarith
-        have hd : w.1 = 0 := by
-          by_contra h
-          refine hno ⟨w.1, h, fun i j hi hij => ?_⟩
-          have a := f1 i hi; have b := f2 j; have c := mono hij
-          rw [S_apply] at a b; linarith
-        have hg : w.2 = 0 := funext fun k => by
-          obtain ⟨i, hi, rfl⟩ := hD.fails k
-          have := f1 i hi; rw [S_apply, hd, zero_dotProduct, add_zero] at this; exact this
-        exact hMw (by rw [show w = 0 from Prod.ext hd hg, map_zero])
+      ⟨_, fun k => (sub_pos.2 (start_rises k)).le, (fine_iff D _).2 start_rises⟩ fun w hw hMw => open_falls hD hno (by rintro rfl; exact hMw (map_zero _)) hw
     exact ⟨x, (best_iff D x).2 hx⟩
 
 /-- **Theorem 4** of semiparametric.rst: there is one best answer at most. -/
@@ -300,6 +309,63 @@ theorem odds_flat_is_best {D : ι → OddsRow p M} (hD : Legal D) {x : Par p M} 
   rw [flat, slope_def_field] at h2
   simpa using h2
 
+/-! ## The climb -/
+
+/-- The parameters as a list of numbers, with the usual distance. -/
+abbrev Nums (p M : ℕ) := EuclideanSpace ℝ (Fin p ⊕ Fin (M + 1))
+
+/-- The coefficients and the baseline of the list. -/
+noncomputable def par : Nums p M →ₗ[ℝ] Par p M where
+  toFun x := (fun i => x (.inl i), fun k => x (.inr k))
+  map_add' _ _ := rfl
+  map_smul' _ _ := rfl
+
+lemma par_inj {w : Nums p M} (h : par w = 0) : w = 0 := by
+  ext j
+  cases j with
+  | inl i => exact congrFun (congrArg Prod.fst h) i
+  | inr k => exact congrFun (congrArg Prod.snd h) k
+
+lemma par_onto (y : Par p M) : ∃ x : Nums p M, par x = y := ⟨WithLp.toLp 2 (Sum.elim y.1 y.2), rfl⟩
+
+lemma fine_open : IsOpen (Fine (ι := ι) (M := M)) := by
+  refine isOpen_iInter_of_finite fun j => IsOpen.preimage (continuous_apply j) ?_
+  cases j with
+  | inl i => exact isOpen_univ
+  | inr k => exact isOpen_Ioi
+
+lemma total_smooth (D : ι → OddsRow p M) : ContDiffOn ℝ 2 (total D) (Fine (ι := ι) (M := M)) := by
+  refine ContDiffOn.sum fun j _ => ?_
+  have hp : ContDiff ℝ 2 fun u : ι ⊕ Fin M → ℝ => u j := (ContinuousLinearMap.proj (R := ℝ) (φ := fun _ : ι ⊕ Fin M => ℝ) j).contDiff
+  cases j with
+  | inl i =>
+    have h : ContDiff ℝ 2 (part D (.inl i)) := (contDiff_const.mul contDiff_id).sub (contDiff_const.mul ((contDiff_const.add contDiff_exp).log fun s => by positivity))
+    exact (h.comp hp).contDiffOn
+  | inr k =>
+    have h : ContDiffOn ℝ 2 (part D (.inr k)) (Set.Ioi 0) := contDiffOn_const.mul ((contDiff_const.sub (contDiff_exp.comp contDiff_neg)).contDiffOn.log fun w hw => by
+      have : exp (-w) < 1 := by rw [← exp_zero]; exact exp_lt_exp.2 (neg_lt_zero.2 hw)
+      exact (sub_pos.2 this).ne')
+    exact h.comp hp.contDiffOn fun u hu => Set.mem_iInter.1 hu (.inr k)
+
+/-- **Theorem 4** of semiparametric.rst, the climb: if no direction agrees with the data, the climb of Lemma B, in the coefficients and the logs of the baseline odds, tends to the best answer from any start. (`oddsLik` is the function that is climbed, `total_eq`.) -/
+theorem odds_climb {D : ι → OddsRow p M} (hD : Legal D) (hs : NoShift D) (hno : ¬∃ d, d ≠ 0 ∧ Agrees D d) {x₀ : Nums p M} (h0 : Rises (par x₀)) :
+    ∃ a, BestOdds D (par a) ∧ ∀ x : ℕ → Nums p M, x 0 = x₀ →
+      (∀ k, SemiparametricClimb.Step (Poly (fun k => (W k).comp par) 0) {x | Rises (par x)} (fun x => total D (all D (par x))) (slopeAt ((all D).comp par) (total D)) (x k) (x (k + 1))) →
+      Filter.Tendsto x Filter.atTop (nhds a) := by
+  have inj : ∀ w : Nums p M, ((all D).comp par) w = 0 → w = 0 := fun w hw =>
+    par_inj (all_zero hD.fails hs (fun i => by simpa [all] using congrFun hw (.inl i)) fun k => by simpa [all] using congrFun hw (.inr k))
+  obtain ⟨z, hz⟩ := par_onto (start0 : Par p M)
+  obtain ⟨a, h1, h2, -⟩ := climb_arrives (A := fun k => (W k).comp par) (b := 0) (M := (all D).comp par) (total_strict hD) (total_closed hD) fine_open (total_smooth D) inj (fun w hw0 hw => by
+      obtain ⟨x, a1, a2, a3⟩ := open_falls hD hno (w := par w) (fun h => hw0 (par_inj h)) hw
+      obtain ⟨y, rfl⟩ := par_onto x
+      exact ⟨y, a1, a2, a3⟩) (x₀ := x₀) (fun k => (sub_pos.2 (h0 k)).le) ((fine_iff D _).2 h0)
+  refine ⟨a, (best_iff D _).2 ⟨h1.1, h1.2.1, fun y hy hyU => ?_⟩, fun x hx0 hx => h2 x hx0 fun k => ?_⟩
+  · obtain ⟨y, rfl⟩ := par_onto y
+    exact h1.2.2 y hy hyU
+  · have e : {x | Rises (par x)} = ((all D).comp par) ⁻¹' (Fine (ι := ι) (M := M)) := by ext x; exact (fine_iff D (par x)).symm
+    have := hx k; rw [e] at this; exact this
+
+#print axioms odds_climb
 #print axioms odds_best_iff
 #print axioms odds_one_best
 #print axioms odds_flat_is_best
