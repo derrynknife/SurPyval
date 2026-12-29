@@ -323,3 +323,9 @@ import SurpyvalProofs.RegressionsEnough
 import SurpyvalProofs.RegressionsHazards
 import SurpyvalProofs.RegressionsNoLimit
 import SurpyvalProofs.RegressionsTwoBest
+import SurpyvalProofs.DirectLrBoundsFamilies
+import SurpyvalProofs.DirectLrBoundsLaw
+import SurpyvalProofs.DirectLrBoundsMembers
+import SurpyvalProofs.DirectLrBoundsOpen
+import SurpyvalProofs.DirectLrBoundsReach
+import SurpyvalProofs.DirectLrBoundsZeros
