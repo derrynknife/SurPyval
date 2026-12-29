@@ -63,10 +63,10 @@ inductive Works (X : Set (ι → ℝ)) (strict : Prop) : ((ι → ℝ) → EReal
   /-- a sum, `∞ - ∞` being `∞` -/
   | sum {f g V U D E H K} (V' : Span) (D' : ι → Option Span) (H' : ι → ι → Option Span) (hf : Works X strict f V D H) (hg : Works X strict g U E K) (hV : SumSpan V U V') (hD : ∀ i, SumOf (D i) (E i) (D' i)) (hH : ∀ i j, SumOf (H i j) (K i j) (H' i j)) :
       Works X strict (fun x => plus (f x) (g x)) V' D' H'
-  /-- a product, 0 times infinity being 0; where that can come up nothing is said of the derivatives. The range that is 0 alone is that of a constant -/
+  /-- a product, 0 times infinity being 0; where that can come up nothing is said of the derivatives, but for a factor that is 0. The range that is 0 alone is that of a constant -/
   | mul {f g V U D E H K} (V' : Span) (D' : ι → Option Span) (H' : ι → ι → Option Span) (hf : Works X strict f V D H) (hg : Works X strict g U E K) (hV : ∀ a b, V.has a → U.has b → V'.has (a * b))
       (zf : (∀ a, V.has a → a = 0) → ∀ i, D i = none) (zg : (∀ a, U.has a → a = 0) → ∀ i, E i = none)
-      (hD : ∀ i, (D' i = none ↔ D i = none ∧ E i = none) ∧ MulSpan V U (ends (D i)) (ends (E i)) (ends (D' i)) ∧ Alive (D' i)) (jD : Jump V U → ∀ i, D' i = none ∨ D' i = some Span.all)
+      (hD : ∀ i, (D' i = none ↔ D i = none ∧ E i = none) ∧ MulSpan V U (ends (D i)) (ends (E i)) (ends (D' i)) ∧ Alive (D' i)) (jD : Jump V U → (∀ a, V.has a → a = 0) ∨ (∀ a, U.has a → a = 0) ∨ ∀ i, D' i = none ∨ D' i = some Span.all)
       (hH : ∀ i j, (H' i j = none ↔ H i j = none ∧ K i j = none ∧ (D i = none ∨ E j = none) ∧ (D j = none ∨ E i = none)) ∧ Mul2Span V U (H i j) (K i j) (D i) (E j) (D j) (E i) (H' i j) ∧ Alive (H' i j)) :
       Works X strict (fun x => f x * g x) V' D' H'
   /-- a function of a part, with the ranges `P` and `P₂` of its first two derivatives -/
@@ -92,6 +92,7 @@ lemma sum_holds {S T Q : Span} (h : SumSpan S T Q) {a b : EReal} (ha : S.has a) 
     | bot => rw [EReal.add_bot]; exact bot_le
     | coe b => rw [plus_real, EReal.coe_add]
 
+omit [DecidableEq ι] in
 /-- **Theorem 1, the value**: the range holds the formula's value at every point of the box. -/
 theorem ranges_hold_value (h : Works X strict f V D H) : ∀ x ∈ X, V.has (f x) := by
   induction h with
@@ -102,6 +103,7 @@ theorem ranges_hold_value (h : Works X strict f V D H) : ∀ x ∈ X, V.has (f x
   | through φ P P₂ V' D' H' hf hφ hV hD hH i1 => exact fun x hx => hV _ (i1 x hx)
   | both hf hg D' H' hD hH two i1 i2 => exact fun x hx => ⟨max_le (i1 x hx).1 (i2 x hx).1, le_min (i1 x hx).2 (i2 x hx).2⟩
 
+omit [DecidableEq ι] in
 /-- Every range of a slope that is there holds a number other than 0. -/
 lemma works_alive (h : Works X strict f V D H) : ∀ i, Alive (D i) := by
   induction h with
@@ -134,14 +136,30 @@ theorem slopes_say (h : Works X strict f V D H) {x : ι → ℝ} {i : ι} {s : �
   | @mul f g V U D E H K V' D' H' hf hg hV zf zg hD jD hH i1 i2 =>
     obtain ⟨a, ha⟩ := ends_some (works_alive hf i)
     obtain ⟨b, hb⟩ := ends_some (works_alive hg i)
+    have mf := ranges_hold_value hf
+    have mg := ranges_hold_value hg
+    -- a factor that is 0
+    have still : ∀ {u v p t : EReal}, U.has u → V.has v → (ends (D i)).has p → (ends (E i)).has t → p * u + v * t = 0 → plus (p * u) (v * t) = 0 → Rises (ends (D' i)) (s - x i) (0:EReal) 0 := fun hu hv hs ht e1 e2 => by
+      have k := (hD i).2.1 _ _ _ _ hs hu hv ht
+      rw [e1, e2] at k; exact rises_stay hw k 0
+    have z0 : plus 0 0 = 0 := by rw [← EReal.coe_zero, plus_real, add_zero]
+    by_cases z1 : ∀ a, V.has a → a = 0
+    · have e1 := z1 _ (mf _ hx); have e2 := z1 _ (mf _ hs)
+      have hz : (ends (D i)).has 0 := by rw [zf z1 i]; exact ⟨le_rfl, le_rfl⟩
+      have := still (mg _ hx) (mf _ hx) hz hb (by rw [e1, zero_mul, zero_mul, add_zero]) (by rw [e1, zero_mul, zero_mul, z0])
+      beta_reduce; rw [e1, e2, zero_mul, zero_mul]; exact this
+    by_cases z2 : ∀ a, U.has a → a = 0
+    · have e1 := z2 _ (mg _ hx); have e2 := z2 _ (mg _ hs)
+      have hz : (ends (E i)).has 0 := by rw [zg z2 i]; exact ⟨le_rfl, le_rfl⟩
+      have := still (mg _ hx) (mf _ hx) ha hz (by rw [e1, mul_zero, mul_zero, add_zero]) (by rw [e1, mul_zero, mul_zero, z0])
+      beta_reduce; rw [e1, e2, mul_zero, mul_zero]; exact this
     by_cases j : Jump V U
-    · rcases jD j i with e | e
+    · rcases ((jD j).resolve_left z1).resolve_left z2 i with e | e
       · obtain ⟨e1, e2⟩ := (hD i).1.mp e
         rw [e1] at i1; rw [e2] at i2
         beta_reduce; rw [e, (rises_none hw).mp i1, (rises_none hw).mp i2]; exact (rises_none hw).mpr rfl
       · rw [e]; exact rises_of (Or.inl rfl) (Or.inl rfl)
-    · unfold Jump at j
-      exact rises_mul hw i1 i2 (ranges_hold_value hf _ hx) (ranges_hold_value hf _ hs) (ranges_hold_value hg _ hx) (ranges_hold_value hg _ hs) ha hb (hD i).2.1 (by tauto) (by tauto)
+    · exact rises_mul hw i1 i2 (ranges_hold_value hf _ hx) (ranges_hold_value hf _ hs) (ranges_hold_value hg _ hx) (ranges_hold_value hg _ hs) ha hb (hD i).2.1 (fun h k => j (Or.inl ⟨k, h⟩)) (fun h k => j (Or.inr ⟨k, h⟩))
   | @through f V D H φ P P₂ V' D' H' hf hφ hV hD hH i1 =>
     obtain ⟨p, hp, p0⟩ := hφ.alive
     rcases hφ.slopes with rfl | hk
@@ -205,6 +223,7 @@ lemma Works.plain (i : ι) (V S : Span) (hV : ∀ x ∈ X, V.has (x i)) (hS : S.
     · rw [Function.update_of_ne h, ite_eq_right h]; exact ⟨⟨le_rfl, le_rfl⟩, fun T hT => absurd hT (by simp)⟩
   simpa only [e] using this
 
+omit [DecidableEq ι] in
 /-- What holds over a box holds over a part of it. -/
 theorem Works.part {Y : Set (ι → ℝ)} (h : Works X strict f V D H) (hY : Y ⊆ X) : Works Y strict f V D H := by
   induction h with

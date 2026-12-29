@@ -296,17 +296,13 @@ lemma fine₂_mul (one : ∀ x ∈ X, ∀ y ∈ X, y ∈ slice W x) {G G' : (ι 
 /-- **A product.** -/
 lemma tame_mul {V' : Span} (wf : Works X strict f V D H) (wg : Works X strict g U E K) (one : ∀ x ∈ X, ∀ y ∈ X, y ∈ slice W x) (hf : (∀ i ∈ W, Ends (D i)) → Tame W X f D H) (hg : (∀ i ∈ W, Ends (E i)) → Tame W X g E K)
     (zf : (∀ a, V.has a → a = 0) → ∀ i, D i = none) (zg : (∀ a, U.has a → a = 0) → ∀ i, E i = none)
-    (hD : ∀ i, (D' i = none ↔ D i = none ∧ E i = none) ∧ MulSpan V U (ends (D i)) (ends (E i)) (ends (D' i)) ∧ Alive (D' i)) (jD : Jump V U → ∀ i, D' i = none ∨ D' i = some Span.all)
+    (hD : ∀ i, (D' i = none ↔ D i = none ∧ E i = none) ∧ MulSpan V U (ends (D i)) (ends (E i)) (ends (D' i)) ∧ Alive (D' i)) (jD : Jump V U → (∀ a, V.has a → a = 0) ∨ (∀ a, U.has a → a = 0) ∨ ∀ i, D' i = none ∨ D' i = some Span.all)
     (hH : ∀ i j, (H' i j = none ↔ H i j = none ∧ K i j = none ∧ (D i = none ∨ E j = none) ∧ (D j = none ∨ E i = none)) ∧ Mul2Span V U (H i j) (K i j) (D i) (E j) (D j) (E i) (H' i j) ∧ Alive (H' i j))
     (hE : ∀ i ∈ W, Ends (D' i)) (w' : Works X strict (fun x => f x * g x) V' D' H') : Tame W X (fun x => f x * g x) D' H' := by
   rcases X.eq_empty_or_nonempty with rfl | ⟨x₀, h₀⟩
   · exact Or.inr ⟨fun _ _ => 0, ⟨by simp, by simp, by simp, by simp⟩, fun _ _ => ⟨fun _ _ _ => 0, ⟨by simp, by simp, by simp, by simp⟩⟩⟩
   have vf := ranges_hold_value wf
   have vg := ranges_hold_value wg
-  -- where it can jump it hangs on nothing in `W`
-  by_cases j : Jump V U
-  · have none' : ∀ i ∈ W, D' i = none := fun i hi => (jD j i).resolve_right fun e => by have := (hE i hi).1; rw [e] at this; exact lt_irrefl _ this
-    exact tame_free one (fun i hi x s => works_free w' (none' i hi) x s) none' fun i hi j _ => (none_bends w' (none' i hi) j).1
   obtain ⟨dn, hdn⟩ : ∃ dn : ι → EReal, ∀ i, (ends (D i)).has (dn i) := ⟨fun i => (ends_some (works_alive wf i)).choose, fun i => (ends_some (works_alive wf i)).choose_spec⟩
   obtain ⟨en, hen⟩ : ∃ en : ι → EReal, ∀ i, (ends (E i)).has (en i) := ⟨fun i => (ends_some (works_alive wg i)).choose, fun i => (ends_some (works_alive wg i)).choose_spec⟩
   have hz : (ends none).has 0 := ⟨le_rfl, le_rfl⟩
@@ -342,6 +338,10 @@ lemma tame_mul {V' : Span} (wf : Works X strict f V D H) (wg : Works X strict g 
   push Not at z1 z2
   obtain ⟨v, hv, v0⟩ := z1
   obtain ⟨u, hu, u0⟩ := z2
+  -- where it can jump it hangs on nothing in `W`
+  by_cases j : Jump V U
+  · have none' : ∀ i ∈ W, D' i = none := fun i hi => (((jD j).resolve_left (by push Not; exact ⟨v, hv, v0⟩)).resolve_left (by push Not; exact ⟨u, hu, u0⟩) i).resolve_right fun e => by have := (hE i hi).1; rw [e] at this; exact lt_irrefl _ this
+    exact tame_free one (fun i hi x s => works_free w' (none' i hi) x s) none' fun i hi j _ => (none_bends w' (none' i hi) j).1
   have tf := hf fun i hi => mul_ends (hD i).2.1 (hE i hi) (hdn i) hu u0 hv (hen i)
   have tg := hg fun i hi => mul_ends (hD i).2.1.comm (hE i hi) (hen i) hv v0 hu (hdn i)
   rcases tf with ⟨c, hc, ff⟩ | ⟨G, F, F2⟩ <;> rcases tg with ⟨c', hc', gg⟩ | ⟨G', F', F2'⟩

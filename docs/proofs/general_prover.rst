@@ -85,14 +85,15 @@ The formula has a value in :math:`[-\infty, \infty]` at every point, by these
 conventions. :math:`\log t` is :math:`-\infty` for :math:`t \le 0`,
 :math:`\log(1 + t)` for :math:`t \le -1` and :math:`\log(1 - e^{-t})` for
 :math:`t \le 0`. :math:`0 \times \infty = 0` and :math:`0^0 = 1`. A power
-:math:`t^p` of a number :math:`t < 0` is taken as :math:`-|t|^p`. Functions
+:math:`t^p` of a number :math:`t < 0` is taken as :math:`-|t|^p`, but for
+:math:`t^0 = 1`. Functions
 take their limits at :math:`\pm \infty`. Everything else that is not defined is
 :math:`\infty`: :math:`1 / 0`, :math:`\infty - \infty`, and the other functions
 outside their domains.
 
 The convention for a power of a negative number costs nothing: over a box that reaches such numbers the code gives the
 power every value and every slope. So a ceiling of such a box holds whatever the value there is, no such box is closed by a
-slope of the power, and no answer rests on it.
+slope of the power, and no answer rests on it. (For the exponent 0 itself, a constant, it gives the slope 0, which is that of 1.)
 
 That the formula is the model's log-likelihood, and what holds *outside*
 :math:`R`, is for the author of the model's own proof; Theorem 5 says exactly what
