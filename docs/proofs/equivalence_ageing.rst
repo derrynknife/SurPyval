@@ -497,7 +497,14 @@ ends are:
   for that; a slope above 0 settles nothing unless :math:`E = 0`. Then, with :math:`T > 0`, the ceiling goes one way,
   to :math:`-N \log T`;
 - :math:`b \to -\infty`: :math:`\log(|b| v_i)` rises to :math:`\log K_i`, and the known term falls from where
-  :math:`|b| \sum n_i s_i \ge N`.
+  :math:`|b| \sum n_i s_i \ge N`;
+- :math:`p \to \infty` *with* :math:`\theta` *held.* If no gap is longer than :math:`\theta` and every failure came before
+  :math:`\theta`, :math:`(g / \theta)^p / (p + 1)` falls, so that for all :math:`p \ge p_0` each log age is between what it is at
+  :math:`p_0` and :math:`\log \sum g_j`, that of no effect, and each rate is at most what it is at :math:`p_0`: that bounds :math:`S` below and
+  :math:`C` above on the whole half-line. If not, a log age rises by at least its slope at :math:`p_0` (it bends up) and by at
+  most :math:`\max(\log(m_i / \theta), 0)` for each unit of :math:`p`, and the log of a rate by at most :math:`\max(\log(s_i / \theta), 0)`. So
+  :math:`S` is at least a straight line, which must not fall, and :math:`C` does not rise where :math:`\sum n_i [\max(\log(s_i / \theta), 0)
+  - y_i'(p_0)] \le 0`.
 
 **An edge that the model does not have.** The best at such an edge (:math:`k` at infinity, a shape of 0, :math:`p = 0`
 with :math:`\theta` held) was found by a search, so its value is only a floor of the best there. What the fit is compared with
@@ -516,6 +523,14 @@ function of :math:`t`. If it is below :math:`V` at some :math:`t_1`, it is below
 failure :math:`N = 0`: at a shape :math:`\beta` the ceiling is :math:`V - \beta S(t)`, with :math:`S(1) = 0`, and :math:`S` is at least a
 straight line that is 0 at the edge. If that line is above 0 at :math:`t_1`, every shape is below :math:`V` from :math:`t_1` up to the edge.
 The rest, :math:`t \le t_1`, is a cover with a target below :math:`V`.
+
+**An Exponential on two clocks** needs no cover. Its log-likelihood is concave in the rates :math:`u` and :math:`v = k u` (Theorem 4, any
+censoring and late entry), so each tangent plane is a ceiling of it. Take places next to the fit, some weights :math:`c_j \ge 0` of sum 1, and
+let the mix of the slopes be 0 in :math:`u` and at most 0 in :math:`v`: no parameters are above the mix of the planes at :math:`u = v =
+0`. (For a fit with :math:`k > 0` the mix is 0 in both, which is Theorem 5 of the first page. For one at :math:`k = 0` the places have
+:math:`v = 0` and slopes in :math:`v` of at most 0.) If moreover on each way out of the quarter :math:`u, v \ge 0` some plane falls, the points as
+good as the fit are bounded, and closed, as the log-likelihood goes to :math:`-\infty` where a failure's hazard goes to 0. So there is a highest point, and it has
+:math:`u > 0` if the edge :math:`u = 0` is below the fit.
 
 So in Theorem 1's condition 3 :math:`V` is a ceiling where a best answer is claimed, and a value that is
 reached where it is denied.
@@ -564,7 +579,12 @@ Shapes above some :math:`\beta_2`: with :math:`j` the oldest unit, :math:`W \ge 
 it). Below some :math:`\beta_1`: :math:`W \ge \sum n_i e^{-\beta_1 y_i^-}` over the units seen from new;
 if there are none, :math:`W \ge \beta \sum n_i (y_i - \lambda_i) e^{-\beta_1 \lambda_i^-}`, whose :math:`\beta` takes away
 :math:`N \log \beta`. Next to an end at which some ages go to 0 those units are left out of :math:`W`, to which each adds
-something above 0. The rectangles, strips and ends cover :math:`[0, 1] \times (0, \infty)`.
+something above 0. The rectangles, strips and ends cover :math:`[0, 1] \times (0, \infty)`, and by the first line of the theorem what is
+settled on each holds for every scale.
+
+*A power rate with* :math:`p` *held* is two clocks but for the known term, which moves: :math:`C(t) = \sum n_i [\log(1 - t + t s_i^p) - y_i(t)]` over
+the failures. On a rectangle the logs of the rates are replaced by their tangents at the middle and the :math:`y_i` by their chords. That is a straight line in :math:`t` that is not
+below :math:`C`, and the proof is the same.
 
 **Rounding.** The slopes :math:`r` that a fit leaves in :math:`(a, \gamma)` are not quite 0. Moving the point of tangency of
 row :math:`i` by :math:`x_i' H^{-1} r`, :math:`H` the second derivative, makes them 0 to first order. That moves :math:`B` by
