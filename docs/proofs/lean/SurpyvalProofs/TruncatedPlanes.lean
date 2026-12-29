@@ -214,16 +214,12 @@ lemma saunders_seen_concave {s : LineSeen} (h : ∀ p q, s = .within p q → p <
     simp only [smul_eq_mul] at a b
     linarith
 
-/-- **Theorem 17 (b)** of truncated.rst: the BirnbaumSaunders. On the triangle the log-likelihood is at most the highest, over the corners, of the sum of
-`log P(E)(θ₀) + (log P(E)(θ₀) - log P(E)(θ₀ - τ (θ j - θ₀))) / τ - log P(F)(θ j)`, with the density for a failure at a known time. The edges `u = 0` and `v = 0` are included. -/
-theorem saunders_below_corner {ι : Type*} [Fintype ι] {D : ι → LineRow} (hD : ∀ i, (D i).Legal) {τ : ℝ} (h0 : 0 < τ) {θ : J → ℝ × ℝ} {θ₀ : ℝ × ℝ}
-    (h1 : ∀ j, θ j ∈ Quadrant) (h2 : ∀ j, beyond τ θ₀ (θ j) ∈ Quadrant) {t : J → ℝ} (ht : ∀ j, 0 ≤ t j) (hs : ∑ j, t j = 1) :
-    ∃ j, saundersLik D (∑ j, t j • θ j) ≤ ∑ i, (D i).n * (log (saundersSeen θ₀ (D i).seen) +
-      (log (saundersSeen θ₀ (D i).seen) - log (saundersSeen (beyond τ θ₀ (θ j)) (D i).seen)) / τ - log (saundersChance (θ j) (D i).l (D i).r)) := by
-  refine highest_corner ht hs (fun i => (hD i).1.le) fun i => ?_
-  have h := hD i
-  have hw : (D i).l < (D i).r ∧ ∀ p q, (D i).seen = .within p q → p < q := by
-    revert h; generalize D i = row; intro h
+/-- **Theorem 17 (b)** of truncated.rst for one row: what it adds is under the plane through its bounds at the corners. -/
+theorem saunders_row_below_plane {row : LineRow} (h : row.Legal) {τ : ℝ} (h0 : 0 < τ) {θ : J → ℝ × ℝ} {θ₀ : ℝ × ℝ} (h1 : ∀ j, θ j ∈ Quadrant) (h2 : ∀ j, beyond τ θ₀ (θ j) ∈ Quadrant) {t : J → ℝ} (ht : ∀ j, 0 ≤ t j)
+    (hs : ∑ j, t j = 1) : log (saundersSeen (∑ j, t j • θ j) row.seen) - log (saundersChance (∑ j, t j • θ j) row.l row.r) ≤
+      ∑ j, t j * (log (saundersSeen θ₀ row.seen) + (log (saundersSeen θ₀ row.seen) - log (saundersSeen (beyond τ θ₀ (θ j)) row.seen)) / τ - log (saundersChance (θ j) row.l row.r)) := by
+  have hw : row.l < row.r ∧ ∀ p q, row.seen = .within p q → p < q := by
+    revert h; intro h
     obtain ⟨seen, l, r, n⟩ := row
     cases seen with
     | «at» y => exact ⟨h.2.1.trans_le h.2.2, fun p q e => by simp at e⟩
@@ -233,7 +229,16 @@ theorem saunders_below_corner {ι : Type*} [Fintype ι] {D : ι → LineRow} (hD
   · simp only [Pi.neg_apply]; ring
   · simp only [corner, Pi.neg_apply]; ring
 
+/-- **Theorem 17 (b)** of truncated.rst: the BirnbaumSaunders. On the triangle the log-likelihood is at most the highest, over the corners, of the sum of
+`log P(E)(θ₀) + (log P(E)(θ₀) - log P(E)(θ₀ - τ (θ j - θ₀))) / τ - log P(F)(θ j)`, with the density for a failure at a known time. The edges `u = 0` and `v = 0` are included. -/
+theorem saunders_below_corner {ι : Type*} [Fintype ι] {D : ι → LineRow} (hD : ∀ i, (D i).Legal) {τ : ℝ} (h0 : 0 < τ) {θ : J → ℝ × ℝ} {θ₀ : ℝ × ℝ}
+    (h1 : ∀ j, θ j ∈ Quadrant) (h2 : ∀ j, beyond τ θ₀ (θ j) ∈ Quadrant) {t : J → ℝ} (ht : ∀ j, 0 ≤ t j) (hs : ∑ j, t j = 1) :
+    ∃ j, saundersLik D (∑ j, t j • θ j) ≤ ∑ i, (D i).n * (log (saundersSeen θ₀ (D i).seen) +
+      (log (saundersSeen θ₀ (D i).seen) - log (saundersSeen (beyond τ θ₀ (θ j)) (D i).seen)) / τ - log (saundersChance (θ j) (D i).l (D i).r)) := by
+  exact highest_corner ht hs (fun i => (hD i).1.le) fun i => saunders_row_below_plane (hD i) h0 h1 h2 ht hs
+
 end Surpyval.TruncatedPlanes
 
 #print axioms Surpyval.TruncatedPlanes.tilt_below_corner
 #print axioms Surpyval.TruncatedPlanes.saunders_below_corner
+#print axioms Surpyval.TruncatedPlanes.saunders_row_below_plane

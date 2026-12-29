@@ -33,14 +33,16 @@ running, found failed by an age, or failed between two, each with a weight above
 | Theorem 14 (a) | What the InverseGaussian ends at on every way out, and that there is a highest point exactly if some member is as good as the best of that. | as Theorem 1 | `inverse_limits` | `TruncatedOther.lean` | |
 | Theorem 14 (b) | Theorems 3 and 4 hold for the InverseGaussian. | as in those theorems | `inverse_one_time`, `inverse_touch` | `TruncatedOther.lean` | |
 | Theorem 14 (c) | With exact failures only the InverseGaussian's log-likelihood is strictly concave; if no single time explains every row, some unit had no upper limit and some was watched from the start, there is one highest point and no other with a slope of 0. | exact failures in any windows; one without an end, one from the start | `inverse_known` | `TruncatedKnownOther.lean` | |
+| Theorem 15 (a) | What the BirnbaumSaunders ends at on every way out (`T`, the laws with `v = 0`, those with `u = 0`, and `u = v = 0` in any direction), and that there is a highest point exactly if some member is as good as the best of that. | as Theorem 1 | `saunders_limits` | `TruncatedSaundersLimits.lean` | |
+| Theorem 15 (b) | Theorems 3 and 4 hold for the BirnbaumSaunders. | as in those theorems | `saunders_window_one_time`, `saunders_window_touch` | `TruncatedSaundersLimits.lean` | |
 | Theorem 16 (a) | What the Gompertz ends at on every way out (`T`, next to no failures, failure at entry or never), and that there is a highest point exactly if some member is as good as the best of that. | every window from the age 0 or later; no time explains every row, or one is touched from both sides and no row is an exact failure | `gompertz_limits` | `TruncatedGompertz.lean` | |
 | Theorem 16 (b) | There is a highest point if no time explains or is touched, and some unit without an upper limit failed at a known age, or was running at one after its entry and had failed by another. | as (a) | `gompertz_best_of_open_row` | `TruncatedGompertz.lean` | |
 | Theorem 16 (c) | Theorems 3 and 4 hold for the Gompertz. | as in those theorems, windows from the age 0 or later | `gompertz_window_one_time`, `gompertz_window_touch` | `TruncatedGompertz.lean` | |
 | Theorem 16 (d) | With exact failures and units still running only, and no window with an upper limit, at most one point has a slope of 0, and there is a highest point exactly if some unit failed and no single time explains every row. | as said | `gompertz_open_windows` | `TruncatedGompKnown.lean` | |
 | Theorem 17 (a) | On a triangle of the parameters the log-likelihood is at most the highest, over the corners, of the sum of the rows' planes: Gamma, Beta, InverseGaussian. | all rows, the edges included | `tilt_row_below_plane`, `tilt_below_corner` | `TruncatedPlanes.lean` | |
-| Theorem 17 (b) | The same for the BirnbaumSaunders. | all rows, the edges included | `saunders_below_corner` | `TruncatedPlanes.lean` | |
+| Theorem 17 (b) | The same for the BirnbaumSaunders. | all rows, the edges included | `saunders_row_below_plane`, `saunders_below_corner` | `TruncatedPlanes.lean` | |
 
-Not in Lean yet: Theorems 9a, 10, 12, 15 and 18, and Lemmas E1 and E2. The words in brackets after the proof of Theorem 5, that without any one of the four things a limit is finite, are a remark and not in Lean.
+Not in Lean yet: Theorems 9a, 10, 12 and 18, and Lemmas E1 and E2. The words in brackets after the proof of Theorem 5, that without any one of the four things a limit is finite, are a remark and not in Lean.
 
 ## The definitions, beside the package
 
@@ -50,6 +52,7 @@ Not in Lean yet: Theorems 9a, 10, 12, 15 and 18, and Lemmas E1 and E2. The words
 - The shares, `w0 = f0` and `wi = 1 - lfp_p`: 157 random data sets of the Weibull, the LogNormal and the LogLogistic with `zi`, `lfp` or both, against `log_likelihood_at`: apart by 3.2e-13 at most.
 - The four other families, as `TruncatedTilt.lean` and `TruncatedPlanes.lean` have them, against `log_likelihood_at`: Gamma, 37 random data sets, apart by 1.7e-15 at most; Beta, 35, 4.1e-13; InverseGaussian, 30, 1.0e-14; BirnbaumSaunders, 35, 3.3e-15.
 - The Gompertz of `TruncatedGomp.lean`: 195 random data sets with shapes from -1 to 1, against `log_likelihood_at`: apart by 3.0e-15 at most. The rule of Theorem 16 (a), with the best limit and the highest member found by a search, on 300 sets with ages from a small grid: in 169 a member is above every limit, and the package fits them; in 91 one time explains every row, and it refuses; in 40 no member is above the best limit, and it refuses 14 and says of the fit of 26 that nothing is highest.
+- The rule of Theorem 15 (a), in the same way, on 200 sets: in 114 a member is above every limit, and the package fits; in 68 one time explains every row, and it refuses; in 18 no member is above the best limit, and it refuses 2 and warns of 16.
 
 ## On the page
 
@@ -57,5 +60,6 @@ No statement was found false. Two things that Lean asked for:
 
 - Theorem 19: the page did not say what happens where every unit that was watched from the start failed at 0 (no highest point), nor where no unit was watched from the start (the share is in no row). It says both now, and Lean has both.
 - Theorem 1 holds for a GumbelLEV with a failure at the end of its own window wherever the steep members are bad ones (`SteepFalls`); this is how Theorem 9 is put together with it.
+- Theorem 15: a window that is open on both sides rules the fourth limit out as well, with a row that has two finite ends. The page said "on one side", and says both now.
 
 `TruncatedLimitsRight.lean` (what a row tends to with the mode far off) and `TruncatedRates.lean` (`Tame`: what is asked of a law of a place and a spread) could serve other pages.
