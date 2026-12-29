@@ -277,7 +277,7 @@ theorem series_shape {a : PowerSeries ℝ} (ha : IsInverse (placeC S n u (l / (Q
     calc _ ≤ 1 / (l:ℝ) * l := by gcongr
       _ = 1 := by field_simp
   have hνV : 1 ≤ ν * V := one_le_mul_of_one_le_of_one_le hν1 hV1
-  have hδ1 : δ ≤ 1 / 64 := by nlinarith
+  have hδ1 : δ ≤ 1 / 64 := by clear * - hδV hνV hδ0; nlinarith
   -- the sums
   obtain ⟨T, hT⟩ : ∃ T, T = passSum S n u b := ⟨_, rfl⟩
   have hTe : T 0 = expSum S n u b := by rw [hT]; simp [passSum, expSum]
@@ -304,7 +304,7 @@ theorem series_shape {a : PowerSeries ℝ} (ha : IsInverse (placeC S n u (l / (Q
     refine sum_le_sum fun i hi => ?_
     have hvi : δ * (b * u i) ≤ 1 / 64 := by
       have : δ * (b * u i) ≤ δ * V := mul_le_mul_of_nonneg_left (hvV i hi) hδ0
-      have : δ * V ≤ δ * (ν * V) := mul_le_mul_of_nonneg_left (by nlinarith) hδ0
+      have : δ * V ≤ δ * (ν * V) := mul_le_mul_of_nonneg_left (by clear * - hν1 hV1; nlinarith) hδ0
       linarith
     have := mul_le_mul_of_nonneg_left (unit_step hδ0 hδ1 hvi) (w i hi).le
     linarith
@@ -314,8 +314,9 @@ theorem series_shape {a : PowerSeries ℝ} (ha : IsInverse (placeC S n u (l / (Q
     have a3 : V * N ≤ V * (ν * T 0) := by rw [hNr]; gcongr
     linarith
   have hgap' : T 0 - T 1 ≤ 0.031 * T 0 := by
-    have : 1.032 * δ * T 2 ≤ 1.032 * δ * (1.911 * (ν * V) * T 0) := mul_le_mul_of_nonneg_left hT2' (by positivity)
-    have := mul_le_mul_of_nonneg_right hδV hTp.le
+    have g1 : 1.032 * δ * T 2 ≤ 1.032 * δ * (1.911 * (ν * V) * T 0) := mul_le_mul_of_nonneg_left hT2' (by positivity)
+    have g2 := mul_le_mul_of_nonneg_right hδV hTp.le
+    clear * - g1 g2 hgap hTp
     nlinarith
   have hT2l : 0.93 * T 0 ≤ T 2 := by
     have : 0 ≤ T 2 - 2 * T 1 + T 0 := by
@@ -330,7 +331,7 @@ theorem series_shape {a : PowerSeries ℝ} (ha : IsInverse (placeC S n u (l / (Q
   have hνV0 : 0 < ν * V := by linarith
   have hρ0 : 0 < ρ := by rw [hρ]; positivity
   have hρe : ρ * (ν * V) = 1 / 6 := by rw [hρ]; field_simp
-  have hρ1 : ρ ≤ 1 / 6 := by nlinarith
+  have hρ1 : ρ ≤ 1 / 6 := by clear * - hρe hνV hρ0; nlinarith
   have hρN : ρ * N ≤ T 0 / 6 := by
     have : ρ * N * V = r / 6 := by rw [hNr]; linear_combination r * hρe
     have : ρ * N ≤ ρ * N * V := le_mul_of_one_le_right (by positivity) hV1
@@ -368,7 +369,7 @@ theorem series_shape {a : PowerSeries ℝ} (ha : IsInverse (placeC S n u (l / (Q
             have a1 := mul_le_mul_of_nonneg_left (unit_sizes (b * u i) ρ hρ0.le K) (exp_pos (b * u i)).le
             have hvi : ρ * (b * u i) ≤ 1 / 6 := by
               have : ρ * (b * u i) ≤ ρ * V := mul_le_mul_of_nonneg_left (hvV i hi) hρ0.le
-              have : ρ * V ≤ ρ * (ν * V) := mul_le_mul_of_nonneg_left (by nlinarith) hρ0.le
+              have : ρ * V ≤ ρ * (ν * V) := mul_le_mul_of_nonneg_left (by clear * - hν1 hV1; nlinarith) hρ0.le
               linarith
             have a2 := mul_le_mul_of_nonneg_left (unit_bend hρ0.le hρ1 hvi) hρ0.le
             linarith
@@ -376,12 +377,13 @@ theorem series_shape {a : PowerSeries ℝ} (ha : IsInverse (placeC S n u (l / (Q
             rw [hT, hN']; unfold passSum
             rw [mul_sum, mul_sum, ← sum_add_distrib, mul_sum]
             exact sum_congr rfl fun i _ => by ring
-    have t3 : ρ * (0.379 * T 2 + 3.11 * ρ * N) ≤ 0.95 * ρ * T 2 := by nlinarith
+    have t3 : ρ * (0.379 * T 2 + 3.11 * ρ * N) ≤ 0.95 * ρ * T 2 := by clear * - hρN hT2l hTp hρ0; nlinarith
     exact le_of_mul_le_mul_right (t2.trans t3) hT2p
   have hhalf : ∀ K, ∑ k ∈ Finset.Ico 2 K, |c k| * ρ ^ k ≤ 0.475 * ρ := fun K => by
     have : ∑ k ∈ Finset.Ico 2 K, |c k| * ρ ^ k ≤ ∑ k ∈ Finset.Ico 2 K, k * |c k| * ρ ^ k / 2 := sum_le_sum fun k hk => by
-      have : (2:ℝ) ≤ k := by exact_mod_cast (Finset.mem_Ico.mp hk).1
-      have : 0 ≤ |c k| * ρ ^ k := by positivity
+      have k1 : (2:ℝ) ≤ k := by exact_mod_cast (Finset.mem_Ico.mp hk).1
+      have k2 : 0 ≤ |c k| * ρ ^ k := by positivity
+      clear * - k1 k2
       nlinarith
     rw [← sum_div] at this
     linarith [hd K]
@@ -389,10 +391,10 @@ theorem series_shape {a : PowerSeries ℝ} (ha : IsInverse (placeC S n u (l / (Q
   obtain ⟨x, hx⟩ : ∃ x, x = placeX S n u b := ⟨_, rfl⟩
   have hxT : x * T 2 = T 0 - T 1 := by
     rw [hx, placeX, placeMean, placeMean, ← hT]; field_simp
-  have hx0 : 0 ≤ x := by by_contra h; nlinarith [not_le.mp h]
+  have hx0 : 0 ≤ x := by by_contra h; clear * - h hxT hT1 hT2p; nlinarith [not_le.mp h]
   have hxs : x ≤ 0.19 * ((1 - 0.475) * ρ) := by
     have a1 : x ≤ 1.032 * δ := by
-      by_contra h; nlinarith [not_le.mp h]
+      by_contra h; clear * - h hxT hgap hT2p; nlinarith [not_le.mp h]
     have a2 : δ ≤ 6 / 64 * ρ := by
       rw [hρ]; rw [show 6 / 64 * (1 / (6 * (ν * V))) = 1 / (64 * ν * V) by field_simp]
       rw [le_div_iff₀ (by positivity)]; exact hδV
@@ -410,9 +412,9 @@ theorem series_shape {a : PowerSeries ℝ} (ha : IsInverse (placeC S n u (l / (Q
   rw [← hc] at ha
   rw [← hx]
   have hxa : |x| ≤ 0.19 * ((1 - 0.475) * ρ) := by rw [abs_of_nonneg hx0]; exact hxs
-  obtain ⟨y, hy1, hy2, hy3⟩ := inverse_converges ha hρ0 (by norm_num) hhalf (x := x) (hxa.trans (by nlinarith))
+  obtain ⟨y, hy1, hy2, hy3⟩ := inverse_converges ha hρ0 (by norm_num) hhalf (x := x) (hxa.trans (by clear * - hρ0; nlinarith))
   have hδρ : |δ| ≤ ρ := by
-    rw [abs_of_nonneg hδ0, hρ, le_div_iff₀ (by positivity)]; nlinarith
+    rw [abs_of_nonneg hδ0, hρ, le_div_iff₀ (by positivity)]; clear * - hδV hδ0 hνV0; nlinarith [mul_nonneg hδ0 hνV0.le]
   have hyδ : y = δ := psi_inj hρ0 (by norm_num) hd hy1 hδρ hy3 hsum
   rw [hyδ] at hy2
   constructor
@@ -424,6 +426,7 @@ theorem series_shape {a : PowerSeries ℝ} (ha : IsInverse (placeC S n u (l / (Q
     refine this.trans ?_
     have p : (0:ℝ) < 0.19 ^ (L + 1) := by positivity
     rw [div_le_iff₀ (by norm_num)]
+    clear * - p hρ1
     nlinarith
 
 end Four
