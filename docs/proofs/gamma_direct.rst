@@ -3,6 +3,15 @@
 The Gamma Without a Search
 ==========================
 
+.. What Lean has, written by scripts/proof_record.py: edit LEAN in
+   surpyval/utils/theorems.py
+
+**Not checked by Lean.** What this page shows is worked out here, and Lean has not
+checked it, also where this page calls it proven. :doc:`/What Is Proven` says what the
+difference is.
+
+.. (the end of what Lean has)
+
 *In plain words.* A Gamma fitted to units that failed at a known age, and to units still running, is worked out directly. Where every unit failed, one equation for the shape is left, and Newton's steps from a stated start are within :math:`3 \cdot 10^{-17}` of its root, as a share of it, after five steps, whatever the data are (Theorem 1). With units still running there are two unknowns. The likelihood is not concave in
 them, but it has one peak at most (:doc:`Theorem 19 <gamma_beta_gompertz>` of the page on the Gamma), and it falls without end on every way out of the range of the parameters. So a climb that gains enough at each step ends at the best answer from any start; the data that have none are told before it begins (Theorem 2). One look at the data, from where the climb ended, shows that there is a best answer
 close by and how much higher the log-likelihood is there at most (Theorem 3), with what the sums for the running units can be off by allowed for (Lemma 3, Corollary 2). No unit has a truncation here.

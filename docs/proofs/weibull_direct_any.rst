@@ -3,6 +3,15 @@
 The Weibull Shape for Any Rows in Any Windows
 =============================================
 
+.. What Lean has, written by scripts/proof_record.py: edit LEAN in
+   surpyval/utils/theorems.py
+
+**Not checked by Lean.** What this page shows is worked out here, and Lean has not
+checked it, also where this page calls it proven. :doc:`/What Is Proven` says what the
+difference is.
+
+.. (the end of what Lean has)
+
 *In plain words.* With units found failed, intervals, and windows that end, the likelihood of a Weibull can have any number of peaks (``counting_peaks``, Theorem 8). So no one sum or product can serve from a place that does not depend on where the peaks are. What can be said is *when a place is near enough to a peak*: from what is worked out at that one place it is shown that there is exactly
 one peak in a stated range about it, and that Newton's steps go there, with the error after each (Theorems 1 and 2). Every peak at which the likelihood bends down in all directions has such places about it (Theorem 3). With the ceiling of the counting page a search that ends finds the highest ones, and proves it (Theorem 4).
 

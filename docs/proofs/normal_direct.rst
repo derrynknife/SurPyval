@@ -3,6 +3,15 @@
 The Normal and the LogNormal Without a Search
 =============================================
 
+.. What Lean has, written by scripts/proof_record.py: edit LEAN in
+   surpyval/utils/theorems.py
+
+**Not checked by Lean.** What this page shows is worked out here, and Lean has not
+checked it, also where this page calls it proven. :doc:`/What Is Proven` says what the
+difference is.
+
+.. (the end of what Lean has)
+
 *In plain words.* A Normal or a LogNormal fitted to units found failed at a known age, by an age or between two, and to units still running, has one best answer at most: in the right two unknowns minus the log-likelihood is convex (Theorem 1). Newton's steps, halved while they do not go down enough, end at it from any start (Theorem 2). And one look at the data, from wherever the steps are, says how far
 off the best can be, and that there is one (Theorem 3). That is what the steps are stopped by and what the fit reports. No unit has a truncation here.
 

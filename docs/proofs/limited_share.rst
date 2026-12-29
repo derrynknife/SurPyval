@@ -3,6 +3,15 @@
 Proofs: A Limited Share That Can Fail
 =====================================
 
+.. What Lean has, written by scripts/proof_record.py: edit LEAN in
+   surpyval/utils/theorems.py
+
+**Not checked by Lean.** What this page shows is worked out here, and Lean has not
+checked it, also where this page calls it proven. :doc:`/What Is Proven` says what the
+difference is.
+
+.. (the end of what Lean has)
+
 With ``lfp=True`` only a share :math:`p` of the units can ever fail. This page
 proves which data have a best answer then, for the location and scale families,
 the Exponential and the Rayleigh; that there is one peak for seven families on
@@ -168,7 +177,7 @@ Here :math:`G(x) = 1 - e^{-\lambda g(x)}` for an age :math:`x \ge 0`, with
 above 0, and running units at ages above 0. A failed range starts at :math:`l_i \ge 0`;
 one from 0 is a unit found failed.
 
-**Theorem 3.** *If some failed row is an exact failure, or a range that starts after age
+**Theorem 3.** *Let there be some row. If some failed row is an exact failure, or a range that starts after age
 0, there is a highest point. If there is no failed row, or if there is no running row and
 every failed row is a range from 0, there is none.*
 

@@ -3,6 +3,15 @@
 The Best Gompertz Where There Are Several Peaks
 ===============================================
 
+.. What Lean has, written by scripts/proof_record.py: edit LEAN in
+   surpyval/utils/theorems.py
+
+**Not checked by Lean.** What this page shows is worked out here, and Lean has not
+checked it, also where this page calls it proven. :doc:`/What Is Proven` says what the
+difference is.
+
+.. (the end of what Lean has)
+
 *In plain words.* A Gompertz has the hazard :math:`k e^{b y}` at the age :math:`y`. It rises for a shape :math:`b` above 0, falls for one below 0, where some units never fail, and is level at 0, where the law is the Exponential. The page ``solved_many_peaks`` solves for the best Weibull, Gumbel and GumbelLEV without a start, where only :math:`b > 0` is a member. Here it is shown that the same method serves for the Gompertz, with all shapes in one row: from :math:`- \infty` through 0 to :math:`\infty`. So the best
 answer is the best of all, whether its hazard rises or falls. What is new is the end where the hazard falls ever faster (Lemma 2). The rest is what was proven there, read again for :math:`b \le 0`.
 

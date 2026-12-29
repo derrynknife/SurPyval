@@ -3,6 +3,15 @@
 Proofs: Offsets, a Known Hazard Ratio, Mixtures and a Cured Share
 =================================================================
 
+.. What Lean has, written by scripts/proof_record.py: edit LEAN in
+   surpyval/utils/theorems.py
+
+**Not checked by Lean.** What this page shows is worked out here, and Lean has not
+checked it, also where this page calls it proven. :doc:`/What Is Proven` says what the
+difference is.
+
+.. (the end of what Lean has)
+
 Four statements are proven, or marked as not proven, for each model: whether a
 best answer **exists** on the data, **how many peaks** the likelihood can have,
 whether a climb **converges** to the best answer, and what is worked out for
