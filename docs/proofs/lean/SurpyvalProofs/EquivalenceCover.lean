@@ -53,6 +53,30 @@ theorem equivalence_cover_all {κ : Type*} (hn : ∀ i, 0 ≤ n i) {Q : Set ℝ}
   have := (touch_ceiling (C := C) hn (hT k) (a := a) (g := g) hb (hl q hq)).2 h1
   linarith
 
+/-- What the pair of lines proves of a range where no failure has a known age: two touches, `S₂ > 0` there, and `S₁` of any sign. -/
+noncomputable def Pair (T1 T2 : Touch p) (K : Law) (n : ι → ℝ) (r : ι → EquivalenceCeiling.Row) (x : ι → Fin p → ℝ) (q : ℝ) : ℝ :=
+  open Classical in if T1.height K n r x < T2.height K n r x then
+    T1.height K n r x + max (-T1.S K n r x q) 0 / (max (-T1.S K n r x q) 0 + T2.S K n r x q) * (T2.height K n r x - T1.height K n r x) else T2.height K n r x
+
+/-- **Theorem 13** of equivalence_ageing.rst, its first statement, where no failure has a known age: each range is settled by a pair of touches (or by one, taken twice). -/
+theorem equivalence_cover_all_unseen {κ : Type*} (hn : ∀ i, 0 ≤ n i) (hf : ∀ i y, r i ≠ .failedAt y) {Q : Set ℝ} (hl : ∀ q ∈ Q, ∀ i, (r i).Legal q) {J : κ → Set ℝ} (hQ : Q ⊆ ⋃ k, J k) {T1 T2 : κ → Touch p}
+    (hT1 : ∀ k, (T1 k).Level K n r x) (hT2 : ∀ k, (T2 k).Level K n r x) {fit : ℝ} (settled : ∀ k, ∀ q ∈ J k ∩ Q, 0 < (T2 k).S K n r x q ∧ Pair (T1 k) (T2 k) K n r x q + C q ≤ fit + 5e-7) :
+    ∀ a g b q, 0 < b → q ∈ Q → ell K n r x C a g b q ≤ fit + 1e-6 := by
+  classical
+  intro a g b q hb hq
+  obtain ⟨k, hk⟩ := mem_iUnion.1 (hQ hq)
+  obtain ⟨h1, h2⟩ := settled k q ⟨hk, hq⟩
+  have hN : failures n r = 0 := Finset.sum_eq_zero fun i _ => by cases hr : r i <;> first | exact absurd hr (hf i _) | simp [EquivalenceCeiling.Row.exact]
+  have l1 := (touch_ceiling (C := C) hn (hT1 k) (a := a) (g := g) hb (hl q hq)).1
+  have l2 := (touch_ceiling (C := C) hn (hT2 k) (a := a) (g := g) hb (hl q hq)).1
+  rw [hN, zero_mul, add_zero] at l1 l2
+  obtain ⟨p1, p2⟩ := equivalence_pair_of_lines (B1 := (T1 k).height K n r x) (B2 := (T2 k).height K n r x) (S1 := (T1 k).S K n r x q) h1 hb
+  have hm : ell K n r x C a g b q - C q ≤ min ((T1 k).height K n r x - b * (T1 k).S K n r x q) ((T2 k).height K n r x - b * (T2 k).S K n r x q) := le_min (by linarith) (by linarith)
+  unfold Pair at h2
+  split_ifs at h2 with h
+  · have := p1 h; linarith
+  · have := p2 (not_lt.1 h); linarith
+
 /-! ## The points as good as the fit are bounded -/
 
 /-- What `a` and the coefficients add to a row's places. -/
@@ -470,5 +494,6 @@ theorem equivalence_cover_best_unseen {κ : Type*} [Fintype κ] (hn : ∀ i, 0 <
 end Surpyval.EquivalenceCover
 
 #print axioms Surpyval.EquivalenceCover.equivalence_cover_all
+#print axioms Surpyval.EquivalenceCover.equivalence_cover_all_unseen
 #print axioms Surpyval.EquivalenceCover.equivalence_cover_best
 #print axioms Surpyval.EquivalenceCover.equivalence_cover_best_unseen

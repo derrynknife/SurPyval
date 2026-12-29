@@ -217,6 +217,142 @@ theorem service_half_line_right {N A T E b0 b : ℝ} (hN : 0 ≤ N) (hT : 0 ≤ 
       have : A / b0 ≤ A / b := by rw [div_le_div_iff₀ h0 hb1]; exact mul_le_mul_of_nonpos_left hb hA
       linarith
 
+/-! ## A power rate with `θ` held, `p → ∞` -/
+
+section Power
+
+/-- The log age of a list of gaps at the power `p`, and the log of the rate at the time `s` since a service. -/
+noncomputable def powerAge (g : List ℝ) (th p : ℝ) : ℝ := log (g.map fun x => x * (1 + (x / th) ^ p / (p + 1))).sum
+noncomputable def powerRate (s th p : ℝ) : ℝ := log (1 + (s / th) ^ p)
+
+lemma power_sum_pos {g : List ℝ} (h0 : g ≠ []) (hg : ∀ x ∈ g, 0 < x) {th p : ℝ} (ht : 0 < th) (hp : 0 ≤ p) : 0 < (g.map fun x => x * (1 + (x / th) ^ p / (p + 1))).sum := by
+  refine List.sum_pos _ (fun y hy => ?_) (by simpa using h0)
+  obtain ⟨x, hx, rfl⟩ := List.mem_map.1 hy
+  have := hg x hx; positivity
+
+variable {g : List ℝ} (h0 : g ≠ []) (hg : ∀ x ∈ g, 0 < x) {th p0 p : ℝ} (ht : 0 < th) (hp0 : 0 ≤ p0) (hp : p0 ≤ p)
+include h0 hg ht hp0 hp
+
+/-- "`p → ∞`", the first way: no gap is longer than `θ`. Then the ages fall back to those of no effect, and are between those and what they are at `p₀`. -/
+theorem power_age_falls_back (hle : ∀ x ∈ g, x ≤ th) : log g.sum ≤ powerAge g th p ∧ powerAge g th p ≤ powerAge g th p0 := by
+  have hp1 := hp0.trans hp
+  refine ⟨log_le_log (List.sum_pos g hg h0) ?_, log_le_log (power_sum_pos h0 hg ht hp1) (List.sum_le_sum fun x hx => ?_)⟩
+  · calc g.sum = (g.map fun x => x).sum := by simp
+      _ ≤ _ := List.sum_le_sum fun x hx => by
+        have h1 := hg x hx
+        have : 0 ≤ (x / th) ^ p / (p + 1) := by positivity
+        nlinarith
+  · have h1 := hg x hx
+    have h2 : (x / th) ^ p ≤ (x / th) ^ p0 := rpow_le_rpow_of_exponent_ge (div_pos h1 ht) ((div_le_one ht).2 (hle x hx)) hp
+    have h3 : (x / th) ^ p / (p + 1) ≤ (x / th) ^ p0 / (p0 + 1) := div_le_div₀ (rpow_nonneg (div_pos h1 ht).le _) h2 (by linarith) (by linarith)
+    exact mul_le_mul_of_nonneg_left (by linarith) h1.le
+
+/-- The second way: whatever the gaps, the log age rises from `p₀` on by at least its slope there, and by at most `log(m / θ)` for each unit of `p`, `m` the longest gap (0 if that is below 0). -/
+theorem power_age_rises {d st : ℝ} (hd : HasDerivWithinAt (powerAge g th) d (Ici p0) p0) (hst : 0 ≤ st) (hm : ∀ x ∈ g, log (x / th) ≤ st) :
+    d * (p - p0) ≤ powerAge g th p - powerAge g th p0 ∧ powerAge g th p - powerAge g th p0 ≤ st * (p - p0) := by
+  have hp1 := hp0.trans hp
+  constructor
+  · -- it bends up
+    have conv : ConvexOn ℝ (Ici 0) (powerAge g th) := by
+      haveI : Nonempty (Fin g.length) := ⟨⟨0, List.length_pos_iff.2 h0⟩⟩
+      refine (Surpyval.EquivalenceRange.power_age_bends_up (g := fun j : Fin g.length => g[j]) (fun j => hg _ (List.getElem_mem _)) ht).congr fun p _ => ?_
+      simp only [powerAge]; congr 1
+      rw [← List.sum_ofFn]; congr 1
+      refine List.ext_getElem (by simp) fun i h1 h2 => by simp
+    rcases hp.eq_or_lt with h | h
+    · rw [h]; simp
+    · have h1 : d ≤ slope (powerAge g th) p0 p := by
+        have h3 := (hasDerivWithinAt_iff_tendsto_slope' (notMem_Ioi.2 le_rfl)).1 (hasDerivWithinAt_Ioi_iff_Ici.2 hd)
+        refine le_of_tendsto h3 ?_
+        filter_upwards [nhdsWithin_le_nhds (gt_mem_nhds h), self_mem_nhdsWithin] with y hy hy2
+        have hy0 : p0 < y := hy2
+        rw [slope_def_field, slope_def_field]
+        exact conv.secant_mono (a := p0) hp0 (mem_Ici.2 (hp0.trans hy0.le)) (mem_Ici.2 hp1) hy0.ne' h.ne' hy.le
+      rw [slope_def_field, le_div_iff₀ (sub_pos.2 h)] at h1; exact h1
+  · have q0 := power_sum_pos h0 hg ht hp0
+    have q1 := power_sum_pos h0 hg ht hp1
+    have h1 : (g.map fun x => x * (1 + (x / th) ^ p / (p + 1))).sum ≤ exp (st * (p - p0)) * (g.map fun x => x * (1 + (x / th) ^ p0 / (p0 + 1))).sum := by
+      rw [← List.sum_map_mul_left]
+      refine List.sum_le_sum fun x hx => ?_
+      have hx0 := hg x hx
+      have hr := div_pos hx0 ht
+      have e1 : 1 ≤ exp (st * (p - p0)) := one_le_exp (mul_nonneg hst (sub_nonneg.2 hp))
+      have e2 : (x / th) ^ p ≤ exp (st * (p - p0)) * (x / th) ^ p0 := by
+        rw [rpow_def_of_pos hr, rpow_def_of_pos hr, ← exp_add, exp_le_exp]
+        have := mul_le_mul_of_nonneg_right (hm x hx) (sub_nonneg.2 hp); linarith
+      have e3 : (x / th) ^ p / (p + 1) ≤ exp (st * (p - p0)) * ((x / th) ^ p0 / (p0 + 1)) := by
+        rw [← mul_div_assoc]; exact div_le_div₀ (by positivity) e2 (by linarith) (by linarith)
+      rw [mul_left_comm]
+      exact mul_le_mul_of_nonneg_left (by linarith) hx0.le
+    have h2 := log_le_log q1 h1
+    rw [log_mul (exp_pos _).ne' q0.ne', log_exp] at h2
+    unfold powerAge; linarith
+
+omit h0 hg hp0 in
+/-- The log of a rate falls if the failure came before `θ`, and rises by at most `log(s / θ)` for each unit of `p` if not. -/
+theorem power_rate_rises {s : ℝ} (hs : 0 < s) : powerRate s th p - powerRate s th p0 ≤ max (log (s / th)) 0 * (p - p0) := by
+  have hr := div_pos hs ht
+  have h1 : 1 + (s / th) ^ p ≤ exp (max (log (s / th)) 0 * (p - p0)) * (1 + (s / th) ^ p0) := by
+    have e1 : 1 ≤ exp (max (log (s / th)) 0 * (p - p0)) := one_le_exp (mul_nonneg (le_max_right _ _) (sub_nonneg.2 hp))
+    have e2 : (s / th) ^ p ≤ exp (max (log (s / th)) 0 * (p - p0)) * (s / th) ^ p0 := by
+      rw [rpow_def_of_pos hr, rpow_def_of_pos hr, ← exp_add, exp_le_exp]
+      have := mul_le_mul_of_nonneg_right (le_max_left (log (s / th)) 0) (sub_nonneg.2 hp); linarith
+    linarith
+  have h2 := log_le_log (by positivity) h1
+  rw [log_mul (exp_pos _).ne' (by positivity), log_exp] at h2
+  unfold powerRate; linarith
+
+end Power
+
+/-- "`p → ∞`" with `θ` held, equivalence_ageing.rst. (a) If no gap is longer than `θ`, `S(p) = Σ w y` is at least a number and the known term `C` at most one, both had from `p₀` and from the ages without effect. (b) If not: where `Σ min(w y', w steepest)` is not below 0 `S` does not fall from `p₀` on, and where
+`Σ n (max(log(s / θ), 0) - y')` is not above 0 `C` does not rise. -/
+theorem power_half_line {ι : Type*} [Fintype ι] {g : ι → List ℝ} (h0 : ∀ i, g i ≠ []) (hg : ∀ i, ∀ x ∈ g i, 0 < x) {th p0 p : ℝ} (ht : 0 < th) (hp0 : 0 ≤ p0) (hp : p0 ≤ p) {w q : ι → ℝ} (hq : ∀ i, 0 ≤ q i) {s : ι → ℝ} (hs : ∀ i, 0 < s i) :
+    let S := fun p => ∑ i, w i * powerAge (g i) th p
+    let C := fun p => ∑ i, q i * (powerRate (s i) th p - powerAge (g i) th p)
+    ((∀ i, ∀ x ∈ g i, x ≤ th) → (∀ i, q i = 0 ∨ s i ≤ th) → ∑ i, min (w i * powerAge (g i) th p0) (w i * log (g i).sum) ≤ S p ∧ C p ≤ C p0 + ∑ i, q i * (powerAge (g i) th p0 - log (g i).sum)) ∧
+      ∀ d st : ι → ℝ, (∀ i, HasDerivWithinAt (powerAge (g i) th) (d i) (Ici p0) p0) → (∀ i, 0 ≤ st i) → (∀ i, ∀ x ∈ g i, log (x / th) ≤ st i) →
+        (0 ≤ ∑ i, min (w i * d i) (w i * st i) → S p0 ≤ S p) ∧ (∑ i, q i * (max (log (s i / th)) 0 - d i) ≤ 0 → C p ≤ C p0) := by
+  intro S C
+  have hd : 0 ≤ p - p0 := sub_nonneg.2 hp
+  constructor
+  · intro hle hsle
+    refine ⟨Finset.sum_le_sum fun i _ => ?_, ?_⟩
+    · obtain ⟨a1, a2⟩ := power_age_falls_back (h0 i) (hg i) ht hp0 hp (hle i)
+      rcases le_total 0 (w i) with h | h
+      · exact (min_le_right _ _).trans (mul_le_mul_of_nonneg_left a1 h)
+      · exact (min_le_left _ _).trans (mul_le_mul_of_nonpos_left a2 h)
+    · simp only [C]
+      rw [← Finset.sum_add_distrib]
+      refine Finset.sum_le_sum fun i _ => ?_
+      obtain ⟨a1, a2⟩ := power_age_falls_back (h0 i) (hg i) ht hp0 hp (hle i)
+      rcases hsle i with h | h
+      · simp [h]
+      · have a3 := power_rate_rises (p0 := p0) (p := p) ht hp (hs i)
+        rw [max_eq_right (log_nonpos (div_pos (hs i) ht).le ((div_le_one ht).2 h)), zero_mul] at a3
+        rw [← mul_add]; exact mul_le_mul_of_nonneg_left (by linarith) (hq i)
+  · intro d st hder hst hm
+    have a := fun i => power_age_rises (h0 i) (hg i) ht hp0 hp (hder i) (hst i) (hm i)
+    constructor
+    · intro h
+      have h1 : S p0 + (∑ i, min (w i * d i) (w i * st i)) * (p - p0) ≤ S p := by
+        simp only [S]
+        rw [Finset.sum_mul, ← Finset.sum_add_distrib]
+        refine Finset.sum_le_sum fun i _ => ?_
+        rcases le_total 0 (w i) with hw | hw
+        · have := mul_le_mul_of_nonneg_left (a i).1 hw
+          have := mul_le_mul_of_nonneg_right (min_le_left (w i * d i) (w i * st i)) hd; linarith
+        · have := mul_le_mul_of_nonpos_left (a i).2 hw
+          have := mul_le_mul_of_nonneg_right (min_le_right (w i * d i) (w i * st i)) hd; linarith
+      have := mul_nonneg h hd; linarith
+    · intro h
+      have h1 : C p ≤ C p0 + (∑ i, q i * (max (log (s i / th)) 0 - d i)) * (p - p0) := by
+        simp only [C]
+        rw [Finset.sum_mul, ← Finset.sum_add_distrib]
+        refine Finset.sum_le_sum fun i _ => ?_
+        have := mul_le_mul_of_nonneg_left (sub_le_sub (power_rate_rises (p0 := p0) (p := p) ht hp (hs i)) (a i).1) (hq i)
+        linarith
+      have := mul_nonpos_of_nonpos_of_nonneg h hd; linarith
+
 /-! ## Ageing since a service, `b → -∞` -/
 
 /-- "`b → -∞`", equivalence_ageing.rst, with `b = -c`: `log (c v)` rises with `c`, to the log of the number of gaps. -/
@@ -360,3 +496,4 @@ end Surpyval.EquivalenceHalfLines
 #print axioms Surpyval.EquivalenceHalfLines.service_half_line_left
 #print axioms Surpyval.EquivalenceHalfLines.late_entry_large_shapes
 #print axioms Surpyval.EquivalenceHalfLines.late_entry_small_shapes
+#print axioms Surpyval.EquivalenceHalfLines.power_half_line

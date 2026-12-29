@@ -31,11 +31,14 @@ Files that begin with `Equivalence`. A reading is a pair, one number for each cl
 | Theorem 11 | One ceiling at every `q`. | Any censoring, covariates | `equivalence_one_ceiling`; the pair of lines `equivalence_pair_of_lines`; a Gamma, failures alone `equivalence_one_ceiling_gamma` | `EquivalenceCeiling`, `EquivalenceGammaShape` | |
 | Theorem 12 | The ceiling over a range is at most the larger of two numbers. | The same | `equivalence_range`, `equivalence_range_exponential`, `equivalence_range_pair`; for a Gamma `equivalence_range_of_convex` with `gamma_ceiling_bends_up` | `EquivalenceRange`, `EquivalenceHalfLines` | |
 | "The bends used" | Which way each log age bends. | | `equivalence_age_bends_down`, `equivalence_age_bends_up`, `service_age_bends_up`, `power_age_bends_up` | `EquivalenceRange`, `EquivalenceGaps` | |
-| "The cover": the ends | A clock with readings of 0; `b → ∞`; `b → -∞`: what settles a whole half-line. | | `two_clocks_half_line`; `service_age_far`, `service_half_line_right`; `service_age_far_left`, `service_half_line_left` | `EquivalenceHalfLines` | How the code chooses its ranges |
-| Theorem 13 | A cover that is settled: nothing is more than `1e-6` above the fit, and there is a best answer. | Any censoring, covariates; with an exact failure or without | `equivalence_cover_all`, `equivalence_cover_best`, `equivalence_cover_best_unseen` | `EquivalenceCover` | For a `Law` with its shape free; for a Gamma or an Exponential not written out |
-| "There is none" | Everything is below the edge's value: no best answer. | | `equivalence_none_at_edge`, `equivalence_edge_unseen` | `EquivalenceHalfLines` | The other ceilings of an edge (tangent planes for an Exponential; three shapes for a Weibull with late entry) |
-| Theorem 14 | Late entry, Weibull: a ceiling over a rectangle. | Failures and units running | `late_entry_best_scale`, `late_entry_rectangle` | `EquivalenceLateEntry` | |
-| After Theorem 14 | Large and small shapes. | The same | `late_entry_large_shapes`, `late_entry_small_shapes` | `EquivalenceHalfLines` | Ages that go to 0 at an end |
+| "The cover": the ends | A clock with readings of 0; `b → ∞`; `b → -∞`; `p → ∞` with `θ` held: what settles a whole half-line. | | `two_clocks_half_line`; `service_age_far`, `service_half_line_right`; `service_age_far_left`, `service_half_line_left`; `power_half_line` | `EquivalenceHalfLines` | How the code chooses its ranges |
+| Theorem 13 | A cover that is settled: nothing is more than `1e-6` above the fit, and there is a best answer. | Any censoring, covariates, an exact failure | `equivalence_cover_all`, `equivalence_cover_best` | `EquivalenceCover` | |
+| | | The same without an exact failure: ranges settled by the pair of lines | `equivalence_cover_all_unseen`, `equivalence_cover_best_unseen` | `EquivalenceCover` | |
+| | | An Exponential, any censoring; a Gamma, failures alone | `equivalence_cover_all_exponential`, `equivalence_cover_best_exponential`, `equivalence_cover_all_gamma`, `equivalence_cover_best_gamma` | `EquivalenceCoverOthers` | |
+| "An Exponential on two clocks" | Tangent planes: a ceiling, and a best answer. | Any censoring, late entry, no covariates | `two_clocks_planes` | `EquivalencePlanes` | That the code's places and slopes are as the theorem asks, and rounding: Theorems 5 and 6 of "Proofs That a Fit Has a Solution" (`fit_verified`), which also serve the Exponential life with an exponential rate, concave everywhere (`ell_strict`) |
+| "There is none" | Everything is below the edge's value: no best answer. | | `equivalence_none_at_edge`, `equivalence_edge_unseen` | `EquivalenceHalfLines` | The three shapes for the edge of a Weibull with late entry |
+| Theorem 14 | Late entry, Weibull: a ceiling over a rectangle. | Failures and units running; two clocks, or a power rate with `p` held | `late_entry_best_scale`, `late_entry_rectangle`; with a known term that moves `late_entry_rectangle_known`, `late_entry_known_line` | `EquivalenceLateEntry` | |
+| After Theorem 14 | Large and small shapes, at each `t` (so `C` may be any number); and that pieces which cover the model prove it of all. | The same | `late_entry_large_shapes`, `late_entry_small_shapes`; `late_entry_cover` | `EquivalenceHalfLines`, `EquivalenceLateEntry` | Ages that go to 0 at an end; which strips the code takes |
 
 ## How it is put
 
@@ -61,8 +64,9 @@ Rounding, and the allowances of the code; "One effective age" in double precisio
 
 ## Found wrong on the page
 
-Mended on the page (two commits on this branch):
+Mended on the page (commits of their own on this branch):
 
 - Proposition 1, its second sentence, did not ask that some unit is known to have failed. Without one, units that came late and whose first clock has stood still since have the likelihood 1 at `k = 0`, a best answer. The package refuses data without a failure before it comes to this. And the sentence is
   not for an Exponential either, whose shape is held (found by the reader: a unit found failed at (2, 1) and two running at (1, 1) and (1, 2) have a best Exponential). The package fits that one.
 - Theorem 1, the proof that the first condition is needed, was wrong at `t = 0` for an interval that has the same first reading at both ends. The statement is right.
+- Not wrong, but missing, though the code rests on it (found by the readers): the end `p → ∞` with `θ` held, the known term of a power rate in Theorem 14, and the tangent planes of an Exponential on two clocks. They are on the page now, and in Lean.
