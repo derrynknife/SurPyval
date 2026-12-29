@@ -8,7 +8,7 @@ import SurpyvalProofs.GammaDirectKernel
 
 For **Theorem 12** of `docs/proofs/truncated.rst`, chart 2, the logistic law and the largest value's in `(a, e)`, `x = e exp (-a y)`. The log of the chance to live past `y` is `log e - a y - H(x)`, that of having failed before it `-B(x)`, that of the density
 `log a + log e - a y - φ(x)` (`logistic_pieces`, `largest_pieces`); `H`, `B` and `φ` have the first and second derivatives of the page's sizes (`Small`). So each piece has its ceiling along a step (`small_step`, `x_sizes`), and a row in such a window too (`open_running`,
-`open_known`, `open_range`, `before_rows`, `open_failed`), without a bound of `X` over all the ages. `small_slope_e`, `small_slope_a`: how the slopes of a piece move along a step, for part (b). `hazard_slopes`, `running_slopes`: the same for the smallest value's law, in `(h, a)`.
+`open_known`, `open_range`, `before_rows`, `open_failed`), without a bound of `X` over all the ages. `small_slope_e`, `small_slope_a`: how the slopes of a piece move along a step, for part (b). `hazard_slopes`, `hazard_running_slopes`: the same for the smallest value's law, in `(h, a)`.
 `ages_slope`: next to the ages.
 -/
 
@@ -337,7 +337,7 @@ theorem hazard_slopes (a h da dh l p σ : ℝ) :
       (fun σ x => ((moves h dh σ).fun_mul ((ex σ x).const_mul x)).congr_deriv (by ring)) (by fun_prop) (by fun_prop) l p σ
 
 /-- **A unit still running** loses there at least `p - l` a unit of `h`, and `h (p - l) (p + l) / 2` a unit of `a`. -/
-theorem running_slopes {a l p : ℝ} (ha : 0 ≤ a) (hl : 0 ≤ l) (hlp : l ≤ p) : p - l ≤ ∫ x in Ioo l p, exp (a * x) ∧ (p - l) * (p + l) / 2 ≤ ∫ x in Ioo l p, x * exp (a * x) := by
+theorem hazard_running_slopes {a l p : ℝ} (ha : 0 ≤ a) (hl : 0 ≤ l) (hlp : l ≤ p) : p - l ≤ ∫ x in Ioo l p, exp (a * x) ∧ (p - l) * (p + l) / 2 ≤ ∫ x in Ioo l p, x * exp (a * x) := by
   have c1 : Continuous fun x : ℝ => exp (a * x) := by fun_prop
   have c2 : Continuous fun x : ℝ => x * exp (a * x) := by fun_prop
   simp only [← integral_Ioc_eq_integral_Ioo, ← intervalIntegral.integral_of_le hlp]
@@ -361,4 +361,4 @@ end Surpyval.TruncatedOpenWindows
 #print axioms Surpyval.TruncatedOpenWindows.small_slope_e
 #print axioms Surpyval.TruncatedOpenWindows.small_slope_a
 #print axioms Surpyval.TruncatedOpenWindows.hazard_slopes
-#print axioms Surpyval.TruncatedOpenWindows.running_slopes
+#print axioms Surpyval.TruncatedOpenWindows.hazard_running_slopes
