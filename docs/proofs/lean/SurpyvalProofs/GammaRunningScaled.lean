@@ -248,20 +248,20 @@ lemma D0_le_left {c : ℝ} (hc : 0 ≤ c) (h0 : D0 κ 0 ≤ c) {z : ℝ} (hz : z
   simp only at h
   unfold D0; rw [div_le_iff₀ (fz_pos κ z)]; linarith
 
-/-- Above the mode: `D0 ≤ (1 + Q (H - Q)) / 2 - ε (0.3 Q - 0.01)`. -/
-lemma D0_le {z : ℝ} (hz : 0 ≤ z) (h : ∀ x, z < x → 0.8 * QQ (eps κ) x * Hz κ x ≤ QQ (eps κ) x ^ 2 + 0.3 * tt (eps κ) x + 0.01 * Hz κ x) :
-    D0 κ z ≤ (1 + QQ (eps κ) z * (Hz κ z - QQ (eps κ) z)) / 2 - eps κ * (0.3 * QQ (eps κ) z - 0.01) := by
+/-- Above the mode: `D0 ≤ (1 + Q (H - Q)) / 2 - ε (0.3 Q - 0.02)`. -/
+lemma D0_le {z : ℝ} (hz : 0 ≤ z) (h : ∀ x, z < x → 0.8 * QQ (eps κ) x * Hz κ x ≤ QQ (eps κ) x ^ 2 + 0.3 * tt (eps κ) x + 0.02 * Hz κ x) :
+    D0 κ z ≤ (1 + QQ (eps κ) z * (Hz κ z - QQ (eps κ) z)) / 2 - eps κ * (0.3 * QQ (eps κ) z - 0.02) := by
   have hε := eps_pos κ
-  have d : ∀ x, HasDerivAt (fun x => (fz κ x + QQ (eps κ) x * mz κ x) / 2 - eps κ * (0.3 * QQ (eps κ) x - 0.01) * fz κ x - Yz κ x)
-      (eps κ * (0.8 * QQ (eps κ) x * dz κ x - QQ (eps κ) x ^ 2 * fz κ x - 0.3 * tt (eps κ) x * fz κ x - 0.01 * dz κ x)) x := by
+  have d : ∀ x, HasDerivAt (fun x => (fz κ x + QQ (eps κ) x * mz κ x) / 2 - eps κ * (0.3 * QQ (eps κ) x - 0.02) * fz κ x - Yz κ x)
+      (eps κ * (0.8 * QQ (eps κ) x * dz κ x - QQ (eps κ) x ^ 2 * fz κ x - 0.3 * tt (eps κ) x * fz κ x - 0.02 * dz κ x)) x := by
     intro x
     have hm : HasDerivAt (mz κ) (-(tt (eps κ) x * fz κ x)) x := by
       have h : mz κ = fun x => dz κ x - QQ (eps κ) x * fz κ x := funext (mz_eq κ)
       rw [h]
       exact ((dz_slope κ x).sub ((QQ_slope hε x).mul (fz_slope κ x))).congr_deriv (by ring)
-    refine (((((fz_slope κ x).add ((QQ_slope hε x).mul hm)).div_const 2).sub ((((((QQ_slope hε x).const_mul 0.3).sub_const 0.01)).const_mul (eps κ)).mul (fz_slope κ x))).sub (Yz_slope κ x)).congr_deriv ?_
+    refine (((((fz_slope κ x).add ((QQ_slope hε x).mul hm)).div_const 2).sub ((((((QQ_slope hε x).const_mul 0.3).sub_const 0.02)).const_mul (eps κ)).mul (fz_slope κ x))).sub (Yz_slope κ x)).congr_deriv ?_
     rw [mz_eq, tt_eq hε]; ring
-  have l : Tendsto (fun x => (fz κ x + QQ (eps κ) x * mz κ x) / 2 - eps κ * (0.3 * QQ (eps κ) x - 0.01) * fz κ x - Yz κ x) atTop (𝓝 0) := by
+  have l : Tendsto (fun x => (fz κ x + QQ (eps κ) x * mz κ x) / 2 - eps κ * (0.3 * QQ (eps κ) x - 0.02) * fz κ x - Yz κ x) atTop (𝓝 0) := by
     have x1 : Tendsto (fun x => exp (at' κ x) * dz κ x) atTop (𝓝 0) := by
       have h : Tendsto (fun τ => exp τ * 1 * dn κ τ) atTop (𝓝 0) := (small_age κ).vanish (small_one κ) (p_grows κ).1
       simp only [mul_one] at h
@@ -288,21 +288,21 @@ lemma D0_le {z : ℝ} (hz : 0 ≤ z) (h : ∀ x, z < x → 0.8 * QQ (eps κ) x *
       have := ((x2.sub (x3.const_mul (2 * exp κ))).add (x4.const_mul (exp κ ^ 2))).const_mul (eps κ)
       simp only [mul_zero, sub_zero, add_zero] at this
       exact this.congr fun x => by rw [Qe]; unfold fz; field_simp; ring
-    have := ((((fz_top κ).add (y1.sub y2)).div_const 2).sub (((Qf_top κ).const_mul (eps κ * 0.3)).sub ((fz_top κ).const_mul (eps κ * 0.01)))).sub (Yz_top κ)
+    have := ((((fz_top κ).add (y1.sub y2)).div_const 2).sub (((Qf_top κ).const_mul (eps κ * 0.3)).sub ((fz_top κ).const_mul (eps κ * 0.02)))).sub (Yz_top κ)
     simp only [mul_zero, sub_zero, add_zero, zero_div] at this
     exact this.congr fun x => by rw [mz_eq]; ring
   have key := nonneg_of_falls (fun x _ => d x) (fun x hx => ?_) l (a := z)
   · have hf := fz_pos κ z
     unfold D0; rw [div_le_iff₀ hf]
-    have e : ((1 + QQ (eps κ) z * (Hz κ z - QQ (eps κ) z)) / 2 - eps κ * (0.3 * QQ (eps κ) z - 0.01)) * fz κ z =
-        (fz κ z + QQ (eps κ) z * mz κ z) / 2 - eps κ * (0.3 * QQ (eps κ) z - 0.01) * fz κ z := by
+    have e : ((1 + QQ (eps κ) z * (Hz κ z - QQ (eps κ) z)) / 2 - eps κ * (0.3 * QQ (eps κ) z - 0.02)) * fz κ z =
+        (fz κ z + QQ (eps κ) z * mz κ z) / 2 - eps κ * (0.3 * QQ (eps κ) z - 0.02) * fz κ z := by
       rw [mz_eq]; unfold Hz; field_simp
     rw [e]; linarith
   · have hf := fz_pos κ x
     have e : dz κ x = Hz κ x * fz κ x := by unfold Hz; field_simp
     rw [e]
-    have : 0.8 * QQ (eps κ) x * (Hz κ x * fz κ x) - QQ (eps κ) x ^ 2 * fz κ x - 0.3 * tt (eps κ) x * fz κ x - 0.01 * (Hz κ x * fz κ x) =
-      (0.8 * QQ (eps κ) x * Hz κ x - (QQ (eps κ) x ^ 2 + 0.3 * tt (eps κ) x + 0.01 * Hz κ x)) * fz κ x := by ring
+    have : 0.8 * QQ (eps κ) x * (Hz κ x * fz κ x) - QQ (eps κ) x ^ 2 * fz κ x - 0.3 * tt (eps κ) x * fz κ x - 0.02 * (Hz κ x * fz κ x) =
+      (0.8 * QQ (eps κ) x * Hz κ x - (QQ (eps κ) x ^ 2 + 0.3 * tt (eps κ) x + 0.02 * Hz κ x)) * fz κ x := by ring
     rw [this]
     exact mul_nonpos_of_nonneg_of_nonpos hε.le (mul_nonpos_of_nonpos_of_nonneg (by linarith [h x hx]) hf.le)
 
