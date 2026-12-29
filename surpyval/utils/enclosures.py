@@ -1105,10 +1105,11 @@ def power(x: Any, p: Any) -> Any:
     xv = x.v if isinstance(x, Jet) else _iv(x)
     a = p.v if isinstance(p, Jet) else _iv(p)
     u, less = iv_log(xv), a - 1.0
-    # Undefined below 0; and 0^p jumps at p = 0. Where one of the two can be
-    # as large as one likes nothing is said of the slopes either
+    # Undefined below 0; and 0^p jumps at p = 0, and is infinite below. Where
+    # one of the two can be as large as one likes nothing is said of the
+    # slopes either
     below = xv.lo < 0
-    jumps = below | ((xv.lo <= 0) & _holds_0(a))
+    jumps = below | ((xv.lo <= 0) & (a.lo <= 0))
     jumps = jumps | _unbounded(xv) | _unbounded(a)
     order = min((k.order for k in (x, p) if isinstance(k, Jet)), default=0)
 

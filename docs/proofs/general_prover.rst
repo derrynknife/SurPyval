@@ -405,7 +405,7 @@ Four operations can jump while the value of what is made of them stays bounded: 
 :math:`f` is 0; :math:`f^g` where both are 0; :math:`f g` where one is 0 and the other
 infinite; and :math:`f + g` where one is :math:`\infty` and the other :math:`-\infty`. A function of the list, other than the
 logs that are :math:`-\infty` outside their domains, can also jump at the end of its domain. *Where the ranges over a box allow one of the first three, or reach outside a
-domain, or where the base or the exponent of a power can be as large as one likes, the code sets the ranges of the slopes of the result, in every parameter that it depends on, to*
+domain, or where the base of a power can be 0 and its exponent 0 or below, or one of the two as large as one likes, the code sets the ranges of the slopes of the result, in every parameter that it depends on, to*
 :math:`[-\infty, \infty]`, *and those of its second derivatives.* For the fourth it does nothing. An example is
 
 .. math::

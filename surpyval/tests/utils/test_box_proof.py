@@ -329,3 +329,9 @@ def test_a_power_of_what_has_no_end_says_nothing_of_its_slopes():
     out = bp.evaluate(lambda p: en.power(en.exp(p[0]), 0.5), *box, 1)
     assert out.slope.lo[0, 0] == -np.inf and out.slope.hi[0, 0] == np.inf
     assert out.value.lo[0] <= 1.0 and out.value.hi[0] == np.inf
+
+
+def test_a_power_below_0_says_nothing_of_its_slopes_from_0():
+    box = np.array([[0.0]]), np.array([[1.0]])
+    slope = bp.evaluate(lambda p: en.power(p[0], -1.0), *box, 1).slope
+    assert slope.lo[0, 0] == -np.inf and slope.hi[0, 0] == np.inf
