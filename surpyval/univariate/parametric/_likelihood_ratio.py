@@ -1789,6 +1789,21 @@ class WalkedSearches(ParametricSearches):
         #: The searches whose parameters' sides the region is taken within
         self._asked = asked
 
+    def _lr_level_to_the_edge(
+        self, idx: int, crit: float, direction: Any
+    ) -> bool:
+        """``ParametricSearches._lr_level_to_the_edge``, without the digits
+        where the region's lines have the side already."""
+        known = self._asked._lr_tail_side(idx, crit, direction)
+        if known is None:
+            return super()._lr_level_to_the_edge(idx, crit, direction)
+        key = self._lr_key(idx, crit, direction)
+        return (
+            key in self.__dict__.get("_lr_rejected", {})
+            and key in self.__dict__.get("_lr_open", {})
+            and known == self._lr_coords()[0][idx].edge(np.sign(direction))
+        )
+
     def _cb_lr_psi_bounds(
         self,
         psi_of: Callable[[npt.NDArray], float],
