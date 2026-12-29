@@ -21,7 +21,7 @@ from typing import Any
 import numpy as np
 from scipy.special import betaln, gammaln
 
-from surpyval.utils.aliases import canonical_name, is_own
+from surpyval.utils.aliases import canonical_name
 
 #: Equal-probability points a conjugate posterior is summarised on for
 #: the functions that have no closed form.
@@ -46,11 +46,7 @@ def prior_family(prior: Any) -> tuple[str, tuple] | None:
     three."""
     from surpyval.bayes.prior import DistributionPrior, NormalOnScale
 
-    if (
-        isinstance(prior, DistributionPrior)
-        and not prior.truncate
-        and is_own(prior.model.dist)
-    ):
+    if isinstance(prior, DistributionPrior) and not prior.truncate:
         m = prior.model
         plain = (
             getattr(m, "gamma", 0) == 0
@@ -82,7 +78,7 @@ def applies(
     dist: Any, bound: Any, data: Any, offset: bool, lfp: bool, zi: bool
 ) -> str | None:
     """The conjugate case that applies, or None."""
-    if offset or lfp or zi or bound.spec.joint or not is_own(dist):
+    if offset or lfp or zi or bound.spec.joint:
         return None
     free = bound.free_names
     if len(free) != 1:

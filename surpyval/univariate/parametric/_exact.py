@@ -40,8 +40,6 @@ from typing import Any
 
 import numpy as np
 
-from surpyval.utils.aliases import is_own
-
 #: The families with an exact interval here, and ``k``: the power of
 #: ``x / theta`` in ``-log sf`` (``None``: the shape, fixed at fit time),
 #: or ``"poisson"``.
@@ -66,11 +64,6 @@ def refusal(model: Any) -> str | None:
     name = model.dist.name
     if name not in FAMILIES:
         return "no closed-form (exact) interval is built for it"
-    if not is_own(model.dist):
-        return (
-            f"it is built for SurPyval's own {name}, and this one is a "
-            "distribution of your own"
-        )
     if model.data is None:
         return (
             "it is computed from the data the model was fitted to, which "

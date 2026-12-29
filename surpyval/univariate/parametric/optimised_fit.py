@@ -19,7 +19,6 @@ import numpy.typing as npt
 from autograd.tracer import getval
 
 import surpyval.utils.boxed_numpy as np
-from surpyval.utils.aliases import is_of_the_law
 from surpyval.utils.no_maximum import (
     PASSED_CHECKS,
     STOPPED_SHORT,
@@ -2633,8 +2632,6 @@ turnbull_estimator, hr, solve
         if how != "MLE":
             return None
         exact = getattr(self, "_exact_mle", None)
-        if exact is not None and not is_of_the_law(self, "_exact_mle"):
-            exact = None
         if exact is not None and not (offset or zi) and hr == 1:
             if lfp or fixed or surv_data.w is not None:
                 found = exact(surv_data, lfp, fixed)
@@ -2662,7 +2659,7 @@ turnbull_estimator, hr, solve
             return None
 
         solver = getattr(self, "_closed_form_mle", None)
-        if solver is None or not is_of_the_law(self, "_closed_form_mle"):
+        if solver is None:
             return None
 
         params = solver(surv_data)
