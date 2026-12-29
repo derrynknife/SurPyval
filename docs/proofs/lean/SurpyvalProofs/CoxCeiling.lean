@@ -234,7 +234,7 @@ variable [DecidableEq ι]
 
 /-- the range of the sums of two groups of as many rows -/
 lemma group_range {A B : Finset ι} (hcard : A.card = B.card) {v : ι → ℝ} {r m : ℝ} (hm : (A.card : ℝ) ≤ m) (hr0 : 0 ≤ r)
-    (hr : ∀ i j, v i - v j ≤ r) : ∑ i ∈ A, v i - ∑ i ∈ B, v i ≤ m * r := by
+    (hr : ∀ i ∈ A, ∀ j ∈ B, v i - v j ≤ r) : ∑ i ∈ A, v i - ∑ i ∈ B, v i ≤ m * r := by
   rcases A.eq_empty_or_nonempty with rfl | hA
   · rw [Finset.card_empty] at hcard hm
     rw [Finset.card_eq_zero.mp hcard.symm]
@@ -242,7 +242,7 @@ lemma group_range {A B : Finset ι} (hcard : A.card = B.card) {v : ι → ℝ} {
   · have hB : B.Nonempty := by rw [← Finset.card_pos, ← hcard]; exact hA.card_pos
     obtain ⟨j, hj, hmin⟩ := B.exists_min_image v hB
     have h1 : ∑ i ∈ A, v i ≤ A.card * (v j + r) := by
-      rw [← nsmul_eq_mul]; exact Finset.sum_le_card_nsmul _ _ _ fun i _ => by linarith [hr i j]
+      rw [← nsmul_eq_mul]; exact Finset.sum_le_card_nsmul _ _ _ fun i hi => by linarith [hr i hi j hj]
     have h2 : A.card * v j ≤ ∑ i ∈ B, v i := by
       rw [hcard, ← nsmul_eq_mul]; exact Finset.card_nsmul_le_sum _ _ _ hmin
     have h3 := mul_le_mul_of_nonneg_right hm hr0
@@ -262,9 +262,9 @@ lemma spread_dir {z : ι → Fin p → ℝ} {K : Matrix (Fin p) (Fin p) ℝ} {rh
 
 omit [Fintype κ] in
 lemma tame_shared {κ' : Type*} [Fintype κ'] {e : Event ι} {z : ι → Fin p → ℝ} {w : ι → ℝ} {c : κ' → ℝ} {a : κ' → ι → ℝ}
-    (hc : ∀ k, 0 ≤ c k) (ha : ∀ k, ∀ i ∈ e.R, 0 < a k i) {r : ℝ} {d : Fin p → ℝ} (hr : ∀ i j, lp (z i) d - lp (z j) d ≤ r)
+    (hc : ∀ k, 0 ≤ c k) (ha : ∀ k, ∀ i ∈ e.R, 0 < a k i) {r : ℝ} {d : Fin p → ℝ} (hr : ∀ i ∈ e.R, ∀ j ∈ e.R, lp (z i) d - lp (z j) d ≤ r)
     (y : Fin p → ℝ) : Tame (sharedTerm (fun i => lp (z i)) e w c a) r y d := by
-  rw [sharedTerm_eq]; exact tame_logSum e.R_some hc ha (fun i _ j _ => hr i j) y
+  rw [sharedTerm_eq]; exact tame_logSum e.R_some hc ha hr y
 
 /-- **Theorem 7** of cox.rst for the sums of Theorem 4 in the form of Breslow's and Efron's terms (`fits_shared`): that is
 `FineGray`, and the case-cohort samples. -/
@@ -280,13 +280,13 @@ theorem ceiling_shared {share : κ → Type*} [∀ k, Fintype (share k)] [∀ k,
   subst hF
   have hterm := fun k => shared_is_term (φ := fun i => lp (z i)) (hw k) (hc k) (ha k) (hsum k)
   exact ceiling_general (CoxFits.fits_shared hw hc ha hsum) (Term.sum hterm).concave (Term.sum hterm).cont hs hrho
-    (fun u hu => tame_sum fun k => tame_shared (fun s => (hc k s).le) (ha k) (spread_dir hsp hu) b) hy
+    (fun u hu => tame_sum fun k => tame_shared (fun s => (hc k s).le) (ha k) (fun i _ j _ => spread_dir hsp hu i j) b) hy
 
 /-- the term of one event, not with the exact ties -/
 lemma tame_tie {ties : Ties} (hties : ties ≠ .exact) {e : Event ι} {z : ι → Fin p → ℝ} {w : ι → ℝ} (hw : ∀ i, 0 < w i) {r m : ℝ}
-    {d : Fin p → ℝ} (hr0 : 0 ≤ r) (hr : ∀ i j, lp (z i) d - lp (z j) d ≤ r) (hm1 : 1 ≤ m)
+    {d : Fin p → ℝ} (hr0 : 0 ≤ r) (hr : ∀ i ∈ e.R, ∀ j ∈ e.R, lp (z i) d - lp (z j) d ≤ r) (hm1 : 1 ≤ m)
     (hm : ties = .kalbfleischPrentice → (e.D.card : ℝ) ≤ m) (y : Fin p → ℝ) : Tame (tieTerm ties z w e) (m * r) y d := by
-  have hr' : ∀ i j, lp (z i) d - lp (z j) d ≤ m * r := fun i j => (hr i j).trans (by nlinarith)
+  have hr' : ∀ i ∈ e.R, ∀ j ∈ e.R, lp (z i) d - lp (z j) d ≤ m * r := fun i hi j hj => (hr i hi j hj).trans (by nlinarith)
   have hcard : (0 : ℝ) < e.D.card := Nat.cast_pos.mpr (Finset.card_pos.mpr e.some)
   cases ties with
   | breslow =>
@@ -311,8 +311,28 @@ lemma tame_tie {ties : Ties} (hties : ties ≠ .exact) {e : Event ι} {z : ι �
     have hA' := (Finset.mem_powersetCard.mp hA).2
     have hB' := (Finset.mem_powersetCard.mp hB).2
     rw [ofGroup_apply, ofGroup_apply]
-    exact group_range (hA'.trans hB'.symm) (by rw [hA']; exact hm rfl) hr0 hr
+    exact group_range (hA'.trans hB'.symm) (by rw [hA']; exact hm rfl) hr0
+      fun i hi j hj => hr i ((Finset.mem_powersetCard.mp hA).1 hi) j ((Finset.mem_powersetCard.mp hB).1 hj)
   | exact => exact absurd rfl hties
+
+/-- Theorem 7 for any events, by three ways of ties, with a smaller `ρ`: the differences `uᵀ Kᵀ (z i - z j)` of rows that are at risk at
+one event are enough. -/
+theorem ceiling_at_risk {ties : Ties} (hties : ties ≠ .exact) {e : κ → Event ι} {z : ι → Fin p → ℝ} {w : ι → ℝ}
+    (hw : ∀ i, 0 < w i) {F : (Fin p → ℝ) → ℝ} (hF : F = fun b => ∑ k, tieTerm ties z w (e k) b)
+    {b g : Fin p → ℝ} {I K : Matrix (Fin p) (Fin p) ℝ} (hs : Stopped F b g I K) {rho0 m : ℝ} (hrho : 0 < rho0)
+    (hsp : ∀ u : Fin p → ℝ, u ⬝ᵥ u = 1 → ∀ k, ∀ i ∈ (e k).R, ∀ j ∈ (e k).R, u ⬝ᵥ Kᵀ *ᵥ (z i - z j) ≤ rho0)
+    (hm1 : 1 ≤ m) (hm : ties = .kalbfleischPrentice → ∀ k, ((e k).D.card : ℝ) ≤ m) {rho : ℝ}
+    (hr : rho = m * rho0) (hy : slopeLength g K * rho < 1) :
+    (∃! best, Best F best) ∧ ∀ y, F y ≤ F b + (slopeLength g K * rho +
+      (1 - slopeLength g K * rho) * log (1 - slopeLength g K * rho)) / rho ^ 2 := by
+  subst hF hr
+  have hterm := terms_sum fun k => tie_term (ties := ties) (z := z) (e := e k) fun i _ => hw i
+  refine ceiling_general (answers_of_terms fun k => tie_term (ties := ties) (z := z) (e := e k) fun i _ => hw i) hterm.concave
+    hterm.cont hs (by positivity) (fun u hu => tame_sum fun k => tame_tie hties hw hrho.le (fun i hi j hj => ?_) hm1
+      (fun h => hm h k) b) hy
+  have h1 := hsp u hu k i hi j hj
+  rw [dotProduct_mulVec, vecMul_transpose, dotProduct_comm, sub_dotProduct] at h1
+  rwa [lp_apply, lp_apply]
 
 /-- Theorem 7 for any events, by three ways of ties: matched sets are such. -/
 theorem ceiling_ties {ties : Ties} (hties : ties ≠ .exact) {e : κ → Event ι} {z : ι → Fin p → ℝ} {w : ι → ℝ}
@@ -321,12 +341,8 @@ theorem ceiling_ties {ties : Ties} (hties : ties ≠ .exact) {e : κ → Event �
     (hsp : Spread z K rho0) (hm1 : 1 ≤ m) (hm : ties = .kalbfleischPrentice → ∀ k, ((e k).D.card : ℝ) ≤ m) {rho : ℝ}
     (hr : rho = m * rho0) (hy : slopeLength g K * rho < 1) :
     (∃! best, Best F best) ∧ ∀ y, F y ≤ F b + (slopeLength g K * rho +
-      (1 - slopeLength g K * rho) * log (1 - slopeLength g K * rho)) / rho ^ 2 := by
-  subst hF hr
-  have hterm := terms_sum fun k => tie_term (ties := ties) (z := z) (e := e k) fun i _ => hw i
-  exact ceiling_general (answers_of_terms fun k => tie_term (ties := ties) (z := z) (e := e k) fun i _ => hw i) hterm.concave
-    hterm.cont hs (by positivity)
-    (fun u hu => tame_sum fun k => tame_tie hties hw hrho.le (spread_dir hsp hu) hm1 (fun h => hm h k) b) hy
+      (1 - slopeLength g K * rho) * log (1 - slopeLength g K * rho)) / rho ^ 2 :=
+  ceiling_at_risk hties hw hF hs hrho (fun u hu _ i _ j _ => hsp u hu i j) hm1 hm hr hy
 
 /-- **Theorem 7** of cox.rst for the partial likelihood of rows by Breslow's, Efron's and Kalbfleisch and Prentice's ties: if
 `y = λ ρ < 1` there is one best answer, and the likelihood is nowhere above its value where the search stopped by more than
@@ -339,6 +355,20 @@ theorem ceiling_rows [Fintype ι] {σ : Type*} {r : Rows ι σ p} {ties : Ties} 
     (∃! best, Best (r.logLik ties w) best) ∧ ∀ y, r.logLik ties w y ≤ r.logLik ties w b + (slopeLength g K * rho +
       (1 - slopeLength g K * rho) * log (1 - slopeLength g K * rho)) / rho ^ 2 :=
   ceiling_ties hties hw rfl hs hrho hsp hm1 hm hr hy
+
+/-- Theorem 7 for the rows of several strata with the covariates taken about a place of each stratum's own, which is how the package has
+it for `CoxAalen` in groups: `ρ` is the widest difference between two rows of ONE stratum. The likelihood is that with Breslow's ties for
+`CoxAalen`, whose equations are its slope (`CoxSamples.lean`). -/
+theorem ceiling_within_strata [Fintype ι] {σ : Type*} {r : Rows ι σ p} {ties : Ties} (hties : ties ≠ .exact) {w : ι → ℝ}
+    (hw : ∀ i, 0 < w i) {b g : Fin p → ℝ} {I K : Matrix (Fin p) (Fin p) ℝ} (hs : Stopped (r.logLik ties w) b g I K)
+    {rho0 m : ℝ} (hrho : 0 < rho0)
+    (hsp : ∀ u : Fin p → ℝ, u ⬝ᵥ u = 1 → ∀ i j, r.stratum i = r.stratum j → u ⬝ᵥ Kᵀ *ᵥ (r.z i - r.z j) ≤ rho0)
+    (hm1 : 1 ≤ m) (hm : ties = .kalbfleischPrentice → ∀ k, ((r.event k).D.card : ℝ) ≤ m) {rho : ℝ} (hr : rho = m * rho0)
+    (hy : slopeLength g K * rho < 1) :
+    (∃! best, Best (r.logLik ties w) best) ∧ ∀ y, r.logLik ties w y ≤ r.logLik ties w b + (slopeLength g K * rho +
+      (1 - slopeLength g K * rho) * log (1 - slopeLength g K * rho)) / rho ^ 2 :=
+  ceiling_at_risk hties hw rfl hs hrho
+    (fun u hu _ i hi j hj => hsp u hu i j ((Rows.mem_R.mp hi).1.trans (Rows.mem_R.mp hj).1.symm)) hm1 hm hr hy
 
 /-- **Theorem 7** of cox.rst for Self-Prentice's form. -/
 theorem ceiling_subcohort {s : Compared ι κ p} {b g : Fin p → ℝ} {I K : Matrix (Fin p) (Fin p) ℝ}
@@ -357,4 +387,5 @@ end Surpyval.CoxCeiling
 #print axioms Surpyval.CoxCeiling.ceiling_shared
 #print axioms Surpyval.CoxCeiling.ceiling_ties
 #print axioms Surpyval.CoxCeiling.ceiling_rows
+#print axioms Surpyval.CoxCeiling.ceiling_within_strata
 #print axioms Surpyval.CoxCeiling.ceiling_subcohort

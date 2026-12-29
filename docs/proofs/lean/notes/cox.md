@@ -31,6 +31,7 @@ which each is watched, and whether it failed there; weights above 0 for Breslow'
 | Theorem 6 | `ℓ - P` has a best answer exactly if every free direction that never falls is level, so always where every column is penalised; and at most one if `L ∩ F = {0}` and `α < 1`, or if `L = {0}`. | Any; a penalty by columns or by groups | `penalised_some`, `penalised_every_column`, `penalised_unique` | `Penalty` | |
 | Theorem 6, "there can be more if not" | A covariate given twice: with the lasso alone a whole segment is best, with any ridge the two are equal; and data with two best answers. | Any such; two units | `penalised_twice`, `penalised_twice_ridge`, `penalised_more_than_one` | `Penalty` | |
 | Theorem 7 | If `y = λ ρ < 1` there is one best answer, and the likelihood is nowhere more than `(y + (1 - y) log(1 - y)) / ρ²` above its value where the search stopped. | Any, not with exact ties; the sums of Theorem 4; Self-Prentice's form | `ceiling_rows`, `ceiling_ties`, `ceiling_shared`, `ceiling_subcohort` | `Ceiling` | |
+| After Theorem 7 | The same with `ρ` over the pairs of rows of one stratum, as the code has it for `CoxAalen` in groups. | Any, not with exact ties | `ceiling_within_strata`, `ceiling_at_risk` | `Ceiling` | |
 | Theorem 8 | With exact ties the number of Theorem 6 of "Proofs That a Fit Has a Solution" is a ceiling, and there is a best answer. | Any | `exact_fit_in_hand` | `ExactFit` | How near the slopes are is Theorem 10 of `semiparametric.rst`: here `ρ` is any bound on their errors |
 | "What the code asks" | The code's "strict" is "not level" where the conditions hold; asking the kept columns is asking all; the information at any `β` is level in the same directions; the linear programme's sum for Self-Prentice tells the directions outside `L`; the series for a small `y` is no lower. | Any | `code_strict`, `code_no_survivor`, `code_columns_kept`, `code_information`, `subcohort_code`, `ceiling_small` | `Code`, `Subcohort`, `ExactFit` | The rounding of all these |
 
@@ -58,4 +59,5 @@ near each of 50 penalised fits (lasso, both, ridge; by columns and by groups) is
 
 ## Wrong on the page
 
-Nothing found.
+Nothing in a theorem. The page said that there is no ceiling for `CoxAalen`, which the package has where the additive covariates make groups;
+it now says so, and the ceiling is `ceiling_within_strata`.
