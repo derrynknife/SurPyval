@@ -61,7 +61,7 @@ three hold:*
 3. *some* :math:`k` *has a log-likelihood at least as high as* :math:`V`, *the
    highest at* :math:`t = 1`.
 
-*Proof that 1 is needed.* Let :math:`T^*` serve at :math:`t < 1`. Along :math:`(a +
+*Proof that 1 is needed.* Let :math:`T^*` serve at :math:`0 < t < 1`. Along :math:`(a +
 u \log T^*, \beta + u)`, :math:`u \to \infty`, no range loses any chance, a failure
 keeps its :math:`W`, and :math:`\log \beta \to \infty` (the first page, Theorem 2).
 There is no upper limit. Let it serve only at :math:`t = 1`, as :math:`s^* > 0`.
@@ -72,7 +72,8 @@ h_i / (k s^*))`, between 0 and :math:`h_i / s^*`, tending to the latter. One wit
 :math:`W \to \infty`. So a failure's :math:`W` is bounded, and a range keeps a chance
 above a constant: its lower end tends to :math:`-\infty` or a number, its upper to
 infinity or a number, and to two different numbers if to numbers, as the interval has
-some width. The :math:`N \log k` of the failures has no limit.
+some width. The :math:`N \log k` of the failures has no limit. :math:`t = 0` is the same with
+the clocks exchanged.
 
 *Proof that 2 is needed.* Let those rows all read 0 on the second clock. Some
 finite upper end reads more than 0 there, as not every row reads 0; one that reads 0
@@ -156,12 +157,13 @@ least, if that is above 0, and the condition says that some such :math:`t` is be
 :math:`\blacksquare`
 
 **Proposition 1.** *With late entry as well, 1 is needed (not for an Exponential). With no
-exact failure there is no best answer if at some* :math:`k` *one age is inside every range,
-at no end of it.*
+exact failure, but some unit known to have failed, there is no best answer if at some*
+:math:`k` *one age is inside every range, at no end of it.*
 
 *Proof.* An entry divides by a chance of at most 1, and so only raises what the proof above
 shows to have no limit. In the second case every row's chance goes to 1 along that path,
-and no parameters give them all. :math:`\blacksquare`
+and no parameters give them all, as the chance of a unit known to have failed is below 1.
+:math:`\blacksquare`
 
 **Proposition 2.** (Found failed after a late entry.) *A unit that entered at the readings* :math:`(h_l, s_l)` *and was
 found failed at* :math:`(h_q, s_q)`, *later on at least one clock, failed between them. With the combined ages* :math:`l` *and*
