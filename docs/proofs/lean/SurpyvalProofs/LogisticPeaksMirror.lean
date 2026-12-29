@@ -70,9 +70,8 @@ def SeenFrom (s : ℝ) (row : AgeRow) : Prop := 0 < row.n ∧ row.l = (s : WithB
 /-- Failures at known ages and units found failed, all in the data because they failed by the age `s`. -/
 def SeenTo (s : ℝ) (row : AgeRow) : Prop := 0 < row.n ∧ row.l = ⊥ ∧ row.r = (s : WithTop ℝ) ∧ ∃ x, x < s ∧ (row.seen = .failedAt x ∨ row.seen = .failedBy x)
 
-/-- **Where nothing is looked for**, seen from one age: a peak is above every other member, so there is one at most. -/
-theorem logisticPeaks_seen_from {D : ι → AgeRow} {s : ℝ} (hD : ∀ i, SeenFrom s (D i)) (hf : ∃ i x, (D i).seen = .failedAt x) {b a : ℝ} (h : IsPeakOf (fun q : ℝ × ℝ => ageLik D q.1 q.2) (Ioi 0 ×ˢ univ) (b, a)) {b' a' : ℝ} (hb' : 0 < b') (hne : (b', a') ≠ (b, a)) :
-    ageLik D b' a' < ageLik D b a := by
+/-- These rows are the ones of `LogisticEntry.lean`, with `μ = a / b` and `σ = 1 / b`. -/
+lemma seen_rows {D : ι → AgeRow} {s : ℝ} (hD : ∀ i, SeenFrom s (D i)) (hf : ∃ i x, (D i).seen = .failedAt x) : ∃ rows : List Row, OneEntry rows s ∧ ∀ b a, 0 < b → ageLik D b a = logisLik rows (a / b) (1 / b) := by
   classical
   set rows : List Row := (Finset.univ : Finset ι).toList.map fun i => ⟨(D i).seen, s, ⊤, (D i).n⟩ with hrows
   have mem : ∀ row ∈ rows, ∃ i, row = ⟨(D i).seen, s, ⊤, (D i).n⟩ := fun row hr => by
@@ -112,6 +111,39 @@ theorem logisticPeaks_seen_from {D : ι → AgeRow} {s : ℝ} (hD : ∀ i, SeenF
       rw [eS, eF]
     · change n * (log (1 - share b a x) - log (1 - share b a s)) = n * (log (logisSurv (a / b) (1 / b) x) - log (logisSurv (a / b) (1 / b) s))
       rw [eS, eS]
+  exact ⟨rows, one, eq⟩
+
+/-- **Where nothing is looked for**, seen from one age: a member at which the log-likelihood has the slope 0 is above every other member, so there is one at most. -/
+theorem logisticPeaks_seen_from_flat {D : ι → AgeRow} {s : ℝ} (hD : ∀ i, SeenFrom s (D i)) (hf : ∃ i x, (D i).seen = .failedAt x) {b a : ℝ} (hb : 0 < b) (h : HasFDerivAt (fun q : ℝ × ℝ => ageLik D q.1 q.2) (0 : ℝ × ℝ →L[ℝ] ℝ) (b, a)) {b' a' : ℝ} (hb' : 0 < b') (hne : (b', a') ≠ (b, a)) :
+    ageLik D b' a' < ageLik D b a := by
+  obtain ⟨rows, one, eq⟩ := seen_rows hD hf
+  have hs : 0 < 1 / b := one_div_pos.mpr hb
+  have back : ∀ m σ : ℝ, 0 < σ → logisLik rows m σ = ageLik D (1 / σ) (m / σ) := fun m σ hσ => by
+    rw [eq _ _ (one_div_pos.mpr hσ), one_div_one_div]; congr 1; field_simp
+  have e1 : 1 / (1 / b) = b := one_div_one_div b
+  have e2 : a / b / (1 / b) = a := by field_simp
+  -- along any smooth way through the member the slope is 0
+  have way : ∀ (u v : ℝ → ℝ) (t : ℝ) (u' v' : ℝ), HasDerivAt u u' t → HasDerivAt v v' t → u t = b → v t = a → HasDerivAt (fun t => ageLik D (u t) (v t)) 0 t := fun u v t u' v' hu hv eu ev => by
+    have hc : HasDerivAt (fun t => (u t, v t)) (u', v') t := hu.prodMk hv
+    have h' : HasFDerivAt (fun q : ℝ × ℝ => ageLik D q.1 q.2) (0 : ℝ × ℝ →L[ℝ] ℝ) (u t, v t) := by rw [eu, ev]; exact h
+    exact HasFDerivAt.comp_hasDerivAt t h' hc
+  have d1 : HasDerivAt (fun m => logisLik rows m (1 / b)) 0 (a / b) :=
+    (way (fun _ => 1 / (1 / b)) (fun m => m / (1 / b)) (a / b) _ _ (hasDerivAt_const _ _) ((hasDerivAt_id _).div_const _) e1 e2).congr_of_eventuallyEq (Eventually.of_forall fun m => back m _ hs)
+  have d2 : HasDerivAt (fun σ => logisLik rows (a / b) σ) 0 (1 / b) := by
+    have hi : HasDerivAt (fun σ : ℝ => 1 / σ) (-((1 / b) ^ 2)⁻¹) (1 / b) := by simpa only [one_div] using hasDerivAt_inv hs.ne'
+    have hv : HasDerivAt (fun σ : ℝ => a / b / σ) (a / b * -((1 / b) ^ 2)⁻¹) (1 / b) := by simpa only [mul_one_div] using hi.const_mul (a / b)
+    exact (way _ _ _ _ _ hi hv e1 e2).congr_of_eventuallyEq (Filter.eventually_of_mem (Ioi_mem_nhds hs) fun σ hσ => back _ σ hσ)
+  rw [eq _ _ hb', eq _ _ hb]
+  refine logistic_flat_best one hs d1 d2 (one_div_pos.mpr hb') fun e => hne ?_
+  have e2 : b' = b := by have := congrArg Prod.snd e; simpa using this
+  have e1 : a' / b' = a / b := congrArg Prod.fst e
+  rw [e2, div_left_inj₀ hb.ne'] at e1
+  rw [e1, e2]
+
+/-- **Where nothing is looked for**, seen from one age: a peak is above every other member, so there is one at most. -/
+theorem logisticPeaks_seen_from {D : ι → AgeRow} {s : ℝ} (hD : ∀ i, SeenFrom s (D i)) (hf : ∃ i x, (D i).seen = .failedAt x) {b a : ℝ} (h : IsPeakOf (fun q : ℝ × ℝ => ageLik D q.1 q.2) (Ioi 0 ×ˢ univ) (b, a)) {b' a' : ℝ} (hb' : 0 < b') (hne : (b', a') ≠ (b, a)) :
+    ageLik D b' a' < ageLik D b a := by
+  obtain ⟨rows, one, eq⟩ := seen_rows hD hf
   have hb : 0 < b := h.1.1
   have ht : ∀ᶠ p : ℝ × ℝ in 𝓝 (a / b, 1 / b), logisLik rows p.1 p.2 ≤ logisLik rows (a / b) (1 / b) := by
     have hc : Tendsto (fun p : ℝ × ℝ => (1 / p.2, p.1 / p.2)) (𝓝 (a / b, 1 / b)) (𝓝 (b, a)) := by
@@ -136,20 +168,26 @@ theorem logisticPeaks_seen_from {D : ι → AgeRow} {s : ℝ} (hD : ∀ i, SeenF
   rw [e2, div_left_inj₀ hb.ne'] at e1
   rw [e1, e2]
 
+omit [Fintype ι] in
+lemma seen_mirror {D : ι → AgeRow} {s : ℝ} (hD : ∀ i, SeenTo s (D i)) (i : ι) : SeenFrom (-s) (mirror (D i)) := by
+  obtain ⟨hn, hl, hr, x, hx, hs⟩ := hD i
+  refine ⟨hn, ?_, ?_, -x, neg_lt_neg hx, ?_⟩
+  · change endToStart (D i).r = _; rw [hr]; rfl
+  · change startToEnd (D i).l = _; rw [hl]; rfl
+  · rcases hs with hs | hs
+    · left; simp only [mirror, hs]
+    · right; simp only [mirror, hs]
+
+omit [Fintype ι] in
+lemma failed_mirror {D : ι → AgeRow} (hf : ∃ i x, (D i).seen = .failedAt x) : ∃ i x, (mirror (D i)).seen = .failedAt x := by
+  obtain ⟨i, x, hx⟩ := hf
+  exact ⟨i, -x, by simp only [mirror, hx]⟩
+
 /-- **Where nothing is looked for**, seen to one age: the same. -/
 theorem logisticPeaks_seen_to {D : ι → AgeRow} {s : ℝ} (hD : ∀ i, SeenTo s (D i)) (hf : ∃ i x, (D i).seen = .failedAt x) {b a : ℝ} (h : IsPeakOf (fun q : ℝ × ℝ => ageLik D q.1 q.2) (Ioi 0 ×ˢ univ) (b, a)) {b' a' : ℝ} (hb' : 0 < b') (hne : (b', a') ≠ (b, a)) :
     ageLik D b' a' < ageLik D b a := by
-  have key := logisticPeaks_seen_from (D := fun i => mirror (D i)) (s := -s) (fun i => ?_) ?_ (b := b) (a := -a) ⟨⟨h.1.1, trivial⟩, ?_⟩ (b' := b') (a' := -a') hb' ?_
+  have key := logisticPeaks_seen_from (D := fun i => mirror (D i)) (s := -s) (seen_mirror hD) (failed_mirror hf) (b := b) (a := -a) ⟨⟨h.1.1, trivial⟩, ?_⟩ (b' := b') (a' := -a') hb' ?_
   · rwa [logisticPeaks_mirror, logisticPeaks_mirror] at key
-  · obtain ⟨hn, hl, hr, x, hx, hs⟩ := hD i
-    refine ⟨hn, ?_, ?_, -x, neg_lt_neg hx, ?_⟩
-    · change endToStart (D i).r = _; rw [hr]; rfl
-    · change startToEnd (D i).l = _; rw [hl]; rfl
-    · rcases hs with hs | hs
-      · left; simp only [mirror, hs]
-      · right; simp only [mirror, hs]
-  · obtain ⟨i, x, hx⟩ := hf
-    exact ⟨i, -x, by simp only [mirror, hx]⟩
   · have ht : Tendsto (fun q : ℝ × ℝ => (q.1, -q.2)) (𝓝 (b, -a)) (𝓝 (b, a)) := by
       have : Continuous fun q : ℝ × ℝ => (q.1, -q.2) := by fun_prop
       simpa using this.tendsto (b, -a)
@@ -167,8 +205,27 @@ theorem logisticPeaks_seen_to {D : ι → AgeRow} {s : ℝ} (hD : ∀ i, SeenTo 
     rw [Prod.mk.injEq, neg_inj] at e
     rw [e.1, e.2]
 
+/-- **Where nothing is looked for**, seen to one age: a member with the slope 0 is above every other member. -/
+theorem logisticPeaks_seen_to_flat {D : ι → AgeRow} {s : ℝ} (hD : ∀ i, SeenTo s (D i)) (hf : ∃ i x, (D i).seen = .failedAt x) {b a : ℝ} (hb : 0 < b) (h : HasFDerivAt (fun q : ℝ × ℝ => ageLik D q.1 q.2) (0 : ℝ × ℝ →L[ℝ] ℝ) (b, a)) {b' a' : ℝ} (hb' : 0 < b') (hne : (b', a') ≠ (b, a)) :
+    ageLik D b' a' < ageLik D b a := by
+  have key := logisticPeaks_seen_from_flat (D := fun i => mirror (D i)) (s := -s) (seen_mirror hD) (failed_mirror hf) (b := b) (a := -a) hb ?_ (b' := b') (a' := -a') hb' ?_
+  · rwa [logisticPeaks_mirror, logisticPeaks_mirror] at key
+  · have e : (fun q : ℝ × ℝ => ageLik (fun i => mirror (D i)) q.1 q.2) = fun q => ageLik D q.1 (-q.2) := by
+      funext q; rw [← logisticPeaks_mirror D q.1 (-q.2), neg_neg]
+    rw [e]
+    have ht : HasFDerivAt (fun q : ℝ × ℝ => (q.1, -q.2)) ((ContinuousLinearMap.fst ℝ ℝ ℝ).prod (-ContinuousLinearMap.snd ℝ ℝ ℝ)) (b, -a) := hasFDerivAt_fst.prodMk hasFDerivAt_snd.neg
+    have h' : HasFDerivAt (fun q : ℝ × ℝ => ageLik D q.1 q.2) (0 : ℝ × ℝ →L[ℝ] ℝ) ((fun q : ℝ × ℝ => (q.1, -q.2)) (b, -a)) := by simpa only [neg_neg] using h
+    have := h'.comp (b, -a) ht
+    rwa [ContinuousLinearMap.zero_comp] at this
+  · intro e
+    refine hne ?_
+    rw [Prod.mk.injEq, neg_inj] at e
+    rw [e.1, e.2]
+
 end Surpyval.LogisticPeaksMirror
 
 #print axioms Surpyval.LogisticPeaksMirror.logisticPeaks_mirror
 #print axioms Surpyval.LogisticPeaksMirror.logisticPeaks_seen_from
 #print axioms Surpyval.LogisticPeaksMirror.logisticPeaks_seen_to
+#print axioms Surpyval.LogisticPeaksMirror.logisticPeaks_seen_from_flat
+#print axioms Surpyval.LogisticPeaksMirror.logisticPeaks_seen_to_flat
