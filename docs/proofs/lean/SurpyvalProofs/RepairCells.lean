@@ -122,60 +122,61 @@ theorem cell_shape [Nonempty γ] (h : S.Legal) (hG : GoodGroups S G) {q b₁ b�
   refine ⟨b, hb, fun b' hb' => ?_⟩
   exact ((highest_iff_slope isOpen_Ioi (profile_strictConcave h hG hq) (fun b hb => slope b hb) hb0).2 h0).2 b' hb'
 
-/-- A box of `q` and `b` for Theorem 8: the shapes are above 0 and hold the best one for each repair. -/
-structure Box (S : Rows ι p) (G : ι → γ) (q₁ q₂ b₁ b₂ : ℝ) : Prop where
+/-- A box of `q` and `b` for Theorem 8: the shapes are above 0 and hold the best one for each repair. `B` are the shapes that the life can
+have: all above 0 for a Weibull, and `{2}` for a Rayleigh, whose shape is known (`b₁ = b₂ = 2`, the remark at Theorem 11). -/
+structure Box (S : Rows ι p) (G : ι → γ) (B : Set ℝ) (q₁ q₂ b₁ b₂ : ℝ) : Prop where
   q0 : 0 ≤ q₁
   q12 : q₁ ≤ q₂
   b0 : 0 < b₁
   /-- as `cell_shape` has it -/
-  best : ∀ q ∈ Set.Icc q₁ q₂, ∃ b ∈ Set.Icc b₁ b₂, ∀ b', 0 < b' → profile S G q b' ≤ profile S G q b
+  best : ∀ q ∈ Set.Icc q₁ q₂, ∃ b ∈ Set.Icc b₁ b₂, b ∈ B ∧ ∀ b' ∈ B, profile S G q b' ≤ profile S G q b
 
-variable {q₁ q₂ b₁ b₂ : ℝ}
+variable {q₁ q₂ b₁ b₂ : ℝ} {B : Set ℝ}
 
 /-- **Theorem 8 (3)** of repair.rst: if `(b - 1) G` is above 0 over the box, the best over the shapes is highest at the upper end, ... -/
-theorem cell_rises (h : S.Legal) (hG : GoodGroups S G) (hu : ∀ r, S.fail r = true → 0 < S.x r) (B : Box S G q₁ q₂ b₁ b₂)
-    (sign : ∀ q ∈ Set.Ioo q₁ q₂, ∀ b ∈ Set.Icc b₁ b₂, 0 < (b - 1) * growth S G q b) {q : ℝ} (hq : q ∈ Set.Icc q₁ q₂) {b : ℝ} (hb : 0 < b) :
-    ∃ b', 0 < b' ∧ profile S G q b ≤ profile S G q₂ b' ∧ (q < q₂ → profile S G q b < profile S G q₂ b') := by
-  obtain ⟨b', hb', hbest⟩ := B.best q hq
-  have hb0 : 0 < b' := B.b0.trans_le hb'.1
+theorem cell_rises (h : S.Legal) (hG : GoodGroups S G) (hu : ∀ r, S.fail r = true → 0 < S.x r) (H : Box S G B q₁ q₂ b₁ b₂)
+    (sign : ∀ q ∈ Set.Ioo q₁ q₂, ∀ b ∈ Set.Icc b₁ b₂, 0 < (b - 1) * growth S G q b) {q : ℝ} (hq : q ∈ Set.Icc q₁ q₂) {b : ℝ} (hb : b ∈ B) :
+    ∃ b' ∈ B, profile S G q b ≤ profile S G q₂ b' ∧ (q < q₂ → profile S G q b < profile S G q₂ b') := by
+  obtain ⟨b', hb', hbB, hbest⟩ := H.best q hq
+  have hb0 : 0 < b' := H.b0.trans_le hb'.1
   have mono : StrictMonoOn (fun q => profile S G q b') (Set.Icc q₁ q₂) := by
-    refine strictMonoOn_of_deriv_pos (convex_Icc _ _) ((continuousOn_profile h hG hu hb0).mono fun q hq => B.q0.trans hq.1) fun q hq => ?_
+    refine strictMonoOn_of_deriv_pos (convex_Icc _ _) ((continuousOn_profile h hG hu hb0).mono fun q hq => H.q0.trans hq.1) fun q hq => ?_
     rw [interior_Icc] at hq
-    have hq0 : 0 < q := B.q0.trans_lt hq.1
+    have hq0 : 0 < q := H.q0.trans_lt hq.1
     rw [(profile_slope_repair h hG hq0 hb0 fun r hr => h.u_pos (hu r hr) hq0.le).deriv]
     exact sign q hq b' hb'
-  have hend : q₂ ∈ Set.Icc q₁ q₂ := ⟨B.q12, le_rfl⟩
-  exact ⟨b', hb0, (hbest b hb).trans (mono.monotoneOn hq hend hq.2), fun hlt => (hbest b hb).trans_lt (mono hq hend hlt)⟩
+  have hend : q₂ ∈ Set.Icc q₁ q₂ := ⟨H.q12, le_rfl⟩
+  exact ⟨b', hbB, (hbest b hb).trans (mono.monotoneOn hq hend hq.2), fun hlt => (hbest b hb).trans_lt (mono hq hend hlt)⟩
 
 /-- **Theorem 8 (3)** of repair.rst: ... and if it is below 0, at the lower one. -/
-theorem cell_falls (h : S.Legal) (hG : GoodGroups S G) (hu : ∀ r, S.fail r = true → 0 < S.x r) (B : Box S G q₁ q₂ b₁ b₂)
-    (sign : ∀ q ∈ Set.Ioo q₁ q₂, ∀ b ∈ Set.Icc b₁ b₂, (b - 1) * growth S G q b < 0) {q : ℝ} (hq : q ∈ Set.Icc q₁ q₂) {b : ℝ} (hb : 0 < b) :
-    ∃ b', 0 < b' ∧ profile S G q b ≤ profile S G q₁ b' ∧ (q₁ < q → profile S G q b < profile S G q₁ b') := by
-  obtain ⟨b', hb', hbest⟩ := B.best q hq
-  have hb0 : 0 < b' := B.b0.trans_le hb'.1
+theorem cell_falls (h : S.Legal) (hG : GoodGroups S G) (hu : ∀ r, S.fail r = true → 0 < S.x r) (H : Box S G B q₁ q₂ b₁ b₂)
+    (sign : ∀ q ∈ Set.Ioo q₁ q₂, ∀ b ∈ Set.Icc b₁ b₂, (b - 1) * growth S G q b < 0) {q : ℝ} (hq : q ∈ Set.Icc q₁ q₂) {b : ℝ} (hb : b ∈ B) :
+    ∃ b' ∈ B, profile S G q b ≤ profile S G q₁ b' ∧ (q₁ < q → profile S G q b < profile S G q₁ b') := by
+  obtain ⟨b', hb', hbB, hbest⟩ := H.best q hq
+  have hb0 : 0 < b' := H.b0.trans_le hb'.1
   have mono : StrictAntiOn (fun q => profile S G q b') (Set.Icc q₁ q₂) := by
-    refine strictAntiOn_of_deriv_neg (convex_Icc _ _) ((continuousOn_profile h hG hu hb0).mono fun q hq => B.q0.trans hq.1) fun q hq => ?_
+    refine strictAntiOn_of_deriv_neg (convex_Icc _ _) ((continuousOn_profile h hG hu hb0).mono fun q hq => H.q0.trans hq.1) fun q hq => ?_
     rw [interior_Icc] at hq
-    have hq0 : 0 < q := B.q0.trans_lt hq.1
+    have hq0 : 0 < q := H.q0.trans_lt hq.1
     rw [(profile_slope_repair h hG hq0 hb0 fun r hr => h.u_pos (hu r hr) hq0.le).deriv]
     exact sign q hq b' hb'
-  have hend : q₁ ∈ Set.Icc q₁ q₂ := ⟨le_rfl, B.q12⟩
-  exact ⟨b', hb0, (hbest b hb).trans (mono.antitoneOn hend hq hq.1), fun hlt => (hbest b hb).trans_lt (mono hend hq hlt)⟩
+  have hend : q₁ ∈ Set.Icc q₁ q₂ := ⟨le_rfl, H.q12⟩
+  exact ⟨b', hbB, (hbest b hb).trans (mono.antitoneOn hend hq hq.1), fun hlt => (hbest b hb).trans_lt (mono hend hq hlt)⟩
 
 /-- **Theorem 8 (3)** of repair.rst: without a sign, with `M` a bound of `|(b - 1) G|` over the box, nothing in the cell is above
 `P(q₀, b₀) + |∂_b P(q₀, b₀)| (b₂ - b₁) + M max (q₂ - q₀, q₀ - q₁)`. -/
-theorem cell_ceiling [Nonempty γ] (h : S.Legal) (hG : GoodGroups S G) (hu : ∀ r, S.fail r = true → 0 < S.x r) (B : Box S G q₁ q₂ b₁ b₂)
+theorem cell_ceiling [Nonempty γ] (h : S.Legal) (hG : GoodGroups S G) (hu : ∀ r, S.fail r = true → 0 < S.x r) (H : Box S G B q₁ q₂ b₁ b₂)
     {M : ℝ} (hM : ∀ q ∈ Set.Ioo q₁ q₂, ∀ b ∈ Set.Icc b₁ b₂, |(b - 1) * growth S G q b| ≤ M) {q₀ b₀ : ℝ} (hq₀ : q₀ ∈ Set.Icc q₁ q₂)
-    (hb₀ : b₀ ∈ Set.Icc b₁ b₂) {q : ℝ} (hq : q ∈ Set.Icc q₁ q₂) {b : ℝ} (hb : 0 < b) :
+    (hb₀ : b₀ ∈ Set.Icc b₁ b₂) {q : ℝ} (hq : q ∈ Set.Icc q₁ q₂) {b : ℝ} (hb : b ∈ B) :
     profile S G q b ≤ profile S G q₀ b₀ + |bend S G q₀ b₀| * (b₂ - b₁) + M * max (q₂ - q₀) (q₀ - q₁) := by
-  obtain ⟨b', hb', hbest⟩ := B.best q hq
-  have hb0 : 0 < b' := B.b0.trans_le hb'.1
-  have hb00 : 0 < b₀ := B.b0.trans_le hb₀.1
+  obtain ⟨b', hb', hbB, hbest⟩ := H.best q hq
+  have hb0 : 0 < b' := H.b0.trans_le hb'.1
+  have hb00 : 0 < b₀ := H.b0.trans_le hb₀.1
   -- along `q` at the shape `b'`
   have h1 : profile S G q b' ≤ profile S G q₀ b' + M * max (q₂ - q₀) (q₀ - q₁) := by
     rcases eq_or_ne q q₀ with rfl | hne
     · have h2 : 0 ≤ M * max (q₂ - q) (q - q₁) := by
-        rcases (B.q12).eq_or_lt with h3 | h3
+        rcases (H.q12).eq_or_lt with h3 | h3
         · have : max (q₂ - q) (q - q₁) = 0 := by
             have := hq.1; have := hq.2
             rw [show q₂ - q = 0 by linarith, show q - q₁ = 0 by linarith, max_self]
@@ -183,9 +184,9 @@ theorem cell_ceiling [Nonempty γ] (h : S.Legal) (hG : GoodGroups S G) (hu : ∀
         · have := (abs_nonneg _).trans (hM ((q₁ + q₂) / 2) ⟨by linarith, by linarith⟩ b' hb')
           exact mul_nonneg this ((sub_nonneg.2 hq.2).trans (le_max_left _ _))
       linarith
-    · have cont := (continuousOn_profile h hG hu hb0).mono fun q (hq : q ∈ Set.Icc q₁ q₂) => B.q0.trans hq.1
+    · have cont := (continuousOn_profile h hG hu hb0).mono fun q (hq : q ∈ Set.Icc q₁ q₂) => H.q0.trans hq.1
       have slope : ∀ q ∈ Set.Ioo q₁ q₂, HasDerivAt (fun q => profile S G q b') ((b' - 1) * growth S G q b') q := fun q hq => by
-        have hq0 : 0 < q := B.q0.trans_lt hq.1
+        have hq0 : 0 < q := H.q0.trans_lt hq.1
         exact profile_slope_repair h hG hq0 hb0 fun r hr => h.u_pos (hu r hr) hq0.le
       have two : ∀ s t, s ∈ Set.Icc q₁ q₂ → t ∈ Set.Icc q₁ q₂ → s < t → |profile S G t b' - profile S G s b'| ≤ M * (t - s) :=
         fun s t hs ht hst => by
@@ -212,7 +213,7 @@ theorem cell_ceiling [Nonempty γ] (h : S.Legal) (hG : GoodGroups S G) (hu : ∀
         linarith [le_abs_self (profile S G q b' - profile S G q₀ b')]
   -- along the shape at `q₀`
   have h2 : profile S G q₀ b' ≤ profile S G q₀ b₀ + |bend S G q₀ b₀| * (b₂ - b₁) := by
-    have hq00 : 0 ≤ q₀ := B.q0.trans hq₀.1
+    have hq00 : 0 ≤ q₀ := H.q0.trans hq₀.1
     have line : HasDerivAt (fun t : ℝ => profile S G q₀ (b₀ + t • (b' - b₀))) (bend S G q₀ b₀ * (b' - b₀)) 0 := by
       have h3 : HasDerivAt (fun t : ℝ => b₀ + t • (b' - b₀)) (b' - b₀) 0 := by
         simpa using ((hasDerivAt_id (0 : ℝ)).mul_const (b' - b₀)).const_add b₀
@@ -230,16 +231,16 @@ theorem cell_ceiling [Nonempty γ] (h : S.Legal) (hG : GoodGroups S G) (hu : ∀
 
 /-- **Theorem 8 (4)** of repair.rst: cells `[c i, c (i + 1)]` cover `[0, Q]`. In each, `f` is nowhere above `V`, or nowhere above what it
 has at the upper end (`up`), or at the lower one (`down`). If `V` is no less than the best at each end that both neighbours, or the one there
-is, rise to, `f` is nowhere above `V`. (`f q b` is `P`, and `b` any shape above 0.) -/
+is, rise to, `f` is nowhere above `V`. (`f q b` is `P`, and `b` any shape of `B`.) -/
 theorem cells_ceiling {f : ℝ → ℝ → ℝ} {n : ℕ} {c : ℕ → ℝ} {V : ℝ} {up down : ℕ → Prop}
-    (cell : ∀ i < n, (∀ q ∈ Set.Icc (c i) (c (i + 1)), ∀ b, 0 < b → f q b ≤ V) ∨
-      (up i ∧ ∀ q ∈ Set.Icc (c i) (c (i + 1)), ∀ b, 0 < b → ∃ b', 0 < b' ∧ f q b ≤ f (c (i + 1)) b') ∨
-      (down i ∧ ∀ q ∈ Set.Icc (c i) (c (i + 1)), ∀ b, 0 < b → ∃ b', 0 < b' ∧ f q b ≤ f (c i) b'))
+    (cell : ∀ i < n, (∀ q ∈ Set.Icc (c i) (c (i + 1)), ∀ b ∈ B, f q b ≤ V) ∨
+      (up i ∧ ∀ q ∈ Set.Icc (c i) (c (i + 1)), ∀ b ∈ B, ∃ b' ∈ B, f q b ≤ f (c (i + 1)) b') ∨
+      (down i ∧ ∀ q ∈ Set.Icc (c i) (c (i + 1)), ∀ b ∈ B, ∃ b' ∈ B, f q b ≤ f (c i) b'))
     (order : ∀ i < n, c i ≤ c (i + 1))
-    (ends : ∀ i ≤ n, (∀ j, j + 1 = i → up j) → (i < n → down i) → ∀ b, 0 < b → f (c i) b ≤ V) {q : ℝ}
-    (hq : ∃ i < n, q ∈ Set.Icc (c i) (c (i + 1))) {b : ℝ} (hb : 0 < b) : f q b ≤ V := by
+    (ends : ∀ i ≤ n, (∀ j, j + 1 = i → up j) → (i < n → down i) → ∀ b ∈ B, f (c i) b ≤ V) {q : ℝ}
+    (hq : ∃ i < n, q ∈ Set.Icc (c i) (c (i + 1))) {b : ℝ} (hb : b ∈ B) : f q b ≤ V := by
   -- from a cell that rises go up, to one that does not
-  have goUp : ∀ k i, i + k = n → 0 < i → up (i - 1) → ∀ b, 0 < b → f (c i) b ≤ V := by
+  have goUp : ∀ k i, i + k = n → 0 < i → up (i - 1) → ∀ b ∈ B, f (c i) b ≤ V := by
     intro k
     induction k with
     | zero =>
@@ -253,7 +254,7 @@ theorem cells_ceiling {f : ℝ → ℝ → ℝ} {n : ℕ} {c : ℕ → ℝ} {V :
       · obtain ⟨b', hb', h3⟩ := h2 _ mem b hb
         exact h3.trans (ih (i + 1) (by omega) (by omega) (by simpa using h1) b' hb')
       · exact ends i (by omega) (fun j hj => by rwa [show i - 1 = j by omega] at hup) (fun _ => h1) b hb
-  have goDown : ∀ i < n, down i → ∀ b, 0 < b → f (c i) b ≤ V := by
+  have goDown : ∀ i < n, down i → ∀ b ∈ B, f (c i) b ≤ V := by
     intro i
     induction i with
     | zero => intro hi hd b hb; exact ends 0 (by omega) (fun j hj => by omega) (fun _ => hd) b hb
