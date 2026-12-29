@@ -295,6 +295,15 @@ _LEAN: "dict[str, dict[str, tuple[InLean, ...]]]" = {
             ),
         ),
     },
+    "proofs/repair": {
+        # (the page's text after it on a Rayleigh life)
+        "Theorem 4": (
+            _in_lean(
+                "kijima_best_iff_rayleigh rayleigh_ties_best "
+                "rayleigh_ties_none rayleigh_ties_equal"
+            ),
+        ),
+    },
     "proofs/regressions": {
         "Theorem 1": (
             _in_lean("ph_best_iff_no_windows", "WeibullPH"),
@@ -1911,12 +1920,6 @@ _FROM_NOTES: "dict[str, dict[str, tuple[InLean, ...]]]" = {
         "Theorem 5": (
             _in_lean(
                 "recurrent_late_highest recurrent_late_none",
-                but=(
-                    "there is a highest value: that ``L`` is defined and "
-                    "continuous for every real ``b`` is ``late_range`` with "
-                    "``logLik_continuousOn``; there is none: the supremum "
-                    "``E`` on ``b = 0`` is taken to be finite"
-                ),
             ),
         ),
         "Theorem 6": (

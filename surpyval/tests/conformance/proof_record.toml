@@ -3614,14 +3614,9 @@ fit = [
 [row.lean]
 existence = ["odds_model_best", "weibullPO_held_best", "model_separated"]
 peaks = ["normalPO_two_best", "lognormalPO_two_best"]
-fit = [
-    "cell_square",
-    "cell_at_zero",
-    "cell_held",
-    "wedge_ceiling",
-    "cover_within",
-    "cover_exists",
-]
+
+[row.lean_part]
+fit = "Lean has it for rows other than failures between two ages (``cell_square``, ``cell_at_zero``, ``wedge_ceiling``, ``cover_within``, ``cover_exists``)."
 
 [[row]]
 section = "Parametric regression"
@@ -3666,14 +3661,9 @@ fit = [
 
 [row.lean]
 existence = ["haz_model_best", "haz_model_no_limit", "model_separated"]
-fit = [
-    "cell_square",
-    "cell_at_zero",
-    "cell_held",
-    "wedge_ceiling",
-    "cover_within",
-    "cover_exists",
-]
+
+[row.lean_part]
+fit = "Lean has it for rows other than failures between two ages (``cell_square``, ``cell_at_zero``, ``wedge_ceiling``, ``cover_within``, ``cover_exists``)."
 
 [[row]]
 section = "Parametric regression"
@@ -3831,7 +3821,7 @@ cases = [
     "LogisticAH",
 ]
 examples = ["sp.WeibullAH.fit([4, 7, 9, 12, 5, 8, 11, 15], Z=[[0]] * 4 + [[1]] * 4)"]
-none_where = "No unit is known to be alive after the last exact failure (or the coefficients can cancel the baseline there for those that are), and some coefficients add a hazard above 0 at every failure before it and one not below 0 at every other age seen, and give no unit a cumulative hazard below 0. Or, of failures and units still running watched from the start, the coefficients can cancel the baseline at every age after some earlier one, and what the failures after it gain as the baseline gathers there is no less than what those before it lose."
+none_where = "No unit is known to be alive after the last exact failure (or the coefficients can cancel the baseline there for those that are, seen before 2.718 times that age for a LogLogistic and before 7.389 times it for a LogNormal), and some coefficients add a hazard above 0 at every failure before it and one not below 0 at every other age seen, and give no unit a cumulative hazard below 0. Or, with a Weibull, Gumbel or Gompertz baseline, of failures and units still running watched from the start, the coefficients can cancel the baseline at every age after some earlier one, and what the failures after it gain as the baseline gathers there is no less than what those before it lose."
 just_short = [
     "sp.WeibullAH.fit([4, 5, 6, 9], Z=[[1], [1], [1], [0]])",
     "sp.WeibullAH.fit([4, 5, 20, 20, 20], Z=[[0], [0], [1], [1], [1]])",
@@ -3860,6 +3850,7 @@ existence = [
     "gompertz_highest_from_zero",
     "weibull_highest",
     "gompertz_highest",
+    "weibull_highest_late",
 ]
 none = [
     "additive_no_limit",
@@ -3907,8 +3898,8 @@ existence = [
     "Proofs That a Fit Has a Solution: Theorem 2",
 ]
 
-[row.lean]
-existence = ["spread_groups_best_iff", "spread_best_exists", "family_best_iff"]
+[row.lean_part]
+existence = "Lean has it for failures, units still running and units found failed, without windows, and the seven laws of a position and a spread (``spread_groups_best_iff``, ``spread_best_exists``, ``family_best_iff``)."
 
 [[row]]
 section = "Parametric regression"
@@ -4405,7 +4396,9 @@ fit = [
 [row.lean]
 existence = ["excess_groups_iff", "excess_no_covariates"]
 none = ["excess_separated"]
-fit = ["excess_settled_all", "excess_no_covariates", "excess_gap"]
+
+[row.lean_part]
+fit = "Lean has that no excess anywhere is the best where every interval is settled (``excess_settled_all``), the best answer without covariates (``excess_no_covariates``) and a ceiling (``excess_gap``), and not the fit with one interval and covariates that name groups."
 
 [[row]]
 section = "Semi-parametric regression"
@@ -5136,6 +5129,9 @@ existence = [
 ]
 fit = ["recurrent_ceiling_of_slopes", "recurrent_ceiling_plane_of_slopes"]
 
+[row.lean_part]
+none = "Lean has it for a cluster with two events or more (``recurrent_lognormal_unbounded``)."
+
 [[row]]
 section = "Frailty"
 models = "The same with ``frailty=\"inverse_gaussian\"``"
@@ -5184,7 +5180,7 @@ none = ["proofs/recurrent_frailty: Theorem 5"]
 fit = ["proofs/recurrent_frailty: Theorem 9"]
 
 [row.lean]
-none = ["recurrent_late_none"]
+none = ["recurrent_late_none", "recurrent_late_highest"]
 fit = ["recurrent_ceiling_of_slopes", "recurrent_ceiling_plane_of_slopes"]
 
 [[row]]
@@ -6042,6 +6038,8 @@ existence = [
     "repair_kijima_weibull",
     "repair_once_weibull",
     "repair_exponential",
+    "kijima_best_iff_rayleigh",
+    "rayleigh_ties_best",
 ]
 peaks = ["repair_two_peaks_ara", "repair_two_peaks_kijima"]
 fit = [
@@ -6052,6 +6050,7 @@ fit = [
     "repair_two_together",
     "repair_falls_best",
     "exponential_height",
+    "repair_tail_rayleigh",
 ]
 
 [[row]]
@@ -7034,8 +7033,10 @@ fit = ["proofs/degradation_joint: Theorem 5", "proofs/degradation_joint: Theorem
 [row.lean]
 existence = ["gamma_best_iff"]
 peaks = ["gamma_two_peaks"]
-climb = ["gamma_two_peaks"]
 fit = ["gamma_cover_whole", "gamma_cover_outside"]
+
+[row.lean_part]
+climb = "Lean has data with two peaks, both of them best (``gamma_two_peaks``), and not that one can be lower."
 
 [[row]]
 section = "Degradation and joint models"
@@ -7121,8 +7122,10 @@ fit = ["proofs/degradation_joint: Theorem 10"]
 [row.lean]
 existence = ["wiener_best_iff"]
 peaks = ["wiener_two_peaks"]
-climb = ["wiener_two_peaks"]
 fit = ["wiener_cover_simplex", "wiener_cover_outside"]
+
+[row.lean_part]
+climb = "Lean has that there can be two peaks (``wiener_two_peaks``), and not that one of them is lower."
 
 [[row]]
 section = "Degradation and joint models"
@@ -7215,6 +7218,8 @@ existence = [
     "positive_best_inside",
     "positive_none_if_explained",
     "positive_best_without_end",
+    "positive_none_if_turns",
+    "positive_three_none",
 ]
 peaks = ["positive_two_one_peak"]
 
@@ -8980,13 +8985,13 @@ state = "Condition checked, fit shown to be the best ([[proofs/regressions: Theo
 table = "covariates"
 models = "``LogNormalPO``, ``WeibullPO``, ``NormalPO``, ``GumbelPO``, ``ExponentialPO``, ``PO(Rayleigh)``, ``PO(GumbelLEV)``"
 needs = "A failure at a known age, two ages, and no rising function of the age that some mix of the covariates cancels at every failure. *Enough*"
-state = "Known from the data ([[proofs/regressions: Theorem 9; proofs/regressions: Theorem 10 | odds_model_best, weibullPO_held_best, model_separated]]), and most fits shown to be the best ([[proofs/regressions: Theorem 15 | cover_within, cover_exists]]), by ``model.maximum_check()`` only: any censoring. Truncation: open"
+state = "Known from the data ([[proofs/regressions: Theorem 9; proofs/regressions: Theorem 10 | odds_model_best, weibullPO_held_best, model_separated]]), and most fits shown to be the best ([[proofs/regressions: Theorem 15]]), by ``model.maximum_check()`` only: any censoring. Truncation: open"
 
 [[line]]
 table = "covariates"
 models = "``LogNormalPH``, ``NormalPH``, ``LogisticPH``, ``PH(LogLogistic)``, ``PH(GumbelLEV)``"
 needs = "As for the odds, and that the covariates do not set the first failures apart from every later unit. *None* where they do: the first failure at a covariate of 0 and the later ones at about 1, say"
-state = "Known from the data ([[proofs/regressions: Theorem 10; proofs/regressions: Theorem 11; proofs/regressions: Theorem 12 | haz_model_best, haz_model_no_limit, model_separated]]), and most fits shown to be the best ([[proofs/regressions: Theorem 15 | cover_within, cover_exists]]), by ``model.maximum_check()`` only: any censoring. Where there is none the fit says ``\"local maximum\"``. Truncation: open"
+state = "Known from the data ([[proofs/regressions: Theorem 10; proofs/regressions: Theorem 11; proofs/regressions: Theorem 12 | haz_model_best, haz_model_no_limit, model_separated]]), and most fits shown to be the best ([[proofs/regressions: Theorem 15]]), by ``model.maximum_check()`` only: any censoring. Where there is none the fit says ``\"local maximum\"``. Truncation: open"
 
 [[line]]
 table = "covariates"

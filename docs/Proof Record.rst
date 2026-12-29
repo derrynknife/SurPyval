@@ -32,8 +32,8 @@ The models of the conformance suite, on the data that each is registered with. T
      - Argued
      - Open
    * - Is there a best answer?
-     - 115
-     - 81
+     - 107
+     - 89
      - 59
      - 46
    * - How many peaks?
@@ -47,8 +47,8 @@ The models of the conformance suite, on the data that each is registered with. T
      - 15
      - 216
    * - Is the fit in hand it?
-     - 88
-     - 71
+     - 79
+     - 80
      - 78
      - 64
 
@@ -1632,7 +1632,7 @@ Parametric regression
      - Enough, *proven*: :doc:`Theorem 9 </proofs/regressions>`, :doc:`Theorem 10 </proofs/regressions>`
      - More than one, the most not known, for ``NormalPO`` and ``LogNormalPO``, where there can be two best answers; not known for the others, *proven*: :doc:`Theorem 16 </proofs/regressions>`
      - Open
-     - On request: any censoring, with a failure at a known age: most fits, but for covariates far from 0 (coded 30 and 31, say), *proven*: :doc:`Theorem 15 </proofs/regressions>`, :doc:`Theorem 13 </proofs/regressions>`, :doc:`Theorem 14 </proofs/regressions>`
+     - On request: any censoring, with a failure at a known age: most fits, but for covariates far from 0 (coded 30 and 31, say), *worked out, not checked by Lean*: :doc:`Theorem 15 </proofs/regressions>`, :doc:`Theorem 13 </proofs/regressions>`, :doc:`Theorem 14 </proofs/regressions>`
      - ``univariate/regression/_data_say.py``, ``univariate/regression/_baseline_cover.py``, ``univariate/regression/_no_maximum.py``
    * - ``LogNormalPH``, ``NormalPH``, ``LogisticPH``, ``PH(LogLogistic)``, ``PH(GumbelLEV)``
      - Any censoring, with a failure at a known age
@@ -1640,7 +1640,7 @@ Parametric regression
      - Enough, *proven*: :doc:`Theorem 10 </proofs/regressions>`, :doc:`Theorem 11 </proofs/regressions>`, :doc:`Theorem 12 </proofs/regressions>`
      - More than one, the most not known, for the LogNormal and LogLogistic baselines with ``sigma`` or ``beta`` held (``fixed``), on failures alone, too, *worked out, not checked by Lean*: :doc:`Theorem 10 </proofs/ph_one_curve>`
      - No, *argued*
-     - On request: any censoring, with a failure at a known age: most fits, but for covariates far from 0 (coded 30 and 31, say), *proven*: :doc:`Theorem 15 </proofs/regressions>`, :doc:`Theorem 13 </proofs/regressions>`, :doc:`Theorem 14 </proofs/regressions>`
+     - On request: any censoring, with a failure at a known age: most fits, but for covariates far from 0 (coded 30 and 31, say), *worked out, not checked by Lean*: :doc:`Theorem 15 </proofs/regressions>`, :doc:`Theorem 13 </proofs/regressions>`, :doc:`Theorem 14 </proofs/regressions>`
      - ``univariate/regression/_data_say.py``, ``univariate/regression/_baseline_cover.py``, ``univariate/regression/_no_maximum.py``
    * - The other proportional hazards, accelerated failure time and proportional odds models
      - Any
@@ -1693,7 +1693,7 @@ Parametric regression
    * - ``Distributional`` regressions
      - Any
      - Likelihood
-     - Enough, *proven*: :doc:`Theorem D1 </proofs/additive_distributional>`, :doc:`Theorem D2 </proofs/additive_distributional>`, :doc:`Theorem 2 </Proofs That a Fit Has a Solution>`
+     - Enough, *worked out, not checked by Lean*: :doc:`Theorem D1 </proofs/additive_distributional>`, :doc:`Theorem D2 </proofs/additive_distributional>`, :doc:`Theorem 2 </Proofs That a Fit Has a Solution>`
      - Open
      - Open
      - At the fit, *argued* (with covariates on the parameter that sets the life and no other: any censoring, and for a Weibull, Exponential or Gumbel also failures and right censored rows with left truncation; for a Gamma any censoring, within a limit of work (some two thousand censored rows). With covariates that give each group a law, or a regression, of its own: as those. With one covariate on the spread or shape and at most 250 failures and units still running (1,000 failures for a Normal or LogNormal), or 60 where some were found failed by an age. By ``maximum_check()``: any number, and up to three covariates on the spread)
@@ -1880,7 +1880,7 @@ Parametric regression
      - Exact condition, *proven*: :doc:`Theorem E3 </proofs/additive_distributional>`
      - Open
      - Open
-     - At the fit, *proven*: :doc:`Theorem E2 </proofs/additive_distributional>`, :doc:`Theorem E3 </proofs/additive_distributional>`, :doc:`Theorem E5 </proofs/additive_distributional>` (one interval and covariates that name groups; no covariates; at every event a population rate of 0, or of at least one over the time its unit was watched in that interval. By ``maximum_check()``: one covariate, any intervals)
+     - At the fit, *worked out, not checked by Lean*: :doc:`Theorem E2 </proofs/additive_distributional>`, :doc:`Theorem E3 </proofs/additive_distributional>`, :doc:`Theorem E5 </proofs/additive_distributional>` (one interval and covariates that name groups; no covariates; at every event a population rate of 0, or of at least one over the time its unit was watched in that interval. By ``maximum_check()``: one covariate, any intervals)
      - ``univariate/relative/_excess_proof.py``
 
 *What the data need for a best answer to exist*
@@ -2061,13 +2061,13 @@ Parametric regression
 - **The other parametric additive hazards models** (Any)
 
   - *Enough:* (*proven*: :doc:`Theorem A3 </proofs/additive_distributional>`, :doc:`Theorem A4 </proofs/additive_distributional>`, :doc:`Theorem 5 </proofs/additive_weibull>`, :doc:`Theorem 10 </proofs/additive_weibull>`, :doc:`Theorem 15 </proofs/additive_weibull>`) With a Weibull, LogNormal, LogLogistic, Gumbel, Normal, Logistic or Gamma baseline, for failures at known times and units still running, watched from the start: among units whose covariates are all 0 (or cancel, taken together with weights), one failed, and at a later age another failed or was still running. For a Weibull or Gumbel baseline, either such a unit was also seen as late as the last failure of all; or two of them failed at different ages, each other unit has one covariate that is not 0, above 0, and those with the same one were not all last seen at one age. For a Weibull that late unit's covariates can cancel with those of units of any age, and that is enough for a Gompertz too. With a Weibull or a Gompertz baseline units can have entered late. Then this is enough: a unit seen as late as the last failure is among units whose covariates cancel, and so is a failure, among units that were all last seen before that one. But a Weibull where every unit entered late has one, on such data, where some shape, scale and coefficients are as high as the limit at a shape of 0.
-  - *There is none where:* (*proven*: :doc:`Theorem A1 </proofs/additive_distributional>`, :doc:`Theorem A2 </proofs/additive_distributional>`, :doc:`Theorem A11 </proofs/additive_distributional>`) No unit is known to be alive after the last exact failure (or the coefficients can cancel the baseline there for those that are), and some coefficients add a hazard above 0 at every failure before it and one not below 0 at every other age seen, and give no unit a cumulative hazard below 0. Or, of failures and units still running watched from the start, the coefficients can cancel the baseline at every age after some earlier one, and what the failures after it gain as the baseline gathers there is no less than what those before it lose.
+  - *There is none where:* (*proven*: :doc:`Theorem A1 </proofs/additive_distributional>`, :doc:`Theorem A2 </proofs/additive_distributional>`, :doc:`Theorem A11 </proofs/additive_distributional>`) No unit is known to be alive after the last exact failure (or the coefficients can cancel the baseline there for those that are, seen before 2.718 times that age for a LogLogistic and before 7.389 times it for a LogNormal), and some coefficients add a hazard above 0 at every failure before it and one not below 0 at every other age seen, and give no unit a cumulative hazard below 0. Or, with a Weibull, Gumbel or Gompertz baseline, of failures and units still running watched from the start, the coefficients can cancel the baseline at every age after some earlier one, and what the failures after it gain as the baseline gathers there is no less than what those before it lose.
   - *Just enough:* ``sp.LogNormalAH.fit([4, 5, 5, 8], Z=[[0], [0], [1], [1]])``, ``sp.WeibullAH.fit([4, 7, 9, 12, 5, 8, 11, 15], Z=[[0]] * 4 + [[1]] * 4)``
   - *Just short:* ``sp.WeibullAH.fit([4, 5, 6, 9], Z=[[1], [1], [1], [0]])``, ``sp.WeibullAH.fit([4, 5, 20, 20, 20], Z=[[0], [0], [1], [1], [1]])``
 
 - **Distributional regressions** (Any)
 
-  - *Enough:* (*proven*: :doc:`Theorem D1 </proofs/additive_distributional>`, :doc:`Theorem D2 </proofs/additive_distributional>`, :doc:`Theorem 2 </Proofs That a Fit Has a Solution>`) Where the covariates give each group of units a law of its own: what that law needs, in every group (two failures at different ages, or a failure and a unit still running later). With covariates on the spread that do not split the units so, for all but the Gamma and for units watched from the start, none seen to fail only between two ages: on each side of the middle of each covariate of the spread, and of each mix of them, the failures are on no one line (or plane) in the covariates of the life.
+  - *Enough:* (*worked out, not checked by Lean*: :doc:`Theorem D1 </proofs/additive_distributional>`, :doc:`Theorem D2 </proofs/additive_distributional>`, :doc:`Theorem 2 </Proofs That a Fit Has a Solution>`) Where the covariates give each group of units a law of its own: what that law needs, in every group (two failures at different ages, or a failure and a unit still running later). With covariates on the spread that do not split the units so, for all but the Gamma and for units watched from the start, none seen to fail only between two ages: on each side of the middle of each covariate of the spread, and of each mix of them, the failures are on no one line (or plane) in the covariates of the life.
   - *There is none where:* (*argued*) The covariates give each group a law of its own, and in some group one age explains every row; or, with one covariate on both parameters, some line goes through all the failures on one side of a value of it, and those are further from it, added up, than the failures on the other.
   - *Just enough:* ``sp.WeibullDistributional.fit([4, 7, 5, 6], Z=[[0], [0], [1], [1]])``
   - *Just short:* ``sp.WeibullDistributional.fit([4, 7, 5, 5], Z=[[0], [0], [1], [1]])``
@@ -2272,12 +2272,12 @@ Parametric regression
 
   - *Is there a best answer?* ``odds_model_best``, ``weibullPO_held_best``, ``model_separated``
   - *How many peaks?* ``normalPO_two_best``, ``lognormalPO_two_best``
-  - *Is the fit in hand it?* ``cell_square``, ``cell_at_zero``, ``cell_held``, ``wedge_ceiling``, ``cover_within``, ``cover_exists``
+  - *Is the fit in hand it?* In part only. Lean has it for rows other than failures between two ages (``cell_square``, ``cell_at_zero``, ``wedge_ceiling``, ``cover_within``, ``cover_exists``).
 
 - **LogNormalPH, NormalPH, LogisticPH, PH(LogLogistic), PH(GumbelLEV)** (Any censoring, with a failure at a known age)
 
   - *Is there a best answer?* ``haz_model_best``, ``haz_model_no_limit``, ``model_separated``
-  - *Is the fit in hand it?* ``cell_square``, ``cell_at_zero``, ``cell_held``, ``wedge_ceiling``, ``cover_within``, ``cover_exists``
+  - *Is the fit in hand it?* In part only. Lean has it for rows other than failures between two ages (``cell_square``, ``cell_at_zero``, ``wedge_ceiling``, ``cover_within``, ``cover_exists``).
 
 - **ExponentialAH, AH(Rayleigh)** (Any censoring, with or without left truncation)
 
@@ -2295,17 +2295,17 @@ Parametric regression
 
 - **The other parametric additive hazards models** (Any)
 
-  - *Is there a best answer?* ``additive_best_exists``, ``additive_gamma_best_exists``, ``additive_best_in_groups``, ``weibull_highest_from_zero``, ``gompertz_highest_from_zero``, ``weibull_highest``, ``gompertz_highest``
+  - *Is there a best answer?* ``additive_best_exists``, ``additive_gamma_best_exists``, ``additive_best_in_groups``, ``weibull_highest_from_zero``, ``gompertz_highest_from_zero``, ``weibull_highest``, ``gompertz_highest``, ``weibull_highest_late``
   - *Which data have none?* ``additive_no_limit``, ``additive_no_limit_more``, ``additive_no_limit_paired``, ``additive_no_limit_laws``, ``additive_no_limit_looked_more``
 
 - **Distributional regressions** (Any)
 
-  - *Is there a best answer?* ``spread_groups_best_iff``, ``spread_best_exists``, ``family_best_iff``
+  - *Is there a best answer?* In part only. Lean has it for failures, units still running and units found failed, without windows, and the seven laws of a position and a spread (``spread_groups_best_iff``, ``spread_best_exists``, ``family_best_iff``).
 
 - **ExcessHazard** (Any)
 
   - *Is there a best answer?* ``excess_groups_iff``, ``excess_no_covariates``
-  - *Is the fit in hand it?* ``excess_settled_all``, ``excess_no_covariates``, ``excess_gap``
+  - *Is the fit in hand it?* In part only. Lean has that no excess anywhere is the best where every interval is settled (``excess_settled_all``), the best answer without covariates (``excess_no_covariates``) and a ceiling (``excess_gap``), and not the fit with one interval and covariates that name groups.
   - *Which data have none?* ``excess_separated``
 
 Semi-parametric regression
@@ -2798,6 +2798,7 @@ Frailty
 
   - *Is there a best answer?* ``recurrent_none_if_direction``, ``recurrent_shared_best``, ``recurrent_cluster_best``
   - *Is the fit in hand it?* ``recurrent_ceiling_of_slopes``, ``recurrent_ceiling_plane_of_slopes``
+  - *Which data have none?* In part only. Lean has it for a cluster with two events or more (``recurrent_lognormal_unbounded``).
 
 - **The same with frailty="inverse_gaussian"** (Watched from age 0 (for ``CoxLewis`` from any age))
 
@@ -2807,7 +2808,7 @@ Frailty
 - **CrowAMSAA and Duane with a gamma, log-normal or inverse Gaussian frailty** (No system watched from age 0)
 
   - *Is the fit in hand it?* ``recurrent_ceiling_of_slopes``, ``recurrent_ceiling_plane_of_slopes``
-  - *Which data have none?* ``recurrent_late_none``
+  - *Which data have none?* ``recurrent_late_none``, ``recurrent_late_highest``
 
 - **Nested gamma frailty (nested=True)** (Watched from age 0 (for ``CoxLewis`` from any age))
 
@@ -3361,9 +3362,9 @@ Recurrent events
 
 - **GeneralizedRenewal (Kijima I and II), ARA** (A Weibull or Rayleigh life; an Exponential, for which every repair is as good)
 
-  - *Is there a best answer?* ``repair_ara_weibull``, ``repair_ara_rayleigh``, ``repair_kijima_weibull``, ``repair_once_weibull``, ``repair_exponential``
+  - *Is there a best answer?* ``repair_ara_weibull``, ``repair_ara_rayleigh``, ``repair_kijima_weibull``, ``repair_once_weibull``, ``repair_exponential``, ``kijima_best_iff_rayleigh``, ``rayleigh_ties_best``
   - *How many peaks?* ``repair_two_peaks_ara``, ``repair_two_peaks_kijima``
-  - *Is the fit in hand it?* ``RepairCells.cell_ceiling``, ``cells_ceiling``, ``repair_tail_ceiling``, ``repair_tail_way``, ``repair_two_together``, ``repair_falls_best``, ``exponential_height``
+  - *Is the fit in hand it?* ``RepairCells.cell_ceiling``, ``cells_ceiling``, ``repair_tail_ceiling``, ``repair_tail_way``, ``repair_two_together``, ``repair_falls_best``, ``exponential_height``, ``repair_tail_rayleigh``
 
 - **ProportionalIntensityRenewal, ProportionalIntensityARA** (A Weibull life (with covariates that only name groups: as the row above))
 
@@ -3832,7 +3833,7 @@ Degradation and joint models
      - Likelihood
      - Exact condition, *proven*: :doc:`Theorem 1 </proofs/degradation_joint>`
      - More than one, the most not known, *proven*: :doc:`Theorem 2 </proofs/degradation_joint>`
-     - No, *proven*: :doc:`Theorem 2 </proofs/degradation_joint>`
+     - No, *worked out, not checked by Lean*: :doc:`Theorem 2 </proofs/degradation_joint>`
      - At the fit, *proven*: :doc:`Theorem 5 </proofs/degradation_joint>`, :doc:`Theorem 6 </proofs/degradation_joint>` (with maximum_check(), without increments of 0; one or two covariates, and most data with three)
      - ``degradation/_process_proof.py``
    * - ``GammaProcess``
@@ -3856,7 +3857,7 @@ Degradation and joint models
      - Likelihood
      - Exact condition, *proven*: :doc:`Theorem 8 </proofs/degradation_joint>`
      - More than one, the most not known, *proven*: :doc:`Theorem 9 </proofs/degradation_joint>`
-     - No, *proven*: :doc:`Theorem 9 </proofs/degradation_joint>`
+     - No, *worked out, not checked by Lean*: :doc:`Theorem 9 </proofs/degradation_joint>`
      - At the fit, *proven*: :doc:`Theorem 10 </proofs/degradation_joint>` (one covariate; more with maximum_check())
      - ``degradation/_process_proof.py``
    * - ``DestructiveDegradation``
@@ -3960,7 +3961,7 @@ Degradation and joint models
 
   - *Is there a best answer?* ``gamma_best_iff``
   - *How many peaks?* ``gamma_two_peaks``
-  - *Does a climb with halved steps reach it?* ``gamma_two_peaks``
+  - *Does a climb with halved steps reach it?* In part only. Lean has data with two peaks, both of them best (``gamma_two_peaks``), and not that one can be lower.
   - *Is the fit in hand it?* ``gamma_cover_whole``, ``gamma_cover_outside``
 
 - **WienerProcess** (Without stresses)
@@ -3973,7 +3974,7 @@ Degradation and joint models
 
   - *Is there a best answer?* ``wiener_best_iff``
   - *How many peaks?* ``wiener_two_peaks``
-  - *Does a climb with halved steps reach it?* ``wiener_two_peaks``
+  - *Does a climb with halved steps reach it?* In part only. Lean has that there can be two peaks (``wiener_two_peaks``), and not that one of them is lower.
   - *Is the fit in hand it?* ``wiener_cover_simplex``, ``wiener_cover_outside``
 
 - **DestructiveDegradation** (A Normal, LogNormal, Logistic, Gumbel or GumbelLEV response, any censoring)
@@ -3984,7 +3985,7 @@ Degradation and joint models
 
 - **DestructiveDegradation** (A Weibull or LogLogistic response)
 
-  - *Is there a best answer?* ``positive_none_if_path``, ``positive_best_inside``, ``positive_none_if_explained``, ``positive_best_without_end``
+  - *Is there a best answer?* ``positive_none_if_path``, ``positive_best_inside``, ``positive_none_if_explained``, ``positive_best_without_end``, ``positive_none_if_turns``, ``positive_three_none``
   - *How many peaks?* ``positive_two_one_peak``
 
 Other measures

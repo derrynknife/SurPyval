@@ -6,8 +6,8 @@ Proofs: Imperfect Repair
 .. What Lean has, written by scripts/proof_record.py: edit LEAN in
    surpyval/utils/theorems.py
 
-**Checked by Lean in part.** In Lean: Lemmas 1, 2, 3, 4, 5 and 6; Theorems 1, 2, 3, 4,
-5, 7, 9, 10, 11, 15, 16, 17, 18 and 20. In Lean with limits: Theorem 6 (left out: the
+**Checked by Lean in part.** In Lean: Theorems 1, 2, 3, 4, 5, 7, 9, 10, 11, 15, 16, 17,
+18 and 20; Lemmas 1, 2, 3, 4, 5 and 6. In Lean with limits: Theorem 6 (left out: the
 table of published data, whose numbers are a program's, and the formula for the slope at
 ``q = 0`` above it); Theorem 8 (left out: (1): that the two means are means of the rows'
 own, where a failure is tied (its row has the weight 0)); Theorem 12 (left out: a

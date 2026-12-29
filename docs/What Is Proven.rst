@@ -162,7 +162,8 @@ Checked by Lean, for any data of the kind named:
      - Any censoring, with a failure at a known age
      - What is enough for a best answer, and data that have none; for the hazards, also
        when the likelihood grows without end; and that a fit which
-       ``model.maximum_check()`` shows to be the best is so
+       ``model.maximum_check()`` shows to be the best is so, where no unit is only known to
+       have failed between two ages
    * - ``CoxPH`` and the models that maximise the same likelihood: by cause, ``FineGray``,
        recurrent events, matched sets, case-cohort samples
      - Any that they take, with any ties

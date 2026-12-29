@@ -41,10 +41,10 @@
      - Condition checked, fit shown to be the best (proven: :doc:`Theorem 5 </proofs/regressions>`, :doc:`Theorem 8 </proofs/regressions>`, :doc:`Theorem 6 </Proofs That a Fit Has a Solution>`) for such covariates. With a measured covariate: open
    * - ``LogNormalPO``, ``WeibullPO``, ``NormalPO``, ``GumbelPO``, ``ExponentialPO``, ``PO(Rayleigh)``, ``PO(GumbelLEV)``
      - A failure at a known age, two ages, and no rising function of the age that some mix of the covariates cancels at every failure. *Enough*
-     - Known from the data (proven: :doc:`Theorem 9 </proofs/regressions>`, :doc:`Theorem 10 </proofs/regressions>`), and most fits shown to be the best (proven: :doc:`Theorem 15 </proofs/regressions>`), by ``model.maximum_check()`` only: any censoring. Truncation: open
+     - Known from the data (proven: :doc:`Theorem 9 </proofs/regressions>`, :doc:`Theorem 10 </proofs/regressions>`), and most fits shown to be the best (worked out, not checked by Lean: :doc:`Theorem 15 </proofs/regressions>`), by ``model.maximum_check()`` only: any censoring. Truncation: open
    * - ``LogNormalPH``, ``NormalPH``, ``LogisticPH``, ``PH(LogLogistic)``, ``PH(GumbelLEV)``
      - As for the odds, and that the covariates do not set the first failures apart from every later unit. *None* where they do: the first failure at a covariate of 0 and the later ones at about 1, say
-     - Known from the data (proven: :doc:`Theorem 10 </proofs/regressions>`, :doc:`Theorem 11 </proofs/regressions>`, :doc:`Theorem 12 </proofs/regressions>`), and most fits shown to be the best (proven: :doc:`Theorem 15 </proofs/regressions>`), by ``model.maximum_check()`` only: any censoring. Where there is none the fit says ``"local maximum"``. Truncation: open
+     - Known from the data (proven: :doc:`Theorem 10 </proofs/regressions>`, :doc:`Theorem 11 </proofs/regressions>`, :doc:`Theorem 12 </proofs/regressions>`), and most fits shown to be the best (worked out, not checked by Lean: :doc:`Theorem 15 </proofs/regressions>`), by ``model.maximum_check()`` only: any censoring. Where there is none the fit says ``"local maximum"``. Truncation: open
    * - The other proportional hazards, accelerated failure time and proportional odds models, ``RoystonParmar``
      - *None* where there is such a direction
      - Open (``RoystonParmar``, with or without covariates: argued where the fitted spline rises everywhere)
