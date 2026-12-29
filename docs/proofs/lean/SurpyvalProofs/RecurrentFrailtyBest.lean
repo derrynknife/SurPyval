@@ -222,35 +222,46 @@ lemma logLik_falls [Nonempty F] (he : Early d) {law : ℝ → Measure ℝ}
     simp only [chi, Finset.sum_add_distrib, Watch.logLik]; ring
   rw [h5]; linarith
 
-/-- The best answer over the parameters and every variance. -/
-def Best (d : Watch E ι γ F) (law : ℝ → Measure ℝ) (φ : E) (θ : ℝ) : Prop :=
-  φ ∈ d.range ∧ 0 ≤ θ ∧ ∀ φ' ∈ d.range, ∀ θ', 0 ≤ θ' → d.logLik φ' (law θ') ≤ d.logLik φ (law θ)
+/-- `φ` and `θ` are best over the parameters in `S` and every variance. -/
+def BestOn (d : Watch E ι γ F) (S : Set E) (law : ℝ → Measure ℝ) (φ : E) (θ : ℝ) : Prop :=
+  φ ∈ S ∧ 0 ≤ θ ∧ ∀ φ' ∈ S, ∀ θ', 0 ≤ θ' → d.logLik φ' (law θ') ≤ d.logLik φ (law θ)
 
-theorem best_of_early [Nonempty F] (hn : ∀ x, ¬ d.Direction x) (hf : Fresh d) (he : Early d)
-    (hr : d.range.Nonempty) {law : ℝ → Measure ℝ} (hF : ∀ θ, 0 ≤ θ → IsFrailty (law θ))
+/-- The best answer over the parameters that the model allows and every variance. -/
+def Best (d : Watch E ι γ F) (law : ℝ → Measure ℝ) (φ : E) (θ : ℝ) : Prop := BestOn d d.range law φ θ
+
+theorem best_of_early [Nonempty F] (hn : ∀ x, ¬ d.Direction x) (hf : Fresh d) (he : Early d) {Z : Set E}
+    (hZ : IsClosed Z) (hr : (Z ∩ d.range).Nonempty) {law : ℝ → Measure ℝ} (hF : ∀ θ, 0 ≤ θ → IsFrailty (law θ))
     (hU : FrailtyEnd.Flattens law)
     (ht : ∀ Θ : ℝ, ∃ C c, 0 < c ∧ ∀ θ ∈ Icc 0 Θ, Tails (law θ) (Fintype.card F) C c)
     (hc : ∀ D : ℕ, ∀ H, 0 < H → ContinuousOn (fun θ => mass (law θ) D H) (Ici 0)) :
-    ∃ φ θ, Best d law φ θ := by
+    ∃ φ θ, BestOn d (Z ∩ d.range) law φ θ := by
   obtain ⟨φ₀, hφ₀⟩ := hr
   obtain ⟨Θ, hΘ, h1⟩ := logLik_falls d he hF hU (d.logLik φ₀ (law 0))
   obtain ⟨C, c, hc0, hT⟩ := ht Θ
-  obtain ⟨φ, hφ, θ, hθ, h2⟩ := recurrent_best_bounded d hn hf ⟨φ₀, hφ₀⟩ (isCompact_Icc (a := 0) (b := Θ))
+  obtain ⟨φ, hφ, θ, hθ, h2⟩ := recurrent_best_bounded d hn hf hZ ⟨φ₀, hφ₀⟩ (isCompact_Icc (a := 0) (b := Θ))
     ⟨0, le_rfl, hΘ⟩ (fun θ h => hF θ h.1) hc0 hT fun D H hH => (hc D H hH).mono fun θ h => h.1
   refine ⟨φ, θ, hφ, hθ.1, fun φ' hφ' θ' hθ' => ?_⟩
   rcases le_total θ' Θ with h | h
   · exact h2 φ' hφ' θ' ⟨hθ', h⟩
-  · exact (h1 θ' h φ' hφ').le.trans (h2 φ₀ hφ₀ 0 ⟨le_rfl, hΘ⟩)
+  · exact (h1 θ' h φ' hφ'.2).le.trans (h2 φ₀ hφ₀ 0 ⟨le_rfl, hΘ⟩)
 
-lemma gamma_best [Nonempty F] (hn : ∀ x, ¬ d.Direction x) (hf : Fresh d) (he : Early d)
-    (hr : d.range.Nonempty) : ∃ φ θ, Best d gammaLaw φ θ :=
-  best_of_early d hn hf he hr (fun _ h => gammaLaw_isFrailty h) FrailtyEnd.gamma_flattens
+lemma gamma_best_on [Nonempty F] (hn : ∀ x, ¬ d.Direction x) (hf : Fresh d) (he : Early d) {Z : Set E}
+    (hZ : IsClosed Z) (hr : (Z ∩ d.range).Nonempty) : ∃ φ θ, BestOn d (Z ∩ d.range) gammaLaw φ θ :=
+  best_of_early d hn hf he hZ hr (fun _ h => gammaLaw_isFrailty h) FrailtyEnd.gamma_flattens
     (fun Θ => FrailtyGamma.gamma_tails Θ _) fun D _ hH => FrailtyGamma.gamma_continuousOn D hH
 
-lemma lognormal_best [Nonempty F] (hn : ∀ x, ¬ d.Direction x) (hf : Fresh d) (he : Early d)
-    (hr : d.range.Nonempty) : ∃ φ θ, Best d lognormalLaw φ θ :=
-  best_of_early d hn hf he hr (fun θ _ => lognormalLaw_isFrailty θ) FrailtyEnd.lognormal_flattens
+lemma lognormal_best_on [Nonempty F] (hn : ∀ x, ¬ d.Direction x) (hf : Fresh d) (he : Early d) {Z : Set E}
+    (hZ : IsClosed Z) (hr : (Z ∩ d.range).Nonempty) : ∃ φ θ, BestOn d (Z ∩ d.range) lognormalLaw φ θ :=
+  best_of_early d hn hf he hZ hr (fun θ _ => lognormalLaw_isFrailty θ) FrailtyEnd.lognormal_flattens
     (fun Θ => FrailtyLognormal.lognormal_tails Θ _) fun D _ hH => FrailtyLognormal.lognormal_continuousOn D hH
+
+lemma gamma_best [Nonempty F] (hn : ∀ x, ¬ d.Direction x) (hf : Fresh d) (he : Early d)
+    (hr : d.range.Nonempty) : ∃ φ θ, Best d gammaLaw φ θ := by
+  simpa [Best] using gamma_best_on d hn hf he isClosed_univ (by simpa using hr)
+
+lemma lognormal_best [Nonempty F] (hn : ∀ x, ¬ d.Direction x) (hf : Fresh d) (he : Early d)
+    (hr : d.range.Nonempty) : ∃ φ θ, Best d lognormalLaw φ θ := by
+  simpa [Best] using lognormal_best_on d hn hf he isClosed_univ (by simpa using hr)
 
 section shared
 

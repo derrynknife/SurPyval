@@ -202,19 +202,38 @@ lemma test_direction (hn : ∀ x, ¬ d.Direction x) (x : E) (hx : x ≠ 0) : ∃
   have := hcon (.inr (.inr f))
   simpa [test, at'_eq] using this
 
-/-- The log-likelihood, with the log of each integrated intensity shared out over its events. -/
-lemma logLik_split (φ : E) (μ : Measure ℝ) : d.logLik φ μ =
+/-- What a cluster of `n` events and integrated intensity `H` adds is at most this, by the bounds `C` and
+`c` of the tails: with an event `C - c |log H| - n log H`, and without one `C - c (log H)₊`. -/
+noncomputable def cap (C c : ℝ) (n : ℕ) (H : ℝ) : ℝ :=
+  if n = 0 then C - c * max (log H) 0 else C - c * |log H| - n * log H
+
+/-- The events' part and the caps of the clusters, with the log of each integrated intensity shared out
+over its events. -/
+lemma capped_split (C c : ℝ) (φ : E) : d.events φ + ∑ g, cap C c (d.count g) (d.area φ g) =
     ∑ f, (d.lin φ (d.at f) (d.v f) - log (d.area φ (d.group (d.at f)))) +
-      ∑ g, chi μ (d.count g) (d.area φ g) := by
+      ∑ g, (cap C c (d.count g) (d.area φ g) + d.count g * log (d.area φ g)) := by
   rw [Finset.sum_sub_distrib, RecurrentFrailtyUnbounded.sum_count d fun g => log (d.area φ g)]
-  simp only [chi, Finset.sum_add_distrib, Watch.logLik, Watch.events]
+  simp only [Finset.sum_add_distrib, Watch.events]
   ring
 
-/-- **Lemma 4** of recurrent_frailty.rst (no way out at a bounded variance). Without a direction the
-parameters where the log-likelihood is at least `-M`, at any of the laws with the same `Tails`, are
-bounded; and the shapes there are not near 0. -/
-theorem recurrent_good_bounded (hn : ∀ x, ¬ d.Direction x) {C c : ℝ} (hc : 0 < c) (M : ℝ) :
-    ∃ R, 0 ≤ R ∧ ∀ φ ∈ d.range, ∀ μ, IsFrailty μ → Tails μ (Fintype.card F) C c → -M ≤ d.logLik φ μ →
+lemma logLik_le_capped {μ : Measure ℝ} (hμ : IsFrailty μ) {C c : ℝ} (hC : 0 ≤ C)
+    (ht : Tails μ (Fintype.card F) C c) {φ : E} (hφ : φ ∈ d.range) :
+    d.logLik φ μ ≤ d.events φ + ∑ g, cap C c (d.count g) (d.area φ g) := by
+  unfold Watch.logLik
+  have h : ∀ g, psi μ (d.count g) (d.area φ g) ≤ cap C c (d.count g) (d.area φ g) := fun g => by
+    rcases area_pos_or d g with hp | ⟨h0, hz⟩
+    · by_cases h0 : d.count g = 0
+      · have := ht.2 _ (hp φ hφ)
+        simpa [cap, h0, chi] using this
+      · have := ht.1 (d.count g) (Nat.one_le_iff_ne_zero.2 h0) (Finset.card_le_univ _) _ (hp φ hφ)
+        simp only [cap, h0, chi, ite_false] at this ⊢
+        linarith
+    · rw [h0, hz, RecurrentFrailtyUnbounded.psi_zero_zero hμ]; simpa [cap] using hC
+  linarith [Finset.sum_le_sum fun g (_ : g ∈ Finset.univ) => h g]
+
+/-- Lemma 4 for whatever is at most the events' part and the caps of the clusters. -/
+theorem good_bounded_capped (hn : ∀ x, ¬ d.Direction x) {C c : ℝ} (hc : 0 < c) (M : ℝ) :
+    ∃ R, 0 ≤ R ∧ ∀ φ ∈ d.range, -M ≤ d.events φ + ∑ g, cap C c (d.count g) (d.area φ g) →
       ‖φ‖ ≤ R ∧ ∀ i, d.lo i = none → exp (-R) ≤ d.slope i φ := by
   -- one constant for all the places that count
   choose k1 k1p k1h using fun i => lin_le_log_area d (i := i) (v₀ := d.hi i) le_rfl fun p h => (d.length i p h).le
@@ -250,29 +269,26 @@ theorem recurrent_good_bounded (hn : ∀ x, ¬ d.Direction x) {C c : ℝ} (hc : 
   have hD0 : 0 ≤ D := by positivity
   obtain ⟨R, hR0, hR⟩ := bounded_of_log (test d) (test_direction d hn) hD0
   -- the bounds at one good point
-  have main : ∀ φ ∈ d.range, ∀ μ, IsFrailty μ → Tails μ (Fintype.card F) C c → -M ≤ d.logLik φ μ →
+  have main : ∀ φ ∈ d.range, -M ≤ d.events φ + ∑ g, cap C c (d.count g) (d.area φ g) →
       (∀ i, log (d.area φ (d.group i)) ≤ Q / c * (1 + log (1 + ‖φ‖))) ∧
       ∀ f, |log (d.area φ (d.group (d.at f)))| ≤ Q / c * (1 + log (1 + ‖φ‖)) ∧
         -(Q * (1 + log (1 + ‖φ‖))) ≤ d.lin φ (d.at f) (d.v f) - log (d.area φ (d.group (d.at f))) := by
-    intro φ hφ μ hμ ht hL
+    intro φ hφ hL
     set U := 1 + log (1 + ‖φ‖) with hU
     have hU1 : 1 ≤ U := by
       have := log_nonneg (show 1 ≤ 1 + ‖φ‖ by linarith [norm_nonneg φ]); linarith
-    rw [logLik_split] at hL
+    rw [capped_split] at hL
     set a := fun f => d.lin φ (d.at f) (d.v f) - log (d.area φ (d.group (d.at f))) with ha
-    set h := fun g => chi μ (d.count g) (d.area φ g) with hh
+    set h := fun g => cap C c (d.count g) (d.area φ g) + d.count g * log (d.area φ g) with hh
     have haU : ∀ f, a f ≤ K * U := fun f => by
       have h1 := k2h f φ hφ
       have h2 := mul_le_mul_of_nonneg_right (b2 f) (show 0 ≤ U by linarith)
       simp only [ha]; linarith
-    have hcount : ∀ g, d.count g ≤ Fintype.card F := fun g => Finset.card_le_univ _
     have hh1 : ∀ g, 0 < d.area φ g → d.count g ≠ 0 → h g ≤ |C| - c * |log (d.area φ g)| := fun g hg h0 => by
-      have := ht.1 (d.count g) (Nat.one_le_iff_ne_zero.2 h0) (hcount g) _ hg
-      simp only [hh]; linarith [le_abs_self C]
+      simp only [hh, cap, h0, ite_false]; linarith [le_abs_self C]
     have hh0 : ∀ g, 0 < d.area φ g → h g ≤ |C| - c * max (log (d.area φ g)) 0 := fun g hg => by
       by_cases h0 : d.count g = 0
-      · have := ht.2 _ hg
-        simp only [hh, h0]; linarith [le_abs_self C]
+      · simp only [hh, cap, h0, ite_true, Nat.cast_zero, zero_mul, add_zero]; linarith [le_abs_self C]
       · have := hh1 g hg h0
         have h4 : max (log (d.area φ g)) 0 ≤ |log (d.area φ g)| := max_le (le_abs_self _) (abs_nonneg _)
         have := mul_le_mul_of_nonneg_left h4 hc.le
@@ -282,8 +298,8 @@ theorem recurrent_good_bounded (hn : ∀ x, ¬ d.Direction x) {C c : ℝ} (hc : 
       · have := hh0 g (hp φ hφ)
         have : 0 ≤ c * max (log (d.area φ g)) 0 := mul_nonneg hc.le (le_max_right _ _)
         linarith
-      · simp only [hh, h0, hz, chi]
-        rw [RecurrentFrailtyUnbounded.psi_zero_zero hμ]; simp
+      · simp only [hh, h0, hz, cap]
+        simpa using le_abs_self C
     have hsa : ∑ f, a f ≤ N * (K * U) := by
       have := Finset.sum_le_sum fun f (_ : f ∈ Finset.univ) => haU f
       simpa [hN] using this
@@ -325,8 +341,8 @@ theorem recurrent_good_bounded (hn : ∀ x, ¬ d.Direction x) {C c : ℝ} (hc : 
   have hBs0 : 0 ≤ ∑ i, B i := Finset.sum_nonneg fun i _ => hB0 i
   have hlR : 0 ≤ log (1 + R) := log_nonneg (by linarith)
   have hQc : 0 ≤ Q / c := by positivity
-  refine ⟨R + (∑ i, B i) * R + Q / c * (1 + log (1 + R)), by positivity, fun φ hφ μ hμ ht hL => ?_⟩
-  obtain ⟨m1, m2⟩ := main φ hφ μ hμ ht hL
+  refine ⟨R + (∑ i, B i) * R + Q / c * (1 + log (1 + R)), by positivity, fun φ hφ hL => ?_⟩
+  obtain ⟨m1, m2⟩ := main φ hφ hL
   have hφ0 := norm_nonneg φ
   set U := 1 + log (1 + ‖φ‖) with hU
   have hU1 : 1 ≤ U := by
@@ -378,6 +394,17 @@ theorem recurrent_good_bounded (hn : ∀ x, ¬ d.Direction x) {C c : ℝ} (hc : 
   rw [← le_log_iff_exp_le hb]
   linarith
 
+/-- **Lemma 4** of recurrent_frailty.rst (no way out at a bounded variance). Without a direction the
+parameters where the log-likelihood is at least `-M`, at any of the laws with the same `Tails`, are
+bounded; and the shapes there are not near 0. -/
+theorem recurrent_good_bounded (hn : ∀ x, ¬ d.Direction x) {C c : ℝ} (hc : 0 < c) (M : ℝ) :
+    ∃ R, 0 ≤ R ∧ ∀ φ ∈ d.range, ∀ μ, IsFrailty μ → Tails μ (Fintype.card F) C c → -M ≤ d.logLik φ μ →
+      ‖φ‖ ≤ R ∧ ∀ i, d.lo i = none → exp (-R) ≤ d.slope i φ := by
+  obtain ⟨R, hR, h⟩ := good_bounded_capped d hn (C := max C 0) hc M
+  refine ⟨R, hR, fun φ hφ μ hμ ht hL => h φ hφ (hL.trans (logLik_le_capped d hμ (le_max_right _ _) ?_ hφ))⟩
+  exact ⟨fun D h1 h2 H hH => (ht.1 D h1 h2 H hH).trans (by linarith [le_max_left C 0]),
+    fun H hH => (ht.2 H hH).trans (by linarith [le_max_left C 0])⟩
+
 /-! ## A best answer at a bounded variance -/
 
 lemma log_area_continuousOn (g : γ) : ContinuousOn (fun φ => log (d.area φ g)) d.range :=
@@ -404,42 +431,55 @@ lemma logLik_continuousOn {T : Type*} [TopologicalSpace T] {law : T → Measure 
       simp only [h0, hz]
       exact RecurrentFrailtyUnbounded.psi_zero_zero (hF q.2 hq.2)
 
-/-- **Theorems 2, 4 and 14 at a bounded variance**, of recurrent_frailty.rst, for any compact set `K` of
-laws of one family: without a direction there is a best answer over the parameters and `K`. (With one law
-in `K` it is the best at a given variance, of Theorem 6.) -/
-theorem recurrent_best_bounded {T : Type*} [TopologicalSpace T] {law : T → Measure ℝ} {K : Set T}
-    (hn : ∀ x, ¬ d.Direction x) (hf : Fresh d) (hr : d.range.Nonempty) (hK : IsCompact K) (hK0 : K.Nonempty)
-    (hF : ∀ t ∈ K, IsFrailty (law t)) {C c : ℝ} (hc0 : 0 < c)
-    (ht : ∀ t ∈ K, Tails (law t) (Fintype.card F) C c)
-    (hc : ∀ D H, 0 < H → ContinuousOn (fun t => mass (law t) D H) K) :
-    ∃ φ ∈ d.range, ∃ t ∈ K, ∀ φ' ∈ d.range, ∀ t' ∈ K, d.logLik φ' (law t') ≤ d.logLik φ (law t) := by
+/-- A best answer over a closed set `Z` of the parameters and a compact set `K`, for any continuous
+function that is at most the events' part and the caps of the clusters. -/
+theorem best_of_capped {T : Type*} [TopologicalSpace T] {L : E → T → ℝ} {K : Set T} {Z : Set E}
+    (hn : ∀ x, ¬ d.Direction x) (hf : Fresh d) (hZ : IsClosed Z) (hr : (Z ∩ d.range).Nonempty)
+    (hK : IsCompact K) (hK0 : K.Nonempty) {C c : ℝ} (hc0 : 0 < c)
+    (ht : ∀ φ ∈ d.range, ∀ t ∈ K, L φ t ≤ d.events φ + ∑ g, cap C c (d.count g) (d.area φ g))
+    (hc : ContinuousOn (fun q : E × T => L q.1 q.2) (d.range ×ˢ K)) :
+    ∃ φ ∈ Z ∩ d.range, ∃ t ∈ K, ∀ φ' ∈ Z ∩ d.range, ∀ t' ∈ K, L φ' t' ≤ L φ t := by
   obtain ⟨t₀, ht₀⟩ := hK0
-  obtain ⟨φ₀, hφ₀⟩ := hr
-  obtain ⟨R, -, hR⟩ := recurrent_good_bounded d hn (C := C) hc0 (-d.logLik φ₀ (law t₀))
-  obtain ⟨Q, hQe⟩ : ∃ Q : Set E, ∀ φ, φ ∈ Q ↔ ‖φ‖ ≤ R ∧ ∀ i, d.lo i = none → exp (-R) ≤ d.slope i φ :=
+  obtain ⟨φ₀, hφZ, hφ₀⟩ := hr
+  obtain ⟨R, -, hR⟩ := good_bounded_capped d hn (C := C) hc0 (-L φ₀ t₀)
+  obtain ⟨Q, hQe⟩ : ∃ Q : Set E, ∀ φ, φ ∈ Q ↔ (‖φ‖ ≤ R ∧ ∀ i, d.lo i = none → exp (-R) ≤ d.slope i φ) ∧ φ ∈ Z :=
     ⟨{φ | _}, fun _ => Iff.rfl⟩
   have := FiniteDimensional.proper_real E
   have hQ : IsCompact Q := by
-    have : Q = Metric.closedBall 0 R ∩ ⋂ i ∈ {i | d.lo i = none}, {φ | exp (-R) ≤ d.slope i φ} := by
+    have : Q = (Metric.closedBall 0 R ∩ ⋂ i ∈ {i | d.lo i = none}, {φ | exp (-R) ≤ d.slope i φ}) ∩ Z := by
       ext φ; rw [hQe]; simp
     rw [this]
-    exact (isCompact_closedBall _ _).inter_right (isClosed_biInter fun i _ =>
-      isClosed_le continuous_const (d.slope i).continuous_of_finiteDimensional)
+    exact ((isCompact_closedBall _ _).inter_right (isClosed_biInter fun i _ =>
+      isClosed_le continuous_const (d.slope i).continuous_of_finiteDimensional)).inter_right hZ
   have hQr : Q ⊆ d.range := fun φ hφ i hi => by
     obtain ⟨i', h1, h2⟩ := hf i hi
     rw [← h2]
-    exact (exp_pos _).trans_le (((hQe φ).1 hφ).2 i' h1)
-  have hin : ∀ φ' ∈ d.range, ∀ t' ∈ K, d.logLik φ₀ (law t₀) ≤ d.logLik φ' (law t') → φ' ∈ Q :=
-    fun φ' hφ' t' ht' h => (hQe φ').2 (hR φ' hφ' _ (hF t' ht') (ht t' ht') (by rwa [neg_neg]))
-  have h1Q := hin φ₀ hφ₀ t₀ ht₀ le_rfl
-  have hcont := (logLik_continuousOn d hF hc).mono (prod_mono hQr (le_refl K))
-  obtain ⟨q, hq, hbest⟩ := (hQ.prod hK).exists_isMaxOn ⟨(φ₀, t₀), h1Q, ht₀⟩ hcont
-  have hb : ∀ φ' ∈ Q, ∀ t' ∈ K, d.logLik φ' (law t') ≤ d.logLik q.1 (law q.2) :=
-    fun φ' h t' h' => isMaxOn_iff.1 hbest (φ', t') ⟨h, h'⟩
-  refine ⟨q.1, hQr hq.1, q.2, hq.2, fun φ' hφ' t' ht' => ?_⟩
-  rcases le_total (d.logLik φ' (law t')) (d.logLik φ₀ (law t₀)) with h | h
+    exact (exp_pos _).trans_le (((hQe φ).1 hφ).1.2 i' h1)
+  have hin : ∀ φ' ∈ Z ∩ d.range, ∀ t' ∈ K, L φ₀ t₀ ≤ L φ' t' → φ' ∈ Q :=
+    fun φ' hφ' t' ht' h => (hQe φ').2 ⟨hR φ' hφ'.2 (by rw [neg_neg]; exact h.trans (ht φ' hφ'.2 t' ht')), hφ'.1⟩
+  have h1Q := hin φ₀ ⟨hφZ, hφ₀⟩ t₀ ht₀ le_rfl
+  obtain ⟨q, hq, hbest⟩ := (hQ.prod hK).exists_isMaxOn ⟨(φ₀, t₀), h1Q, ht₀⟩ (hc.mono (prod_mono hQr (le_refl K)))
+  have hb : ∀ φ' ∈ Q, ∀ t' ∈ K, L φ' t' ≤ L q.1 q.2 := fun φ' h t' h' => isMaxOn_iff.1 hbest (φ', t') ⟨h, h'⟩
+  refine ⟨q.1, ⟨((hQe _).1 hq.1).2, hQr hq.1⟩, q.2, hq.2, fun φ' hφ' t' ht' => ?_⟩
+  rcases le_total (L φ' t') (L φ₀ t₀) with h | h
   · exact h.trans (hb _ h1Q _ ht₀)
   · exact hb _ (hin φ' hφ' t' ht' h) _ ht'
+
+/-- **Theorems 2 and 14 at a bounded variance**, of recurrent_frailty.rst, for any compact set `K` of laws
+of one family: without a direction there is a best answer over the parameters (in a closed set `Z` of them)
+and `K`. (With one law in `K` it is the best at a given variance, of Theorem 6.) -/
+theorem recurrent_best_bounded {T : Type*} [TopologicalSpace T] {law : T → Measure ℝ} {K : Set T} {Z : Set E}
+    (hn : ∀ x, ¬ d.Direction x) (hf : Fresh d) (hZ : IsClosed Z) (hr : (Z ∩ d.range).Nonempty)
+    (hK : IsCompact K) (hK0 : K.Nonempty)
+    (hF : ∀ t ∈ K, IsFrailty (law t)) {C c : ℝ} (hc0 : 0 < c)
+    (ht : ∀ t ∈ K, Tails (law t) (Fintype.card F) C c)
+    (hc : ∀ D H, 0 < H → ContinuousOn (fun t => mass (law t) D H) K) :
+    ∃ φ ∈ Z ∩ d.range, ∃ t ∈ K, ∀ φ' ∈ Z ∩ d.range, ∀ t' ∈ K, d.logLik φ' (law t') ≤ d.logLik φ (law t) :=
+  best_of_capped d (L := fun φ t => d.logLik φ (law t)) hn hf hZ hr hK hK0 (C := max C 0) hc0
+    (fun _ hφ t h => logLik_le_capped d (hF t h) (le_max_right _ _)
+      ⟨fun D h1 h2 H hH => ((ht t h).1 D h1 h2 H hH).trans (by linarith [le_max_left C 0]),
+        fun H hH => ((ht t h).2 H hH).trans (by linarith [le_max_left C 0])⟩ hφ)
+    (logLik_continuousOn d hF hc)
 
 end Surpyval.RecurrentFrailtyBounded
 
