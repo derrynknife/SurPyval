@@ -338,3 +338,20 @@ def test_a_survival_with_a_spread_that_is_held(on):
     )
     a = _quiet(usual.cb, t, on=on, method="lr")
     assert_allclose(_quiet(small.cb, t * u, on=on, method="lr"), a, rtol=1e-9)
+
+
+@pytest.mark.parametrize("lfp", [False, True])
+def test_the_ages_a_warning_names_are_the_callers(lfp, monkeypatch):
+    # ... of a band whose searches do not settle, and of one not found
+    unit = 2.0**-20
+    fit = sp.Normal.fit(X * unit, tr=None if lfp else 12 * unit, lfp=lfp)
+    larger, its_unit = fit._lr_in_a_larger_unit("sf")
+    searches = larger._lr_extended() or larger._lr_searches()
+    monkeypatch.setattr(
+        type(searches), "_lr_still_unsettled", lambda *args: [0, 2]
+    )
+    t = np.array([8.0, 5.0, 3.0]) * unit
+    texts = _told(fit.cb, t, on="sf")
+    named = t[[2, 0]].tolist()
+    assert any(f"bound at t = {named} at alpha" in text for text in texts)
+    assert searches._lr_said_times(t / its_unit) == t.tolist()

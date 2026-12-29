@@ -1948,6 +1948,11 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
         )
         return hi - far if far > 0 else None
 
+    def _lr_said_times(self, t: npt.NDArray) -> list[float]:
+        """``LikelihoodRatioSearches._lr_said_times``, in the unit of the
+        model that was asked (``LikelihoodRatioMixin._lr_unit``)."""
+        return super()._lr_said_times(t * self.model._lr_unit())
+
     def _lr_side_warnings(
         self, name: str, idx: int, crit: float, direction: Any, value: float
     ) -> None:
@@ -3860,9 +3865,8 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
             rows[small, k] = onp.where(further, b, a)
             moved = moved or bool(further.any())
         if short:
-            warn_unsettled(
-                f"at t = {sorted(short)}", *asked, self._lr_instead()
-            )
+            times = sorted(self._lr_said_times(onp.array(list(short))))
+            warn_unsettled(f"at t = {times}", *asked, self._lr_instead())
         return ends if moved else out
 
     def _summary_with_whole_share(

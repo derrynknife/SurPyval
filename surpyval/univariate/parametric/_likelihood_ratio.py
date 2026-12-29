@@ -636,6 +636,11 @@ class ParametricSearches(EstimateAtOneHalf):
     def _lr_extended(self) -> Any:
         return self.model._lr_extended()
 
+    def _lr_said_times(self, t: npt.NDArray) -> list[float]:
+        """``LikelihoodRatioSearches._lr_said_times``, in the unit of the
+        model that was asked (``LikelihoodRatioMixin._lr_unit``)."""
+        return super()._lr_said_times(t * self.model._lr_unit())
+
     def _lr_limits(self) -> list[tuple[float, float]]:
         """The engine's, but an end of the support whose likelihood is
         unbounded at its extreme observation is held on the estimate's side
