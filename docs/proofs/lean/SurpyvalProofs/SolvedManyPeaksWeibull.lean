@@ -105,8 +105,9 @@ lemma Stands.rounds {f : ℝ → ℝ} {U : ℝ → ℝ → ℝ} {E₀ E₁ : ℝ
       intro hk
       obtain ⟨i₀, i₁, i₂⟩ := ih (Nat.le_of_succ_le hk)
       have hg := h.goes k hk
-      obtain ⟨⟨H', hl, e, e₀, e₁, -⟩, -⟩ := goes_halves hg (by rw [i₀]; exact h.end₀ k hk) (by rw [i₁]; exact h.end₁ k hk)
-      exact ⟨e₀.trans i₀, e₁.trans i₁, e ▸ looked_low hL i₂ hl⟩
+      obtain ⟨⟨H', -, e, e₀, e₁, -⟩, -⟩ := goes_halves hg (by rw [i₀]; exact h.end₀ k hk) (by rw [i₁]; exact h.end₁ k hk)
+      obtain ⟨H'', hl, -, e'⟩ := hg
+      exact ⟨e₀.trans i₀, e₁.trans i₁, by rw [e']; exact looked_low hL i₂ hl⟩
   refine ⟨⟨h.lo, h.hi, h.one, fun k hk => (ends k hk).2.2, fun k hk => ?_⟩, fun k hk => ?_⟩ <;>
     obtain ⟨i₀, i₁, -⟩ := ends k hk.le <;>
     have := goes_halves (h.goes k hk) (by rw [i₀]; exact h.end₀ k hk) (by rw [i₁]; exact h.end₁ k hk)
