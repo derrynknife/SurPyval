@@ -166,6 +166,13 @@ def _normal_orthant(a: Any, b: Any, rho: float, log: bool = False) -> Any:
     a, b = onp.broadcast_arrays(
         onp.asarray(a, dtype=float), onp.asarray(b, dtype=float)
     )
+    if a.size > 1:
+        # (units that enter at one time are one point, worked out once)
+        points = onp.stack([a.ravel(), b.ravel()], axis=1)
+        each, of = onp.unique(points, axis=0, return_inverse=True)
+        if len(each) < a.size:
+            found = _normal_orthant(each[:, 0], each[:, 1], rho, log)
+            return found[onp.ravel(of)].reshape(a.shape)
     shape = a.shape
     a, b = a.ravel(), b.ravel()
     sigma = onp.sqrt(_one_minus_rho2(rho))
@@ -280,10 +287,7 @@ def _warn_if_rho_at_bound(
     edge[0] = s * onp.nextafter(1.0, 0.0)
     independent = onp.array(theta, dtype=float)
     independent[0] = 0.0
-    dims = [
-        copula._prepare_dim(margin_models[d], *data.dimension(d))
-        for d in range(data.D)
-    ]
+    dims = copula._prepared(margin_models, data)
     nll = copula.neg_ll(theta, dims, data.n)
     nll_edge = copula.neg_ll(edge, dims, data.n)
     nll_independent = copula.neg_ll(independent, dims, data.n)
@@ -1243,10 +1247,7 @@ class StudentTCopula(_AnyAxes):
         copula; one warning). Returns whether it warned."""
         if _warn_if_rho_at_bound(self, margin_models, data, theta):
             return True
-        dims = [
-            self._prepare_dim(margin_models[d], *data.dimension(d))
-            for d in range(data.D)
-        ]
+        dims = self._prepared(margin_models, data)
         nll_t = self.neg_ll(theta, dims, data.n)
         rho = Gaussian._fit_theta(margin_models, data, init=theta[:1])
         nll_gauss = Gaussian.neg_ll(rho, dims, data.n)

@@ -493,7 +493,7 @@ def ceiling_above(
     """How far any member of a Logistic or a LogLogistic can be above the fit
     ``params``, whose negative log-likelihood is ``neg_ll``, on truncated
     ``data``; ``None`` for another family, or data not covered."""
-    ages = ages_of(dist, data)
+    ages = ages_of(dist, data, whole=True)
     if ages is None:
         return None
     b, a = member_at(ages, params)

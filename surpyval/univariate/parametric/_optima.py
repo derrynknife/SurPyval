@@ -29,6 +29,7 @@ from surpyval.utils.weights import mean_weight
 
 from ._other_measures import check_moments
 from ._other_peaks import LEVEL, OtherPeak, warn_of_a_near_one
+from .fitters import direct_uniform
 from .fitters._curve_count import FAMILIES, count, is_at_none, missing, places
 from .fitters._one_curve import curve_of, follow, member_at, params_at
 from .fitters._truncated_maximum import rows_of, truncated_rows
@@ -94,6 +95,8 @@ def one_at_most(model: Any) -> str:
     name = type(model.dist).__name__
     model._ensure_surv_data()
     data = model.surv_data
+    if model._is_solved_uniform():
+        return direct_uniform.one_peak_by(data)
     found = _by_the_rows(name, model.dist, data)
     return found if is_read(found) else ""
 
@@ -506,7 +509,9 @@ def compared(model: Any, at: "npt.ArrayLike | None") -> "pd.DataFrame":
         row["below_best"] = peak.below_best
         if by_likelihood:
             # (with sampling weights the likelihood has no such region)
-            inside = None if model.weighted else 2.0 * peak.below_best < region
+            # (nor has a Uniform on censored rows)
+            unknown = model.weighted or model._is_solved_uniform()
+            inside = None if unknown else 2.0 * peak.below_best < region
             row["in_95_region"] = pd.NA if inside is None else inside
         with np.errstate(all="ignore"):
             row["B10"] = number_of(lambda: one.qf(0.1))

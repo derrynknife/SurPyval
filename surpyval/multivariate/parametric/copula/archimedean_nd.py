@@ -67,6 +67,7 @@ from ._scores import (
     _log_softplus,
     _logexpm1_exp,
 )
+from ._small_windows import with_shares
 from .archimedean import (
     Clayton,
     Frank,
@@ -625,7 +626,7 @@ class ArchimedeanCopulaND(Copula):
         ll = ll + onp.sum(onp.where(seen, logf, 0.0), axis=1)
         if any(d["has_trunc"] for d in dims):
             ll = ll - _kept(self._truncation_logmass(theta, dims), known)
-        return ll
+        return with_shares(ll, dims, known)
 
     def _grouped(
         self, fixed: Any, width: Any, differ: Any, orders: Any, theta: float

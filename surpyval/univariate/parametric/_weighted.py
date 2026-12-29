@@ -36,7 +36,9 @@ from surpyval.utils.weights import (
 )
 
 
-def check_weighted_fit(surv_data: Any, how: str) -> None:
+def check_weighted_fit(
+    surv_data: Any, how: str, has_a_variance: bool = True
+) -> None:
     """Refuse a weighted fit by a method other than maximum likelihood,
     and warn where the weights leave few effective units."""
     if not surv_data.weighted:
@@ -48,7 +50,9 @@ def check_weighted_fit(surv_data: Any, how: str) -> None:
             "spacings have no robust variance for weighted data",
             "Fit with how='MLE' (the default), which takes w.",
         )
-    warn_if_few_effective(surv_data.n, surv_data.w)
+    if has_a_variance:
+        # (a Uniform has none that few units could make poor)
+        warn_if_few_effective(surv_data.n, surv_data.w)
 
 
 def searched_neg_ll(model: Any) -> float:

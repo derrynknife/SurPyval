@@ -123,7 +123,12 @@ class Uniform_(OptimisedFitMixin, ParametricFitter):
         R(x) = \frac{b - x}{b - a}.
 
     ``fit`` estimates the parameters from data (which may be censored
-    and truncated); ``from_params`` builds the model from known values.
+    and truncated); ``from_params`` builds the model from known values. By
+    maximum likelihood the ends of failures alone are the first and the last
+    of them. With censored rows the best ends are solved for, a region of
+    ``(a, b)`` at a time (``docs/proofs/uniform_any.rst``), with no start and
+    no search: ``optimizer`` is then ``"direct"``, and such a fit has its
+    estimates alone, no standard error and no bound.
 
     .. note::
        The ends of the support are not regular parameters, so two of the
@@ -639,8 +644,10 @@ class Uniform_(OptimisedFitMixin, ParametricFitter):
         # where the Hessian says nothing about its uncertainty: a censored
         # fit carried a covariance that was not positive definite, and its
         # Wald bounds were NaN or silently several times too wide (#460).
-        # So censored data are refused; MPS takes them, and MSE intervals
-        # too.
+        # A user's own fit to censored data is solved for (#2524,
+        # ``fitters.direct_uniform``) and does not come here. A Uniform
+        # inside another model, or a law of the user's own, does: refused;
+        # MPS takes such data, and MSE intervals too.
         if np.asarray(data.x).ndim == 2 or (data.c != 0).any():
             raise ValueError(
                 "Uniform distribution MLE does not support censored "

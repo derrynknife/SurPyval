@@ -35,7 +35,13 @@ from surpyval.utils.no_maximum import (
     quiet_maximum_warnings,
 )
 
-from ._direct_search import as_fit_data, direct_search, small_cases
+from ._direct_search import (
+    _bisect,
+    _share,
+    as_fit_data,
+    direct_search,
+    small_cases,
+)
 
 
 def _reader_and_fit(family):
@@ -466,3 +472,30 @@ def test_an_inverse_gaussian_of_units_that_entered_late():
     model = sp.InverseGaussian.fit(**data, tl=[0, 0, 30])
     assert model.maximum in PASSED_CHECKS
     assert model.params == pytest.approx([113.07, 5.9263], rel=1e-3)
+
+
+@pytest.mark.parametrize("units", [1, 2])
+def test_the_searchs_share_by_hand_is_the_one_bisected_for(units):
+    # The best limited share given each survivor's chance to have failed by
+    # its age: a formula for one or two survivors, against bisection. The
+    # share is 0 with no failure, and 1 where the chances are small; the
+    # chances run from next to 0 to next to 1, alike in every fourth case.
+    rng = np.random.default_rng(2520)
+    chance = 1 / (1 + np.exp(-rng.normal(0, 4, (units, 400))))
+    chance[:, :100] = chance[0, :100]
+    ends = [0.0, 1e-300, 1e-12, 0.5, 1 - 1e-12, 1.0]
+    pairs = np.array(np.meshgrid(ends, ends)).reshape(2, -1)
+    gone = list(np.concatenate([chance, pairs[:units]], axis=1))
+    seen = []
+    for m in (0, 1, 2, 5, 40):
+        with np.errstate(all="ignore"):
+            found = _share(m, gone)
+            slow = _bisect(
+                lambda p: m / p - sum(f / (1 - p * f) for f in gone)
+            )
+        np.testing.assert_allclose(found, slow, rtol=0, atol=1e-9)
+        seen.append(found)
+    assert np.all(seen[0][:400] < 1e-9)
+    inside = np.concatenate(seen[1:])
+    assert np.sum(inside == 1) > 100
+    assert np.sum(inside < 1) > 100

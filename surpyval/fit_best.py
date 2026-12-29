@@ -93,6 +93,18 @@ def _non_regular(dist: OptimisedFitMixin) -> bool:
 NON_REGULAR = [dist.name for dist in distributions if _non_regular(dist)]
 
 
+def _fit_family(dist: Any, data: SurpyvalData) -> Any:
+    """The fit of one candidate. A Uniform on censored rows is refused: its
+    ends then lie wherever they make the running units likely, and its
+    likelihood is not compared with that of a regular family (#492)."""
+    if dist.name == "Uniform" and np.any(np.asarray(data.c) != 0):
+        raise ValueError(
+            "a Uniform is not compared with others on censored rows, as its "
+            "likelihood is not regular; Uniform.fit fits it on its own"
+        )
+    return dist._fit_from_surpyval_data(data)
+
+
 def _split_include(
     include: Iterable[Any] | None,
 ) -> tuple[list[Any] | None, list[MixtureModel]]:
@@ -471,7 +483,7 @@ Parametric`): ``"no finite maximum"`` (a Beta4 whose shape falls below
     fits: list[tuple[str, Callable[[], Any], bool]] = [
         (
             dist.name,
-            partial(dist._fit_from_surpyval_data, surv_data),
+            partial(_fit_family, dist, surv_data),
             not _non_regular(dist),
         )
         for dist in candidates

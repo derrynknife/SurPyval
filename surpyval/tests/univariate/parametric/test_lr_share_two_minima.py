@@ -14,7 +14,10 @@ from scipy.optimize import minimize
 from scipy.stats import chi2
 
 import surpyval as surv
-from surpyval.tests._helpers import quietly
+from surpyval.tests._helpers import keeping_likelihoods, quietly
+
+#: (Most of these tests' time is that of the likelihood)
+likelihoods_kept = keeping_likelihoods()
 
 ENTRY, END, RUNNING = 14.34, 24.893, 34
 FAILURES = (

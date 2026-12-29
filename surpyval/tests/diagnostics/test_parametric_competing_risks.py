@@ -62,6 +62,19 @@ def right_report(right):
     return right.diagnose(n_boot=49, random_state=0)
 
 
+@pytest.fixture
+def three_alternatives(monkeypatch):
+    """The report ranks three distributions as alternatives, not all of
+    them: for tests that read its other rows. The full ranking is in
+    ``right_report`` here, and with delayed entry in ``test_univariate.py``.
+    It has no part in the other rows (no seed is drawn for it)."""
+    ranked = sp.fit_best
+    few = ["Weibull", "LogNormal", "Exponential"]
+    monkeypatch.setattr(
+        sp, "fit_best", lambda **kwargs: ranked(include=few, **kwargs)
+    )
+
+
 def test_a_right_model_passes(right_report):
     d = right_report
     assert isinstance(d, Diagnosis)
@@ -78,7 +91,9 @@ def test_a_right_model_passes(right_report):
     assert any("Cox-Snell" in note for note in d.notes)
 
 
-def test_goodness_of_fit_is_the_univariate_test_of_each_cause(right):
+def test_goodness_of_fit_is_the_univariate_test_of_each_cause(
+    right, three_alternatives
+):
     # The cause's rows are the univariate bootstrap of the cause's own fit
     # (its Cox-Snell residuals through u = 1 - exp(-r)), with the cause's
     # own seed from the report's.
@@ -189,7 +204,9 @@ def test_incidence_bootstrap_is_seeded(right):
     assert set(one["p"]) == {"a", "b"}
 
 
-def test_delayed_entry_checks_each_cause_and_the_incidence_from_entry():
+def test_delayed_entry_checks_each_cause_and_the_incidence_from_entry(
+    three_alternatives,
+):
     # Null data (each cause fitted with its true distribution) with delayed
     # entry: the incidence is compared with the Aalen-Johansen estimate
     # that takes the entry times, and nothing fails.

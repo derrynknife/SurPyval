@@ -1649,6 +1649,30 @@ def _short_of_its_edge(
     return lower if bound == "lower" else upper
 
 
+#: A bound that is a time is searched for in a larger unit where every age
+#: is below this (``_lr_in_a_larger_unit``)
+_SMALL_AGES = 1.0
+
+
+def _in_units_of(name: str, unit: float, ask: Callable[[], Any]) -> Any:
+    """What ``ask`` gives: a bound on the parameter ``name``, searched for in
+    times of ``unit``. A warning that gives a value of it says so."""
+    # (no context manager of this module: the warnings are to name the line
+    # of the caller, and not one of contextlib)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        found = ask()
+    for each in caught:
+        text = str(each.message)
+        if f"{name} = " in text or "bound returned, " in text:
+            text += (
+                f" (This bound was searched for in times of {unit:g}: "
+                f"multiply a value of '{name}' given here by {unit:g}.)"
+            )
+        warnings.warn(text, each.category, stacklevel=caller_stacklevel())
+    return found
+
+
 def kind_is_solved(kind: str) -> bool:
     """Whether bounds of ``kind`` can be solved directly
     (``LikelihoodRatioMixin._lr_solved``): on a parameter, a quantile, and
@@ -1667,6 +1691,8 @@ class LikelihoodRatioMixin:
         _is_fixed_param: Callable[[str], bool]
         _user_fixed_idx: Callable[[], Any]
         _resolve_param_name: Callable[[str], tuple[bool, int]]
+        param_map: dict[str, int]
+        rescale_time: Callable[..., Any]
         gamma: float
         lfp_p: float
         f0: float
@@ -1689,6 +1715,83 @@ class LikelihoodRatioMixin:
         return {
             k: v for k, v in self.__dict__.items() if not k.startswith("_lr_")
         }
+
+    def _lr_in_a_larger_unit(self, kind: str) -> tuple[Any, float] | None:
+        """This model with its times divided by a power of two (so that the
+        ages keep their digits), and that number, for the bounds of ``kind``
+        that depend on the unit of time where every age is below
+        ``_SMALL_AGES``; ``None`` elsewhere, and where nothing depends on it.
+
+        The searches hold a bound that they look for on its own scale to
+        parts of itself, and to parts of 1 where it is below 1. So on ages
+        about 1e-6 they took places far from the end for the end (#2535).
+        That is a quantile, the mean and a parameter that is a time, on the
+        whole line, with an offset, or with ends of the support that are
+        parameters: above a known start they are searched for in logs, which
+        have no unit. So is all that depends on such a parameter: a survival
+        with sigma held is walked along mu. And it is a density or a hazard of
+        any family where a single parameter is searched along.
+
+        Only for the package's own distributions, by their class: a
+        distribution of the user's own that is made from one of them has its
+        roles, but not its functions, and the model on another clock is
+        rebuilt by its name."""
+        from .fitters.concave import family_of
+
+        if self.method != "MLE" or getattr(self.dist, "discrete", False):
+            return None
+        # (a PromotionTime is ours if the law in it is)
+        laws = (self.dist, getattr(self.dist, "latency", self.dist))
+        if not all(family_of(law) for law in laws):
+            return None
+        rate = kind in ("hf", "df")
+        start = float(self.dist.support[0])
+        if not (rate or self.offset or not np.isfinite(start)):
+            return None
+        if getattr(self.dist, "_time_roles", None) is None:
+            return None
+        self._ensure_surv_data()
+        ages = np.abs(np.asarray(self.surv_data.x, dtype=float))
+        largest = float(np.max(ages, where=np.isfinite(ages), initial=0.0))
+        if not 0.0 < largest < _SMALL_AGES:
+            return None
+        params = np.asarray(self.params, dtype=float)
+        key = (
+            params.tobytes(),
+            float(self.gamma),
+            float(self.lfp_p),
+            float(self.f0),
+            self._lr_hr(),
+            id(self.surv_data),
+        )
+        kept = self.__dict__.get("_lr_larger_unit")
+        if kept is None or kept[0] != key:
+            unit = float(2.0 ** np.floor(np.log2(largest)))
+            found = self.rescale_time(unit), unit
+            kept = self.__dict__["_lr_larger_unit"] = key, found
+        return kept[1]
+
+    def _lr_summary_in_a_larger_unit(
+        self,
+        kind: str,
+        args: Any,
+        alpha_ci: float,
+        bound: str,
+        scale: tuple | None,
+    ) -> npt.NDArray | None:
+        """``_lr_summary`` of the model in a larger unit
+        (``_lr_in_a_larger_unit``), or ``None``."""
+        larger = self._lr_in_a_larger_unit(kind)
+        if larger is None:
+            return None
+        model, unit = larger
+        if kind in ("mrl", "rmst"):
+            args = np.asarray(args, dtype=float) / unit
+        if kind == "rmst":
+            # (the one time that it is asked at is the end of the scale)
+            scale = model._rmst_scale(float(args[0]))
+        found = model._lr_summary(kind, args, alpha_ci, bound, scale)
+        return np.asarray(found) * unit
 
     def _lr_searches(self) -> ParametricSearches:
         """The model's likelihood-ratio searches (``ParametricSearches``),
@@ -1772,6 +1875,7 @@ class LikelihoodRatioMixin:
         ``_lr_closed_form``'s are, and which of them are left to the
         searches (all of them where the fit is not one of those)."""
         from surpyval.univariate._direct_lr import filled, for_model
+        from surpyval.univariate._direct_zeros import zeros_of_model
 
         at = np.atleast_1d(np.asarray(at, dtype=object)).reshape(-1)
         n = len(at)
@@ -1783,14 +1887,21 @@ class LikelihoodRatioMixin:
             return np.zeros(0), np.ones(n, dtype=bool)
         # (a covariance of another shape is refused, as the searches do)
         self._lr_searches()._lr_wald_cov()
-        params = np.asarray(self.params, dtype=float)
+        params = np.append(np.asarray(self.params, dtype=float), self.f0)
         key = (params.tobytes(), id(self.surv_data))
 
         def make() -> Any:
             kept = self.__dict__.get("_lr_direct")
             if kept is None or kept[0] != key:
-                full = self._lr_searches()._lr_full_neg_ll
-                kept = self.__dict__["_lr_direct"] = key, for_model(self, full)
+                found: Any = None
+                extended = self._lr_extended() if self.zi else None
+                if extended is not None:
+                    full = extended._lr_full_neg_ll
+                    found = zeros_of_model(self, extended.params, full)
+                else:
+                    full = self._lr_searches()._lr_full_neg_ll
+                    found = for_model(self, full)
+                kept = self.__dict__["_lr_direct"] = key, found
             return kept[1]
 
         alpha_ci, side = signed_side(alpha_ci, bound)
@@ -1830,6 +1941,18 @@ class LikelihoodRatioMixin:
         rest = self._lr_rest_with_a_gap(name, alpha_ci, bound)
         if rest is not None:
             return rest._param_cb_lr(name, alpha_ci, bound)
+        larger = self._lr_in_a_larger_unit("param")
+        idx = self.param_map.get(name, len(self.params))
+        roles = getattr(self.dist, "_time_roles", None) or ()
+        is_time = name == "gamma" or roles[idx : idx + 1] == ("time",)
+        if larger is not None and is_time:
+            model, unit = larger
+            found = _in_units_of(
+                name,
+                unit,
+                lambda: model._param_cb_lr(name, alpha_ci, bound),
+            )
+            return found * unit
         with bound_as_asked(instead=advice(self, name, alpha_ci, bound)):
             out = self._lr_searches()._param_cb_lr(name, alpha_ci, bound)
             out = self._lr_up_to_a_gap(out, name, alpha_ci, bound)
@@ -1855,6 +1978,12 @@ class LikelihoodRatioMixin:
                     rest = np.ravel(np.asarray(t, dtype=float))[left]
                     out[left] = self._cb_lr(rest, on, alpha_ci, bound)
                 return out
+        larger = self._lr_in_a_larger_unit(on)
+        if larger is not None:
+            model, unit = larger
+            ages = np.asarray(t, dtype=float) / unit
+            found = model._cb_lr(ages, on, alpha_ci, bound)
+            return found / unit if on in ("hf", "df") else found
         instead = function_advice(self, on, t, alpha_ci, bound)
         with bound_as_asked(instead=instead):
             searches = self._lr_searches()._lr_of_functions()
