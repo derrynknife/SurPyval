@@ -230,6 +230,10 @@ theorem place_exact (ac : base ≪ volume) (hD : MeasurableSet D) (full : (Measu
     rw [e0, hF.place _ (hω 0) _ u b hb, hF.spread _ (hω 0) _ u b hb, show u + b * U (Z 0 ω) (W 0 ω) - (u + b * c) = b * (U (Z 0 ω) (W 0 ω) - c) by ring, mul_div_mul_left _ _ hb.ne']
   simp only [this, e]
 
+/-- "From the pivot to the bounds" on the page: for the chance of failure by an age, whose simulated values are `U - v B`, as many are at most `c` as there are simulated third ratios of at most `v`. -/
+theorem chance_from_ratio {U B v c : ℝ} (hB : 0 < B) : U - v * B ≤ c ↔ (U - c) / B ≤ v := by
+  rw [div_le_iff₀ hB]; constructor <;> intro h <;> linarith
+
 /-! ## The laws of the ratios -/
 
 omit [IsProbabilityMeasure Pr] [Countable V] [MeasurableSingletonClass V] in
@@ -252,3 +256,4 @@ end Surpyval.OtherMeasuresPivotLaw
 #print axioms Surpyval.OtherMeasuresPivotLaw.stretch_exact
 #print axioms Surpyval.OtherMeasuresPivotLaw.place_exact
 #print axioms Surpyval.OtherMeasuresPivotLaw.ratios_of_standard
+#print axioms Surpyval.OtherMeasuresPivotLaw.chance_from_ratio
