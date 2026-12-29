@@ -221,7 +221,9 @@ class Likelihood:
             )
         return -ll
 
-    def neg_ll_grown(self, v: Any, ops: Any, rate: npt.NDArray) -> Any:
+    def neg_ll_grown(
+        self, v: Any, ops: Any, rate: npt.NDArray, left_out: npt.NDArray
+    ) -> Any:
         """The limit of :meth:`neg_ll` as the log hazard of each cause and
         row grows from what it is at ``v`` by ``rate`` times an amount
         without bound: in a group whose fastest growth is above 0 the
@@ -229,15 +231,17 @@ class Likelihood:
         ``-(D + 1/theta) log(1 + theta H) + log(1 + theta A) / theta`` is
         ``-D log(theta H) - log(H / A) / theta``, their common factor gone;
         in the others those that fall are gone. Every failure has its
-        group's fastest growth, and so has a late entry of each group that
-        grows (``_growing_groups``)."""
+        group's fastest growth, and so has a late entry of each group with a
+        failure that grows (``_growing_groups``). The groups ``left_out``,
+        with no failure, are not in it: a bound on it with any growth of
+        theirs, as their likelihood is at most 1."""
         xp, theta = ops.np, v[-1]
         G = np.zeros(self.n_groups)
         np.maximum.at(G, self.inv[self.late], rate[:, self.late].max(axis=0))
         same = np.abs(rate - G[self.inv]) < 1e-7
         ll, H, A = self._cumulative(v, ops, same.astype(float))
-        grown = G > 0
-        still = np.where(grown, 0.0, 1.0)
+        grown = (G > 0) & ~left_out
+        still = np.where((G > 0) | left_out, 0.0, 1.0)
         ll = ll + xp.sum(group_frailty_ll(self.D, still * H, theta, ops))
         ll = ll - xp.sum(
             group_frailty_ll(np.zeros(self.n_groups), still * A, theta, ops)

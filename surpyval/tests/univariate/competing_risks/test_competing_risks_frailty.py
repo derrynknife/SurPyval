@@ -1096,9 +1096,7 @@ def test_every_set_of_groups_that_can_grow_by_itself(seed, limits):
     for j, way in enumerate(ways):
         grow = patterns[(way.at(patterns) > 0).any(axis=0)]
         beside = [
-            model._limit_on(*sorted((j, k)))
-            for k in range(4)
-            if alone[k] < alone[j]
+            model._limit_on(k, j) for k in range(4) if alone[k] < alone[j]
         ]
         found[" ".join(f"{a}{b}" for a, b in grow)] = min([alone[j], *beside])
     assert every and found.keys() == limits.keys()
@@ -1177,18 +1175,23 @@ def test_extreme_rays_against_every_choice_of_equalities():
             assert {tuple(np.round(y, 6) + 0.0) for y in rays} == by_choice
 
 
-def test_more_ways_than_are_looked_at_leave_the_end_open(monkeypatch):
+def test_more_ways_than_are_looked_at_are_warned_of(monkeypatch):
+    """The end is the one that the search finds, as without a look at some
+    of the groups alone."""
     from surpyval.univariate.competing_risks.regression import (
         _growing_groups,
     )
 
-    monkeypatch.setattr(_growing_groups, "_MOST", 2)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        model = _two_covariates(2)
+        model, again = _two_covariates(2), _two_covariates(2)
+    asked = ([5.0, 5.0], [[0, 0], [1, 1]])
+    closed = model.cb(*asked, on="Hf", method="lr")
+    assert np.isfinite(closed).all()
+    monkeypatch.setattr(_growing_groups, "_MOST", 2)
     with pytest.warns(UserWarning, match="more ways than were looked at"):
-        lower, upper = model.cb(5.0, [0, 0], on="Hf", method="lr")
-    assert 0 < lower < model.Hf(5.0, [0, 0]) and upper == np.inf
+        found = again.cb(*asked, on="Hf", method="lr")
+    np.testing.assert_array_equal(found, closed)
 
 
 def test_the_region_ends_where_a_group_has_no_late_entry(data):

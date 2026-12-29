@@ -159,8 +159,10 @@ class SharedFrailtyLifeBoundsMixin:
             return np.stack([never, never], axis=1) if two else never
         if method != "lr":
             return bounds(alpha_ci, bound)
-        is_open, deviance = self._open_at(rows, alpha_ci, bound)
+        is_open, unsure, deviance = self._open_at(rows, alpha_ci, bound)
         if not is_open.any():
+            if unsure.any():
+                self._warn_unsure_region()
             return bounds(alpha_ci, bound)
         if not is_open.all():
             return _each_apart(
@@ -230,7 +232,7 @@ class SharedFrailtyLifeBoundsMixin:
         t, rows = self._pairs(np.asarray(x, dtype=float).reshape(-1), Z)
         Zt = rows if rows.shape[1] else None
         if method == "lr" and t.size:
-            is_open, deviance = self._open_at(rows, alpha_ci, bound)
+            is_open, unsure, deviance = self._open_at(rows, alpha_ci, bound)
             if is_open.all():
                 self._warn_open_region(
                     deviance, "The bounds on the rate are nan."
@@ -250,6 +252,8 @@ class SharedFrailtyLifeBoundsMixin:
                         frailty=frailty,
                     ),
                 )
+            if unsure.any():
+                self._warn_unsure_region()
 
         def value(model: Any, missing: tuple, at: npt.NDArray) -> Any:
             if event in missing:
@@ -292,14 +296,7 @@ class SharedFrailtyLifeBoundsMixin:
         if deviance == self._limit_deviance():
             some = False
         which = " in those groups" if some else ""
-        if np.isnan(deviance):
-            how = (
-                "is not shown to have an end",
-                "the hazards of some groups alone can grow in more ways than "
-                "were looked at, by covariates that are the same for all of a "
-                "group",
-            )
-        elif lik.scaled:
+        if lik.scaled:
             how = (
                 "has no end",
                 f"the data do not rule out hazards of any size{which} (their "
@@ -318,6 +315,19 @@ class SharedFrailtyLifeBoundsMixin:
             "with delayed entry, and with entry_selects='groups' "
             f"{how[1]}. "
             f"{so} Use a lower level, or method='bootstrap'.",
+            UserWarning,
+            stacklevel=caller_stacklevel(),
+        )
+
+    def _warn_unsure_region(self: Any) -> None:
+        """Say that the region may have no end at some of the covariates."""
+        warnings.warn(
+            "The likelihood-ratio region at this level is not shown to have "
+            "an end at all these covariates: with entry_selects='groups' the "
+            "hazards of some groups alone can grow without bound, by "
+            "covariates that are the same for all of a group, in more ways "
+            "than were looked at. The bounds are those that a search finds, "
+            "and can be too narrow. Compare method='bootstrap'.",
             UserWarning,
             stacklevel=caller_stacklevel(),
         )

@@ -10,15 +10,15 @@ groups has a limit of its own.
 
 Say that the log hazard of cause ``k`` grows as ``s (a_k + d_k'Z)``, ``s``
 without bound, and let ``G_j`` be the fastest growth in group ``j``. The
-likelihood falls to 0 unless every failure of the group has that growth, and
-with ``G_j > 0`` unless a row that entered late has it too, of some cause;
-with ``G_j < 0`` its failures have no hazard. So for the groups with a
-failure the ways are the ``(a, d)`` in a cone: of the equations that a group's
-failures grow alike, and of the inequalities that no row of the group grows
-faster and that ``G_j >= 0``. Every way is a sum of the cone's extreme rays.
-The limit of a sum is at least that of each of its rays, being a further limit
-of theirs, and a covariate at which its hazard grows is one at which a ray's
-does: it is enough to look at the rays.
+likelihood falls to 0 unless every failure of the group has that growth and
+``G_j >= 0``, and with ``G_j > 0`` unless a row that entered late has it too,
+of some cause. For the groups with a failure these ways ``(a, d)`` are a cone:
+of the equations that a group's failures grow alike, and of the inequalities
+that no row of the group grows faster and that ``G_j >= 0``. The limit on a
+sum of ways is, but for the groups with no failure, no likelier than that on
+each of them, and a hazard that grows on a sum grows on one of them: it is
+enough to look at the cone's extreme rays (docs/proofs/frailty.rst, Theorem
+23).
 """
 
 from __future__ import annotations
@@ -30,6 +30,9 @@ import numpy.typing as npt
 
 #: What counts as no growth, beside a fastest growth of 1
 _NONE = 1e-8
+
+#: How fast one way is taken beside another that comes before it
+_SLOWER = 1e-3
 
 #: The most rays that are kept
 _MOST = 2000
@@ -49,6 +52,14 @@ class Growth(NamedTuple):
         (columns), 0 where it is that but for rounding."""
         out = self.level[:, None] + self.slope @ (rows - self.middle).T
         return np.where(np.abs(out) < _NONE * (1 + np.abs(out).max()), 0, out)
+
+    def then(self, other: Growth) -> Growth:
+        """This way, and ``other`` much more slowly."""
+        return Growth(
+            self.level + _SLOWER * other.level,
+            self.slope + _SLOWER * other.slope,
+            self.middle,
+        )
 
 
 def extreme_rays(M: npt.NDArray) -> tuple[npt.NDArray, bool]:
@@ -117,10 +128,10 @@ def _no_change(rows: npt.NDArray, n: int) -> npt.NDArray:
 
 
 def ways_to_grow(lik: Any) -> tuple[list[Growth], bool]:
-    """The ways for the hazards of some of the groups of ``lik`` (a
-    ``Likelihood``) to grow without bound while those of the others do not,
-    the extreme rays of the cone above, and whether these are all of them.
-    None where all grow together or none can."""
+    """The ways for hazards of ``lik`` (a ``Likelihood``) to grow without
+    bound while others do not or grow more slowly: the extreme rays of the
+    cone above (and the lines in it, both ways), and whether these are all of
+    them. None where every hazard grows alike or none can."""
     if lik.by_unit or not lik.entry.size:
         return [], True
     causes, p = len(lik.parts), lik.Z.shape[1]
@@ -156,10 +167,10 @@ def ways_to_grow(lik: Any) -> tuple[list[Growth], bool]:
     M = _distinct(np.vstack([*least, np.zeros((1, n))]) @ basis)
     lines = _no_change(M, basis.shape[1])
     across = _no_change(lines.T, basis.shape[1])
-    rays, every = [*lines.T, *-lines.T], lines.shape[1] < 2
+    rays, every = [*lines.T, *-lines.T], True
     if len(M):
-        found, all_found = extreme_rays(M @ across)
-        rays, every = [*rays, *(found @ across.T)], every and all_found
+        found, every = extreme_rays(M @ across)
+        rays = [*rays, *(found @ across.T)]
 
     out = []
     for ray in rays:
@@ -167,13 +178,9 @@ def ways_to_grow(lik: Any) -> tuple[list[Growth], bool]:
         rates = (y / max(np.abs(rate @ y).max(), 1e-300)).reshape(causes, -1)
         way = Growth(rates[:, 0], rates[:, 1:] / size, middle)
         G = fastest_growth(lik, way)
-        if (G > 0).any() and not (G > 0).all():
-            if keeps_up(lik, way, G):
-                out.append(way)
-            elif lik.D[G > 0].min() == 0:
-                # (a group with no failure, whose entry another way can have
-                # keep up)
-                every = False
+        together = np.ptp(way.at(lik.Z)) < 1e-7
+        if (G > 0).any() and not together and keeps_up(lik, way, G):
+            out.append(way)
     return out, every
 
 
@@ -187,10 +194,12 @@ def fastest_growth(lik: Any, way: Growth) -> npt.NDArray:
 
 
 def keeps_up(lik: Any, way: Growth, G: npt.NDArray) -> bool:
-    """Whether every group that grows has a row that entered late growing as
-    fast, so that the survival to its entry keeps up with the rest."""
+    """Whether every group with a failure that grows has a row that entered
+    late growing as fast, so that the survival to its entry keeps up with the
+    rest."""
     late = np.zeros(lik.n_groups)
     np.maximum.at(
         late, lik.inv[lik.entry], way.at(lik.Z[lik.entry]).max(axis=0)
     )
-    return bool((late[G > 0] >= G[G > 0] - 1e-7).all())
+    grown = (G > 0) & (lik.D > 0)
+    return bool((late[grown] >= G[grown] - 1e-7).all())
