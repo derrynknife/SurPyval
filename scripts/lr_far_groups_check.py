@@ -206,6 +206,9 @@ def check(s):
                     gap = least(value, factor)
                     beyond = inside < end if side == 0 else inside > end
                     fits = gap > -1e-3 if beyond else gap < 1e-3
+                    # (a lower end past the largest double is given as that)
+                    if side == 0 and end > (1 - 1e-9) * np.finfo(float).max:
+                        fits, inside = gap > -1e-3, np.nan
                     if not (abs(gap) < 1e-3 if inside == end else fits):
                         wrong = f"deviance less critical value {gap:.3g}"
             if wrong:
