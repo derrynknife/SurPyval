@@ -84,10 +84,15 @@ data are the doubles they are stored as.
 The formula has a value in :math:`[-\infty, \infty]` at every point, by these
 conventions. :math:`\log t` is :math:`-\infty` for :math:`t \le 0`,
 :math:`\log(1 + t)` for :math:`t \le -1` and :math:`\log(1 - e^{-t})` for
-:math:`t \le 0`. :math:`0 \times \infty = 0` and :math:`0^0 = 1`. Functions
+:math:`t \le 0`. :math:`0 \times \infty = 0` and :math:`0^0 = 1`. A power
+:math:`t^p` of a number :math:`t < 0` is taken as :math:`-|t|^p`. Functions
 take their limits at :math:`\pm \infty`. Everything else that is not defined is
-:math:`\infty`: :math:`1 / 0`, a power of a negative number,
-:math:`\infty - \infty`, and the other functions outside their domains.
+:math:`\infty`: :math:`1 / 0`, :math:`\infty - \infty`, and the other functions
+outside their domains.
+
+The convention for a power of a negative number costs nothing: over a box that reaches such numbers the code gives the
+power every value and every slope. So a ceiling of such a box holds whatever the value there is, no such box is closed by a
+slope of the power, and no answer rests on it.
 
 That the formula is the model's log-likelihood, and what holds *outside*
 :math:`R`, is for the author of the model's own proof; Theorem 5 says exactly what
@@ -235,7 +240,8 @@ ranges, or a series with a bound on what is left out.
 - *The incomplete gamma and beta functions*: Lemma 4.
 
 *The log of* :math:`\Phi(b) - \Phi(a)` is made of the others in two ways, from the left tail and from the right, and what is
-given is the overlap of the two ranges: each holds the value, or the derivative, so the overlap does.
+given is the overlap of the two ranges: each holds the value, or the derivative, so the overlap does. (Lemma 5 (a) asks more of
+an overlap.)
 
 *The log of a sum of exponentials.* With :math:`z_r` the rows and
 :math:`p_r = e^{z_r} / \sum_s e^{z_s}`, the slope is :math:`\sum p_r z_r'`, and as
@@ -413,7 +419,8 @@ the way that the slopes say.
 (a) *If* :math:`D_i(X)` *is bounded for every* :math:`i` *in which* :math:`X` *has a width,
 then on* :math:`X` :math:`L` *is continuous, or* :math:`-\infty` *throughout. In the first case it has at each
 point of* :math:`X` *a slope in every such* :math:`i`, *on both sides if* :math:`R` *reaches to both, which lies in*
-:math:`D_i(X)`, *unless* :math:`L = \infty` *at points of* :math:`R` *as close to it as one likes.*
+:math:`D_i(X)`. *(Where a part is worked out in two ways and the ranges are overlapped, the overlap counts as bounded only
+where both ranges are.)*
 
 (b) *If the lower end of* :math:`D_i(X)` *is* :math:`\delta > 0`, *and* :math:`x` *and*
 :math:`x'` *are points of* :math:`X` *that differ in* :math:`x_i < x_i'` *alone, with*
@@ -438,9 +445,14 @@ one exception, a power :math:`f^g` with :math:`f = 0` and :math:`g \ge 1` at a p
 continuous there too. Along a line on which :math:`f` grows from 0 at the rate
 :math:`k \ge 0`, :math:`f^g` divided by the way gone tends to :math:`k` if :math:`g = 1` and
 to 0 if :math:`g > 1`, which is what the formula for its slope says with :math:`0^0 = 1`;
-and where :math:`f < 0` next to it :math:`L = \infty` there. If :math:`L` is :math:`-\infty` at a
+and with :math:`-|f|^g` for :math:`f < 0` the same holds on the other side of 0. If :math:`L` is :math:`-\infty` at a
 point of :math:`X`, some part is; with bounded slopes this part does not depend on these
 parameters, and is so throughout.
+
+*An overlap of two ranges* can be bounded though neither is: :math:`e^{\log x}` and :math:`x + e^{\log(-x)}` are both
+:math:`\max(x, 0)`, their slopes over :math:`[-1, 1]` come out as :math:`[0, \infty]` and :math:`[-\infty, 1]`, and there is
+no slope at 0. So what is said here needs both ranges to be bounded. In the repair models, the one place where a
+fit's proof overlaps two ranges, they are: both ways divide by an age that is at least the gap between two events.
 
 (b) Take two points of :math:`X` that differ in :math:`x_i` alone, by :math:`\Delta > 0`, and for each part
 :math:`f` of the formula its values :math:`f_1` and :math:`f_2` at the lower and the upper of the two.
@@ -762,6 +774,8 @@ model's own page, and no code can check it.
    5. *The code of the formula.* It is made only of the functions of Lemma 3. The range of a parameter is not used as if it were a
       constant, as its derivative would be lost. A function of the author's own needs its own proof: its value and both
       derivatives are in the ranges it gives, for the whole box, and these have no bound where it jumps or its domain ends.
+      Where a part is worked out in two ways (``intersect``, ``log_ndtr_between``), and boxes are closed by slopes or by the
+      ceilings 2 and 3 of Theorem 2, the ranges of the derivatives of both ways are bounded wherever their overlap is.
 
    *Only for* ``exists`` *with* ``continuous=True``
 

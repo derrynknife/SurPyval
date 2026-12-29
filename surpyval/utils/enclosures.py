@@ -1240,7 +1240,13 @@ def log_ndtr(z: Any) -> Any:
 
 def intersect(a: Any, b: Any) -> Any:
     """What two enclosures of the same quantity leave, each derivative
-    included."""
+    included.
+
+    The overlap of two ranges of a slope can be bounded though neither is, and
+    then it does not show that there is a slope. So both have to be bounded
+    wherever their overlap is, for a proof that closes a box by its slope or
+    from its centre: whoever writes the formula sees to it
+    (``docs/proofs/general_prover.rst``, Lemma 5)."""
 
     def cut(x: Iv, y: Iv) -> Iv:
         return Iv(np.maximum(x.lo, y.lo), np.minimum(x.hi, y.hi))

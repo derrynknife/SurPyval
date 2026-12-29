@@ -258,3 +258,43 @@ def test_a_term_with_no_derivatives():
     assert out.bend.hi[0, 0, 0] == np.inf
     found = bp.nowhere_above(terms, [-1.0], [2.0], 0.01)
     assert found.status == "proven"
+
+
+def test_a_power_of_a_negative_number_is_never_taken_for_known():
+    """``1 / (1 + e^((x - 1)^1))`` is highest at 1 among the ages from 1 on.
+    Below 1 it is not defined: the power has every value there. So nothing is
+    said to be the highest, and no box next to 1 is closed by its slope,
+    though the slope from 1 on is below 0."""
+
+    def bounded(p):
+        return en.exp(en.log_expit(-en.power(p[0] - 1.0, 1.0)))
+
+    def falls(p):
+        return en.exp(-en.power(p[0] - 1.0, 1.0))
+
+    from_1 = bp.evaluate(falls, np.array([[1.0]]), np.array([[2.0]]), 1)
+    assert from_1.slope.hi[0, 0] < 0
+    for terms in (bounded, falls):
+        for at, answers in ((1.0, {"unfinished"}), (1.1, {"higher"})):
+            found = bp.prove_maximum(
+                terms, [at], [0.0], [3.0], -np.inf, boxes=2000
+            )
+            assert found.status in answers
+            assert not (found.exists or found.only_one)
+
+
+def test_an_overlap_can_be_bounded_where_neither_range_is():
+    """``e^log(x)`` and ``x + e^log(-x)`` are both ``max(x, 0)``, which has no
+    slope at 0. (Why an overlap counts as bounded only where both are.)"""
+
+    def one(p):
+        return en.exp(en.log(p[0]))
+
+    def other(p):
+        return p[0] + en.exp(en.log(-p[0]))
+
+    box = np.array([[-1.0]]), np.array([[1.0]])
+    first, second = (bp.evaluate(f, *box, 1).slope for f in (one, other))
+    assert first.hi[0, 0] == np.inf and second.lo[0, 0] == -np.inf
+    both = bp.evaluate(lambda p: en.intersect(one(p), other(p)), *box, 1)
+    assert np.isfinite([both.slope.lo[0, 0], both.slope.hi[0, 0]]).all()
