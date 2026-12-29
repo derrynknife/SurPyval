@@ -50,6 +50,7 @@ from surpyval._likelihood_ratio.search import (
     _LR_MEMO_SIZE,
     _LR_NOISE,
     _LR_RESOLVED,
+    _LR_SAME,
     _LR_UNREACHABLE,
     LikelihoodProblem,
     LimitFit,
@@ -1893,6 +1894,24 @@ class LikelihoodRatioSearches:
             return str(dist_names[j])
         return f"parameter {j}"
 
+    def _lr_at_rest(self, theta: npt.NDArray, j: int) -> bool:
+        """Whether parameter ``j``, at the bottom of the doubles at ``theta``
+        (``precision.LOWEST``), is there because its best value is 0: the
+        likelihood with it at 0 is a number, and the same but for rounding.
+        One on its way to a limit past the doubles (a scale) has none at 0,
+        or another."""
+        at_zero = onp.array(theta, dtype=float)
+        at_zero[j] = 0.0
+        try:
+            with onp.errstate(all="ignore"):
+                here = float(self._lr_neg_ll(onp.asarray(theta, dtype=float)))
+                there = float(self._lr_neg_ll(at_zero))
+        except (ArithmeticError, ValueError):
+            return False
+        if not (onp.isfinite(here) and onp.isfinite(there)):
+            return False
+        return 2.0 * abs(there - here) <= _LR_SAME * max(1.0, abs(here))
+
     def _lr_far_at(
         self, idx: int, coord: _LRCoord, path: _LRPath, w: float
     ) -> tuple[str, float, str]:
@@ -1914,7 +1933,11 @@ class LikelihoodRatioSearches:
                 coords[j].from_u(v) for j, v in zip(free, path.u[k])
             ]
         for j in [idx, *free]:
-            if precision.is_far([theta[j]], [hat[j]]):
+            if precision.is_far(
+                [theta[j]],
+                [hat[j]],
+                lambda _, j=j: self._lr_at_rest(theta, j),  # type: ignore
+            ):
                 t = float(theta[j])
                 if not np.isfinite(t):
                     why = "not a finite double"
@@ -1968,7 +1991,9 @@ class LikelihoodRatioSearches:
                 theta[free] = [
                     coords[j].from_u(v) for j, v in zip(free, path.u[k])
                 ]
-            return precision.is_far(theta, hat)
+            return precision.is_far(
+                theta, hat, lambda j: self._lr_at_rest(theta, j)
+            )
 
         return far
 
@@ -2174,6 +2199,7 @@ class LikelihoodRatioSearches:
             coords,
             crit,
             _LR_RESOLVED,
+            lambda j: self._lr_at_rest(theta, j),
         )
         if kept:
             return "root", w
