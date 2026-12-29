@@ -5,7 +5,7 @@ import SurpyvalProofs.GammaDirectNet
 
 Corollary 2 of `docs/proofs/gamma_direct.rst`: Theorem 3 with the slopes that the sums give in the place of the true ones, `gamma_one_look_sums`; and the number `R` itself from its sums, `rowR_off`.
 
-That the best answer is one rests on `T`, the inequality of Lemma 8 of `docs/proofs/gamma_beta_gompertz.rst` (Theorem 19 there).
+That the best answer is one is Theorem 19 of `docs/proofs/gamma_beta_gompertz.rst` (`GammaRunningTilts`).
 -/
 
 open Real Set Filter Topology MeasureTheory
@@ -145,7 +145,7 @@ theorem slopeLen_le (hε : 0 ≤ ε) (hε1 : ε ≤ 2 / 10 ^ 6) (h : ∀ row ∈
 
 /-- **Corollary 2** of gamma_direct.rst. Theorem 3 with what the sums give: `sumLen` is `γ` by the sums, `μ` a number that is at most the least eigenvalue of `H` by the sums, and `ν = ∑ w_j (ε R_j + 10⁻²⁰)` over the units still running. If with `γ' = γ + 75 q ν` and `μ' = μ - 900 q² ν > 0`
 the number `5 γ' / μ'` is at most `1 / (500 q)` and `μ' / (2 Λ)`, there is a best answer, within that length, and the log-likelihood is higher there by at most `γ'² / μ'`. -/
-theorem gamma_one_look_sums (h : ∀ row ∈ rows, row.Watched) (hf : ∃ row ∈ rows, IsFailure row) (T : ∀ k, 0 < k → ∀ s, Tilted k s) (hε : 0 ≤ ε) (hε1 : ε ≤ 2 / 10 ^ 6) {M : Row → Means} {R : Row → ℝ}
+theorem gamma_one_look_sums (h : ∀ row ∈ rows, row.Watched) (hf : ∃ row ∈ rows, IsFailure row) (hε : 0 ≤ ε) (hε1 : ε ≤ 2 / 10 ^ 6) {M : Row → Means} {R : Row → ℝ}
     (hR : ∀ row ∈ rows, rowR κ θ row ≤ R row) (hM : ∀ row ∈ rows, ∀ x, row.seen = .running x → FromSums ε (log x) κ θ (M row)) {μ γ' μ' : ℝ} (eig : ∀ a b, μ * moveSq κ a b ≤ -sumTwo rows M a b κ θ)
     (hγ : γ' = sumLen rows M κ θ + 75 * reach κ * sumOff rows ε R) (hμ : μ' = μ - 900 * reach κ ^ 2 * sumOff rows ε R) (pos : 0 < μ') (h1 : 5 * γ' / μ' ≤ 1 / (500 * reach κ))
     (h2 : 5 * γ' / μ' ≤ μ' / (2 * (1030 * reach κ ^ 3 * (rows.map fun row => row.n * R row).sum))) :
@@ -153,7 +153,7 @@ theorem gamma_one_look_sums (h : ∀ row ∈ rows, row.Watched) (hf : ∃ row �
   have le : slopeLen rows κ θ ≤ γ' := by rw [hγ]; exact slopeLen_le hε hε1 h hR hM
   have g0 : 0 ≤ slopeLen rows κ θ := sqrt_nonneg _
   have q : 5 * slopeLen rows κ θ / μ' ≤ 5 * γ' / μ' := div_le_div_of_nonneg_right (by linarith) pos.le
-  obtain ⟨z, z1, z2, z3⟩ := gamma_one_look h hf T hR pos (fun a b => by
+  obtain ⟨z, z1, z2, z3⟩ := gamma_one_look h hf hR pos (fun a b => by
     have o := (abs_le.1 (rows_off hε hε1 h hR hM a b).2).1
     have := eig a b
     rw [hμ]; linarith) (q.trans h1) (q.trans h2)
