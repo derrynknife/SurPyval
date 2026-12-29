@@ -25,13 +25,13 @@ noncomputable def igSurv (mu lam x : ℝ) : ℝ := ∫ y in Ioi x, igDens mu lam
 noncomputable def igLogLik (rows : List Row) (mu lam : ℝ) : ℝ := lawLogLik (igDens mu lam) (igSurv mu lam) rows
 
 /-- The ages between which a row that is a range failed. -/
-noncomputable def lower (row : Row) : ℝ := match row.seen with
+noncomputable def lowEnd (row : Row) : ℝ := match row.seen with
   | .failedAt x => x
   | .running x => x
   | .failedBy _ => 0
   | .failedBetween a _ => a
 
-noncomputable def upper (row : Row) : WithTop ℝ := match row.seen with
+noncomputable def highEnd (row : Row) : WithTop ℝ := match row.seen with
   | .failedAt x => x
   | .running _ => ⊤
   | .failedBy x => x
@@ -40,7 +40,7 @@ noncomputable def upper (row : Row) : WithTop ℝ := match row.seen with
 /-- What a row adds, in `v` and `h`. -/
 noncomputable def part (row : Row) (v h : ℝ) : ℝ := match row.seen with
   | .failedAt x => log (pasDens v h x)
-  | _ => log (cum (upper row) v h - cum (lower row) v h)
+  | _ => log (cum (highEnd row) v h - cum (lowEnd row) v h)
 
 /-- The log-likelihood in `v` and `h`. -/
 noncomputable def pasLik (rows : List Row) (v h : ℝ) : ℝ := (rows.map fun row => row.n * part row v h).sum
@@ -58,7 +58,7 @@ lemma igDens_eq {v h x : ℝ} (hv : 0 < v) (hh : 0 < h) (hx : 0 < x) : igDens (h
     unfold lo; rw [div_pow (h - v * x), r]; field_simp; ring
   rw [e1, e2]; ring
 
-lemma ends_of {row : Row} (h : row.Plain) (hx : ∀ x, row.seen ≠ .failedAt x) : 0 ≤ lower row ∧ (lower row : WithTop ℝ) < upper row ∧ (row.seen ≠ .running (lower row) → upper row < ⊤) ∧ ((∃ x, row.seen = .running x) → 0 < lower row) := by
+lemma ends_of {row : Row} (h : row.Plain) (hx : ∀ x, row.seen ≠ .failedAt x) : 0 ≤ lowEnd row ∧ (lowEnd row : WithTop ℝ) < highEnd row ∧ (row.seen ≠ .running (lowEnd row) → highEnd row < ⊤) ∧ ((∃ x, row.seen = .running x) → 0 < lowEnd row) := by
   obtain ⟨⟨-, -, hl⟩, ⟨h0, h1⟩, hs⟩ := h
   obtain ⟨seen, l, r, n⟩ := row
   simp only at h0 h1; subst h0 h1
