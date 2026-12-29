@@ -47,6 +47,7 @@ the rest follows.
 | The log of `f`, `F`, `S` and, jointly in both ends, of `F b - F a` is concave, for any law with a log-concave density | `GeneralLogConcave` | `LogConcaveLaw`, `of_density`, `log_range_strictConcave`; the laws `normal_law`, `sev_law` (Weibull), `logistic_law`, `log_gamma_law` |
 | The inequality of Prekopa and Leindler in any number of variables; an integral over some of the variables of a log-concave function is log-concave | `GeneralLeindler` | `leindler`, `integral_logConcave` |
 | An inequality over boxes, checked by the kernel: lower and upper ends as whole numbers over `2 ^ p`, for `+ - * /`, `e^(-x)`, `(1 - e^(-x)) / x`, `2 (e^(-x) - 1 + x) / x²` and the log; boxes that are halved until the check holds | `GeneralIntervals` | `Lo`, `Hi`, `lt_of_hi_lo`, `gLo_spec`, `gHi_spec`, `log_spec`, `cover_spec`, `allBelow_spec` |
+| The same with a centre and slopes in up to three numbers in place of intervals: the error is of the second order, so far fewer boxes; `+ - *`, `1 / x`, roots and `e^(-x)`, `(1 - e^(-x)) / x` and the next. A worked example is at the end of the file | `GeneralTaylor` | `Near`, `Near.mul`, `inv_spec`, `root_spec`, `gs_spec`, `Near.pos`, `example_exp` |
 | Newton's steps with halving, or any direction down with halving, arrive from any start | `GeneralDescent` | `Halves`, `halving_arrives` |
 | Any other steps that go down (one number at a time, EM) arrive | `GeneralDescent` | `steps_arrive`, `steps_arrive_of_cont` |
 | Newton's steps for a root from one side never pass it, and arrive | `GeneralDescent` | `newton_from_left`, `newton_from_right` |
@@ -113,8 +114,9 @@ A branch adds files, and changes none of these: `README.md`, `SurpyvalProofs.lea
   its slope at a zero is needed, and that is elementary.
 - Then leave out variables: a direction in which the inequality is a quadratic needs no boxes.
 - Write the check with `Nat.add`, `Nat.mul`, `Nat.div`, `Nat.shiftRight` themselves, on whole numbers: a step costs the kernel
-  about 2 microseconds. `+` on `Nat` costs a few times that, a structure with several numbers some 60 microseconds, and Mathlib's
-  dyadic intervals 1 to 10 milliseconds. Try the same check in Python first, number for number, and count the boxes.
+  about 2 microseconds. `+` on `Nat` costs a few times that, a structure with several numbers some 60 microseconds, a product in
+  `GeneralTaylor` 200, and Mathlib's dyadic intervals 1 to 10 milliseconds. Try the same check in Python first, number for number, and count the boxes.
+- Give the kernel the boxes that pass, not a search for them: a box that fails costs as much as one that passes.
 - The theorem is closed by one `decide +kernel` for many boxes.
 
 ## Before it counts

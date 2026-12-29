@@ -614,6 +614,44 @@ What was tried and found: [`notes/direct_moments_and_spacings.md`](notes/direct_
 |  |  |  | `poisson_one_member`, `geometric_one_member`, `negative_binomial_one_member`, `beta_geometric_one_member` | `DirectMomentsCounts.lean` |  |
 | Theorem 8 | The variance over the squared mean is below the number of units less 1, and what follows for a LogNormal and a Weibull. | Two units or more, ages above 0, counts (or weights) of 1 or more | `sample_moments_bound` | `DirectMomentsWeibull.lean` |  |
 
+### equivalence_ageing
+
+What was tried and found: [`notes/equivalence_ageing.md`](notes/equivalence_ageing.md).
+
+| Of the page | In one sentence | Data | Lean theorem | File | What is left out |
+| --- | --- | --- | --- | --- | --- |
+| Lemma 1 | A failure's density by a clock, and that a pace of covariates only moves the log age. | One failure | `two_clocks_density` | `EquivalenceModel` |  |
+| Theorem 1 | Weibull, LogNormal, LogLogistic: a best answer exactly if no share gives one combined age, not all of these rows read 0 on one clock, and some `k` does as well as the second clock alone. | An exact failure, any censoring, no late entry | `two_clocks_best_iff` | `EquivalenceBest`, with `EquivalenceExists`, `EquivalenceNone` |  |
+| Corollary | The third holds of itself where a failure has not been on the second clock. | The same | `two_clocks_third_of_itself` | `EquivalenceBest` |  |
+| "Deciding 1" | Two failures that differ have one age at one `k` at most. | Two failures | `two_failures_one_age` | `EquivalenceBest` | Failures all alike: that each other row then leaves one linear inequality in `k`; and the arithmetic |
+| Theorem 2 | Exponential: the same without the first condition. | As Theorem 1 | `two_clocks_best_iff_exponential` | `EquivalenceBest` |  |
+| Theorem 3 | Gamma: a best answer exactly if the first holds and `D(k) ≤ D(∞)` for some `k`. | Failures alone | `two_clocks_best_iff_gamma` | `EquivalenceGamma`, with `EquivalenceGammaShape` |  |
+| Proposition 1, first; Proposition 2 | No upper limit if one age suits every row at some share, an end included. | An exact failure, any censoring, late entry or not | `late_entry_no_limit`; for a Gamma `late_entry_no_limit_gamma` | `EquivalenceEntry`, `EquivalenceGammaNone` |  |
+| Proposition 1, second; Proposition 2 | No best answer if one age is inside every range. | No exact failure, some unit known to have failed, late entry or not | `no_failure_no_best`; for a Gamma `no_failure_no_best_gamma` | the same two |  |
+| Theorem 4 | Exponential: concave in the two rates; strictly, with one best and no lower peak, if two readings are not in one proportion. | Any censoring, late entry | `two_clocks_exponential` | `EquivalenceExponential` |  |
+| Theorem 4a | All in one proportion: best at `k = 0`, none, or every `k` alike. | The same | `two_clocks_one_proportion` | `EquivalenceExponential` |  |
+| Theorem 4b | For each of three families two best answers, at `k` and `1 / k`, `k` not 1. | The data named | `two_clocks_two_best` | `EquivalenceTwoBest` | The page's decimals: other bounds are used, with room to spare |
+| Theorem 5 | Gamma: the best `k` is the Exponential's, there is one at most, and no lower peak. | Failures alone, at different rates of use | `two_clocks_same_clock_gamma`, `two_clocks_one_peak_gamma` | `EquivalenceGamma` |  |
+| Lemma 2 | The log of the effective age bends up, its slope is between 0 and the longest gap, and what it is far out. | Any gaps above 0 | `service_age_bends_up` | `EquivalenceGaps` |  |
+| Lemma 3 | The highest density is `-N log Δ` within a constant. | Failures | `service_density_highest`; for a Gamma `service_density_highest_gamma` | `EquivalenceSpread` | Stronger than the page for a Gamma: at every `Δ`, not only up to 1 |
+| Theorem 6 | Exponential life: a best answer exactly if some failure is below the greatest and some above the least time since a service; it is the only one. | Failures and units running, late entry or not | `service_exponential` | `EquivalenceService` |  |
+| Theorem 7 | Enough for a best answer. | An exact failure, any censoring, no late entry | `service_enough` | `EquivalenceEnough` |  |
+| Theorem 8 | Where the highest log-likelihood goes as `b → ∞` and `b → -∞`. | Failures alone; Weibull, LogNormal, LogLogistic, Gamma | `service_far_right_apart` (1), `service_far_right_often` (2), `service_far_right_one` (2 and 3), `service_far_left`; for which families: `highest_bySpread`, `highestGamma_bySpread` | `EquivalenceEnds` | For a Gamma the first line is bounded from below too |
+| Theorem 9, 1 | Power rate, `p` held: a best answer exactly if no `θ` gives one age and some does as well as the limit at 0. | An exact failure, any censoring, no late entry | `power_rate_best_iff` | `EquivalenceBest` |  |
+| Theorem 9, 2 | Both free: no upper limit if a failure is at the longest time since a service. | The same | `power_rate_no_limit` | `EquivalencePower` |  |
+| Theorem 10 | A climb goes to the best answer. | Those of Theorems 4 and 6 | `two_clocks_climb_arrives`, `service_climb_arrives`; for any strictly concave function `climb_concave` | `EquivalenceClimb` |  |
+| Theorem 11 | One ceiling at every `q`. | Any censoring, covariates | `equivalence_one_ceiling`; the pair of lines `equivalence_pair_of_lines`; a Gamma, failures alone `equivalence_one_ceiling_gamma` | `EquivalenceCeiling`, `EquivalenceGammaShape` |  |
+| Theorem 12 | The ceiling over a range is at most the larger of two numbers. | The same | `equivalence_range`, `equivalence_range_exponential`, `equivalence_range_pair`; for a Gamma `equivalence_range_of_convex` with `gamma_ceiling_bends_up` | `EquivalenceRange`, `EquivalenceHalfLines` |  |
+| "The bends used" | Which way each log age bends. |  | `equivalence_age_bends_down`, `equivalence_age_bends_up`, `service_age_bends_up`, `power_age_bends_up` | `EquivalenceRange`, `EquivalenceGaps` |  |
+| "The cover": the ends | A clock with readings of 0; `b → ∞`; `b → -∞`; `p → ∞` with `θ` held: what settles a whole half-line. |  | `two_clocks_half_line`; `service_age_far`, `service_half_line_right`, `service_half_line_right_exponential`, `service_half_line_right_gamma`, `service_half_line_right_pair`; `service_age_far_left`, `service_half_line_left`; `power_half_line` | `EquivalenceHalfLines` | How the code chooses its ranges |
+| Theorem 13 | A cover that is settled: nothing is more than `1e-6` above the fit, and there is a best answer. | Any censoring, covariates, an exact failure | `equivalence_cover_all`, `equivalence_cover_best` | `EquivalenceCover` |  |
+|  |  | The same without an exact failure: ranges settled by the pair of lines | `equivalence_cover_all_unseen`, `equivalence_cover_best_unseen` | `EquivalenceCover` |  |
+|  |  | An Exponential, any censoring; a Gamma, failures alone | `equivalence_cover_all_exponential`, `equivalence_cover_best_exponential`, `equivalence_cover_all_gamma`, `equivalence_cover_best_gamma` | `EquivalenceCoverOthers` |  |
+| "An Exponential on two clocks" | Tangent planes: a ceiling, and a best answer. | Any censoring, late entry, no covariates | `two_clocks_planes` | `EquivalencePlanes` | That the code's places and slopes are as the theorem asks (by hand: at `k = 0` it takes places on both sides in `u`, so some plane falls in `u`; every slope in `v` is at most 0, and not all are 0, as along `v = 0` that slope falls strictly with `u` where a failure or the linear part has any of clock 2; so along every way out some plane falls), and rounding: Theorems 5 and 6 of "Proofs That a Fit Has a Solution" (`fit_verified`), which also serve the Exponential life with an exponential rate, concave everywhere (`ell_strict`) |
+| "There is none" | Everything is below the edge's value: no best answer. |  | `equivalence_none_at_edge`, `equivalence_edge_unseen` | `EquivalenceHalfLines` | The three shapes for the edge of a Weibull with late entry |
+| Theorem 14 | Late entry, Weibull: a ceiling over a rectangle. | Failures and units running; two clocks, or a power rate with `p` held | `late_entry_best_scale`, `late_entry_rectangle`; with a known term that moves `late_entry_rectangle_known`, `late_entry_known_line` | `EquivalenceLateEntry` |  |
+| After Theorem 14 | Large and small shapes, at each `t` (so `C` may be any number); and that pieces which cover the model prove it of all. | The same | `late_entry_large_shapes`, `late_entry_small_shapes`; `late_entry_cover` | `EquivalenceHalfLines`, `EquivalenceLateEntry` | Ages that go to 0 at an end; which strips the code takes |
+
 ### first_page
 
 What was tried and found: [`notes/first_page.md`](notes/first_page.md).
@@ -629,6 +667,28 @@ What was tried and found: [`notes/first_page.md`](notes/first_page.md).
 | Theorem 5 | If the slopes at some points have 0 between them, the log-likelihood is nowhere above that mix of its tangent planes; and the form with slopes only. | Any concave function, any number of parameters and points | `ceiling_of_slopes`, `ceiling_of_slopes_only` | `FirstPageCeiling.lean` |  |
 | Theorem 6 | With slopes computed to within `ρ`, the log-likelihood is nowhere further above the fit than `max_j (abs(G0 - Gj) + 2 ρ) abs(pj)` (`model.maximum_gap`). | Any concave function, any number of parameters; for the families of the page `family_gap` | `fit_gap`, `fit_gap_units`, `slopes_in_units`; `family_gap` | `FirstPageCeiling.lean`, `FirstPageFamilies.lean` | That each slope is computed to within `ρ` is the premise, as on the page: it is about rounding. |
 | Corollary of Theorem 6 | Further than `B / r` from the fit the log-likelihood is lower than at the fit; so there is a highest point in that ball if the ball is in the parameter space, which the corners of a simplex show. | The same | `fit_ball`, `fit_ball_highest`, `simplex_holds_ball`, `fit_verified` | `FirstPageCeiling.lean` |  |
+
+### gamma_direct
+
+What was tried and found: [`notes/gamma_direct.md`](notes/gamma_direct.md).
+
+| Of the page | In one sentence | Data | Lean theorem | File | What is left out |
+| --- | --- | --- | --- | --- | --- |
+| The unknowns | `log k - ψ(k) = ∫ η(t) e^{-kt} dt`, `1/2 < β < 1`, `A` falls from 1 to 1/2, and `e^{-P} / N` is the density of `log x` | none | `log_sub_psi`, `beta_bounds`, `gamma_spread_falls`, `gamma_spread_at_zero`, `gamma_spread_at_infinity`, `gammaDens_scaled`, `gammaSurv_scaled`, `integral_core` | `GammaDirectDigamma.lean`, `GammaDirectScale.lean` |  |
+| Lemma 1 | The first three slopes of a failure's part and of a running unit's, along any line, and `-1/√12 ≤ k A'(k) ≤ 0` | one unit | `slope_one`, `slope_two`, `slope_three`, `spread_slope_bounds`, `running_slopes` | `GammaDirectSlopes.lean`, `GammaDirectDigamma.lean`, `GammaDirectRunning.lean` |  |
+| Before Theorem 1 | `s ≥ 0`, 0 only where all are at one age, and then no Gamma is the best | failures at known ages, any weights | `gamma_failed_one_age` | `GammaDirectFailed.lean` |  |
+| Theorem 1 | One best Gamma: the mean `x̄` and the one shape with `log k - ψ(k) = s` | failures at known ages, two different ones, any weights | `gamma_failed_one_best` | `GammaDirectFailed.lean` |  |
+| Theorem 1 | Newton's steps fall, never pass the root, and are off by at most 0.29, 0.025, 1.8e-4, 9e-9, 3e-17 | the same | `gamma_failed_steps` | `GammaDirectFailed.lean` |  |
+| Theorem 1 | How far below the highest the log-likelihood is at any `u ≥ u*` | the same | `gamma_failed_ceiling` | `GammaDirectFailed.lean` |  |
+| Theorem 2 (i) | There is a best Gamma exactly where failures are at two ages or some unit runs on beyond theirs | failures, one at least, and units still running, any weights | `gamma_running_best_iff` | `GammaDirectBest.lean` |  |
+| Theorem 2 (i) | Then `L → -∞` on every way out, and one point alone has no slope: the best answer, a strict peak | the same | `gamma_running_one_best` | `GammaDirectBest.lean` | `T` is a hypothesis (for the one point; the ways out are `gamma_ways_out`, without it) |
+| Theorem 2 (ii) | The steps of the page go to the best answer from any start | the same | `gamma_climb_arrives` | `GammaDirectBest.lean` | `T` is a hypothesis |
+| Theorem 2 (ii) | Where the `w_i` are above 1e-9, in the end `t = 1`, `M = H`, and the distance is squared | the same | `gamma_climb_squares` | `GammaDirectBest.lean` | `T` is a hypothesis |
+| Lemma 2 | In a move of the length `1 / (500 q)` at most the third slope of one unit is at most `1030 q³ R` | one unit | `third_failed`, `third_running_one`, `third_running_two` | `GammaDirectUnit.lean` |  |
+| Theorem 3 | One look: a best answer within `ρ`, higher by `γ² / μ` at most | as Theorem 2 | `gamma_one_look`, `least_eigenvalue` | `GammaDirectLook.lean` | `T` is a hypothesis |
+| Corollary 1 | One `R` for all the units still running up to an age | as Theorem 2 | `rTwo_rises`, `rOne_rises`, `rOne_le_rZero`, `gamma_one_look_fewer` | `GammaDirectLook.lean` | `T` is a hypothesis (in the last) |
+| Lemma 3 | What the sums over the pieces are off by |  |  |  | not yet in Lean |
+| Corollary 2 | Theorem 3 with that allowed for |  |  |  | not yet in Lean |
 
 ### limited_share
 

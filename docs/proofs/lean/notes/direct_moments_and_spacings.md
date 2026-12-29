@@ -1,6 +1,6 @@
 # direct_moments_and_spacings.rst
 
-Read: READY at 01dc6a782
+Read: READY at 99ee9bede
 
 `G`, `psi`, `P`, `start`, `step` and `after` are the page's. The law of a member of a family is a measure on the ages, and its mean and variance are the
 integrals of that measure: no formula for a moment is taken as given.
@@ -42,7 +42,7 @@ the ten others at 30 random places). The parameters of Theorem 7 are those of `f
 
 ## Not theorems
 
-What the page says of rounding; that the start of Theorem 1 was never found below 0.58 of the root; the number of steps of the spacings; how far the fit in hand can be from the best (that rests on
+What the page says of rounding; the remark that a known offset moves the mean alone; that the start of Theorem 1 was never found below 0.58 of the root; the number of steps of the spacings; how far the fit in hand can be from the best (that rests on
 Theorems 5 and 6 of the likelihood page).
 
 ## Found wrong on the page
