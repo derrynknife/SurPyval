@@ -14,8 +14,8 @@ log age, as in the proof of Lemma 2.
 | Lemma 3 (b) | With the slope there at most `g`, the highest value is above it by at most `g ^ 2 / (2 μ)`, and not at all if `g ≤ 0`. | the same | `rate_zero_ceiling`; the slope: `slope_at_zero` | the same | Gumbel and GumbelLEV |
 | Lemma 4 (a) | Each row known to have failed adds at least the page's number to minus the second slope in the rate, and none less than 0; their sum serves as `μ`. | Any legal rows, any weights | `row_bend_eq`, `row_bend_least`, `better_rate_adds` | `SolvedManyPeaksRate.lean` | Gumbel and GumbelLEV |
 | Lemma 4 (b) | With the slopes at some rates known, no rate adds more than a sum of steps. | the same | `steps_gain` (any concave function), `rows_steps_gain` | the same | Gumbel and GumbelLEV |
-| Lemma 5 | The ceilings beyond the two ends. | | | | all |
-| Theorem 1 | The method stops for every `ε > 0`, and `H` is then within `ε` of the least upper bound and not above it. | Any curve, with what its ceilings have to do as a hypothesis (`Ceilings`) | `method_ends`, `method_right`, `curve_bounded` | `SolvedManyPeaksMethod.lean` | that the ceilings of the rows have those properties (Lemma 5) |
+| Lemma 5 | There is a number not below the curve on all shapes up to a lower end, and one on all from an upper end on, and in the limit they are not above the curve's own upper limits there. | As Lemma 1 | `lower_above`, `lower_tends`, `upper_above`, `upper_tends` | `SolvedManyPeaksStart.lean`, `SolvedManyPeaksFar.lean` | Gumbel and GumbelLEV; see "The ceilings beyond the ends" below |
+| Theorem 1 | The method stops for every `ε > 0`, and `H` is then within `ε` of the least upper bound and not above it. | Any curve, with what its ceilings have to do as a hypothesis (`Ceilings`); then the rows of Lemma 1, for any ceilings of the pieces with the page's property (`PieceCeiling`), which those of Lemma 1 have | `method_ends`, `method_right`, `curve_bounded`; `weibull_ends`, `weibull_right`, `weibull_bounded`, `second_order_serves` | `SolvedManyPeaksMethod.lean`, `SolvedManyPeaksRight.lean` | Gumbel and GumbelLEV; that (D) holds wherever there is a best answer (the page on windows, Theorem 3) |
 | Theorem 2 (a) | How many looks it takes at most. | As Lemma 1 | `halved_looks` (any curve), `weibull_looks` | `SolvedManyPeaksLooks.lean`, `SolvedManyPeaksWeibull.lean` | Gumbel and GumbelLEV |
 | Theorem 2 (b) | With a bend at each top they grow with the log of `1 / ε`. | As Lemma 1 | `halved_looks_peaks` (any curve), `weibull_looks_peaks` | the same | Gumbel and GumbelLEV |
 | Theorem 2 (c) | No number of looks holds for all data. | | | | all |
@@ -25,6 +25,12 @@ log age, as in the proof of Lemma 2.
 
 No definition of a likelihood is new here: all of it is `logLik` of `Definitions.lean`, and `Row.valueAt` of `CeilingRows.lean`, which is
 shown there to be the same.
+
+## The ceilings beyond the ends
+
+`lowerCeiling` and `upperCeiling` are the least numbers that Theorem 11 of the counting page shows, over all choices that it leaves open (the rate that is
+held, the second rate, the rows of the two closed bounds, the time `tau`). The package tries some of these choices and takes the least it finds. Each is
+a number above the curve by the same theorem, so what the package says when it stops is right; that it stops is proven for the least one.
 
 ## Found on the way
 
