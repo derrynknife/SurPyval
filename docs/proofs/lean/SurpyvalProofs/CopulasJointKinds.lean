@@ -319,6 +319,71 @@ theorem amh_kinds {K L : Law} (hK : Tame K) (hL : Tame L) {one two : I → Score
   · exact best (inT q hq h)
   · exact h.trans (best (inT _ hp₀ le_rfl))
 
+/-! ## One series turned, or both -/
+
+/-- The chances of a series, turned or not. -/
+noncomputable def seenAs (e : Bool) (s : CopulasAMH.Side) : CopulasAMH.Side := if e then CopulasFrankTwo.turn s else s
+
+/-- The log-likelihood where the copula has the first series turned (`e`), the second (`f`), both or none. -/
+noncomputable def kindsTurned (e f : Bool) (K L : Law) (one two : I → Score) (n : I → ℝ) (p : Par) : ℝ :=
+  ∑ i, n i * (log (CopulasAMH.like p.2.2.2.2 (seenAs e (toSide K (put p.1 p.2.1 (one i))))
+      (seenAs f (toSide L (put p.2.2.1 p.2.2.2.1 (two i)))))
+    + ownLog K p.1 p.2.1 (one i) + ownLog L p.2.2.1 p.2.2.2.1 (two i))
+
+lemma ownLog_mirror (L : Law) (m s : ℝ) (q : Score) : ownLog L.mirror (-m) s q.turn = ownLog L m s q := by
+  cases q with
+  | «at» y =>
+    simp only [ownLog, Score.turn]
+    rw [show (-y - -m) / s = -((y - m) / s) by ring]
+    simp only [mirror_φ, neg_neg]
+  | range a b => rfl
+
+/-- The same for a copula with one series turned, or both. -/
+theorem amh_kinds_turned (e f : Bool) {K L : Law} (hK : Tame K) (hL : Tame L) {one two : I → Score}
+    (h1 : ∀ i, (one i).Legal) (h2 : ∀ i, (two i).Legal) {n : I → ℝ} (hn : ∀ i, 0 < n i)
+    (d1 : ∃ i ∈ bothRows one two, ∃ j ∈ bothRows one two, spot (one i) ≠ spot (one j))
+    (d2 : ∃ i ∈ bothRows one two, ∃ j ∈ bothRows one two, spot (two i) ≠ spot (two j)) :
+    ∃ p ∈ Allowed (Icc (-1) 1), ∀ q ∈ Allowed (Icc (-1) 1),
+      kindsTurned e f K L one two n q ≤ kindsTurned e f K L one two n p := by
+  classical
+  let g : Bool → ℝ → ℝ := fun e m => if e then -m else m
+  let lw : Bool → Law → Law := fun e L => if e then L.mirror else L
+  let sc : Bool → Score → Score := fun e s => if e then s.turn else s
+  have tame : ∀ e L, Tame L → Tame (lw e L) := fun e L h => by cases e; exacts [h, h.mirror]
+  have leg : ∀ e (s : Score), s.Legal → (sc e s).Legal := fun e s h => by
+    cases e; exacts [h, CopulasGauss.Score.turn_legal h]
+  have both : bothRows (fun i => sc e (one i)) (fun i => sc f (two i)) = bothRows one two := by
+    ext i
+    simp only [bothRows, Finset.mem_filter, Finset.mem_univ, true_and]
+    cases e <;> cases f <;> cases one i <;> cases two i <;> simp [SeenBoth, Score.turn, sc]
+  have spots : ∀ e (s q : Score), spot s ≠ spot q → spot (sc e s) ≠ spot (sc e q) := fun e s q h => by
+    have t : ∀ q : Score, spot q.turn = -spot q := fun q => by cases q <;> simp [spot, Score.turn]
+    cases e
+    · exact h
+    · show spot s.turn ≠ spot q.turn
+      rw [t, t]; exact fun k => h (neg_injective k)
+  obtain ⟨p, hp, best⟩ := amh_kinds (tame e K hK) (tame f L hL) (fun i => leg e _ (h1 i)) (fun i => leg f _ (h2 i)) hn
+    (by rw [both]; obtain ⟨i, hi, j, hj, h⟩ := d1; exact ⟨i, hi, j, hj, spots e _ _ h⟩)
+    (by rw [both]; obtain ⟨i, hi, j, hj, h⟩ := d2; exact ⟨i, hi, j, hj, spots f _ _ h⟩)
+  have side : ∀ e L m s q, seenAs e (toSide L (put m s q)) = toSide (lw e L) (put (g e m) s (sc e q)) := fun e L m s q => by
+    cases e
+    · rfl
+    · show CopulasFrankTwo.turn _ = toSide L.mirror (put (-m) s q.turn)
+      rw [← toSide_turn, put_turn]
+  have own : ∀ e L m s q, ownLog L m s q = ownLog (lw e L) (g e m) s (sc e q) := fun e L m s q => by
+    cases e
+    · rfl
+    · exact (ownLog_mirror L m s q).symm
+  have same : ∀ q : Par, kindsTurned e f K L one two n q = kindsLik (lw e K) (lw f L) (fun i => sc e (one i))
+      (fun i => sc f (two i)) n (g e q.1, q.2.1, g f q.2.2.1, q.2.2.2.1, q.2.2.2.2) := fun q =>
+    Finset.sum_congr rfl fun i _ => by simp only [side e, side f, own e K, own f L]
+  have gg : ∀ e m, g e (g e m) = m := fun e m => by cases e <;> simp [g]
+  refine ⟨(g e p.1, p.2.1, g f p.2.2.1, p.2.2.2.1, p.2.2.2.2), hp, fun q hq => ?_⟩
+  rw [same, same]
+  simp only [gg]
+  exact best _ hq
+
 end Surpyval.CopulasJoint
 
 #print axioms Surpyval.CopulasJoint.amh_kinds
+#print axioms Surpyval.CopulasJoint.amh_kinds_turned
