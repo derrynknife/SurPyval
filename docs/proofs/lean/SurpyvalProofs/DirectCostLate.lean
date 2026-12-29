@@ -261,10 +261,10 @@ theorem upper_end_small {a0 r : ℝ} (hbest : IsBest rows a0 r) {al L a c : ℝ}
 
 /-- **Theorem 3, units watched from the start: how many looks.** `c` is the root of (4), `l` the lower end, and the search is that of Theorem 4 of `weibull_direct_late.rst`, on the log of the shape: from any place
 between the ends, with any proposals `P`. The look after `2 h + 1` others, the one with the number `2 h + 2`, has `q ≤ 1/4`, and that number is at most
-`13 + 2 log2 (R / M) + 2 log2 S + 2 log2 log (1.17 S (R / M) √(N / n0))`. -/
+`13 + 2 log2 (R / M) + 2 log2 S + 2 log2 log (1.17 S (R / M) √(N / n0))`. (That is for `J = 0`, the rule of Theorem 4 there. With that of Theorem 5, which the package has with `J = 10`, there are `J` more.) -/
 theorem late_looks_start (hs : SomeFromStart rows) {a0 r : ℝ} (hbest : IsBest rows a0 r) {al L a c : ℝ} (E : Marks rows al L a) (hc : 0 < c)
-    (h4 : psiOf (c * (L - meanLogAge rows)) - psiOf (c * a) = unitsOf rows / unitsAt rows L) {x0 : ℝ} (hx0 : x0 ∈ Set.Icc (log (lowerStart rows al L)) (log c)) (s : ℝ → ℝ) (P : ℕ → ℝ) :
-    qStart rows al L (exp (hunt (fun x => lateF rows (exp x)) s 0 P (log (lowerStart rows al L)) (log c) x0 (2 * halvingsStart (L - al) c (lowerStart rows al L) + 1)).x) ≤ 1 / 4 ∧
+    (h4 : psiOf (c * (L - meanLogAge rows)) - psiOf (c * a) = unitsOf rows / unitsAt rows L) {x0 : ℝ} (hx0 : x0 ∈ Set.Icc (log (lowerStart rows al L)) (log c)) (s : ℝ → ℝ) (J : ℕ) (P : ℕ → ℝ) :
+    qStart rows al L (exp (hunt (fun x => lateF rows (exp x)) s J P (log (lowerStart rows al L)) (log c) x0 (2 * halvingsStart (L - al) c (lowerStart rows al L) + 1 + J)).x) ≤ 1 / 4 ∧
       (2 * (halvingsStart (L - al) c (lowerStart rows al L) : ℝ) + 2) ≤ 13 + 2 * logb 2 ((L - al) / (L - meanLogAge rows)) + 2 * logb 2 (lateS rows L a) +
         2 * logb 2 (log (1.17 * lateS rows L a * ((L - al) / (L - meanLogAge rows)) * √(unitsOf rows / unitsStart rows))) := by
   obtain ⟨u1, u2, u3⟩ := units_facts h E
@@ -287,7 +287,7 @@ theorem late_looks_start (hs : SomeFromStart rows) {a0 r : ℝ} (hbest : IsBest 
   have hρ : 1 ≤ (L - al) / (L - meanLogAge rows) := (one_le_div hM).mpr (by linarith)
   have hT : 1 ≤ unitsOf rows / unitsStart rows := (one_le_div u0).mpr u3
   constructor
-  · have k := late_search_start h hf E.within hd (by linarith) hs hbest hl0 hlr e1 hx0 s 0 P (halvingsStart (L - al) c (lowerStart rows al L)) (enough_halvings _)
+  · have k := late_search_start h hf E.within hd (by linarith) hs hbest hl0 hlr e1 hx0 s J P (halvingsStart (L - al) c (lowerStart rows al L)) (enough_halvings _)
     exact k
   · set M := L - meanLogAge rows
     set R := L - al
@@ -326,8 +326,8 @@ theorem late_looks_start (hs : SomeFromStart rows) {a0 r : ℝ} (hbest : IsBest 
 
 /-- **Theorem 3, all units late: how many looks**, at most `9 + 2 log2 (R / M) + 2 log2 S`. The search is on the shape itself, from the lower end `4 |F(0)| / R ^ 2`. -/
 theorem late_looks_late (hlate : AllLate rows) {a0 r : ℝ} (hbest : IsBest rows a0 r) {al L a c : ℝ} (E : Marks rows al L a) (hc : 0 < c)
-    (h4 : psiOf (c * (L - meanLogAge rows)) - psiOf (c * a) = unitsOf rows / unitsAt rows L) {x0 : ℝ} (hx0 : x0 ∈ Set.Icc (4 * |lateF rows 0| / (L - al) ^ 2) c) (s : ℝ → ℝ) (P : ℕ → ℝ) :
-    qLate rows al L (hunt (lateF rows) s 0 P (4 * |lateF rows 0| / (L - al) ^ 2) c x0 (2 * halvingsLate (L - al) c (4 * |lateF rows 0| / (L - al) ^ 2) + 1)).x ≤ 1 / 4 ∧
+    (h4 : psiOf (c * (L - meanLogAge rows)) - psiOf (c * a) = unitsOf rows / unitsAt rows L) {x0 : ℝ} (hx0 : x0 ∈ Set.Icc (4 * |lateF rows 0| / (L - al) ^ 2) c) (s : ℝ → ℝ) (J : ℕ) (P : ℕ → ℝ) :
+    qLate rows al L (hunt (lateF rows) s J P (4 * |lateF rows 0| / (L - al) ^ 2) c x0 (2 * halvingsLate (L - al) c (4 * |lateF rows 0| / (L - al) ^ 2) + 1 + J)).x ≤ 1 / 4 ∧
       (2 * (halvingsLate (L - al) c (4 * |lateF rows 0| / (L - al) ^ 2) : ℝ) + 2) ≤ 9 + 2 * logb 2 ((L - al) / (L - meanLogAge rows)) + 2 * logb 2 (lateS rows L a) := by
   obtain ⟨u1, u2, -⟩ := units_facts h E
   obtain ⟨m1, m2⟩ := mean_within h hf hd E.within
@@ -345,7 +345,7 @@ theorem late_looks_late (hlate : AllLate rows) {a0 r : ℝ} (hbest : IsBest rows
   have hlr := late_lower_end_late h hf hd hbest hlate E.within
   have hr := ((late_shape_iff h hf hd r).mp ⟨a0, hbest⟩).2
   constructor
-  · exact late_search_late h hf E.within hd hlate hr hlr e1 hx0 s 0 P (halvingsLate (L - al) c (4 * |lateF rows 0| / (L - al) ^ 2)) (enough_halvings _)
+  · exact late_search_late h hf E.within hd hlate hr hlr e1 hx0 s J P (halvingsLate (L - al) c (4 * |lateF rows 0| / (L - al) ^ 2)) (enough_halvings _)
   · refine looks_number_late ((one_le_div hM).mpr (by linarith)) hS ?_
     have hl0 : 0 ≤ 4 * |lateF rows 0| / (L - al) ^ 2 := by positivity
     have : (L - al) * c ≤ (L - al) / (L - meanLogAge rows) * lateS rows L a := by
@@ -421,12 +421,80 @@ theorem late_last_late (hd : ∃ row ∈ rows, ∃ x, row.seen = .failedAt x) (h
   simp only [Function.iterate_succ_apply']
   exact (sb.step (Set.mem_univ _) hi).2
 
+omit hf hd in
 /-- There is a root `c` of (4). -/
 theorem upper_end_exists {al L a : ℝ} (E : Marks rows al L a) : ∃ c, 0 < c ∧ psiOf (c * (L - meanLogAge rows)) - psiOf (c * a) = unitsOf rows / unitsAt rows L := by
   obtain ⟨u1, u2, -⟩ := units_facts h E
   exact upper_exists E.nonneg E.before ((one_le_div u1).mpr u2)
 
 end Rows
+
+/-! ## In doubles -/
+
+/-- "The code beside the theorems": for at most `10^9` units, and ages that are doubles (so `R ≤ 1455`, and `M` and `d` at least `10^(-26)`), the limit of Theorem 3 with ten more looks is below 250. -/
+theorem below_250 {R M d K T : ℝ} (hR : R ≤ 1455) (hMR : M ≤ R) (hM : 10 ^ (-26 : ℤ) ≤ M) (hd : 10 ^ (-26 : ℤ) ≤ d) (hdM : d ≤ M) (hK : 1 ≤ K) (hK' : K ≤ 10 ^ 9) (hT : 1 ≤ T) (hT' : T ≤ 10 ^ 9) :
+    13 + 2 * logb 2 (R / M) + 2 * logb 2 (2 + log (K * M / d)) + 2 * logb 2 (log (1.17 * (2 + log (K * M / d)) * (R / M) * √T)) + 10 < 250 := by
+  have p26 : (0:ℝ) < 10 ^ (-26 : ℤ) := by positivity
+  have hM0 : 0 < M := p26.trans_le hM
+  have hd0 : 0 < d := p26.trans_le hd
+  have hR0 : 0 < R := hM0.trans_le hMR
+  have big : ∀ y : ℝ, 10 ^ (-26 : ℤ) ≤ y → ∀ x : ℝ, x ≤ 1455 → x / y ≤ 1455 * 10 ^ 26 := fun y hy x hx => by
+    rw [div_le_iff₀ (p26.trans_le hy)]
+    calc x ≤ 1455 := hx
+      _ = 1455 * 10 ^ 26 * 10 ^ (-26 : ℤ) := by norm_num
+      _ ≤ _ := by gcongr
+  have a1 := big M hM R hR
+  have a2 := big d hd M (hMR.trans hR)
+  have r1 : 1 ≤ R / M := (one_le_div hM0).mpr hMR
+  have r2 : 1 ≤ M / d := (one_le_div hd0).mpr hdM
+  have e1 : (2.718:ℝ) ≤ exp 1 := by linarith [exp_one_gt_d9]
+  have e8 : (2978:ℝ) ≤ exp 1 ^ 8 := le_trans (by norm_num) (pow_le_pow_left₀ (by norm_num) e1 8)
+  have lg : ∀ (k : ℕ) (x : ℝ), 0 < x → x < 2978 ^ k → log x < 8 * k := fun k x hx h => by
+    rw [log_lt_iff_lt_exp hx, show (8:ℝ) * k = k * ((8:ℕ) * 1) by push_cast; ring, exp_natCast_mul, exp_natCast_mul]
+    exact h.trans_le (pow_le_pow_left₀ (by norm_num) e8 k)
+  have s1 : log (K * M / d) < 88 := by
+    have : K * M / d ≤ 10 ^ 9 * (1455 * 10 ^ 26) := by
+      rw [mul_div_assoc]; exact mul_le_mul hK' a2 (by linarith) (by norm_num)
+    have t := lg 11 (K * M / d) (div_pos (mul_pos (by linarith) hM0) hd0) (this.trans_lt (by norm_num))
+    norm_num at t ⊢; linarith
+  have s0 : 0 ≤ log (K * M / d) := log_nonneg (by rw [mul_div_assoc]; exact one_le_mul_of_one_le_of_one_le hK r2)
+  set S := 2 + log (K * M / d)
+  have sT : √T ≤ 31623 := by rw [Real.sqrt_le_left (by norm_num)]; linarith
+  have sT1 : 1 ≤ √T := by rw [Real.one_le_sqrt]; exact hT
+  have m1 : 1.17 * S * (R / M) * √T ≤ 1.17 * 90 * (1455 * 10 ^ 26) * 31623 := by
+    have : S ≤ 90 := by simp only [S]; linarith
+    have : 0 ≤ S := by simp only [S]; linarith
+    gcongr
+  have m0 : 2 ≤ 1.17 * S * (R / M) * √T := by
+    have h1 : 2 ≤ 1.17 * S := by simp only [S]; linarith
+    have h2 : 2 ≤ 1.17 * S * (R / M) := by nlinarith
+    nlinarith
+  have s2 : log (1.17 * S * (R / M) * √T) < 100 := by
+    have t := lg 12 (1.17 * S * (R / M) * √T) (by linarith) (m1.trans_lt (by norm_num))
+    norm_num at t ⊢; linarith
+  have s3 : 0 < log (1.17 * S * (R / M) * √T) := log_pos (by linarith)
+  have two : ∀ (x : ℝ) (c : ℕ), 0 < x → x ^ 2 ≤ 2 ^ c → 2 * logb 2 x ≤ c := fun x c hx h => by
+    have : 2 * logb 2 x = logb 2 (x ^ 2) := by rw [logb_pow]; norm_num
+    rw [this, logb_le_iff_le_rpow (by norm_num) (by positivity), rpow_natCast]; exact h
+  have b1 := two (R / M) 194 (by linarith) ((pow_le_pow_left₀ (by linarith) a1 2).trans (by norm_num))
+  have b2 := two S 13 (by simp only [S]; linarith) ((pow_le_pow_left₀ (by simp only [S]; linarith) (show S ≤ 90 by simp only [S]; linarith) 2).trans (by norm_num))
+  have b3 := two _ 14 s3 ((pow_le_pow_left₀ s3.le s2.le 2).trans (by norm_num))
+  push_cast at b1 b2 b3
+  linarith
+
+/-- And five steps are enough for `ε = 10^(-16)`. -/
+theorem five_steps : ⌈logb 2 (max 1 (log (1.37 / (10:ℝ) ^ (-16 : ℤ)) / 1.7))⌉₊ = 5 := by
+  have e2 : log (1.37 / (10:ℝ) ^ (-16 : ℤ)) = log (1.37 * 10 ^ 16) := by congr 1; norm_num
+  have l1 : 34 < log (1.37 * 10 ^ 16) := by
+    rw [lt_log_iff_exp_lt (by norm_num), show (34:ℝ) = (34:ℕ) * 1 by norm_num, exp_natCast_mul]
+    exact (pow_le_pow_left₀ (exp_pos _).le exp_one_lt_d9.le 34).trans_lt (by norm_num)
+  have l2 : log (1.37 * 10 ^ 16) < 38 := by
+    rw [log_lt_iff_lt_exp (by norm_num), show (38:ℝ) = (38:ℕ) * 1 by norm_num, exp_natCast_mul]
+    exact lt_of_lt_of_le (by norm_num) (pow_le_pow_left₀ (by norm_num) (show (2.718:ℝ) ≤ exp 1 by linarith [exp_one_gt_d9]) 38)
+  rw [e2, max_eq_right (by rw [le_div_iff₀ (by norm_num)]; linarith), Nat.ceil_eq_iff (by norm_num)]
+  constructor
+  · rw [lt_logb_iff_rpow_lt (by norm_num) (by positivity), lt_div_iff₀ (by norm_num)]; norm_num; linarith
+  · rw [logb_le_iff_le_rpow (by norm_num) (by positivity), div_le_iff₀ (by norm_num)]; norm_num; linarith
 
 end Surpyval.DirectCost
 
@@ -435,3 +503,5 @@ end Surpyval.DirectCost
 #print axioms Surpyval.DirectCost.late_looks_late
 #print axioms Surpyval.DirectCost.late_last_start
 #print axioms Surpyval.DirectCost.late_last_late
+#print axioms Surpyval.DirectCost.below_250
+#print axioms Surpyval.DirectCost.five_steps
