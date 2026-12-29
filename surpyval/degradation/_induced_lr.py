@@ -979,7 +979,9 @@ class _Climbs:
             before = self.value(theta)
             try:
                 theta = self._along_the_edge(self._climb(theta))
-                quieter = _with_best_noise(self.neg_ll, theta)
+                quieter = _with_best_noise(
+                    self.neg_ll, self.fit.fine_value, theta
+                )
             except (ValueError, np.linalg.LinAlgError):
                 # (a matrix of numbers past a double's range, or no looks left)
                 break
@@ -1118,11 +1120,15 @@ def _within(
 
 
 def _with_best_noise(
-    neg_ll: Callable[[npt.NDArray], float], theta: npt.NDArray
+    neg_ll: Callable[[npt.NDArray], float],
+    fine: Callable[[npt.NDArray], float],
+    theta: npt.NDArray,
 ) -> npt.NDArray | None:
     """``theta`` with the noise that is likeliest beside its other
     parameters, 0 among them; ``None`` where that is no likelier than its own
-    by more than rounding."""
+    by more than rounding. Only a place where ``neg_ll`` is right, beside
+    ``fine``, is taken: at a noise of 0 with a ``Sigma`` that is all but
+    singular it can be any number, 1e17 likelier than the fit."""
 
     def at(noise: float) -> npt.NDArray:
         return np.append(theta[:-1], noise)
@@ -1135,7 +1141,14 @@ def _with_best_noise(
         method="bounded",
         options={"xatol": 1e-10 * reach},
     ).x
-    best = min((at(0.0), at(float(found))), key=neg_ll)
+    places = [
+        place
+        for place in (at(0.0), at(float(found)))
+        if abs(neg_ll(place) - fine(place)) <= 1e-6 * max(1.0, abs(here))
+    ]
+    if not places:
+        return None
+    best = min(places, key=neg_ll)
     gain = here - neg_ll(best)
     return best if gain > 1e-12 * max(1.0, abs(here)) else None
 

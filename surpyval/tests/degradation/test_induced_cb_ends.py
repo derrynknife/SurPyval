@@ -266,3 +266,22 @@ def test_a_climb_stops_at_the_most_it_may_look(monkeypatch):
         warnings.simplefilter("ignore")
         whole = norm.ppf(np.ravel(model.induced_cb(300.0, on="ff")))
     assert whole[0] <= stopped[0] and stopped[1] <= whole[1]
+
+
+def test_a_noise_of_0_is_taken_only_where_the_likelihood_is_right():
+    # (the coarser likelihood can be any number there: 1e17 likelier than the
+    # fit, for a place that is not in the region at all)
+    def right(theta):
+        return (theta[-1] - 0.3) ** 2
+
+    def wrong_at_0(theta):
+        return -1e17 if theta[-1] == 0.0 else right(theta)
+
+    at = np.array([1.0, 0.5])
+    found = induced._with_best_noise(wrong_at_0, right, at)
+    np.testing.assert_allclose(found, [1.0, 0.3], atol=1e-6)
+    best = np.array([1.0, 0.3])
+    assert induced._with_best_noise(wrong_at_0, right, best) is None
+    # one that is right at 0 leads there
+    found = induced._with_best_noise(lambda v: v[-1], lambda v: v[-1], at)
+    np.testing.assert_array_equal(found, [1.0, 0.0])
