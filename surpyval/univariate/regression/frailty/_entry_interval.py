@@ -47,6 +47,7 @@ from autograd.tracer import getval
 from scipy.optimize import minimize
 
 import surpyval.utils.boxed_numpy as anp
+from surpyval.utils.aliases import own_name
 from surpyval.utils.no_maximum import warn_no_maximum
 
 from ..proportional_hazards.proportional_hazards_fitter import log_baseline
@@ -186,7 +187,7 @@ def ran_off(
     with np.errstate(all="ignore"):
         if np.any(units == 0) or np.any(at_entry <= ASKED_PAST * units):
             return False
-    if any(dist.name not in _TO_THE_END for dist, _ in baselines):
+    if any(own_name(dist) not in _TO_THE_END for dist, _ in baselines):
         return False
     far = np.array(u, dtype=float)
     free = [far.size - 1]

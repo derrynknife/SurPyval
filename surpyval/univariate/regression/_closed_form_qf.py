@@ -53,7 +53,7 @@ from surpyval.univariate.parametric.distributions.lognormal import (
 )
 from surpyval.univariate.parametric.distributions.normal import Normal_
 from surpyval.univariate.parametric.distributions.weibull import Weibull_
-from surpyval.utils.aliases import class_behind
+from surpyval.utils.aliases import class_behind, has_functions_set
 
 from .kinds import (
     ACCELERATED_FAILURE_TIME,
@@ -167,6 +167,8 @@ def _family(fitter: Any) -> str | None:
         ProportionalOddsFitter,
     )
 
+    if has_functions_set(fitter):
+        return None
     kind = type(fitter)
     if kind is ProportionalHazardsFitter:
         # Only the log-linear link: a custom phi(Z) is any function.

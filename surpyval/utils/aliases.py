@@ -122,6 +122,44 @@ def class_behind(dist: Any) -> "type | None":
     return None if has_functions_set(dist) else type(dist)
 
 
+#: The functions that say what a law is
+_THE_LAW = frozenset("sf ff df hf Hf log_sf log_ff log_df".split())
+
+
+def is_of_the_law(dist: Any, solver: str) -> bool:
+    """Whether the function ``solver`` of ``dist``, which works an answer out
+    by a formula for one law, is of the law that ``dist`` has: no class below
+    the one that wrote it has another ``sf``, ``Hf`` or the like, and none is
+    set on the object. (A subclass that adds nothing to the law keeps it, and
+    one with a law and a solver of its own has that.)
+
+    Examples
+    --------
+    >>> import surpyval as surv
+    >>> from surpyval.utils.aliases import is_of_the_law
+    >>> class Renamed(type(surv.Exponential)):
+    ...     pass
+    >>> class Mine(type(surv.Exponential)):
+    ...     def Hf(self, x, rate):
+    ...         return 0.5 * rate * x
+    >>> [
+    ...     is_of_the_law(law, "_closed_form_mle")
+    ...     for law in (surv.Exponential, Renamed("R"), Mine("M"))
+    ... ]
+    [True, True, False]
+    """
+    if solver in getattr(dist, "__dict__", ()):
+        return True
+    if has_functions_set(dist):
+        return False
+    for kind in type(dist).__mro__:
+        if solver in vars(kind):
+            return True
+        if _THE_LAW & vars(kind).keys():
+            return False
+    return False
+
+
 def is_own(dist: Any) -> bool:
     """Whether ``dist`` is one of SurPyval's own distributions, or processes
     of events, which are what its theorems are about. A user's subclass, or
