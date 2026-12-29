@@ -887,6 +887,9 @@ the gathering law leaves them one, their loss goes to 0 while the gain does not.
 
 With two other causes that both failed in the window this does not hold as it stands: the share of each there need not be kept by one age :math:`t`.
 
+*Supports that start at different ages.* The support of :math:`k` can start later than that of another cause, as a Weibull's does beside a Normal. Part 2 of Theorem 20 and Theorem 26 then hold with every window that opens before the
+support of :math:`k` read from its start on, and with units that entered by then: :math:`k` has no chance before, and what the window of another cause, or of a cause not known, has before does not depend on the law of :math:`k`.
+
 *A law that gathers inside a window.* Where a cause alone has no best law and nothing is proven of the causes together, a fit in which that law, but for a thousandth, lies inside one window that holds all its failures is not
 taken for an answer. This is a rule, and not a theorem.
 
