@@ -1862,7 +1862,7 @@ failure. As the parameters leave every closed and bounded set of* :math:`u, v > 
 4. :math:`u = v = 0`: *half at 0 and half after every age, and in a window with two
    limits a law of the density* :math:`(1 + c / x) / \sqrt{x}`, *with any*
    :math:`c = v / u` *from 0 to* :math:`\infty`. *A row with two finite ends, or an
-   exact failure, in a window that is open on one side rules it out.*
+   exact failure, in a window that is open on one side or on both rules it out.*
 
 *There is a highest point if and only if some member is at least as good as the best.
 (b) Theorems 3 and 4 hold.*
