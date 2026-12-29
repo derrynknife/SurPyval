@@ -66,11 +66,10 @@ lemma sum_moment {θ : ℝ} (hθ : 0 < θ) :
   rw [integral_add (h1.1.const_mul 2) (h2.1.const_mul _), integral_const_mul, integral_const_mul, h1.2, h2.2]
   linarith
 
-/-- **Lemma 1** of `frailty.rst` for the inverse Gaussian, over the variances up to `Θ`. -/
-theorem invGauss_tails (Θ : ℝ) (N : ℕ) :
-    ∃ C c, 0 < c ∧ ∀ θ ∈ Icc 0 Θ, Tails (invGaussLaw θ) N C c := by
-  refine ⟨_, 1, one_pos, fun θ hθ => tails_of_moments (invGaussLaw_isFrailty hθ.1)
-    (B := 2 + 8 * |Θ|) one_pos le_rfl (by linarith [abs_nonneg Θ]) ?_ N⟩
+/-- An inverse Gaussian frailty and its inverse have a bounded mean over the variances up to `Θ`. -/
+lemma invGauss_moments (Θ : ℝ) :
+    1 ≤ 2 + 8 * |Θ| ∧ ∀ θ ∈ Icc 0 Θ, Moments (invGaussLaw θ) 1 (2 + 8 * |Θ|) := by
+  refine ⟨by linarith [abs_nonneg Θ], fun θ hθ => ?_⟩
   rcases hθ.1.eq_or_lt with rfl | h
   · rw [invGaussLaw_zero]
     have : (1 : ℝ) ≤ 2 + 8 * |Θ| := by linarith [abs_nonneg Θ]
@@ -97,6 +96,12 @@ theorem invGauss_tails (Θ : ℝ) (N : ℕ) :
     · filter_upwards [hp.pos] with u hu
       show u ^ (-1 : ℝ) ≤ u + u⁻¹
       rw [rpow_neg_one]; linarith
+
+/-- **Lemma 1** of `frailty.rst` for the inverse Gaussian, over the variances up to `Θ`. -/
+theorem invGauss_tails (Θ : ℝ) (N : ℕ) :
+    ∃ C c, 0 < c ∧ ∀ θ ∈ Icc 0 Θ, Tails (invGaussLaw θ) N C c :=
+  ⟨_, 1, one_pos, fun θ hθ => tails_of_moments (invGaussLaw_isFrailty hθ.1) one_pos le_rfl
+    (invGauss_moments Θ).1 ((invGauss_moments Θ).2 θ hθ) N⟩
 
 lemma invGauss_continuousOn (D : ℕ) {H : ℝ} (hH : 0 < H) :
     ContinuousOn (fun θ => mass (invGaussLaw θ) D H) (Ici 0) := by
@@ -126,7 +131,7 @@ theorem invGauss_best_bounded (hs : d.Spans) (hn : ∀ v, ¬ d.Separates v) {K :
       d.logLik φ' (invGaussLaw θ') ≤ d.logLik φ (invGaussLaw θ) := by
   obtain ⟨Θ, hΘ⟩ := hK.bddAbove
   obtain ⟨C, c, hc, h⟩ := invGauss_tails Θ (Fintype.card F)
-  exact exists_best d hs hn hK hK0 (fun θ hθ => invGaussLaw_isFrailty (hKp θ hθ)) hc
+  exact frailty_exists_best d hs hn hK hK0 (fun θ hθ => invGaussLaw_isFrailty (hKp θ hθ)) hc
     (fun θ hθ => h θ ⟨hKp θ hθ, hΘ hθ⟩) fun D H hH => (invGauss_continuousOn D hH).mono hKp
 
 #print axioms invGauss_tails

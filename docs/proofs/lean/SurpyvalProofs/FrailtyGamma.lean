@@ -162,17 +162,17 @@ lemma gamma_down_bounded {a : ℝ} (ha : 0 < a) {c : ℝ} (hc : 0 < c) (hca : c 
           linarith
       _ ≤ _ := le_max_right _ _
 
-/-- **Lemma 1** of `frailty.rst` for the gamma, over the variances up to `Θ`. -/
-theorem gamma_tails (Θ : ℝ) (N : ℕ) :
-    ∃ C c, 0 < c ∧ ∀ θ ∈ Icc 0 Θ, Tails (gammaLaw θ) N C c := by
+/-- A small power of a gamma frailty, up and down, has a bounded mean over the variances up to `Θ`. -/
+lemma gamma_moments (Θ : ℝ) :
+    ∃ c B, 0 < c ∧ c ≤ 1 ∧ 1 ≤ B ∧ ∀ θ ∈ Icc 0 Θ, Moments (gammaLaw θ) c B := by
   set a := 1 / max Θ 1
   have hm : 0 < max Θ 1 := one_pos.trans_le (le_max_right _ _)
   have ha : 0 < a := by positivity
   have ha1 : a ≤ 1 := by
     rw [div_le_one hm]; exact le_max_right _ _
   obtain ⟨B, hB⟩ := gamma_down_bounded ha (c := a / 2) (by positivity) le_rfl (by linarith)
-  refine ⟨_, a / 2, by positivity, fun θ hθ => tails_of_moments (gammaLaw_isFrailty hθ.1)
-    (B := max B 2) (by positivity) (by linarith) ((by norm_num : (1 : ℝ) ≤ 2).trans (le_max_right _ _)) ?_ N⟩
+  refine ⟨a / 2, max B 2, by positivity, by linarith,
+    (by norm_num : (1 : ℝ) ≤ 2).trans (le_max_right _ _), fun θ hθ => ?_⟩
   rcases hθ.1.eq_or_lt with rfl | h
   · rw [gammaLaw_zero]
     have : (1 : ℝ) ≤ max B 2 := (by norm_num : (1 : ℝ) ≤ 2).trans (le_max_right _ _)
@@ -204,6 +204,12 @@ theorem gamma_tails (Θ : ℝ) (N : ℕ) :
     · rw [gamma_moment hν (by linarith)]
       exact (hB _ haν).trans (le_max_left _ _)
 
+/-- **Lemma 1** of `frailty.rst` for the gamma, over the variances up to `Θ`. -/
+theorem gamma_tails (Θ : ℝ) (N : ℕ) :
+    ∃ C c, 0 < c ∧ ∀ θ ∈ Icc 0 Θ, Tails (gammaLaw θ) N C c := by
+  obtain ⟨c, B, h1, h2, h3, h⟩ := gamma_moments Θ
+  exact ⟨_, c, h1, fun θ hθ => tails_of_moments (gammaLaw_isFrailty hθ.1) h1 h2 h3 (h θ hθ) N⟩
+
 variable {κ ι γ F : Type*} [Fintype κ] [Fintype ι] [Fintype γ] [Fintype F] [DecidableEq γ]
   (d : Data κ ι γ F)
 
@@ -215,7 +221,7 @@ theorem gamma_best_bounded (hs : d.Spans) (hn : ∀ v, ¬ d.Separates v) {K : Se
       d.logLik φ' (gammaLaw θ') ≤ d.logLik φ (gammaLaw θ) := by
   obtain ⟨Θ, hΘ⟩ := hK.bddAbove
   obtain ⟨C, c, hc, h⟩ := gamma_tails Θ (Fintype.card F)
-  exact exists_best d hs hn hK hK0 (fun θ hθ => gammaLaw_isFrailty (hKp θ hθ)) hc
+  exact frailty_exists_best d hs hn hK hK0 (fun θ hθ => gammaLaw_isFrailty (hKp θ hθ)) hc
     (fun θ hθ => h θ ⟨hKp θ hθ, hΘ hθ⟩) fun D H hH => (gamma_continuousOn D hH).mono hKp
 
 #print axioms gamma_tails
