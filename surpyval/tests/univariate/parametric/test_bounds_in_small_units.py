@@ -8,13 +8,19 @@ an 80% bound on the median below was [5.280, 5.591] in units of 1e-6, for
 [5.105, 5.864]. They are worked out in a larger unit there: where
 every age is below 1."""
 
+import re
 import warnings
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
 from numpy.testing import assert_allclose
 
 import surpyval as sp
+from surpyval.univariate.parametric._likelihood_ratio import (
+    said_in_the_callers_unit,
+)
+from surpyval.univariate.parametric.parametric import Parametric
 
 BETA = [3.5, 6.6, 3.8, 5.8, 7.0, 5.5, 7.4, 6.0, 5.0, 3.6, 5.9, 3.8, 5.4, 7.7]
 BETA += [4.9, 4.8, 3.0, 5.6, 7.2, 7.0, 5.0, 5.8, 6.2, 4.7, 6.4, 7.4, 4.8, 8.6]
@@ -116,14 +122,136 @@ def test_at_the_line_both_ways_agree(name, monkeypatch):
                 assert np.array_equal(a, b)
 
 
-def test_a_warning_says_the_unit_of_the_value_it_gives():
-    model = _quiet(sp.Beta4.fit, np.array(BETA) * 1e-6, fixed={"a": 2e-6})
-    with pytest.warns(
-        RuntimeWarning, match="multiply a value of 'b'"
-    ) as caught:
-        model.param_cb("b", method="lr", alpha_ci=0.1)
-    # (and each names the line that asked)
-    assert {each.filename for each in caught} == {__file__}
+_NUMBER = r"(?<![\w#])[-+]?\d+\.?\d*(?:[eE][-+]?\d+)?"
+
+
+def _told(ask, *args, **kwargs):
+    """The texts of the warnings of a bound, each at the line that asked."""
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        ask(*args, method="lr", **kwargs)
+    assert {each.filename for each in caught} <= {__file__}
+    return [str(each.message) for each in caught]
+
+
+def _same_but_for_the_unit(small, usual, unit):
+    """The same words; and a number is the usual one, or that in ``unit``."""
+    assert usual and len(small) == len(usual)
+    scaled = 0
+    for one, other in zip(small, usual, strict=True):
+        assert re.sub(_NUMBER, "#", one) == re.sub(_NUMBER, "#", other)
+        pairs = zip(re.findall(_NUMBER, one), re.findall(_NUMBER, other))
+        for a, b in ((float(a), float(b)) for a, b in pairs):
+            if a != b:
+                # (of values written in six digits, or a crossing far out)
+                assert a == pytest.approx(b * unit, rel=1e-3)
+                scaled += 1
+    return scaled
+
+
+def _edge(u):
+    # the data of test_beta4_no_maximum.py, at an ordinary size
+    x = np.random.default_rng(0).beta(1.5, 3, 50)
+    return sp.Beta4.fit((8 * x + 2) * u)
+
+
+@pytest.mark.parametrize("name", ["a", "b"])
+def test_a_warning_says_its_numbers_in_the_callers_unit(name):
+    # An end of the interval is the extreme observation, and the other is
+    # said to be passed by the region: both in numbers (#2535)
+    unit = 2.0**-20
+    usual, small = _quiet(_edge, 1.0), _quiet(_edge, unit)
+    texts = _told(small.param_cb, name)
+    assert _same_but_for_the_unit(texts, _told(usual.param_cb, name), unit) > 1
+    x = np.asarray(small.surv_data.x)
+    extreme = x.min() if name == "a" else x.max()
+    assert any(f"observation, {extreme:.6g}:" in text for text in texts)
+
+
+def test_a_warning_of_a_walk_says_where_in_the_callers_unit():
+    unit = 2.0**-20
+    usual, small = (
+        _quiet(sp.Beta4.fit, np.array(BETA) * u, fixed={"a": 2 * u})
+        for u in (1.0, unit)
+    )
+    texts = [
+        _told(each.param_cb, "b", alpha_ci=0.1) for each in (small, usual)
+    ]
+    said = [
+        float(re.search(r"at b = (\S+), but", text[0]).group(1))
+        for text in texts
+    ]
+    # (where that walk loses its way depends on the ages' last digits)
+    assert said[0] / unit == pytest.approx(said[1], rel=0.2)
+
+
+class _Model:
+    """What ``said_in_the_callers_unit`` reads of a model."""
+
+    dist = sp.InverseGaussian
+    _lr_unit = Parametric._lr_unit
+    _lr_in_the_callers_unit = Parametric._lr_in_the_callers_unit
+
+
+@pytest.mark.parametrize(
+    "dist, name, value, want",
+    [
+        (sp.Normal, "mu", 3.0, 0.75),
+        (sp.Weibull, "gamma", 3.0, 0.75),
+        (sp.Weibull, "beta", 3.0, 3.0),
+        (sp.Normal, "lfp_p", 0.5, 0.5),
+        (sp.Exponential, "failure_rate", 3.0, 12.0),
+        (sp.LogNormal, "mu", 3.0, 3.0 + np.log(0.25)),
+    ],
+)
+def test_each_role_has_its_way_back(dist, name, value, want):
+    model = _Model()
+    model.dist = dist
+    assert model._lr_in_the_callers_unit(name, value) == value
+    model._lr_said_in = 0.25
+    assert model._lr_in_the_callers_unit(name, value) == want
+
+
+def test_what_a_walk_kept_is_said_and_then_as_it_was():
+    model = _Model()
+    model.dist, model._lr_said_in = sp.Normal, 0.25
+    key, other = ("k",), ("other",)
+    searches = SimpleNamespace(
+        model=model,
+        _lr_open={key: (8.0, 1.5), other: (4.0, 1.0)},
+        _lr_rejected={key: (8.0, 3.5, True)},
+        _lr_far_stop={key: ("sigma", 16.0, "far")},
+    )
+    before = {k: v for k, v in vars(searches).items()}
+    with said_in_the_callers_unit(searches, "mu", key, np.inf) as value:
+        assert value == np.inf
+        assert searches._lr_open == {key: (2.0, 1.5), other: (4.0, 1.0)}
+        assert searches._lr_rejected[key] == (2.0, 3.5, True)
+        assert searches._lr_far_stop[key] == ("sigma", 4.0, "far")
+    assert all(getattr(searches, k) is v for k, v in before.items())
+    # A side that was reached is checked where it is, in the larger unit
+    with said_in_the_callers_unit(searches, "mu", ("none",), 8.0) as value:
+        assert value == 8.0
+
+
+def test_a_second_range_is_said_in_the_callers_unit():
+    texts = []
+    for unit in (1.0, 0.25):
+        model = sp.Rayleigh.fit(X)
+        model._lr_said_in = unit
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            for kind, at in (("df", [3.0]), ("sf", [3.0]), ("mean", None)):
+                end = (0, 0.25, 0.5)
+                model._warn_second_range([end], (kind, at), 0.05, "two-sided")
+        texts.append([str(each.message) for each in caught])
+    (rate, share, mean), (rate_4, share_4, mean_4) = texts
+    assert "on df at 3 " in rate and "from 0.25 to 0.5," in rate
+    assert "on df at 0.75 " in rate_4 and "from 1 to 2," in rate_4
+    assert "bound_check(0.75, on='df'" in rate_4
+    assert "on sf at 0.75 " in share_4 and "from 0.25 to 0.5," in share_4
+    assert "from 0.25 to 0.5," in mean
+    assert "from 0.0625 to 0.125," in mean_4
 
 
 def test_the_side_and_a_one_sided_bound():
@@ -210,3 +338,20 @@ def test_a_survival_with_a_spread_that_is_held(on):
     )
     a = _quiet(usual.cb, t, on=on, method="lr")
     assert_allclose(_quiet(small.cb, t * u, on=on, method="lr"), a, rtol=1e-9)
+
+
+@pytest.mark.parametrize("lfp", [False, True])
+def test_the_ages_a_warning_names_are_the_callers(lfp, monkeypatch):
+    # ... of a band whose searches do not settle, and of one not found
+    unit = 2.0**-20
+    fit = sp.Normal.fit(X * unit, tr=None if lfp else 12 * unit, lfp=lfp)
+    larger, its_unit = fit._lr_in_a_larger_unit("sf")
+    searches = larger._lr_extended() or larger._lr_searches()
+    monkeypatch.setattr(
+        type(searches), "_lr_still_unsettled", lambda *args: [0, 2]
+    )
+    t = np.array([8.0, 5.0, 3.0]) * unit
+    texts = _told(fit.cb, t, on="sf")
+    named = t[[2, 0]].tolist()
+    assert any(f"bound at t = {named} at alpha" in text for text in texts)
+    assert searches._lr_said_times(t / its_unit) == t.tolist()

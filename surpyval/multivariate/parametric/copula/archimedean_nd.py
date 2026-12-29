@@ -211,7 +211,8 @@ def _derivatives(name: str, log_t: Any, theta: float, order: int) -> tuple:
         jq = onp.array(q).reshape((-1,) + (1,) * log_t.ndim)
         h[0] = 1.0
         for n in range(1, order + 1):
-            h[n] = x * onp.sum(jq[:n] * h[n - 1 :: -1][:n], axis=0) / n
+            parts: npt.NDArray = jq[:n] * h[n - 1 :: -1][:n]
+            h[n] = x * onp.sum(parts, axis=0) / n
         return -x, h
     # Frank and Joe: -psi' is a multiple of e^(T w) (1 - Q(w))^(-b), with
     # Q_n = T^n / n! / (e^r - 1), r the distance to the singularity (b = 1
@@ -241,7 +242,8 @@ def _derivatives(name: str, log_t: Any, theta: float, order: int) -> tuple:
     for n in range(1, order):
         e[n] = e[n - 1] * T / n
     for n in range(1, order + 1):
-        h[n] = onp.sum(e[:n] * P[n - 1 :: -1][:n], axis=0) / n
+        parts = e[:n] * P[n - 1 :: -1][:n]
+        h[n] = onp.sum(parts, axis=0) / n
     base = onp.log(alpha) - beta * _log1mexp_exp(log_t) - T + log_t
     return base, h
 

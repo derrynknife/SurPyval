@@ -63,8 +63,9 @@ def test_an_accelerated_model(no_search):
 
 def test_the_effect_of_a_fading_exposure(no_search):
     """The profile of the effect, all else free, has half the deviance 1.9143
-    at 0.01106 and 1.9395 at 0.01108, about the critical 1.9207, and 18.3 at
-    0.018; the region's search went on for ever."""
+    at 0.01106 and 1.9395 at 0.01108, about the critical 1.9207, and does not
+    come back: 24.7 at 0.02, 212 at 0.1, 269.8 without bound. The region's
+    search went on for ever."""
     fading = sp.JointPH(
         sp.Weibull, link="cumulative", weight=("exponential", 180.0)
     )
@@ -264,3 +265,63 @@ def test_a_fit_that_is_no_peak_is_left_to_the_search(model):
     other.maximum = "local maximum"
     with pytest.raises(_newton.NotFound, match="no peak"):
         _newton.bounds(other, "beta", 3.84, (1.0,), float(other.neg_ll()))
+
+
+class _Made:
+    """A region made up in two dimensions, that a wave goes over."""
+
+    around, bend = _newton.Space.around, _newton.Space.bend
+
+    def __init__(self, high, often, turn):
+        self.wave, self.w_hat, self.edges = (
+            (high, often, turn),
+            np.zeros(2),
+            {},
+        )
+
+    def F(self, z):
+        high, often, turn = self.wave
+        wave = np.sin(often * z[0] + turn) * np.sin(often * z[1])
+        return float(0.5 * (z @ z) * (1 + high * wave))
+
+    def slope(self, z):
+        h = 1e-6 * np.eye(2)
+        return np.array([self.F(z + e) - self.F(z - e) for e in h]) / 2e-6
+
+
+class _Along:
+    def __init__(self, angle):
+        self.d = np.array([np.cos(angle), np.sin(angle)])
+
+    def __call__(self, z):
+        return float(self.d @ z)
+
+    def slope(self, z):
+        return self.d
+
+    def bend(self, z, h):
+        return np.zeros((2, 2))
+
+
+@pytest.mark.parametrize("k, first", [(286, 2.586), (463, 2.359)])
+def test_another_branch_beyond_the_end_is_met(k, first, monkeypatch):
+    """The steps come to an end at 1.95 and 1.97, but the profile is in the
+    region on another branch there, and leaves it at ``first``."""
+    rng = np.random.default_rng([777, k])
+    made = _Made(
+        rng.uniform(0, 0.5), rng.uniform(0.5, 2), rng.uniform(0, 6.28)
+    )
+    along = _Along(rng.uniform(0, 6.28))
+    with pytest.raises(_newton.NotFound, match="another branch"):
+        _newton.end(made, along, 3.84)
+    monkeypatch.setattr(_newton, "_no_other_branch", lambda *args: None)
+    assert _newton.end(made, along, 3.84)[0] < first - 0.3
+
+
+def test_an_item_away_from_its_mode_is_left_to_the_search(model, monkeypatch):
+    best = model.neg_ll()
+    space = _newton.Space(model, best)
+    count = iter([3, 4])
+    monkeypatch.setattr(_newton, "unsettled_searches", lambda: next(count))
+    with pytest.raises(_newton.NotFound, match="mode was not found"):
+        space.F(np.zeros(space.w_hat.size))

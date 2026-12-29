@@ -529,11 +529,11 @@ def climb(
 ) -> Array:
     """Where Newton's method leads to from ``at``, inside ``[lower,
     upper]``: a place to take a proof from, and no part of one."""
-    at, low, high = _bounded(at, lower, upper)
-    value = float(evaluate(terms, at[None], at[None]).value.mid[0])
+    here, low, high = _bounded(at, lower, upper)
+    value = float(evaluate(terms, here[None], here[None]).value.mid[0])
     for _ in range(steps):
-        g, information = _information(terms, at)
-        held = ((at <= low) & (g < 0)) | ((at >= high) & (g > 0))
+        g, information = _information(terms, here)
+        held = ((here <= low) & (g < 0)) | ((here >= high) & (g > 0))
         free = np.flatnonzero(~held)
         if not free.size:
             break
@@ -543,10 +543,10 @@ def climb(
         scale = np.sqrt(np.maximum(np.abs(np.diag(part)), 1e-300))
         w, V = np.linalg.eigh(part / np.outer(scale, scale))
         w = np.maximum(np.abs(w), 1e-10)
-        step = np.zeros(at.size)
+        step = np.zeros(here.size)
         step[free] = (V @ ((V.T @ (g[free] / scale)) / w)) / scale
         for _ in range(40):
-            point = np.clip(at + step, low, high)
+            point = np.clip(here + step, low, high)
             there = float(
                 evaluate(terms, point[None], point[None]).value.mid[0]
             )
@@ -555,12 +555,12 @@ def climb(
             step *= 0.5
         else:
             break
-        small = np.all(np.abs(point - at) <= 4.0 * _EPS * np.abs(at))
+        small = np.all(np.abs(point - here) <= 4.0 * _EPS * np.abs(here))
         done = small or there - value <= _EPS * abs(value)
-        at, value = point, there
+        here, value = point, there
         if done:
             break
-    return at
+    return here
 
 
 # -- the search ---------------------------------------------------------------

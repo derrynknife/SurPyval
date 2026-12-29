@@ -2445,6 +2445,11 @@ class LikelihoodRatioSearches:
         except Exception:
             return None
 
+    def _lr_said_times(self, t: npt.NDArray) -> list[float]:
+        """The times ``t`` as a warning names them: these, where the
+        searches have no other unit than the one who asked."""
+        return [float(v) for v in t]
+
     @staticmethod
     def _lr_still_unsettled(
         found: Any,
@@ -2568,7 +2573,7 @@ class LikelihoodRatioSearches:
         if at:
             t = np.atleast_1d(t).astype(float)
             warn_unsettled(
-                f"at t = {sorted({float(t[i]) for i in at})}",
+                f"at t = {sorted(set(self._lr_said_times(t[at])))}",
                 asked_alpha,
                 asked,
                 self._lr_instead(),
@@ -2682,7 +2687,7 @@ class LikelihoodRatioSearches:
         if unsettled is not None:
             unsettled += [(i, sign * s) for i, s in unsettled_at]
         if failed:
-            at = sorted({float(t[i]) for i in failed})
+            at = sorted(set(self._lr_said_times(t[failed])))
             warnings.warn(
                 f"{NOT_FOUND}t = {at} (the constrained optimiser "
                 "failed from every start); nan is returned there. "

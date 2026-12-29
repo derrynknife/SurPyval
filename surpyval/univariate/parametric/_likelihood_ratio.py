@@ -561,6 +561,55 @@ class ParametricProblem(LikelihoodProblem):
         return limits
 
 
+#: Where the searches keep values of a parameter for their warnings: at the
+#: side's key, one value, a value and more, or a parameter's name and value
+_SAID_OF_A_SIDE = (
+    "_lr_above",
+    "_lr_open",
+    "_lr_rejected",
+    "_lr_unresolved",
+    "_lr_far_stop",
+)
+
+
+@contextmanager
+def said_in_the_callers_unit(
+    searches: Any, name: str, key: tuple, value: float
+) -> Iterator[float]:
+    """Within it, what ``searches`` kept of the side ``key`` of parameter
+    ``name`` for the engine's warnings is in the unit of the model that was
+    asked, where these are of that model in a larger unit
+    (``LikelihoodRatioMixin._lr_in_a_larger_unit``). It gives the side's
+    ``value``, in that unit too where the warning says it: at an open side,
+    or one whose profile rose above the fit. Elsewhere the engine checks the
+    side at it."""
+    model = searches.model
+    if model._lr_unit() == 1.0:
+        yield value
+        return
+    kept = {
+        at: searches.__dict__[at]
+        for at in _SAID_OF_A_SIDE
+        if key in searches.__dict__.get(at, {})
+    }
+    own = model._lr_in_the_callers_unit
+    for at, sides in kept.items():
+        said = sides[key]
+        if at == "_lr_far_stop":
+            other, reached, *rest = said
+            said = (other, own(other, reached), *rest)
+        elif isinstance(said, tuple):
+            said = (own(name, said[0]), *said[1:])
+        else:
+            said = own(name, said)
+        searches.__dict__[at] = {**sides, key: said}
+    try:
+        told = "_lr_above" in kept or "_lr_open" in kept
+        yield own(name, value) if told else value
+    finally:
+        searches.__dict__.update(kept)
+
+
 #: The most that the negative log-likelihood may rise from the fit to where
 #: the searches of functions start (``ParametricSearches._lr_of_functions``)
 _LR_THE_SAME = 1e-7
@@ -586,6 +635,11 @@ class ParametricSearches(EstimateAtOneHalf):
 
     def _lr_extended(self) -> Any:
         return self.model._lr_extended()
+
+    def _lr_said_times(self, t: npt.NDArray) -> list[float]:
+        """``LikelihoodRatioSearches._lr_said_times``, in the unit of the
+        model that was asked (``LikelihoodRatioMixin._lr_unit``)."""
+        return super()._lr_said_times(t * self.model._lr_unit())
 
     def _lr_limits(self) -> list[tuple[float, float]]:
         """The engine's, but an end of the support whose likelihood is
@@ -943,13 +997,17 @@ class ParametricSearches(EstimateAtOneHalf):
             which = "smallest" if direction > 0 else "largest"
             warnings.warn(
                 f"The likelihood-ratio {side} bound on '{name}' is the "
-                f"{which} observation, {value:.6g}: the data do not exclude "
+                f"{which} observation, "
+                f"{self.model._lr_in_the_callers_unit(name, value):.6g}: "
+                "the data do not exclude "
                 f"any value up to it at this level. {why}",
                 RuntimeWarning,
                 stacklevel=caller_stacklevel(),
             )
             return
-        super()._lr_side_warnings(name, idx, crit, direction, value)
+        key = self._lr_key(idx, crit, direction)
+        with said_in_the_callers_unit(self, name, key, value) as said:
+            super()._lr_side_warnings(name, idx, crit, direction, said)
         if why is not None and np.isfinite(value) and value != 0:
             self._warn_side_unbounded(name, idx, crit, direction, value)
 
@@ -1074,6 +1132,7 @@ class ParametricSearches(EstimateAtOneHalf):
         ends, able = self._lr_reached_ends(crit), self._lr_able_ends()
         if not ends:
             return
+        said = self.model._lr_in_the_callers_unit(name, value)
         if len(able) == 1:
             shape = 0 if able[0] == self.dist.support_param_index[0] else 1
             if idx == able[0] or (
@@ -1088,7 +1147,7 @@ class ParametricSearches(EstimateAtOneHalf):
             "Smith 1985). The data cannot rule out that degenerate fit at "
             f"this level, and it goes with values of '{name}' past the "
             f"{'upper' if direction > 0 else 'lower'} bound returned, "
-            f"{value:.6g}, which is where the profile followed from the "
+            f"{said:.6g}, which is where the profile followed from the "
             "estimate crosses the critical value. Use method='wald' instead, "
             "a larger alpha_ci, or a fit with how='MPS' and its bootstrap "
             "bounds.",
@@ -1654,25 +1713,6 @@ def _short_of_its_edge(
 _SMALL_AGES = 1.0
 
 
-def _in_units_of(name: str, unit: float, ask: Callable[[], Any]) -> Any:
-    """What ``ask`` gives: a bound on the parameter ``name``, searched for in
-    times of ``unit``. A warning that gives a value of it says so."""
-    # (no context manager of this module: the warnings are to name the line
-    # of the caller, and not one of contextlib)
-    with warnings.catch_warnings(record=True) as caught:
-        warnings.simplefilter("always")
-        found = ask()
-    for each in caught:
-        text = str(each.message)
-        if f"{name} = " in text or "bound returned, " in text:
-            text += (
-                f" (This bound was searched for in times of {unit:g}: "
-                f"multiply a value of '{name}' given here by {unit:g}.)"
-            )
-        warnings.warn(text, each.category, stacklevel=caller_stacklevel())
-    return found
-
-
 def kind_is_solved(kind: str) -> bool:
     """Whether bounds of ``kind`` can be solved directly
     (``LikelihoodRatioMixin._lr_solved``): on a parameter, a quantile, and
@@ -1767,9 +1807,29 @@ class LikelihoodRatioMixin:
         kept = self.__dict__.get("_lr_larger_unit")
         if kept is None or kept[0] != key:
             unit = float(2.0 ** np.floor(np.log2(largest)))
-            found = self.rescale_time(unit), unit
+            model = self.rescale_time(unit)
+            # (what its warnings say is in the unit of this one)
+            model.__dict__["_lr_said_in"] = unit
+            found = model, unit
             kept = self.__dict__["_lr_larger_unit"] = key, found
         return kept[1]
+
+    def _lr_unit(self) -> float:
+        """The unit of this model's times in those of the model that was
+        asked: 1, but for one that ``_lr_in_a_larger_unit`` made."""
+        return float(self.__dict__.get("_lr_said_in", 1.0))
+
+    def _lr_in_the_callers_unit(self, name: str, value: float) -> float:
+        """``value`` of the parameter ``name`` as the warnings say it: in
+        the unit of the model that was asked (``_lr_unit``)."""
+        unit = self._lr_unit()
+        if unit == 1.0:
+            return value
+        roles = dict(zip(self.dist.param_map, self.dist._time_roles))
+        role = "time" if name == "gamma" else roles.get(name, "shape")
+        if role == "log_time":
+            return value + float(np.log(unit))
+        return value * {"time": unit, "rate": 1.0 / unit}.get(role, 1.0)
 
     def _lr_summary_in_a_larger_unit(
         self,
@@ -1968,12 +2028,7 @@ class LikelihoodRatioMixin:
         is_time = name == "gamma" or roles[idx : idx + 1] == ("time",)
         if larger is not None and is_time:
             model, unit = larger
-            found = _in_units_of(
-                name,
-                unit,
-                lambda: model._param_cb_lr(name, alpha_ci, bound),
-            )
-            return found * unit
+            return model._param_cb_lr(name, alpha_ci, bound) * unit
         with bound_as_asked(instead=advice(self, name, alpha_ci, bound)):
             out = self._lr_searches()._param_cb_lr(name, alpha_ci, bound)
             out = self._lr_up_to_a_gap(out, name, alpha_ci, bound)
@@ -2014,7 +2069,10 @@ class LikelihoodRatioMixin:
         if larger is not None:
             model, unit = larger
             ages = np.asarray(t, dtype=float) / unit
-            found = model._cb_lr(ages, on, alpha_ci, bound)
+            # (the check to make is of this model, at its own times)
+            instead = function_advice(self, on, t, alpha_ci, bound)
+            with bound_as_asked(instead=instead):
+                found = model._cb_lr(ages, on, alpha_ci, bound)
             return found / unit if on in ("hf", "df") else found
         instead = function_advice(self, on, t, alpha_ci, bound)
         with bound_as_asked(instead=instead):
@@ -2177,6 +2235,7 @@ class LikelihoodRatioMixin:
         """Warn that the level allows values of parameter ``name`` past its
         bound that are not joined to its range, ``within`` one of them."""
         side = "" if bound == "two-sided" else f", bound={bound!r}"
+        within = self._lr_in_the_callers_unit(name, within)
         warnings.warn(
             f"The likelihood-ratio bound on '{name}'"
             f"{side_text(alpha_ci, bound)} is the end of the range of values "
@@ -2264,6 +2323,13 @@ class LikelihoodRatioMixin:
         whatever ``cs_cb`` was asked for. The check it names holds a value
         well inside the range (``_well_inside``), where there is one."""
         kind, at = what
+        unit = self._lr_unit()
+        if at is not None and kind != "qf":
+            at = np.asarray(at, dtype=float) * unit
+        times = {"hf": 1.0 / unit, "df": 1.0 / unit}
+        times |= dict.fromkeys(("qf", "mean", "mrl", "rmst"), unit)
+        size = times.get(kind, 1.0)
+        apart = [(i, near * size, far * size) for i, near, far in apart]
         edges = {0.0, np.inf, -np.inf}
         if kind in ("sf", "ff", "R", "F"):
             edges.add(1.0)
