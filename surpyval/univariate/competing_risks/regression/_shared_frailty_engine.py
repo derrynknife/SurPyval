@@ -55,6 +55,10 @@ NO_FRAILTY = 1e-12
 _SCALES = {"Weibull": (0, -1.0), "Exponential": (0, 1.0)}
 
 
+#: How steep a law is taken in :meth:`CausePart.steep`
+_STEEP = 200.0
+
+
 @dataclass
 class CausePart:
     """One cause in the parameter vector: its baseline ``dist``, where its
@@ -72,6 +76,18 @@ class CausePart:
         the direction in which the hazard grows without bound; ``None`` for a
         baseline of which a multiple is no baseline of the family."""
         return _SCALES.get(name_of_ours(self.dist))
+
+    def steep(self, age: float) -> list[float] | None:
+        """Baseline parameters with a hazard next to none until ``age`` and
+        a large one after it, by the law's own shape: a Gamma's ``1 - c /
+        t``, a LogNormal's ``log(t / c) / t`` and a LogLogistic's ``1 / t``,
+        ``c`` the age. ``None`` for the other laws."""
+        near = {
+            "Gamma": [_STEEP * age, _STEEP],
+            "LogNormal": [np.log(age), 1 / _STEEP],
+            "LogLogistic": [age, _STEEP],
+        }
+        return near.get(name_of_ours(self.dist) or "")
 
     @property
     def base(self) -> slice:
@@ -143,26 +159,34 @@ class Likelihood:
         return out
 
     def _cumulative(
-        self, v: Any, ops: Any, counted: npt.NDArray | None = None
+        self,
+        v: Any,
+        ops: Any,
+        counted: npt.NDArray | None = None,
+        scales: Any = None,
     ) -> tuple[Any, Any, Any]:
         """``(ll, H, A)``: the failures' log hazards, summed (without the
         frailty), and each group's summed all-cause cumulative hazard
         given ``u = 1``, to its rows' times and to their entries (with
         ``by_unit``, ``H`` counts only what is after them and ``A`` is
         0). ``counted`` says of each cause and row whether its hazard is
-        in the sums, if not all are."""
+        in the sums, if not all are, and ``scales`` is added to each cause's
+        log hazard, if anything is."""
         xp = ops.np
         ll: Any = 0.0
         at_x: Any = np.zeros(self.late.size)
         at_tl: Any = np.zeros(self.entry.size)
         every = np.ones((len(self.parts), self.x.size))
-        for part, share in zip(
-            self.parts, every if counted is None else counted
+        scales = np.zeros(len(self.parts)) if scales is None else scales
+        for k, (part, share) in enumerate(
+            zip(self.parts, every if counted is None else counted)
         ):
             params = v[part.base]
-            log_eta: Any = np.zeros(self.x.size)
+            log_eta: Any = scales[k] + np.zeros(self.x.size)
             if part.kept.size:
-                log_eta = xp.dot(self.Z[:, part.kept], v[part.coef])
+                log_eta = scales[k] + xp.dot(
+                    self.Z[:, part.kept], v[part.coef]
+                )
             f = part.failed
             log_h0 = log_hazard(part.dist, self.x[f], params, xp)
             ll = ll + xp.sum(self.n[f] * (log_h0 + log_eta[f]))
@@ -222,7 +246,12 @@ class Likelihood:
         return -ll
 
     def neg_ll_grown(
-        self, v: Any, ops: Any, rate: npt.NDArray, left_out: npt.NDArray
+        self,
+        v: Any,
+        ops: Any,
+        rate: npt.NDArray,
+        left_out: npt.NDArray,
+        scales: Any = None,
     ) -> Any:
         """The limit of :meth:`neg_ll` as the log hazard of each cause and
         row grows from what it is at ``v`` by ``rate`` times an amount
@@ -234,12 +263,14 @@ class Likelihood:
         group's fastest growth, and so has a late entry of each group with a
         failure that grows (``_growing_groups``). The groups ``left_out``,
         with no failure, are not in it: a bound on it with any growth of
-        theirs, as their likelihood is at most 1."""
+        theirs, as their likelihood is at most 1. ``scales`` is added to each
+        cause's log hazard, for the multiples of hazards that are none of the
+        model's."""
         xp, theta = ops.np, v[-1]
         G = np.zeros(self.n_groups)
         np.maximum.at(G, self.inv[self.late], rate[:, self.late].max(axis=0))
         same = np.abs(rate - G[self.inv]) < 1e-7
-        ll, H, A = self._cumulative(v, ops, same.astype(float))
+        ll, H, A = self._cumulative(v, ops, same.astype(float), scales)
         grown = (G > 0) & ~left_out
         still = np.where((G > 0) | left_out, 0.0, 1.0)
         ll = ll + xp.sum(group_frailty_ll(self.D, still * H, theta, ops))

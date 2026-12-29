@@ -1047,6 +1047,26 @@ def test_the_ways_for_the_hazards_of_some_groups_to_grow(late):
     assert ways_to_grow(CompetingRisksFrailty.fit(**rows)._lik) == ([], True)
 
 
+def test_a_larger_familys_limit_does_not_open_an_end():
+    """The limit of the groups at 0 alone is inside the 95% region of
+    multiples of a LogLogistic's hazards, which are no LogLogistic's: the
+    ends are those that a profile has (2.770 at 0), and are said not to be
+    shown to be ends."""
+    rows = {**_groups_apart(0), "distribution": LogLogistic}
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = CompetingRisksFrailty.fit(**rows)
+    ways, _ = model._ways()
+    inside = [model._limit_on(j) < chi2.ppf(0.95, 1) for j in range(2)]
+    at_0 = [(way.at(np.zeros((1, 1))) > 0).any() for way in ways]
+    assert inside == at_0
+    # (those at 1 grow by the coefficients alone, and are the model's own)
+    assert [model._is_own(way) for way in ways] == [not a for a in at_0]
+    with pytest.warns(UserWarning, match="is not shown to have an end"):
+        ends = model.cb([5.0, 5.0], [[0], [1]], on="Hf", method="lr")
+    np.testing.assert_allclose(ends[:, 1], [2.770, 3.464], atol=2e-3)
+
+
 def _two_covariates(seed):
     """Twelve groups of three, all entered late, and two covariates that are
     the same for all of a group: three groups of each pattern."""
