@@ -32,8 +32,8 @@ The models of the conformance suite, on the data that each is registered with. T
      - Argued
      - Open
    * - Is there a best answer?
-     - 143
-     - 53
+     - 142
+     - 54
      - 59
      - 46
    * - How many peaks?
@@ -47,8 +47,8 @@ The models of the conformance suite, on the data that each is registered with. T
      - 15
      - 216
    * - Is the fit in hand it?
-     - 107
-     - 52
+     - 105
+     - 54
      - 78
      - 64
 
@@ -983,7 +983,7 @@ One sample, by maximum likelihood
 - **Weibull, with solve=True** (With truncation, any censoring)
 
   - *How many peaks?* ``many_peaks``
-  - *Is the fit in hand it?* ``weibull_solved``, ``method_ends``, ``ceiling_over_strip``, ``ceiling_small_shapes``, ``ceiling_from_worse_rows``, ``ceiling_large_shapes``, ``walk_covers``
+  - *Is the fit in hand it?* ``weibull_solved``, ``weib_package_serves``, ``method_ends``, ``ceiling_over_strip``, ``ceiling_small_shapes``, ``ceiling_from_worse_rows``, ``ceiling_large_shapes``, ``walk_covers``
 
 - **Gumbel, GumbelLEV** (With truncation, any censoring)
 
@@ -1463,7 +1463,7 @@ One sample, with an option
 
 - **With a limited share: Gamma, Beta, Gompertz** (No failure at a known age, without windows)
 
-  - *Is there a best answer?* In part only. Lean has it for the Gamma and the Beta (``limited_share_gamma_best``, ``limited_share_beta_best``), and not for the Gompertz.
+  - *Is there a best answer?* In part only. Lean has for a Gamma and a Beta that there is a best answer where some unit failed between two ages (``limited_share_gamma_exists``, ``limited_share_beta_exists``: both inside the support) and no one age explains every unit that failed. It has not this condition, which is exact, nor a Gompertz.
 
 - **With an offset: Weibull, LogLogistic, LogNormal** (Without windows, any censoring)
 
@@ -3674,10 +3674,10 @@ Competing risks and multi-state
    * - ``ParametricCompetingRisks``
      - Interval or left censored, two causes or more, a cause with a shape of its own
      - Likelihood
-     - Enough, *proven*: :doc:`Theorem 19 </proofs/multistate>`, :doc:`Theorem 20 </proofs/multistate>`, :doc:`Theorem 25 </proofs/multistate>`, :doc:`Theorem 26 </proofs/multistate>`
+     - Enough, *worked out, not checked by Lean*: :doc:`Theorem 19 </proofs/multistate>`, :doc:`Theorem 20 </proofs/multistate>`, :doc:`Theorem 25 </proofs/multistate>`, :doc:`Theorem 26 </proofs/multistate>`
      - Open
      - Open
-     - On request: two causes, every cause known, no late entry (gives up on some), *proven*: :doc:`Theorem 22 </proofs/multistate>`, :doc:`Theorem 23 </proofs/multistate>`
+     - On request: two causes, every cause known, no late entry (gives up on some), *worked out, not checked by Lean*: :doc:`Theorem 22 </proofs/multistate>`, :doc:`Theorem 23 </proofs/multistate>`
      - ``univariate/competing_risks/_alone.py``, ``univariate/competing_risks/_shape_ratio_proof.py``
    * - ``ParametricCompetingRisksRegression``
      - Interval or left censored, any other
@@ -3685,7 +3685,7 @@ Competing risks and multi-state
      - Open
      - Open
      - Open
-     - On request: two causes, every cause known, no late entry, covariates that act linearly (gives up on some), *proven*: :doc:`Theorem 22 </proofs/multistate>`, :doc:`Theorem 23 </proofs/multistate>`
+     - On request: two causes, every cause known, no late entry, covariates that act linearly (gives up on some), *worked out, not checked by Lean*: :doc:`Theorem 22 </proofs/multistate>`, :doc:`Theorem 23 </proofs/multistate>`
      - ``univariate/competing_risks/_shape_ratio_proof.py``
    * - ``ParametricMultiState``
      - Moves known only to lie between two times, constant hazards
@@ -3706,10 +3706,10 @@ Competing risks and multi-state
    * - ``ParametricMultiState``, ``ParametricPanelMultiState``
      - Units that leave one state for good, by several ways with a shape each: moves known only to lie between two times, or visits
      - Likelihood
-     - Enough, *proven*: :doc:`Theorem 19 </proofs/multistate>`, :doc:`Theorem 20 </proofs/multistate>`, :doc:`Theorem 25 </proofs/multistate>`, :doc:`Theorem 26 </proofs/multistate>`
+     - Enough, *worked out, not checked by Lean*: :doc:`Theorem 19 </proofs/multistate>`, :doc:`Theorem 20 </proofs/multistate>`, :doc:`Theorem 25 </proofs/multistate>`, :doc:`Theorem 26 </proofs/multistate>`
      - Open
      - Open
-     - On request: two ways, no late entry (gives up on some), *proven*: :doc:`Theorem 22 </proofs/multistate>`, :doc:`Theorem 23 </proofs/multistate>`
+     - On request: two ways, no late entry (gives up on some), *worked out, not checked by Lean*: :doc:`Theorem 22 </proofs/multistate>`, :doc:`Theorem 23 </proofs/multistate>`
      - ``multistate/_answers.py``, ``univariate/competing_risks/_alone.py``, ``univariate/competing_risks/_shape_ratio_proof.py``
    * - ``ParametricMultiState``, ``ParametricMultiStateRegression``
      - Moves between two times, or units seen only because they reached a state, any other: with covariates, shapes or several ways
@@ -3749,7 +3749,7 @@ Competing risks and multi-state
      - Enough, *proven*: :doc:`Theorem 10 </proofs/multistate>`, :doc:`Theorem 13 </proofs/multistate>`
      - No limit, *proven*: :doc:`Theorem 11 </proofs/multistate>`
      - No, *worked out, not checked by Lean*: :doc:`Theorem 11 </proofs/multistate>`
-     - On request: most data; the cover can give up, *proven*: :doc:`Theorem 12 </proofs/multistate>`
+     - On request: most data; the cover can give up, *worked out, not checked by Lean*: :doc:`Theorem 12 </proofs/multistate>`
      - ``multistate/_two_way_proof.py``
    * - ``PanelMultiStateRegression``
      - Every move into a state that is never left, no move seen across a change of the rates
@@ -3838,7 +3838,7 @@ Competing risks and multi-state
 
 - **ParametricCompetingRisks** (Interval or left censored, two causes or more, a cause with a shape of its own)
 
-  - *Enough:* (*proven*: :doc:`Theorem 19 </proofs/multistate>`, :doc:`Theorem 20 </proofs/multistate>`, :doc:`Theorem 25 </proofs/multistate>`, :doc:`Theorem 26 </proofs/multistate>`) Take each cause by itself, its own failures as they are and every other unit as still running when it was last seen working. The cause then needs a failure at a known age, or in a window that opens after the start, and no one age may fit every one of these units, and no unit entered after the start.
+  - *Enough:* (*worked out, not checked by Lean*: :doc:`Theorem 19 </proofs/multistate>`, :doc:`Theorem 20 </proofs/multistate>`, :doc:`Theorem 25 </proofs/multistate>`, :doc:`Theorem 26 </proofs/multistate>`) The law of each cause has a location and a slope (a Weibull, LogNormal, LogLogistic, Normal, Logistic, Gumbel or GumbelLEV), or is an Exponential or a Rayleigh. Take each cause by itself, its own failures as they are and every other unit as still running when it was last seen working. The cause then needs a failure at a known age, or in a window that opens after the start, and no one age may fit every one of these units, and no unit entered after the start.
   - *There is none where:* (*argued*) Every failure from a cause was in windows that all open at one age, by when every other unit was last known to be working and every other cause's window had ended; or at one known age that every unit allows; or, where no unit entered after the start: one age is inside the window of every unit; or every unit was seen at one age only, and none is running, or some law can begin before the window; or, of two causes, all the failures of one were in the last window, by the opening of which every other unit was last known to be working or had failed, but for those that failed in that same window
   - *Just enough:* ``sp.ParametricCompetingRisks.fit([[1, 2], [2, 4], [3, 3], [5, 6], [6, 6], [7, 9], [9, 9]], ["a", "b", "a", "b", "b", "a", None], c=[2, 2, 0, 2, 0, 2, 1], dist=sp.Weibull)``
   - *Just short:* ``sp.ParametricCompetingRisks.fit([[1, 2], [3, 4], [5, 6]], ["a", "a", "b"], c=[2, 2, 2], dist=sp.Weibull)``
@@ -3853,7 +3853,7 @@ Competing risks and multi-state
 
 - **ParametricMultiState, ParametricPanelMultiState** (Units that leave one state for good, by several ways with a shape each: moves known only to lie between two times, or visits)
 
-  - *Enough:* (*proven*: :doc:`Theorem 19 </proofs/multistate>`, :doc:`Theorem 20 </proofs/multistate>`, :doc:`Theorem 25 </proofs/multistate>`, :doc:`Theorem 26 </proofs/multistate>`) What ``ParametricCompetingRisks`` needs of the same units, each way out as a cause.
+  - *Enough:* (*worked out, not checked by Lean*: :doc:`Theorem 19 </proofs/multistate>`, :doc:`Theorem 20 </proofs/multistate>`, :doc:`Theorem 25 </proofs/multistate>`, :doc:`Theorem 26 </proofs/multistate>`) What ``ParametricCompetingRisks`` needs of the same units, each way out as a cause.
   - *There is none where:* (*argued*) It is so for ``ParametricCompetingRisks``
   - *Just enough:* ``sp.ParametricMultiState.fit([[1, 2], [2, 4], [3, 3], [5, 6], [6, 6], [7, 9], [9, 9]], ["b", "d", "b", "d", "d", "b", None], ["a"] * 7, dist=sp.Weibull)``
   - *Just short:* ``sp.ParametricMultiState.fit([[1, 2], [3, 4], [5, 6]], ["b", "b", "d"], ["a"] * 3, dist=sp.Weibull)``
@@ -3921,12 +3921,12 @@ Competing risks and multi-state
 
 - **ParametricCompetingRisks** (Interval or left censored, two causes or more, a cause with a shape of its own)
 
-  - *Is there a best answer?* ``causes_best_of_alone``, ``causes_none_one_age``, ``causes_none_after_look``, ``gathering_none_after_look``, ``causes_none_flat``, ``causes_none_at_once``, ``causes_none_stretched``, ``looked_once_none``, ``looked_once_best``, ``looked_once_many``, ``one_window_none``, ``causes_none_last_window``, ``gathering_none_last_window``
-  - *Is the fit in hand it?* ``ratio_range_concave``, ``ratio_range_above``, ``ratio_range_multiplier``, ``near_fit_window``, ``near_fit_concave``, ``near_fit_verified``
+  - *Is there a best answer?* In part only. Lean has that this is enough (``causes_best_of_alone``), and the data that have none (``causes_none_one_age``, ``gathering_none_after_look``, ``causes_none_flat``, ``causes_none_at_once``, ``causes_none_stretched``, ``looked_once_none``, ``one_window_none``, ``gathering_none_last_window``) but for the first two kinds where that cause has a Beta, a Beta4 or a Uniform, and for one look where a law has an offset.
+  - *Is the fit in hand it?* In part only. Lean has the ceiling over a range of ratios (``ratio_range_above``, ``ratio_range_concave``, ``ratio_range_multiplier``) and next to the fit (``near_fit_window``, ``near_fit_verified``), and not the numbers that go into them: integrals taken by quadrature, some with nothing added for its error.
 
 - **ParametricCompetingRisksRegression** (Interval or left censored, any other)
 
-  - *Is the fit in hand it?* ``ratio_range_concave``, ``ratio_range_above``, ``ratio_range_multiplier``, ``near_fit_window``, ``near_fit_concave``, ``near_fit_verified``
+  - *Is the fit in hand it?* In part only. Lean has the ceiling over a range of ratios (``ratio_range_above``, ``ratio_range_concave``, ``ratio_range_multiplier``) and next to the fit (``near_fit_window``, ``near_fit_verified``), and not the numbers that go into them: integrals taken by quadrature, some with nothing added for its error.
 
 - **ParametricMultiState** (Moves known only to lie between two times, constant hazards)
 
@@ -3937,14 +3937,14 @@ Competing risks and multi-state
 
 - **ParametricMultiState** (Units seen only because they reached a state in time, constant hazards, one way there)
 
-  - *Is there a best answer?* ``reached_best_exists``
+  - *Is there a best answer?* ``reached_best_exists``, ``reached_only_best``
   - *How many peaks?* ``reached_concave``, ``reached_only_best``
   - *Is the fit in hand it?* ``reached_concave``, ``ceiling_of_slopes``, ``fit_gap``
 
 - **ParametricMultiState, ParametricPanelMultiState** (Units that leave one state for good, by several ways with a shape each: moves known only to lie between two times, or visits)
 
-  - *Is there a best answer?* ``causes_best_of_alone``, ``causes_none_one_age``, ``causes_none_after_look``, ``gathering_none_after_look``, ``causes_none_flat``, ``causes_none_at_once``, ``causes_none_stretched``, ``looked_once_none``, ``looked_once_best``, ``looked_once_many``, ``one_window_none``, ``causes_none_last_window``, ``gathering_none_last_window``
-  - *Is the fit in hand it?* ``ratio_range_concave``, ``ratio_range_above``, ``ratio_range_multiplier``, ``near_fit_window``, ``near_fit_concave``, ``near_fit_verified``
+  - *Is there a best answer?* In part only. Lean has that this is enough (``causes_best_of_alone``), and the data that have none (``causes_none_one_age``, ``gathering_none_after_look``, ``causes_none_flat``, ``causes_none_at_once``, ``causes_none_stretched``, ``looked_once_none``, ``one_window_none``, ``gathering_none_last_window``) but for the first two kinds where that cause has a Beta, a Beta4 or a Uniform, and for one look where a law has an offset.
+  - *Is the fit in hand it?* In part only. Lean has the ceiling over a range of ratios (``ratio_range_above``, ``ratio_range_concave``, ``ratio_range_multiplier``) and next to the fit (``near_fit_window``, ``near_fit_verified``), and not the numbers that go into them: integrals taken by quadrature, some with nothing added for its error.
 
 - **PanelMultiState** (Every move into a state that is never left)
 
@@ -3955,7 +3955,7 @@ Competing risks and multi-state
 - **PanelMultiState** (No state that can be come back to)
 
   - *Is there a best answer?* ``visits_no_return_best_exists``, ``records_none_first_visits``
-  - *How many peaks?* ``illness_two_best``
+  - *How many peaks?* ``illness_best_exists``, ``illness_two_best``
   - *Does a climb with halved steps reach it?* In part only. Lean has two best answers, one as good as the other (``illness_two_best``), and not a peak that is lower.
   - *Is the fit in hand it?* ``visits_shares_ceiling``, ``illness_box_near``, ``illness_box_sizes``, ``illness_box_one``, ``illness_box_second``, ``illness_box_last``, ``illness_box_rate``, ``illness_box_density``, ``illness_box_density_split``, ``illness_box_density_far``
 
@@ -3970,7 +3970,7 @@ Competing risks and multi-state
   - *Is there a best answer?* ``two_way_best_iff``, ``two_way_best_of_shortest``, ``two_way_none_same_end``, ``two_way_none``
   - *How many peaks?* ``two_way_many_peaks``, ``two_way_two_best``
   - *Does a climb with halved steps reach it?* In part only. Lean has that there can be any number of peaks (``two_way_many_peaks``), and not that one of them is lower.
-  - *Is the fit in hand it?* ``two_way_ceiling_range``, ``two_way_ceiling_above``, ``two_way_ceiling_below``
+  - *Is the fit in hand it?* In part only. Lean has the three ceilings (``two_way_ceiling_range``, ``two_way_ceiling_above``, ``two_way_ceiling_below``), and not the search in them for the highest point in the share.
 
 - **PanelMultiStateRegression** (Every move into a state that is never left, no move seen across a change of the rates)
 

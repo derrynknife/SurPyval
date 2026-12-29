@@ -6,7 +6,7 @@ The Best Answer Where There Are Several Peaks
 .. What Lean has, written by scripts/proof_record.py: edit LEAN in
    surpyval/utils/theorems.py
 
-**Checked by Lean in part.** In Lean: Lemmas 1, 2, 3 and 4; Theorems 1 and 2. In Lean
+**Checked by Lean in part.** In Lean: Theorems 1 and 2; Lemmas 1, 2, 3 and 4. In Lean
 with limits: Lemma 5 (left out: see "The ceilings" below); Theorem 3 (left out: (a):
 with ceilings other than those of Lemma 1, see below); Theorem 4 (left out: (b): the
 second and the third kind are shown for ranges near enough to the true ones, and the

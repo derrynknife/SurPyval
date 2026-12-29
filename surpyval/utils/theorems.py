@@ -477,9 +477,15 @@ _LEAN: "dict[str, dict[str, tuple[InLean, ...]]]" = {
         "Theorem 23": (
             _in_lean(
                 "near_fit_concave near_fit_exact near_fit_running "
-                "near_fit_verified"
+                "near_fit_verified",
+                but="what rests on a computation: the integrals are taken by "
+                "quadrature",
             ),
         ),
+    },
+    "proofs/solved_many_peaks": {
+        # (that the package's own ceilings do what the theorem asks)
+        "Theorem 1": (_in_lean("weib_package_serves"),),
     },
     "proofs/uniform_any": {
         # (failures at one age alone: "When all agree with one age")

@@ -140,9 +140,10 @@ Checked by Lean, for any data of the kind named:
      - That there is one best answer, and that the method ends at it
    * - Fits by moments, ``how="MOM"``
      - Failures
-     - For each of 14 distributions, that there is an answer and only one: one member has the mean and the variance of the
-       ages, or, with one parameter, their mean; and for a Weibull and a LogLogistic that a
-       few steps give it
+     - For each of 14 distributions, that there is an answer and only one (for a
+       BirnbaumSaunders only where the variance is below 5 times the square of the mean): one
+       member has the mean and the variance of the ages, or, with one parameter, their mean;
+       and for a Weibull and a LogLogistic that a few steps give it
    * - ``WeibullPH``, ``WeibullAFT``, ``LogNormalAFT`` and ``AFT(LogLogistic)`` by moments
      - Failures, with any covariates
      - When there is an answer, that there is only one, and that the steps end at it

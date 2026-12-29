@@ -6,10 +6,12 @@ Proofs: Competing Risks and Multi-State Models
 .. What Lean has, written by scripts/proof_record.py: edit LEAN in
    surpyval/utils/theorems.py
 
-**Checked by Lean in part.** In Lean: Theorems 2, 5, 6, 7, 8, 9, 10, 11, 13, 14, 15, 16,
-17, 18, 21, 22, 23, 24 and 26; Lemmas 1 and 2. In Lean with limits: Theorem 1 (left out:
-after it: the climb; that a late entry is counted from the entry; that the Rayleigh is
-the Exponential in the squares of the ages); Theorem 3 (left out: the remark that it is
+**Checked by Lean in part.** In Lean: Lemmas 1 and 2; Theorems 2, 5, 6, 7, 8, 9, 10, 11,
+13, 14, 15, 16, 17, 18, 21, 22, 24 and 26. In Lean with limits: Theorem 23 (left out:
+what rests on a computation: the integrals are taken by quadrature; left out: that the
+four integrals of the number are finite is asked for); Theorem 1 (left out: after it:
+the climb; that a late entry is counted from the entry; that the Rayleigh is the
+Exponential in the squares of the ages); Theorem 3 (left out: the remark that it is
 false with a way out not known); Theorem 4 (left out: the climb; that the code's linear
 programme finds the direction); Theorem 12 (left out: rounding, and the search for the
 highest point in the share); Theorem 19 (left out: windows without an end (the package

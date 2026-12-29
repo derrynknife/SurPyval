@@ -1685,12 +1685,18 @@ peaks_on = "on units found failed or still running, with windows shut at both en
 
 [row.proofs]
 peaks = ["proofs/counting_peaks: Theorem 8"]
-fit = ["proofs/solved_many_peaks: Theorem 1", "proofs/counting_peaks: Theorem 10a", "proofs/counting_peaks: Theorem 10b", "proofs/counting_peaks: Theorem 11"]
+fit = [
+    "proofs/solved_many_peaks: Theorem 1",
+    "proofs/counting_peaks: Theorem 10a",
+    "proofs/counting_peaks: Theorem 10b",
+    "proofs/counting_peaks: Theorem 11",
+]
 
 [row.lean]
 peaks = ["many_peaks"]
 fit = [
     "weibull_solved",
+    "weib_package_serves",
     "method_ends",
     "ceiling_over_strip",
     "ceiling_small_shapes",
@@ -2438,7 +2444,7 @@ existence = [
 ]
 
 [row.lean_part]
-existence = "Lean has it for the Gamma and the Beta (``limited_share_gamma_best``, ``limited_share_beta_best``), and not for the Gompertz."
+existence = "Lean has for a Gamma and a Beta that there is a best answer where some unit failed between two ages (``limited_share_gamma_exists``, ``limited_share_beta_exists``: both inside the support) and no one age explains every unit that failed. It has not this condition, which is exact, nor a Gompertz."
 
 [[row]]
 section = "One sample, with an option"
@@ -6775,7 +6781,7 @@ where = [
 cases = [
     "ParametricCompetingRisks[interval]",
 ]
-needs = "Take each cause by itself, its own failures as they are and every other unit as still running when it was last seen working. The cause then needs a failure at a known age, or in a window that opens after the start, and no one age may fit every one of these units, and no unit entered after the start."
+needs = "The law of each cause has a location and a slope (a Weibull, LogNormal, LogLogistic, Normal, Logistic, Gumbel or GumbelLEV), or is an Exponential or a Rayleigh. Take each cause by itself, its own failures as they are and every other unit as still running when it was last seen working. The cause then needs a failure at a known age, or in a window that opens after the start, and no one age may fit every one of these units, and no unit entered after the start."
 needs_is = "enough"
 none_where = "Every failure from a cause was in windows that all open at one age, by when every other unit was last known to be working and every other cause's window had ended; or at one known age that every unit allows; or, where no unit entered after the start: one age is inside the window of every unit; or every unit was seen at one age only, and none is running, or some law can begin before the window; or, of two causes, all the failures of one were in the last window, by the opening of which every other unit was last known to be working or had failed, but for those that failed in that same window"
 just_enough = [
@@ -6794,30 +6800,9 @@ existence = [
 ]
 fit = ["proofs/multistate: Theorem 22", "proofs/multistate: Theorem 23"]
 
-[row.lean]
-existence = [
-    "causes_best_of_alone",
-    "causes_none_one_age",
-    "causes_none_after_look",
-    "gathering_none_after_look",
-    "causes_none_flat",
-    "causes_none_at_once",
-    "causes_none_stretched",
-    "looked_once_none",
-    "looked_once_best",
-    "looked_once_many",
-    "one_window_none",
-    "causes_none_last_window",
-    "gathering_none_last_window",
-]
-fit = [
-    "ratio_range_concave",
-    "ratio_range_above",
-    "ratio_range_multiplier",
-    "near_fit_window",
-    "near_fit_concave",
-    "near_fit_verified",
-]
+[row.lean_part]
+existence = "Lean has that this is enough (``causes_best_of_alone``), and the data that have none (``causes_none_one_age``, ``gathering_none_after_look``, ``causes_none_flat``, ``causes_none_at_once``, ``causes_none_stretched``, ``looked_once_none``, ``one_window_none``, ``gathering_none_last_window``) but for the first two kinds where that cause has a Beta, a Beta4 or a Uniform, and for one look where a law has an offset."
+fit = "Lean has the ceiling over a range of ratios (``ratio_range_above``, ``ratio_range_concave``, ``ratio_range_multiplier``) and next to the fit (``near_fit_window``, ``near_fit_verified``), and not the numbers that go into them: integrals taken by quadrature, some with nothing added for its error."
 
 [[row]]
 section = "Competing risks and multi-state"
@@ -6837,15 +6822,8 @@ cases = [
 [row.proofs]
 fit = ["proofs/multistate: Theorem 22", "proofs/multistate: Theorem 23"]
 
-[row.lean]
-fit = [
-    "ratio_range_concave",
-    "ratio_range_above",
-    "ratio_range_multiplier",
-    "near_fit_window",
-    "near_fit_concave",
-    "near_fit_verified",
-]
+[row.lean_part]
+fit = "Lean has the ceiling over a range of ratios (``ratio_range_above``, ``ratio_range_concave``, ``ratio_range_multiplier``) and next to the fit (``near_fit_window``, ``near_fit_verified``), and not the numbers that go into them: integrals taken by quadrature, some with nothing added for its error."
 
 [[row]]
 section = "Competing risks and multi-state"
@@ -6908,7 +6886,7 @@ fit = [
 ]
 
 [row.lean]
-existence = ["reached_best_exists"]
+existence = ["reached_best_exists", "reached_only_best"]
 peaks = ["reached_concave", "reached_only_best"]
 fit = ["reached_concave", "ceiling_of_slopes", "fit_gap"]
 
@@ -6946,30 +6924,9 @@ existence = [
 ]
 fit = ["proofs/multistate: Theorem 22", "proofs/multistate: Theorem 23"]
 
-[row.lean]
-existence = [
-    "causes_best_of_alone",
-    "causes_none_one_age",
-    "causes_none_after_look",
-    "gathering_none_after_look",
-    "causes_none_flat",
-    "causes_none_at_once",
-    "causes_none_stretched",
-    "looked_once_none",
-    "looked_once_best",
-    "looked_once_many",
-    "one_window_none",
-    "causes_none_last_window",
-    "gathering_none_last_window",
-]
-fit = [
-    "ratio_range_concave",
-    "ratio_range_above",
-    "ratio_range_multiplier",
-    "near_fit_window",
-    "near_fit_concave",
-    "near_fit_verified",
-]
+[row.lean_part]
+existence = "Lean has that this is enough (``causes_best_of_alone``), and the data that have none (``causes_none_one_age``, ``gathering_none_after_look``, ``causes_none_flat``, ``causes_none_at_once``, ``causes_none_stretched``, ``looked_once_none``, ``one_window_none``, ``gathering_none_last_window``) but for the first two kinds where that cause has a Beta, a Beta4 or a Uniform, and for one look where a law has an offset."
+fit = "Lean has the ceiling over a range of ratios (``ratio_range_above``, ``ratio_range_concave``, ``ratio_range_multiplier``) and next to the fit (``near_fit_window``, ``near_fit_verified``), and not the numbers that go into them: integrals taken by quadrature, some with nothing added for its error."
 
 [[row]]
 section = "Competing risks and multi-state"
@@ -7066,7 +7023,7 @@ fit = [
 
 [row.lean]
 existence = ["visits_no_return_best_exists", "records_none_first_visits"]
-peaks = ["illness_two_best"]
+peaks = ["illness_best_exists", "illness_two_best"]
 fit = [
     "visits_shares_ceiling",
     "illness_box_near",
@@ -7158,10 +7115,10 @@ existence = [
     "two_way_none",
 ]
 peaks = ["two_way_many_peaks", "two_way_two_best"]
-fit = ["two_way_ceiling_range", "two_way_ceiling_above", "two_way_ceiling_below"]
 
 [row.lean_part]
 climb = "Lean has that there can be any number of peaks (``two_way_many_peaks``), and not that one of them is lower."
+fit = "Lean has the three ceilings (``two_way_ceiling_range``, ``two_way_ceiling_above``, ``two_way_ceiling_below``), and not the search in them for the highest point in the share."
 
 [[row]]
 section = "Competing risks and multi-state"
