@@ -55,6 +55,11 @@ lemma joePoly_pos {s : ℝ} (h : s ≤ 1) (k : ℕ) {z : ℝ} (hz : 0 < z) :
 
 /-! ## Limits for `y → 0` -/
 
+lemma above_ne : Ioi (0 : ℝ) ⊆ {0}ᶜ := fun _ hy => ne_of_gt hy
+
+lemma exp_below_one {x : ℝ} (h : x < 0) : Real.exp x < 1 := by
+  rw [← Real.exp_zero]; exact Real.exp_lt_exp.mpr h
+
 /-- `(1 - (1 - y)^t) / y → t`. -/
 lemma power_slope (t : ℝ) : Tendsto (fun y : ℝ => (1 - (1 - y) ^ t) / y) (𝓝[>] 0) (𝓝 t) := by
   have d : HasDerivAt (fun y : ℝ => 1 - (1 - y) ^ t) t 0 := by
@@ -62,7 +67,7 @@ lemma power_slope (t : ℝ) : Tendsto (fun y : ℝ => (1 - (1 - y) ^ t) / y) (�
       (Or.inl (by norm_num))).const_sub 1
     simpa using this
   have := d.tendsto_slope_zero
-  refine (this.mono_left (nhdsWithin_mono _ fun y (hy : 0 < y) => hy.ne')).congr fun y => ?_
+  refine (this.mono_left (nhdsWithin_mono (0 : ℝ) above_ne)).congr fun y => ?_
   simp [div_eq_inv_mul]
 
 /-- `-log (1 - y) / y → 1`. -/
@@ -71,7 +76,7 @@ lemma log_slope : Tendsto (fun y : ℝ => -Real.log (1 - y) / y) (𝓝[>] 0) (�
     have := (((hasDerivAt_id (0 : ℝ)).const_sub 1).log (by norm_num)).fun_neg
     simpa using this
   have := d.tendsto_slope_zero
-  refine (this.mono_left (nhdsWithin_mono _ fun y (hy : 0 < y) => hy.ne')).congr fun y => ?_
+  refine (this.mono_left (nhdsWithin_mono (0 : ℝ) above_ne)).congr fun y => ?_
   simp [div_eq_inv_mul]
 
 lemma le_neg_log {y : ℝ} (hy : y < 1) : y ≤ -Real.log (1 - y) := by
@@ -111,7 +116,7 @@ lemma odds_slope {c t : ℝ} (h : c * Real.exp (-t) < 1) :
 lemma joe_good {θ : ℝ} (h : 1 ≤ θ) : (joe θ).Good := by
   have h0 : 0 < θ := by linarith
   have hs : 1 / θ ≤ 1 := (div_le_one h0).mpr h
-  have ex : ∀ t > (0 : ℝ), Real.exp (-t) < 1 := fun t ht => Real.exp_lt_one (by linarith)
+  have ex : ∀ t > (0 : ℝ), Real.exp (-t) < 1 := fun t ht => exp_below_one (by linarith)
   have base : ∀ u ∈ Ioc (0 : ℝ) 1, 0 ≤ (1 - u) ^ θ ∧ (1 - u) ^ θ < 1 := fun u hu =>
     ⟨Real.rpow_nonneg (by linarith [hu.2]) _,
       Real.rpow_lt_one (by linarith [hu.2]) (by linarith [hu.1]) h0⟩
@@ -157,8 +162,9 @@ lemma joe_good {θ : ℝ} (h : 1 ≤ θ) : (joe θ).Good := by
     | succ k => exact div_pos (mul_pos (Real.rpow_pos_of_pos p _)
         (joePoly_pos hs k (div_pos (Real.exp_pos _) p))) h0
   · simp only [joe]
-    exact (ContinuousOn.rpow_const (by fun_prop) fun t _ => Or.inr (by positivity)).const_sub 1 |>.congr
-      fun t _ => rfl
+    have c : ContinuousOn (fun t : ℝ => (1 - Real.exp (-t)) ^ (1 / θ)) (Ici 0) :=
+      ContinuousOn.rpow_const (by fun_prop) fun t _ => Or.inr (by positivity)
+    exact continuousOn_const.sub c
   · obtain ⟨b0, b1⟩ := base u hu
     simp only [joe, neg_neg]
     rw [Real.exp_log (by linarith), sub_sub_cancel, ← Real.rpow_mul (by linarith [hu.2]),
@@ -249,7 +255,7 @@ theorem joe_runs : Runs joe (fun u => 1 - u) where
     simp only [Function.comp] at pos ⊢
     simp only [joe]
     have e1 : Real.exp (-(t * -Real.log (1 - (1 - u) ^ θ))) = (1 - (1 - u) ^ θ) ^ t := by
-      rw [Real.rpow_def_of_pos (by linarith)]; ring_nf
+      rw [Real.rpow_def_of_pos (x := 1 - (1 - u) ^ θ) (by linarith)]; congr 1; ring
     have e2 : 1 - (1 - (1 - u) ^ θ) ^ t
         = (1 - u) ^ θ * ((1 - (1 - (1 - u) ^ θ) ^ t) / (1 - u) ^ θ) := by
       rw [mul_div_cancel₀ _ b0.ne']
@@ -269,13 +275,13 @@ noncomputable def frank (θ : ℝ) : Gen where
   g u := θ * Real.exp (-(θ * u)) / (1 - Real.exp (-(θ * u)))
 
 lemma frank_good {θ : ℝ} (h : 0 < θ) : (frank θ).Good := by
-  have G0 : 0 < 1 - Real.exp (-θ) := by linarith [Real.exp_lt_one (neg_lt_zero.mpr h)]
+  have G0 : 0 < 1 - Real.exp (-θ) := by linarith [exp_below_one (neg_lt_zero.mpr h)]
   have G1 : 1 - Real.exp (-θ) < 1 := by linarith [Real.exp_pos (-θ)]
   have pl : ∀ t ≥ (0 : ℝ), (1 - Real.exp (-θ)) * Real.exp (-t) < 1 := fun t ht => by
     have := Real.exp_le_one_iff.mpr (neg_nonpos.mpr ht)
     nlinarith [Real.exp_pos (-t)]
   have gu : ∀ u > (0 : ℝ), 0 < 1 - Real.exp (-(θ * u)) := fun u hu => by
-    linarith [Real.exp_lt_one (neg_lt_zero.mpr (mul_pos h hu))]
+    linarith [exp_below_one (neg_lt_zero.mpr (mul_pos h hu))]
   refine
   { chain := fun k t ht => ?_
     pos := fun k t ht => ?_
@@ -348,25 +354,28 @@ lemma frank_v {u : ℝ} (hu : u ∈ Ioo (0 : ℝ) 1) :
     E.comp (tendsto_id.atTop_mul_const (by linarith [hu.2]))
   constructor
   · refine tendsto_nhdsWithin_iff.mpr ⟨?_, ?_⟩
-    · simpa using (y.sub E).div (E.const_sub 1) (by norm_num)
+    · have := (y.sub E).div (E.const_sub 1) (by norm_num)
+      simp only [sub_zero, zero_div] at this
+      exact this
     · filter_upwards [eventually_gt_atTop 0] with θ h
       have a := Real.exp_lt_exp.mpr (show -θ < -(θ * u) by nlinarith [hu.2])
-      have b := Real.exp_lt_one (neg_lt_zero.mpr h)
-      exact div_pos (by linarith) (by linarith)
+      have b := exp_below_one (neg_lt_zero.mpr h)
+      exact div_pos (sub_pos.mpr a) (sub_pos.mpr b)
   · have := (q.const_sub 1).div (E.const_sub 1) (by norm_num)
     simp only [sub_zero, div_one] at this
     refine this.congr fun θ => ?_
     have e : Real.exp (-θ) = Real.exp (-(θ * (1 - u))) * Real.exp (-(θ * u)) := by
       rw [← Real.exp_add]; ring_nf
     have p := (Real.exp_pos (-(θ * u))).ne'
+    have r : (Real.exp (-(θ * u)) - Real.exp (-θ)) / Real.exp (-(θ * u))
+        = 1 - Real.exp (-(θ * (1 - u))) := by
+      rw [e, sub_div, div_self p, mul_div_cancel_right₀ _ p]
     simp only [Pi.div_apply]
-    rw [div_right_comm, sub_div, div_self p]
-    congr 2
-    rw [eq_div_iff p]; exact e.symm
+    rw [div_right_comm, r]
 
 lemma frank_tau {θ u : ℝ} (h : 0 < θ) : (frank θ).tau u
     = -Real.log (1 - (Real.exp (-(θ * u)) - Real.exp (-θ)) / (1 - Real.exp (-θ))) := by
-  have G0 : 1 - Real.exp (-θ) ≠ 0 := by linarith [Real.exp_lt_one (neg_lt_zero.mpr h)]
+  have G0 : 1 - Real.exp (-θ) ≠ 0 := by linarith [exp_below_one (neg_lt_zero.mpr h)]
   simp only [frank]
   congr 2
   field_simp
@@ -395,7 +404,7 @@ theorem frank_runs : Runs frank (fun _ => 1) where
     have := (Real.exp_pos (-(θ * u))).ne'
     have : Real.log (1 - v) ≠ 0 := by linarith
     have : 1 - Real.exp (-(θ * u)) ≠ 0 := by
-      linarith [Real.exp_lt_one (neg_lt_zero.mpr (mul_pos h hu.1))]
+      linarith [exp_below_one (neg_lt_zero.mpr (mul_pos h hu.1))]
     field_simp
   apart u w hu huw hw := by
     have hu1 := huw.trans_le hw
@@ -456,7 +465,7 @@ theorem frank_runs : Runs frank (fun _ => 1) where
     set v := (Real.exp (-(θ * u)) - Real.exp (-θ)) / (1 - Real.exp (-θ)) with hv
     have y0 := Real.exp_pos (-(θ * u))
     have e1 : Real.exp (-(t * -Real.log (1 - v))) = (1 - v) ^ t := by
-      rw [Real.rpow_def_of_pos (by linarith)]; ring_nf
+      rw [Real.rpow_def_of_pos (by linarith)]; congr 1; ring
     have e : Real.exp (-θ) = Real.exp (-(θ * (1 - u))) * Real.exp (-(θ * u)) := by
       rw [← Real.exp_add]; ring_nf
     have e2 : 1 - (1 - Real.exp (-θ)) * (1 - v) ^ t = Real.exp (-(θ * u))
