@@ -90,8 +90,8 @@ noncomputable def largest : (m : ℕ) → (Fin m → ℝ) → Paid ℝ
   | 0, _ => pure 0
   | m + 1, f => do larger (← largest m fun i => f i.castSucc) (f (Fin.last m))
 
-/-- A number for each row, worked out and kept. -/
-def keep {m : ℕ} (f : Fin m → Paid ℝ) : Paid (Fin m → ℝ) := ⟨fun i => (f i).val, ∑ i, (f i).ops, ∑ i, (f i).looks⟩
+/-- A number for each row (or a few), worked out and kept. -/
+def keep {α : Type} {m : ℕ} (f : Fin m → Paid α) : Paid (Fin m → α) := ⟨fun i => (f i).val, ∑ i, (f i).ops, ∑ i, (f i).looks⟩
 
 lemma addUp_val : ∀ (m : ℕ) (f : Fin m → Paid ℝ), (addUp m f).val = ∑ i, (f i).val
   | 0, f => by simp [addUp]
@@ -139,9 +139,9 @@ lemma largest_val : ∀ (m : ℕ) (f : Fin m → ℝ), 0 ≤ (largest m f).val �
       · rw [max_eq_left h]
         exact h2.imp id fun ⟨i, hi⟩ => ⟨i.castSucc, hi⟩
 
-@[simp] lemma keep_val {m : ℕ} (f : Fin m → Paid ℝ) : (keep f).val = fun i => (f i).val := rfl
-@[simp] lemma keep_ops {m : ℕ} (f : Fin m → Paid ℝ) : (keep f).ops = ∑ i, (f i).ops := rfl
-@[simp] lemma keep_looks {m : ℕ} (f : Fin m → Paid ℝ) : (keep f).looks = ∑ i, (f i).looks := rfl
+@[simp] lemma keep_val {α : Type} {m : ℕ} (f : Fin m → Paid α) : (keep f).val = fun i => (f i).val := rfl
+@[simp] lemma keep_ops {α : Type} {m : ℕ} (f : Fin m → Paid α) : (keep f).ops = ∑ i, (f i).ops := rfl
+@[simp] lemma keep_looks {α : Type} {m : ℕ} (f : Fin m → Paid α) : (keep f).looks = ∑ i, (f i).looks := rfl
 
 /-! ## Halving -/
 
