@@ -308,6 +308,15 @@ Outside the theorem, at the version that was read:
 - The ages: their logs, scaled and rounded, are taken for the data.
 - Whether the peaks that a fit *lists* are those that were counted. The theorem gives the number alone.
 
+## Page by page
+
+The tables of the pages that were put into Lean one by one, each from its note. *What is left out* is empty where the Lean
+theorem says the whole of what the page says.
+
+<!-- The tables of the notes begin here (put_together.py) -->
+
+<!-- The tables of the notes end here -->
+
 ## The files
 
 - `SurpyvalProofs/GeneralBest.lean`, `GeneralDescent.lean`, `GeneralLogConcave.lean`: the steps that most pages take, for any
