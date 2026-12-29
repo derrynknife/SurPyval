@@ -99,4 +99,16 @@ A branch adds files, and changes none of these: `README.md`, `SurpyvalProofs.lea
 ## Before it counts
 
 Lean vouches for the proof. Whether the statement is that of the page, and its definitions those of the package, is read by
-somebody who did not write it, theorem by theorem. Only then is the word *proven* used.
+somebody who did not write it, theorem by theorem. Only then is the word *proven* used. The reader asks:
+
+1. Is it the statement of the page, whole: every kind of row, window, weight, tie and edge? Or a part, and does the note name
+   what is left out?
+2. Are the definitions those of the package: density, tails, rows, parameters, windows? Where they are new, try them on some
+   random rows with a few lines of Python of your own.
+3. Is there a hypothesis that the page does not name, or one that no data meet, so that the theorem says nothing? Name one data
+   set that meets them all.
+4. Lean's traps: `log 0 = 0`, `x / 0 = 0`, whole numbers that stop at 0 when subtracted, an empty set, a supremum that is not
+   there, a definition that hides the claim.
+5. No `sorry`, no axiom, no `native_decide`; the axioms printed are the three of Mathlib.
+
+The answer is READY for a page at a commit, or one complete list. It goes to the writer and to whoever puts the pages together.
