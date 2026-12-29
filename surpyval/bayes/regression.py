@@ -43,6 +43,7 @@ from typing import Any
 import numpy as np
 import numpy.typing as npt
 
+from surpyval.bayes import _draws_together
 from surpyval.bayes._quantile import predictive_quantile
 from surpyval.bayes.engines.grid import weighted_quantile
 from surpyval.bayes.posterior import Posterior
@@ -2060,14 +2061,11 @@ class BayesianRegression(BayesianResult):
     def _per_draw(self, fname: str) -> Any:
         """The family's function ``fname`` at every predictive draw, as a
         function of prepared ``(x, Z)``: one row per draw."""
-        fn = getattr(self.model, fname)
 
         def values(x: Any, Z: Any, *_: Any) -> npt.NDArray:
             draws, Zc = self._centred(self._draws(), Z)
             with np.errstate(all="ignore"):
-                return np.stack(
-                    [np.asarray(fn(x, Zc, *d), dtype=float) for d in draws]
-                )
+                return _draws_together.values(self.model, fname, x, Zc, draws)
 
         return values
 
