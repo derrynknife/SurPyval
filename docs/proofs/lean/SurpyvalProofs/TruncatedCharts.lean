@@ -6,7 +6,7 @@ import SurpyvalProofs.TruncatedTilt
 # The charts
 
 For **Theorem 12** of `docs/proofs/truncated.rst`, "The charts". In each the density of the age is `exp ψ` but for a factor that is the same for every age (`logistic_tail`, `largest_tail`, `smallest_tail`, `normal_tail`, `next_to_ages`), so a row is
-`rowRange` or `rowKnown` of `TruncatedBox.lean` (`chart_range`, `chart_known`), and the ceiling of a box is that of `range_ceiling` and `known_ceiling`. The first and the second derivative of `ψ` along a step, the page's `f` and `X`, are written out:
+`rowRange` or `rowKnown` of `TruncatedBox.lean` (`chart_range`, `chart_known`), and the ceiling of a box is that of `box_range` and `box_known`. The first and the second derivative of `ψ` along a step, the page's `f` and `X`, are written out:
 `*_step` says that what Taylor's theorem leaves is between any bounds of `X`. `three_charts`: the charts cover the members up to `a = A`.
 -/
 

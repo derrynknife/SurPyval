@@ -8,7 +8,7 @@ For **Theorem 12** of `docs/proofs/truncated.rst`: (3) of "The ceiling of a box"
 
 In `(a, b)` what a row's own part adds is concave (`log_range_concave`, `log_density_concave`), so a row bends up at most as minus the log of its window's chance does. `window_bend` is the second derivative of that, written out with the
 density and its slope at the two ends as the code does, and (3), its bound: `(da / a)²` and the mean of `|h''| dz²` in the window. `mean_bend_smallest` is the page's `exp z_l + 1` for the smallest value's law; for the other two `|h''|` is
-at most 1 and 1/2. `live_bend_*` and `below_bend_smallest` are the bounds for a window with one limit. `concave_ceiling` puts it together.
+at most 1 and 1/2. `live_bend_*` and `below_bend_smallest` are the bounds for a window with one limit. `box_concave` puts it together.
 -/
 
 open Real Set MeasureTheory
@@ -201,7 +201,7 @@ theorem below_bend_smallest (z : ℝ) : ∃ B, HasDerivAt (rev smallest) (-B) z 
     linarith
 
 /-- **The ceiling of a box from concavity:** a row is a concave function of the step, `u`, and minus the log of its window's chance, `G`, whose second derivative is at most `Q`. -/
-theorem concave_ceiling {u u' G G' G'' : ℝ → ℝ} {Q : ℝ} (hu : ConcaveOn ℝ (Icc 0 1) u) (hu' : HasDerivWithinAt u (u' 0) (Icc 0 1) 0) (h1 : ∀ s ∈ Icc (0 : ℝ) 1, HasDerivAt G (G' s) s) (h2 : ∀ s ∈ Icc (0 : ℝ) 1, HasDerivAt G' (G'' s) s)
+theorem box_concave {u u' G G' G'' : ℝ → ℝ} {Q : ℝ} (hu : ConcaveOn ℝ (Icc 0 1) u) (hu' : HasDerivWithinAt u (u' 0) (Icc 0 1) 0) (h1 : ∀ s ∈ Icc (0 : ℝ) 1, HasDerivAt G (G' s) s) (h2 : ∀ s ∈ Icc (0 : ℝ) 1, HasDerivAt G' (G'' s) s)
     (h : ∀ s ∈ Icc (0 : ℝ) 1, G'' s ≤ Q) : u 1 + G 1 ≤ u 0 + G 0 + (u' 0 + G' 0) + Q / 2 := by
   have a := TruncatedBox.rest_above (g := fun s => -G s) (g' := fun s => -G' s) (g'' := fun s => -G'' s) (k := -Q) (fun s hs => (h1 s hs).neg) (fun s hs => (h2 s hs).neg) fun s hs => neg_le_neg (h s hs)
   have b := hu.slope_le_of_hasDerivWithinAt (left_mem_Icc.mpr zero_le_one) (right_mem_Icc.mpr zero_le_one) zero_lt_one hu'
@@ -216,4 +216,4 @@ end Surpyval.TruncatedBoxConcave
 #print axioms Surpyval.TruncatedBoxConcave.mean_bend_smallest
 #print axioms Surpyval.TruncatedBoxConcave.live_bend
 #print axioms Surpyval.TruncatedBoxConcave.below_bend_smallest
-#print axioms Surpyval.TruncatedBoxConcave.concave_ceiling
+#print axioms Surpyval.TruncatedBoxConcave.box_concave

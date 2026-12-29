@@ -10,7 +10,7 @@ A share `w0` of the units fails at 0, before every age, a share `wi` never, and 
 law. In SurPyval `w0` is `f0` (`zi=True`), `wi` is `1 - p` (`lfp=True`), and `ff = f0 + (p - f0) F`, which is
 `w0 + w F`. A row is a unit that failed at 0 (`zero`), in a window from the start, or a row above 0.
 
-* `zeros_split`, `zeros_best_iff` (**Theorem 19**): with zeros alone, no unit only found failed and no window from
+* `truncated_zeros_split`, `truncated_zeros_best_iff` (**Theorem 19**): with zeros alone, no unit only found failed and no window from
   the start with an upper limit, the share and the law come apart.
 * `limited_cancels`: with an upper limit on every window a limited share changes nothing.
 -/
@@ -119,7 +119,7 @@ structure Apart (D : ι → ShareRow) : Prop where
   running : ∀ i row, D i = .above row → row.starts ≠ ⊥
 
 /-- **Theorem 19: the share of zeros and the law come apart.** -/
-theorem zeros_split (h : Apart D) {a b f0 : ℝ} (ha : 0 < a) (h1 : f0 < 1) :
+theorem truncated_zeros_split (h : Apart D) {a b f0 : ℝ} (ha : 0 < a) (h1 : f0 < 1) :
     likS L D a b ⟨f0, 0⟩ = zeroWeight D * log f0 + startedWeight D * log (1 - f0) + likAbove L D a b := by
   have hw : (⟨f0, 0⟩ : Shares).w = 1 - f0 := by simp [Shares.w]
   have hw0 : 0 < 1 - f0 := by linarith
@@ -197,7 +197,7 @@ lemma zeroWeight_pos_iff (h : ∀ i, (D i).Legal) : 0 ≤ zeroWeight D ∧ (0 < 
 
 /-- **Theorem 19.** With some unit above 0 that was watched from the start: a member is a highest point exactly if its law is one for the
 rows above 0 alone, and its share of zeros is the weight of the zeros over that of the units watched from the start. -/
-theorem zeros_best_iff (h : Apart D) (hW : 0 < startedWeight D) {a b f0 : ℝ} (ha : 0 < a) (hs : Allowed D true false ⟨f0, 0⟩) :
+theorem truncated_zeros_best_iff (h : Apart D) (hW : 0 < startedWeight D) {a b f0 : ℝ} (ha : 0 < a) (hs : Allowed D true false ⟨f0, 0⟩) :
     IsBestS L D true false a b ⟨f0, 0⟩ ↔
       (∀ a' b', 0 < a' → likAbove L D a' b' ≤ likAbove L D a b) ∧ f0 = zeroWeight D / (zeroWeight D + startedWeight D) := by
   obtain ⟨hZ, hZ'⟩ := zeroWeight_pos_iff h.legal
@@ -219,18 +219,18 @@ theorem zeros_best_iff (h : Apart D) (hW : 0 < startedWeight D) {a b f0 : ℝ} (
     constructor
     · intro a' b' ha'
       have := hb a' b' _ ha' hs
-      rw [zeros_split h ha' r0.2.2.1, zeros_split h ha r0.2.2.1] at this
+      rw [truncated_zeros_split h ha' r0.2.2.1, truncated_zeros_split h ha r0.2.2.1] at this
       linarith
     · by_contra hne
       have := hb a b _ ha best
-      rw [zeros_split h ha r1.2.2.1, zeros_split h ha r0.2.2.1] at this
+      rw [truncated_zeros_split h ha r1.2.2.1, truncated_zeros_split h ha r0.2.2.1] at this
       have := (best_f0 hZ hW r0.2.1 r0.2.2.1 r0.2.2.2).2 hne
       simp only [← eZ, ← eW] at *
       linarith
   · rintro ⟨h1, rfl⟩
     refine ⟨ha, hs, fun a' b' s' ha' hs' => ?_⟩
     obtain ⟨e, g0, g1, g2⟩ := range s' hs'
-    rw [e, zeros_split h ha' g1, zeros_split h ha r1.2.2.1]
+    rw [e, truncated_zeros_split h ha' g1, truncated_zeros_split h ha r1.2.2.1]
     have := (best_f0 hZ hW g0 g1 g2).1
     have := h1 a' b' ha'
     simp only [← eZ, ← eW] at *
@@ -243,7 +243,7 @@ theorem zeros_exists_iff (h : Apart D) (hW : 0 < startedWeight D) :
   · rintro ⟨a, b, s, hb⟩
     have e : s = ⟨s.w0, 0⟩ := by have := hb.2.1.fixedi rfl; cases s; simp_all
     rw [e] at hb
-    exact ⟨a, b, hb.1, ((zeros_best_iff h hW hb.1 hb.2.1).mp hb).1⟩
+    exact ⟨a, b, hb.1, ((truncated_zeros_best_iff h hW hb.1 hb.2.1).mp hb).1⟩
   · rintro ⟨a, b, ha, hb⟩
     obtain ⟨hZ, hZ'⟩ := zeroWeight_pos_iff h.legal
     have p : 0 < zeroWeight D + startedWeight D := by linarith
@@ -251,7 +251,7 @@ theorem zeros_exists_iff (h : Apart D) (hW : 0 < startedWeight D) :
       refine ⟨by positivity, le_rfl, ?_, by simp, fun _ => rfl, fun hz => div_pos (hZ'.mpr hz) p⟩
       have : zeroWeight D / (zeroWeight D + startedWeight D) < 1 := (div_lt_one p).mpr (by linarith)
       simp only [Shares.w]; linarith
-    exact ⟨a, b, _, (zeros_best_iff h hW ha best).mpr ⟨hb, rfl⟩⟩
+    exact ⟨a, b, _, (truncated_zeros_best_iff h hW ha best).mpr ⟨hb, rfl⟩⟩
 
 /-- **Theorem 19, its last words, first.** Zeros, and no other unit that was watched from the start: no member is the highest, as a larger share of zeros is always better. -/
 theorem zeros_all_failed (h : Apart D) (hZ : 0 < zeroWeight D) (hW : startedWeight D = 0) : ¬ ∃ a b s, IsBestS L D true false a b s := by
@@ -261,13 +261,13 @@ theorem zeros_all_failed (h : Apart D) (hZ : 0 < zeroWeight D) (hW : startedWeig
   have h1 : s.w0 < 1 := by have := hs.rest; rw [e] at this; simp only [Shares.w] at this; linarith
   have A : Allowed D true false ⟨(1 + s.w0) / 2, 0⟩ := ⟨by simp only; linarith, le_rfl, by simp only [Shares.w]; linarith, by simp, fun _ => rfl, fun _ => by simp only; linarith⟩
   have := hb a b _ ha A
-  rw [e, zeros_split h ha h1, zeros_split h ha (by linarith), hW] at this
+  rw [e, truncated_zeros_split h ha h1, truncated_zeros_split h ha (by linarith), hW] at this
   have := mul_lt_mul_of_pos_left (log_lt_log h0 (show s.w0 < (1 + s.w0) / 2 by linarith)) hZ
   linarith
 
 /-- **Theorem 19, its last words, second.** No unit at all watched from the start, so no zeros either: the share is in no row, and every share is as good as any other. -/
 theorem zeros_no_matter (h : Apart D) (hZ : zeroWeight D = 0) (hW : startedWeight D = 0) {a b f0 : ℝ} (ha : 0 < a) (h1 : f0 < 1) : likS L D a b ⟨f0, 0⟩ = likAbove L D a b := by
-  rw [zeros_split h ha h1, hZ, hW]; ring
+  rw [truncated_zeros_split h ha h1, hZ, hW]; ring
 
 end Zeros
 
@@ -306,8 +306,8 @@ theorem limited_cancels (hr : ∀ i, ∃ row, D i = .above row ∧ row.Legal ∧
 
 end Surpyval.TruncatedShares
 
-#print axioms Surpyval.TruncatedShares.zeros_split
-#print axioms Surpyval.TruncatedShares.zeros_best_iff
+#print axioms Surpyval.TruncatedShares.truncated_zeros_split
+#print axioms Surpyval.TruncatedShares.truncated_zeros_best_iff
 #print axioms Surpyval.TruncatedShares.zeros_exists_iff
 #print axioms Surpyval.TruncatedShares.limited_cancels
 #print axioms Surpyval.TruncatedShares.zeros_all_failed

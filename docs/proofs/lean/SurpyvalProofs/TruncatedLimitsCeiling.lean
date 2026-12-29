@@ -7,7 +7,7 @@ The first half of the proof of Theorem 1 of `docs/proofs/truncated.rst`, case by
 stays at least `M` are on their way
 
 * with the top far below every age (`far_ceiling`; the mirror image is `far_ceiling_left`),
-* flat with a place that stays (`flat_ceiling`),
+* flat with a place that stays (`truncated_flat_ceiling`),
 * gathering at the one time that is touched from both sides (`gather_ceiling`).
 
 Then `M` is at most a limit that is not ruled out.
@@ -334,7 +334,7 @@ lemma flat_row {z : ℝ} (h0 : ∀ᶠ k in u, 0 < a k) (ha : Tendsto a u (𝓝 0
     exact add_tends_flat (flat_even h0 ha hb) h0 h hw'.1 hw'.2
 
 /-- **Case 1.** -/
-theorem flat_ceiling [u.NeBot] (hF : ∀ i, Fair (D i)) (hS : ∀ i, (D i).Says) {z : ℝ} (h0 : ∀ᶠ k in u, 0 < a k) (ha : Tendsto a u (𝓝 0)) (hb : Tendsto b u (𝓝 z)) {M : ℝ}
+theorem truncated_flat_ceiling [u.NeBot] (hF : ∀ i, Fair (D i)) (hS : ∀ i, (D i).Says) {z : ℝ} (h0 : ∀ᶠ k in u, 0 < a k) (ha : Tendsto a u (𝓝 0)) (hb : Tendsto b u (𝓝 z)) {M : ℝ}
     (hM : ∀ᶠ k in u, M ≤ L.lik D (a k) (b k)) : FlatAllowed D ∧ M ≤ flatValue D := by
   have key : ∀ i, Under u (fun k => L.add (a k) (b k) (D i)) (flatAdd (D i) + openAdd L z (D i)) := fun i => by
     by_cases hk : (D i).starts = ⊥ ∨ (D i).stops = ⊤ ∨ ((D i).l ≠ ⊥ ∧ (D i).r ≠ ⊤)

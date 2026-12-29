@@ -10,7 +10,7 @@ For **Theorem 18** of `docs/proofs/truncated.rst`, "Gompertz", the shape `a ≤ 
 
 * `gompertz_steep_known`, `gompertz_steep_range`: at most `log k - log (exp (k D) - 1)` and `-k D`, with `k = |a|`; `gompertz_large_known`, `gompertz_large_range`: the same with `k` the hazard at `p`; `gompertz_both_fall`: these fall as `k` grows;
 * `gompertz_hazard_step`: `h` times the integral of `exp (a x)` over any stretch is smooth in `(h, a)`, through `a = 0`, with its first two derivatives along a step; `gompertz_shut_range`, `gompertz_shut_known`: a row in a shut window is `rowRange` or `rowKnown` of
-  `TruncatedBox.lean` with `ψ = a y - h` times that from 0 to `y`, so `range_ceiling` and `known_ceiling` hold; `gompertz_open_rows`: the rows in a window without an end.
+  `TruncatedBox.lean` with `ψ = a y - h` times that from 0 to `y`, so `box_range` and `box_known` hold; `gompertz_open_rows`: the rows in a window without an end.
 -/
 
 open Real Set Filter Topology MeasureTheory
