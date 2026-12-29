@@ -1948,13 +1948,24 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
         )
         return hi - far if far > 0 else None
 
+    def _lr_said_times(self, t: npt.NDArray) -> list[float]:
+        """``LikelihoodRatioSearches._lr_said_times``, in the unit of the
+        model that was asked (``LikelihoodRatioMixin._lr_unit``)."""
+        return super()._lr_said_times(t * self.model._lr_unit())
+
     def _lr_side_warnings(
         self, name: str, idx: int, crit: float, direction: Any, value: float
     ) -> None:
         """``LikelihoodRatioSearches._lr_side_warnings``, whose check of the
         side searches as at its level (``_at_level``)."""
-        with self._at_level(crit):
-            super()._lr_side_warnings(name, idx, crit, direction, value)
+        from ._likelihood_ratio import said_in_the_callers_unit
+
+        key = self._lr_key(idx, crit, direction)
+        with (
+            self._at_level(crit),
+            said_in_the_callers_unit(self, name, key, value) as said,
+        ):
+            super()._lr_side_warnings(name, idx, crit, direction, said)
         self._warn_side_by_corner(name, idx, crit, direction, value)
 
     def _warn_side_by_corner(
@@ -3580,7 +3591,7 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
         j = self._gamma_idx
         if j is None or not self._lr_unbounded_fit():
             return
-        hi = float(self._bounds[j][1])
+        hi = float(self._bounds[j][1]) * self.model._lr_unit()
         theta = onp.asarray(self.params, dtype=float)
         with np.errstate(all="ignore"):
             origin = onp.ravel(
@@ -3854,9 +3865,8 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
             rows[small, k] = onp.where(further, b, a)
             moved = moved or bool(further.any())
         if short:
-            warn_unsettled(
-                f"at t = {sorted(short)}", *asked, self._lr_instead()
-            )
+            times = sorted(self._lr_said_times(onp.array(list(short))))
+            warn_unsettled(f"at t = {times}", *asked, self._lr_instead())
         return ends if moved else out
 
     def _summary_with_whole_share(
