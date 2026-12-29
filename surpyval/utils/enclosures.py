@@ -510,7 +510,15 @@ def _unless(none: Array, y: Iv) -> Iv:
 
 
 def _add_to(into: dict, key: Any, term: Iv) -> None:
-    into[key] = into[key] + term if key in into else term
+    if key not in into:
+        into[key] = term
+        return
+    into[key] = out = into[key] + term
+    gone = (out.lo == 0) & (out.hi == 0) & ((term.lo != 0) | (term.hi != 0))
+    if np.any(gone):
+        # A derivative of 0 alone is one that is not there: not so where two
+        # cancel (x - x)
+        into[key] = choose(gone, Iv(-_TINY, _TINY), out)
 
 
 def _merged(a: dict, b: dict) -> dict:
@@ -1097,9 +1105,12 @@ def power(x: Any, p: Any) -> Any:
     xv = x.v if isinstance(x, Jet) else _iv(x)
     a = p.v if isinstance(p, Jet) else _iv(p)
     u, less = iv_log(xv), a - 1.0
-    # Undefined below 0; and 0^p jumps at p = 0
+    # Undefined below 0; and 0^p jumps at p = 0, and is infinite below. Where
+    # one of the two can be as large as one likes nothing is said of the
+    # slopes either
     below = xv.lo < 0
-    jumps = below | ((xv.lo <= 0) & _holds_0(a))
+    jumps = below | ((xv.lo <= 0) & (a.lo <= 0))
+    jumps = jumps | _unbounded(xv) | _unbounded(a)
     order = min((k.order for k in (x, p) if isinstance(k, Jet)), default=0)
 
     def part(power: Iv, k: int) -> Iv:
@@ -1240,19 +1251,44 @@ def log_ndtr(z: Any) -> Any:
 
 def intersect(a: Any, b: Any) -> Any:
     """What two enclosures of the same quantity leave, each derivative
-    included."""
+    included.
+
+    The overlap of two ranges of a slope can be bounded though neither is, and
+    then it does not show that there is a slope (``docs/proofs/
+    general_prover.rst``, Lemma 5). So a derivative gets a bounded range only
+    where both ways have one. Where one way has bounded ranges for all of
+    them and the other has not, those of the first are taken as they are."""
 
     def cut(x: Iv, y: Iv) -> Iv:
         return Iv(np.maximum(x.lo, y.lo), np.minimum(x.hi, y.hi))
 
     if not isinstance(a, Jet) or not isinstance(b, Jet):
         return cut(_iv(a), _iv(b))
-    none = Iv(0.0)
+    order = min(a.order, b.order)
+
+    def loose(x: Jet) -> Any:
+        parts = [*x.g.values(), *(x.h.values() if order > 1 else ())]
+        return sum((_unbounded(part) for part in parts), np.False_)
+
+    first, second = loose(a), loose(b)
+    only_a, only_b = second & ~first, first & ~second
+    # (0, as wide as rounding makes any that is worked out)
+    hardly = Iv(-_TINY, _TINY)
+
+    def each(x: "Iv | None", y: "Iv | None") -> Iv:
+        if x is None:
+            assert y is not None
+            return choose(only_a, hardly, y)
+        if y is None:
+            return choose(only_b, hardly, x)
+        out = _unless(_unbounded(x) | _unbounded(y), cut(x, y))
+        return choose(only_a, x, choose(only_b, y, out))
+
     return Jet(
         cut(a.v, b.v),
-        {i: cut(a.g.get(i, none), b.g.get(i, none)) for i in {*a.g, *b.g}},
-        {k: cut(a.h.get(k, none), b.h.get(k, none)) for k in {*a.h, *b.h}},
-        min(a.order, b.order),
+        {i: each(a.g.get(i), b.g.get(i)) for i in {*a.g, *b.g}},
+        {k: each(a.h.get(k), b.h.get(k)) for k in {*a.h, *b.h}},
+        order,
     )
 
 

@@ -903,6 +903,34 @@ What was tried and found: [`notes/gamma_direct.md`](notes/gamma_direct.md).
 | Corollary 2 | Theorem 3 with that allowed for | as Theorem 2 | `gamma_one_look_sums`, `slopeLen_le`, `half_by_sums` | `GammaDirectLookSums.lean` |  |
 | Corollary 2 | `R` by its sums, and the number of Corollary 1 for a group of units by its sums, are not too small by more than a share 0.001 and `1e-15` a unit | one unit, or a group; the means of `Π` at most 700 | `rowR_off`, `rZero_off`, `rLast_off` | `GammaDirectLookSums.lean` |  |
 
+### general_prover
+
+What was tried and found: [`notes/general_prover.md`](notes/general_prover.md).
+
+| Of the page | In one sentence | Data | Lean theorem | File | What is left out |
+| --- | --- | --- | --- | --- | --- |
+| Lemma 1 | How far a range is widened for rounding. |  |  |  | Rounding is not in Lean. The rules hold for any wider ranges. |
+| Lemma 2 | The same for a sum over many rows. |  |  |  | The same. |
+| Lemma 3, that a function meets the rules | On a range the function moves as the range of its slopes says, and is smooth where that is bounded. | Any range of the argument | `exp_known`, `log_known`, `log1mexp_known`, `softplus_known`, `square_known`, `inverse_known`; `power_known`, and where the base can be below 0, the base reaches 0 with an exponent that can be 0 or less, or the base or the exponent has no end on a side, `known₂_nothing`: there the code says nothing of the slopes; `logPhi_known`; `expRatio_known`, `log1pRatio_known`; `logGamma_known`; the log of a sum of exponentials `rises_rows`, `tame_rows`. `log(1 + t)` and `e^t - 1` are a sum and one of these | `Functions`, `Power`, `Normal`, `Averages`, `Gamma`, `Shares`, `Rows` | the incomplete gamma and beta functions; `log Γ` and `log(1 + t) / t` on a range that reaches the end of their domain, or infinity (no fit's search has a function of these two) |
+| Lemma 3, where the derivatives rise and fall | So their values at the two ends are enough. | The domain of each | `log1mexp_falls`, `softplus_rises`, `logPhi_moves`, `exp_ratio_moves`, `log1p_ratio_moves`, `gamma_moves`; `t^p` in both arguments `power_range_zero`, `power_range_one`, `power_range_two`, on `power_piece_one`, `power_piece_two`; the shares of a sum of exponentials `share_between` | the same, and `Pieces` | where `log Γ` is lowest, used only for a range that reaches across it (no fit has one) |
+| Lemma 3, `Φ` at a number | Laplace's continued fraction, one depth below and the next above; the sum of 40 terms from 0 to 2. | `t > 0`; `0 ≤ t ≤ 2` | `mills_fraction`, `mills_near`, `mills_moves`, `phi_parts` | `Normal` |  |
+| Lemma 3, `log Γ` at a number | Moved up by whole steps, then Stirling's series: the value and both derivatives are between 7 terms and 8. | `t > 0` | `gamma_steps`, `stirling_between` | `Gamma` |  |
+| Lemma 3, the two averages at a number | Away from 0 each derivative from the one before; near 0 the first 18 terms, and how far off they are. | `t > -1`; `abs t ≤ 1/16` | `exp_ratio_far`, `exp_ratio_near`, `log1p_ratio_far`, `log1p_ratio_near` | `Averages` |  |
+| Lemma 3, a part worked out in two ways, and so `log(Φ(b) - Φ(a))` | The overlap of the ranges; for the derivatives only where both are bounded, or those of the one way that has bounded ones. | Any two formulas of the rules for the same part | the rules `both` and `oneWay` of `Works`, in all the theorems below | `Ranges`, `Smooth` |  |
+| Lemma 4 | The incomplete gamma and beta functions. |  |  |  | all of it; no fit's search by boxes uses them |
+| Theorem 1, the value | The range holds the value at every point of the box. | Any formula of the rules | `ranges_hold_value` | `Ranges` |  |
+| Theorem 1, the slopes | A range holds the slope wherever there is one. | The same; from inside the box along a parameter in which it has a width, or wherever the range is bounded | `slope_there`, `smooth_there`, `slope_at_point` | `Ranges`, `Smooth`, `Boxes` | a slope along a parameter in which the box has no width, where the range has one end only |
+| Theorem 1, the second derivatives | The same. | Where the ranges of the slopes and of the second derivatives are bounded | `smooth_there` | `Smooth` | where they are not |
+| Lemma 5 (a) | With bounded slopes the formula is the same infinity throughout, or a number next to every point of the box, continuous, with slopes that the ranges hold; with bounded second derivatives these have slopes themselves. | Any formula of the rules | `smooth_there`, on `tame_sum`, `tame_mul`, `tame_through`, `tame_two`, `tame_rows`, `fine₂_both` | `Smooth`, `Tame`, `Two`, `Rows` | the second derivatives of a power whose base reaches 0, with an exponent of at least 2, in the turned parameters |
+| Lemma 5 (b) | Where a slope's range is above 0 going up adds at least its lower end times the way. | Any formula of the rules | `slopes_say` (the claim), `slope_up`, `slope_down` | `Ranges`, on `Spans`, `Shares` |  |
+| Theorem 2 | The three ceilings of a box, and the slopes' ranges cut by those of the second derivatives. | The second where the slopes' ranges are bounded, the third and the cut where those of the second derivatives are too | `ranges_hold_value`; `slope_ceiling`, `second_ceiling`; `bend_ceiling`, `third_ceiling`; the cut: `slopes_cut`; how `m` is found: `largest_bend` | `Peak`, `Boxes` |  |
+| Theorem 3 | The gap in the peak's box, one highest point, how near it is, a local maximum and the only one. |  | `peak_gap`, `peak_one`, `peak_near`, `peak_local`, `peak_only_local`; that the ranges in the turned parameters give what it asks: `peak_from_ranges`, `falls_to_end` | `Peak`, `Turned`, `Boxes` |  |
+| Theorem 4 | The boxes cover the region. | Any formula for which each step may be taken | `covered`, `covered_outside`; that a step may be taken: `closed_by_slope`, `face_up`, `face_down`, and with ranges that were cut `face_up_cut`, `face_down_cut` | `Division`, `Boxes` |  |
+| Theorem 5 | What "proven", "higher", "only one" and "exists" state. | With what the author of the model's proof has to show | `proven_states`, `higher_states`, `only_one_states`, `exists_states`, `exists_continuous_states` | `Division` |  |
+| Theorem 6 | What "local maximum" states. |  | the theorems of Theorem 3 | `Peak` |  |
+| Theorem 7 | No level point, a Newton step, at most one, exactly one; the count when the division has ended; which are peaks. | Boxes with a width in every parameter, bounded ranges | `no_level`, `newton_holds`, `at_most_one`, `exactly_one`, `all_found`, `level_is_peak`, `level_no_peak`, `peak_is_level` | `Levels` |  |
+| Theorem 8 | Peaks, pits and saddles balance. | One parameter | `peaks_less_pits` | `Balance` | more than one parameter: it needs the degree of Brouwer, which Mathlib does not have. The code uses it only as a check on a count, and no fit uses the count |
+
 ### larger_families
 
 What was tried and found: [`notes/larger_families.md`](notes/larger_families.md).

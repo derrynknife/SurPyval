@@ -479,6 +479,8 @@ def _peak_in(
         return Peak(lo, hi, 0.0, np.zeros(d), 0.0)
     # The second derivatives in u, and 1 on the diagonal, as large as they
     # get (the norm of a matrix is at most the root of the sum of its squares)
+    if not np.all(np.isfinite(slope[free].size)):
+        return None
     off = (bend[np.ix_(free, free)] + np.eye(k)).size
     e = float(np.linalg.norm(off)) * (1.0 + 64.0 * _EPS)
     if not e < 0.9:
@@ -695,9 +697,13 @@ class _Search:
         if self.higher(c, at.value):
             return lo[:0], hi[:0]
         with np.errstate(all="ignore"):
-            # The slopes again, from the centre's and the second derivatives
+            # The slopes again, from the centre's and the second derivatives.
+            # (These are used only where the slopes are bounded too: then
+            # there is a slope at every point of the box.)
+            steep = ~np.all(np.isfinite(slope.size) | (hi == lo), axis=1)
             reach = np.sum(bend.size * r[:, None, :], axis=2)
-            reach = np.where(np.isfinite(reach), reach, np.inf)
+            steep |= ~np.all(np.isfinite(reach), axis=1)
+            reach = np.where(steep[:, None], np.inf, reach)
             reach = _raised(reach, reach + at.slope.size)
             slope = Iv(
                 np.maximum(slope.lo, at.slope.lo - reach),
@@ -708,7 +714,7 @@ class _Search:
                 over,
                 _raised(at.value.hi + linear, np.abs(at.value.hi) + linear),
             )
-        m = _curved(bend, r)
+        m = np.where(steep, np.inf, _curved(bend, r))
         over = np.minimum(
             over, _from_point(at.value.hi, at.slope, c - lo, hi - c, m, r)
         )
