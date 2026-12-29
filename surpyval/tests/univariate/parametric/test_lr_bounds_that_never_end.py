@@ -688,3 +688,88 @@ def test_a_quantile_is_not_short_where_the_level_allows_no_law():
         warnings.simplefilter("error")
         got = model.quantile_cb([0.1], method="lr", alpha_ci=0.05)
     np.testing.assert_allclose(np.ravel(got)[0], -6.64966e-06, rtol=1e-5)
+
+
+LATE = np.array([0.3, 0.5, 0.8, 1.1, 1.6, 2.4, 0.2, 0.9])
+
+
+def test_a_hazard_and_a_mean_that_no_line_gives():
+    """Their search starts from the walks to the parameters' sides, and got
+    ends that were found without one: the first two hazards' upper end was 0
+    and 0.7% short, the mean's lower one infinite, with no word. The right
+    ones are the extremes over a scan of the region, apart from the
+    package."""
+    x = np.r_[-LATE, -LATE - 30]
+    leaving = sp.GumbelLEV.fit(x, tr=np.r_[np.zeros(8), np.full(8, -30.0)])
+    x = [1.0197, 7.2046, 1.2313, 3.123, 1.2967, 1.8631, 20.734, 1.0016]
+    x += [5559.5, 1321.4, 164.64, 173.88, 224.4, 467.48, 245.93, 183.74]
+    entering = sp.LogLogistic.fit(x, tl=[1.0] * 8 + [148.41] * 8)
+    x = [0.90652, 0.012573, 0.5751, 0.89523, 0.51536, 0.65017, 0.28786]
+    x += [0.35823, 0.38425, 0.51057, 0.55825, 0.18316, 0.55819, 0.87474]
+    x += [0.011876, 0.052721]
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        mean = sp.LogNormal.fit(x, tr=np.ones(16)).mean_cb(
+            method="lr", alpha_ci=0.01
+        )
+        hazards = [
+            leaving.cb([-1.6], on="hf", method="lr"),
+            entering.cb([173.9], on="hf", method="lr", alpha_ci=0.01),
+        ]
+    got = [float(np.log(np.ravel(h)[1])) for h in hazards]
+    np.testing.assert_allclose(got, [-15.6833987, -4.5452757], atol=1e-5)
+    np.testing.assert_allclose(np.log(np.ravel(mean)[0]), 0.1482, atol=1e-5)
+
+
+def test_a_bound_is_the_same_whatever_was_asked_before():
+    """A hazard's search walks to the parameters' sides, and a parameter's
+    bound does not: neither one changes the other."""
+    x = np.r_[-LATE, -LATE - 30]
+    asked = {
+        "hf": lambda m: m.cb([-1.6], on="hf", method="lr"),
+        "mu": lambda m: m.param_cb("mu", method="lr"),
+        "sigma": lambda m: m.param_cb("sigma", method="lr"),
+        "sf": lambda m: m.cb([-1.6], on="sf", method="lr"),
+    }
+    found = []
+    for order in (list(asked), list(asked)[::-1]):
+        model = sp.GumbelLEV.fit(x, tr=np.r_[np.zeros(8), np.full(8, -30.0)])
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            found.append({k: np.ravel(asked[k](model)) for k in order})
+    for k in asked:
+        np.testing.assert_array_equal(found[0][k], found[1][k])
+
+
+@pytest.mark.parametrize("far", [30.0, 500.0])
+def test_a_spread_is_not_looked_for_where_the_digits_are_gone(far):
+    """A Logistic after entry times: the best location at a spread runs off,
+    and past 1e13 spreads its deviance is rounding alone, which was taken for
+    a crossing. How far apart the groups are is nothing to it."""
+    x = np.r_[LATE, LATE + far]
+    model = sp.Logistic.fit(x, tl=np.r_[np.zeros(8), np.full(8, far)])
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        got = model.param_cb("sigma", method="lr")
+    np.testing.assert_allclose(got, [0.49600018, 1.6117176], rtol=1e-6)
+
+
+def test_a_mean_that_goes_to_0_in_a_far_corner():
+    """The walks do not reach the corner of the region where a LogNormal's
+    mean dies away (its log is -1e10 there, in 50 digits, at a deviance that
+    the level allows): the lower end was 7e-5."""
+    first = [1.48144799, 1.46821504, 1.04408474, 1.59474274, 1.11341918]
+    first += [1.47239162, 1.79226624, 2.0, 2.0, 1.37499644, 1.48374881]
+    second = [10.2202995, 10.257216, 10.868722, 10.5801017, 10.8017946]
+    second += [10.7373678, 11.0, 10.1030284, 10.288637]
+    model = sp.LogNormal.fit(
+        first + second,
+        c=[1, 0, 0, 0, 0, 0, 1, 0, 0, 0, -1, 0, -1, 0, 0, 0, 1, 0, 1, -1],
+        tl=[1.0] * 11 + [10.0] * 9,
+        tr=[2.1] * 11 + [11.1] * 9,
+    )
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        low, high = np.ravel(model.mean_cb(method="lr", alpha_ci=0.3))
+    assert low < 1e-300
+    assert high == np.inf

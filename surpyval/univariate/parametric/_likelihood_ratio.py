@@ -642,6 +642,9 @@ class ParametricSearches(EstimateAtOneHalf):
     them on the model)."""
 
     _psi_search_class = SplitStartSearch
+    #: Whether an end is asked of the region's own lines (``_tail_region``),
+    #: where the family runs off to a law that the level allows
+    _BY_LINES = True
 
     def __init__(self, model: Any) -> None:
         self.model = model
@@ -953,8 +956,7 @@ class ParametricSearches(EstimateAtOneHalf):
         below ``crit`` at its ridge (``_lr_ridges``) goes on to the extreme
         observation, and is that. Where the level allows an exponential law
         that the family tends to, the side is asked of the region's own lines
-        first (``_lr_tail_side``), and the engine's walk not made unless a
-        search wants its points (``_lr_find_region``)."""
+        first (``_lr_tail_side``), and the engine's walk is not made."""
         value = self._lr_tail_side(idx, crit, direction)
         if value is not None:
             return value
@@ -986,7 +988,7 @@ class ParametricSearches(EstimateAtOneHalf):
         exponential law that the family tends to: its first crossing
         (``_tail_region``), or, where it runs to such a law and there is none
         on the way, the edge. ``None`` where the engine is to be asked."""
-        region = region_of(self) if crit > 0 else None
+        region = region_of(self) if self._BY_LINES and crit > 0 else None
         if region is None or not allows_a_law(self, crit):
             return None
         key = self._lr_key(idx, crit, direction)
@@ -1008,7 +1010,6 @@ class ParametricSearches(EstimateAtOneHalf):
         # (nothing is left for the engine's own check to look at: a hair past
         # the crossing the deviance is above the level)
         self.__dict__.setdefault("_lr_param_checked", {})[key] = None
-        self.__dict__.setdefault("_lr_not_walked", {})[key] = (idx, direction)
         return end
 
     def _lr_measured(
@@ -1020,21 +1021,36 @@ class ParametricSearches(EstimateAtOneHalf):
         at = region.crossing(idx, crit, -way if turned else way)
         return None if at is None else float(region.theta(at, at)[idx])
 
-    def _lr_find_region(self, free: list[int], crit: float) -> Any:
-        """The engine's, after the walks it takes its starts from, on the
-        sides that were found without one."""
-        waiting = self.__dict__.get("_lr_not_walked", {})
-        cache = self.__dict__.get("_lr_sides", {})
-        for key, (idx, direction) in list(waiting.items()):
-            if key != self._lr_key(idx, crit, direction):
-                continue
-            del waiting[key]
-            end = cache.pop(key)
-            with ignoring_warnings():
-                super()._lr_param_side(idx, crit, direction)
-            self._lr_settled(key)
-            cache[key] = end
-        return super()._lr_find_region(free, crit)
+    def _lr_walked(self) -> ParametricSearches:
+        """These searches without the lines (``_BY_LINES``), kept."""
+        kept = self.__dict__.get("_lr_walked_kept")
+        if kept is None:
+            kept = self.__dict__["_lr_walked_kept"] = WalkedSearches(
+                self.model
+            )
+        return kept
+
+    def _lr_function_sides(
+        self,
+        psi: Callable[[npt.NDArray], float],
+        free: list[int],
+        crit: float,
+        needs: tuple[bool, bool],
+        ends: tuple[float, float],
+        unsettled: set[float],
+    ) -> tuple[float, float]:
+        """The engine's. It starts from the points of the walks to the
+        parameters' sides, and none is made to a side that is found by a line
+        (``_lr_tail_side``): the bound is then asked of searches that walk to
+        them all (``_lr_walked``)."""
+        by_lines = self._BY_LINES and crit > 0 and region_of(self) is not None
+        if by_lines and allows_a_law(self, crit):
+            return self._lr_walked()._lr_function_sides(
+                psi, free, crit, needs, ends, unsettled
+            )
+        return super()._lr_function_sides(
+            psi, free, crit, needs, ends, unsettled
+        )
 
     def _lr_not_left_open(
         self, idx: int, crit: float, direction: Any, value: float
@@ -1049,7 +1065,7 @@ class ParametricSearches(EstimateAtOneHalf):
         at_edge = not np.isfinite(value) or (
             value == 0 and coord.kind != "identity"
         )
-        region = region_of(self) if crit > 0 else None
+        region = region_of(self) if self._BY_LINES and crit > 0 else None
         if region is None or not (
             at_edge or key in self.__dict__.get("_lr_open", {})
         ):
@@ -1618,7 +1634,7 @@ class ParametricSearches(EstimateAtOneHalf):
         lines (``_tail_region``), and whether the location, and with it every
         one of them, has no end below, and above (the corollary to Theorem 1
         of ``docs/proofs/truncated.rst``)."""
-        if not crit > 0 or region_of(self) is None:
+        if not (self._BY_LINES and crit > 0) or region_of(self) is None:
             return None
         if not allows_a_law(self, crit):
             return None
@@ -1761,6 +1777,75 @@ class ParametricSearches(EstimateAtOneHalf):
         raise AttributeError(
             f"{type(self).__name__!r} object has no attribute {name!r}"
         )
+
+
+class WalkedSearches(ParametricSearches):
+    """The searches of ``ParametricSearches`` by the engine's walks alone, for
+    the bounds that no line gives (``ParametricSearches._lr_walked``)."""
+
+    _BY_LINES = False
+
+    def _cb_lr_psi_bounds(
+        self,
+        psi_of: Callable[[npt.NDArray], float],
+        free: list[int],
+        crit: float,
+        want_lower: bool,
+        want_upper: bool,
+        ends: tuple[float, float],
+        *region: Any,
+        **options: Any,
+    ) -> tuple[float, float]:
+        """``ParametricSearches._cb_lr_psi_bounds``, started also from the
+        member at which ``psi_of`` is most extreme of those that the region's
+        own look around has (``TailRegion.members``), as the walks' points do
+        not reach all of its far corners: a GumbelLEV's lower hazard was 6e-11
+        for 0. A bound that is still short of that member's value is that
+        value, and counts as not settled."""
+        box, seeds, trace = region
+        coords = self._lr_coords()[0]
+        far = region_of(self)
+        members = [] if far is None else far.members(crit)
+        with np.errstate(all="ignore"):
+            points = [
+                np.array([c.to_u(v) for c, v in zip(coords, theta)])
+                for theta in members
+            ]
+            kept = [
+                (float(psi_of(theta)), u)
+                for theta, u in zip(members, points)
+                if all(
+                    (low is None or v >= low) and (high is None or v <= high)
+                    for v, (low, high) in zip(u, box)
+                )
+            ]
+        kept = [(value, u) for value, u in kept if not np.isnan(value)]
+        out = [np.nan, np.nan]
+        unsettled = options.get("unsettled")
+        for k, (want, way) in enumerate(
+            ((want_lower, -1.0), (want_upper, 1.0))
+        ):
+            if not want:
+                continue
+            more = list(seeds), trace
+            best = max(kept, key=lambda v: way * v[0]) if kept else None
+            if best is not None:
+                more = (
+                    [*seeds, [best[1]]],
+                    None if trace is None else [*trace, best[1]],
+                )
+            out[k] = super()._cb_lr_psi_bounds(
+                psi_of, free, crit, k == 0, k == 1, ends, box, *more, **options
+            )[k]
+            if best is None:
+                continue
+            value = min(max(best[0], ends[0]), ends[1])
+            short = way * (value - out[k])
+            if not short <= 1e-6 * max(1.0, abs(value)):
+                out[k] = value
+                if unsettled is not None:
+                    unsettled.add(way)
+        return out[0], out[1]
 
 
 class _OverBudget(Exception):
