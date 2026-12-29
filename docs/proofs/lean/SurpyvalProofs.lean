@@ -94,3 +94,4 @@ import SurpyvalProofs.LogisticNewton
 import SurpyvalProofs.GeneralBest
 import SurpyvalProofs.GeneralDescent
 import SurpyvalProofs.GeneralLogConcave
+import SurpyvalProofs.LogisticSolvedOdds
