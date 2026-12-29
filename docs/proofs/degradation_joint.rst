@@ -466,7 +466,7 @@ from any start above the best with :math:`b = 0` in (c), by the proof of Theorem
 exact reading, of which there is one, and is at or above every reading known to be at least a value and at or below
 those known to be at most one, there is no best answer. (b) If the exact readings are at two times or more and lie on no
 one path, and no reading that is known only to be at most a value is at a time outside those of the exact ones, there is one.
-(c) With two times in all there is one peak at most.*
+(c) With two times in all, and an exact reading, there is one peak at most.*
 
 *Proof.* (a) Keep the path and let :math:`b \to \infty`. An exact row adds :math:`\log b` and a constant. A censored one that the
 path is off tends to a chance of 1, and one that it touches keeps its own.
@@ -482,7 +482,8 @@ where :math:`\alpha` is a mix of two values above 0. Outside there is only a rea
 chance tends to 0. So Lemma 1 applies.
 
 (c) At two times :math:`\alpha` can take any two values above 0, and :math:`(-b \log \alpha_1, - b \log \alpha_2, b)` any values with
-:math:`b > 0`. In these :math:`W` is linear, and Theorem 11 (a) and (b) hold. :math:`\blacksquare`
+:math:`b > 0`. In these :math:`W` is linear, and Theorem 11 (a) and (b) hold. (Without an exact reading there can be a whole curve of highest points:
+"at least 5" and "at most 5" at one time, and "at least 3" and "at most 3" at the other.) :math:`\blacksquare`
 
 **What Theorem 12 leaves out.** Below, a path is a line that is above 0 at every time in the data. A *closed* one is above 0 at some time and nowhere below 0, so it can be 0 at the first or at the last time
 only, and explains a row there if its reading is known only to be at most a value. A time :math:`e` is an **open end** if it is the first or the last and every reading at it is known only to be at most a value. For an open end

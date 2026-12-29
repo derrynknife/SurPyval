@@ -460,6 +460,56 @@ What was tried and found: [`notes/cox.md`](notes/cox.md).
 | Theorem 8 | With exact ties the number of Theorem 6 of "Proofs That a Fit Has a Solution" is a ceiling, and there is a best answer. | Any | `exact_fit_in_hand` | `ExactFit` | How near the slopes are is Theorem 10 of `semiparametric.rst`: here `ρ` is any bound on their errors |
 | "What the code asks" | The code's "strict" is "not level" where the conditions hold; asking the kept columns is asking all; the information at any `β` is level in the same directions; the linear programme's sum for Self-Prentice tells the directions outside `L`; the series for a small `y` is no lower. | Any | `code_strict`, `code_no_survivor`, `code_columns_kept`, `code_information`, `subcohort_code`, `ceiling_small` | `Code`, `Subcohort`, `ExactFit` | The rounding of all these |
 
+### degradation_joint
+
+What was tried and found: [`notes/degradation_joint.md`](notes/degradation_joint.md).
+
+| Of the page | In one sentence | Data | Lean theorem | File | What is left out |
+| --- | --- | --- | --- | --- | --- |
+| Lemma 1 | A continuous function that every way out sends to infinity has a least value, and what is as low as a place is closed and bounded | closed and open sets | `least_on_closed`, `least_on_open`, `least_of_ways_out` | DegradationLimits |  |
+| Lemma 2 | A sum of `T` exponentials has at most `T - 1` zeros | any | `exponentials_zeros` | DegradationLimits |  |
+| Lemma 3 | `rho` is convex, falls, its slope rises from -1 to -1/2, `rho v + v / 2` falls to `log sqrt(2 pi)` | any shape | `gamma_rho_hasDerivAt`, `gamma_rho_slope_rises`, `gamma_rho_slope_left`, `gamma_rho_slope_right`, `gamma_rho_convex`, `gamma_rho_falls`, `gamma_rho_stirling`, `gamma_rho_ge`, `gamma_rho_left` | DegradationGammaShape |  |
+| Lemma 4 | The negative log-likelihood of a gamma process in its parts, each but one at least 0 | any stresses, increments of 0 | `gamma_in_parts`, `gamma_parts_nonneg` | DegradationGamma |  |
+| Lemma 5 | The chance of a small gamma increment falls at a known rate | any shape | `gamma_chance_small` | DegradationGammaChance |  |
+| Theorem 1 | A gamma process has a best answer if and only if the data are not noise-free and have no standstill | any stresses that span, increments of 0 | `gamma_best_iff`; without a limit `gamma_no_limit_if_noise_free`; `gamma_none_if_standstill`; in plain words `gamma_plain_best_iff` | DegradationGammaBest, DegradationGammaExists, DegradationGammaPlain |  |
+| Theorem 2 (a) | One peak at most, and no other point with a slope of 0 | no stress, no increment of 0 | `gamma_plain_one_flat`, `gamma_plain_one_peak` | DegradationGammaPlain |  |
+| Theorem 2 (b) | With one covariate there can be two peaks, and two that are equally good | the increments 1, 4, 1 over the times 1, 6000, 1 at the stresses -1, 0, 1 | `gamma_two_peaks` | DegradationGammaPeaks | the numbers of the page's own example, which are a computation; those of Lean are other data, on which two answers are the best |
+| Theorem 3 | A climb converges to the best answer from any start | no stress, no increment of 0, rates not all the same | `gamma_climb_arrives`; Theorem P4 on any space `climb_arrives` | DegradationClimb | the climb is in `(log alpha, log beta)` |
+| Theorem 4 | A ceiling of what other parameters can gain | no stress, no increment of 0 | `gamma_plain_ceiling`, `gamma_plain_entropy_pos` | DegradationGammaPlain |  |
+| Theorem 5 | The floor over a simplex, from its corners | any stresses, no increment of 0 | `gamma_cover_whole`; its parts `gamma_entropy_floor`, `gamma_cover_simplex`; the cost with the best rate `gamma_cover_cost` | DegradationGammaFar, DegradationGammaFloor, DegradationGammaCover |  |
+| Theorem 6 | The floor outside a simplex, from its boundary | any stresses, no increment of 0 | `gamma_cover_outside` | DegradationGammaFar |  |
+| Theorem 7 | The floor over a triangle and outside a box | increments of 0, no stress | `gamma_zero_part_convex`, `gamma_rest_convex`, `gamma_zeros_triangle`, `gamma_zeros_outside` | DegradationGammaZeros |  |
+| Lemma 6 | The best drift and variance at each `g`; none if `S = 0` | any stresses | `wiener_best_at_clock`, `wiener_no_limit_if_exact` | DegradationWiener |  |
+| Theorem 8 | When a Wiener process has a best answer | any stresses that span | `wiener_none_if_exact`, `wiener_none_if_unbalanced`, `wiener_best_if_balanced`, `wiener_best_iff` | DegradationWienerExists |  |
+| Theorem 9 | One peak without stress; with one covariate at most `M / 2`, and there can be two | no stress; one covariate | `wiener_one_peak`, `wiener_peaks_le`, `wiener_two_peaks` | DegradationWienerPeaks | that two can be equally good, which on the page is a computation |
+| Theorem 10 | The floor over a simplex and outside one | any stresses | `uPart_convex`, `hPart_convex`, `wiener_cover_simplex`, `wiener_cover_outside` | DegradationCovers |  |
+| Theorem 11 (a) | The log-likelihood of a destructive test is concave in `(a, c, b)` | exact, at least, at most; Normal, LogNormal (through the logs), Logistic, Gumbel, GumbelLEV: `breaks_responses` | `breaks_concave` | DegradationBreaks |  |
+| Theorem 11 (b) | With an exact row there is a best answer if and only if no direction is free, and only one | the same, two times or more | `breaks_best_iff`, `breaks_best_unique`, `breaks_none_if_free`; in plain words `breaks_exact_off_path` | DegradationBreaksBest, DegradationBreaks |  |
+| Theorem 11 (c) | With none, if and only if besides the slope in `b` at the best point with `b = 0` is above 0 | the same | `breaks_censored_best_iff`, `breaks_censored_unique`, `breaks_slope_in_b` | DegradationBreaksBest |  |
+| Theorem 11, the text under it | Fewer than three rows never have a single best answer | the same | `breaks_two_rows` | DegradationBreaksBest |  |
+| Theorem 11, all at one time | All units broken at one time, or all readings censored at levels on one path: a best answer is never the only one | the same | `breaks_never_single` | DegradationBreaksBest |  |
+| Theorem 11, peaks and convergence | One peak at most; a climb converges | the same | one best answer: `breaks_best_unique`, `breaks_censored_unique`; Theorem P4 on a whole space: `climb_arrives` | DegradationBreaksBest, DegradationClimb | that a climb with `b > 0` arrives (not in Lean yet) |
+| Theorem 11, the fit in hand | Theorems P5 and P6 with `d = 3` | the same |  |  | all of it: see the page of P5 and P6 |
+| Theorem 12 (a) | A path through every exact reading, on the right side of the others, leaves none | Weibull, LogLogistic | `positive_none_if_path` | DegradationPositive |  |
+| Theorem 12 (b) | Exact readings on no one path, at two times or more, and none "at most" outside them: there is one | the same | `positive_best_inside` | DegradationPositiveBest |  |
+| Theorem 12 (c) | With two times in all there is one peak at most | the same, with an exact reading | `positive_two_one_peak` | DegradationPositiveTwo |  |
+| Theorem 26 (a) | A closed path that explains every row leaves none | Weibull, LogLogistic, any exact reading | `positive_none_if_explained`, `positive_no_limit_if_explained` | DegradationPositive |  |
+| Theorem 26 (b) | Nor is there one where the path can turn about the exact readings | the same | `positive_none_if_turns` | DegradationPositive |  |
+| Theorem 26 (c) | Else, without an open end, there is one | the same | `positive_best_without_end`; what is left at the edges `positive_edges` | DegradationPositiveBest |  |
+| Theorem 26 (d) | With open ends each `M_e` is reached, once, and there is one if and only if some path does as well as every `M_e` | the same | `positive_side_best`, `positive_best_iff` | DegradationPositiveSide, DegradationPositiveEnds |  |
+| Theorem 26 (e) | The slope `D_e` at the greatest `M_e` that is enough; with three times and both ends open it is above 0 | the same | `positive_weibull_if_rises`, `positive_loglogistic_if_rises`, `positive_loglogistic_at_one`, `positive_three_both_open`; that slope is what it is called: `endSlope_is` | DegradationPositiveEnds |  |
+| Theorem 26 (f) | With three times none if `D_e ≤ 0` | the same | `positive_three_none` | DegradationPositiveEnds |  |
+| Theorem 26, the text under it: no exact reading | A closed path strictly on the right side of every row leaves none | the same, no exact reading | `positive_none_if_all_censored` | DegradationPositive |  |
+| Theorem 26, the text under it: convergence | A climb converges where (b) and (c) of Theorem 12 hold | the same |  |  | all of it (not in Lean yet) |
+| Theorem 26, in plain words | The short rule for three times and a Weibull response | the same |  |  | all of it (not in Lean yet); `positive_weibull_if_rises` and `positive_three_none` are the rule by `D_e` |
+| Theorem 13 | There is always a best path that is linear in its parameters; the only one exactly where the columns are independent, for the four paths with as many different times as parameters | linear, logarithmic, Lloyd-Lipow, quadratic | `linear_path_best`, `linear_path_only_iff`, `linear_path_times`, `powers_independent_iff` | DegradationLinearPaths |  |
+| Theorem 14 | A best exponential path, at most `m (m - 1) / 2` peaks, and two can be equally good; the same for a power path | readings above 0, any number at a time | `exp_path_best`, `exp_path_peaks`, `exp_path_two_best`, `power_path` | DegradationExpPaths | the numbers of the example (1.0028 at 2.87, and the peak at 0), which are a computation |
+| Theorem 15, Michaelis-Menten | A best path where one is below both limits; there can be none; at most `2 m - 3` peaks, `(3 m - 4) / 2` with readings above 0 | times above 0 | `mm_path_best`, `mm_path_none`, `mm_path_peaks`, `mm_path_peaks_pos` | DegradationCurvedPaths, DegradationCurvedPeaks |  |
+| Theorem 15, offset exponential | The same with its three limits; none where the middle one of three readings is the highest or the lowest; at most `(m² (m + 1) + 2 m - 2) / 4` peaks | any times | `offset_path_best`, `offset_path_none`, `offset_path_peaks` | DegradationOffset, DegradationOffsetPeaks |  |
+| Theorem 16 | The angle between the readings and the path turns at no more than `Λ` | the four paths | `angle_exp_path`, `angle_power_path`, `angle_mm_path`, `angle_offset_path`; the general step `angle_lipschitz`; the least squares `least_squares_angle` | DegradationAngleRates, DegradationAngles |  |
+| Theorem 17 | The restricted likelihood has a highest point over `s > 0` and all covariances | any designs with independent columns, `z` that span | `reml_best`; with `R = 0` there is no limit: `reml_no_limit` | DegradationRemlExists, DegradationRemlNone |  |
+| Theorem 21 | A peak that is seen through a known error is one | any | `peak_seen_through_an_error` | DegradationLimits |  |
+
 ### direct_lr_bounds
 
 What was tried and found: [`notes/direct_lr_bounds.md`](notes/direct_lr_bounds.md).
