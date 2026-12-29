@@ -65,27 +65,30 @@ theorem gf_logConcave : LogConcaveLaws GF := by
   show _ = r * exp (fC p s + (p * (r * y - a) - s * log (1 + exp ((r * y - a) / s)))) * _
   field_simp
 
+/-- Read the other way, `p` is `1 - p`. -/
+lemma dens_reversed (hp : 0 < p) (hp1 : p < 1) (hs : 0 < s) (hq : 0 < 1 - p) (hq1 : 1 - p < 1) (r a : ℝ) :
+    (fun y => placed ((ffamily p hp hp1).dens s) r a (-y)) = placed ((ffamily (1 - p) hq hq1).dens s) r (-a) := by
+  ext y
+  simp only [placed]
+  show r * exp (fC p s + fpsi p (s, r * -y - a)) = r * exp (fC (1 - p) s + fpsi (1 - p) (s, r * y - -a))
+  have e1 : fC (1 - p) s = fC p s := by
+    simp only [fC, ProbabilityTheory.beta, sub_sub_cancel]; rw [mul_comm (Gamma _), add_comm (p * s)]
+  have e2 : fpsi (1 - p) (s, r * y - -a) = fpsi p (s, r * -y - a) := by
+    simp only [fpsi]
+    set u := r * y - -a with hu
+    have hu' : r * -y - a = -u := by rw [hu]; ring
+    rw [hu']
+    have h1 := one_add_pos (-u / s)
+    have h2 : 1 + exp (u / s) = exp (u / s) * (1 + exp (-u / s)) := by
+      rw [mul_add, ← exp_add, neg_div, add_neg_cancel, exp_zero]; ring
+    rw [h2, log_mul (exp_pos _).ne' h1.ne', log_exp]; field_simp; ring
+  rw [e1, e2]
+
 /-- Read the other way: `Q` for `-Q`. -/
 lemma gf_reversed {g : ℝ → ℝ} (hg : g ∈ GF) : (fun y => g (-y)) ∈ GF := by
   obtain ⟨p, hp, hp1, s, hs, r, hr, a, rfl⟩ := of_mem_gf hg
   have hq : 0 < 1 - p := by linarith
-  have e : (fun y => placed ((ffamily p hp hp1).dens s) r a (-y)) = placed ((ffamily (1 - p) hq (by linarith)).dens s) r (-a) := by
-    ext y
-    simp only [placed]
-    show r * exp (fC p s + fpsi p (s, r * -y - a)) = r * exp (fC (1 - p) s + fpsi (1 - p) (s, r * y - -a))
-    have e1 : fC (1 - p) s = fC p s := by
-      simp only [fC, ProbabilityTheory.beta, sub_sub_cancel]; rw [mul_comm (Gamma _), add_comm (p * s)]
-    have e2 : fpsi (1 - p) (s, r * y - -a) = fpsi p (s, r * -y - a) := by
-      simp only [fpsi]
-      set u := r * y - -a with hu
-      have hu' : r * -y - a = -u := by rw [hu]; ring
-      rw [hu']
-      have h1 := one_add_pos (-u / s)
-      have h2 : 1 + exp (u / s) = exp (u / s) * (1 + exp (-u / s)) := by
-        rw [mul_add, ← exp_add, neg_div, add_neg_cancel, exp_zero]; ring
-      rw [h2, log_mul (exp_pos _).ne' h1.ne', log_exp]; field_simp; ring
-    rw [e1, e2]
-  rw [e]; exact mem_gf hq _ hs hr _
+  rw [dens_reversed hp hp1 hs hq (by linarith)]; exact mem_gf hq _ hs hr _
 
 /-- **Lemma 1** of larger_families.rst for the `GeneralizedF`: at fixed shapes the log-likelihood is concave in the spread and the place, and strictly where
 the rows have two different finite ends or a failure at a known age. -/
