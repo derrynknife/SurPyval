@@ -6,10 +6,10 @@ import SurpyvalProofs.TruncatedTiltMembers
 
 For **Theorem 18** of `docs/proofs/truncated.rst`. `ψ = u A - v C + w`; `mass S ψ` is the integral of `exp ψ` over `S`, so a range adds `log (mass (stretch p q)) - log (mass (stretch l r))` times its weight (`TruncatedTilt.lean`).
 
-* `later_range`, `later_known`: of two laws the one whose density over the other's rises gives a later range the larger share. `corner_range`, `corner_known`: so for `v ≥ V`, `u ≤ U` a row is bounded by its value at `(U, V)`; `mode_range`, `mode_known`:
+* `later_range`, `later_known`: of two laws the one whose density over the other's rises gives a later range the larger share. `tilt_corner_range`, `tilt_corner_known`: so for `v ≥ V`, `u ≤ U` a row is bounded by its value at `(U, V)`; `tilt_mode_range`, `tilt_mode_known`:
   and for `u ≥ U` with the mode at or before `m₂` by its share of the stretch from `c ≥ m₂` on, at `U` and the mode `m₂`;
-* `half_way_range`, `half_way_known`: at most `log (J / k) - u Δ`;
-* `mode_inside`: a failure that the mode may be at; `at_the_end`: one at the end of its window.
+* `tilt_half_way_range`, `tilt_half_way_known`: at most `log (J / k) - u Δ`;
+* `tilt_mode_inside`: a failure that the mode may be at; `tilt_at_the_end`: one at the end of its window.
 -/
 
 open Real Set Filter Topology MeasureTheory
@@ -105,13 +105,13 @@ lemma later_corner (h : Slopes T) (hu : θ.1 ≤ Θ.1) (hv : Θ.2 ≤ θ.2) (c q
   nlinarith [mul_nonneg (sub_nonneg.mpr hu) (sub_nonneg.mpr a), mul_nonneg (sub_nonneg.mpr hv) (sub_nonneg.mpr b)]
 
 /-- **`v ≥ V`, `u ≤ U`, a range that starts inside its window**: at most the chance after `p` in its window, at `(U, V)`. -/
-theorem corner_range (h : Slopes T) (hu : θ.1 ≤ Θ.1) (hv : Θ.2 ≤ θ.2) {p : ℝ} (hl : l < p) (hpq : (p : EReal) < q) (hr : q ≤ r) (h1 : Fine (stretch l r) (T.psi θ)) (h2 : Fine (stretch l r) (T.psi Θ)) :
+theorem tilt_corner_range (h : Slopes T) (hu : θ.1 ≤ Θ.1) (hv : Θ.2 ≤ θ.2) {p : ℝ} (hl : l < p) (hpq : (p : EReal) < q) (hr : q ≤ r) (h1 : Fine (stretch l r) (T.psi θ)) (h2 : Fine (stretch l r) (T.psi Θ)) :
     rowRange (stretch p q) (stretch l r) (T.psi θ) ≤ rowRange (stretch p r) (stretch l r) (T.psi Θ) := by
   refine le_trans ?_ (later_range hl (hpq.trans_le hr) le_rfl le_rfl h1 h2 (later_corner h hu hv l r))
   exact sub_le_sub_right (log_le_log (fine_pos hpq (fine_mono h1 hl.le hr)) (mass_mono (fine_mono h1 hl.le le_rfl) le_rfl hr)) _
 
 /-- **An exact failure there**: at most its density over the chance of the window up to it, at `(U, V)`. -/
-theorem corner_known (h : Slopes T) (hu : θ.1 ≤ Θ.1) (hv : Θ.2 ≤ θ.2) {p : ℝ} (hl : l < p) (hr : (p : EReal) ≤ r) (h1 : Fine (stretch l r) (T.psi θ)) (h2 : Fine (stretch l p) (T.psi Θ)) :
+theorem tilt_corner_known (h : Slopes T) (hu : θ.1 ≤ Θ.1) (hv : Θ.2 ≤ θ.2) {p : ℝ} (hl : l < p) (hr : (p : EReal) ≤ r) (h1 : Fine (stretch l r) (T.psi θ)) (h2 : Fine (stretch l p) (T.psi Θ)) :
     rowKnown p (stretch l r) (T.psi θ) ≤ rowKnown p (stretch l p) (T.psi Θ) := by
   refine later_known hl le_rfl hr h1 h2 fun x hx hxp => ?_
   exact later_corner h hu hv l ⊤ x p hx hxp (EReal.coe_lt_top p)
@@ -135,11 +135,11 @@ lemma later_mode (h : Slopes T) (hU : 0 < Θ.1) (hV : 0 ≤ Θ.2) (hu : Θ.1 ≤
     exact nonneg_of_mul_nonneg_right this hU
   exact m (mem_Ici.mpr hx) (mem_Ici.mpr (hx.trans hxy)) hxy
 
-theorem mode_range (h : Slopes T) (hU : 0 < Θ.1) (hV : 0 ≤ Θ.2) (hu : Θ.1 ≤ θ.1) (hm : Θ.2 * θ.1 ≤ θ.2 * Θ.1) {m₂ : ℝ} (h0 : Θ.1 * h.A' m₂ ≤ Θ.2 * h.C' m₂) (hc : m₂ ≤ c) {p : ℝ} (hcp : c < p) (hpq : (p : EReal) < q) (hl : l ≤ c) (hr : q ≤ r)
+theorem tilt_mode_range (h : Slopes T) (hU : 0 < Θ.1) (hV : 0 ≤ Θ.2) (hu : Θ.1 ≤ θ.1) (hm : Θ.2 * θ.1 ≤ θ.2 * Θ.1) {m₂ : ℝ} (h0 : Θ.1 * h.A' m₂ ≤ Θ.2 * h.C' m₂) (hc : m₂ ≤ c) {p : ℝ} (hcp : c < p) (hpq : (p : EReal) < q) (hl : l ≤ c) (hr : q ≤ r)
     (h1 : Fine (stretch l r) (T.psi θ)) (h2 : Fine (stretch c q) (T.psi Θ)) : rowRange (stretch p q) (stretch l r) (T.psi θ) ≤ rowRange (stretch p q) (stretch c q) (T.psi Θ) :=
   later_range hcp hpq hl hr h1 h2 (later_mode h hU hV hu hm h0 hc q)
 
-theorem mode_known (h : Slopes T) (hU : 0 < Θ.1) (hV : 0 ≤ Θ.2) (hu : Θ.1 ≤ θ.1) (hm : Θ.2 * θ.1 ≤ θ.2 * Θ.1) {m₂ : ℝ} (h0 : Θ.1 * h.A' m₂ ≤ Θ.2 * h.C' m₂) (hc : m₂ ≤ c) {p : ℝ} (hcp : c < p) (hl : l ≤ c) (hr : (p : EReal) ≤ r)
+theorem tilt_mode_known (h : Slopes T) (hU : 0 < Θ.1) (hV : 0 ≤ Θ.2) (hu : Θ.1 ≤ θ.1) (hm : Θ.2 * θ.1 ≤ θ.2 * Θ.1) {m₂ : ℝ} (h0 : Θ.1 * h.A' m₂ ≤ Θ.2 * h.C' m₂) (hc : m₂ ≤ c) {p : ℝ} (hcp : c < p) (hl : l ≤ c) (hr : (p : EReal) ≤ r)
     (h1 : Fine (stretch l r) (T.psi θ)) (h2 : Fine (stretch c p) (T.psi Θ)) : rowKnown p (stretch l r) (T.psi θ) ≤ rowKnown p (stretch c p) (T.psi Θ) :=
   later_known hcp hl hr h1 h2 fun x hx hxp => later_mode h hU hV hu hm h0 hc ⊤ x p hx hxp (EReal.coe_lt_top p)
 
@@ -159,13 +159,13 @@ lemma first_half {h p : ℝ} (hc : c < h) (hl : l ≤ c) (hr : (h : EReal) ≤ r
   linarith [log_le_log Q (mass_mono h1 hl hr)]
 
 /-- **An exact failure after `h`**, `h` half-way: at most `log (1 / k) - u Δ`, `Δ = ω h - ω p` and `k` the integral of `exp (w - w p)` over the first half. -/
-theorem half_way_known {h p : ℝ} (hc : c < h) (hl : l ≤ c) (hr : (h : EReal) ≤ r) (hu : 0 ≤ u) (h1 : Fine (stretch l r) fun y => u * ω y + w y) (h2 : Fine (stretch c h) fun y => w y - w p) (hω : ∀ y : ℝ, c < y → y < h → ω h ≤ ω y) :
+theorem tilt_half_way_known {h p : ℝ} (hc : c < h) (hl : l ≤ c) (hr : (h : EReal) ≤ r) (hu : 0 ≤ u) (h1 : Fine (stretch l r) fun y => u * ω y + w y) (h2 : Fine (stretch c h) fun y => w y - w p) (hω : ∀ y : ℝ, c < y → y < h → ω h ≤ ω y) :
     rowKnown p (stretch l r) (fun y => u * ω y + w y) ≤ log (1 / mass (stretch c h) fun y => w y - w p) - u * (ω h - ω p) := by
   have := first_half (p := p) hc hl hr hu h1 h2 hω
   rw [one_div, log_inv]; unfold rowKnown; linarith
 
 /-- **A range from `p` on**: at most `log (J / k) - u Δ`, `J` the integral of `exp (ψ - ψ p)` over the range at `U`. -/
-theorem half_way_range {h p : ℝ} (hc : c < h) (hl : l ≤ c) (hr : q ≤ r) (hpq : (p : EReal) < q) (hhp : h ≤ p) (hU : 0 ≤ U) (hu : U ≤ u) (h1 : Fine (stretch l r) fun y => u * ω y + w y) (h2 : Fine (stretch c h) fun y => w y - w p) (hω : ∀ y : ℝ, c < y → y < h → ω h ≤ ω y)
+theorem tilt_half_way_range {h p : ℝ} (hc : c < h) (hl : l ≤ c) (hr : q ≤ r) (hpq : (p : EReal) < q) (hhp : h ≤ p) (hU : 0 ≤ U) (hu : U ≤ u) (h1 : Fine (stretch l r) fun y => u * ω y + w y) (h2 : Fine (stretch c h) fun y => w y - w p) (hω : ∀ y : ℝ, c < y → y < h → ω h ≤ ω y)
     (h3 : Fine (stretch p q) fun y => U * (ω y - ω p) + (w y - w p)) (hω' : ∀ y : ℝ, p < y → (y : EReal) < q → ω y ≤ ω p) :
     rowRange (stretch p q) (stretch l r) (fun y => u * ω y + w y) ≤ log ((mass (stretch p q) fun y => U * (ω y - ω p) + (w y - w p)) / mass (stretch c h) fun y => w y - w p) - u * (ω h - ω p) := by
   have hhr : (h : EReal) ≤ r := (EReal.coe_le_coe_iff.mpr hhp).trans (hpq.le.trans hr)
@@ -198,7 +198,7 @@ lemma beside {p x δ K : ℝ} (hδ : 0 < δ) (hl : l ≤ x) (hr : ((x + δ : ℝ
 
 /-- **An exact failure that the mode may be at**, here with the mode `m` at or after it (else the mirror image): with `room` in the window on that side, `C` a bound of `|ω''|` there and `W` of what `w` falls by, at most
 `log max (1 / room, √(u C)) + 1 / 2 + W`. (The page has 3/4 in the place of 1/2.) -/
-theorem mode_inside {p m room C W : ℝ} {ω' : ℝ → ℝ} (hu : 0 < u) (hC : 0 < C) (hroom : 0 < room) (hl : l ≤ p) (hr : ((p + room : ℝ) : EReal) ≤ r) (h1 : Fine (stretch l r) fun y => u * ω y + w y) (hd : ∀ y ∈ Icc p (p + room), HasDerivAt ω (ω' y) y) (hm : p ≤ m)
+theorem tilt_mode_inside {p m room C W : ℝ} {ω' : ℝ → ℝ} (hu : 0 < u) (hC : 0 < C) (hroom : 0 < room) (hl : l ≤ p) (hr : ((p + room : ℝ) : EReal) ≤ r) (h1 : Fine (stretch l r) fun y => u * ω y + w y) (hd : ∀ y ∈ Icc p (p + room), HasDerivAt ω (ω' y) y) (hm : p ≤ m)
     (hup : ∀ y ∈ Icc p (p + room), y ≤ m → 0 ≤ ω' y) (hdown : ∀ y ∈ Icc p (p + room), m ≤ y → -(C * (y - m)) ≤ ω' y) (hw : ∀ y ∈ Icc p (p + room), w p - W ≤ w y) :
     rowKnown p (stretch l r) (fun y => u * ω y + w y) ≤ log (max (1 / room) √(u * C)) + 1 / 2 + W := by
   have uC : 0 < u * C := by positivity
@@ -237,7 +237,7 @@ theorem mode_inside {p m room C W : ℝ} {ω' : ℝ → ℝ} (hu : 0 < u) (hC : 
   linarith
 
 /-- **An exact failure at the end of its window**: the exponent rises by at most `R` a unit up to it, so it has at most `log R - log (1 - exp (-R (p - l)))`. -/
-theorem at_the_end {l p R : ℝ} {ψ' : ℝ → ℝ} (hlp : l < p) (hR : 0 < R) (hr : (p : EReal) ≤ r) (h1 : Fine (stretch l r) ψ) (hd : ∀ y ∈ Icc l p, HasDerivAt ψ (ψ' y) y) (hs : ∀ y ∈ Icc l p, ψ' y ≤ R) :
+theorem tilt_at_the_end {l p R : ℝ} {ψ' : ℝ → ℝ} (hlp : l < p) (hR : 0 < R) (hr : (p : EReal) ≤ r) (h1 : Fine (stretch l r) ψ) (hd : ∀ y ∈ Icc l p, HasDerivAt ψ (ψ' y) y) (hs : ∀ y ∈ Icc l p, ψ' y ≤ R) :
     rowKnown p (stretch l r) ψ ≤ log R - log (1 - exp (-(R * (p - l)))) := by
   have lo : ∀ y ∈ Icc l p, ψ p - R * (p - y) ≤ ψ y := by
     have d : ∀ y ∈ Icc l p, HasDerivAt (fun y => R * y - ψ y) (R - ψ' y) y := fun y hy => (((hasDerivAt_id y).const_mul R).sub (hd y hy)).congr_deriv (by ring)
@@ -266,11 +266,11 @@ theorem at_the_end {l p R : ℝ} {ψ' : ℝ → ℝ} (hlp : l < p) (hR : 0 < R) 
 
 end Surpyval.TruncatedTiltCeilings
 
-#print axioms Surpyval.TruncatedTiltCeilings.corner_range
-#print axioms Surpyval.TruncatedTiltCeilings.corner_known
-#print axioms Surpyval.TruncatedTiltCeilings.mode_range
-#print axioms Surpyval.TruncatedTiltCeilings.mode_known
-#print axioms Surpyval.TruncatedTiltCeilings.half_way_range
-#print axioms Surpyval.TruncatedTiltCeilings.half_way_known
-#print axioms Surpyval.TruncatedTiltCeilings.mode_inside
-#print axioms Surpyval.TruncatedTiltCeilings.at_the_end
+#print axioms Surpyval.TruncatedTiltCeilings.tilt_corner_range
+#print axioms Surpyval.TruncatedTiltCeilings.tilt_corner_known
+#print axioms Surpyval.TruncatedTiltCeilings.tilt_mode_range
+#print axioms Surpyval.TruncatedTiltCeilings.tilt_mode_known
+#print axioms Surpyval.TruncatedTiltCeilings.tilt_half_way_range
+#print axioms Surpyval.TruncatedTiltCeilings.tilt_half_way_known
+#print axioms Surpyval.TruncatedTiltCeilings.tilt_mode_inside
+#print axioms Surpyval.TruncatedTiltCeilings.tilt_at_the_end

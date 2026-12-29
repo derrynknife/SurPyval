@@ -6,9 +6,9 @@ import SurpyvalProofs.TruncatedSaundersLimits
 
 For **Theorem 18** of `docs/proofs/truncated.rst`. `z = place θ y`, `z' = placeSlope θ y`; the statements are for rows above the place `c = v / u` where `z = 0`, the rest being the mirror image.
 
-* `far_range`, `far_known`: at the distance `D` in `z` from the later of `c` and the window's start; `ratio_at_ends`: `z' / D` is highest at an end of a stretch of `c`; `place_scale`: `z` and `z'` grow as `u`;
-* `mode_known`, `end_known`: a failure that `c` may be at, and one at the end of its window;
-* `corner_range`, `corner_known`: next to `u = v = 0`.
+* `saunders_far_range`, `saunders_far_known`: at the distance `D` in `z` from the later of `c` and the window's start; `ratio_at_ends`: `z' / D` is highest at an end of a stretch of `c`; `place_scale`: `z` and `z'` grow as `u`;
+* `saunders_mode_known`, `saunders_end_known`: a failure that `c` may be at, and one at the end of its window;
+* `saunders_corner_range`, `saunders_corner_known`: next to `u = v = 0`.
 -/
 
 open Real Set Filter Topology
@@ -61,7 +61,7 @@ lemma upTo_le (e : EReal) : saundersUpTo θ e ≤ 1 := by
   | coe y => exact (normal.F_lt_one _).le
 
 /-- **A range that starts at the distance `D` in `z`** from `z₀ ≥ 0`, which its window has: at most `-max (α(0) D, D² / 2)`. -/
-theorem far_range (hθ : θ ∈ Quadrant) {z₀ D : ℝ} (h0 : 0 ≤ z₀) (hD : 0 ≤ D) (hz : place θ p = z₀ + D) (hl : saundersUpTo θ l ≤ normal.F z₀) (hpq : (p : EReal) < q) (hqr : q ≤ r) (hlr : l < r) :
+theorem saunders_far_range (hθ : θ ∈ Quadrant) {z₀ D : ℝ} (h0 : 0 ≤ z₀) (hD : 0 ≤ D) (hz : place θ p = z₀ + D) (hl : saundersUpTo θ l ≤ normal.F z₀) (hpq : (p : EReal) < q) (hqr : q ≤ r) (hlr : l < r) :
     log (saundersChance θ p q) - log (saundersChance θ l r) ≤ -max (hazN 0 * D) (D ^ 2 / 2) := by
   have s := saunders_chance_pos hθ hpq
   have w := saunders_chance_pos hθ hlr
@@ -91,7 +91,7 @@ theorem far_range (hθ : θ ∈ Quadrant) {z₀ D : ℝ} (h0 : 0 ≤ z₀) (hD :
   linarith
 
 /-- **An exact failure there**: at most `log (2 z' / D) - 3 D² / 8`. -/
-theorem far_known (hθ : θ ∈ Quadrant) {z₀ D : ℝ} (h0 : 0 ≤ z₀) (hD : 0 < D) (hz : place θ p = z₀ + D) (hl : saundersUpTo θ l ≤ normal.F z₀) (hpr : (p : EReal) ≤ r) (hlr : l < r) :
+theorem saunders_far_known (hθ : θ ∈ Quadrant) {z₀ D : ℝ} (h0 : 0 ≤ z₀) (hD : 0 < D) (hz : place θ p = z₀ + D) (hl : saundersUpTo θ l ≤ normal.F z₀) (hpr : (p : EReal) ≤ r) (hlr : l < r) :
     log (saundersSeen θ (.at p)) - log (saundersChance θ l r) ≤ log (2 * placeSlope θ p / D) - 3 * D ^ 2 / 8 := by
   have w := saunders_chance_pos hθ hlr
   have s := placeSlope_pos hθ p
@@ -134,7 +134,7 @@ lemma place_scale (u c y : ℝ) : place (u, u * c) y = u * place (1, c) y ∧ pl
 /-! ## Failures that `c` may be at, or at the end of the window -/
 
 /-- **A failure that `c` may be at**, with `z ≥ 0` (else the mirror image) and `room` in `z` in its window on the side of `c`: at most `log z' + 1 / 2 + log⁺ (1 / room)`. -/
-theorem mode_known (hθ : θ ∈ Quadrant) {room : ℝ} (hroom : 0 < room) (hz : 0 ≤ place θ p) (hl : saundersUpTo θ l ≤ normal.F (place θ p - room)) (hpr : (p : EReal) ≤ r) (hlr : l < r) :
+theorem saunders_mode_known (hθ : θ ∈ Quadrant) {room : ℝ} (hroom : 0 < room) (hz : 0 ≤ place θ p) (hl : saundersUpTo θ l ≤ normal.F (place θ p - room)) (hpr : (p : EReal) ≤ r) (hlr : l < r) :
     log (saundersSeen θ (.at p)) - log (saundersChance θ l r) ≤ log (placeSlope θ p) + 1 / 2 + max 0 (log (1 / room)) := by
   have w := saunders_chance_pos hθ hlr
   have s := placeSlope_pos hθ p
@@ -160,7 +160,7 @@ theorem mode_known (hθ : θ ∈ Quadrant) {room : ℝ} (hroom : 0 < room) (hz :
   rw [log_mul f.ne' s.ne']; linarith
 
 /-- **A failure at the end of its window**, above `c` here with the window of the length `len` in `z` beyond it: at most `log z' + 1 + log max (1 + |z|, 1 / len)`. -/
-theorem end_known (hθ : θ ∈ Quadrant) {len : ℝ} (hlen : 0 < len) (hz : 0 ≤ place θ p) (hr : normal.F (place θ p + len) ≤ saundersUpTo θ r) (hpr : (p : EReal) < r) :
+theorem saunders_end_known (hθ : θ ∈ Quadrant) {len : ℝ} (hlen : 0 < len) (hz : 0 ≤ place θ p) (hr : normal.F (place θ p + len) ≤ saundersUpTo θ r) (hpr : (p : EReal) < r) :
     log (saundersSeen θ (.at p)) - log (saundersChance θ p r) ≤ log (placeSlope θ p) + 1 + log (max (1 + |place θ p|) (1 / len)) := by
   have w := saunders_chance_pos hθ hpr
   have s := placeSlope_pos hθ p
@@ -195,7 +195,7 @@ lemma corner_chance {x y w : ℝ} (hxy : x < y) (hx : |x| ≤ w) (hy : |y| ≤ w
     simpa using this
 
 /-- **A range next to the corner**: at most the log of a ratio of lengths in `z`, and `w² / 2`. -/
-theorem corner_range (hθ : θ ∈ Quadrant) {l p q r w : ℝ} (hpq : p < q) (hlr : l < r) (hw : ∀ y ∈ ({l, p, q, r} : Set ℝ), |place θ y| ≤ w) :
+theorem saunders_corner_range (hθ : θ ∈ Quadrant) {l p q r w : ℝ} (hpq : p < q) (hlr : l < r) (hw : ∀ y ∈ ({l, p, q, r} : Set ℝ), |place θ y| ≤ w) :
     log (saundersChance θ p q) - log (saundersChance θ l r) ≤ log ((place θ q - place θ p) / (place θ r - place θ l)) + w ^ 2 / 2 := by
   have s := saunders_chance_pos hθ (EReal.coe_lt_coe_iff.mpr hpq)
   have m := place_mono hθ
@@ -212,7 +212,7 @@ theorem corner_range (hθ : θ ∈ Quadrant) {l p q r w : ℝ} (hpq : p < q) (hl
   linarith
 
 /-- **An exact failure next to the corner.** -/
-theorem corner_known (hθ : θ ∈ Quadrant) {l p r w : ℝ} (hlr : l < r) (hw : ∀ y ∈ ({l, r} : Set ℝ), |place θ y| ≤ w) :
+theorem saunders_corner_known (hθ : θ ∈ Quadrant) {l p r w : ℝ} (hlr : l < r) (hw : ∀ y ∈ ({l, r} : Set ℝ), |place θ y| ≤ w) :
     log (saundersSeen θ (.at p)) - log (saundersChance θ l r) ≤ log (placeSlope θ p / (place θ r - place θ l)) + w ^ 2 / 2 := by
   have d2 := sub_pos.mpr (place_mono hθ hlr)
   have b := (corner_chance (place_mono hθ hlr) (hw l (by simp)) (hw r (by simp))).1
@@ -229,10 +229,10 @@ theorem corner_known (hθ : θ ∈ Quadrant) {l p r w : ℝ} (hlr : l < r) (hw :
 
 end Surpyval.TruncatedSaundersCeilings
 
-#print axioms Surpyval.TruncatedSaundersCeilings.far_range
-#print axioms Surpyval.TruncatedSaundersCeilings.far_known
+#print axioms Surpyval.TruncatedSaundersCeilings.saunders_far_range
+#print axioms Surpyval.TruncatedSaundersCeilings.saunders_far_known
 #print axioms Surpyval.TruncatedSaundersCeilings.ratio_at_ends
-#print axioms Surpyval.TruncatedSaundersCeilings.mode_known
-#print axioms Surpyval.TruncatedSaundersCeilings.end_known
-#print axioms Surpyval.TruncatedSaundersCeilings.corner_range
-#print axioms Surpyval.TruncatedSaundersCeilings.corner_known
+#print axioms Surpyval.TruncatedSaundersCeilings.saunders_mode_known
+#print axioms Surpyval.TruncatedSaundersCeilings.saunders_end_known
+#print axioms Surpyval.TruncatedSaundersCeilings.saunders_corner_range
+#print axioms Surpyval.TruncatedSaundersCeilings.saunders_corner_known
