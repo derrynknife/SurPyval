@@ -439,6 +439,14 @@ theorem gompertz_far_up (h : Late D B w k J Bf v) (hD : D.Legal) {xb a t S : ℝ
     rw [mul_sub, this]; linarith
   nlinarith
 
+/-- **Theorem 12** of additive_weibull.rst for a Gompertz where `k` was watched from 0, whatever the entries of the others: the factor `1 - e ^ (- S Δ k)` of `κ` is not needed. -/
+theorem gompertz_far_up_last_from_zero (h : Late D B w k J Bf v) (hD : D.Legal) (hk : D.e k = 0) {xb a t S : ℝ} (hxb : 0 < xb) (ht : 0 < t) (hS : 0 < S) (hs : S ≤ a)
+    (hSR : weightF D ≤ S * ∑ f ∈ J, D.n f * (D.x k - lastAge D Bf f)) (hf : D.Finite (gomp xb a t) β) :
+    D.logLik (gomp xb a t) β ≤ ∑ f ∈ J, D.n f * log (sumV Bf v f / D.x k) - (∑ f ∈ J, D.n f * (D.x k - lastAge D Bf f)) * S -
+      ∑ i ∈ D.failed \ J, D.n i * log (theta B i * D.time i) +
+      max 0 (weightF D * log (S * upFactor (D.x k) S * weightF D / kappa D B J w k ⟨k, h.mem⟩ 1) - weightF D) :=
+  gompertz_rising (φ := 1) h hD hxb ht hS hs one_pos (by rw [hk, (gomp_good (a := a) hxb ht).cum_zero]; simp) hSR hf
+
 /-- **Theorem 8** of additive_weibull.rst: without late entry. `U = S x k / (1 - e ^ (- S x k))`, and `κ` is that of Theorem 3. -/
 theorem gompertz_far_up_from_zero (h : Late D B w k J Bf v) (hD : D.Legal) (he : ∀ i, D.e i = 0) {xb a t S : ℝ} (hxb : 0 < xb) (ht : 0 < t) (hS : 0 < S) (hs : S ≤ a)
     (hSR : weightF D ≤ S * ∑ f ∈ J, D.n f * (D.x k - lastAge D Bf f)) (hf : D.Finite (gomp xb a t) β) :
@@ -620,3 +628,4 @@ end Surpyval.AdditiveWeibullFar
 #print axioms Surpyval.AdditiveWeibullFar.gompertz_far_down
 #print axioms Surpyval.AdditiveWeibullFar.gompertz_far_down_exists
 #print axioms Surpyval.AdditiveWeibullFar.gompertz_far_down_from_zero
+#print axioms Surpyval.AdditiveWeibullFar.gompertz_far_up_last_from_zero

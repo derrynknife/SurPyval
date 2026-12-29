@@ -221,11 +221,14 @@ theorem moved_multipliers (G : Matrix m κ ℝ) (E : Matrix κ m ℝ) (M : Matri
     _ = e * σ / (1 - e) := by ring
 
 /-- What the code has for a range `I` of shapes: limits with `α s k` and `ζ k`; multipliers `w s` near balance; `E` and `M`; `e < 1` and `σ`; and, for every `λ` as near `M ρ(s)` as Theorem 2
-says, multipliers `w s + E λ` not below 0, above 0 for the failures, with `K` at most `C`. The equations are the balance: the first of them for `t`, the others for the coefficients. -/
+says, multipliers `w s + E λ` not below 0, above 0 for the failures, with `K` at most `C`. The equations are the balance: the first of them for `t`, the others for the coefficients.
+The first is solved with `up s k ≥ α s k`: the code adds `10⁻⁸` to these numbers at large shapes. -/
 structure RangeProof (D : WatchData ι p) (a l : ℝ → ι → ℝ) (I : Set ℝ) (C : ℝ) (κ : Type*) [Fintype κ] where
   α : ℝ → κ → ℝ
+  up : ℝ → κ → ℝ
   ζ : κ → Fin p → ℝ
   of : ι → κ
+  α_le : ∀ s ∈ I, ∀ k, α s k ≤ up s k
   inj : Set.InjOn of D.failed
   hα : ∀ s ∈ I, ∀ i ∈ D.failed, α s (of i) = a s i
   hζ : ∀ i ∈ D.failed, ζ (of i) = D.z i
@@ -238,11 +241,11 @@ structure RangeProof (D : WatchData ι p) (a l : ℝ → ι → ℝ) (I : Set �
   e : ℝ
   σ : ℝ
   e_lt : e < 1
-  near : ∀ s ∈ I, ‖1 - M * Matrix.of (fun (o : Option (Fin p)) k => o.elim (α s k) (ζ k)) * E‖ ≤ e
+  near : ∀ s ∈ I, ‖1 - M * Matrix.of (fun (o : Option (Fin p)) k => o.elim (up s k) (ζ k)) * E‖ ≤ e
   size : ∀ s ∈ I, ∀ j, |(M *ᵥ ((fun o : Option (Fin p) => o.elim (g₀ s) fun c => ∑ i, D.n i * D.time i * D.z i c) -
-    Matrix.of (fun (o : Option (Fin p)) k => o.elim (α s k) (ζ k)) *ᵥ w s)) j| ≤ σ
+    Matrix.of (fun (o : Option (Fin p)) k => o.elim (up s k) (ζ k)) *ᵥ w s)) j| ≤ σ
   good : ∀ s ∈ I, ∀ lam : Option (Fin p) → ℝ, (∀ j, |lam j - (M *ᵥ ((fun o : Option (Fin p) => o.elim (g₀ s) fun c => ∑ i, D.n i * D.time i * D.z i c) -
-      Matrix.of (fun (o : Option (Fin p)) k => o.elim (α s k) (ζ k)) *ᵥ w s)) j| ≤ e * σ / (1 - e)) →
+      Matrix.of (fun (o : Option (Fin p)) k => o.elim (up s k) (ζ k)) *ᵥ w s)) j| ≤ e * σ / (1 - e)) →
     (∀ k, 0 ≤ (w s + E *ᵥ lam) k) ∧ (∀ i ∈ D.failed, 0 < (w s + E *ᵥ lam) (of i)) ∧ ceil D (fun i => (w s + E *ᵥ lam) (of i)) ≤ C
 
 /-- **Theorem 2** of additive_weibull.rst, the ceiling over a range of shapes: with such numbers no point of a shape in `I` at which the limits hold is above `C`. -/
@@ -253,9 +256,11 @@ theorem range_ceiling (hD : D.Legal) {a l : ℝ → ι → ℝ} {I : Set ℝ} {C
   refine (ceiling_of_limits hD (α := R.α s) (ζ := R.ζ) (m := R.w s + R.E *ᵥ lam) R.inj (R.hα s hs) R.hζ g1 g2 ?_ ?_ ht hlim hh).trans g3
   · have := congrFun h1 none
     simp only [Matrix.mulVec, dotProduct, Matrix.of_apply, Option.elim_none] at this
-    refine le_trans (le_of_eq ?_) (R.g₀_le s hs)
+    refine le_trans ?_ (R.g₀_le s hs)
     rw [← this]
-    exact Finset.sum_congr rfl fun k _ => mul_comm _ _
+    refine Finset.sum_le_sum fun k _ => ?_
+    rw [mul_comm (R.up s k)]
+    exact mul_le_mul_of_nonneg_left (R.α_le s hs k) (g1 k)
   · funext c
     have := congrFun h1 (some c)
     simp only [Matrix.mulVec, dotProduct, Matrix.of_apply, Option.elim_some] at this
@@ -334,18 +339,19 @@ theorem weibull_fit_in_hand (hD : D.Legal) {xb L g : ℝ} (hxb : 0 < xb) (h : We
     ∀ s t β, 0 < s → 0 < t → D.Finite (weib xb s t) β → D.logLik (weib xb s t) β ≤ D.logLik (weib xb s₀ t₀) β₀ + g :=
   fun s t β hs ht hβ => (weibull_cover_under hD hxb h s hs t ht β hβ).trans (add_le_add_left hL g)
 
-/-- The same for a Gompertz: ranges that cover the shapes from `-S'` to `S`; from `S` on Theorem 8 (without late entry) or 12; from `-S'` down Theorem 9 (without) or 13. -/
+/-- The same for a Gompertz: ranges that cover the shapes from `-S'` to `S`; from `S` on Theorem 8 (without late entry) or 12; from `-S'` down Theorem 9 (without) or 13.
+In a range the scale can be counted in any units `u a > 0`: the code counts that of a falling hazard from the first entry. -/
 structure GompertzCover (D : WatchData ι p) (xb L g : ℝ) : Prop where
   holds : ∃ S S', 0 < S ∧ 0 < S' ∧
-    (∃ Is : Finset (ℝ × ℝ), Icc (-S') S ⊆ ⋃ r ∈ Is, Icc r.1 r.2 ∧ ∀ r ∈ Is,
-      ∃ R : RangeProof D (fun a i => exp (a * D.x i) / grow a xb) (fun a i => grow a (D.x i) / grow a xb - grow a (D.e i) / grow a xb) (Icc r.1 r.2) (L + g) (ι ⊕ ι ⊕ ι),
-        FromSupport D (gomp xb) (Icc r.1 r.2) (fun _ => 1) R.α R.ζ) ∧
+    (∃ Is : Finset (ℝ × ℝ), Icc (-S') S ⊆ ⋃ r ∈ Is, Icc r.1 r.2 ∧ ∀ r ∈ Is, ∃ u : ℝ → ℝ, (∀ a ∈ Icc r.1 r.2, 0 < u a) ∧
+      ∃ R : RangeProof D (fun a i => exp (a * D.x i) / grow a xb / u a) (fun a i => (grow a (D.x i) / grow a xb - grow a (D.e i) / grow a xb) / u a) (Icc r.1 r.2) (L + g) (ι ⊕ ι ⊕ ι),
+        FromSupport D (gomp xb) (Icc r.1 r.2) u R.α R.ζ) ∧
     (∃ (B : Finset ι) (w : ι → ℝ) (k : ι) (J : Finset ι) (Bf : ι → Finset ι) (v : ι → ι → ℝ) (h : Late D B w k J Bf v),
       weightF D ≤ S * ∑ f ∈ J, D.n f * (D.x k - lastAge D Bf f) ∧
       ((∀ i, D.e i = 0) ∧ ∑ f ∈ J, D.n f * log (sumV Bf v f / D.x k) - (∑ f ∈ J, D.n f * (D.x k - lastAge D Bf f)) * S - ∑ i ∈ D.failed \ J, D.n i * log (theta B i * D.x i) +
           max 0 (weightF D * log (S * D.x k / (1 - exp (-(S * D.x k))) * weightF D / (w k / D.x k * B.inf' ⟨k, h.mem⟩ fun i => half D B J i * D.x i / w i)) - weightF D) ≤ L + g ∨
         ∑ f ∈ J, D.n f * log (sumV Bf v f / D.x k) - (∑ f ∈ J, D.n f * (D.x k - lastAge D Bf f)) * S - ∑ i ∈ D.failed \ J, D.n i * log (theta B i * D.time i) +
-          max 0 (weightF D * log (S * upFactor (D.x k) S * weightF D / kappa D B J w k ⟨k, h.mem⟩ (1 - exp (-(S * D.time k)))) - weightF D) ≤ L + g)) ∧
+          max 0 (weightF D * log (S * upFactor (D.x k) S * weightF D / kappa D B J w k ⟨k, h.mem⟩ (if D.e k = 0 then 1 else 1 - exp (-(S * D.time k)))) - weightF D) ≤ L + g)) ∧
     ∃ (B : Finset ι) (w : ι → ℝ) (J : Finset ι) (Bf : ι → Finset ι) (v : ι → ι → ℝ), J ⊆ D.failed ∧ J.Nonempty ∧ (∀ f ∈ J, Balance D (Bf f) (v f)) ∧ (∀ f ∈ J, f ∈ Bf f) ∧ Balance D B w ∧
       ((∃ hB : B.Nonempty, (∀ i, D.e i = 0) ∧ ∑ f ∈ J, D.n f ≤ S' * ∑ f ∈ J, D.n f * firstAge D Bf f ∧
           ∑ f ∈ J, D.n f * log (sumV Bf v f * (1 / (1 - exp (-(S' * xb))))) - (∑ f ∈ J, D.n f * firstAge D Bf f) * S' - ∑ i ∈ D.failed \ J, D.n i * log (theta B i * D.x i) +
@@ -361,14 +367,17 @@ theorem gompertz_cover_under (hD : D.Legal) {xb L g : ℝ} (hxb : 0 < xb) (h : G
   rcases le_total S a with h1 | h1
   · rcases up with ⟨he, up⟩ | up
     · exact (gompertz_far_up_from_zero hl hD he hxb ht S0 h1 hSR hβ).trans up
-    · exact (gompertz_far_up hl hD hxb ht S0 h1 hSR hβ).trans up
+    · split_ifs at up with hk
+      · exact (gompertz_far_up_last_from_zero hl hD hk hxb ht S0 h1 hSR hβ).trans up
+      · exact (gompertz_far_up hl hD hxb ht S0 h1 hSR hβ).trans up
   rcases le_total a (-S') with h2 | h2
   · rcases down with ⟨hB, he, hR, dn⟩ | ⟨j, hj, hR, dn⟩
     · exact (gompertz_far_down_from_zero hD he j1 j2 j3 j4 j5 hB hxb ht S0' h2 hR hβ).trans dn
     · exact (gompertz_far_down hD j1 j2 j3 j4 j5 hj hxb ht S0' h2 hR hβ).trans dn
   obtain ⟨r, hr, hsr⟩ := mem_iUnion₂.1 (cov ⟨h2, h1⟩)
-  obtain ⟨R, hR⟩ := hIs r hr
-  exact under_of_range hD (fun _ _ => zero_le_one) R hR (fun s _ t _ i => by rw [gomp_haz_eq, one_mul]) (fun s _ t _ i => by rw [gomp_cum_eq, gomp_cum_eq, one_mul]; ring) a hsr t ht β hβ
+  obtain ⟨u, u0, R, hR⟩ := hIs r hr
+  exact under_of_range hD (fun a ha => (u0 a ha).le) R hR (fun a ha t _ i => by rw [gomp_haz_eq]; have := (u0 a ha).ne'; field_simp)
+    (fun a ha t _ i => by rw [gomp_cum_eq, gomp_cum_eq]; have := (u0 a ha).ne'; field_simp) a hsr t ht β hβ
 
 /-- **Theorems 10 and 17** of additive_weibull.rst, of Theorem 6: the same for a Gompertz, with late entry or without. -/
 theorem gompertz_fit_in_hand (hD : D.Legal) {xb L g : ℝ} (hxb : 0 < xb) (h : GompertzCover D xb L g) {a₀ t₀ : ℝ} {β₀ : Fin p → ℝ} (hL : L ≤ D.logLik (gomp xb a₀ t₀) β₀) :
