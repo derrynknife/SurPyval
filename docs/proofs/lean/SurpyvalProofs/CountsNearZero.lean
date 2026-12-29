@@ -7,7 +7,7 @@ import SurpyvalProofs.CountsNegBinExists
 Parts (ii) and (iii) of the proof of **Theorem 15a** of `docs/proofs/counts.rst`.
 
 * (ii) `size_convex`: on `[r₀, r₁]` the log-likelihood at a given `p` bends down by at most the sum of `n ∑ 1 / (r₀ + j) ^ 2`, over `j < b`, the whole series for a unit still running (`sizeBend`).
-* (iii) `nearBound rows r`: the page's bound near `r = 0`. `below_nearBound`: no member with a size up to `r ≤ 1` is above it, and so no `N_w`.
+* (iii) `nearBound rows r`: the page's bound near `r = 0`. `below_nearBound`: no member with a size up to `r ≤ 1` is above it, and so no `N_w`. `nearBound_reached`: when it comes under a level.
 -/
 
 open Real Set Filter Topology
@@ -249,5 +249,127 @@ theorem below_nearBound (hr : PlainRows rows) {r r' p : ℝ} (h0 : 0 < r) (hrr :
     | cons q k ih => simp only [List.map_cons, List.sum_cons, ih]; ring
   rw [split]
   exact add_le_add le_rfl key
+
+lemma split_sum (k : List Row) (u v : Row → ℝ) (x y : ℝ) : (k.map fun q => x * u q + y * v q).sum = x * (k.map u).sum + y * (k.map v).sum := by
+  induction k with
+  | nil => simp
+  | cons q k ih => simp only [List.map_cons, List.sum_cons, ih]; ring
+
+/-- Where the bound of (iii) is found: a member is above it at some `r' ≤ 1` if some row starts late and ends, and else if the member is above every `N_w`. -/
+theorem nearBound_reached (hr : PlainRows rows) (he : EndsAndStarts rows) {c : ℝ} (h : (∃ q ∈ rows, q.StartsLate ∧ q.Ends) ∨ ∀ w ∈ Ioo (0:ℝ) 1, lik rows (neverOr w) < exp c) : ∃ r', 0 < r' ∧ r' ≤ 1 ∧ nearBound rows r' < c := by
+  have small : ∀ᶠ r in 𝓝[>] (0:ℝ), r ∈ Ioo (0:ℝ) 1 := Ioo_mem_nhdsGT one_pos
+  have id' : Tendsto (fun p : ℝ => p) (𝓝[>] 0) (𝓝 0) := tendsto_nhdsWithin_of_tendsto_nhds tendsto_id
+  obtain ⟨E, L⟩ := weights_nonneg hr.legal
+  suffices ∀ᶠ r in 𝓝[>] (0:ℝ), nearBound rows r < c by
+    obtain ⟨r, h1, h2⟩ := (this.and small).exists
+    exact ⟨r, h2.1, h2.2.le, h1⟩
+  by_cases hq : ∃ q ∈ rows, q.StartsLate ∧ q.Ends
+  · obtain ⟨q, m, hs, hb⟩ := hq
+    have hs' : q.s ≠ 0 := by unfold Row.StartsLate at hs; omega
+    have ho : q.s ≤ q.b.toNat := by
+      have := (hr.legal q m).order
+      rwa [← ENat.natCast_toNat hb.ne, Nat.cast_le] at this
+    have width : (0:ℝ) < q.b.toNat - q.s + 1 := by have : (q.s:ℝ) ≤ q.b.toNat := by exact_mod_cast ho
+                                                   linarith
+    -- the log of that row goes to minus infinity, and the rest is bounded
+    have l1 : Tendsto (fun r : ℝ => q.n * log (r * (q.b.toNat - q.s + 1)) + endWeight rows * log (1 + largestEnd rows)) (𝓝[>] 0) atBot := by
+      refine tendsto_atBot_add_const_right _ _ (Tendsto.const_mul_atBot (hr.legal q m).weight (tendsto_log_nhdsGT_zero.comp (tendsto_nhdsWithin_iff.2 ⟨by simpa using id'.mul_const ((q.b.toNat:ℝ) - q.s + 1), small.mono fun r hr => mul_pos hr.1 width⟩)))
+    filter_upwards [l1.eventually (eventually_lt_atBot c), small] with r h1 h2
+    refine lt_of_le_of_lt ?_ h1
+    have neg : ∀ q ∈ rows, (if q.b = ⊤ then 0 else if q.s = 0 then 0 else q.n * log (min 1 (r * (q.b.toNat - q.s + 1)))) ≤ 0 := fun q m => by
+      split_ifs with a b
+      · exact le_rfl
+      · exact le_rfl
+      · have ho : q.s ≤ q.b.toNat := by
+          have := (hr.legal q m).order
+          rwa [← ENat.natCast_toNat a, Nat.cast_le] at this
+        have : (q.s:ℝ) ≤ q.b.toNat := by exact_mod_cast ho
+        have p : 0 < min 1 (r * ((q.b.toNat:ℝ) - q.s + 1)) := lt_min one_pos (mul_pos h2.1 (by linarith))
+        exact mul_nonpos_of_nonneg_of_nonpos (hr.legal q m).weight.le (log_nonpos p.le (min_le_left _ _))
+    have b1 : bothLogs rows r ≤ q.n * log (r * (q.b.toNat - q.s + 1)) := by
+      have one : ∀ k : List Row, (∀ q ∈ k, q ∈ rows) → q ∈ k → (k.map fun q => if q.b = ⊤ then 0 else if q.s = 0 then 0 else q.n * log (min 1 (r * (q.b.toNat - q.s + 1)))).sum ≤ if q.b = ⊤ then 0 else if q.s = 0 then 0 else q.n * log (min 1 (r * (q.b.toNat - q.s + 1))) := by
+        intro k
+        induction k with
+        | nil => intro _ h; simp at h
+        | cons p k ih =>
+          intro hk hm
+          simp only [List.map_cons, List.sum_cons]
+          rcases List.mem_cons.1 hm with rfl | hm
+          · have : (k.map fun q => if q.b = ⊤ then 0 else if q.s = 0 then 0 else q.n * log (min 1 (r * (q.b.toNat - q.s + 1)))).sum ≤ 0 :=
+              (List.sum_le_sum (g := fun _ => (0:ℝ)) fun q hq => neg q (hk q (by simp [hq]))).trans (by simp)
+            linarith
+          · linarith [ih (fun q hq => hk q (by simp [hq])) hm, neg p (hk p (by simp))]
+      refine (one rows (fun _ h => h) m).trans ?_
+      rw [ite_eq_right hb.ne, ite_eq_right hs']
+      exact mul_le_mul_of_nonneg_left (log_le_log (lt_min one_pos (mul_pos h2.1 width)) (min_le_right _ _)) (hr.legal q m).weight.le
+    have B0 : (0:ℝ) ≤ largestEnd rows := Nat.cast_nonneg _
+    have w0 : 0 ≤ bestW rows r := le_min zero_le_one (by have := h2.1; positivity)
+    have w1 : bestW rows r ≤ 1 := min_le_left _ _
+    have b2 : log (1 + r * largestEnd rows - bestW rows r) ≤ log (1 + largestEnd rows) := by
+      have a : 0 ≤ 1 + r * largestEnd rows - bestW rows r := by have := mul_nonneg h2.1.le B0; linarith
+      rcases a.eq_or_lt with a | a
+      · rw [← a, log_zero]; exact log_nonneg (by linarith)
+      · exact log_le_log a (by have := mul_le_mul_of_nonneg_right h2.2.le B0; linarith)
+    have b3 := mul_nonpos_of_nonneg_of_nonpos L (log_nonpos w0 w1)
+    have b4 := mul_le_mul_of_nonneg_left b2 E
+    unfold nearBound; linarith
+  · -- no such row: the bound tends to the best `N_w`
+    have hN := h.resolve_left hq
+    push Not at hq
+    obtain ⟨⟨r1, m1, e1⟩, r2, m2, e2⟩ := he
+    have s1 : r1.s = 0 := by by_contra hs; exact hq r1 m1 (by unfold Row.StartsLate; omega) e1
+    have t2 : r2.b = ⊤ := by simpa [Row.Ends] using hq r2 m2 e2
+    have E0 : 0 < endWeight rows := by
+      have := List.sum_lt_sum (l := rows) (f := fun _ => (0:ℝ)) (g := fun r => if r.b = ⊤ then 0 else if r.s = 0 then r.n else 0) (fun r m => by split_ifs <;> simp [(hr.legal r m).weight.le]) ⟨r1, m1, by simp [e1.ne, s1, (hr.legal r1 m1).weight]⟩
+      simpa [endWeight] using this
+    have L0 : 0 < lateWeight rows := by
+      have := List.sum_lt_sum (l := rows) (f := fun _ => (0:ℝ)) (g := fun r => if r.b = ⊤ then r.n else 0) (fun r m => by split_ifs <;> simp [(hr.legal r m).weight.le]) ⟨r2, m2, by simp [t2, (hr.legal r2 m2).weight]⟩
+      simpa [lateWeight] using this
+    set E' := endWeight rows
+    set L' := lateWeight rows
+    set w := L' / (E' + L') with hw
+    have w0 : 0 < w := by positivity
+    have w1 : w < 1 := by rw [hw, div_lt_one (by positivity)]; linarith
+    have both0 : ∀ r, bothLogs rows r = 0 := fun r => by
+      unfold bothLogs
+      rw [List.map_congr_left (g := fun _ => (0:ℝ)) fun q m => ?_]
+      · simp
+      · by_cases hb : q.b = ⊤
+        · simp [hb]
+        · have : q.s = 0 := by by_contra hs; exact hq q m (by unfold Row.StartsLate; omega) (lt_top_iff_ne_top.2 hb)
+          simp [this]
+    have lw : Tendsto (bestW rows) (𝓝[>] 0) (𝓝 w) := by
+      have h1 : Tendsto (fun r : ℝ => (1 + r * largestEnd rows) * L' / (E' + L')) (𝓝[>] 0) (𝓝 ((1 + 0 * largestEnd rows) * L' / (E' + L'))) := (((id'.mul_const _).const_add 1).mul_const _).div_const _
+      rw [zero_mul, add_zero, one_mul] at h1
+      have h2 := (tendsto_const_nhds (x := (1:ℝ))).min h1
+      rwa [min_eq_right w1.le] at h2
+    have l1 : Tendsto (nearBound rows) (𝓝[>] 0) (𝓝 (0 + (E' * log (1 + 0 * largestEnd rows - w) + L' * log w))) := by
+      have : nearBound rows = fun r => 0 + (E' * log (1 + r * largestEnd rows - bestW rows r) + L' * log (bestW rows r)) := by ext r; rw [nearBound, both0]
+      rw [this]
+      exact (((((((id'.mul_const _).const_add 1).sub lw).log (by simp; linarith)).const_mul _)).add ((lw.log w0.ne').const_mul _)).const_add 0
+    rw [zero_mul, add_zero, zero_add] at l1
+    -- that limit is the log-likelihood of `N_w`
+    have share : ∀ q ∈ rows, q.share (neverOr w) = if q.b = ⊤ then w else 1 - w := fun q m => by
+      rw [share_eq_chance hr m, chance_neverOr]
+      by_cases hb : q.b = ⊤
+      · have : 1 ≤ q.s := by have := tells_plain hr m; rw [hb] at this; simpa using this
+        simp [hb, show q.s ≠ 0 by omega]
+      · have : q.s = 0 := by by_contra hs; exact hq q m (by unfold Row.StartsLate; omega) (lt_top_iff_ne_top.2 hb)
+        simp [hb, this]
+    have pos : ∀ q ∈ rows, 0 < q.share (neverOr w) := fun q m => by rw [share q m]; split_ifs <;> linarith
+    have val : log (lik rows (neverOr w)) = E' * log (1 - w) + L' * log w := by
+      rw [counts_log_lik pos]
+      unfold logLik
+      have e : ∀ q ∈ rows, q.n * log (q.share (neverOr w)) = log (1 - w) * (if q.b = ⊤ then 0 else if q.s = 0 then q.n else 0) + log w * (if q.b = ⊤ then q.n else 0) := fun q m => by
+        rw [share q m]
+        by_cases hb : q.b = ⊤
+        · simp only [hb, ite_true]; ring
+        · have : q.s = 0 := by by_contra hs; exact hq q m (by unfold Row.StartsLate; omega) (lt_top_iff_ne_top.2 hb)
+          simp only [hb, this, ite_true, ite_false]; ring
+      rw [List.map_congr_left e, split_sum]
+      show log (1 - w) * E' + log w * L' = _; ring
+    refine l1.eventually (gt_mem_nhds ?_)
+    rw [← val, ← log_exp c]
+    exact log_lt_log (lik_pos pos) (hN w ⟨w0, w1⟩)
 
 end Surpyval.CountsNearZero

@@ -40,7 +40,7 @@ The rows, the laws and the likelihood are in `CountsDefinitions.lean`; the stage
 | Theorem 15a, (i) | On a range of `θ` in `[0, 1]`, at a mean between two limits, the log-likelihood bends down by at most the page's `K`. | any rows | `theta_convex`, with `thetaBend` for `K` | `CountsThetaBend`, `CountsSoft` | |
 | Theorem 15a, the best `m` | The page's two limits hold every best mean, and so do the narrower ones over a short range. | as in Theorem 15a | `best_mean_between`, `best_mean_below`, `best_mean_above` | `CountsCeilingNegBin`, `CountsBestMean` | |
 | Theorem 15a, (ii) | On a range of `r`, at a given `p`, it bends down by at most the page's `K`. | any rows | `size_convex`, with `sizeBend` for `K` | `CountsNearZero` | |
-| Theorem 15a, (iii) | No member with a size up to `r' ≤ 1` is above the page's bound at `r'`. | any rows | `below_nearBound`, with `nearBound` | `CountsNearZero` | That there is such an `r'` for a member above every `N_w`. |
+| Theorem 15a, (iii) | No member with a size up to `r' ≤ 1` is above the page's bound at `r'`; and the bound comes under a member at some `r'` if some row starts late and ends, and else if the member is above every `N_w`. | any rows | `below_nearBound`, `nearBound_reached`, with `nearBound` | `CountsNearZero` | |
 
 Not numbered on the page, and not in Lean:
 
