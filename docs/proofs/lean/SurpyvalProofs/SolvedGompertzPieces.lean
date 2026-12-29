@@ -27,8 +27,8 @@ noncomputable def gBendSum (rows : List Row) (b k : ℝ) : ℝ := sumRows rows f
 
 lemma gTwice_smooth (h : ∀ row ∈ rows, row.Legal) : ContDiffOn ℝ ((1:ℕ) + 1) (gTwo rows) (gDomain rows) := by simpa [one_add_one_eq_two] using gTwo_smooth h
 
-/-- With (D) the likelihood bends down in the rate, at every rate above 0. -/
-lemma gBendSum_pos (h : ∀ row ∈ rows, row.Legal) (hD : Apart rows) (b : ℝ) {k : ℝ} (hk : 0 < k) : 0 < gBendSum rows b k := by
+/-- One row that ends before its window does is enough for the likelihood to bend down in the rate. -/
+lemma gBendSum_pos_early (h : ∀ row ∈ rows, row.Legal) (hE : ∃ row ∈ rows, ∃ e, Row.EarlyAt e row) (b : ℝ) {k : ℝ} (hk : 0 < k) : 0 < gBendSum rows b k := by
   have share : ∀ (F : Row → ℝ) (c : ℝ), (sumRows rows fun row => F row / c) = sumRows rows F / c := fun F c => by
     unfold sumRows; simp only [div_eq_mul_inv]; rw [List.sum_map_mul_right]
   have d₁ : HasDerivAt (fun x => gRateSum rows b (x * k) / x) (-gBendSum rows b k) 1 := by
@@ -47,8 +47,13 @@ lemma gBendSum_pos (h : ∀ row ∈ rows, row.Legal) (hD : Apart rows) (b : ℝ)
     simp only [Function.comp]
     rw [div_eq_iff hx.ne', show gRateSum rows b (x * k) = _ from this.symm]; ring
   have e := d₁.unique d₂
-  have := gomp_bends_down h hD hk.le (mem_gDomain (b := b) hk)
+  have := gomp_bends_down_early h hE hk.le (mem_gDomain (b := b) hk)
   nlinarith [mul_pos hk hk]
+
+/-- With (D) the likelihood bends down in the rate, at every rate above 0. -/
+lemma gBendSum_pos (h : ∀ row ∈ rows, row.Legal) (hD : Apart rows) (b : ℝ) {k : ℝ} (hk : 0 < k) : 0 < gBendSum rows b k := by
+  obtain ⟨-, e, -, ⟨row, hr, he⟩, -⟩ := hD
+  exact gBendSum_pos_early h ⟨row, hr, e, he⟩ b hk
 
 lemma g_row_bend_eq {row : Row} (h : row.Legal) (hf : Row.Found row) (b k x : ℝ) : row.gBendsInRate b (x * k) =
     row.n * (onEnd (fun r => chiOf (x * k * ageSize row.l r b)) row.r + (if row.r = ⊤ then 1 else 0) - onEnd (fun q => chiOf (x * k * ageSize row.aliveAt q b)) row.goneBy) := by

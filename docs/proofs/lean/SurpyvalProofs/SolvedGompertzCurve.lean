@@ -230,9 +230,9 @@ lemma gTwo_flat (h : ∀ row ∈ rows, row.Legal) (b k : ℝ) : gTwo rows (b, k)
   rw [List.map_map, ← List.sum_map_add]
   exact congrArg List.sum (List.map_congr_left fun row hr => flat_smooth (h row hr) b k)
 
-/-- **The likelihood bends down in the rate**, at every shape and every rate above 0, and at a rate of 0 where that is in the domain. -/
-theorem gomp_bends_down (h : ∀ row ∈ rows, row.Legal) (hD : Apart rows) {b k : ℝ} (hk : 0 ≤ k) (hz : (b, k) ∈ gDomain rows) : inRate (inRate (gTwo rows)) (b, k) < 0 := by
-  obtain ⟨-, e, -, ⟨row, hr, he⟩, -⟩ := hD
+/-- One row that ends before its window does is enough for the likelihood to bend down in the rate. -/
+theorem gomp_bends_down_early (h : ∀ row ∈ rows, row.Legal) (hE : ∃ row ∈ rows, ∃ e, Row.EarlyAt e row) {b k : ℝ} (hk : 0 ≤ k) (hz : (b, k) ∈ gDomain rows) : inRate (inRate (gTwo rows)) (b, k) < 0 := by
+  obtain ⟨row, hr, e, he⟩ := hE
   have hL := flat_rows_legal h b
   have dom : ∀ k, (b, k) ∈ gDomain rows → (1, k) ∈ domain (rows.map (flat b)) := fun k hk => ⟨one_pos, hk.imp (fun c => (flat_rows_open h b).trans c) id⟩
   have near : ∀ᶠ k' in 𝓝 k, (b, k') ∈ gDomain rows := (isOpen_gDomain rows).preimage (Continuous.prodMk_right b) |>.mem_nhds hz
@@ -269,6 +269,11 @@ theorem gomp_bends_down (h : ∀ row ∈ rows, row.Legal) (hD : Apart rows) {b k
     induction r with
     | top => exact WithTop.coe_lt_top _
     | coe r => exact WithTop.coe_lt_coe.mpr (ageSize_less hle (WithTop.coe_lt_coe.mp h₂) b)
+
+/-- **The likelihood bends down in the rate**, at every shape and every rate above 0, and at a rate of 0 where that is in the domain. -/
+theorem gomp_bends_down (h : ∀ row ∈ rows, row.Legal) (hD : Apart rows) {b k : ℝ} (hk : 0 ≤ k) (hz : (b, k) ∈ gDomain rows) : inRate (inRate (gTwo rows)) (b, k) < 0 := by
+  obtain ⟨-, e, -, ⟨row, hr, he⟩, -⟩ := hD
+  exact gomp_bends_down_early h ⟨row, hr, e, he⟩ hk hz
 
 /-! ## The best rates -/
 

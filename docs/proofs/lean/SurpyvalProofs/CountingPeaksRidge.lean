@@ -1,5 +1,6 @@
 import SurpyvalProofs.SolvedManyPeaksTops
 import SurpyvalProofs.SolvedManyPeaksStart
+import SurpyvalProofs.CountingPeaksRidgeBest
 
 /-!
 # A ceiling on the ridge
@@ -9,7 +10,9 @@ import SurpyvalProofs.SolvedManyPeaksStart
 
 * `ridge_ceiling`: the bound `U`.
 * `ridge_ceiling_near`: if the bounds `W` and `S±` are off by no more than a constant times `h ^ 2` and `φ₀` is best at `m`, then there is an `f` for which `U` is above the highest value on the piece by no more than a constant times `h ^ 2`. The constant holds for all pieces
-  near a shape with a best rate above 0, and all lines with a slope up to a given one.
+  near a shape with a best rate above 0, and all lines with a slope up to a given one. The rows need no more than that one of them says something.
+
+The same for a Gompertz, and so at shapes of any sign, is in `CountingPeaksRidgeGompertz.lean`.
 -/
 
 open Real Set Filter Topology
@@ -111,7 +114,7 @@ lemma three_parts {W M Sp Sm Λ A E K w f : ℝ} (hA : 0 ≤ A) (hΛ : 0 < Λ) (
   linarith
 
 /-- The least number `W` is above the highest value on the piece by the order `w ^ 2`: `B` bounds the slope of `D` along the line. -/
-lemma line_least (h : ∀ row ∈ rows, row.Legal) (hD : Apart rows) {u v m φ₀ φ₁ B M : ℝ} (hu : 0 < u) (hm : m ∈ Icc u v) (hB : ∀ b ∈ Icc u v, |sumRows rows fun row => row.bendsAlong φ₁ b (lineK φ₀ φ₁ m b)| ≤ B) (hM : ∀ b ∈ Icc u v, highest rows b ≤ M) :
+lemma line_least (h : ∀ row ∈ rows, row.Legal) {u v m φ₀ φ₁ B M : ℝ} (hu : 0 < u) (hm : m ∈ Icc u v) (hB : ∀ b ∈ Icc u v, |sumRows rows fun row => row.bendsAlong φ₁ b (lineK φ₀ φ₁ m b)| ≤ B) (below : ∀ b ∈ Icc u v, (sumRows rows fun row => row.valueAt b (lineK φ₀ φ₁ m b)) ≤ highest rows b) (hM : ∀ b ∈ Icc u v, highest rows b ≤ M) :
     ∀ ξ ∈ Icc u v, ∀ b ∈ Icc u v, (sumRows rows fun row => row.valueAt m (exp φ₀)) + lineSum rows φ₁ ξ (lineK φ₀ φ₁ m ξ) * (b - m) ≤ M + B * (v - u) ^ 2 := by
   intro ξ hξ b hb
   have pos : ∀ b ∈ Icc u v, 0 < b := fun b hb => hu.trans_le hb.1
@@ -123,7 +126,7 @@ lemma line_least (h : ∀ row ∈ rows, row.Legal) (hD : Apart rows) {u v m φ�
   obtain ⟨ζ, hζ, e⟩ := mean_step (convex_Icc u v) hd hm hb
   have em : lineK φ₀ φ₁ m m = exp φ₀ := by simp [lineK]
   rw [em] at e
-  have gb := (value_le_highest h hD (pos b hb) (lineK_pos φ₀ φ₁ m b)).trans (hM b hb)
+  have gb := (below b hb).trans (hM b hb)
   have mv := moves_by (g := fun b => lineSum rows φ₁ b (lineK φ₀ φ₁ m b)) (g' := fun b => sumRows rows fun row => row.bendsAlong φ₁ b (lineK φ₀ φ₁ m b))
     (fun x hx => hasDeriv_sumRows (F := fun row b => row.alongLine φ₁ b (lineK φ₀ φ₁ m b)) (F' := fun row b => row.bendsAlong φ₁ b (lineK φ₀ φ₁ m b)) fun row hr => Row.hasDeriv_alongLine (h row hr) (hasDeriv_lineK φ₀ φ₁ m x) (lineK_pos _ _ _ _) (pos x hx)) hB hζ hξ
   have mv2 := mv.trans (mul_le_mul_of_nonneg_left (dist ξ hξ ζ hζ) B0)
@@ -133,18 +136,17 @@ lemma line_least (h : ∀ row ∈ rows, row.Legal) (hD : Apart rows) {u v m φ�
   have e2 : B * (v - u) * (v - u) = B * (v - u) ^ 2 := by ring
   linarith
 
-/-- **Theorem 10** of counting_peaks.rst, its last claim. `a` is a shape with a best rate above 0, `Φ` a bound for the slopes of the lines and `A` the constant by which the bounds may be off. Then there is a constant `C` such that for every short enough piece near `a`, of the length `h`, every `m`
+/-- **Theorem 10** of counting_peaks.rst, its last claim. `a` is a shape with a best rate above 0, some row says something, `Φ` is a bound for the slopes of the lines and `A` the constant by which the bounds may be off. Then there is a constant `C` such that for every short enough piece near `a`, of the length `h`, every `m`
 in it with the best `φ₀` there and every line through it: if `W` and `S±` are off by at most `A h ^ 2` from the least that Theorem 10 allows, there is an `f` with both conditions, and `U` is above the highest value of `ℓ*` on the piece by at most `C h ^ 2`. -/
-theorem ridge_ceiling_near (h : ∀ row ∈ rows, row.Legal) (hD : Apart rows) {a c₀ : ℝ} (ha : 0 < a) (h0 : rateSum rows a (exp c₀) = 0) {Φ A : ℝ} (hΦ : 0 ≤ Φ) (hA : 0 ≤ A) :
+theorem ridge_ceiling_near (h : ∀ row ∈ rows, row.Legal) (hs : ∃ row ∈ rows, row.Says) {a c₀ : ℝ} (ha : 0 < a) (h0 : rateSum rows a (exp c₀) = 0) {Φ A : ℝ} (hΦ : 0 ≤ Φ) (hA : 0 ≤ A) :
     ∃ δ > 0, ∃ C ≥ 0, ∀ u v m φ₀ φ₁ W Sp Sm, a - δ < u → u < v → v < a + δ → m ∈ Icc u v → |φ₁| ≤ Φ → rateSum rows m (exp φ₀) = 0 →
       (∀ W', (∀ ξ ∈ Icc u v, ∀ b ∈ Icc u v, (sumRows rows fun row => row.valueAt m (exp φ₀)) + lineSum rows φ₁ ξ (lineK φ₀ φ₁ m ξ) * (b - m) ≤ W') → W ≤ W' + A * (v - u) ^ 2) →
       (∀ s, 0 ≤ s → (∀ b ∈ Icc u v, rateSum rows b (lineK φ₀ φ₁ m b) ≤ s) → Sp ≤ s + A * (v - u) ^ 2) → (∀ s, 0 ≤ s → (∀ b ∈ Icc u v, -rateSum rows b (lineK φ₀ φ₁ m b) ≤ s) → Sm ≤ s + A * (v - u) ^ 2) →
       ∃ f > 0, (∀ b ∈ Icc u v, rateSum rows b (exp f * lineK φ₀ φ₁ m b) < 0) ∧ (∀ b ∈ Icc u v, 0 < rateSum rows b (exp (-f) * lineK φ₀ φ₁ m b)) ∧
         ∀ M, (∀ b ∈ Icc u v, highest rows b ≤ M) → W + max (Sp * (exp f - 1)) (Sm * (1 - exp (-f))) ≤ M + C * (v - u) ^ 2 := by
-  have hs := apart_says hD
   -- the numbers near the point
   set μ := bendSum rows a (exp c₀) / 2 with hμd
-  have μ0 : 0 < μ := half_pos (bendSum_pos h hD ha (exp_pos _))
+  have μ0 : 0 < μ := half_pos (CountingPeaksRidgeBest.best_bends h hs ha (exp_pos _) h0)
   set T := |sumRows rows fun row => row.inRateMoves 0 a (exp c₀)| + |sumRows rows fun row => row.bendsAlong 0 a (exp c₀)| + |sumRows rows fun row => row.rateTwice a (exp c₀)| + 1 with hT
   have tw : (sumRows rows fun row => row.rateTwice a (exp c₀)) = -(2 * μ) := by rw [twice_sum ha h (exp_pos _), h0, hμd]; ring
   have T0 : 0 < T := by positivity
@@ -258,21 +260,28 @@ theorem ridge_ceiling_near (h : ∀ row ∈ rows, row.Legal) (hD : Apart rows) {
   have μE : μ * f = Λ * w + μ * w := by rw [hf, hE]; field_simp
   have infp : ∀ b ∈ Icc u v, |line b + f - c₀| < r := fun b hb => by have := abs_le.mp (linein b hb); exact abs_lt.mpr ⟨by linarith, by linarith⟩
   have infm : ∀ b ∈ Icc u v, |line b - f - c₀| < r := fun b hb => by have := abs_le.mp (linein b hb); exact abs_lt.mpr ⟨by linarith, by linarith⟩
-  refine ⟨f, f0, fun b hb => ?_, fun b hb => ?_, fun M hM => ?_⟩
-  · rw [eL, ← exp_add, add_comm f]
+  have up : ∀ b ∈ Icc u v, rateSum rows b (exp f * lineK φ₀ φ₁ m b) < 0 := fun b hb => by
+    rw [eL, ← exp_add, add_comm f]
     have := falls b (pos b hb) (inr b hb) (line b) (line b + f) (boxL b hb) (infp b hb) (by linarith)
     rw [add_sub_cancel_left, μE, ← eL] at this
     have := (abs_le.mp (hS b hb)).2
     have := mul_pos μ0 w0
     linarith
-  · rw [eL, ← exp_add, add_comm (-f), ← sub_eq_add_neg]
+  have down : ∀ b ∈ Icc u v, 0 < rateSum rows b (exp (-f) * lineK φ₀ φ₁ m b) := fun b hb => by
+    rw [eL, ← exp_add, add_comm (-f), ← sub_eq_add_neg]
     have := falls b (pos b hb) (inr b hb) (line b - f) (line b) (infm b hb) (boxL b hb) (by linarith)
     rw [sub_sub_cancel, μE, ← eL] at this
     have := (abs_le.mp (hS b hb)).1
     have := mul_pos μ0 w0
     linarith
-  · exact three_parts hA Λ0 E0 w0 w1 rfl wE1 (hW _ (line_least h hD u0 hm (fun b hb => (most b hb).2) hM)) (hSp _ (by positivity) fun b hb => (abs_le.mp (hS b hb)).2)
-      (hSm _ (by positivity) fun b hb => by linarith [(abs_le.mp (hS b hb)).1])
+  have below : ∀ b ∈ Icc u v, (sumRows rows fun row => row.valueAt b (lineK φ₀ φ₁ m b)) ≤ highest rows b := fun b hb => by
+    have p1 := down b hb
+    have p2 := up b hb
+    rw [eL, ← exp_add] at p1 p2
+    rw [eL]
+    exact CountingPeaksRidgeBest.under_highest h hs (pos b hb) (by linarith) p1 p2 (line b)
+  exact ⟨f, f0, up, down, fun M hM => three_parts hA Λ0 E0 w0 w1 rfl wE1 (hW _ (line_least h u0 hm (fun b hb => (most b hb).2) below hM)) (hSp _ (by positivity) fun b hb => (abs_le.mp (hS b hb)).2)
+      (hSm _ (by positivity) fun b hb => by linarith [(abs_le.mp (hS b hb)).1])⟩
 
 end Surpyval.CountingPeaksRidge
 
