@@ -2642,6 +2642,9 @@ described below.
   fits that give its starting points, which could stand beside a verified fit.
 - The density of a ``GeneralizedGamma`` was too high, or ``nan``, at a ``sigma`` so small
   that a square overflows (1e-152 and the like); it is right there now.
+- ``GeneralizedF.fit`` raised ``ZeroDivisionError`` on some samples of a few units that were
+  each seen through a window of their own. It now gives the fit, or says why there is none
+  (#2544).
 - **A** ``GeneralizedF`` **fit with a parameter held is compared with its
   generalised gamma limit** (#2043), with the same parameters held. With ``Q``
   held next to 0 it could say "verified" where there is no maximum.
