@@ -315,6 +315,116 @@ theorem says the whole of what the page says.
 
 <!-- The tables of the notes begin here (put_together.py) -->
 
+### aalen_weights
+
+What was tried and found: [`notes/aalen_weights.md`](notes/aalen_weights.md).
+
+| Of the page | In one sentence | Data | Lean theorem | File | What is left out |
+| --- | --- | --- | --- | --- | --- |
+| Theorem 1, the two parts | V is the squares at each time and the products of two times | any, ties and penalty too | `aalen_two_parts` | AalenWeightsAlgebra |  |
+| Theorem 1, the mean of part (2) | It is 0 where the model holds for every unit and there is no penalty | units at risk as they come; covariates and weights known just before each time | `aalen_cross_mean` | AalenWeightsCross |  |
+| Theorem 2 (a) | The residuals when one unit fails alone | any, penalty too | `aalen_alone` | AalenWeightsAlgebra |  |
+| Theorem 2 (b) | The leverage is above 0 and at most 1, and 1 exactly if no other unit tells of the covariates; then the time adds nothing | any without a penalty | `aalen_last_of_its_kind` | AalenWeightsAlgebra |  |
+| Theorem 2 (c) | Units that fail together and are told from all survivors leave no residual | any without a penalty | `aalen_all_of_a_kind` | AalenWeightsAlgebra |  |
+| Theorem 2 (d) | What a group of units alike keeps: 1 - 1/m, or 2 / (1 + ω)² of two | any without a penalty | `aalen_equal_group`, `aalen_two_alike`; for any weights `aalen_group` | AalenWeightsAlgebra |  |
+| Theorem 3 | The mean square of B - B* is the mean of the counts | as above, with bounded g; any penalty | `aalen_mean` | AalenWeightsModel |  |
+| Theorem 3, the parts | The same for the failures set aside and for the others; the two add up | as above | `aalen_mean_parts` | AalenWeightsModel |  |
+| Theorem 3, the parenthesis | dB* = b ds where the model holds, without a penalty, as long as the fit goes on | as above | `aalen_target` | AalenWeightsModel |  |
+| Theorem 4 (a) | No direction has a negative variance | any; with ties for the package's own rule | `aalen_variance_nonneg`, `aalen_package_nonneg` | AalenWeightsAlgebra, AalenWeightsTies |  |
+| Theorem 4 (b) | It is V up to the first failure set aside | the same | `aalen_variance_eq_robust`, `aalen_package_eq_robust` | the same |  |
+| Theorem 4 (c) | It does not change with the scale of the weights and the penalty | the same | `aalen_variance_scaled`, `aalen_package_scaled` | the same |  |
+| Theorem 4 (d) | A failure set aside adds g g', that of a fit without weights if all are 1 | one failure at the time | `aalen_variance_grows` | AalenWeightsAlgebra |  |
+| Theorem 5 (a) | The mean square error of the weighted Kaplan-Meier curve | hazards bounded; any entries, causes and weights known just before each time | `kaplan_meier_mean_square` | AalenWeightsKaplanMeier |  |
+| Theorem 5 (b) | The three terms, and Greenwood's against the fall of log S | 0 < h < 1 | `greenwood_between` | AalenWeightsTerms |  |
+| Theorem 5 (c) | What the squares of the influences keep of Greenwood's term | one failure, somebody left | `greenwood_share` | AalenWeightsTerms |  |
+| Theorem 6 | The mean square error of the weighted incidences | one hazard of each cause for all; somebody at risk up to t | `incidence_mean_square` | AalenWeightsIncidence |  |
+| Nelson-Aalen (text) | A failure keeps (1 - h)² (1 + κ), κ at most 1 | one failure, somebody left | `nelson_aalen_share` | AalenWeightsTerms |  |
+
+### additive_weibull
+
+What was tried and found: [`notes/additive_weibull.md`](notes/additive_weibull.md).
+
+| Of the page | In one sentence | Data | Lean theorem | File | What is left out |
+| --- | --- | --- | --- | --- | --- |
+| Lemma 1 | At one shape the support is convex and the log-likelihood concave | any, late entry too | `fixed_shape_concave` | `AdditiveWeibullCeiling.lean` |  |
+| Theorem 1 | Multipliers that balance give a ceiling at a shape | no late entry | `weibull_multipliers`, `gompertz_multipliers` | `AdditiveWeibullCeiling.lean` |  |
+| Theorem 2 | The multipliers can be moved to balance, and are a ceiling over a range of shapes | any | `moved_multipliers`, `range_ceiling` | `AdditiveWeibullCeiling.lean` | The rounding |
+| Theorem 3 | A Weibull's ceiling for large shapes | no late entry | `weibull_far_up_from_zero` | `AdditiveWeibullFar.lean` |  |
+| Theorem 4 | One set of multipliers for all shapes next to 0 | any | `weibull_next_to_zero` | `AdditiveWeibullCeiling.lean` |  |
+| Theorem 5 | A Weibull has a highest point | no late entry; the balances of the page | `weibull_highest_from_zero` | `AdditiveWeibullHighest.lean` |  |
+| Theorem 6, Theorem 10, Theorem 17 | No member is more than the reported gap above the fit | as the code covers them | `weibull_fit_in_hand`, `gompertz_fit_in_hand`, `weibull_late_fit_in_hand` | `AdditiveWeibullCeiling.lean` | See below |
+| Theorem 7 | The log-likelihood can have two peaks | five rows | `additive_two_peaks` | `AdditiveWeibullExamples.lean` | Where the peaks are |
+| Theorem 8 | A Gompertz's ceiling, rising far up | no late entry | `gompertz_far_up_from_zero` | `AdditiveWeibullFar.lean` |  |
+| Theorem 9 | The same, falling far down | no late entry | `gompertz_far_down_from_zero` | `AdditiveWeibullFar.lean` |  |
+| Theorem 10 | A Gompertz has a highest point | no late entry | `gompertz_highest_from_zero` | `AdditiveWeibullHighest.lean` |  |
+| Lemma 2 | What the time watched costs is not below 0 on the support | any | `additive_loss_nonneg` | `AdditiveWeibullData.lean` |  |
+| Theorem 11 | Theorem 1 with late entry | any | `multipliers_ceiling` | `AdditiveWeibullCeiling.lean` |  |
+| Theorem 12 | Theorems 3 and 8 with late entry | any | `weibull_far_up`, `gompertz_far_up`, `gompertz_far_up_last_from_zero` | `AdditiveWeibullFar.lean` |  |
+| Theorem 13 | A Gompertz falling far down, with late entry | any | `gompertz_far_down`, `gompertz_far_down_exists` | `AdditiveWeibullFar.lean` |  |
+| Theorem 14 (a) | Next to the shape 0 the log-likelihood falls without limit | some unit watched from 0 | `weibull_near_zero_low` | `AdditiveWeibullHighest.lean` |  |
+| Theorem 14 (b) | It has the upper limit `ℓ*`, which is reached at some `v > 0`; no member is `v / x` | every unit entered late | `weibull_near_zero_limit`, `weibull_not_reciprocal` | `AdditiveWeibullNearZero.lean` |  |
+| Theorem 15 (a) | A Gompertz has a highest point | any | `gompertz_highest` | `AdditiveWeibullHighest.lean` |  |
+| Theorem 15 (b) | A Weibull has one | some unit watched from 0 | `weibull_highest` | `AdditiveWeibullHighest.lean` |  |
+| Theorem 15 (c) | It has one if and only if some member is at `ℓ*` or above | every unit entered late | `weibull_highest_late` | `AdditiveWeibullNearZero.lean` |  |
+| The example after it | No highest point; one if a late unit was watched from 0 | four rows | `additive_no_highest` | `AdditiveWeibullExamples.lean` |  |
+| Theorem 16 (a) | Failures at one age and nobody seen later: no upper limit | any entries | `one_age_no_limit` | `AdditiveWeibullHighest.lean` |  |
+| Theorem 16 (b) | With units seen later Theorem 15 decides | as there | `one_age_highest` | `AdditiveWeibullHighest.lean` |  |
+| The example after it | With the entry at 0.01 there is a highest point | four rows | `additive_entry_matters` | `AdditiveWeibullExamples.lean` |  |
+
+### direct_lr_bounds
+
+What was tried and found: [`notes/direct_lr_bounds.md`](notes/direct_lr_bounds.md).
+
+| Of the page | In one sentence | Data | Lean theorem | File | What is left out |
+| --- | --- | --- | --- | --- | --- |
+| "The law has a density ..." | The four densities are above 0, continuous, bounded, log-concave and densities, with the second slope of the log below 0 | - | `smallest`, `greatest`, `logistic`, `normal`, `families_bend` | Families |  |
+| "The map ... is one-to-one" | Two Weibulls with the same `b` and `a` are the same | - | `weibull_unknowns` | Families | the other families and the regressions |
+| The four terms | The terms of the page are those of the package's Weibull, but for `-log x` of a failure at a known age | any row without a window | `weibull_term` | Families | the other families: compared by numbers, below |
+| Prékopa's theorem, quoted for Lemma 1 | The chance of the range between two is at least the weighted geometric mean of theirs | - | `Law.between_logconcave`, `Law.log_between_concave`, `Law.log_S_concave`, `Law.log_F_concave` | Law | proven for this use, on the line; not the general theorem |
+| Lemma 1 | The log-likelihood is concave where `b > 0` | any rows without windows, counts above 0, covariates | `members_page_concave` (general: `members_lik_concave`) | Members |  |
+| Lemma 1a | The same on a flat that held parameters leave; with `b` held no failure is needed | as above | the same two theorems, with the map `A` | Members | which equation a held parameter is (the list above the lemma) |
+| Theorem 1 | The members that a bound allows are convex, closed and bounded, with `b` above a number above 0 | as above, with a failure at a known time or between two, or `b` held; a highest point with a negative definite matrix of second slopes | `members_page_closed_bounded` (general: `members_closed_bounded`, `members_core`) | Members |  |
+| "So nothing is open" | A continuous function has its least and greatest value among the members, at members | as in Theorem 1 | `members_extremes` | Members |  |
+| "Where it is open": `ℓ` goes on to `b = 0` | Without a failure at a known time or between two, the log-likelihood is concave on the whole space | rows still running or found failed | `open_lik_concave` | Open |  |
+| "Where it is open", `R_0` empty | The members are convex, closed and bounded, with `b` above a number above 0 | any concave function on the whole space with a top that bends | `open_edge_empty` | Open |  |
+| "Where it is open", `R_0` not empty | `b` has no bound above 0; the time of a share has no upper bound where `R_0` has a point with `a + g'z < q`, and no lower one where it has one with `a + g'z > q` | as above | `open_no_least`, `open_time_unbounded` | Open | the time is on the scale of the law: no lower bound there is the start of the support for a law of the log of the time |
+| "And only then" | If all of `R_0` has `a + g'z > q` there is an upper bound, and if all has `a + g'z < q` a lower one | as above | `open_time_bounded` | Open | a point with `a + g'z = q` is left open, as on the page |
+| Lemma 2 | The planes at some places fence the members in, and give a number for each direction | any concave function | `fence_plane`, `fence_every_direction`, `fence_reach` | Reach |  |
+| The rest `ρ` and the distance `ϱ`, below Lemma 2 | What is added where the weights give a direction only nearly, and how far a member can be | as above | `fence_reach_with_rest`, `fence_distance` | Reach |  |
+| Theorem 2 | From any place the end is at most so far, and the place drawn in is a member | any concave function | `reach_from_place`, `reach_member`; both in one: `reach_encloses` | Reach |  |
+| Theorem 3 | The same for a ratio of two linear quantities | any set | `reach_ratio` | Reach |  |
+| Zeros: "Theorem 1 holds as it stands" | Also with a share that failed at once, with covariates of its own | zeros beside any rows without windows | `once_closed_bounded`, `once_figure` | Zeros |  |
+| Lemma 3 | `f` rises with each of the two numbers and is convex | - | `both_rises_convex` | Zeros |  |
+| Theorem 4 (a) | `f` is nowhere on the figure above its highest corner | any convex function that rises with both | `figure_below_corners` | Zeros |  |
+| Theorem 4 (b) | `f` is nowhere below the tangent's number | any convex function with a slope at the place | `figure_above_tangent` | Zeros |  |
+| Corollary of Theorem 4 | A quantile is at most, or at least, `v` at every member exactly if `f` says so | lives on the log of the time | `quantile_ends`, and that there is such a time: `failedBy_exists` | Zeros |  |
+| Corollary of Theorem 4, first half, at `v = 0` | Every member's time is 0 exactly if `log(1 + e^o)` is at least `-log(1 - p)` at each: what the code's 0.0 rests on | any | `quantile_ends_at_zero` | Zeros |  |
+
+### direct_moments_and_spacings
+
+What was tried and found: [`notes/direct_moments_and_spacings.md`](notes/direct_moments_and_spacings.md).
+
+| Of the page | In one sentence | Data | Lean theorem | File | What is left out |
+| --- | --- | --- | --- | --- | --- |
+| Lemma 1 | The curve `G` has these three slopes, with these signs, bounds and values at 0 and 1. | Any `t > 0` | `weibull_moment_curve` | `DirectMomentsCurve.lean` |  |
+| Lemma 2 | The root of `G` is strictly concave, 0 at 0, and starts with the slope `π / √6`. | `t ≥ 0` | `weibull_moment_root_concave` | `DirectMomentsCurve.lean` |  |
+| Theorem 1 | There is one root, and five steps from the start leave at most `2.3e-17` of it. | Any `c > 0` | `weibull_moment_steps` | `DirectMomentsWeibull.lean` |  |
+| "As a product" (no number) | The gamma functions as a product whose factors are all above 1. | `t ≥ 0` | `weibull_moment_product` | `DirectMomentsSeries.lean` |  |
+| Lemma 3 | `G` as a sum by powers, and how much is left after a term. | `0 ≤ t < 1` | `weibull_moment_series` | `DirectMomentsSeries.lean` |  |
+| Theorem 2 | The root moves by between a half and the whole of the part by which `c` moves. | Any `c > 0` | `weibull_moment_root_slope`; without a second order term `weibull_moment_root_moves` | `DirectMomentsWeibull.lean` |  |
+| Lemma 4 | The curve `P` is these two sums; it rises, bends up, and has these values and this bound on its bend. | `0 ≤ s < π²` | `loglogistic_moment_curve` | `DirectMomentsTangent.lean` |  |
+| Theorem 3 | There is one root, and four steps from the start leave at most `1.7e-18` of it. | Any `p` between 0 and 1 | `loglogistic_moment_steps` | `DirectMomentsLogLogistic.lean` |  |
+| Theorem 4 | The root moves by between `8 / π²` and the whole of the part by which `p` moves. | The same | `loglogistic_moment_root_slope` | `DirectMomentsLogLogistic.lean` |  |
+| "A shape near 2" (no number) | The shape is at least `(8 / π²) (1 - p)` above 2. | The same | `loglogistic_shape_above_two` | `DirectMomentsLogLogistic.lean` | That `1 - p > 1 / n` for `n` ages: it is Theorem 8 in other words, not written out |
+| Theorem 5 | The matrix of second slopes is below 0 in every direction; there is one best answer; Newton's halved steps reach it from any start, and in the end square the distance. | Seven families; failures at two different ages, or two or more at one age and a unit found failed before it or running after it; any censored units | `spacings_newton`, `spacings_one_best`; the steps for any such function `halved_newton_arrives`; the rows `rows_hill`; the families' distribution functions `weibull_ff`, `loglogistic_ff`, `lognormal_ff`, `normal_ff`, `logistic_ff`, `gumbel_ff`, `gumbel_lev_ff` | `DirectSpacingsFit.lean`, `DirectSpacingsNewton.lean`, `DirectSpacingsRows.lean` |  |
+| Lemma 5 | The second slope of the log of the chance of a range is minus the mean of something above 0. | Any law whose log density bends down; two ends, or one | `range_second_slope`, `left_second_slope`, `right_second_slope` | `DirectSpacingsLaw.lean` |  |
+| Theorem 6 | In one window the product of spacings is the likelihood of the made-up rows, each seen only in the window. | Any distribution function; a window with or without each end | `spacings_window`; without the logs `spacings_product_window` | `DirectSpacingsWindow.lean` |  |
+| Theorem 7 | For just the pairs named there is one member with the mean `m` and the variance `v`, and it is the one given. | Any `m`, and `v > 0` | `weibull_one_member`, `loglogistic_one_member`, `lognormal_one_member`, `normal_one_member`, `logistic_one_member`, `gumbel_one_member`, `gumbel_lev_one_member` | `DirectMomentsOne.lean`, with the moments in `DirectMomentsLaws.lean` |  |
+|  |  |  | `gamma_one_member`, `exponential_one_member`, `rayleigh_one_member`, `uniform_one_member`, `beta_one_member` | `DirectMomentsOthers.lean` |  |
+|  |  |  | `inverse_gaussian_one_member`, `birnbaum_saunders_one_member`, `birnbaum_saunders_other_form` | `DirectMomentsRoots.lean` |  |
+|  |  |  | `poisson_one_member`, `geometric_one_member`, `negative_binomial_one_member`, `beta_geometric_one_member` | `DirectMomentsCounts.lean` |  |
+| Theorem 8 | The variance over the squared mean is below the number of units less 1, and what follows for a LogNormal and a Weibull. | Two units or more, ages above 0, counts (or weights) of 1 or more | `sample_moments_bound` | `DirectMomentsWeibull.lean` |  |
+
 ### first_page
 
 What was tried and found: [`notes/first_page.md`](notes/first_page.md).
@@ -331,6 +441,37 @@ What was tried and found: [`notes/first_page.md`](notes/first_page.md).
 | Theorem 6 | With slopes computed to within `ρ`, the log-likelihood is nowhere further above the fit than `max_j (abs(G0 - Gj) + 2 ρ) abs(pj)` (`model.maximum_gap`). | Any concave function, any number of parameters; for the families of the page `family_gap` | `fit_gap`, `fit_gap_units`, `slopes_in_units`; `family_gap` | `FirstPageCeiling.lean`, `FirstPageFamilies.lean` | That each slope is computed to within `ρ` is the premise, as on the page: it is about rounding. |
 | Corollary of Theorem 6 | Further than `B / r` from the fit the log-likelihood is lower than at the fit; so there is a highest point in that ball if the ball is in the parameter space, which the corners of a simplex show. | The same | `fit_ball`, `fit_ball_highest`, `simplex_holds_ball`, `fit_verified` | `FirstPageCeiling.lean` |  |
 
+### logistic_peaks
+
+What was tried and found: [`notes/logistic_peaks.md`](notes/logistic_peaks.md).
+
+| Of the page | In one sentence | Data | Lean theorem | File | What is left out |
+| --- | --- | --- | --- | --- | --- |
+| Equation (range) | The log of the chance of a stretch, with any ends, is the two `s` and `L`. | any stretch | `log_inStretch` | `LogisticPeaksRows` | – |
+| Equation (whole) | The log-likelihood of the rows is the one written out. | all rows | `ageLik_eq` | `LogisticPeaksRows` | – |
+| "So `V ≥ 0`, `C ≥ V` and `K ≥ 0`" | So it is for legal rows. | all rows | `wholeOf_fair` | `LogisticPeaksRows` | – |
+| The place `y_*` | Ages measured from any place, with `a - b y_*` for `a`, give the same log-likelihood. | all rows | `ageLik_from` | `LogisticPeaksRows` | – |
+| "for a LogLogistic `b = β`, `a = β log α`" | Its log-likelihood is that of the Logistic of the logs of the ages less a constant, and the peaks are the same. | all rows but a unit still running at the age 0, which adds 0 | `logisticPeaks_loglogistic`, `logisticPeaks_loglogistic_peak` | `LogisticPeaksLog` | – |
+| Lemma 1 | A sum of `g / (m + e)^k` has no more zeros, each as often as it is one, than `g` has changes of sign. | any numbers | `logisticPeaks_zeros` | `LogisticPeaksZeros` | – |
+| Equation (slope) | It is the slope in `a`. | all rows | `slope_eq`, `hasDeriv_ageLik` | `LogisticPeaksOneShape` | – |
+| Theorem 1 (a) | At every `b` at most `S` zeros of the slope, or it is 0 everywhere, and at most `(S + 1) / 2` best `a`. | all rows | `logisticPeaks_slope_zeros`, `logisticPeaks_best_count`, `logisticPeaks_best_of_localMax` | `LogisticPeaksOneShape` | – |
+| Theorem 1 (b) | With `S = 1`, first above 0, one best `a` with a strict rise and fall, or strictly monotone; so all peaks are on one curve. | all rows | `logisticPeaks_ridge`, `logisticPeaks_one_curve` | `LogisticPeaksOneShape` | – |
+| Theorem 1 (c) | With `S = 0`, or `S = 1` first below 0, no peak. | all rows | `logisticPeaks_no_peak` | `LogisticPeaksOneShape` | – |
+| Theorem 2 | For every `K` there are failures with late entry with `S = 2 K - 1` and `K` best `a` at `b = 1`. | the rows of the page, `n_i = 1, 2, 4, …` | `logisticPeaks_reached` | `LogisticPeaksReached` | – |
+| Theorem 3 (a) | At a peak the slope in `a` is 0. | all rows | `logisticPeaks_peak_slope` | `LogisticPeaksOneShape` | – |
+| Theorem 3 (b) | Where the slope is 0 and the second one below 0 the zeros are one analytic curve with the slope `-ℓ_ab / ℓ_aa`, and the peaks are those along it. | all rows | `logisticPeaks_curve` | `LogisticPeaksCurves` | – |
+| "Where nothing is looked for" | Failures and units running seen from one age, and failures and units found failed seen to one age: a member at which the slope is 0, and so a peak, is above every other member. | these rows, a failure among them, ages inside the window | `logisticPeaks_mirror`, `logisticPeaks_seen_from_flat`, `logisticPeaks_seen_to_flat`, `logisticPeaks_seen_from`, `logisticPeaks_seen_to` | `LogisticPeaksMirror` | Without windows: `LogisticSolved` |
+| Theorem 4 (a) | On a box the log-likelihood is at most the highest corner of tangent plane plus `g`. | written out | `logisticPeaks_corner` | `LogisticPeaksCeiling` | – |
+| Theorem 4 (b) | On a box it is at most the parabola with `J`. | written out | `logisticPeaks_taylor` | `LogisticPeaksTaylor` | – |
+| "`S(1 - S)` falls with the size of `t`" | So it is. | any `t` | `bell_anti` | `LogisticPeaksTaylor` | – |
+| "The highest value of a parabola on a rectangle" | It is on an edge, or inside where the slopes are 0 and `J` bends down every way. | any numbers | `logisticPeaks_parabola` | `LogisticPeaksParabola` | – |
+| Theorem 5 | The bound for a small `b`. | written out | `logisticPeaks_small` | `LogisticPeaksEdges` | – |
+| Theorem 6 | The bound for a large `b`. | written out | `logisticPeaks_large` | `LogisticPeaksEdges` | – |
+| Theorem 7 | The bounds beside the boxes. | written out | `logisticPeaks_below`, `logisticPeaks_above` | `LogisticPeaksWhole` | – |
+| Theorem 8 | With all bounds below the fit on parts that cover all members there is a best answer, and no member is `ε` or more above the fit. | all rows | `logisticPeaks_ceiling` | `LogisticPeaksWhole` | – |
+| "Ages that cancel" | Theorem 8 with `y_1`, `y_J` and `τ` from the ages with `c_j ≠ 0` alone, as in a fit. | all rows | `logisticPeaks_ceiling_kept` | `LogisticPeaksKept` | – |
+| "The ages are divided by their stretch" | The log-likelihood changes by a number that is the same for all members. | all rows | `logisticPeaks_unit` | `LogisticPeaksKept` | – |
+
 ### logistic_solved
 
 What was tried and found: [`notes/logistic_solved.md`](notes/logistic_solved.md).
@@ -339,7 +480,7 @@ What was tried and found: [`notes/logistic_solved.md`](notes/logistic_solved.md)
 | --- | --- | --- | --- | --- | --- |
 | The unknowns, `LogisticPO` | The likelihood is that of the Logistic with the spread `sigma` and the middles `mu + sigma g'z`, and the best answers are the same. | all four kinds | `logisticPO_lik_eq`, `logisticPO_best_iff` | `LogisticSolvedOdds.lean` |  |
 | The unknowns, `PO(LogLogistic)` | The likelihood is that of `LogisticPO` at `log alpha`, `1 / beta` and `g` on the logs of the ages, less what does not hang on the parameters, and the best answers are the same. | all four kinds | `loglogisticPO_lik_eq`, `loglogisticPO_best_iff` | `LogisticSolvedOdds.lean` |  |
-| The unknowns, `AFT(LogLogistic)` | The likelihood is that of the regression of `LogisticAges.lean` at `log alpha` and `-g`. | all four kinds | `loglogisticAFT_lik_eq` | `LogisticSolvedOdds.lean` |  |
+| The unknowns, `AFT(LogLogistic)` | The likelihood is that of the regression of `LogisticAges.lean` at `log alpha` and `-g`, and the best answers are the same. | all four kinds | `loglogisticAFT_lik_eq`, `loglogisticAFT_best_iff` | `LogisticSolvedOdds.lean` |  |
 | Theorem 1 | There is one best answer at most. | all four kinds, and the rows determine the unknowns | `logisticPO_one_best`, `loglogisticPO_one_best` | `LogisticSolvedOdds.lean` | Convexity is not said again: it is of the numbers of the line, `lineLogLik_concave` and `lineLogLik_strictConcave` |
 | Theorem 2 (a) | There is a best answer exactly if no direction with `b` not falling agrees with every row. | a failure at a known age or between two | `logisticPO_exists_iff`, `loglogisticPO_exists_iff` | `LogisticSolvedOdds.lean` |  |
 | Theorem 2 (b) | There is one exactly if no direction at all agrees and the highest place of all has `b > 0`. | units running or failed by an age only | `logisticPO_exists_iff_looked`, `loglogisticPO_exists_iff_looked` | `LogisticSolvedOdds.lean` |  |
@@ -360,6 +501,7 @@ What was tried and found: [`notes/nonparametric.md`](notes/nonparametric.md).
 | Theorem 5 | For one lifetime each innermost interval has the same mass at every best answer, and a best answer has no mass elsewhere. | Ranges of ages; no truncation | `turnbull_unique`, `no_mass_outside`, `innermost_eq` | `MassesOnSets.lean` |  |
 | Theorem 6 | Of all distributions there is a best one exactly if the Kaplan-Meier estimate is above 0 at every entry; then every distribution with that curve is one; at every best answer the share of those left that fails at a failure age is `d / r`. | Failures at known ages and units still running, late entry | `kaplan_meier_iff`, `kaplan_meier_iff_plain`, `kaplan_meier_best`, `exists_kaplan_meier`, `best_shares`, `lik_near`, `lik_lt_of_no_best` | `KaplanMeier.lean` |  |
 | Theorem 7 | The same with causes and the Aalen-Johansen incidences. | Failures of one known cause each | `aalen_johansen_iff`, `aalen_johansen_best`, `exists_aalen_johansen`, `best_cause_shares` | `AalenJohansen.lean` |  |
+| Theorem 8 | With several states, every process with the Aalen-Johansen transition probabilities is a best answer among all processes whose next move depends on the state and the time alone; and there always is one, with no condition. | Spells in the states, each given its state at its start: a move to another state at a known time, or still there; any entries, weights and ties | `aalen_johansen_states_best`, `exists_aalen_johansen_states` | `NonparametricStates.lean` |  |
 | Theorem 9 | If every closed set that is not empty meets every window, there is a best answer; and masses with a likelihood of `d > 0` or more are a closed and bounded set, on which every window has a mass above some number above 0. | Any supports in any windows | `exists_windowBest`, `level_compact` | `Windows.lean` |  |
 | Theorem 10 | There is no best answer exactly if some gap lies in a support that is wholly before another support; if there are gaps and none of that kind, there are two best answers. | Late entry, any censoring | `late_no_best_iff`, `late_not_unique` | `WindowsOneSided.lean` |  |
 | Theorem 11 | There is a best answer exactly if in every block every closed set of failures that is not empty meets every window of the block; and only one exactly if there is one block. | Failures at known points, any windows | `exact_windowBest_iff`, `exact_unique_iff`, `exact_proportional` | `ExactWindows.lean` |  |
@@ -374,21 +516,28 @@ What was tried and found: [`notes/nonparametric.md`](notes/nonparametric.md).
 | Theorem 15 | Every peak is a best answer; and in one block no masses are better by more than the page's sum over the pieces. | Failures at known pieces, any windows; for the ceiling runs of pieces | `exact_top_best`, `exists_row_across`, `exact_ceiling` | `NonparametricExactPeaks.lean` |  |
 | Theorem 16 | The page's first masses are a peak, higher than all others near them, and its second masses are better. | The page's 19 units on four pieces | `two_peaks` | `NonparametricFourPieces.lean` |  |
 | Theorem 17 | A step of the EM with truncation never falls (any windows); under the page's conditions the likelihood goes to its highest value, and every limit of the masses is a best answer. | Windows open on one side, or failures at known pieces; the condition of Theorem 9; masses above 0 at the start | `window_em_never_falls`, `window_em_converges` | `NonparametricWindowEM.lean` |  |
-| Theorem 18 | There is always a best mean function, and no lower peak; with no events 0 is a best one. | Panel counts, both likelihoods | `exists_panelBest`, `panel_no_lower_peak`, `zero_panelBest` | `PanelCounts.lean` | That with no events 0 is the only best one, up to the last inspection |
+| Theorem 18 | There is always a best mean function, and no lower peak; with no events 0 is a best one. | Panel counts, both likelihoods | `exists_panelBest`, `panel_no_lower_peak`, `zero_panelBest`; that it is 0 until every last inspection: `no_events_zero` | `PanelCounts.lean`, `NonparametricPanelOnly.lean` |  |
 | Theorem 19 | From any fit, a ceiling for every mean function. | The same | `panel_ceiling`, `panel_best_of_gain` | `PanelCounts.lean` |  |
+| Theorem 20 | Two best mean functions are the same at both ends of the run of each count that is not 0, and at each unit's last inspection; for the pseudo-likelihood at every inspection. | Units with their inspections and weights | `mle_best_only`, `pseudo_best_only` | `NonparametricPanelOnly.lean` |  |
 | Theorem 21 | For the pseudo-likelihood the isotonic regression of the mean counts is a best mean function. | The same | `isotonic_panelBest` | `PanelCounts.lean` | That pooling gives the isotonic regression, in finitely many steps |
 | Theorem 27 | A piece that costs nothing leaves no best answer. | Any supports in any windows | `no_windowBest_of_free` | `Windows.lean` |  |
 | Theorem 28 (i) | The condition of Theorem 9 holds exactly if there is no stable run. | Runs | `closed_iff_no_stable` | `WindowBlocks.lean` |  |
 | Theorem 28 (ii) | There is a best answer exactly if each block has one; with two blocks or more there is another. | Any supports in any windows | `windowBest_iff_blocks`, `not_unique_of_blocks` | `WindowBlocks.lean` |  |
+| Theorem 32 (i) | After the page's steps, under its condition, there is more than one best answer if the pieces left come in two groups, no window of a row left holding pieces of both. | Any supports in any windows, on finitely many pieces, that have a best answer | `others_of_groups` | `NonparametricOthers.lean` |  |
+| Theorem 32 (ii) | And there is more than one if some free piece has another in its class. | The same | `others_of_class` | `NonparametricOthers.lean` |  |
 | Theorem 33 | Of the cumulative hazards that rise at the failure ages alone, Nelson and Aalen's is the only one that expects, up to every failure age, as many failures as were seen. | Failures at known ages and units still running, late entry | `nelson_aalen_balance` | `NelsonAalen.lean` |  |
-| Theorem 34 | It makes the Poisson form of the likelihood highest; any other hazard that is as high has the same steps at the failure ages. | The same | `nelson_aalen_poisson`, `poisson_shares` | `NelsonAalen.lean` | A cumulative hazard that is not finite |
+| Theorem 34 | It makes the Poisson form of the likelihood highest; any other hazard that is as high has the same steps at the failure ages. | The same; beside any measure on the ages, also one that is not finite | `nelson_aalen_poisson_any`; for finite ones `nelson_aalen_poisson`, `poisson_shares` | `NonparametricAnyHazard.lean`, `NelsonAalen.lean` |  |
 | Theorem 35 | Kaplan-Meier's curve is nowhere above Fleming-Harrington's, nor that above Nelson-Aalen's; without ties the last two are the same; and how far apart the first and the last can be. | The same | `km_le_fh`, `fh_le_na`, `fh_eq_na`, `na_sub_km_le` | `NelsonAalen.lean` |  |
 | Theorem 36 | Nelson and Aalen's steps for tied failures pulled apart add to Fleming and Harrington's step. | The same | `fleming_harrington_pulled_apart` | `NelsonAalen.lean` |  |
 | Theorem 37 (a) | Where failures happen at set times, Nelson and Aalen's sum is on average the sum of the chances to fail, each times the chance that somebody is at risk. | The number that fail binomial, given how many are at risk | `nelson_aalen_mean`, `nelson_aalen_mean_sum` | `HazardAverages.lean` |  |
 | Theorem 37 (b) | Where ties come from rounding, Fleming and Harrington's is on average the cumulative hazard, less the integral of the chance that nobody is left; and Nelson and Aalen's step is too low. | The same | `fleming_harrington_mean`, `fleming_harrington_mean_less`, `fleming_harrington_mean_sum`, `rounded_nelson_aalen_low` | `HazardAverages.lean` |  |
+| Theorem 38 | With the chance 1 Nelson and Aalen's estimate at the `i`-th failure is the mean of the cumulative hazard there, and both are `1 / n + 1 / (n - 1) + ...`, with `i` terms. | Independent lives with one continuous distribution, all followed to their failure | `nelson_aalen_followed` | `NonparametricFollowed.lean` |  |
 | Theorem 39 | Fleming and Harrington's step is the only one that is `1 / r` for one failure and stays the same in all if one of the tied failures is put just before the others. | Whole numbers at risk | `fh_step_only` | `FlemingHarrington.lean` | Numbers at risk that are not whole |
 | Theorem 40 | With `n` units that enter at `m` ages the curve is at least `exp(-m (1 + 1/2 + ... + 1/n))`, so at least `1 / (e n)^m`; and at least `exp(-D)`. | Units of weight 1 | `fh_above_zero`, `fh_above_zero_plain`, `fh_above_failures` | `FlemingHarrington.lean` |  |
 | Theorem 41 | With more and more units Kaplan-Meier's and Fleming-Harrington's reliability go to the true one, and Nelson-Aalen's to a larger one. | The number that fail binomial, given how many are at risk | `reliability_limits`, `nelson_aalen_limit_larger` | `FlemingHarrington.lean` |  |
+| Theorem 42 (a) | Over the whole curve Kaplan and Meier's mean squared error is `1 / (6 n)`, and Fleming and Harrington's is less by more than `0.82 / (6 n (2 n + 1))`. With `k` units left the estimates are `k / n` and `exp(H_k - H_n)`. | The same, any number of units | `fleming_harrington_error`; `kaplan_meier_left`, `fleming_harrington_left` | `NonparametricError.lean` |  |
+| Theorem 42 (b) | At an age with the reliability `s`, `n^2` times the difference of the two goes to `(1 - s) (1 - 5 s) / 4`. | The same, `0 < s < 1` | `error_difference_limit` | `NonparametricError.lean` |  |
+| Theorem 42 (c) | Of all estimates that depend on `k` alone `(k + 1) / (n + 2)` has the smallest error over the whole curve, `1 / (6 (n + 2))`, and it is the only one. | The same | `best_by_number_left` | `NonparametricError.lean` |  |
 
 ### nonparametric_g
 
@@ -431,6 +580,253 @@ What was tried and found: [`notes/normal_direct_any.md`](notes/normal_direct_any
 | Lemma 1 | For a law with a log-concave density on an interval and a polynomial `T` of degree 2 at most, `E abs(T)³ ≤ 1620 (E T²)^(3/2)`. | - | `third_from_second` | `NormalDirectAnyMoment`, `NormalDirectAnyLaw` |  |
 | Theorem 1 | One look with `u = λ Λ ≤ 1/2` and `t* √((H⁻¹)_kk) < k` shows that there is one best answer, how far below it the log-likelihood is at the most, and how far off it is. | failures in any windows, weights | `normal_win_verified`, `lognormal_win_verified` | `NormalDirectAnyRows` |  |
 | Theorem 2 | If there is a best answer the climb goes to it from any start with `k > 0`; the lower end is found in finitely many tenths; from some step on whole steps are taken, and each distance is at most a constant times the square of the one before. | failures in any windows, weights, that have a best answer | `normal_win_climb`, `normal_win_lower_end`, `lognormal_win_climb` | `NormalDirectAnyClimb` |  |
+
+### number_of_peaks
+
+What was tried and found: [`notes/number_of_peaks.md`](notes/number_of_peaks.md).
+
+| Of the page | In one sentence | Data | Lean theorem | File | What is left out |
+| --- | --- | --- | --- | --- | --- |
+| Lemma 1 (a) | At most countably many strict peaks, and tops of at most countably many values. | any function | `numberOfPeaks_countable` | `NumberOfPeaksBound` | – |
+| Lemma 1 (b) | A continuous `ℓ` is constant on each flat top, and a strict peak is one by itself. | any function | `numberOfPeaks_flat` | `NumberOfPeaksBound` | – |
+| Lemma 2 | A function with definable slopes is definable. | – | `numberOfPeaks_primitive` | `NumberOfPeaksPrimitive` | Rests on (K4), as `RolleClosed` |
+| Lemma 3 | `Φ` is definable. | – | `numberOfPeaks_normal` | `NumberOfPeaksFunctions` | **`Φ_n` for `n ≥ 2`**; rests on (K3), (K4) |
+| Theorem 1 | One number bounds the strict peaks and the flat tops for all data. | all, any function that is definable | `numberOfPeaks_bound` | `NumberOfPeaksBound` | Rests on (K1), a hypothesis |
+| Theorem 2, closure | Sums, products, quotients, one in another, inverses and highest values of definable functions are definable. | – | `numberOfPeaks_arith`, `numberOfPeaks_finite`, `numberOfPeaks_comp`, `numberOfPeaks_inverse`, `numberOfPeaks_highest` | `NumberOfPeaksFunctions` | – |
+| Theorem 2, 1 | `e^x`, `log x` and `x^a`. | – | `numberOfPeaks_exp` | `NumberOfPeaksFunctions` | Rests on (K3) |
+| Theorem 2, 2 | `Γ` and `B`. | – | `numberOfPeaks_gamma` | `NumberOfPeaksFunctions` | Rests on (K3) |
+| Theorem 2, 3 | `Φ` and its inverse. | – | `numberOfPeaks_normal` | `NumberOfPeaksFunctions` | **`Φ_n` for `n ≥ 2`**; rests on (K3), (K4) |
+| Theorem 2, 4 | The incomplete Gamma and Beta functions with their shapes held. | – | `numberOfPeaks_incomplete` | `NumberOfPeaksFunctions` | Rests on (K3), (K4) |
+| Theorem 2, 5 | The entries of `e^(t Q)`, for real eigenvalues. | visits | `numberOfPeaks_states` | `NumberOfPeaksMatrices` | Rests on (K3) |
+| Theorem 2, 5, the models | The eigenvalues are real for two states, with no way back, in a row, and for groups of these. | visits | `numberOfPeaks_two`, `numberOfPeaks_onward`, `numberOfPeaks_row`, `numberOfPeaks_groups` | `NumberOfPeaksMatrices` | – |
+| "A parameter that is a whole number" | At most as many whole `N` better than both neighbours as `h` has flat tops. | – | `numberOfPeaks_whole` | `NumberOfPeaksBound` | – |
+| Theorem 3 (a), (b), (c) | An analytic `ℓ` has finitely many strict peaks in a closed and bounded part, above a level, and as good as the best. | given data | `numberOfPeaks_compact`, `numberOfPeaks_high`, `numberOfPeaks_best` | `NumberOfPeaksAnalytic` | Rests on (K1), (K5) |
+| Theorem 4 | Three units at two visits, three states in a circle: a strict peak at `a = b = c = s_j`. | visits | `numberOfPeaks_circle`, `numberOfPeaks_infinite` | `NumberOfPeaksCircle` | – |
+
+### recurrent_frailty
+
+What was tried and found: [`notes/recurrent_frailty.md`](notes/recurrent_frailty.md).
+
+| Of the page | In one sentence | Data | Lean theorem | File | What is left out |
+| --- | --- | --- | --- | --- | --- |
+| Lemma 1 | The log of a cluster's integrated intensity is convex in the parameters | shared, causes | `recurrent_log_area_convex` | `RecurrentFrailtyData` | nothing |
+| Theorem 1 | With a direction there is a higher point at the same law from every point, whatever the law | shared, causes | `recurrent_none_if_direction` | `RecurrentFrailtyData` | nothing |
+| Theorem 1 | The same with a baseline of jumps | `RecurrentCoxFrailty` | `recurrent_cox_none_if_direction` | `RecurrentFrailtyFinite` | nothing |
+| Lemma 2 | What a cluster adds is strictly concave in the log of its integrated intensity, for the three laws | any | `recurrent_gamma_bent`, `recurrent_lognormal_bent`, `recurrent_invGauss_bent` | `RecurrentFrailtyConcave` | that it falls is `psi_falls`; Prékopa's theorem is proved, not quoted |
+| Lemma 3 | `J` is at most `m log m - m + log E[u^(n-m)]` | any law | `recurrent_J_bound` | `RecurrentFrailtyJ` | nothing |
+| Lemma 4 | Without a direction the points that are as good as a given one are bounded, over laws with the same bounds of their tails | shared, causes | `recurrent_good_bounded` | `RecurrentFrailtyBounded` | that the laws have these bounds for `θ ≤ Θ` is `gamma_tails`, `lognormal_tails`, `invGauss_tails` of the other page |
+| Lemma 5 | The events' part less `n_g log A_g` is bounded | shared, causes | `recurrent_rates_bounded` | `RecurrentFrailtyBest` | nothing |
+| Theorem 2 | No direction, an event before the end of its window, something watched from age 0 for a power law: a best answer | shared; gamma, log-normal | `recurrent_shared_best` | `RecurrentFrailtyBest` | nothing |
+| Theorem 3 | Every event at the last `v` of its cluster, and two events in one: no upper bound | shared; gamma, log-normal | `recurrent_gamma_unbounded`, `recurrent_lognormal_unbounded` | `RecurrentFrailtyUnbounded` | nothing |
+| Theorem 6 | At a given variance no other point is flat, or as good, as the best | shared, causes; three laws | `recurrent_strictly_concave`, `recurrent_one_peak` | `RecurrentFrailtyConcave` | that there is a best one is `recurrent_best_bounded` with one law |
+| Lemma 6 | `ψ` and `J` of the gamma in closed form, the slope of `J`, and which way its parts go | gamma | `recurrent_gamma_adds`, `recurrent_gamma_J`, `recurrent_gamma_J_slope`, `recurrent_gamma_J_parts` | `RecurrentFrailtyUnbounded`, `RecurrentFrailtyJ` | the slope at `θ = 0` itself: its formula is `gammaJ'_zero`, but that it is the one-sided slope there is not said |
+| Theorem 9, first form | One ceiling for every variance, from points whose slopes cancel | shared, causes; three laws | `recurrent_ceiling` | `RecurrentFrailtyCeiling` | that `L` has a slope at the points is a hypothesis; every cluster has a window |
+| Theorem 9, second form | The ceiling that is a plane in the variance too | shared, causes; log-normal, inverse Gaussian | `recurrent_ceiling_plane`, `recurrent_jointly_concave` | `RecurrentFrailtySpread` | as above, with the slope in the parameters and the variance together |
+| Theorem 10 | A best answer if and only if some source had an event | `pooled_rate`, rates | `recurrent_rates_iff` | `RecurrentFrailtyFinite` | nothing |
+| Theorem 11 | A best answer if and only if some source had both, or every source had one trial | `pooled_rate`, probabilities | `recurrent_probabilities_iff` | `RecurrentFrailtyPooled` | nothing |
+| Theorem 12, first half | At a given `θ` one mean is flat, and it is the best | probabilities | `recurrent_probabilities_one_peak` | `RecurrentFrailtyPooledCeiling` | the two peaks over both |
+| Theorem 13 | The ceiling from one mean | probabilities | `recurrent_probabilities_ceiling` | `RecurrentFrailtyPooledCeiling` | nothing |
+| Theorem 14 | The same as Theorem 2, with types of event | causes; gamma, log-normal | `recurrent_causes_best` | `RecurrentFrailtyBest` | nothing |
+| Theorem 15 | A best answer if and only if there is no direction | `RecurrentCoxFrailty`; gamma, log-normal | `recurrent_cox_gamma_iff`, `recurrent_cox_lognormal_iff` | `RecurrentFrailtyFinite` | that the condition is that of `AndersenGill` |
+
+### regressions
+
+What was tried and found: [`notes/regressions.md`](notes/regressions.md).
+
+| Of the page | In one sentence | Data | Lean theorem | File | What is left out |
+| --- | --- | --- | --- | --- | --- |
+| Lemma 1 of the first page | The log of the chance of a range is concave in its ends, strictly but for the same range, and so are those of the two one-sided chances. | any law | `Law.logRange_strict`, `Law.strictConcave_logF`, `Law.strictConcave_logS` | `RegressionsLaw.lean` |  |
+| Lemma 2 of the first page | The density, and the chance to be further out, are below a constant times `exp (-B \|w\|)`. | any law | `Law.far_out`, `Law.F_far` | `RegressionsLaw.lean` |  |
+| The table of Part 1 | The likelihood of each model is `lik` of its law at `(b, a, γ)`, less a constant, and the parameters are one-to-one and smooth both ways. | all four kinds; counts from 1 for `PH(DiscreteWeibull)` | `weibullPH`, `weibullAFT`, `gumbelPH`, `discreteWeibullPH`, `lognormalAFT`, `loglogisticAFT`, `loglogisticPO`, `logisticPO` | `RegressionsModels.lean` |  |
+| Theorem 1 | With (R) and an exact failure or a range with two finite ends there is a best answer exactly if there is no way out. | all four kinds | `line_best_iff`; for the models `Tied.model_best_iff` | `RegressionsBest.lean`, `RegressionsModels.lean` |  |
+| Theorem 2 | The log-likelihood is concave, strictly if there is no way out, and the highest point is the only one and the only place where the slope is 0. | all four kinds | `line_concave`, `line_strictConcave`, `line_one_best`, `line_flat_best`; `Tied.model_one_best`, `Tied.model_flat_best` | the same |  |
+| Theorem 3 | Every unit looked at once: with a way out no single best answer; without one a single best flat law, and a single best answer exactly if the slope `S` in `b` there is above 0. | units found failed or still running | `looked_none_single`, `looked_flat_best`, `regression_looked_best_iff`; `Tied.model_best_iff_looked` | `RegressionsLooked.lean`, `RegressionsModels.lean` | (R) is not needed |
+| Corollary 1 | In groups there is a single best answer exactly if every group has both kinds, in some group an earlier failure than a running unit, and the sum of `N φ(w) (ū - v̄)` is above 0. | units found failed or still running; covariates that only name groups (`OnlyGroups`, which `only_groups_of_rank` gives from (R) and one group more than covariates) | `looked_groups`, `looked_groups_terms` | `RegressionsLooked.lean` | The table of examples after it; the two kinds of way out in words, after the Definition |
+| Theorem 4 | A climb (any matrices with eigenvalues between two numbers, halved steps) gets to the best answer: from any start with `b > 0`, or for Theorem 3 from any above the best flat law; and in the model's own parameters. | as in Theorems 1 and 3 | `line_climb`, `looked_climb`, `line_climb_own`; `Tied.model_climb`; for any function `regression_climb_converges`, `climb_other_parameters`; that the halving stops `regression_halving_stops` | `RegressionsClimb.lean`, `RegressionsClimbs.lean`, `RegressionsModels.lean` |  |
+| Theorem 5 | Where the slopes at some places mix to 0, the mix of the tangents is a ceiling. | all four kinds, any number of places | `regression_ceiling` | `RegressionsBest.lean` |  |
+| Theorem 6 | With `b` known and (R) the log-likelihood is strictly concave, there is a best answer exactly if there is no way out with `s = 0`, the only one, and a climb gets to it from any start. | all four kinds | `held_strictConcave`, `held_best_iff`, `held_climb`; for the models `Held.held_model_best_iff`, `Held.held_model_climb` with `exponentialPH`, `exponentialAFT`, `rayleighPH`, `rayleighAFT`, `geometricPH` and the eight models above with their spread held (`…_held`) | `RegressionsBest.lean`, `RegressionsClimbs.lean`, `RegressionsHeld.lean` |  |
+| Theorem 7 | The Gompertz's proportional hazards: strictly concave, a best answer exactly if there is no such direction, the only one, and a climb gets to it from any start. | failures and running units with late entry; a shape of either sign or 0 | `entry_strictConcave`, `entry_best_iff`; in `(shape, rate, β)` `gompertzPH_lik_eq`, `gompertzPH_best_iff`, `gompertzPH_climb` | `RegressionsGompertz.lean` |  |
+| After Theorem 7 | The same without a shape, for a rising clock `q`: an Exponential and a Rayleigh with late entry. | the same | `clock_best_iff`, `clock_climb`; `exponential_entry_best_iff`, `rayleigh_entry_best_iff` | `RegressionsGompertz.lean` |  |
+| Theorem 8 | Laws on the whole line whose scale the covariates move, by groups: strictly concave, a best answer exactly if there is no such direction, the only one; in plain words; and a climb gets to it. | all four kinds, ages of any sign, an exact failure in every group | `scaled_strictConcave`, `scaled_best_iff`, `scaled_best_iff_plain`; in `(mu, sigma, β)` `group_aft_best_iff`, `group_aft_climb`, `group_aft_ceiling`; the four laws `group_aft_laws` | `RegressionsScaled.lean` | A coefficient held at a value (the page: it multiplies each unit's age by a known number) |
+| Units looked at at an age that the covariates give (after Corollary 1) | There is never a single best answer, however many units there are. | units found failed or still running | `looked_own_age` | `RegressionsLooked.lean` |  |
+| Part 4, the rows left | The likelihood of the twelve models of Part 4 is `bentLik` at `(b, a, γ)`, less a constant, with the parameters one-to-one and smooth both ways. | all four kinds | `lognormalPO`, `weibullPO`, `middlePO` (`NormalPO`, `GumbelPO`, `PO(GumbelLEV)`), `lognormalPH`, `loglogisticPH`, `middlePH` (`NormalPH`, `LogisticPH`, `PH(GumbelLEV)`); `exponential_is_weibull` for `ExponentialPO` and `PO(Rayleigh)` | `RegressionsBentModels.lean` |  |
+| Lemma 3 | The shapes of the curves `ψ` and `λ = log ψ'`: (a) and (b) for the odds, (a) to (d) for the hazards. | normal, smallest and largest extreme value under the odds; normal (`κ = 2`), logistic and largest extreme value (`κ = 1`) under the hazards | `odds_shapes`, `haz_shapes` | `RegressionsCurves.lean` |  |
+| Lemma 4 | With no way out the rows lose at least a multiple of the sizes of the numbers of the ages and of `γ`. | all four kinds | `bent_lost`; that the count of a range is right `lik_below` | `RegressionsBent.lean` |  |
+| Theorem 9 | The odds: with no way out there is a best answer; with `b` known as well, and one age is enough. | all four kinds, an exact failure, two ages in what is left (with `b` known one age, and no exact failure is needed) | `bent_best`, `bent_held_best`; for the models `BentTied.odds_model_best`, `weibullPO_held_best` | `RegressionsBent.lean`, `RegressionsBentModels.lean` |  |
+| Theorem 10 | A separation: no best answer, for the odds and the hazards. | all four kinds | `bent_separated`, `BentTied.model_separated` | the same |  |
+| Theorem 11 | The hazards: if `κ F(θ) < n_1 min(1, 1 - θ)` for some `θ < 1` the likelihood has no upper limit. | all four kinds | `haz_no_limit`, `haz_model_no_limit`; the example after it `five_ages` | `RegressionsNoLimit.lean`, `RegressionsBentModels.lean` | That a linear programme gives `F` |
+| Theorem 12 | The hazards: if there is no way out and `κ F(θ) > n_1 min(1, 1 - θ)` for every `θ < 1` there is a best answer. | all four kinds, an exact failure, two ages in what is left | `haz_best`, `haz_model_best` | `RegressionsHazards.lean`, `RegressionsEnough.lean` |  |
+| Theorem 16 | `NormalPO`, and `LogNormalPO` at the exponentials of the ages: two best answers at least, equally good, and a place with the slope 0 that is not one. | the page's twelve failures | `normalPO_two_best`, `lognormalPO_two_best` | `RegressionsTwoBest.lean` | The two numbers -51.283 and -51.256: Lean shows that the one is below the other, at `a = 4`, `b = 0.025`, `γ = 0.34` and not at the page's place |
+
+### regressions_by_moments
+
+What was tried and found: [`notes/regressions_by_moments.md`](notes/regressions_by_moments.md).
+
+| Of the page | In one sentence | Data | Lean theorem | File | What is left out |
+| --- | --- | --- | --- | --- | --- |
+| Theorem 1 | Equation (1) has exactly one solution; it is the lowest point of `Q`, which is strictly convex and rises without limit in every direction. | Any | `moments_one_answer`, `moments_iff_lowest`, `moments_strictly_convex`, `moments_rise` | `OneAnswer` |  |
+| Theorem 2 | Where `s = K λ < 1`, no log of a fitted mean is further from that of the solution than `-log(1 - s)`; as a factor `1 / (1 - s)`; and the distance in the length of `A`. | Any | `moments_off_rows`, `moments_off_factor`, `moments_off_length` | `HowFar` |  |
+| Theorem 3 (a) | A share of at most `min(1, 1/s)` of Newton's step is always taken, so the share is never below `min(1, 1/(2s))`. | Any | `moments_step_taken`, `moments_share_ge` | `Newton` |  |
+| Theorem 3 (b) | From `s ≤ 1/4` all steps are whole, the next `s` is at most `e^s (e^s - 1 - s) ≤ 0.70 s²`, and the five numbers. | Any | `moments_step_whole`, `moments_off_next`, `moments_off_square`, `moments_off_numbers` | `Newton`, `Arrive` |  |
+| Theorem 3 (c) | `s ≤ 1/4` is reached after at most `64 K̄² (Q(start) - Q(best))` steps, and there is such a `K̄`. | Any | `moments_reach`, `moments_steps_bound`, `moments_wide_bounded` | `Arrive` | `K̄` is the least upper bound of `K`; that some place reaches it is not said, and not needed |
+| Theorem 3, first sentence | The steps come to the solution from any start. | Any | `moments_newton_arrives` | `Arrive` |  |
+| Theorem 4 | The mean of the ratios is 1. If `V > 0`, exactly one shape has the variance `V` in the model, that of the equation of the page. `V = 0`, and there is no shape, exactly if the covariates explain every age. | Any | `moments_ratio_mean`, `moments_model_mean`, `moments_one_shape`, `moments_shape_equation`, `moments_no_variance_iff`, `moments_shape_iff` | `Shape` | The variance of the model is the integral over the density, so the moments of a Weibull are proven too |
+| Theorem 4, "five steps give it" | Five steps leave at most `2.3e-17` of the shape's inverse. | Any | `moments_shape_in_five`, from `moments_shape_five_steps` | `Filled`, `Shape` |  |
+| Theorem 5 | The product of the spacings of the ages brought to the covariates 0 has exactly one best Weibull exactly if the covariates do not explain every age, and every other top is ruled out. | Weights of 1 or more | `moments_spacings_iff`, `moments_spacings_one_peak` | `Spacings` |  |
+| Theorem 5, if they do | There is no best one with more than one unit; with one unit the best ones are those with the median at its age, one scale at each shape, and (R) allows no covariate. | The same | `moments_spacings_none`, `moments_spacings_line` | `Spacings` |  |
+| Theorem 5, Newton's steps | The steps of the page on moments and spacings, halved where they overshoot, reach the best one from any start; from some step on they are whole and square the distance, but for a factor. | The same | `moments_spacings_steps` | `Climb` | By `halved_newton_arrives` and `rows_hill` of `direct_moments_and_spacings.rst`, which take weights that are not whole. The place is `(beta log alpha, beta)`. That the measure is the likelihood of made-up rows (Theorem 6 of `other_measures.rst`, here for failures alone) is `moments_spacings_rows` |
+| Theorem 6 | With one covariate the product of the spacings of all units in one line is 0 at every slope at which two units meet, whatever `mu` and `b`; it has a peak between each two neighbouring ones; so with `m` of them there are at least `m - 1` peaks. | 2 units or more, no two of which agree in both the covariate and the age; the covariate does not explain every age | `moments_line_bottom`, `moments_line_peak`, `moments_line_many` | `Peaks` |  |
+| Theorem 7 | `(alpha, beta, beta c)` of `WeibullPH` is the same law at every `z` as `(alpha, beta, c)` of `WeibullAFT`, the map is one to one, and one is the answer exactly if the other is, by moments and by spacings. | Any; by spacings weights as above | `moments_ph_same_law`, `moments_ph_one_to_one`, `moments_ph_by_moments`, `moments_ph_by_spacings`, with `moments_answer_by_law`, `moments_spacings_by_law` | `Models` |  |
+| Theorem 8 (a) | With all ages times `k` the scale is times `k`, and the shape and the coefficients stay. | Any | `moments_time_unit`, `moments_time_unit_spacings` | `Models` |  |
+| Theorem 8 (b) | With the covariates `B z + h` the coefficients are `B⁻ᵀ c`, the shape stays, and the scale is `alpha e^(B⁻ᵀ c · h)`. | Any | `moments_covariate_units`, `moments_covariate_units_spacings` | `Models` |  |
+
+### truncated
+
+What was tried and found: [`notes/truncated.md`](notes/truncated.md).
+
+| Of the page | In one sentence | Data | Lean theorem | File | What is left out |
+| --- | --- | --- | --- | --- | --- |
+| Lemma 1 | A range, or a failure at a known age, has little of its window where the density falls fast before it. | any density | `range_far_out`, `known_far_out` | `TruncatedLemmas.lean` |  |
+| Lemma 2 | A density that is not much higher at an age than on a stretch is bounded by the chance of the window over the length of the stretch. | any density | `beside_a_stretch` | `TruncatedLemmas.lean` |  |
+| Lemma 3 | After the mode the density over the chance of the window is at most `K max(a, 1 / (y - l))`. | the four laws | `known_after_mode` | `TruncatedLemmas.lean` |  |
+| Falling exponentially | `X_+` and its mirror image are concave in the rate `H`, as the variance of `exp(-Hy)` cut to a stretch grows with its length. | all rows | `limits_concave`, `bend_falls` | `TruncatedFallConcave.lean` |  |
+| Theorem 1 | Along members that leave every closed and bounded set the log-likelihood ends no higher than the highest of the four limits, and along some it tends to that. | all rows, `s* > e*`, or `s* = e*` without a failure at a known age; for a GumbelLEV none at the end of its own window | `ways_out` | `TruncatedLimitsReached.lean` |  |
+| Theorem 2 | There is a highest point exactly if some member is as high as the highest limit, and always if all four are ruled out. | as Theorem 1 | `best_iff_limits`, `best_of_no_limit` | `TruncatedLimitsReached.lean` |  |
+| Theorem 3 | Where one time explains every row there is no highest point; the log-likelihood has no upper limit with a failure at a known age, and else comes near 0 and never gets there. | all rows | `families_no_best_of_one_time`, `no_upper_limit`, `near_zero_never_there` | `TruncatedOneTime.lean` |  |
+| Theorem 4 | Where ranges touch at one time from both sides, no member is above `T`, and there is no highest point unless every row fills one of the two sides of one window; then a curve of members is best. | all rows without a failure at a known age | `families_touch`, `touch_best_iff`, `touch_curve` | `TruncatedTouch.lean` |  |
+| Theorem 4a | Without a window or a row that has two finite ends, and with the units without a window all failed or all running, there is no highest point. | all rows | `no_best_of_flat` | `TruncatedOneTime.lean` |  |
+| Theorem 5 | Four things together are enough for a highest point. | all rows; for a GumbelLEV no failure at the end of its own window | `families_four_things` | `TruncatedFour.lean` |  |
+| Corollary 1 | With a failure at a known time and without a window, there is a highest point exactly if no single time explains every row. | all rows | `known_unwindowed_iff`, `between_unwindowed` | `TruncatedFour.lean` |  |
+| Corollary 2 | The same without upper limits, with a failure at a known time and a unit watched from the start that is more than found failed. | no upper limits | `known_from_start_iff` | `TruncatedFour.lean` |  |
+| Corollary 3 | The mirror image. | no lower limits | `known_to_end_iff` | `TruncatedFour.lean` |  |
+| Theorem 9 | For a GumbelLEV with failures at the ends of their own windows before `e*`: with `Γ ≥ 0` the log-likelihood has no upper limit; with `Γ < 0`, or without such a failure, Theorems 1, 2, 5 and 6 hold as they stand. | all rows, `s* > e*` | `no_upper_limit_at_ends`; `ways_out_at_ends`, `best_iff_at_ends`, `four_things_at_ends` | `TruncatedEndFailureRises.lean`, `TruncatedEndFailure.lean` | Theorem 6 for such data: its proof finds members above the limit and then uses Theorem 2, which is here |
+| Theorem 19 | The share of zeros and the law of the other rows come apart, and the best share is the weight of the zeros over that of the units watched from the start; if these all failed at 0 there is no highest point, and if there are none every share is as good. | `zi=True`; no unit only found failed, no window from the start with an upper limit | `zeros_split`, `zeros_best_iff`, `zeros_exists_iff`, `zeros_all_failed`, `zeros_no_matter` | `TruncatedShares.lean` |  |
+| Theorem 20 | With a free share of zeros, a free share that never fails, or both, there is a highest point if the rows that are left have the four things of Theorem 5. | all rows and zeros; `zi=True`, `lfp=True` or both | `shares_best` | `TruncatedSharesBest.lean` |  |
+| Theorem 21 | With a known hazard ratio Theorems 3, 4 and 4a hold, there is no highest point with late entry where the failures are not later than the middle of the time watched, and a GumbelLEV has no upper limit where `Γ`, its second sum times the ratio, is not below 0. | as in those theorems | `ratio_no_best_of_one_time` (its two parts are `no_upper_limit` and `near_zero_never_there`, for any law that is `Steep`, with `Family.steep.ratio`), `ratio_no_best_of_flat`, `ratio_touch`, `ratio_no_best_early`, `ratio_no_upper_limit_at_ends` | `TruncatedOneTime.lean`, `TruncatedTouch.lean`, `TruncatedLateRatio.lean`, `TruncatedEndFailureRises.lean` |  |
+| Theorem 11 | Where no more than one point has a slope of zero and there is a highest point, a climb arrives there from any start above the highest limit. | as Theorem 1 | `climb_to_best`, `climb_from_anywhere` | `TruncatedClimb.lean` |  |
+| Theorem 13 (a) | Theorems 1 to 5 and the corollaries hold for the Gamma and the Beta, with their own laws that fall and rise, whatever failures are at the ends of their own windows. | as in those theorems | `gamma_beta_limits`, `gamma_beta_one_time`, `gamma_beta_touch`, `gamma_beta_flat`, `gamma_beta_four_things`, `gamma_beta_known_unwindowed`, `gamma_beta_known_from_start`, `gamma_beta_known_to_end` | `TruncatedOther.lean` |  |
+| Theorem 14 (a) | What the InverseGaussian ends at on every way out, and that there is a highest point exactly if some member is as good as the best of that. | as Theorem 1 | `inverse_limits` | `TruncatedOther.lean` |  |
+| Theorem 14 (b) | Theorems 3 and 4 hold for the InverseGaussian. | as in those theorems | `inverse_one_time`, `inverse_touch` | `TruncatedOther.lean` |  |
+| Theorem 17 (a) | On a triangle of the parameters the log-likelihood is at most the highest, over the corners, of the sum of the rows' planes: Gamma, Beta, InverseGaussian. | all rows, the edges included | `tilt_row_below_plane`, `tilt_below_corner` | `TruncatedPlanes.lean` |  |
+| Theorem 17 (b) | The same for the BirnbaumSaunders. | all rows, the edges included | `saunders_below_corner` | `TruncatedPlanes.lean` |  |
+
+### truncated_open_bounds
+
+What was tried and found: [`notes/truncated_open_bounds.md`](notes/truncated_open_bounds.md).
+
+| Of the page | In one sentence | Data | Lean theorem | File | What is left out |
+| --- | --- | --- | --- | --- | --- |
+| Theorem 1, "the four are reached", `X_+(H)` | For every rate `H` there are members, with the location going down without end, whose log-likelihood tends to that of the falling law. | all four kinds, any windows, the falling law not ruled out | `open_falling_reached` | `TruncatedOpenBounds.lean` | A part of Theorem 1: that nothing ends higher, and that `T` and `A` are reached |
+| Theorem 1, the same for `X_-(H)` | The mirror image, with the location going up. | the rising law not ruled out | `open_rising_reached` | `TruncatedOpenBounds.lean` | As above |
+| Corollary, the law that falls | If twice the distance from the least upper bound of the log-likelihood to that of `X_+` is below the critical value, the allowed locations and the times by which any given share has failed have no lower end, the chance to outlive any given age comes as near to 0 as one likes, and the spreads of the normal law and the smallest value's have no upper end. | the falling law not ruled out | `open_bounds_falling`; for `alpha`, `beta` and the times of a law of the log `open_bounds_falling_log` | `TruncatedOpenBounds.lean` |  |
+| Corollary, the law that rises | The mirror image, with the normal law and the largest value's for the spreads. | the rising law not ruled out | `open_bounds_rising`; for `alpha` and the times of a law of the log `open_bounds_rising_log` | `TruncatedOpenBounds.lean` |  |
+
+### truncated_regressions
+
+What was tried and found: [`notes/truncated_regressions.md`](notes/truncated_regressions.md).
+
+| Of the page | In one sentence | Data | Lean theorem | File | What is left out |
+| --- | --- | --- | --- | --- | --- |
+| Lemma 1 | The tangent plane of a concave function is a ceiling. |  | `tangent_is_ceiling` | `Cells` |  |
+| Lemma 2 | For a convex closed function the values at the points and the steepest slopes are a ceiling; the steepest slope is the same from any point. |  | `corners_are_ceiling`, `steepest_everywhere` | `Cells` |  |
+| Lemma 3 | A row that is not an exact failure adds at most 0; a mix of two ceilings is a ceiling. | Any row | `range_adds_at_most_zero`, `mix_is_ceiling` | `Rows`, `Cells` |  |
+| `J_AB` | It is convex, its slope is the mean, its steepest slope is `B`. |  | `J_convex`, `J_slopes`, `J_steepest` | `Rows` |  |
+| Lemma 4 | What a row adds under the logistic law, with `log b` 0 or 1 times. | Any row | `logistic_row` | `Logistic` |  |
+| Its ceilings | Those of `-ζ` (every `p` from 0 to 1), `ζ`, `J`, `-J` and `log b`. |  | `zeta_is_largest`, `neg_zeta_ceiling`, `zeta_ceiling`, `J_ceiling`, `neg_J_ceiling`, `log_shape_ceiling` | `Logistic` | That the slope along a direction with `b` still is a whole number times `μ`, which is about rounding. |
+| The row, smallest value | It is `[μ + b s] - H_ls + [g(t_se)] - [g(t_lr)]`. | Any row; and an Exponential, `b = 0` with a hazard constant in the age `v` | `smallest_row`; `exponential_row` | `Smallest`, `Held` |  |
+| Lemma 5 | `g` and `χ` rise and are concave, with their bounds. |  | `smallest_lemma5` | `Smallest` |  |
+| Lemma 6 | The tangent of minus the hazard, and the slope from the point with `H0 = 1`. | `b > 0`, any entry; and any `b`, 0 included, with a finite entry | `hazard_tangent`, `hazard_tangent_slope`; `hazard_tangent_any` | `Smallest`, `Held` |  |
+| Lemma 7 | The three ceilings of a range. |  | `range_tangent`, `range_ceiling`, `range_ceiling_from_edge` | `Smallest` |  |
+| Lemma 8 | The three ceilings of a window with an end. | `b > 0`, any entry, any start of the range, `-∞` too; and any `b`, 0 included, with a finite entry | `window_tangent`, `window_ceiling`, `window_split`, `hazard_corner_ceiling`, `hazard_corner_ceiling_start`, `window_logs`; `window_tangent_any`, `window_split_any` | `Window`, `Held` |  |
+| Lemma 9 | An exact failure on a cell whose directions leave `b` alone. | `b > 0`, any entry; and any `b`, 0 included, with a finite entry | `exact_failure_held`, `exact_failure_held_concave`; `exact_failure_held_any` | `Window`, `Held` |  |
+| The row, normal | It is the log of an integral of `e^-(q v²/2 + μ v)` over the range less that over the window. | Any row | `normal_row` | `NormalRows` |  |
+| Lemma 10 | `I_AB` is convex and closed (strictly convex too), with its gradient and steepest slope; the ceilings of a range and a window. |  | `logWhole_convex`, `logWhole_strict`, `logWhole_closed`, `logWhole_gradient`, `logWhole_steepest`, `normal_range_ceiling`, `normal_window_ceiling` | `Normal`, `OnePeak`, `NormalRows` |  |
+| Lemma 11 | The normal hazard is convex, rises, and `h - z h' > 0`. |  | `normal_hazard` | `NormalRows` |  |
+| Lemma 12 | A unit that ran from `l` to `s`. | A window without an end; late entry or none | `ran_on`, `ran_on_ceiling`; `ran_on_start`, `ran_on_start_numbers`, `ran_on_start_line` | `NormalHazard`, `Held` |  |
+| Lemma 13 | A unit that failed between `s` and `e`. | A window without an end | `failed_between`, `capK_eq`, `capK_ceiling`, `capSlope_level`, `capK_steepest` | `NormalHazard` | For `s = -∞` that the slope used is the *steepest*; the ceiling, which is what a proof uses, holds there too. The bound by trapezoids where the two ends are close. |
+| Theorem 1 | Ceilings of the rows, times the weights, add up to one of the log-likelihood. | Any rows and weights above 0, each law on cells in its own coordinates | `likelihood_ceiling` (logistic, `(k, b)`), `small_likelihood_ceiling`, `normal_likelihood_ceiling`, `exponential_likelihood`, `coordinates_reach_all`, `le_of_ceiling` | `Rows`, `Held`, `Cells` |  |
+| Theorem 2 | The cells cover the half-space, and a cut leaves nothing out. | Any number of coefficients; `b` free or held | `cells_cover`, `cells_cover_held`, `cut_points`, `cut_ways`, `cut_point_way` | `Cover` |  |
+| Formula (1) | A square over an interval, with any `0 < ε < 1`. |  | `square_between` | `Near` |  |
+| Lemma 14 | Logistic: how far the second slope can move on the ellipsoid. | Any row | `ellipsoid_moves`, `ellipsoid_ends`, `zeta_bend`, `log_bend`, `varIn_falls` | `Near` |  |
+| Lemma 15 | Smallest value: the same. | Any row with `b > 0`; and an Exponential, `b` held at 0, from a finite age | `hazard_bend`, `hazard_bend_bound`, `range_bend`, `hazard_within`, `range_bend_bound`; `exponential_bend` | `NearLaws`, `Held` |  |
+| Lemma 16 | Normal: the same, as a covariance matrix. | Any row | `normal_bend`, `normal_bend_bound` | `NearLaws` |  |
+| Theorem 3 | With every second slope below 0 the log-likelihood is strictly concave there, and a mix of tangents whose slopes cancel bounds it. |  | `concave_next_to_fit`, `tangent_mix_bound` | `Cells` | That a matrix has no eigenvalue at or above 0 is written as: its form is below 0 in every direction. |
+| Theorem 4 | (1) A fit is short by at most the gap. (2) There is a best answer. | (1) any function, (2) any continuous one, on `b > 0` or on any set of parameters, such as all `k` with `b` held; the log-likelihoods are continuous | `verified_gap`, `verified_exists`; `verified_gap_any`, `verified_exists_any`; `likelihood_continuous`, `exponential_likelihood` | `Cells`, `Held` |  |
+| Theorem 5 | There is none. | Any function, on the same sets | `no_highest_of_cells`; `no_highest_of_cells_any` | `Cells`, `Held` |  |
+| Lemma 17 | The slopes of a row as sums of parts, and between which numbers each part is on a cell. | Any row, the three laws; ages at least 0 where the page asks it | `logistic_slopes`, `logistic_parts`; `smallest_slopes`, `smallest_parts`, `start_least`; `normal_slopes`, `normal_means_fall`, `means_finite`, `ran_on_slopes` | `Slopes` |  |
+| Lemma 18 | The slopes far out, by groups. | Logistic and smallest value, as there | `logistic_tail_up`, `logistic_tail_down`, `oneLess_between`, `smallest_tail`, `smallest_slope_tail`, `slope_by_groups` | `Tails` |  |
+| After Lemma 18 | The two criteria by which a slope is above 0 all over a cell, and the finitely many numbers that decide the second with one covariate. |  | `above_by_one_group`, `above_by_sides`, `stretch_above`, `beyond_above` | `Tails` |  |
+| Theorem 6 | (a) A rule that explains every row and an exact failure: no upper limit; a rule with room and no exact failure: as near to 0 as one likes. (b) A mix of the covariates that pushes no unit against its row: it rises for ever. No best answer. | Any rows and windows, the three laws | `no_limit_if_rule`, `none_if_rule_with_room`, `rises_along`, `none_if_one_way` | `None` |  |
+| Lemma 19 | An exact failure adds at most `C + log(1 + b) + log(1 + abs(z_s))`. | The three laws | `exact_adds_at_most` | `Bounds` |  |
+| Theorem 7 | Three things that are enough for a best answer. | Any rows and windows, the three laws | `best_of_three`, `level_compact` | `Enough` |  |
+| Corollary 1 | Exact both ways: there is one exactly if no rule explains every row. | The same, with units without a window that tell the covariates apart | `best_iff_no_rule` | `Enough` |  |
+| Corollary 2 | Late entry only. | The three laws | `best_late_entry` | `Enough` |  |
+| Corollary 3 | No windows: exact both ways. | The three laws | `regression_best_iff_no_windows` | `Enough` |  |
+| Theorem 8 | With the shape held 1 of Theorem 7 is enough, and without windows it is exact. | Any shape held above 0 and any of the three laws; an Exponential is `smallF` with 1 | `held_best_of_one`, `held_none_if_one_way`, `held_best_iff` | `Enough` |  |
+| Theorem 9 | Zero-inflated: a sum of two log-likelihoods without a common parameter, best exactly if both are, and the first is concave. | Any of the three laws and links | `zero_splits`, `zero_best_iff`, `zero_short_by`, `binary_concave` | `Zeros` |  |
+| Theorem 10 | A point with the slope 0 is higher than every other: (a) smallest value, failures and running units with late entry; (b) normal, failures in any windows; (c) no windows. | As there | `one_peak_followed`, `one_peak_normal`, `one_peak_no_windows`, `one_peak` | `OnePeak`, `Climb` |  |
+| Corollary 13 | With the shape held the log-likelihood of (a) is strictly concave. | Any shape held above 0 | `one_peak_held` | `OnePeak` |  |
+| Theorem 13 | A climb goes to the best answer from any start. | The kinds of Theorem 10 with 1 to 3 of Theorem 7; any smooth parameters | `climb_to_best_of_three`, `climb_arrives` | `Climb` | The cases that rest on Theorem 11. |
+
+### uniform_any
+
+What was tried and found: [`notes/uniform_any.md`](notes/uniform_any.md).
+
+| Of the page | In one sentence | Data | Lean theorem | File | What is left out |
+| --- | --- | --- | --- | --- | --- |
+| Lemma 1 | The log-likelihood is the sum of the logs of the lengths of the ranges in `[a, b]` less that of the windows; it is minus infinity where a row is impossible. | any rows | `uniform_log_lik`, `lik_eq_zero` | `UniformAnyDefinitions` | A law that begins at a known age that is the end of its own window (`Row.Clear`): that window has no length there, and the density has no value. Theorems 1, 4 and 5 leave this case out too. |
+| Theorem 1 | On failures alone the best Uniform goes from the first to the last; the best `a` is one only, and the best `b` if some window ends after it; else every later `b` is as good; with a window that ends at the first failure there is no upper limit. | failures at known ages, in any windows | `failures_best`, `failures_first_only`, `failures_last_only`, `failures_level`, `failures_no_limit` | `UniformAnyFailures` |  |
+| Theorem 2 | With a share that fails, the ends are still the first and the last failure, with a share of their own; without late entry and without an end of a window one share only is best. | failures in any windows, units still running, entered at any age | `share_ends`, `share_one_best` | `UniformAnyShare` |  |
+| Theorem 3 | Without windows the log-likelihood is concave in `(u, v)`. | any rows without windows | `no_windows_concave` | `UniformAnyNoWindows` |  |
+| Theorem 3 (a) | If `β < α`, every law between the two has the likelihood 1, and there are many. | the same | `no_windows_level`, `no_windows_many` | `UniformAnyThree` |  |
+| Theorem 3 (b) | If `α = β`, there is no upper limit with a failure at that age; without one every narrow enough law with the best share before it is a best answer, so none is the only one. | the same | `one_age_no_limit`, `one_age_every_narrow`, `one_age_none_single` | `UniformAnyOneAge` |  |
+| Theorem 3 (c) | If `α < β` and a unit failed at a known age or between two finite ages, there is exactly one best answer. | the same | `no_windows_one_best` | `UniformAnyThree` |  |
+| Theorem 3 (d) | If all units are found failed or still running, there is exactly one where the mean age of the first is above that of the second, and none otherwise. | the same | `no_windows_censored_one_best`, `no_windows_censored_none` | `UniformAnyThree` |  |
+| Theorem 4 | With failures and units still running the first failure is the best `a` at every `b`, and the only one at which the data are possible; there is a best answer if some failure's window does not end; one only without late entry and without ends of windows. | failures in any windows, units still running, entered at any age | `running_first_best`, `running_first_only`, `running_exists`, `running_one_best` | `UniformAnyRunning` |  |
+| Theorem 5 | There is a best answer exactly if some law is at least as likely as every limit of the likelihood along the three kinds of laws. | any rows, `α < β`, no failure at `α` that is the end of its own window | `best_iff_above_limits` | `UniformAnyLimits` |  |
+| Theorem 6 | While `a` and `b` stay between two neighbours the log-likelihood is `f(b) + g(a) - M log(b - a)` and a constant; a best answer there has `f' = M / (b - a)`, `g' = -M / (b - a)`. | any rows | `cell_formula`, `cell_best` | `UniformAnyCells` |  |
+| Theorem 7 | The ceiling over a figure with finitely many corners, also with one maximum for each part of the units. | any rows | `uniform_ceiling`, `uniform_ceiling_one` | `UniformAnyCeiling` |  |
+| Boxes | The laws of a box lie in the figure of its four corners, so the ceiling holds there; between two ends an end past the box is as good as none. | any rows | `box_mem`, `uniform_box_ceiling`, `high_past`, `low_past` | `UniformAnyCeiling` |  |
+| Theorem 8 (a) | On a ray from `(0, 0)` with `b ≥ B` a unit with an end of its window adds a constant, so the ceiling needs the two other corners alone. | any rows | `ray_constant`, `corner_ceiling` | `UniformAnyRays` |  |
+| Theorem 8 (b) | The same for `(0, 1)` and `a ≤ A`. | any rows | `ray_constant'`, `corner_ceiling'` | `UniformAnyRays` |  |
+| Theorem 8 (c) | Where both hold, a unit with both ends of its window adds a constant. | any rows | `both_constant` | `UniformAnyRays` |  |
+| Theorem 8 (d) | The ceiling for units with and without an end of their window together, and its mirror image. | any rows | `corner_ceiling_both`, `corner_ceiling_both'` | `UniformAnyRays` |  |
+| Theorem 9 | If the matrix has no positive eigenvalue, the log-likelihood is concave on the set and below its tangent there. | any rows | `uniform_concave`, `uniform_below_tangent` | `UniformAnyBends` |  |
+| At a limit | A range may be left out of the sum, which is then no lower. | any rows | `leave_out` | `UniformAnyBends` |  |
+| Theorem 10 (a) | Beyond all ends every law is below its limit for `b → ∞` where each window without an end is that of a unit still running, one of them after `α`; and the mirror image. | any rows, `α < β` | `below_far_limit`, `below_far_limit'` | `UniformAnyNone`, `UniformAnyMirror` |  |
+| Theorem 10 (b) | Next to `a = α` every law of the box is below its limit where the slopes add up; and the mirror image. | any rows, `α < β` | `below_start_limit`, `below_start_limit'` | `UniformAnyNone`, `UniformAnyMirror` |  |
+| Theorem 10 (c) | If every law is below some limit, there is no best answer. | any rows, `α < β` | `none_best` | `UniformAnyNone` |  |
+
+### weibull_direct_late
+
+What was tried and found: [`notes/weibull_direct_late.md`](notes/weibull_direct_late.md).
+
+| Of the page | In one sentence | Data | Lean theorem | File | What is left out |
+| --- | --- | --- | --- | --- | --- |
+| Theorem 1 (a), (b) | A shape is the best one, with some scale, exactly if it is above 0 and the mean log age under watch, weighted by `exp (b t)`, is the mean log age of the failures. With its best scale the log-likelihood is `-r log I(b)` and a number, and there is one peak at most. | A | `late_shape_iff`; `eq_ridge`, `le_ridge`; `one_top_followed`, `top_is_best_followed`; the slope of `F` is `hasDeriv_tiltMean` | `LateLook`, `LateEntry`, `TiltedMean` |  |
+| Theorem 1 (c) | When there is a best one. | A | `best_iff_from_start`, `best_iff_late` | `LateEntry` |  |
+| Lemma 1 | The curvature of `F` is at most `R + 3/b` times its slope, `R` times if all units entered late. | A | `third_tail`, `third_bounded` | `TiltedMean` |  |
+| Theorem 2 | One look says how far off the best shape is, and that there is one. | A, `q ≤ 1/2` | `late_look_start`, `late_look_late`; the round numbers `1.39 q / k` and `0.24 q b`: `SlowBend.look'`, `late_look_share` | `LateLook`, `OneLook`, `LateLastShape` |  |
+| Theorem 3 | Newton's steps from `q ≤ 1/4` go to the best shape, and `q` falls to 0.73 of its square. | A | `late_steps_start`, `late_steps_late`, `SlowBend.steps` | `LateLook`, `OneLook` | The bounds of `q_3`, `q_4`, `q_5` are a little wider in Lean: 1.9e-6, 2.7e-12, 5.4e-24. |
+| Lemma 2 | Two ends for the search. | A | `late_upper_end`, `late_lower_end_page`, `late_lower_end_late` | `LateEnds` |  |
+| Theorems 4, 5 | The search with two ends has `q ≤ 1/4` after a number of looks known beforehand, whatever places are proposed. | A | `late_search_start`, `late_search_late` | `LateSearch` |  |
+| "Good proposals", all late | Halley's step for `F` from `q ≤ 1/4` leaves at most `1.72 q ^ 2`. | A, all late; any `F` with a constant `k` | `halley_step` | `LateLastSteps` |  |
+| "Good proposals", from the start | Halley's step in the log of the shape from `q ≤ 1/4`, where the size of `b F` is at most 1/2, leaves at most `0.94 q`, and at most `0.6 q` from `q ≤ 1/8`. | A, some from the start | `halley_log_step`, `halley_log_step_near` | `LateLastSteps`, `LateHalleyNumbers` |  |
+| "Good proposals", the last steps | From `q ≤ 1/4` places that are Newton's or Halley's, in any order, go to the best shape; `q ≤ 0.94 ^ n / 4` after `n` of them, `q ≤ 0.6 ^ n / 8` after `12 + n`; each says how far off it is. | A | `late_last_steps_start`, `late_last_steps_late` | `LateLastShape` |  |
+| The gap of a fit (in the code, not on the page) | No Weibull has a log-likelihood that is more than `r abs(F b) (-log (1 - q)) / k` above that of the shape `b` with its best scale. | A, `q ≤ 1/2` | `late_lost_start`, `late_lost_late` | `LateLastShape` | Without late entry the code takes a smaller number, `stop_bound` in `OneWayWeibull`. |
+| Theorem 6 | For a rate `μ k(t) exp (θ g(t))` the best `θ` is the one root of the same equation; when there is one, on which side of 0, how far from 0 at least; one look and Newton's steps hold with `k = R`. | Any measure as the time under watch, with its density `n k`; `g` between `α` and `M`, no closer bounds being possible, and not constant; `r > 0` events | `tilted_best_iff`, `bounded_root_iff`, `bounded_root_place`, `slowBend_bounded` with `SlowBend.look`, `SlowBend.steps` | `TiltedMean`, `OneLook` |  |
+| After Theorem 6: the Gompertz | The best shape is where the mean age under watch, weighted by `exp (ν x)`, is the mean age of the failures; there is one unless all failures are at the greatest age; it rises exactly if the plain mean is below. | Data A, on the age itself | `gompertz_best_iff`, `gompertz_best_exists_iff`, `gompertz_rising_iff` | `GompertzRows` |  |
+| The same: one peak, not only one best answer; what is lost; none if only a rising hazard is allowed and the mean age under watch is not before the failures' |  | Data A, on the age itself | `gompertz_top_is_best`, `gompertz_lost`, `gompertz_none_rising` | `LateGompertz` |  |
+| The same: how it is found | Two ends to begin with, on either side of 0; doubling; the search; Newton's and Halley's last steps. | Data A, on the age itself | `gompertz_first_rising`, `gompertz_first_falling`, `gompertz_doubling`, `gompertz_search`, `gompertz_last_steps` | `LateGompertz`, `LateMeasureSteps` |  |
+| After Theorem 6: the processes and the covariate | When there is a best one: Cox and Lewis's, Goel and Okumoto's, Yamada's, the Rayleigh process, an Exponential with one covariate. | One system from 0 to `T`; for any time under watch `any_exists`, `rising_exists`, `falling_exists` | `cox_lewis`, `goel_okumoto`, `yamada`, `rayleigh` with `rayleigh_time`, `one_covariate` | `LateProcesses` | For the covariate the likelihood is taken as in the text, `r log μ + θ (sum of z) - μ (sum of w exp (θ z))`. |
+| A Gumbel and a GumbelLEV | The same as a Weibull on the logs: the best answer by its equation, one peak at most, when there is one, what one look says is lost, two ends, the search, the last steps. | Failures at known ages and units still running, each watched from an age of its own or from the start; for a GumbelLEV failures and units found failed, in windows with an end or none. A failure at the end of its window (the start of it for a Gumbel) is allowed | `gumbel_is_score`, `lev_is_gumbel`, `lev_best_iff`, `lev_top_iff`; `gumbel_best_iff`, `gumbel_top_is_best`, `gumbel_exists_start`, `gumbel_exists_late`, `gumbel_look_start`, `gumbel_look_late`; `upper_end`, `lower_end_page`, `root_within_pos`; `search_tail`, `search_within`, `steps_tail`, `steps_within` | `LateGumbel`, `LateUnits`, `LateUnitsEnds`, `LateMeasure`, `LateMeasureSteps`, `LateMeasureExists` | Other rows (ranges, two-sided windows) are not the solved case. |
+| Theorem 7 | Zeros split off: the best law is that of the data without them, the best share `z / (z + n_s)`. | `z > 0` zeros and rows of data A above 0, one of them watched from 0; any law, not only a Weibull | `zeros_split`, `zeros_best_iff` | `LateZeros` |  |
+| Theorem 8 (a) | With all running units at `T` the likelihood splits, and the best share is `(r / N) / F(T)` or 1. | Failures up to `T`, running units at `T`, all from the start; any law with `F(T) > 0` | `share_split`, `share_best_iff` | `LateShare` |  |
+| Theorem 8 (b) | The best law of the failures alone, if it has `F(T) ≥ r / N`, is a best answer. | The same, any set of laws | `share_from_failures` | `LateShare` |  |
+| Theorem 8 (c) | If a law expects more failures than there were, the share 1 is not the best with it. | The same | `share_below_one` | `LateShare` |  |
+| Theorem 8 (d) | For seven families the plain fit is the best answer exactly if it expects no more. |  |  |  | Not in Lean: it rests on Theorem 5 of `limited_share.rst`. |
+| Theorem 9 (a) | At a peak with the share 1 the Weibull is the plain fit. It is a peak if its `F(T)` is below `r / N`, and none if above. | The data of Theorem 8, a Weibull | `share_one_is_plain`, `plain_is_top`, `plain_is_no_top`, `plain_likelihood`; its `F(T)`: `plain_chance` | `LateShareWeibull` |  |
+| Theorem 9 (b) | With `r / N ≥ 0.9502` there is one peak. |  |  |  | Not in Lean: it rests on Theorem 9 of `counting_peaks.rst`. |
 
 ### weibull_direct_regressions
 
