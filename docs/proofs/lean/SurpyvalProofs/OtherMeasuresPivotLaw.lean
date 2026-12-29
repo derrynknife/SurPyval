@@ -12,6 +12,8 @@ on that side with a chance of exactly `j / (m + 1)` (`spread_exact`, `place_exac
 open Set Filter Topology MeasureTheory ProbabilityTheory
 open Surpyval.OtherMeasuresExact
 
+set_option linter.unusedSectionVars false
+
 namespace Surpyval.OtherMeasuresPivotLaw
 
 /-! ## Independent ages with a density have a density together -/
@@ -111,7 +113,7 @@ lemma stat_exact (ac : base ≪ volume) (hD : MeasurableSet D) (full : (Measure.
   refine measureReal_congr ?_
   filter_upwards [inD] with ω hω
   have e : ∀ i, R' (Z i ω, W i ω) = R (Z i ω) (W i ω) := fun i => by rw [hR']; exact indicator_of_mem (hω i) _
-  simp only [eq_iff_iff, setOf, e]
+  simp only [e]
 
 /-! ## Fits that move with the ages -/
 
@@ -160,7 +162,7 @@ lemma Moves.ratio0 (hD : MeasurableSet D) {U B : (Fin n → ℝ) → V → ℝ} 
   have a : (U (fun i => z i + s) v - c) / B (fun i => z i + s) v = q := k.2
   have b : (U z v - c) / B z v = q := hz.2
   have p := h.pos z hz.1 v
-  rw [e, h.place z hz.1 v s 1 one_pos, h.spread z hz.1 v s 1 one_pos, one_mul, one_mul, ← b, div_left_inj' p.ne'] at a
+  rw [e, h.place z hz.1 v s 1 one_pos, h.spread z hz.1 v s 1 one_pos, one_mul, one_mul, ← b, div_left_inj₀ p.ne'] at a
   linarith
 
 /-! ## The intervals -/
@@ -197,7 +199,7 @@ theorem spread_exact (ac : base ≪ volume) (hD : MeasurableSet D) (full : (Meas
   refine measureReal_congr ?_
   filter_upwards [inD] with ω hω
   have : B (Y 0 ω) (W 0 ω) / b = B (Z 0 ω) (W 0 ω) := by rw [e0, hF.spread _ (hω 0) _ u b hb]; field_simp
-  simp only [eq_iff_iff, setOf, this, e]
+  simp only [this, e]
 
 open Classical in
 /-- The same with the spread alone, for ages that are only stretched (`u = 0`). -/
@@ -211,7 +213,7 @@ theorem stretch_exact (ac : base ≪ volume) (hD : MeasurableSet D) (full : (Mea
   filter_upwards [inD] with ω hω
   have : B (Y 0 ω) (W 0 ω) / b = B (Z 0 ω) (W 0 ω) := by
     rw [e0]; simp only [zero_add]; rw [hF.spread _ (hω 0) _ b hb]; field_simp
-  simp only [eq_iff_iff, setOf, this, e]
+  simp only [this, e]
 
 open Classical in
 /-- **The interval for the place** (`c = 0`) and for the age `u + b c`, by which a share of the units has failed that `c` alone decides. The ratio `(place - (u + b c)) / spread` of the data is below the `j`-th smallest of the simulated
@@ -226,7 +228,7 @@ theorem place_exact (ac : base ≪ volume) (hD : MeasurableSet D) (full : (Measu
   filter_upwards [inD] with ω hω
   have : (U (Y 0 ω) (W 0 ω) - (u + b * c)) / B (Y 0 ω) (W 0 ω) = (U (Z 0 ω) (W 0 ω) - c) / B (Z 0 ω) (W 0 ω) := by
     rw [e0, hF.place _ (hω 0) _ u b hb, hF.spread _ (hω 0) _ u b hb, show u + b * U (Z 0 ω) (W 0 ω) - (u + b * c) = b * (U (Z 0 ω) (W 0 ω) - c) by ring, mul_div_mul_left _ _ hb.ne']
-  simp only [eq_iff_iff, setOf, this, e]
+  simp only [this, e]
 
 /-! ## The laws of the ratios -/
 
