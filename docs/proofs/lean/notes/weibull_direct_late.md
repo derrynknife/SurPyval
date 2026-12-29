@@ -13,7 +13,7 @@ A Weibull from failures at known ages and units still running, each under watch 
 | Theorem 1 (c) | When there is a best one. | A | `best_iff_from_start`, `best_iff_late` | `LateEntry` | |
 | Lemma 1 | The curvature of `F` is at most `R + 3/b` times its slope, `R` times if all units entered late. | A | `third_tail`, `third_bounded` | `TiltedMean` | |
 | Theorem 2 | One look says how far off the best shape is, and that there is one. | A, `q ≤ 1/2` | `late_look_start`, `late_look_late`; the round numbers `1.39 q / k` and `0.24 q b`: `SlowBend.look'`, `late_look_share` | `LateLook`, `OneLook`, `LateLastShape` | |
-| Theorem 3 | Newton's steps from `q ≤ 1/4` go to the best shape, and `q` falls to 0.73 of its square. | A | `late_steps_start`, `late_steps_late`, `SlowBend.steps` | `LateLook`, `OneLook` | The bounds of `q_3`, `q_4`, `q_5` are a little wider in Lean: 1.9e-6, 2.7e-12, 5.4e-24. |
+| Theorem 3 | Newton's steps from `q ≤ 1/4` go to the best shape, and `q` falls to 0.73 of its square. | A | `late_steps_start`, `late_steps_late`, `SlowBend.steps` | `LateLook`, `OneLook` | The last digits of the bounds of `q_3`, `q_4`, `q_5`: in Lean they are 1.9e-6, 2.7e-12, 5.4e-24. |
 | Lemma 2 | Two ends for the search. | A | `late_upper_end`, `late_lower_end_page`, `late_lower_end_late` | `LateEnds` | |
 | Theorems 4, 5 | The search with two ends has `q ≤ 1/4` after a number of looks known beforehand, whatever places are proposed. | A | `late_search_start`, `late_search_late` | `LateSearch` | |
 | "Good proposals", all late | Halley's step for `F` from `q ≤ 1/4` leaves at most `1.72 q ^ 2`. | A, all late; any `F` with a constant `k` | `halley_step` | `LateLastSteps` | |

@@ -76,16 +76,35 @@ Checked by Lean, for any data of the kind named:
        searched for is ``"verified"``; those that are solved each have a rule of their own.
    * - Weibull
      - Failures and units still running, watched from the start or from a later age
-     - Which data have a best answer; that there is only one; that a search between two ends
-       comes near it, and Newton's steps go to it from there; and how far off a shape can
-       still be (watched from the start, also how much likelihood that is). SurPyval's last
-       steps are a quicker kind, not all covered. The answer does not rest on them: the last
-       look says how far off the shape is.
+     - Which data have a best answer; that there is only one, and no lower peak; that the
+       search comes near it and the last steps go to it; and how much more likely any other
+       parameters can be than those it stops at
    * - Gompertz
      - The same
-     - Which data have a best answer; that there is only one; how far off a shape can still
-       be; and that Newton's steps go to the best from a near one. How a near one is found
-       is not covered, nor SurPyval's quicker last steps.
+     - The same
+   * - Gumbel; and GumbelLEV on failures and units found failed
+     - The same; for a GumbelLEV watched up to an age of their own
+     - The same, but for the number that a fit without late entry gives for how much
+       better any other can be: that it is the Weibull's is on paper
+   * - Normal, LogNormal
+     - Any censoring
+     - That the method ends at the best answer; and how much better any other can be when
+       it stops. For failures alone the fit is a plain formula, and that this is the best
+       is on paper.
+   * - Normal, LogNormal
+     - Failures at known ages, each seen through any window of its own
+     - That the method ends at the best answer where there is one, that it finds out by one
+       look whether there is, and how much better any other can be. Which data have one is
+       proven for a LogNormal on failures and units still running that entered late.
+   * - Uniform
+     - Failures, with any truncation
+     - That it goes from the first failure to the last
+   * - Uniform
+     - Any censoring
+     - Which data have a best answer; that there is only one; with truncation, that there
+       is one where some Uniform is as good as every limit; and the limits that no
+       likelihood on a part of the laws can pass. That the search leaves no part out is not
+       in Lean.
    * - Logistic, LogLogistic
      - Any censoring
      - That the method ends at the best answer; and how far off it can still be when it
@@ -95,11 +114,32 @@ Checked by Lean, for any data of the kind named:
      - Which data have a best answer; that there is only one; that the method ends at it;
        and how far off it can still be when it stops
    * - ``WeibullPH``, ``WeibullAFT``
-     - Any censoring, any weights, with at least one failure at a known age or between two
-       ages; covariates that are not combinations of one another
-     - That there is only one best answer; that the method ends at it; and how far off it
-       can still be when it stops. For ``WeibullPH`` also which data have one, without such
-       a failure too.
+     - Any censoring, any weights; covariates that are not combinations of one another
+     - The same
+   * - ``GumbelPH``, ``LogNormalAFT``, ``PH(DiscreteWeibull)``; and the Exponential, the
+       Rayleigh and the Geometric with covariates
+     - The same
+     - Which data have a best answer; that there is only one; that a climb with halved
+       steps gets to it; and how much better any other parameters can be than those of a
+       fit in hand
+   * - ``PH(Gompertz)``
+     - Failures and units still running, entered late or not
+     - The same
+   * - ``NormalAFT``, ``LogisticAFT``, ``GumbelAFT``, ``AFT(GumbelLEV)``
+     - Any censoring; covariates that only name groups, and a failure at a known age in each
+     - The same
+   * - Weibull, Gumbel, GumbelLEV, Normal, LogNormal, Logistic, LogLogistic by product
+       spacing, ``how="MPS"``
+     - Failures at two different ages or more, with any censored units
+     - That there is one best answer, and that the method ends at it
+   * - Fits by moments, ``how="MOM"``
+     - Failures
+     - For each of 14 distributions, that one member has the mean and the variance of the
+       ages, or, with one parameter, their mean; and for a Weibull and a LogLogistic that a
+       few steps give it
+   * - ``WeibullPH`` and ``WeibullAFT`` by moments
+     - Failures, with any covariates
+     - When there is an answer, that there is only one, and that the steps end at it
    * - Weibull with ``solve=True``
      - Any censoring, any truncation
      - The limits that no likelihood on a piece of the shapes can pass, by which the best
@@ -121,6 +161,14 @@ Checked by Lean, for any data of the kind named:
      - Any censoring
      - That there is a best answer; how much more likely any other curve can be; and that
        the steps of the EM algorithm bring the likelihood to the best
+   * - The same
+     - Late entry with any censoring; or failures at known ages in any windows
+     - Which data have a best answer; that every peak is one; and how much more likely any
+       other curve can be
+   * - ``PanelCountMCF``, ``PanelCountRegression``
+     - Counts at any inspections, with any covariates
+     - When there is a best answer; that every peak is one; and how much more likely any
+       other can be
    * - Aalen-Johansen (competing risks)
      - Failures of known causes and units still running, entered late or not
      - Which data have a best answer, and that the incidences are then the most likely
@@ -139,23 +187,17 @@ These too are worked out without a general search. The mathematics is written ou
 full, and **Lean has not checked it**. These fits say how much better any other parameters
 could be:
 
-- Gumbel, on failures and units still running, entered late or not; and GumbelLEV, on
-  failures and units found failed: which data have a best answer, and that there is only
-  one, is proven, and the rule for the fit is not (without truncation);
-- Normal and LogNormal, on any censoring (the same is proven of them), or on failures seen
-  through any windows, or on failures and units still running that entered late;
+- Normal and LogNormal, on failures and units still running that entered late;
 - Gamma, on failures and units still running;
-- Uniform, on any censoring and any truncation;
+- Uniform, on any censoring and any truncation (much of it is proven, as above);
 - ``fit(..., solve=True)`` for a Gumbel and a GumbelLEV; and, without truncation, for an
   ExpoWeibull and a GeneralizedGamma, where there is a best answer clearly above the
   simpler laws that the family comes near to. Else the fit is that of the search, and says
-  so. Every ``solve=True`` gives up after about half a minute;
-- fits by product spacing, ``how="MPS"``, for a Weibull, Gumbel, GumbelLEV, Normal,
-  LogNormal, Logistic and LogLogistic.
+  so. Every ``solve=True`` gives up after about half a minute.
 
 These do not say it:
 
-- fits by moments, ``how="MOM"``, for a Weibull and a LogLogistic;
+- regressions by moments and by product spacing, for a LogNormal and a LogLogistic;
 - most likelihood-ratio bounds of a Weibull, Gumbel, GumbelLEV, Normal, LogNormal, Logistic
   and LogLogistic and of the regressions above, on data without truncation and with a unit
   known to have failed at an age or between two (:doc:`/proofs/direct_lr_bounds`). Other

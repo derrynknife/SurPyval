@@ -22,6 +22,7 @@ now answers a whole claim of the record (``[row.lean]`` in
 from __future__ import annotations
 
 import argparse
+import functools
 import json
 import re
 import subprocess
@@ -38,8 +39,12 @@ READY = re.compile(r"(?m)^\W*Read:\W+READY at (?P<commit>[0-9a-f]{7,40})\b")
 #: The name of a theorem at the start of a cell, and a part of it
 NAME = re.compile(
     r"\W*(?P<name>(?:Theorem|Lemma|Corollary|Proposition) "
-    r"[A-Z]?\d*[a-z]?)(?P<part>[ ,]*\([a-z0-9]+\))?\W*$"
+    r"[A-Z]?\d*[a-z]?)(?![\w.])(?P<part>[ ,]*(?:\([a-z0-9]+\)|\W*$|, ).*)$"
 )
+#: Notes that are left out for now, and why
+WAITS = {
+    "truncated_open_bounds": "its corollary is not on the page yet",
+}
 #: The same where it is stated on a page
 STATED = re.compile(
     r"(?m)^\s*\*\*(?P<name>(?:Theorem|Lemma|Corollary|Proposition) "
@@ -55,6 +60,14 @@ class Row(NamedTuple):
     by: "tuple[str, ...]"
     files: "tuple[str, ...]"
     left_out: str
+
+
+class Entry(NamedTuple):
+    """What Lean has of a theorem, by a note."""
+
+    by: "list[str]"
+    but: str = ""
+    of: str = ""
 
 
 def cells(line: str) -> list[str]:
@@ -78,12 +91,21 @@ def rows(text: str) -> list[Row]:
     if at is None:
         return []
     head = cells(lines[at])
+    begins = re.search(r"Files that begin with `(\w+)`", text)
     found = []
     for line in lines[at + 2 :]:
         if not line.startswith("|"):
             break
         row = dict(zip(head, cells(line), strict=False))
-        named = NAME.match(row.get("Of the page", ""))
+        if not row.get("Of the page") and found:
+            # (more of the one above)
+            row["Of the page"] = found[-1].name
+        of = row.get("Of the page", "")
+        two = re.fullmatch(r"(\w+)s (\w+)(?:, | and )(\w+)", of)
+        if two is not None:
+            # (two in one row: "Theorems 4, 5")
+            of = f"{two[1]} {two[2]}"
+        named = NAME.match(of)
         if named is None:
             continue
         by = re.findall(r"`([\w.'₀-₉]+)`", row.get("Lean theorem", ""))
@@ -91,24 +113,35 @@ def rows(text: str) -> list[Row]:
         files = re.findall(r"\w+(?=\.lean)|\b[A-Z][a-z]+[A-Z]\w*", cell)
         if not files and re.search(r"same|above", cell) and found:
             files = list(found[-1].files)
+        elif begins is not None:
+            files = [
+                f"{begins[1]}{name}" for name in re.findall(r"[A-Z]\w+", cell)
+            ]
         left = row.get("What is left out", "").strip(" -.")
+        # (in brackets: a remark, and nothing is left out)
+        left = "" if left.startswith("(") and left.endswith(")") else left
+        left = re.sub(r"^Not in Lean: ", "", left)
         left = left[:1].lower() + left[1:]
+        # (code, as the pages write it)
+        left = re.sub(r"(?<!`)`([^`]+)`(?!`)", r"``\1``", left)
         found.append(
             Row(
                 named["name"],
-                (named["part"] or "").strip(" ,"),
+                re.sub(r"[*`]", "", named["part"] or "").strip(" ,"),
                 tuple(name.rpartition(".")[2] for name in by),
                 tuple(files),
                 left if by else left or "all of it",
             )
         )
+        if two is not None:
+            found.append(found[-1]._replace(name=f"{two[1]} {two[3]}"))
     return found
 
 
-def entries(found: list[Row]) -> dict[str, tuple[list[str], str]]:
+def entries(found: list[Row]) -> dict[str, Entry]:
     """For each theorem that Lean has something of, its Lean theorems and
     what they leave out."""
-    out: dict[str, tuple[list[str], str]] = {}
+    out: dict[str, Entry] = {}
     for name in dict.fromkeys(row.name for row in found):
         of = [row for row in found if row.name == name]
         by = list(dict.fromkeys(b for row in of for b in row.by))
@@ -118,7 +151,7 @@ def entries(found: list[Row]) -> dict[str, tuple[list[str], str]]:
             if row.left_out
         ]
         if by:
-            out[name] = by, "; ".join(left)
+            out[name] = Entry(by, "; ".join(left))
     return out
 
 
@@ -165,12 +198,26 @@ def _page_changed(path: Path, commit: str) -> bool:
     return bool(done.returncode) or _shown(then) != _shown(now)
 
 
+@functools.cache
 def _names(file: Path) -> set[str]:
     text = file.read_text(encoding="utf-8")
     stated = re.findall(
         r"(?m)^\s*(?:@\[[^\]]*\]\s*)?(?:theorem|lemma) (\S+)", text
     )
     return {name.rpartition(".")[2] for name in stated}
+
+
+def _told_apart(name: str, files: list[str]) -> str:
+    """``name``, with its file before it where another file has a theorem of
+    the same name."""
+    everywhere = {
+        path.stem
+        for path in (LEAN / "SurpyvalProofs").glob("*.lean")
+        if name in _names(path)
+    }
+    if len(everywhere) == 1:
+        return name
+    return f"{next(f for f in files if f in everywhere)}.{name}"
 
 
 def page_of(note: Path) -> Path:
@@ -185,11 +232,13 @@ def page_of(note: Path) -> Path:
     return docs / "proofs" / f"{name}.rst"
 
 
-def read(note: Path) -> tuple[dict[str, tuple[list[str], str]], list[str]]:
+def read(note: Path) -> tuple[dict[str, Entry], list[str]]:
     """The entries of a page from its ``note``, and what is wrong with it."""
     page, text = note.stem, note.read_text(encoding="utf-8")
     found, told = rows(text), []
     ready = READY.search(text)
+    if page in WAITS:
+        return {}, []
     if ready is None:
         return {}, [f"{page}: not read yet"]
     rst = page_of(note)
@@ -218,17 +267,26 @@ def read(note: Path) -> tuple[dict[str, tuple[list[str], str]], list[str]]:
             if "_" in name:
                 told.append(f"{page}: {row.name}: no {name} in its files")
     found = [
-        row._replace(by=tuple(name for name in row.by if name in there))
+        row._replace(
+            by=tuple(
+                _told_apart(n, [*row.files, *files])
+                for n in row.by
+                if n in there
+            )
+        )
         for row in found
     ]
+    # (a note on some of the models of its page names them)
+    only = re.search(r"(?m)^Only for: (.+)$", text)
+    of = only[1] if only else ""
     changed = _changed([*files.values()], ready["commit"])
     if _page_changed(rst, ready["commit"]):
         changed.append(rst.name)
     for path in changed:
         told.append(f"{page}: {path} is not as it was read")
     return {
-        name: (by, left)
-        for name, (by, left) in entries(found).items()
+        name: entry._replace(of=" ".join(re.findall(r"`(.+?)`", of)))
+        for name, entry in entries(found).items()
         if name in stated
     }, told
 
@@ -265,7 +323,7 @@ def _quoted(text: str, indent: str) -> list[str]:
     return out
 
 
-def block(pages: dict[str, list[dict[str, tuple[list[str], str]]]]) -> str:
+def block(pages: dict[str, list[dict[str, Entry]]]) -> str:
     """The entries as Python."""
     out = [BEGIN]
     for page, notes in sorted(pages.items()):
@@ -277,9 +335,11 @@ def block(pages: dict[str, list[dict[str, tuple[list[str], str]]]]) -> str:
         out.append(f"    {json.dumps(page)}: {{\n")
         for name, each in theorems.items():
             out.append(f"        {json.dumps(name)}: (\n")
-            for by, left in each:
+            for by, left, of in each:
                 out.append("            _in_lean(\n")
                 out.append("\n".join(_quoted(" ".join(by), " " * 16)) + ",\n")
+                if of:
+                    out.append(f"                of={json.dumps(of)},\n")
                 if left:
                     said = "\n".join(_quoted(left, " " * 20))
                     out.append(f"                but=(\n{said}\n")
@@ -294,7 +354,7 @@ def main(argv: "list[str] | None" = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true")
     asked = parser.parse_args(argv)
-    pages: dict[str, list[dict[str, tuple[list[str], str]]]] = {}
+    pages: dict[str, list[dict[str, Entry]]] = {}
     told: list[str] = []
     for note in sorted((LEAN / "notes").glob("*.md")):
         found, wrong = read(note)

@@ -6,9 +6,8 @@ The Normal and the LogNormal Without a Search
 .. What Lean has, written by scripts/proof_record.py: edit LEAN in
    surpyval/utils/theorems.py
 
-**Not checked by Lean.** What this page shows is worked out here, and Lean has not
-checked it, also where this page calls it proven. :doc:`/What Is Proven` says what the
-difference is.
+**Checked by Lean:** every theorem of this page. :doc:`/What Is Proven` says what that
+means.
 
 .. (the end of what Lean has)
 

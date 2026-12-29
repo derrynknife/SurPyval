@@ -210,13 +210,8 @@ _LEAN: "dict[str, dict[str, tuple[InLean, ...]]]" = {
         "Theorem 1": (
             _in_lean(
                 "lineLogLik_concave lineLogLik_strictConcave "
-                "logistic_one_best LogisticSolved.logistic_flat_best",
-                "Logistic",
-            ),
-            _in_lean(
-                "loglogistic_one_best isLoglogisBest_iff",
-                "LogLogistic AFT(LogLogistic)",
-                "that there is no lower peak",
+                "logistic_one_best LogisticSolved.logistic_flat_best "
+                "loglogistic_one_best isLoglogisBest_iff model_flat_best"
             ),
         ),
         "Theorem 2": (
@@ -240,93 +235,6 @@ _LEAN: "dict[str, dict[str, tuple[InLean, ...]]]" = {
                 "loglogisticAFT_lik_eq verified_simple "
                 "lineLogLik_slopes"
             ),
-        ),
-    },
-    "proofs/nonparametric": {
-        "Lemma 1": (_in_lean("exists_points masses_enough"),),
-        "Theorem 1": (_in_lean("exists_setBest"),),
-        "Theorem 2": (
-            _in_lean(
-                "log_setLik_concave no_lower_peak same_chances "
-                "best_of_same_chances"
-            ),
-        ),
-        "Theorem 3": (
-            _in_lean(
-                "ceiling MassesOnSets.log_ceiling gain_le_of_points "
-                "exists_gain_ge best_iff_gain"
-            ),
-        ),
-        "Theorem 4": (_in_lean("em_never_falls em_rate em_rate_equal"),),
-        "Theorem 5": (
-            _in_lean("turnbull_unique no_mass_outside innermost_eq"),
-        ),
-        "Theorem 6": (
-            _in_lean(
-                "kaplan_meier_iff kaplan_meier_best exists_kaplan_meier "
-                "best_shares"
-            ),
-        ),
-        "Theorem 7": (
-            _in_lean(
-                "aalen_johansen_iff aalen_johansen_best "
-                "exists_aalen_johansen best_cause_shares"
-            ),
-        ),
-        "Theorem 9": (_in_lean("exists_windowBest level_compact"),),
-        "Theorem 10": (_in_lean("late_no_best_iff late_not_unique"),),
-        "Theorem 11": (_in_lean("exact_windowBest_iff exact_unique_iff"),),
-        "Theorem 18": (
-            _in_lean(
-                "exists_panelBest panel_no_lower_peak zero_panelBest",
-                but="that with no events every best one is 0",
-            ),
-        ),
-        "Theorem 19": (_in_lean("panel_ceiling panel_best_of_gain"),),
-        "Theorem 21": (
-            _in_lean(
-                "isotonic_panelBest",
-                but="that pooling gives the isotonic regression",
-            ),
-        ),
-        "Theorem 27": (_in_lean("no_windowBest_of_free"),),
-        "Theorem 28": (
-            _in_lean(
-                "closed_iff_no_stable windowBest_iff_blocks "
-                "not_unique_of_blocks"
-            ),
-        ),
-        "Theorem 33": (_in_lean("nelson_aalen_balance"),),
-        "Theorem 34": (
-            _in_lean(
-                "nelson_aalen_poisson poisson_shares",
-                but="a hazard without an end",
-            ),
-        ),
-        "Theorem 35": (_in_lean("km_le_fh fh_le_na fh_eq_na na_sub_km_le"),),
-        "Theorem 36": (_in_lean("fleming_harrington_pulled_apart"),),
-        "Theorem 37": (
-            _in_lean(
-                "nelson_aalen_mean nelson_aalen_mean_sum "
-                "fleming_harrington_mean fleming_harrington_mean_less "
-                "fleming_harrington_mean_sum rounded_nelson_aalen_low",
-                but="that independent lives give the binomial numbers",
-            ),
-        ),
-        "Theorem 39": (
-            _in_lean(
-                "fh_step_only fh_recorded_more_coarsely",
-                but="the other two estimates",
-            ),
-        ),
-        "Theorem 40": (
-            _in_lean(
-                "fh_above_zero fh_above_zero_plain fh_above_failures",
-                but="counts above 1, and that two of the bounds are reached",
-            ),
-        ),
-        "Theorem 41": (
-            _in_lean("reliability_limits nelson_aalen_limit_larger"),
         ),
     },
     "proofs/other_measures": {
@@ -490,31 +398,25 @@ _LEAN: "dict[str, dict[str, tuple[InLean, ...]]]" = {
         ),
     },
     "proofs/weibull_direct_late": {
-        "Lemma 1": (_in_lean("third_bounded third_tail"),),
-        "Lemma 2": (
-            _in_lean("late_upper_end late_lower_end_page late_lower_end_late"),
-        ),
         "Theorem 1": (
-            _in_lean("late_shape_iff best_iff_from_start best_iff_late"),
-        ),
-        "Theorem 2": (
             _in_lean(
-                "late_look_start late_look_late gompertz_look "
-                "OneLook.look OneLook.look'",
-                but="that with units watched from the start it is at most "
-                "0.24 q of b",
+                "gumbel_is_score lev_is_gumbel lev_best_iff lev_top_iff "
+                "gumbel_best_iff gumbel_top_is_best gumbel_exists_start "
+                "gumbel_exists_late",
+                "Gumbel GumbelLEV",
             ),
         ),
-        "Theorem 3": (
-            _in_lean("late_steps_start late_steps_late gompertz_steps steps"),
+        "Theorem 2": (
+            _in_lean("late_lost_start late_lost_late", "Weibull"),
+            _in_lean("gumbel_look_start gumbel_look_late", "Gumbel GumbelLEV"),
         ),
-        "Theorem 4": (_in_lean("late_search_start late_search_late"),),
-        "Theorem 5": (_in_lean("late_search_start late_search_late"),),
         "Theorem 6": (
             _in_lean(
-                "tilted_best_iff bounded_root_iff bounded_root_place "
-                "slowBend_bounded gompertz_best_iff gompertz_one_best "
-                "gompertz_best_exists_iff gompertz_rising_iff"
+                "gompertz_best_iff gompertz_one_best gompertz_top_is_best "
+                "gompertz_best_exists_iff gompertz_rising_iff "
+                "gompertz_none_rising gompertz_lost gompertz_search "
+                "gompertz_last_steps",
+                "Gompertz",
             ),
         ),
     },
@@ -591,12 +493,8 @@ _FROM_NOTES: "dict[str, dict[str, tuple[InLean, ...]]]" = {
         "Theorem 4": (
             _in_lean(
                 "climb_to_best climb_to_best_looked climb_halving_stops "
-                "climb_converges family_climb family_climb_looked",
-                but=(
-                    "that a start better than every flat law exists is "
-                    "inside the proof of `looked_best_iff` and has no "
-                    "theorem of its own"
-                ),
+                "FirstPageClimb.climb_converges family_climb "
+                "family_climb_looked",
             ),
         ),
         "Theorem 5": (
@@ -607,14 +505,15 @@ _FROM_NOTES: "dict[str, dict[str, tuple[InLean, ...]]]" = {
         "Theorem 6": (
             _in_lean(
                 "fit_gap fit_gap_units slopes_in_units family_gap",
-                but=(
-                    "that each slope is computed to within `ρ` is the "
-                    "premise, as on the page: it is about rounding"
-                ),
             ),
         ),
     },
     "proofs/aalen_weights": {
+        "Theorem 1": (
+            _in_lean(
+                "aalen_two_parts aalen_cross_mean",
+            ),
+        ),
         "Theorem 2": (
             _in_lean(
                 "aalen_alone aalen_last_of_its_kind aalen_all_of_a_kind "
@@ -623,7 +522,7 @@ _FROM_NOTES: "dict[str, dict[str, tuple[InLean, ...]]]" = {
         ),
         "Theorem 3": (
             _in_lean(
-                "aalen_mean",
+                "aalen_mean aalen_mean_parts aalen_target",
             ),
         ),
         "Theorem 4": (
@@ -707,7 +606,13 @@ _FROM_NOTES: "dict[str, dict[str, tuple[InLean, ...]]]" = {
             _in_lean(
                 "weibull_one_member loglogistic_one_member "
                 "lognormal_one_member normal_one_member logistic_one_member "
-                "gumbel_one_member gumbel_lev_one_member",
+                "gumbel_one_member gumbel_lev_one_member gamma_one_member "
+                "exponential_one_member rayleigh_one_member "
+                "uniform_one_member beta_one_member "
+                "inverse_gaussian_one_member birnbaum_saunders_one_member "
+                "birnbaum_saunders_other_form poisson_one_member "
+                "geometric_one_member negative_binomial_one_member "
+                "beta_geometric_one_member",
             ),
         ),
         "Theorem 8": (
@@ -720,11 +625,7 @@ _FROM_NOTES: "dict[str, dict[str, tuple[InLean, ...]]]" = {
         "Theorem 1": (
             _in_lean(
                 "logisticPO_one_best loglogisticPO_one_best",
-                but=(
-                    "convexity is not said again: it is of the numbers of "
-                    "the line, `lineLogLik_concave` and "
-                    "`lineLogLik_strictConcave`"
-                ),
+                of="LogisticPO PO(LogLogistic)",
             ),
         ),
         "Theorem 2": (
@@ -732,20 +633,22 @@ _FROM_NOTES: "dict[str, dict[str, tuple[InLean, ...]]]" = {
                 "logisticPO_exists_iff loglogisticPO_exists_iff "
                 "logisticPO_exists_iff_looked "
                 "loglogisticPO_exists_iff_looked",
+                of="LogisticPO PO(LogLogistic)",
             ),
         ),
         "Theorem 3": (
             _in_lean(
                 "logisticPO_newton loglogisticPO_newton",
+                of="LogisticPO PO(LogLogistic)",
                 but=(
-                    "the last sentence: that whole steps are taken from "
-                    "some step on, and how fast the distances then fall"
+                    "how fast the last steps are"
                 ),
             ),
         ),
         "Theorem 4": (
             _in_lean(
                 "logisticPO_verified loglogisticPO_verified",
+                of="LogisticPO PO(LogLogistic)",
             ),
         ),
     },
@@ -768,8 +671,8 @@ _FROM_NOTES: "dict[str, dict[str, tuple[InLean, ...]]]" = {
         ),
         "Theorem 3": (
             _in_lean(
-                "ceiling log_ceiling gain_le_of_points exists_gain_ge "
-                "best_iff_gain",
+                "ceiling MassesOnSets.log_ceiling gain_le_of_points "
+                "exists_gain_ge best_iff_gain",
             ),
         ),
         "Theorem 4": (
@@ -1040,17 +943,11 @@ _FROM_NOTES: "dict[str, dict[str, tuple[InLean, ...]]]" = {
             _in_lean(
                 "looked_none_single looked_flat_best "
                 "regression_looked_best_iff model_best_iff_looked",
-                but=(
-                    "(R) is not needed"
-                ),
             ),
         ),
         "Corollary 1": (
             _in_lean(
                 "looked_groups looked_groups_terms",
-                but=(
-                    "the table of examples after it"
-                ),
             ),
         ),
         "Theorem 4": (
@@ -1083,9 +980,62 @@ _FROM_NOTES: "dict[str, dict[str, tuple[InLean, ...]]]" = {
                 "group_aft_best_iff group_aft_climb group_aft_ceiling "
                 "group_aft_laws",
                 but=(
-                    "a coefficient held at a value (the page: it multiplies "
-                    "each unit's age by a known number)"
+                    "a coefficient held at a value"
                 ),
+            ),
+        ),
+    },
+    "proofs/regressions_by_moments": {
+        "Theorem 1": (
+            _in_lean(
+                "moments_one_answer moments_iff_lowest "
+                "moments_strictly_convex moments_rise",
+            ),
+        ),
+        "Theorem 2": (
+            _in_lean(
+                "moments_off_rows moments_off_factor moments_off_length",
+            ),
+        ),
+        "Theorem 3": (
+            _in_lean(
+                "moments_step_taken moments_share_ge moments_step_whole "
+                "moments_off_next moments_off_square moments_off_numbers "
+                "moments_reach moments_steps_bound moments_wide_bounded "
+                "moments_newton_arrives",
+            ),
+        ),
+        "Theorem 4": (
+            _in_lean(
+                "moments_ratio_mean moments_model_mean moments_one_shape "
+                "moments_shape_equation moments_no_variance_iff "
+                "moments_shape_iff moments_shape_in_five "
+                "moments_shape_five_steps",
+            ),
+        ),
+        "Theorem 5": (
+            _in_lean(
+                "moments_spacings_iff moments_spacings_one_peak "
+                "moments_spacings_none moments_spacings_line "
+                "moments_spacings_steps",
+            ),
+        ),
+        "Theorem 6": (
+            _in_lean(
+                "moments_line_bottom moments_line_peak moments_line_many",
+            ),
+        ),
+        "Theorem 7": (
+            _in_lean(
+                "moments_ph_same_law moments_ph_one_to_one "
+                "moments_ph_by_moments moments_ph_by_spacings "
+                "moments_answer_by_law moments_spacings_by_law",
+            ),
+        ),
+        "Theorem 8": (
+            _in_lean(
+                "moments_time_unit moments_time_unit_spacings "
+                "moments_covariate_units moments_covariate_units_spacings",
             ),
         ),
     },
@@ -1095,9 +1045,8 @@ _FROM_NOTES: "dict[str, dict[str, tuple[InLean, ...]]]" = {
                 "uniform_log_lik lik_eq_zero",
                 but=(
                     "a law that begins at a known age that is the end of "
-                    "its own window (`Row.Clear`): that window has no "
-                    "length there, and the density has no value. Theorems "
-                    "1, 4 and 5 leave this case out too"
+                    "its own window (``Row.Clear``), where the density has "
+                    "no value"
                 ),
             ),
         ),
@@ -1143,8 +1092,9 @@ _FROM_NOTES: "dict[str, dict[str, tuple[InLean, ...]]]" = {
         ),
         "Theorem 8": (
             _in_lean(
-                "ray_constant corner_ceiling ray_constant' corner_ceiling' "
-                "both_constant corner_ceiling_both corner_ceiling_both'",
+                "ray_constant UniformAnyRays.corner_ceiling ray_constant' "
+                "corner_ceiling' both_constant corner_ceiling_both "
+                "corner_ceiling_both'",
             ),
         ),
         "Theorem 9": (
@@ -1155,14 +1105,16 @@ _FROM_NOTES: "dict[str, dict[str, tuple[InLean, ...]]]" = {
         "Theorem 10": (
             _in_lean(
                 "below_far_limit below_far_limit' below_start_limit "
-                "below_start_limit' none_best",
+                "below_start_limit' UniformAnyNone.none_best",
             ),
         ),
     },
     "proofs/weibull_direct_late": {
         "Theorem 1": (
             _in_lean(
-                "best_iff_from_start best_iff_late",
+                "late_shape_iff eq_ridge le_ridge one_top_followed "
+                "top_is_best_followed hasDeriv_tiltMean best_iff_from_start "
+                "best_iff_late",
             ),
         ),
         "Lemma 1": (
@@ -1179,8 +1131,8 @@ _FROM_NOTES: "dict[str, dict[str, tuple[InLean, ...]]]" = {
             _in_lean(
                 "late_steps_start late_steps_late steps",
                 but=(
-                    "the bounds of `q_3`, `q_4`, `q_5` are a little wider "
-                    "in Lean: 1.9e-6, 2.7e-12, 5.4e-24"
+                    "the last digits of the bounds of ``q_3``, ``q_4``, "
+                    "``q_5``: in Lean they are 1.9e-6, 2.7e-12, 5.4e-24"
                 ),
             ),
         ),
@@ -1189,10 +1141,20 @@ _FROM_NOTES: "dict[str, dict[str, tuple[InLean, ...]]]" = {
                 "late_upper_end late_lower_end_page late_lower_end_late",
             ),
         ),
+        "Theorem 4": (
+            _in_lean(
+                "late_search_start late_search_late",
+            ),
+        ),
+        "Theorem 5": (
+            _in_lean(
+                "late_search_start late_search_late",
+            ),
+        ),
         "Theorem 6": (
             _in_lean(
                 "tilted_best_iff bounded_root_iff bounded_root_place "
-                "slowBend_bounded look steps",
+                "slowBend_bounded OneLook.look steps",
             ),
         ),
         "Theorem 7": (
@@ -1205,8 +1167,7 @@ _FROM_NOTES: "dict[str, dict[str, tuple[InLean, ...]]]" = {
                 "share_split share_best_iff share_from_failures "
                 "share_below_one",
                 but=(
-                    "(d): not in Lean: it rests on Theorem 5 of "
-                    "`limited_share.rst`"
+                    "(d): it rests on Theorem 5 of ``limited_share.rst``"
                 ),
             ),
         ),
@@ -1215,8 +1176,7 @@ _FROM_NOTES: "dict[str, dict[str, tuple[InLean, ...]]]" = {
                 "share_one_is_plain plain_is_top plain_is_no_top "
                 "plain_likelihood plain_chance",
                 but=(
-                    "(b): not in Lean: it rests on Theorem 9 of "
-                    "`counting_peaks.rst`"
+                    "(b): it rests on Theorem 9 of ``counting_peaks.rst``"
                 ),
             ),
         ),
@@ -1244,7 +1204,7 @@ _FROM_NOTES: "dict[str, dict[str, tuple[InLean, ...]]]" = {
         ),
         "Theorem 3": (
             _in_lean(
-                "weibull_regression_look weibull_aft_look",
+                "slow weibull_regression_look weibull_aft_look offBy_series",
             ),
         ),
     },
