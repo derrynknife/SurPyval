@@ -2,11 +2,11 @@ from __future__ import annotations
 
 from typing import Any
 
-import autograd.numpy as np
 import numpy as onp
 import numpy.typing as npt
 from scipy.optimize import brentq, minimize_scalar
 
+import surpyval.utils.boxed_numpy as np
 from surpyval.univariate.parametric.parametric_fitter import (
     Boxable,
     Numeric,

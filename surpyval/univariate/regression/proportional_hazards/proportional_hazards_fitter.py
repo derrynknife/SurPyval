@@ -4,11 +4,11 @@ import inspect
 from collections.abc import Callable
 from typing import Any
 
-import autograd.numpy as np
 import numpy as onp
 import numpy.typing as npt
 from autograd.tracer import getval
 
+import surpyval.utils.boxed_numpy as np
 from surpyval.univariate.parametric.distributions._stable import log_ratio
 from surpyval.univariate.parametric.parametric_fitter import (
     Boxable,

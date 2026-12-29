@@ -28,6 +28,7 @@ import numpy.typing as npt
 
 from surpyval.univariate.parametric import ExpoWeibull
 from surpyval.univariate.regression._closed_form_qf import baseline_inverse
+from surpyval.univariate.regression._log_age import name_of_ours
 from surpyval.univariate.regression.frailty._entry_interval import (
     log_hazard,
 )
@@ -49,6 +50,11 @@ from .._early_ages import Early, EarlyAges
 NO_FRAILTY = 1e-12
 
 
+#: Of the baselines that a parameter scales: its position, and the direction
+#: in which the hazard grows without bound
+_SCALES = {"Weibull": (0, -1.0), "Exponential": (0, 1.0)}
+
+
 @dataclass
 class CausePart:
     """One cause in the parameter vector: its baseline ``dist``, where its
@@ -59,6 +65,13 @@ class CausePart:
     start: int
     kept: npt.NDArray
     failed: npt.NDArray
+
+    @property
+    def scale(self) -> tuple[int, float] | None:
+        """The baseline parameter that scales the hazard, its position and
+        the direction in which the hazard grows without bound; ``None`` for a
+        baseline of which a multiple is no baseline of the family."""
+        return _SCALES.get(name_of_ours(self.dist))
 
     @property
     def base(self) -> slice:
@@ -172,11 +185,23 @@ class Likelihood:
     @property
     def levels_off(self) -> bool:
         """Whether the likelihood tends to a limit, not to 0, as every
-        hazard grows without bound: where each group is divided by its
-        survival to entry and every group has a row that entered late,
-        ``(1 + theta A)^{1/theta}`` grows as fast as the rest falls."""
+        hazard grows without bound, each a multiple of what it was: where
+        each group is divided by its survival to entry and every group has a
+        row that entered late, ``(1 + theta A)^{1/theta}`` grows as fast as
+        the rest falls."""
         late = np.unique(self.inv[self.entry]).size
         return not self.by_unit and late == self.n_groups
+
+    @property
+    def scaled(self) -> bool:
+        """Whether every cause's baseline has a parameter that scales it
+        (``CausePart.scale``): the multiples of the model's hazards are then
+        the model's own, and so is the limit of :attr:`levels_off`. Else
+        they are a larger family's, whose limit is at least as likely as any
+        that the model has (a Gamma's hazard grows without bound in the shape
+        ``1 - c / t``, a LogNormal's in ``log(t / c) / t`` and a
+        LogLogistic's in ``1 / t``, after an age ``c``)."""
+        return all(part.scale is not None for part in self.parts)
 
     def neg_ll(self, v: Any, ops: Any = NUMPY_OPS, raised: float = 0.0) -> Any:
         """The marginal negative log-likelihood at ``v``; ``ops`` the

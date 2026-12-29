@@ -18,13 +18,13 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
-import autograd.numpy as np
 import numpy as onp
 import numpy.typing as npt
 from scipy.optimize import brentq, minimize
 from scipy.special import expit
 from scipy.special import ndtri as z
 
+import surpyval.utils.boxed_numpy as np
 from surpyval._likelihood_ratio.ahead import (
     SlopesAtOnce,
     central_gradient_at_once,
@@ -61,6 +61,8 @@ _LR_EDGE_FLAT = 1e-9
 # (``_lr_walk``).
 _LR_HAIR = 1e-6
 _LR_RESOLVED = 1e-3
+# Two deviances are the same but for rounding within this, for their size
+_LR_SAME = 1e-9
 # The most points a walk carried from which a crossing's profile is solved
 # again (``_lr_confirm_root``), and how many times a walk goes on from a
 # lower branch it found there.

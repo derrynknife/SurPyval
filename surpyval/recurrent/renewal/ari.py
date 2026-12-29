@@ -3,13 +3,13 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
-import autograd.numpy as anp
 import numpy as np
 from autograd import elementwise_grad
 from autograd.extend import defvjp, primitive
 from autograd.tracer import getval, isbox
 from numpy.typing import ArrayLike
 
+import surpyval.utils.boxed_numpy as anp
 from surpyval.recurrent.parametric.crow_amsaa import CrowAMSAA
 from surpyval.recurrent.parametric.nhpp_fitter import start_from_baseline
 from surpyval.recurrent.renewal.renewal_model import (

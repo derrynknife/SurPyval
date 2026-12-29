@@ -468,6 +468,24 @@ series turned: :math:`[0, 0.3]` in both share an interval towards :math:`u = v` 
 
 *Open:* (a) for a window whose ranges share no interval, as its mass falls too; and with any window, :math:`S < 0`, :math:`S = 0` and (c).
 
+**The share of a window that a row is.** Let one series of a row have the window :math:`W = [a, b]`, a range of its own probabilities, and let the row say of
+it that it is in :math:`B \subseteq W`, of length :math:`|B| > 0`. *With the margins held, the log likelihood of the row is a function of the copula's parameters
+plus* :math:`\log(|B| / |W|)`, *which does not depend on them. Leaving that number out changes no best answer, no peak, no difference of two values of*
+:math:`\ell` *and no slope.*
+
+*Proof.* Let :math:`g_\theta(v)` be the likelihood of what the row says of the other series, together with the density of this one at :math:`v`, and :math:`h_\theta(v)`
+the same for the windows of the others in the place of what is said of them. The likelihood of the row is :math:`\int_B g_\theta \, / \int_W h_\theta`, which is
+
+.. math::
+
+   \frac{|B|^{-1} \int_B g_\theta}{|W|^{-1} \int_W h_\theta} \cdot \frac{|B|}{|W|} .
+
+The ends of :math:`B` and :math:`W` are values of the margin alone, so the last factor is the same at every :math:`\theta`. The logs add, and a number added to
+:math:`\ell` moves none of the four. :math:`\blacksquare` *A series that is seen has the density of its margin for* :math:`|B|`, *by the same step.*
+
+It is left out where it is so small that the sum would lose the other rows. A sum of doubles near :math:`-10^{13}` holds them to :math:`10^{-3}` only. The
+likelihood that a fit reports has it.
+
 **Theorem 2.** *The AMH always has a best answer.*
 
 *Proof.* Its range is closed and bounded, and :math:`\ell` is continuous on it:

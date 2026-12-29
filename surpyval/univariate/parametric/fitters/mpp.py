@@ -11,10 +11,10 @@ from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 if TYPE_CHECKING:
     from ..parametric import Parametric
 
-import autograd.numpy as np
 import numpy.typing as npt
 from scipy.optimize import minimize, minimize_scalar
 
+import surpyval.utils.boxed_numpy as np
 from surpyval.univariate.nonparametric.plotting_positions import (
     plotting_positions,
 )

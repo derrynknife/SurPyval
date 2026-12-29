@@ -22,24 +22,10 @@ from typing import Any, cast
 import numpy as np
 
 from surpyval.univariate.regression._likelihood_ratio import (
+    FamilyLimits,
     LikelihoodRegion,
     RegionProblem,
 )
-
-
-class _Limits:
-    """A family's limits at the edges of its parameters' space, as the
-    searches read them (``LikelihoodProblem.limit_nlls``): the negative
-    log-likelihood at each, by the side ``(idx, direction)`` of a
-    parameter's interval that runs to it."""
-
-    def __init__(self, nlls: dict[tuple[int, float], float]) -> None:
-        self.nlls = nlls
-
-    def _lr_limit_nlls(
-        self, neg_ll: Any, params: Any, data: Any = None
-    ) -> dict:
-        return dict(self.nlls)
 
 
 class _PsiProblem(RegionProblem):
@@ -109,7 +95,7 @@ def littlewood_verrall_region(model: Any) -> LikelihoodRegion:
             nlls[(idx, float(np.sign(m)))] = -ll
             # Against its sign, the coefficient held there
             nlls[(idx, -float(np.sign(m)))] = -data.limit_fit_held(idx)
-    region.dist = _Limits(nlls)
+    region.dist = FamilyLimits(nlls)
     return region
 
 

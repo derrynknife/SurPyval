@@ -2,13 +2,13 @@ from __future__ import annotations
 
 from typing import Any
 
-import autograd.numpy as np
 import numpy as onp
 import numpy.typing as npt
 from numpy import euler_gamma
 from scipy.special import gamma as gamma_func
 from scipy.special import gammaln
 
+import surpyval.utils.boxed_numpy as np
 from surpyval.univariate.parametric.distributions._mp_limits import (
     mp_exp,
     mp_log_value,

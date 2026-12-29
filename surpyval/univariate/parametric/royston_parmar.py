@@ -54,12 +54,12 @@ from contextvars import ContextVar
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any
 
-import autograd.numpy as anp
 import numpy as np
 from autograd.tracer import getval
 from scipy.optimize import minimize
 from scipy.special import ndtri as _ndtri
 
+import surpyval.utils.boxed_numpy as anp
 from surpyval.serialisation import (
     ARRAY,
     INT,

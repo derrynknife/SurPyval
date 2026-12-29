@@ -256,12 +256,25 @@ class SharedFrailtyLifeBoundsMixin:
 
     def _warn_open_region(self: Any, so: str) -> None:
         """Say that the likelihood-ratio region holds hazards of any size,
-        and ``so`` what the bounds are."""
+        or is not shown to have an end, and ``so`` what the bounds are."""
+        deviance = f"tends to {self._limit_deviance():.3f}"
+        if self._data("Likelihood-ratio").scaled:
+            how = (
+                "has no end",
+                "the data do not rule out hazards of any size (their "
+                f"deviance {deviance})",
+            )
+        else:
+            how = (
+                "is not shown to have an end",
+                "the data are not shown to rule out hazards of any size (the "
+                "deviance of multiples of these baselines' hazards, a larger "
+                f"family, {deviance})",
+            )
         warnings.warn(
-            "The likelihood-ratio region at this level has no end: every "
+            f"The likelihood-ratio region at this level {how[0]}: every "
             "group has a row with delayed entry, and with "
-            "entry_selects='groups' the data do not rule out hazards of any "
-            f"size (their deviance tends to {self._limit_deviance():.3f}). "
+            f"entry_selects='groups' {how[1]}. "
             f"{so} Use a lower level, or method='bootstrap'.",
             UserWarning,
             stacklevel=caller_stacklevel(),
