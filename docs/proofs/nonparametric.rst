@@ -6,14 +6,13 @@ Proofs: Non-Parametric Maximum Likelihood
 .. What Lean has, written by scripts/proof_record.py: edit LEAN in
    surpyval/utils/theorems.py
 
-**Checked by Lean in part.** In Lean: Lemma 1; Theorems 1, 2, 3, 4, 5, 6, 7, 9, 10, 11,
-19, 27, 28, 33, 35, 36 and 41. In Lean with limits: Theorem 18 (left out: that with no
-events every best one is 0); Theorem 21 (left out: that pooling gives the isotonic
-regression); Theorem 34 (left out: a hazard without an end); Theorem 37 (left out: that
-independent lives give the binomial numbers); Theorem 39 (left out: the other two
-estimates); Theorem 40 (left out: counts above 1, and that two of the bounds are
-reached). Everything else is worked out here, and Lean has not checked it, also where
-this page calls it proven. :doc:`/What Is Proven` says what the difference is.
+**Checked by Lean in part.** In Lean: Lemma 1; Theorems 1, 2, 3, 4, 5, 6, 7, 8, 9, 10,
+11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33,
+34, 35, 36, 37, 38, 40, 41 and 42. In Lean with limits: Theorem 21 (left out: that
+pooling gives the isotonic regression, in finitely many steps); Theorem 39 (left out:
+numbers at risk that are not whole). Everything else is worked out here, and Lean has
+not checked it, also where this page calls it proven. :doc:`/What Is Proven` says what
+the difference is.
 
 .. (the end of what Lean has)
 
@@ -28,17 +27,11 @@ hand (3, 14, 15, 19, 25 and 31) hold for *any* masses or mean function, however 
 were found. Theorems 4 and 17 say which of the package's searches are proven to
 converge, and `What is not proven`_ which are not.
 
-**Checked by a machine.** Lemma 1 and Theorems 1 to 7, 9 to 11, 18 (but for the last
-sentence: that 0 is a best one with no events is proven, and not that there is no
-other), 27, 28, 33 to 37 and 39 to 41 are also proven in Lean, a program that checks
-every step of a proof, in the files of ``docs/proofs/lean`` in the source repository.
-So are the ceiling of Theorem 19, and that a fit that meets its condition with
-:math:`a = 1`, and expects as many events as there were, is a best one, and that the
-isotonic regression of Theorem 21 is best, but not that pooling finds it. The
-``README.md`` there says which statement is which theorem, and what of the text round
-a theorem is left out. Theorems 8, 12 to 17, 20, 22 to 26, 29 to 32, 38 and 42 are
-proven on this page only. What Lean checks is the mathematics, and not that the
-package's code does what the theorems speak of, nor its rounding.
+**Where the Lean proofs are.** In the files of ``docs/proofs/lean`` in the source
+repository. The ``README.md`` and the ``notes`` there say which statement is which
+theorem, and what of the text round a theorem is left out. What Lean checks is the
+mathematics, and not that the package's code does what the theorems speak of, nor its
+rounding.
 
 There are finitely many rows, each with a count or weight :math:`n_i > 0`, and
 :math:`N = \sum_i n_i`. The logarithm of 0 is :math:`-\infty`.

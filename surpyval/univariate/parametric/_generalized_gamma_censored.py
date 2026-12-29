@@ -96,6 +96,10 @@ class _GeneralizedGamma(Law):
     #: measured and not proven: what is said to be proven rests on it
     tail = 4e-13
 
+    def share(self, shape: npt.NDArray) -> npt.NDArray:
+        # (against 120 digits, 7e-11 for |Q| from 3e3 to 1e5)
+        return np.where(np.abs(shape) > 1e3, 3e-10, self.tail)
+
     def log_g(self, w: npt.NDArray, shape: npt.NDArray) -> npt.NDArray:
         return _log_g(w, shape)
 
@@ -445,13 +449,17 @@ def ceiling(
     within: float,
     most: int = _MOST,
     settled: tuple[float, float] = (0.0, 0.0),
+    between: tuple[float, float] = (-np.inf, np.inf),
+    furthest: float = 1e3,
 ) -> Ceiling:
     """A number that no member's log-likelihood is above, below ``target``;
     ``start`` is a member ``(Q, rho, a)`` near the best, from which the
     others are found, and ``within`` how far ``target`` is above it.
     ``settled`` are the shapes ``k``, for ``Q > 0`` and for ``Q < 0``, below
     which every member is known to be below ``target`` or a law that no
-    member reaches (``_power_law_limit``): they are left out."""
+    member reaches (``_power_law_limit``): they are left out. Only the
+    members with ``Q`` in ``between`` are asked about; ``furthest`` is the
+    largest ``|Q|`` tried."""
     units = rows.units
     cuts = (
         cut_off(rows, GENERALIZED_GAMMA),
@@ -465,6 +473,7 @@ def ceiling(
     def note(low: npt.NDArray, Q: Any, rho: Any, a: Any) -> None:
         nonlocal used
         used += len(low)
+        low = np.where((Q >= between[0]) & (Q <= between[1]), low, -np.inf)
         i = int(np.argmax(low))
         if low[i] > best[0]:
             best[0] = float(low[i])
@@ -485,7 +494,8 @@ def ceiling(
         near = np.r_[Q_fit - 0.5 * first, Q_fit + 0.5 * first]
         near = np.r_[near, Q_fit - away, Q_fit + away]
         edges = np.r_[edges, near[np.abs(near) < Q0]]
-    edges = np.unique(edges)
+    edges = np.unique(np.clip(edges, *between))
+    edges = edges[np.abs(edges) <= Q0]
     Qa, Qb = edges[:-1], edges[1:]
     rho0, a0 = _moved(
         np.full(len(Qa), Q_fit),
@@ -494,6 +504,8 @@ def ceiling(
         0.5 * (Qa + Qb),
     )
     for _ in range(_ROUNDS):
+        if not len(Qa):
+            break
         up, low, rho, a = _near_normal(rows, (Qa, Qb), rho0, a0, r)
         note(low, 0.5 * (Qa + Qb), rho, a)
         if best[0] > target or used > most:
@@ -525,6 +537,14 @@ def ceiling(
             top = max(below**-0.5 * (1 + 1e-9), Q0)
             extra = np.geomspace(Q0, top, 2 + int(4 * np.log(top / Q0)))
             grid = np.r_[grid[grid < top], extra, top * 1.2]
+        # (the sizes of Q asked about on this side)
+        least, last = np.sort(sign * np.array(between))
+        if last <= Q0:
+            continue
+        if least > Q0:
+            grid = np.r_[grid[grid > least], least, least / 1.05, least / 1.1]
+        if last < np.inf:
+            grid = np.r_[grid[grid < last], last, last * 1.05, last * 1.1]
         grid = np.unique(grid)[::-1]
         s = _path(rows, sign * grid, start, r, cuts)
         note(s.low, s.shape, s.rho, s.a)
@@ -535,16 +555,20 @@ def ceiling(
             # (the last cells, past Q0, are those of 1.)
             inside = np.r_[True, np.abs(s.shape[:-1]) > Q0]
             inside &= ~(1 / s.shape**2 <= below)
+            inside &= np.abs(s.shape) < last
+            inside &= np.r_[np.inf, np.abs(s.shape[:-1])] > least
             high = np.flatnonzero(inside & ~(up < target))
             if not len(high):
-                highest = max(highest, float(np.max(up[inside])))
+                highest = max(
+                    highest, float(np.max(up[inside], initial=-np.inf))
+                )
                 break
             new = np.empty(len(high))
             low_end = high == 0
             new[low_end] = s.shape[0] * 1.5
             i = high[~low_end]
             new[~low_end] = sign * np.sqrt(s.shape[i - 1] * s.shape[i])
-            if np.any(np.abs(new) > 1e3) or np.any(
+            if np.any(np.abs(new) > furthest) or np.any(
                 np.abs(new[~low_end] / s.shape[i] - 1) < 1e-3 * first
             ):
                 return result(None)

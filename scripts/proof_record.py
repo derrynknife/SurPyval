@@ -641,6 +641,9 @@ def _listed(names: list[str]) -> str:
     for name in names:
         kind, _, number = name.partition(" ")
         by_kind.setdefault(kind, []).append(number)
+    for numbers in by_kind.values():
+        # (1, 4, 4a, 10)
+        numbers.sort(key=lambda n: (int("0" + re.sub(r"\D", "", n)), n))
     plural = {"Corollary": "Corollaries"}
     said = []
     for kind, numbers in by_kind.items():
@@ -658,7 +661,10 @@ def _limits(entries: Any) -> str:
     if any(not each.of and not each.but for each in entries):
         return ""
     said = []
+    of_all = {each.but for each in entries if not each.of}
     for each in entries:
+        if each.of and each.but in of_all:
+            continue
         of = ", ".join(f"``{name}``" for name in each.of)
         but = f"left out: {each.but}" if each.but else ""
         said.append(

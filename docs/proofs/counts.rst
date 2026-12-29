@@ -6,9 +6,12 @@ Proofs for the Count Models
 .. What Lean has, written by scripts/proof_record.py: edit LEAN in
    surpyval/utils/theorems.py
 
-**Not checked by Lean.** What this page shows is worked out here, and Lean has not
-checked it, also where this page calls it proven. :doc:`/What Is Proven` says what the
-difference is.
+**Checked by Lean in part.** In Lean: Lemmas 1, 2, 3, 4 and 5; Theorems 1, 2, 3, 4, 5,
+5a, 7, 8, 9, 10, 11, 13, 14, 15, 15a, 15b and 15c. In Lean with limits: Theorem 6 (left
+out: (b): the Geometric with ``p = 1`` and ``N_0``, ``N_1``, under which the data are
+impossible); Theorem 12 (left out: the two log-likelihoods of the example, -55.29 and
+-53.31). Everything else is worked out here, and Lean has not checked it, also where
+this page calls it proven. :doc:`/What Is Proven` says what the difference is.
 
 .. (the end of what Lean has)
 

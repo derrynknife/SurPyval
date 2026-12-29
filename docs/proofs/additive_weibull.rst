@@ -6,9 +6,13 @@ Additive Hazards With a Weibull or Gompertz Baseline: a Ceiling Over All Members
 .. What Lean has, written by scripts/proof_record.py: edit LEAN in
    surpyval/utils/theorems.py
 
-**Not checked by Lean.** What this page shows is worked out here, and Lean has not
-checked it, also where this page calls it proven. :doc:`/What Is Proven` says what the
-difference is.
+**Checked by Lean in part.** In Lean: Lemmas 1 and 2; Theorems 1, 2, 3, 4, 5, 8, 9, 11,
+12, 13, 14, 15 and 16. In Lean with limits: Theorem 6 (left out: that the code has these
+numbers exactly whenever it reports a gap); Theorem 10 (left out: that the code has
+these numbers exactly whenever it reports a gap); Theorem 17 (left out: that the code
+has these numbers exactly whenever it reports a gap); Theorem 7 (left out: where the
+peaks are). Everything else is worked out here, and Lean has not checked it, also where
+this page calls it proven. :doc:`/What Is Proven` says what the difference is.
 
 .. (the end of what Lean has)
 
@@ -412,6 +416,8 @@ were all seen last before :math:`x_k`. For a failure not in :math:`J`, :math:`\t
 :math:`s`. For the Gompertz it is :math:`(e^{a e_k} - 1) / (e^{a x_k} - 1) \le e^{- a \Delta_k}`. Every :math:`G_i \ge 0`, so :math:`\sum_B n_i' G_i \ge \kappa T`.
 
 The rest is word for word the same. :math:`\blacksquare`
+
+For a Gompertz and a :math:`k` that was watched from 0 the factor can be left out, whatever the entries of the others are: :math:`H_0(e_k) = 0`, and the term of :math:`k` is :math:`w_k T / \Delta_k` as it is. The code does so.
 
 It does not matter when :math:`k` entered: it can have done so after the last failure. The steep hazard that would serve the failures is as steep after them, and :math:`k` has to live through that.
 

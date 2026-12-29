@@ -90,6 +90,10 @@ _ULPS = 32.0
 _STEPS = 60
 #: How many ``theta`` to give up at
 _MOST_POINTS = 3000
+#: The logs of ``theta`` that :func:`most_likely` looks between, at how many
+#: places, and at how many between the best one's neighbours, how often
+_LOOKED_OVER = (-14.0, 14.0)
+_LOOKS, _LOOKS_CLOSER, _ROUNDS = 57, 9, 8
 
 
 class _Rows:
@@ -319,6 +323,49 @@ def _rows(surv_data: Any) -> "_Rows | None":
     if np.max(np.where(failed, l_, e)) > _LONGEST:
         return None
     return _Rows(t, e, l_, n)
+
+
+def most_likely(surv_data: Any) -> "_Array | None":
+    """The most likely ``a`` and ``b`` that a look over :math:`\\theta = 1 /
+    (a + b)` finds, the best :math:`\\pi` at each being known
+    (:meth:`_Rows.profile`); ``None`` where that is next to an end of the
+    look (a Geometric, or units that fail on the first trial or never), and
+    for rows that are not covered. It is a place to search from, and proves
+    nothing: another peak could lie between the places looked at.
+
+    Examples
+    --------
+    >>> from surpyval import SurpyvalData
+    >>> from surpyval.univariate.parametric._beta_geometric_maximum import (
+    ...     most_likely,
+    ... )
+    >>> data = SurpyvalData([1, 1, 1, 2, 5, 14], c=[0, 0, 0, 0, 0, 1])
+    >>> [round(float(v), 2) for v in most_likely(data)]
+    [0.47, 0.46]
+    >>> most_likely(SurpyvalData([4, 5, 6])) is None  # nearer to a Geometric
+    True
+    """
+    rows = _rows(surv_data)
+    if rows is None:
+        return None
+    at = np.linspace(*_LOOKED_OVER, _LOOKS)
+    with np.errstate(all="ignore"):
+        for _ in range(_ROUNDS):
+            thetas = np.exp(at)
+            value = rows.profile(thetas)
+            # (infinite where the best chance was not found)
+            value = np.where(np.isfinite(value), value, -np.inf)
+            i = int(np.argmax(value))
+            if i in (0, at.size - 1) or not np.isfinite(value[i]):
+                return None
+            # (as the profile kept it: the exponential of one number alone
+            # can differ from it in the last bit)
+            theta = float(thetas[i])
+            at = np.linspace(at[i - 1], at[i + 1], _LOOKS_CLOSER)
+        if not value[i] > rows.profile(np.zeros(1))[0]:
+            return None
+    pi = rows.found[theta]
+    return np.array([pi / theta, (1.0 - pi) / theta])
 
 
 def shortfall(surv_data: Any, params: npt.ArrayLike) -> "float | None":

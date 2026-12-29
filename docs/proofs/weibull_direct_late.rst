@@ -6,10 +6,13 @@ The Weibull Shape With Late Entry
 .. What Lean has, written by scripts/proof_record.py: edit LEAN in
    surpyval/utils/theorems.py
 
-**Checked by Lean in part.** In Lean: Lemmas 1 and 2; Theorems 1, 3, 4, 5 and 6. In Lean
-with limits: Theorem 2 (left out: that with units watched from the start it is at most
-0.24 q of b). Everything else is worked out here, and Lean has not checked it, also
-where this page calls it proven. :doc:`/What Is Proven` says what the difference is.
+**Checked by Lean in part.** In Lean: Theorems 1, 2, 4, 5, 6 and 7; Lemmas 1 and 2. In
+Lean with limits: Theorem 3 (left out: the last digits of the bounds of ``q_3``,
+``q_4``, ``q_5``: in Lean they are 1.9e-6, 2.7e-12, 5.4e-24); Theorem 8 (left out: (d):
+it rests on Theorem 5 of ``limited_share.rst``); Theorem 9 (left out: (b): it rests on
+Theorem 9 of ``counting_peaks.rst``). Everything else is worked out here, and Lean has
+not checked it, also where this page calls it proven. :doc:`/What Is Proven` says what
+the difference is.
 
 .. (the end of what Lean has)
 

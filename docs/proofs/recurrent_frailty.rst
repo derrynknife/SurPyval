@@ -6,9 +6,19 @@ Recurrent Events: Systems That Differ
 .. What Lean has, written by scripts/proof_record.py: edit LEAN in
    surpyval/utils/theorems.py
 
-**Not checked by Lean.** What this page shows is worked out here, and Lean has not
-checked it, also where this page calls it proven. :doc:`/What Is Proven` says what the
-difference is.
+**Checked by Lean in part.** In Lean: Lemmas 1, 2, 3, 4, 5, 8 and 10; Theorems 1, 2, 3,
+4, 5, 6, 9, 10, 11, 13, 14, 18, 19, 20 and 25. In Lean with limits: Lemma 6 (left out:
+the slope at ``θ = 0`` itself: its formula is ``gammaJ'_zero``, but that it is the
+one-sided slope there is not said. "Falls" and "rises" are proved as "does not rise" and
+"does not fall"); Lemma 7 (left out: (a): the integral in closed form; that ``J`` has a
+slope is not needed. Brascamp and Lieb's inequality is proved for this use, by parts;
+(b): the equation of the best ``B``, below the lemma); Theorem 12 (left out: first half:
+the two peaks over both); Theorem 15 (left out: that the condition is that of
+``AndersenGill``); Theorem 16 (left out: the bound on ``W`` from the jumps' block, below
+Lemma 8; "The end"); Theorem 17 (left out: the paragraph after it, on fits with a best
+answer); Lemma 9 (left out: the integral for ``F' - 1 / a``: it is a series there, from
+which it falls). Everything else is worked out here, and Lean has not checked it, also
+where this page calls it proven. :doc:`/What Is Proven` says what the difference is.
 
 .. (the end of what Lean has)
 

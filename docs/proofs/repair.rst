@@ -6,9 +6,18 @@ Proofs: Imperfect Repair
 .. What Lean has, written by scripts/proof_record.py: edit LEAN in
    surpyval/utils/theorems.py
 
-**Not checked by Lean.** What this page shows is worked out here, and Lean has not
-checked it, also where this page calls it proven. :doc:`/What Is Proven` says what the
-difference is.
+**Checked by Lean in part.** In Lean: Theorems 1, 2, 3, 4, 5, 7, 9, 10, 11, 15, 16, 17,
+18 and 20; Lemmas 1, 2, 3, 4, 5 and 6. In Lean with limits: Theorem 6 (left out: the
+table of published data, whose numbers are a program's, and the formula for the slope at
+``q = 0`` above it); Theorem 8 (left out: (1): that the two means are means of the rows'
+own, where a failure is tied (its row has the weight 0)); Theorem 12 (left out: a
+failure at age 0 under CoxLewis); Theorem 13 (left out: that the ranges of the search
+hold every value: Theorem 5 (a) of the page on the general prover); Theorem 19 (left
+out: khovanskii's theorem, which the page quotes: it is not proven, but a hypothesis
+with a name (``Khovanskii``, RepairPfaff), for two equations in the plane and without
+its number. No code uses Theorem 19). Everything else is worked out here, and Lean has
+not checked it, also where this page calls it proven. :doc:`/What Is Proven` says what
+the difference is.
 
 .. (the end of what Lean has)
 

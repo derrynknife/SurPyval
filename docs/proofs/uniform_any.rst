@@ -6,9 +6,11 @@ The Uniform for Any Data
 .. What Lean has, written by scripts/proof_record.py: edit LEAN in
    surpyval/utils/theorems.py
 
-**Not checked by Lean.** What this page shows is worked out here, and Lean has not
-checked it, also where this page calls it proven. :doc:`/What Is Proven` says what the
-difference is.
+**Checked by Lean in part.** In Lean: Theorems 1, 2, 3, 4, 5, 6, 7, 8, 9 and 10. In Lean
+with limits: Lemma 1 (left out: a law that begins at a known age that is the end of its
+own window (``Row.Clear``), where the density has no value). Everything else is worked
+out here, and Lean has not checked it, also where this page calls it proven. :doc:`/What
+Is Proven` says what the difference is.
 
 .. (the end of what Lean has)
 

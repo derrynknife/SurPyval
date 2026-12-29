@@ -6,9 +6,11 @@ The Cox Partial Likelihood
 .. What Lean has, written by scripts/proof_record.py: edit LEAN in
    surpyval/utils/theorems.py
 
-**Not checked by Lean.** What this page shows is worked out here, and Lean has not
-checked it, also where this page calls it proven. :doc:`/What Is Proven` says what the
-difference is.
+**Checked by Lean in part.** In Lean: Theorems 1, 2, 3, 5, 6, 7 and 8; Lemmas D and E.
+In Lean with limits: Theorem 4 (left out: CoxAalen: that the equations are this slope is
+Theorem 22 of the page on the fits by other measures, which is not used or shown here).
+Everything else is worked out here, and Lean has not checked it, also where this page
+calls it proven. :doc:`/What Is Proven` says what the difference is.
 
 .. (the end of what Lean has)
 

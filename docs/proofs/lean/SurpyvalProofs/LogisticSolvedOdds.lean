@@ -285,6 +285,21 @@ theorem loglogisticAFT_lik_eq (D : ι → SeenRow p) {alpha : ℝ} (ha : 0 < alp
   · funext x; rw [llSurv, llSurv, ex]
   · funext x; rw [llDens, llDens, ex]; field_simp
 
+/-- `(alpha, beta, g)` is a best answer of `AFT(LogLogistic)`. -/
+def IsLoglogisticAftBest (D : ι → SeenRow p) (alpha beta : ℝ) (g : Fin p → ℝ) : Prop :=
+  0 < alpha ∧ 0 < beta ∧ ∀ a b g', 0 < a → 0 < b → loglogisticAftLik D a b g' ≤ loglogisticAftLik D alpha beta g
+
+/-- Its best answers are those of that regression, at `log alpha` and `-g`. -/
+theorem loglogisticAFT_best_iff {D : ι → SeenRow p} {alpha beta : ℝ} (ha : 0 < alpha) {g : Fin p → ℝ} : IsLoglogisticAftBest D alpha beta g ↔ IsLoglogisBest D beta (log alpha, -g) := by
+  constructor
+  · rintro ⟨-, hb, h⟩
+    refine ⟨hb, fun b k hb' => ?_⟩
+    have := h (exp k.1) b (-k.2) (exp_pos _) hb'
+    rwa [loglogisticAFT_lik_eq D (exp_pos _), loglogisticAFT_lik_eq D ha, log_exp, neg_neg] at this
+  · rintro ⟨hb, h⟩
+    refine ⟨ha, hb, fun a b g' ha' hb' => ?_⟩
+    rw [loglogisticAFT_lik_eq D ha', loglogisticAFT_lik_eq D ha]; exact h b _ hb'
+
 end Surpyval.LogisticSolvedOdds
 
 #print axioms Surpyval.LogisticSolvedOdds.oddsSurv_odds
@@ -304,3 +319,4 @@ end Surpyval.LogisticSolvedOdds
 #print axioms Surpyval.LogisticSolvedOdds.loglogisticPO_newton
 #print axioms Surpyval.LogisticSolvedOdds.loglogisticPO_verified
 #print axioms Surpyval.LogisticSolvedOdds.loglogisticAFT_lik_eq
+#print axioms Surpyval.LogisticSolvedOdds.loglogisticAFT_best_iff
