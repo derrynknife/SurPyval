@@ -452,3 +452,6 @@ import SurpyvalProofs.CountsTwoStages
 import SurpyvalProofs.CountsTwoStagesBest
 import SurpyvalProofs.CountsTwoStagesPeak
 import SurpyvalProofs.CountsVariances
+import SurpyvalProofs.CountsCeilingBeta
+import SurpyvalProofs.CountsCeilingBetaBest
+import SurpyvalProofs.CountsCeilingStages

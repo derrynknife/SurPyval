@@ -412,6 +412,20 @@ What was tried and found: [`notes/counts.md`](notes/counts.md).
 | Theorem 15a, (ii) | On a range of `r`, at a given `p`, it bends down by at most the page's `K`. | any rows | `size_convex`, with `sizeBend` for `K` | `CountsNearZero` |  |
 | Theorem 15a, (iii) | No member with a size up to `r' ≤ 1` is above the page's bound at `r'`; and the bound comes under a member at some `r'` if some row starts late and ends, and else if the member is above every `N_w`. | any rows | `below_nearBound`, `nearBound_reached`, with `nearBound` | `CountsNearZero` |  |
 
+### counts_15bc
+
+What was tried and found: [`notes/counts_15bc.md`](notes/counts_15bc.md).
+
+| Of the page | In one sentence | Data | Lean theorem | File | What is left out |
+| --- | --- | --- | --- | --- | --- |
+| Theorem 15c | If the ceilings on ranges of `c` from 0 to `c*` are at most `l₀ + δ`, there is a best law with two stages, and none is above that. | as in Theorem 9: failures at known ages and in ranges, units still running; one that failed, and a row that does not allow a failure right after age 0 | `two_stages_ceiling` | `CountsCeilingStages` | see below |
+| Theorem 15c, one range | Between `x₀` and `x₁` the log-likelihood is at most the ceiling of Theorem 15 with the page's `K`. | the same | `two_stages_range` | `CountsCeilingStages` |  |
+| Theorem 15c, next to `c = 1` | The log-likelihood is at most that of the Exponential with the smaller rate, and `- N log (1 - ε)`. | the same | `two_stages_next_to_one` | `CountsCeilingStages` |  |
+| Theorem 15b | The same for a BetaGeometric, with ranges of `θ` from 0 to 1 and of `φ = 1 / θ` from `φ*` to 1. | as in Theorem 6 (b): any rows with late entry, one that ends, and one from the start that passed its first trial | `betaGeo_ceiling` | `CountsCeilingBetaBest` | see below |
+| Theorem 15b (i) and (ii) | On a range of `θ`, or of `φ`, the ceiling with the page's `K`. | the same | `betaGeo_theta_ceiling`, `betaGeo_phi_ceiling`; the bend of any row `betaGeo_row_bend` | `CountsCeilingBetaBest`, `CountsCeilingBeta` |  |
+| Theorem 15b, *the best* `π` | A number at which the page's slope is at most 0 at the largest `θ` is above every best `π` of the range; and one with the latest trials below. | the same | `betaGeo_best_below`, `betaGeo_best_above` | `CountsCeilingBetaBest` |  |
+| Theorem 15b (iii) | The bound next to `φ = 0`, by the rows that start late and end, or else in its closed form over `w`. | the same | `betaGeo_near_late`, `betaGeo_near_early` | `CountsCeilingBetaBest` |  |
+
 ### cox
 
 What was tried and found: [`notes/cox.md`](notes/cox.md).
