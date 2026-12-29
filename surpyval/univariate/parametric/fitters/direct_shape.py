@@ -25,8 +25,9 @@ gets nearer, by a factor that the page gives, for Newton's and for Halley's;
 where some were watched from the start Halley's is taken only at a place where
 that is so (``_SURE``), and else Newton's. The search is ended by the proven
 bound on how far off the shape is, or where that is small and a look brings it
-no lower. The bound is what is reported: ``docs/proofs/weibull_direct_late.rst``,
-Theorems 1, 2, 5, 6 and 7. Three to five looks do for ordinary data.
+no lower. The bound is what is reported:
+``docs/proofs/weibull_direct_late.rst``, Theorems 1, 2, 5, 6 and 7. Three to
+five looks do for ordinary data.
 
 ``docs/proofs/weibull_one_way.rst`` has another way to the same shape where
 nobody entered late, with steps that go one way. The tests hold the one to
@@ -75,9 +76,10 @@ _BY_A_SEARCH: contextvars.ContextVar[bool] = contextvars.ContextVar(
 #: This often a proposal is taken though the last look did not halve the range
 _SPARED = 10
 
-#: Near the answer Halley's step in the log of the shape ``b`` counts where ``b``
-#: times the mean is no further from 0 than this. From there it gets nearer
-#: (``weibull_direct_late``, "Good proposals"); near -0.86 it can go anywhere
+#: Near the answer Halley's step in the log of the shape ``b`` counts where
+#: ``b`` times the mean is no further from 0 than this. From there it gets
+#: nearer (``weibull_direct_late``, "Good proposals"); near -0.86 it can go
+#: anywhere
 _SURE = 0.5
 
 #: The families, with the code of the units that are not failures, and what is
@@ -476,9 +478,7 @@ def shapes_of(
                     from_start, np.sqrt(less * more), 0.5 * (less + more)
                 )
                 newton = now - at.mean / at.second
-                after = np.where(
-                    take, after, np.where(near, newton, middle)
-                )
+                after = np.where(take, after, np.where(near, newton, middle))
             nearest[todo] = np.where(take, size, nearest[todo])
             spared[todo] += take & ~halved & ~near
             b[todo] = after
