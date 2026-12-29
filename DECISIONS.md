@@ -6803,6 +6803,7 @@ The rows of 2026-10-29 and 2026-10-30 that were still proposed were reviewed by 
 | Theorems and formulas on a family are used only for SurPyval's own class (`is_own`), never by a distribution's name. | proposed | A user's law of the same name need not obey them (#2358, #2371). | done |
 | A least-squares growth fit is refused only where it is proven that no curve is closer than the model's limit. Else it is given and warns. | proposed | Least squares has no likelihood that runs off, so only a proof says that there is nothing to find. | done |
 | A `ChangePoint` with an estimated time, or of `YamadaDelayedS` or `RayleighDefects`, an `InflectionS` and a `CrowAMSAADiscrete` are proven on request, not at each fit. | proposed | The proof takes as long as the fit, or some seconds. | done |
+| A GeneralizedGamma on truncated data is held to the best of its limit laws inside the windows, as it is without windows. The limit is found by a search and not proven, so such a fit is told and never refused. | proposed | A fit that ran off could end far short of the limit, "unverified", and a peak below the limit was not told from the best answer. | done |
 
 ### Bounds of fits with weights (28 Dec 2026)
 

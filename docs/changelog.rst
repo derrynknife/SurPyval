@@ -2631,6 +2631,13 @@ described below.
   estimates. An offset fit is compared with the exponential law and its mirror image
   too. A ``GeneralizedF`` no longer gives the warnings of the ``GeneralizedGamma`` fit
   that it starts from.
+- **A** ``GeneralizedGamma`` **fit no longer depends on the unit of the ages** (#2543). With
+  ages far below 1 it could stop at its starting point, the LogNormal fit, and call that a
+  local maximum. Data that are shown to have no maximum are now refused in every unit.
+- **A** ``GeneralizedGamma`` **fitted to truncated data whose likelihood rises towards a
+  limit of the family** ends beside that limit and names it (``"no finite maximum"``). It
+  could stop short of it, ``"unverified"``, after minutes. A peak that such a limit is above
+  is now called ``"local maximum"``, and a peak that the search used to run past is found.
 - A ``GeneralizedGamma`` fit no longer passes on the warnings of the Weibull and LogNormal
   fits that give its starting points, which could stand beside a verified fit.
 - The density of a ``GeneralizedGamma`` was too high, or ``nan``, at a ``sigma`` so small
