@@ -173,3 +173,14 @@ import SurpyvalProofs.UniformAnyRunning
 import SurpyvalProofs.UniformAnyShare
 import SurpyvalProofs.UniformAnyThree
 import SurpyvalProofs.TruncatedOpenBounds
+import SurpyvalProofs.RegressionsBest
+import SurpyvalProofs.RegressionsClimb
+import SurpyvalProofs.RegressionsClimbs
+import SurpyvalProofs.RegressionsConcave
+import SurpyvalProofs.RegressionsGompertz
+import SurpyvalProofs.RegressionsHeld
+import SurpyvalProofs.RegressionsLaw
+import SurpyvalProofs.RegressionsLine
+import SurpyvalProofs.RegressionsLooked
+import SurpyvalProofs.RegressionsModels
+import SurpyvalProofs.RegressionsScaled
