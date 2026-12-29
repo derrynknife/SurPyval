@@ -35,6 +35,11 @@ PIECE = 200
 #: The most numbers of a piece's matrices, one a node of the grid: of a grid
 #: of many nodes a piece is fewer draws
 MOST_NUMBERS = 1_000_000
+#: The logarithm past which, up or down, a parameter or the covariates'
+#: factor is not of an ordinary size (some 1e43). A law takes its logarithms
+#: there, or cannot, by a choice made for the whole of an array
+#: (``_log_age``): such a draw would have the others lose theirs.
+FAR = 100.0
 #: The distributions whose functions take a parameter for each time, with the
 #: value that they give for one alone, to rounding (``bayes/
 #: test_multistate_draws_together``). (Not the Uniform: it takes numbers only.)
@@ -56,6 +61,16 @@ TAKE_ARRAYS = frozenset(
         "Weibull",
     }
 )
+
+
+def _far(dist: Any, params: npt.NDArray) -> npt.NDArray:
+    """For each row of ``params``, whether one of those that are above 0 is
+    not of an ordinary size."""
+    above = [j for j, (low, _) in enumerate(dist.bounds) if low == 0]
+    with np.errstate(all="ignore"):
+        size = np.abs(np.log(params[:, above]))
+    out: npt.NDArray = ~np.all(size < FAR, axis=1)
+    return out
 
 
 def _takes_arrays(dist: Any) -> bool:
@@ -82,6 +97,10 @@ class _Plain:
             and m.f0 == 0
             for m in models
         )
+
+    def far(self, z: npt.NDArray) -> npt.NDArray:
+        """The draws that are to be asked one by one."""
+        return _far(self.dist, self.params)
 
     def __call__(
         self, t: npt.NDArray, z: npt.NDArray, rate: bool
@@ -124,14 +143,27 @@ class _Regression:
             and _takes_arrays(models[0].distribution)
         )
 
+    def effect(self, z: npt.NDArray) -> npt.NDArray:
+        """``beta'z`` of each draw."""
+        return np.array(
+            [
+                np.dot(np.ravel(m._centred(z[None, :])), p[self.k :])
+                for m, p in zip(self.models, self.params)
+            ]
+        )
+
+    def far(self, z: npt.NDArray) -> npt.NDArray:
+        """The draws that are to be asked one by one."""
+        out: npt.NDArray = _far(
+            self.first.distribution, self.params[:, : self.k]
+        ) | ~(np.abs(self.effect(z)) < FAR)
+        return out
+
     def __call__(
         self, t: npt.NDArray, z: npt.NDArray, rate: bool
     ) -> npt.NDArray:
         # (as ParametricRegressionModel._eval)
-        effect = [
-            np.dot(np.ravel(m._centred(z[None, :])), p[self.k :])
-            for m, p in zip(self.models, self.params)
-        ]
+        effect = self.effect(z)
         at = np.tile(t, len(self.models))
         lower = self.first.distribution.support[0]
         below = at < lower
@@ -148,15 +180,28 @@ class Together:
     """The hazards of a piece of the draws at the covariates ``z``:
     ``draws`` has each draw's models, in the order of the transitions, and
     ``own(model, t, z, rate)`` asks one of them, where a transition's cannot
-    be read together."""
+    be read together, or this draw's is not of an ordinary size
+    (:data:`FAR`); ``far`` marks the draws with such a transition."""
 
     def __init__(self, draws: list, z: npt.NDArray, own: Any) -> None:
         self.size, self.z, self.own = len(draws), z, own
         self.models = [list(models) for models in zip(*draws)]
-        self.read = [
-            next((c(m) for c in (_Plain, _Regression) if c.of(m)), None)
-            for m in self.models
-        ]
+        self.read: list = []
+        self.near: list = []
+        self.far = np.zeros(self.size, dtype=bool)
+        for m in self.models:
+            read = next((c(m) for c in (_Plain, _Regression) if c.of(m)), None)
+            near = np.arange(self.size)
+            if read is not None:
+                far = read.far(z)
+                if far.any():
+                    self.far |= far
+                    near = np.flatnonzero(~far)
+                    read = (
+                        type(read)([m[d] for d in near]) if near.size else None
+                    )
+            self.read.append(read)
+            self.near.append(near if read is not None else near[:0])
 
     def __call__(self, t: npt.NDArray, rate: bool) -> npt.NDArray:
         """``(draws, len(t), transitions)``: the cumulative hazards (the
@@ -164,12 +209,14 @@ class Together:
         out = np.empty((self.size, t.size, len(self.models)))
         with np.errstate(all="ignore"):
             for h, (models, read) in enumerate(zip(self.models, self.read)):
-                if read is None:
-                    for d, m in enumerate(models):
-                        out[d, :, h] = np.ravel(self.own(m, t, self.z, rate))
-                    continue
-                values = np.asarray(read(t, self.z, rate), dtype=float)
-                out[:, :, h] = values.reshape(self.size, t.size)
+                near = self.near[h]
+                if read is not None:
+                    values = np.asarray(read(t, self.z, rate), dtype=float)
+                    out[near, :, h] = values.reshape(near.size, t.size)
+                for d in np.setdiff1d(np.arange(self.size), near):
+                    out[d, :, h] = np.ravel(
+                        self.own(models[d], t, self.z, rate)
+                    )
         return out
 
 

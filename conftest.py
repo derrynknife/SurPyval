@@ -456,6 +456,13 @@ SHARED_BY_PARAMETER = (
     # parts made them again in each worker, about 270 s a run
     # (estimated).
     "surpyval/tests/test_json_serialisation.py",
+    # The case's fit and what it predicts, read by up to five tests of a
+    # case (all of them once: 108 s and 30 s, local; made again for each
+    # test that reads them: 323 s and 59 s).
+    "surpyval/tests/conformance/test_input_containers.py",
+    "surpyval/tests/conformance/test_labels.py",
+    # A case's fit to its own data, read by two tests of a case.
+    "surpyval/tests/conformance/test_maximum.py",
     # The Bayesian studies: a scenario's intervals of functions are read
     # off the fits its parameters' test makes (cached in the process).
     "surpyval/tests/calibration/test_coverage_laplace_families.py",
@@ -506,6 +513,13 @@ SHARED_BY_MODULE = (
     "surpyval/tests/reference/test_joint_spline.py",
     # ``no_spread``: 28 s (local), 2 builds: 28 s.
     "surpyval/tests/univariate/test_pooled_rate.py",
+    # Fits whose walks of the profiles and bounds several tests read (two
+    # panel models, a CoxLewis; an ExpoWeibull, a NegativeBinomial, offset
+    # fits): 550 s of processor time for the two (local, four workers),
+    # where it was 720 s.
+    "surpyval/tests/univariate/parametric/"
+    "test_likelihood_ratio_after_search_check.py",
+    "surpyval/tests/univariate/parametric/test_likelihood_ratio_edges.py",
 )
 
 

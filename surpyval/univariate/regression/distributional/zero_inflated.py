@@ -44,12 +44,12 @@ import warnings
 from collections.abc import Mapping
 from typing import Any, NamedTuple, cast
 
-import autograd.numpy as np
 import numpy as onp
 import numpy.typing as npt
 from autograd import grad, hessian
 from scipy.optimize import minimize
 
+import surpyval.utils.boxed_numpy as np
 from surpyval.univariate.parametric.parametric_fitter import (
     Boxable,
     Numeric,

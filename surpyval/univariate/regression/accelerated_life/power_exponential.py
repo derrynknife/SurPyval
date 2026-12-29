@@ -1,6 +1,6 @@
-from autograd import numpy as np
 from numpy import ndarray
 
+import surpyval.utils.boxed_numpy as np
 from surpyval.univariate.regression.accelerated_life.lifemodel import (
     LifeModel,
     LinearForm,

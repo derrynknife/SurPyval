@@ -3,12 +3,12 @@ from __future__ import annotations
 import warnings
 from typing import Any
 
-import autograd.numpy as np
 import numpy as onp
 import numpy.typing as npt
 from scipy.special import gamma as gamma_func
 from scipy.special import gammaln
 
+import surpyval.utils.boxed_numpy as np
 from surpyval.univariate.nonparametric import plotting_positions
 from surpyval.univariate.parametric.fitters.closed_form import (
     entry_times,

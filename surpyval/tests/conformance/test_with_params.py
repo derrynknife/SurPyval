@@ -15,7 +15,12 @@ import warnings
 import numpy as np
 import pytest
 
-from surpyval.tests.conformance.registry import CASES, fitted, predictions
+from surpyval.tests.conformance.registry import (
+    CASES,
+    fitted,
+    predictions,
+    reference,
+)
 
 ALL_CASES = [pytest.param(case, id=case.name) for case in CASES]
 
@@ -38,7 +43,7 @@ def test_with_params_of_estimates_reproduces_predictions(case):
     with warnings.catch_warnings(), np.errstate(all="ignore"):
         warnings.simplefilter("ignore")
         rebuilt = model.with_params(model._estimates())
-        ref = predictions(case, model)
+        ref = reference(case)
         new = predictions(case, rebuilt)
     assert type(rebuilt) is type(model)
     assert rebuilt is not model

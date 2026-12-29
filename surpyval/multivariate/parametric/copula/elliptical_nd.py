@@ -38,6 +38,7 @@ from surpyval.utils.validation import check_option
 
 from ._rectangle import MAX_AXES, rectangle
 from ._scores import _log_diff_ndtr
+from ._small_windows import with_shares, without_windows
 from .copula import (
     _LOG_FLOOR,
     _U_CLIP,
@@ -723,7 +724,7 @@ class EllipticalCopulaND(Copula):
                 if thin.any():
                     out[thin], lost[thin] = self._thin_intervals_loglik(
                         params,
-                        [{**d, "has_trunc": False} for d in dims],
+                        [without_windows(d) for d in dims],
                         rows[thin],
                         C,
                         narrow[thin],
@@ -735,7 +736,7 @@ class EllipticalCopulaND(Copula):
             ll[rows] = out
         if any(d["has_trunc"] for d in dims):
             ll = ll - self._truncation_logmass(R, nu, dims, known)
-        return ll
+        return with_shares(ll, dims, known)
 
     def _thin_intervals_loglik(
         self,

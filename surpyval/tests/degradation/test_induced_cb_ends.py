@@ -113,15 +113,15 @@ def test_no_place_climbed_to_from_elsewhere_is_further_out(
     places = np.random.default_rng(2521).normal(size=(10, fit.theta.size))
     for way, end in zip((-1.0, 1.0), found):
         for place in places:
-            seen = [(0.0, fit.theta + 0.5 * scale @ place)]
             inner = np.arctan(fit.z(fit.theta, row[None, :])[0])
-            other = induced._finished(fit, row, inner, way, half, seen)
+            start = fit.theta + 0.5 * scale @ place
+            other = induced._finished(fit, row, inner, way, half, start)
             assert way * (np.tan(other) - end) < 1e-8
 
 
 @pytest.mark.parametrize("end", [np.nan, np.pi / 2, -np.pi / 2])
 def test_an_end_not_found_or_open_is_left(end):
-    assert induced._finished(None, None, end, 1.0, 1.0, []) is end
+    assert induced._finished(None, None, end, 1.0, 1.0) is end
 
 
 def test_the_slope_of_the_bounded_function():
@@ -139,3 +139,56 @@ def test_the_slope_of_the_bounded_function():
     np.testing.assert_allclose(
         fit.arctan_z_grad(at, row), want, rtol=1e-6, atol=1e-9
     )
+
+
+def test_one_question_has_one_answer(monkeypatch):
+    """Asked again, in another order, beside others, and with the search's
+    answer given to it from a call before: to the last bit."""
+    x, y, i = _readings(3.0)
+    model = DegradationAnalysis.fit(x, y, i, threshold=450.0)
+    ages = [300.0, 1000.0, 1200.0]
+
+    def ask(on, bound="two-sided", at=ages):
+        return model.induced_cb(at, on=on, bound=bound).tolist()
+
+    both, survival = ask("ff"), ask("sf")
+    lower = ask("ff", "lower")
+    assert ask("sf") == survival
+    assert ask("ff", "lower") == lower
+    assert ask("ff") == both
+    for k in (2, 0, 1):
+        assert ask("ff", at=ages[k : k + 1]) == both[k : k + 1]
+    # (the search says what it said, and looks at nothing)
+    answers = []
+    search = induced.profile_bounds
+
+    def keep(*args, **kwargs):
+        answers.append(search(*args, **kwargs))
+        return answers[-1]
+
+    monkeypatch.setattr(induced, "profile_bounds", keep)
+    assert ask("ff") == both
+    said = iter(answers)
+    monkeypatch.setattr(induced, "profile_bounds", lambda *_, **__: next(said))
+    assert ask("ff") == both
+
+
+def test_a_climb_is_not_held_by_a_singular_sigma():
+    # Eleven units read twice, Sigma singular at the fit. From the fit alone
+    # the climb stayed among the singular ones: z was -2.76796, or the right
+    # one by the luck of the rounding.
+    y = [27.2385, 289.2689, 40.1915, 209.718, 41.8471, 400.452, 44.5652]
+    y += [238.4313, 43.3248, 384.8048, 23.4444, 139.41, 44.0403, 172.3959]
+    y += [32.3672, 369.3687, -11.3732, 64.2637, 47.0337, 316.3129, 37.0049]
+    y += [90.6297]
+    x, i = np.tile([100.0, 1000.0], 11), np.repeat(np.arange(11), 2)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = DegradationAnalysis.fit(
+            x, y, i, threshold=1.4 * np.quantile(y, 0.95)
+        )
+        upper = np.ravel(model.induced_cb(700.0, on="ff"))[1]
+    fit = InducedFit.of(model)
+    assert fit.on_boundary()
+    # (by a likelihood written apart, from 60 places)
+    assert norm.ppf(upper) == pytest.approx(-2.758926, abs=1e-6)

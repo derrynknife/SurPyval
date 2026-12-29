@@ -11,6 +11,7 @@ from scipy import stats
 from scipy.optimize import minimize
 
 import surpyval as surv
+from surpyval.tests._helpers import but_scipys_own, warnings_are_errors
 from surpyval.univariate.regression._baseline_cover import (
     BETWEEN,
     EXACT,
@@ -412,6 +413,7 @@ def test_a_peak_is_not_left_for_a_baseline_that_closes_on_one_age(name):
         m = MODELS[name][0].fit(FAR[name], Z)
     assert m.neg_ll() == pytest.approx(PEAK[name], abs=1e-3)
     assert m.maximum == "local maximum" and m.maximum_exists is True
+    caught = but_scipys_own(caught)
     assert len(caught) == 1
     assert "closes on one age" in str(caught[0].message)
     assert "center=True" in str(caught[0].message)
@@ -423,8 +425,7 @@ def test_a_peak_is_not_left_for_a_baseline_that_closes_on_one_age(name):
     assert closes_on_one_age(m.distribution, found.params, FAR[name])
     assert not closes_on_one_age(m.distribution, m.params, FAR[name])
     # At the covariate means there is no such point to warn of
-    with warnings.catch_warnings():
-        warnings.simplefilter("error")
+    with warnings_are_errors():
         centred = MODELS[name][0].fit(FAR[name], Z, center=True)
     assert centred.maximum in ("verified", "not proven")
     assert centred.maximum_check().gap <= PROVEN_WITHIN
@@ -440,8 +441,7 @@ def test_a_peak_is_not_left_for_a_baseline_that_runs_off():
     z = np.round(rng.normal(size=n), 1)
     z[np.argmin(x)], c[np.argmin(x)] = -6.0, 0
     z = z + rng.choice([20.0, 60.0, 300.0])
-    with warnings.catch_warnings():
-        warnings.simplefilter("error")
+    with warnings_are_errors():
         m = surv.PH(surv.LogLogistic).fit(x, z, c=c)
     assert m.maximum == "not proven"
     assert m.params[1] == pytest.approx(3.106, abs=1e-3)

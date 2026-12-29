@@ -7,7 +7,6 @@ from copy import copy, deepcopy
 from functools import cached_property
 from typing import TYPE_CHECKING, Any
 
-import autograd.numpy as np
 import numpy as onp
 import numpy.typing as npt
 from autograd import grad, jacobian
@@ -17,6 +16,7 @@ from scipy.special import expit
 from scipy.special import ndtri as z
 
 import surpyval as surv
+import surpyval.utils.boxed_numpy as np
 from surpyval import ParametricDistribution
 from surpyval._likelihood_ratio.search import LN_MAX as _LN_MAX
 from surpyval._likelihood_ratio.search import LN_TINY as _LN_TINY
@@ -2636,9 +2636,13 @@ class Parametric(
                     "\nWeights             : effective sample size "
                     f"{self.effective_n:.4g}; "
                     + (
-                        "robust covariance"
-                        if self._too_few_units is None
-                        else "too few units for standard errors"
+                        "too few units for standard errors"
+                        if self._too_few_units is not None
+                        else (
+                            "no covariance"
+                            if self.dist.name == "Uniform"
+                            else "robust covariance"
+                        )
                     )
                 )
 
@@ -3464,6 +3468,14 @@ class Parametric(
         (:meth:`_no_maximum`), whatever its ``method=``: Wald, likelihood
         ratio and bootstrap alike, as the maintainer decided (#1862).
         Every bound method calls it before anything else is computed."""
+        if self._is_solved_uniform():
+            from .fitters.direct_uniform import NO_BOUND
+
+            raise ValueError(
+                f"{self.dist.name}.{name} has no bound on this fit, of any "
+                "kind (method='wald', the default, 'lr', 'bootstrap', 'bca' "
+                f"or 'exact'): {NO_BOUND}."
+            )
         no_maximum = self._no_maximum()
         if no_maximum is None:
             return
@@ -3472,6 +3484,20 @@ class Parametric(
             f"{self.dist.name}.{name} has no bound on this fit, of any "
             "kind (method='wald', the default, 'lr', 'bootstrap' or 'bca'): "
             f"{why}. Use {use}."
+        )
+
+    #: What was found for a Uniform on censored data (``direct_uniform``)
+    _solved_uniform: Any = None
+
+    def _is_solved_uniform(self) -> bool:
+        """Whether this is a Uniform solved for on data with censored rows,
+        which has no bound of any kind."""
+        from .fitters.direct_shape import DIRECT
+
+        return (
+            self.dist.name == "Uniform"
+            and self.method == "MLE"
+            and getattr(self, "optimizer", None) == DIRECT
         )
 
     def _is_fixed_param(self, name: str) -> bool:
@@ -6273,6 +6299,11 @@ class Parametric(
             )
             if found is not None:
                 return found
+        in_another = self._lr_summary_in_a_larger_unit(
+            kind, args, alpha_ci, bound, scale
+        )
+        if in_another is not None:
+            return in_another
         fns: list[Callable[..., Any]]
         if extended is None:
             ends = self._lr_infinite_ends(kind, args, alpha_ci, bound)
@@ -6293,10 +6324,7 @@ class Parametric(
             out = self._summary_cb_lr(
                 fns, alpha_ci, bound, kind, scale, limit_fns
             )
-            if kind in ("mean", "mrl"):
-                # The end of the log scale: the region holds infinite ones
-                out = np.where(out >= np.exp(_LN_MAX), np.inf, out)
-                self._warn_may_be_finite(out, f"on {kind}", alpha_ci, bound)
+            out = self._lr_open_ends(kind, out, alpha_ci, bound)
             if ends is not None:
                 out = np.where(np.isnan(ends), out, ends)
             return out
@@ -6374,6 +6402,18 @@ class Parametric(
                 # above 0 has some below it there)
                 out = self._lr_past_the_mass(out, args, alpha_ci, bound)
         self._warn_may_be_short(out, f"on {kind}", alpha_ci, bound)
+        return out
+
+    def _lr_open_ends(
+        self, kind: str, out: npt.NDArray, alpha_ci: float, bound: str
+    ) -> npt.NDArray:
+        """The bounds ``out`` on ``kind``, infinite where a mean or a mean
+        residual life is at the end of the log scale: the region holds
+        infinite ones."""
+        if kind not in ("mean", "mrl"):
+            return out
+        out = np.where(out >= np.exp(_LN_MAX), np.inf, out)
+        self._warn_may_be_finite(out, f"on {kind}", alpha_ci, bound)
         return out
 
     def _lr_infinite_ends(
@@ -6824,6 +6864,13 @@ class Parametric(
                 "The model carries no parameter covariance: "
                 + note[0].upper()
                 + note[1:]
+            )
+        if self._is_solved_uniform():
+            from .fitters.direct_uniform import NO_BOUND
+
+            return ValueError(
+                "This Uniform has no parameter covariance, no standard error "
+                f"and no bound of any kind: {NO_BOUND}."
             )
         if self._too_few_units is not None:
             error = no_covariance_error(self._too_few_units.why())

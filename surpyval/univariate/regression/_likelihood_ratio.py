@@ -19,12 +19,12 @@ from functools import partial, wraps
 from itertools import product
 from typing import TYPE_CHECKING, Any, cast
 
-import autograd.numpy as np
 import numpy as onp
 import numpy.typing as npt
 from scipy.optimize import brentq
 from scipy.special import expit
 
+import surpyval.utils.boxed_numpy as np
 from surpyval._likelihood_ratio.check import (
     found_so_far,
     note,
@@ -475,6 +475,22 @@ def _constant_hazard_density(
 def _power_of_2(size: float) -> float:
     """The power of 2 at or below ``size``, a positive number."""
     return float(np.ldexp(1.0, int(np.frexp(size)[1]) - 1))
+
+
+class FamilyLimits:
+    """A family's limits at the edges of its parameters' space, as the
+    searches read them (``LikelihoodProblem.limit_nlls``, set as a region's
+    family, ``dist``): the negative
+    log-likelihood at each, by the side ``(idx, direction)`` of a
+    parameter's interval that runs to it."""
+
+    def __init__(self, nlls: dict[tuple[int, float], float]) -> None:
+        self.nlls = nlls
+
+    def _lr_limit_nlls(
+        self, neg_ll: Any, params: Any, data: Any = None
+    ) -> dict:
+        return dict(self.nlls)
 
 
 class StableHalfLimit:
@@ -2216,6 +2232,10 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
                 return shown
         return self._walked_side(idx, crit, direction)
 
+    #: The critical value that the walk under way goes to, for a family's own
+    #: starts (``_lr_profile_starts``)
+    _lr_walked_to: float = np.inf
+
     def _walked_side(self, idx: int, crit: float, direction: Any) -> float:
         """``_lr_param_side`` by the walk alone."""
         key = self._lr_key(idx, crit, direction)
@@ -2243,6 +2263,7 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
                 return end
         value = None
         far = self._far_from_the_means(crit)
+        self._lr_walked_to = crit
         if not far:
             value = super()._lr_param_side(idx, crit, direction)
             if key not in self.__dict__.get("_lr_open", {}):

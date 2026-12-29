@@ -6,12 +6,12 @@ from typing import TYPE_CHECKING, Any, NamedTuple
 if TYPE_CHECKING:
     from ..parametric import Parametric
 
-import autograd.numpy as np
 import numpy.typing as npt
 from autograd import hessian, jacobian
 from autograd.numpy.linalg import inv
 from scipy.optimize import OptimizeResult
 
+import surpyval.utils.boxed_numpy as np
 from surpyval.univariate.parametric._limits_touched import on_the_way
 from surpyval.univariate.parametric._maximum_exists import read_data
 from surpyval.univariate.parametric._weighted import searched_neg_ll
@@ -322,12 +322,16 @@ def _seed_data(surv_data: Any) -> Any:
     ``_initial_guess`` imputes them): an interval at its midpoint, a
     left-censored value as observed, the truncation dropped; ``None``
     where no value is finite."""
-    from surpyval.univariate.parametric._fit_inputs import imputed_data
+    from surpyval.univariate.parametric._fit_inputs import (
+        imputed_data,
+        ranges_to_start_from,
+    )
 
     x = np.asarray(surv_data.x, dtype=float)
     c = np.asarray(surv_data.c)
     n = np.asarray(surv_data.n)
     if x.ndim == 2:
+        x, c = ranges_to_start_from(x, c)
         with np.errstate(all="ignore"):
             x = np.where(np.isfinite(x[:, 1]), x.mean(axis=1), x[:, 0])
     c = np.where(c == 1, 1, 0)

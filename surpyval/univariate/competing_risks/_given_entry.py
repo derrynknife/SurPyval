@@ -28,10 +28,11 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any, NamedTuple
 
-import autograd.numpy as anp
 import numpy as np
 import numpy.typing as npt
 from autograd.tracer import getval, isbox
+
+import surpyval.utils.boxed_numpy as anp
 
 #: A window whose start has a cumulative hazard above this is taken from there
 #: (the density underflows from about 700)
