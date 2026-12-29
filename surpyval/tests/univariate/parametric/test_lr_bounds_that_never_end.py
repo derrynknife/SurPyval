@@ -669,3 +669,22 @@ def test_a_scale_near_the_smallest_double():
         time = model.quantile_cb([0.9], method="lr", alpha_ci=0.3)
     np.testing.assert_allclose(alpha, [0, 3.99669505e-07], rtol=1e-6)
     np.testing.assert_allclose(np.ravel(time), [0, 1.19417421e-06], rtol=1e-6)
+
+
+def test_a_quantile_is_not_short_where_the_level_allows_no_law():
+    """A verified fit in two windows far apart: the lower end was 0.4% short
+    (-6.6243e-06), with no word. The right one is by an independent
+    profile."""
+    x = [3.0015015112936354e-05, 3.055641040522053e-05, 3.0040294447582e-05]
+    x += [3.0036363576678802e-05, 3.0338716699799768e-05, 2e-06]
+    model = sp.Normal.fit(
+        x,
+        c=[0, -1, -1, 0, 1, 0],
+        tl=[3e-05] * 5 + [1e-06],
+        tr=[3.11e-05] * 5 + [2.1e-06],
+    )
+    assert model.maximum == "verified"
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        got = model.quantile_cb([0.1], method="lr", alpha_ci=0.05)
+    np.testing.assert_allclose(np.ravel(got)[0], -6.64966e-06, rtol=1e-5)
