@@ -69,11 +69,13 @@ lemma continuousAt_slopeQ (h : S.Legal) (hG : GoodGroups S G) (hx : ∀ r, 0 < S
     exact (c3 r).mul (((c1 r).rpow c4 (Or.inl (hu r).ne')).sub ((c2 r).rpow c4 (Or.inl hv.ne')))
 
 /-- The best shape moves without a jump. -/
-theorem best_shape_continuous [Nonempty γ] (h : S.Legal) (hG : GoodGroups S G) (hx : ∀ r, 0 < S.x r) {bh : ℝ → ℝ}
-    (hbh : ∀ q, 0 < q → 0 < bh q ∧ ∀ b, 0 < b → profile S G q b ≤ profile S G q (bh q)) {q : ℝ} (hq : 0 < q) : ContinuousAt bh q := by
+theorem best_shape_continuous [Nonempty γ] (h : S.Legal) (hG : GoodGroups S G) (hx : ∀ r, 0 < S.x r) {bh : ℝ → ℝ} {U : Set ℝ}
+    (hU : IsOpen U) (hU0 : ∀ q ∈ U, 0 < q) (hbh : ∀ q ∈ U, 0 < bh q ∧ ∀ b, 0 < b → profile S G q b ≤ profile S G q (bh q)) {q : ℝ} (hqU : q ∈ U) :
+    ContinuousAt bh q := by
+  have hq := hU0 q hqU
   rw [Metric.continuousAt_iff']
   intro ε hε
-  obtain ⟨h0, h1⟩ := hbh q hq
+  obtain ⟨h0, h1⟩ := hbh q hqU
   set δ := min ε (bh q) / 2
   have hδ : 0 < δ := by positivity
   have hδ1 : δ < ε := by have := min_le_left ε (bh q); simp only [δ]; linarith
@@ -86,8 +88,9 @@ theorem best_shape_continuous [Nonempty γ] (h : S.Legal) (hG : GoodGroups S G) 
   have cont : ∀ b, 0 < b → ContinuousAt (fun q => profile S G q b) q := fun b hb =>
     (continuousOn_profile h hG (fun r _ => hx r) hb).continuousAt (Ici_mem_nhds hq)
   filter_upwards [(cont _ (by linarith)).eventually_lt (cont _ h0) low, (cont _ (by linarith)).eventually_lt (cont _ h0) high,
-    Ioi_mem_nhds hq] with q' h2 h3 h4
-  obtain ⟨h5, h6⟩ := hbh q' h4
+    hU.mem_nhds hqU] with q' h2 h3 h4U
+  have h4 := hU0 q' h4U
+  obtain ⟨h5, h6⟩ := hbh q' h4U
   have c := (conc (le_of_lt h4)).concaveOn
   -- beyond either side the value is below that at `bh q`
   have inside : bh q - δ < bh q' ∧ bh q' < bh q + δ := by
@@ -105,13 +108,15 @@ theorem best_shape_continuous [Nonempty γ] (h : S.Legal) (hG : GoodGroups S G) 
   rw [Real.dist_eq, abs_lt]
   constructor <;> linarith [inside.1, inside.2]
 
-/-- **Lemma 5** of repair.rst: with `bh q` the best shape at `q`, `p q = P(q, bh q)` has at every `q > 0` the slope `(bh q - 1) G(q, bh q)`. -/
-theorem repair_envelope [Nonempty γ] (h : S.Legal) (hG : GoodGroups S G) (hx : ∀ r, 0 < S.x r) {bh : ℝ → ℝ}
-    (hbh : ∀ q, 0 < q → 0 < bh q ∧ ∀ b, 0 < b → profile S G q b ≤ profile S G q (bh q)) {q : ℝ} (hq : 0 < q) :
+/-- **Lemma 5** of repair.rst: with `bh q` the best shape at `q`, for the `q` of an open set `U` above 0 (such as all `q > 0`), `p q = P(q, bh q)` has
+the slope `(bh q - 1) G(q, bh q)`. -/
+theorem repair_envelope [Nonempty γ] (h : S.Legal) (hG : GoodGroups S G) (hx : ∀ r, 0 < S.x r) {bh : ℝ → ℝ} {U : Set ℝ}
+    (hU : IsOpen U) (hU0 : ∀ q ∈ U, 0 < q) (hbh : ∀ q ∈ U, 0 < bh q ∧ ∀ b, 0 < b → profile S G q b ≤ profile S G q (bh q)) {q : ℝ} (hqU : q ∈ U) :
     HasDerivAt (fun q => profile S G q (bh q)) ((bh q - 1) * growth S G q (bh q)) q := by
+  have hq := hU0 q hqU
   have hu : ∀ q, 0 < q → ∀ r, S.fail r = true → 0 < S.u r q := fun q hq r _ => h.u_pos (hx r) hq.le
-  obtain ⟨h0, h1⟩ := hbh q hq
-  have hbc := best_shape_continuous h hG hx hbh hq
+  obtain ⟨h0, h1⟩ := hbh q hqU
+  have hbc := best_shape_continuous h hG hx hU hU0 hbh hqU
   rw [← slopeQ_eq h hG hq h0 (hu q hq)]
   set m := slopeQ S G q (bh q)
   rw [hasDerivAt_iff_isLittleO, Asymptotics.isLittleO_iff]
@@ -121,13 +126,13 @@ theorem repair_envelope [Nonempty γ] (h : S.Legal) (hG : GoodGroups S G) (hx : 
     have := (continuousAt_slopeQ h hG hx hq h0)
     exact (Metric.continuousAt_iff'.1 this ε hε).mono fun P hP => by simpa [Real.dist_eq] using hP
   obtain ⟨ρ, hρ, hball⟩ := Metric.eventually_nhds_iff.1 near
-  have hq1 : ∀ᶠ q' in 𝓝 q, dist q' q < min ρ q ∧ dist (bh q') (bh q) < ρ :=
-    (show ∀ᶠ q' in 𝓝 q, dist q' q < min ρ q from Metric.ball_mem_nhds q (lt_min hρ hq)).and (Metric.continuousAt_iff'.1 hbc ρ hρ)
-  filter_upwards [hq1] with q' ⟨h2, h3⟩
+  have hq1 : ∀ᶠ q' in 𝓝 q, dist q' q < min ρ q ∧ dist (bh q') (bh q) < ρ ∧ q' ∈ U :=
+    (show ∀ᶠ q' in 𝓝 q, dist q' q < min ρ q from Metric.ball_mem_nhds q (lt_min hρ hq)).and ((Metric.continuousAt_iff'.1 hbc ρ hρ).and (hU.mem_nhds hqU))
+  filter_upwards [hq1] with q' ⟨h2, h3, hq'U⟩
   have h2' := h2
   rw [Real.dist_eq, abs_lt] at h2
   have hq' : 0 < q' := by have := min_le_right ρ q; linarith
-  obtain ⟨h5, h6⟩ := hbh q' hq'
+  obtain ⟨h5, h6⟩ := hbh q' hq'U
   -- along `q` at a shape near the best the gain is near `m (q' - q)`
   have two : ∀ b, 0 < b → dist b (bh q) < ρ → |profile S G q' b - profile S G q b - (q' - q) * m| ≤ ε * |q' - q| := fun b hb hbρ => by
     rcases eq_or_ne q' q with rfl | hne
