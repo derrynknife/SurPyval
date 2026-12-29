@@ -133,6 +133,23 @@ theorem late_lost_late (hlate : AllLate rows) {b : ℝ} (hb : 0 < b) (hq : qLate
   have := mul_le_mul_of_nonneg_left hd2 (mul_nonneg (failedWeight_pos h hf hd).le (abs_nonneg (lateF rows b)))
   unfold qLate; linarith
 
+/-- **Theorem 2 in round numbers.** With units watched from the start the best shape is at most `1.39 q / k` from `b`, and at most `0.24 q b`. -/
+theorem late_look_share (haM : al ≤ M) (hs : SomeFromStart rows) {b : ℝ} (hb : 0 < b) (hq : qStart rows al M b ≤ 1 / 2) :
+    ∃ a r, IsBest rows a r ∧ |r - b| ≤ 1.39 * qStart rows al M b / (M - al + 6 / b) ∧ |r - b| ≤ 0.24 * qStart rows al M b * b := by
+  obtain ⟨r, hr0, h0, hd2⟩ := (late_slowBend_start h hf hw haM hs).look' hb hq
+  obtain ⟨a, ha⟩ := (late_shape_iff h hf hd r).mpr ⟨hr0, h0⟩
+  refine ⟨a, r, ha, hd2, hd2.trans ?_⟩
+  have sb := late_slowBend_start h hf hw haM hs
+  have q0 : 0 ≤ qStart rows al M b := div_nonneg (mul_nonneg (sb.kpos b hb).le (abs_nonneg _)) (sb.pos b hb).le
+  have k6 : 6 / b ≤ M - al + 6 / b := by linarith
+  have p6 : 0 < 6 / b := by positivity
+  change 1.39 * qStart rows al M b / (M - al + 6 / b) ≤ _
+  refine (div_le_div_of_nonneg_left (by positivity) p6 k6).trans ?_
+  have : 1.39 * qStart rows al M b / (6 / b) = 1.39 / 6 * (qStart rows al M b * b) := by field_simp
+  rw [this]
+  have : 0 ≤ qStart rows al M b * b := mul_nonneg q0 hb.le
+  linarith
+
 /-- **The last steps with units watched from the start.** From a look with `q ≤ 1/4`, let each next place be Newton's, or Halley's in the log of the shape if `|b F| ≤ 1/2`. Then there is a best Weibull, the places go to its shape,
 `q ≤ 0.94 ^ n / 4` after `n` of them and `q ≤ 0.6 ^ n / 8` after `12 + n`, and each look says how far off its place is. -/
 theorem late_last_steps_start (haM : al ≤ M) (hs : SomeFromStart rows) {T : ℕ → ℝ} (h0 : 0 < T 0) (hq : qStart rows al M (T 0) ≤ 1 / 4)
@@ -208,5 +225,6 @@ end Surpyval.LateLast
 
 #print axioms Surpyval.LateLast.late_lost_start
 #print axioms Surpyval.LateLast.late_lost_late
+#print axioms Surpyval.LateLast.late_look_share
 #print axioms Surpyval.LateLast.late_last_steps_start
 #print axioms Surpyval.LateLast.late_last_steps_late

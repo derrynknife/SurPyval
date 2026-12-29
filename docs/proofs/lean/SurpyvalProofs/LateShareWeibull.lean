@@ -93,6 +93,68 @@ lemma failed_pos {a b : ℝ} (ha : 0 < a) (hb : 0 < b) : 0 < failedChance (weibu
   simp only [weibull, (hx d hd).1.le, ite_true]
   exact dens_pos ha hb (hx d hd).1
 
+lemma plain_legal : (∀ row ∈ plainRows D T m, row.Legal) ∧ ∀ row ∈ plainRows D T m, row.Followed := by
+  constructor <;> intro row hr <;> rcases List.mem_append.mp hr with hr | hr
+  · obtain ⟨d, hd, rfl⟩ := List.mem_map.mp hr
+    exact ⟨hw d hd, le_rfl, (hx d hd).1, le_top⟩
+  · rw [List.mem_singleton.mp hr]
+    exact ⟨hm, le_rfl, hT.le, WithTop.coe_lt_top _⟩
+  · obtain ⟨d, hd, rfl⟩ := List.mem_map.mp hr
+    exact ⟨rfl, _, Or.inl rfl⟩
+  · rw [List.mem_singleton.mp hr]; exact ⟨rfl, _, Or.inr rfl⟩
+
+/-- **Theorem 9, the plain fit's chance to have failed by** `T`: `1 - exp (-c)` with `c = r / (sum of (x / T) ^ b over the failures + m)`. -/
+theorem plain_chance {a b : ℝ} (best : IsBest (plainRows D T m) a b) (some : D ≠ []) :
+    1 - surv a b T = 1 - exp (-(number D / ((D.map fun d => d.2 * (d.1 / T) ^ b).sum + m))) := by
+  obtain ⟨legal, followed⟩ := plain_legal hx hw hm hT
+  obtain ⟨d0, hd0⟩ := List.exists_mem_of_ne_nil D some
+  have dead : ∃ row ∈ plainRows D T m, ∃ x, row.seen = .failedAt x := ⟨_, List.mem_append_left _ (List.mem_map_of_mem hd0), d0.1, rfl⟩
+  have ha := best.1
+  have hb := best.2.1
+  have hD := failedWeight_pos legal followed dead
+  have hS := total_pos legal followed dead hb
+  have q0 : 0 < failedWeight (plainRows D T m) / total (plainRows D T m) b := div_pos hD hS
+  set s := scaleOf (b, log (failedWeight (plainRows D T m) / total (plainRows D T m) b)) with hs
+  have s0 : 0 < s := scaleOf_pos hb
+  -- the best scale is that one
+  have e : a = s := by
+    by_contra hne
+    have k := top_is_best_followed legal followed dead best.isTop s b s0 hb fun h => hne (Prod.mk.inj h).1.symm
+    rw [hs, eq_ridge legal followed dead hb] at k
+    have := le_ridge legal followed dead hb (log (b * a ^ (-b)))
+    rw [scaleOf_chart a b ha hb] at this
+    linarith
+  have f : failedWeight (plainRows D T m) = number D := by
+    unfold failedWeight plainRows number
+    rw [List.map_append, List.sum_append, List.map_map]; simp [Row.failed, Function.comp_def]
+  have t : total (plainRows D T m) b = T ^ b / b * ((D.map fun d => d.2 * (d.1 / T) ^ b).sum + m) := by
+    unfold total plainRows
+    rw [List.map_append, List.sum_append, List.map_map, mul_add, ← List.sum_map_mul_left]
+    congr 1
+    · congr 1
+      refine List.map_congr_left fun d hd => ?_
+      simp only [Function.comp, Row.watch, Row.last]
+      rw [zero_rpow hb.ne', div_rpow (hx d hd).1.le hT.le]
+      have := (rpow_pos_of_pos hT b).ne'
+      field_simp; ring
+    · simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, Row.watch, Row.last]
+      rw [zero_rpow hb.ne']; ring
+  have ab : a ^ (-b) = failedWeight (plainRows D T m) / total (plainRows D T m) b / b := by
+    rw [e, hs]; unfold scaleOf scaleAt; simp only
+    rw [exp_log q0, ← rpow_mul (by positivity), show -1 / b * -b = 1 by field_simp, rpow_one]
+  congr 1
+  unfold surv
+  congr 2
+  rw [div_rpow hT.le ha.le, div_eq_mul_inv, ← rpow_neg ha.le]
+  rw [ab, f, t]
+  have := (rpow_pos_of_pos hT b).ne'
+  have k0 : (D.map fun d => d.2 * (d.1 / T) ^ b).sum + m ≠ 0 := by
+    have : 0 ≤ (D.map fun d => d.2 * (d.1 / T) ^ b).sum := List.sum_nonneg fun c hc => by
+      obtain ⟨d, hd, rfl⟩ := List.mem_map.mp hc
+      exact mul_nonneg (hw d hd).le (rpow_nonneg (div_nonneg (hx d hd).1.le hT.le) _)
+    linarith
+  field_simp
+
 /-- **Theorem 9 (a), which Weibull it is.** At a top with the share 1 the Weibull is the plain fit. -/
 theorem share_one_is_plain {a b : ℝ} (h : IsShareTop a b 1 D T m) (some : D ≠ []) : IsBest (plainRows D T m) a b := by
   obtain ⟨ha, hb, -, -, top⟩ := h
@@ -172,5 +234,6 @@ end Surpyval.LateShareWeibull
 
 #print axioms Surpyval.LateShareWeibull.plain_likelihood
 #print axioms Surpyval.LateShareWeibull.share_one_is_plain
+#print axioms Surpyval.LateShareWeibull.plain_chance
 #print axioms Surpyval.LateShareWeibull.plain_is_top
 #print axioms Surpyval.LateShareWeibull.plain_is_no_top
