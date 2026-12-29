@@ -16,23 +16,42 @@
 | Theorem 6 | A ceiling of `P` over an interval of shapes. | any events, any stretches | `chord_ceiling`, `growth_ceiling`, `musa_ceiling`, `steep_ceiling` | `GrowthCeiling`, `GrowthMusaCover`, `GrowthMusaSteep` | |
 | Theorem 7 | Ceilings beyond the intervals, (1) to (4). | the page's | `growth_far_end`, `growth_far_end_cox`; `growth_all_at_once`; `growth_low_shapes`; `musa_end`, `musa_end_any` | `GrowthCeiling`, `GrowthCeilingEnds`, `GrowthMusaEnd` | |
 | Theorem 8 | That there is no best fit, from the slopes and a cover; and where the mean time is just that of a constant rate. | the page's | `growth_none_near`, `growth_none`, `musa_none_near`, `musa_none`, `musa_tie`, `musa_slope_zero` | `GrowthCeiling`, `GrowthMusaCover` | |
+| Lemma 4 | For `y'' = β y` with `y(0) = 1`, `y'(0) = σ`: `log y` is concave in `(β, σ)` together, `log S` in `β`; the integral of `1 / y^2`. | `β, σ ≥ 0` | `growth_curve_concave`, `growth_swing_concave`, `growth_curve_integral`; and `growth_edge_concave` | `GrowthInflectionCurve` | |
+| Lemma 5 | `log(e^(b t) + e^m)` is convex in `(b, m)`; the rate and its integral by it; the log of `(e^(b w) - 1) / b` is convex. | - | `growth_late_convex`, `growth_late_rate`, `growth_late_integral`, `growth_late_span_convex` | `GrowthInflectionModel` | |
+| Theorem 9 | The two charts have every curve of `InflectionS`; the list of what curves tend to is complete; there is a best fit if some curve is above the upper limits along each. | any events, any stretches | `growth_early_chart`, `growth_early_curve`, `growth_late_chart`; `growth_limits`, `growth_limit_values`; `growth_best_exists`, and `growth_best_from_cover` | `GrowthInflectionModel`, `GrowthInflectionLimits`, `GrowthInflectionWays`, `GrowthInflectionNone` | the remark on Khovanskii's theorem |
+| Theorem 9a | Two conditions, either of which is enough for a best fit; for one system beside a constant rate, the mean square time. | from 0, failures at known times, two different, none 0 | `growth_best_beside_flat`, `growth_best_beside_rise`, `growth_enough_flat` | `GrowthInflectionEnough` | |
+| Theorem 10 | A ceiling of `P` over a triangle of either chart, from three numbers. | any events, any stretches | `triangle_ceiling`, `growth_early_ceiling`, `growth_late_ceiling` | `GrowthInflectionCeiling` | |
+| Theorem 11 | Ceilings beyond the triangles: (1) steep curves, and that the bound does not rise with `b`; (2) late curves; (3) early curves. | the page's | `growth_steep`, `growth_steep_falls`, `growth_steep_bends`; `growth_late`; `growth_early` | `GrowthInflectionShares`, `GrowthInflectionBeyond`, `GrowthInflectionBends` | |
+| Theorem 12 | There is no best fit if at every curve `P` is below the best limit or falls towards it; and the bounds of the slopes over a cell. | any events, any stretches | `growth_no_best`; `growth_slope_falls`, `growth_part_monotone`, `growth_early_falls`, `growth_rise_falls` | `GrowthInflectionNone`, `GrowthInflectionSlopes` | |
 
-Theorems 9 to 12 with Lemmas 4 and 5 are not here yet; Theorems 13 to 23 have a note of their own (`growth_end.md`).
+Theorems 13 to 23 have a note of their own (`growth_end.md`).
 
 **The definitions.** A `History` has events at the times `x`, with a weight each, counts `n` in the intervals from `l` to `r`, and the stretches from `a` to `e`; every event is in a stretch. The log-likelihood is that of a Poisson process without the logs of the factorials of the counts. On the page two stretches of one system of which
 the second starts as the first ends are one; here the two may be left apart, which changes nothing in the theorems but Theorem 3, whose stretches are then those of the page. A model of the table is a `Kind`; `power` is `CrowAMSAA` and `Duane`. `Timed` is what the page assumes of failures at the time 0. `prof` is `P` without the sum of
 the logs of `h` at the failures, in which no shape is. A best curve is `BestCurve`, in the scale `A` and the shape `s`; the parameters of the package are one-to-one with them. A climb is that of the first page (`IsClimb`), in `log A` and `s`; "better than every limiting process" is `GoodStart`. "Peaks" in Theorem 4a are the peaks of `P`.
+
+For `InflectionS` a curve is the pair `(b, ψ)` in `Shapes`, with the rate `infl`, the slope of the package's `cif` for `a = 1`; `BestInflection` is a best fit. The early chart is `early s β τ`, `s` the first instant watched and `τ` the page's `σ`, the late chart `late b m`; `earlyP` and `lateP` are `P` there. `Way` is the list of Theorem 9: `flat` its 1, `edge` and `corner` its 2, `start` its 3,
+`rising` its 4, `steep` its 5; where `b` goes to 0 and `m` to infinity the rate tends to a constant one, and that is `flat` here. In part 1 of Theorem 11 the stretch of an event is any stretch that it is in, and failures at the time 0, for which the page's `c` is infinite, are left out.
 
 **More than the page.** Theorem 3 for one stretch has the climb as well as "strictly concave". In Theorem 7 (2) the first bound of (4) and the theorems on limits the weights need not be whole numbers.
 
 **Another proof than the page's.** Lemma 2 has its inequality for any weights and not only for halves. Lemma 3 uses no slope of the law: `F` of a log-concave function is log-concave in the form with four points, so `F / G` does not rise, and integrated once more that is `H F <= G^2`. In Theorem 3 that a power law from 0 meets the first condition follows
 from `P` going to minus infinity. In Theorem 4 there is a shape on each side at which `q` is lower, in the place of the limits.
 
+Theorem 12 needs no finite number of regions, and `L` may be the least upper bound of the limits. Four things that the package does and the page does not say or prove are here too. The peak `ν` of a steep curve is looked for at finitely many places (`growth_steep_bends`). The edge `ψ = -1` of the early chart is a concave curve, so a triangle with its corners before it is before it
+(`growth_edge_concave`). Over a cell in `β` the shares of the stretches are between planes (`growth_early_falls`). In `q` the package divides the most that each stretch can expect in the cell by what all expect at the cell's lowest `b` and highest `q`. That is not the least over the cell, as its text would have it: where `q e^(b t) > 1` the rate falls with `b`. The sum made of them is a bound all the same, for another reason (`growth_rise_falls`).
+
+Lemma 4 is seen without Hadamard's theorem or complex numbers: `v = y' / y` solves `v' = β - v^2`, and as squares are convex, the mean of two such `v` grows no faster than the `v` of the mean place; so `v` is concave, and its integral `log y`. For `S` let `σ` go to infinity. Theorem 9 has one chart in the place of two: a curve is a multiple of `e^(-b u) / (1 + h E(u))^2`, `u = t - s`,
+`E(u)` the integral of `e^(-b v)` up to `u`, `h = σ - b / 2`; `P` is continuous there up to `b = 0`, `ψ = -1` and `ψ = ∞`.
+
 **The effort clock.** That everything holds with the effort in the place of the time is a change of the variable: the package gives the effort at each time to the same likelihood. It is not a theorem here.
 
 **Tried against the package.** On 700 random samples of the seven models with one to three systems, with late entry, failures at known times or counts, the log-likelihood of these definitions was that of the package (to 5e-15; for `RayleighDefects` to 5e-7 where an interval far out holds next to nothing), and `C - D` and its slopes
 those of `_shape_cover.py`. On 679 random samples `best_answer` said of 652 whether there is a best fit, each time as the conditions of Theorems 2 and 3 do; the other 27 it leaves open. The ceilings of Theorem 7 (2) to (4) and the shape of `falls_from_a_tie`, written out from the statements here, were those of the code on 3000 random samples (to 1e-9, the
 quadrature's error).
+
+For `InflectionS`, on 400 random samples of one to three systems, with late entry and counts: the log-likelihood was the package's to 5e-10 (`ψ` near -1 costs digits), `P` in both charts to 1e-13, the three numbers of Theorem 10 those of `Likely.ceilings` to 2e-12 without its allowance for rounding, the bounds of Theorem 11 (1) and (3) those of `steep` and `early_tail` to 1e-13, and the two tests of a cell
+gave the package's answer in every sample, and that in `q` also on 150,000 random cells with several stretches. On 150 random samples of the kind of Theorem 9a `best_inflection_exists` said yes in all 132 where the condition holds, and `no_best_inflection` said that there is none in the other 18.
 
 **Not theorems.** What is said of rounding, and that the halving of the intervals ends.
 
