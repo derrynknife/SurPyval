@@ -969,3 +969,8 @@ import SurpyvalProofs.SolvedManyPeaksTops
 import SurpyvalProofs.SolvedManyPeaksWeibull
 import SurpyvalProofs.SolvedManyPeaksWindows
 import SurpyvalProofs.SolvedManyPeaksZero
+import SurpyvalProofs.DegradationBreaksClimb
+import SurpyvalProofs.DegradationPathCover
+import SurpyvalProofs.DegradationPositiveRule
+import SurpyvalProofs.DegradationWienerBoth
+import SurpyvalProofs.DegradationWienerTie

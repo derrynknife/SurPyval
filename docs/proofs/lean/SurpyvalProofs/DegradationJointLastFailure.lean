@@ -24,7 +24,7 @@ def Adds (T₀ z K Tm V b k : ℝ) (life : JointLife ο) : Prop :=
     (∀ o t, 0 ≤ t → t ≤ Tm → |E o t - z * (V + b * (t - T₀))| ≤ K) →
     k ≤ jointLifeTerm .hazard (fun _ => scaleAt T₀ z) (fun _ => 1 + z) E life
 
-theorem cum_past (hT₀ : 0 < T₀) (hz : 1 ≤ z) {η : ℝ → ℝ} (h : Tame η) {T δ : ℝ} (hT : 0 < T)
+lemma cum_past (hT₀ : 0 < T₀) (hz : 1 ≤ z) {η : ℝ → ℝ} (h : Tame η) {T δ : ℝ} (hT : 0 < T)
     (hη : ∀ t, 0 ≤ t → t ≤ T → |η t - z * (V + b * (t - T₀))| ≤ K) (hδ : 0 < δ)
     (hδ' : δ ≤ 1 / T + b) (h0 : z * (V + lift T₀ b T) ≤ 0) :
     jointCum .hazard (scaleAt T₀ z) (1 + z) η T ≤ 2 * Real.exp K / δ := by
@@ -36,7 +36,7 @@ theorem cum_past (hT₀ : 0 < T₀) (hz : 1 ≤ z) {η : ℝ → ℝ} (h : Tame 
     _ = _ := by field_simp
 
 /-- The threshold is reached at the age of the failure. -/
-theorem adds_failed (hT₀ : 0 < T₀) (hz : 1 ≤ z) {T δ : ℝ} (hT : 0 < T) (hTm : T ≤ Tm)
+lemma adds_failed (hT₀ : 0 < T₀) (hz : 1 ≤ z) {T δ : ℝ} (hT : 0 < T) (hTm : T ≤ Tm)
     (hδ : 0 < δ) (hδ' : δ ≤ 1 / T + b) (h0 : z * (V + lift T₀ b T) ≤ 0)
     (h1 : -1 ≤ z * (V + lift T₀ b T)) :
     Adds T₀ z K Tm V b (z * Real.exp (-K - 1) * Real.exp (-(2 * Real.exp K / δ)))
@@ -51,7 +51,7 @@ theorem adds_failed (hT₀ : 0 < T₀) (hz : 1 ≤ z) {T δ : ℝ} (hT : 0 < T) 
     _ ≤ _ := by gcongr; linarith
 
 /-- The threshold is reached at an age that the item has not passed. -/
-theorem adds_running (hT₀ : 0 < T₀) (hz : 1 ≤ z) {y T δ : ℝ} (hy : 0 ≤ y) (hyT : y ≤ T) (hT : 0 < T)
+lemma adds_running (hT₀ : 0 < T₀) (hz : 1 ≤ z) {y T δ : ℝ} (hy : 0 ≤ y) (hyT : y ≤ T) (hT : 0 < T)
     (hTm : T ≤ Tm) (hδ : 0 < δ) (hδ' : δ ≤ 1 / T + b) (h0 : z * (V + lift T₀ b T) ≤ 0) :
     Adds T₀ z K Tm V b (Real.exp (-(2 * Real.exp K / δ))) (.running y : JointLife ο) := by
   intro E hE hη
@@ -59,7 +59,7 @@ theorem adds_running (hT₀ : 0 < T₀) (hz : 1 ≤ z) {y T δ : ℝ} (hy : 0 �
   exact cum_past hT₀ hz (hE _) hT (fun t h2 h3 => hη _ t h2 (h3.trans hTm)) hδ hδ' h0
 
 /-- The threshold is not reached. -/
-theorem adds_below (hT₀ : 0 < T₀) (hz : 0 ≤ z) {y a : ℝ} (hy : 0 ≤ y) (hTm : y ≤ Tm)
+lemma adds_below (hT₀ : 0 < T₀) (hz : 0 ≤ z) {y a : ℝ} (hy : 0 ≤ y) (hTm : y ≤ Tm)
     (ha : ∀ x, 0 < x → x ≤ y → V + lift T₀ b x ≤ -a)
     (hs : y * ((1 + z) * Real.exp K * Real.exp (-(z * a))) ≤ 1) :
     Adds T₀ z K Tm V b (Real.exp (-1)) (.running y : JointLife ο) := by
@@ -67,7 +67,7 @@ theorem adds_below (hT₀ : 0 < T₀) (hz : 0 ≤ z) {y a : ℝ} (hy : 0 ≤ y) 
   exact running_ge ((cum_flat hT₀ hz (hE _) hy (fun t h2 h3 => hη _ t h2 (h3.trans hTm)) ha).trans hs)
 
 /-- The threshold is reached within the interval. -/
-theorem adds_between (hT₀ : 0 < T₀) (hz : 0 ≤ z) {l u c d a a' : ℝ} (hl : 0 ≤ l) (hc : 0 ≤ c)
+lemma adds_between (hT₀ : 0 < T₀) (hz : 0 ≤ z) {l u c d a a' : ℝ} (hl : 0 ≤ l) (hc : 0 ≤ c)
     (hcd : c ≤ d) (hdu : d ≤ u) (hlu : l ≤ u) (hTm : u ≤ Tm)
     (ha : ∀ x, 0 < x → x ≤ l → V + lift T₀ b x ≤ -a)
     (hs : l * ((1 + z) * Real.exp K * Real.exp (-(z * a))) ≤ 1 / 4)
@@ -84,7 +84,7 @@ end Adds
 /-! ### Two facts of the log -/
 
 /-- The slope with which `g_b` is 0 at `T < T₀`: it still rises there. -/
-theorem slope_at {T T₀ : ℝ} (hT : 0 < T) (h : T < T₀) :
+lemma slope_at {T T₀ : ℝ} (hT : 0 < T) (h : T < T₀) :
     ∃ m : ℝ, 0 < 1 / T + m ∧ ∀ b, lift T₀ b T = -((b - m) * (T₀ - T)) := by
   have hD : 0 < T₀ - T := sub_pos.2 h
   have hT₀ : 0 < T₀ := hT.trans h
@@ -101,7 +101,7 @@ theorem slope_at {T T₀ : ℝ} (hT : 0 < T) (h : T < T₀) :
     field_simp
     ring
 
-theorem log_le_parabola {r R : ℝ} (hr : 0 < r) (hrR : r ≤ R) (hR : 1 ≤ R) :
+lemma log_le_parabola {r R : ℝ} (hr : 0 < r) (hrR : r ≤ R) (hR : 1 ≤ R) :
     Real.log r ≤ r - 1 - (r - 1) ^ 2 / (2 * R) := by
   let f : ℝ → ℝ := fun x => x - 1 - (x - 1) ^ 2 / (2 * R) - Real.log x
   have hd : ∀ x, 0 < x → HasDerivAt f ((x - 1) * (1 / x - 1 / R)) x := fun x hx => by
@@ -137,7 +137,7 @@ theorem log_le_parabola {r R : ℝ} (hr : 0 < r) (hrR : r ≤ R) (hR : 1 ≤ R) 
       exact one_div_le_one_div_of_le hx0 (hx.2.le.trans hrR)
 
 /-- `g_b` for a slope next to `-1 / T₀` is hardly above 0 up to the age `y`. -/
-theorem lift_near {T₀ y η t : ℝ} (hT : 0 < T₀) (hy : T₀ ≤ y) (ht : 0 < t) (hty : t ≤ y) :
+lemma lift_near {T₀ y η t : ℝ} (hT : 0 < T₀) (hy : T₀ ≤ y) (ht : 0 < t) (hty : t ≤ y) :
     lift T₀ (-(1 / T₀) + η) t ≤ y * T₀ * η ^ 2 / 2 := by
   have h1 := log_le_parabola (div_pos ht hT) (div_le_div_of_nonneg_right hty hT.le)
     ((one_le_div hT).2 hy)
@@ -168,13 +168,13 @@ noncomputable def lastWay (T₀ s : ℝ) : Way where
   α := scaleAt T₀ (s⁻¹ ^ 4)
   β := 1 + s⁻¹ ^ 4
 
-theorem z_mul {s : ℝ} (hs : 0 < s) (n : ℕ) : s⁻¹ ^ n * s ^ n = 1 := by
+lemma z_mul {s : ℝ} (hs : 0 < s) (n : ℕ) : s⁻¹ ^ n * s ^ n = 1 := by
   rw [← mul_pow, inv_mul_cancel₀ hs.ne', one_pow]
 
-theorem one_le_z {s : ℝ} (hs : 0 < s) (h : s ≤ 1) (n : ℕ) : 1 ≤ s⁻¹ ^ n :=
+lemma one_le_z {s : ℝ} (hs : 0 < s) (h : s ≤ 1) (n : ℕ) : 1 ≤ s⁻¹ ^ n :=
   one_le_pow₀ ((one_le_inv₀ hs).2 h)
 
-theorem lastWay_fine {T₀ s : ℝ} (hT : 0 < T₀) (hs : 0 < s) (h1 : s ≤ 1) : (lastWay T₀ s).Fine where
+lemma lastWay_fine {T₀ s : ℝ} (hT : 0 < T₀) (hs : 0 < s) (h1 : s ≤ 1) : (lastWay T₀ s).Fine where
   ε0 := by simp only [lastWay]; positivity
   ε1 := pow_le_one₀ hs.le h1
   z0 := by simp only [lastWay]; positivity
@@ -182,12 +182,12 @@ theorem lastWay_fine {T₀ s : ℝ} (hT : 0 < T₀) (hs : 0 < s) (h1 : s ≤ 1) 
   α0 := scaleAt_pos hT _
   β0 := by simp only [lastWay]; positivity
 
-theorem ev_unit : ∀ᶠ s : ℝ in 𝓝[>] 0, 0 < s ∧ s ≤ 1 := by
+lemma ev_unit : ∀ᶠ s : ℝ in 𝓝[>] 0, 0 < s ∧ s ≤ 1 := by
   have h1 : ∀ᶠ s : ℝ in 𝓝[>] 0, 0 < s := self_mem_nhdsWithin
   have h2 : ∀ᶠ s : ℝ in 𝓝[>] 0, s ≤ 1 := mem_nhdsWithin_of_mem_nhds (Iic_mem_nhds one_pos)
   exact h1.and h2
 
-theorem ev_pow_le (n : ℕ) (hn : n ≠ 0) {a : ℝ} (ha : 0 < a) : ∀ᶠ s : ℝ in 𝓝[>] 0, s ^ n ≤ a := by
+lemma ev_pow_le (n : ℕ) (hn : n ≠ 0) {a : ℝ} (ha : 0 < a) : ∀ᶠ s : ℝ in 𝓝[>] 0, s ^ n ≤ a := by
   have h : Tendsto (fun s : ℝ => s ^ n) (𝓝[>] 0) (𝓝 0) := by
     have := (continuous_pow (M := ℝ) n).tendsto 0
     rw [zero_pow hn] at this
@@ -195,7 +195,7 @@ theorem ev_pow_le (n : ℕ) (hn : n ≠ 0) {a : ℝ} (ha : 0 < a) : ∀ᶠ s : �
   exact h.eventually (Iic_mem_nhds ha)
 
 /-- A bound that goes to 0 on the way. -/
-theorem ev_small (C K : ℝ) {a c : ℝ} (ha : 0 < a) (hc : 0 < c) (n : ℕ) (hn : n ≠ 0) :
+lemma ev_small (C K : ℝ) {a c : ℝ} (ha : 0 < a) (hc : 0 < c) (n : ℕ) (hn : n ≠ 0) :
     ∀ᶠ s : ℝ in 𝓝[>] 0, ∀ y, a * s⁻¹ ^ n ≤ y →
       C * ((1 + (s⁻¹ ^ n) ^ 2) * Real.exp K * Real.exp (-y)) ≤ c := by
   have h := (tendsto_small ha n hn).const_mul (|C| * Real.exp K)
@@ -210,7 +210,7 @@ theorem ev_small (C K : ℝ) {a c : ℝ} (ha : 0 < a) (hc : 0 < c) (n : ℕ) (hn
     _ = _ := by ring
 
 /-- One that goes to infinity. -/
-theorem ev_large (K : ℝ) {D : ℝ} (hD : 0 < D) (n : ℕ) (hn : n ≠ 0) :
+lemma ev_large (K : ℝ) {D : ℝ} (hD : 0 < D) (n : ℕ) (hn : n ≠ 0) :
     ∀ᶠ s : ℝ in 𝓝[>] 0, ∀ y, 0 ≤ y → 2 ≤ D * ((1 + s⁻¹ ^ n) * Real.exp (-K) * Real.exp y) := by
   have h := (tendsto_inv_pow n hn).const_mul_atTop (mul_pos hD (Real.exp_pos (-K)))
   filter_upwards [h.eventually_ge_atTop 2, ev_unit] with s hs hs1 y hy
@@ -227,7 +227,7 @@ variable {ι κ μ ρ Λ ζ ο : Type*} [Fintype ι] [DecidableEq ι] [Fintype �
   {ia ib : ι} {r₀ : ρ} {l₀ : Λ}
 
 omit [Unique ο] in
-theorem good_of_adds {T₀ s : ℝ} {life : JointLife ο} {R Tm K k u v : ℝ} (hV : |s ^ 2 * u| ≤ R)
+lemma good_of_adds {T₀ s : ℝ} {life : JointLife ο} {R Tm K k u v : ℝ} (hV : |s ^ 2 * u| ≤ R)
     (hb : |v| ≤ R) (h : Adds T₀ (s⁻¹ ^ 4) K Tm (s ^ 2 * u) v k life) :
     (lastWay T₀ s).Good .hazard life R Tm K k u v := by
   refine ⟨hV, by simpa [lastWay] using hb, fun E hE hη => h E hE fun o t h1 h2 => ?_⟩
@@ -244,7 +244,7 @@ open Classical in
 noncomputable def order (T₀ : ℝ) (life : JointLife ο) : ℤ :=
   (if life = .failed T₀ none then -2 else 0) + if ∃ y, T₀ < y ∧ life = .running y then 1 else 0
 
-theorem last_item (h : ia ≠ ib) {i : JointItem ι κ μ ρ Λ ζ ο} (hi : Straight i ia ib r₀ l₀)
+lemma last_item (h : ia ≠ ib) {i : JointItem ι κ μ ρ Λ ζ ο} (hi : Straight i ia ib r₀ l₀)
     (hst : JointItem.Steady i) (hso : i.Sound) {T₀ : ℝ} (hT₀ : 0 < T₀) (hb : Before T₀ i.life) :
     ∃ c : ℝ, 0 < c ∧ ∀ᶠ s : ℝ in 𝓝[>] 0, ENNReal.ofReal (c * s ^ order T₀ i.life)
       ≤ jointSeen .hazard ((lastWay T₀ s).parameters ia ib r₀ l₀) i := by

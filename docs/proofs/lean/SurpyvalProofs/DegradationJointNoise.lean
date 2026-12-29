@@ -15,14 +15,14 @@ variable {ι κ μ ρ Λ ζ ο : Type*} [Fintype ι] [DecidableEq ι] [Fintype �
 
 /-- An integral is at least a number times the measure of a set on which the function is at least
 that number. -/
-theorem lintegral_ge {Ω : Type*} [MeasurableSpace Ω] {P : Measure Ω} {S : Set Ω}
+lemma lintegral_ge {Ω : Type*} [MeasurableSpace Ω] {P : Measure Ω} {S : Set Ω}
     (hS : MeasurableSet S) {f : Ω → ℝ≥0∞} {k : ℝ≥0∞} (h : ∀ x ∈ S, k ≤ f x) :
     k * P S ≤ ∫⁻ x, f x ∂P := by
   rw [← setLIntegral_const]
   exact (setLIntegral_mono' hS h).trans (setLIntegral_le_lintegral _ _)
 
 /-- A normal density by the distance in standard deviations. -/
-theorem pdf_eq_bell {m s y : ℝ} (hs : 0 < s) :
+lemma pdf_eq_bell {m s y : ℝ} (hs : 0 < s) :
     gaussianPDFReal m (s ^ 2).toNNReal y = bell ((y - m) / s) / s := by
   have h : ((s ^ 2).toNNReal : ℝ) = s ^ 2 := Real.coe_toNNReal _ (by positivity)
   simp only [bell, gaussianPDFReal, h, NNReal.coe_one, mul_one, sub_zero]
@@ -31,7 +31,7 @@ theorem pdf_eq_bell {m s y : ℝ} (hs : 0 < s) :
   rw [this]
   ring
 
-theorem pdf_ge {m s y R : ℝ} (hs : 0 < s) (h : |y - m| ≤ R * s) :
+lemma pdf_ge {m s y R : ℝ} (hs : 0 < s) (h : |y - m| ≤ R * s) :
     bell R / s ≤ gaussianPDFReal m (s ^ 2).toNNReal y := by
   rw [pdf_eq_bell hs]
   gcongr
@@ -40,19 +40,19 @@ theorem pdf_ge {m s y R : ℝ} (hs : 0 < s) (h : |y - m| ≤ R * s) :
 
 /-! ### Lives with a constant hazard of 1 -/
 
-theorem cum_plain (w : JointWay) (t : ℝ) : jointCum w 1 1 (fun _ => 0) t = t := by
+lemma cum_plain (w : JointWay) (t : ℝ) : jointCum w 1 1 (fun _ => 0) t = t := by
   cases w <;> simp [jointCum]
 
-theorem haz_plain (w : JointWay) (t : ℝ) : jointHaz w 1 1 (fun _ => 0) t = 1 := by
+lemma haz_plain (w : JointWay) (t : ℝ) : jointHaz w 1 1 (fun _ => 0) t = 1 := by
   cases w <;> simp [jointHaz]
 
-theorem surv_plain (w : JointWay) (t : ℝ) :
+lemma surv_plain (w : JointWay) (t : ℝ) :
     jointSurv w (fun _ : ο => 1) (fun _ => 1) (fun _ _ => 0) t
       = Real.exp (-(Fintype.card ο * t)) := by
   simp [jointSurv, cum_plain w t]
 
 omit [Fintype ι] [DecidableEq ι] [Fintype κ] [Fintype ρ] [Fintype Λ] [Fintype ζ] in
-theorem lifeTerm_plain_pos [Nonempty ο] (w : JointWay) {i : JointItem ι κ μ ρ Λ ζ ο}
+lemma lifeTerm_plain_pos [Nonempty ο] (w : JointWay) {i : JointItem ι κ μ ρ Λ ζ ο}
     (hi : i.Sound) :
     0 < jointLifeTerm w (fun _ : ο => 1) (fun _ => 1) (fun _ _ => 0) i.life := by
   have hc : (0 : ℝ) < Fintype.card ο := by exact_mod_cast Fintype.card_pos
@@ -103,7 +103,7 @@ noncomputable def quietWay [DecidableEq μ] (l : μ) (C : κ → ℝ) (s : ℝ) 
   link _ := 0
 
 omit [Fintype ι] [Fintype κ] [Fintype ρ] [Fintype Λ] [Fintype ζ] [Fintype ο] in
-theorem quietWay_inside [DecidableEq μ] (l : μ) (C : κ → ℝ) {s : ℝ} (hs : 0 < s) :
+lemma quietWay_inside [DecidableEq μ] (l : μ) (C : κ → ℝ) {s : ℝ} (hs : 0 < s) :
     (quietWay l C s : JointParameters ι κ μ ρ Λ ζ ο).Inside where
   cov := PosDef.one
   noise k := by simp only [quietWay]; split_ifs <;> simp [hs]
@@ -111,7 +111,7 @@ theorem quietWay_inside [DecidableEq μ] (l : μ) (C : κ → ℝ) {s : ℝ} (hs
   shape _ := one_pos
 
 /-- One item on that way: at least a multiple of `s ^ (r - n)`. -/
-theorem quiet_item [Nonempty ο] [DecidableEq μ] (w : JointWay) (l : μ) (C : κ → ℝ)
+lemma quiet_item [Nonempty ο] [DecidableEq μ] (w : JointWay) (l : μ) (C : κ → ℝ)
     (i : JointItem ι κ μ ρ Λ ζ ο) (hi : i.Sound) (θ : ι → ℝ)
     (hy : ∀ j, (i.reading j).marker = l →
       (i.reading j).value = (i.reading j).own ⬝ᵥ θ + (i.reading j).shared ⬝ᵥ C) :

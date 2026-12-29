@@ -23,22 +23,22 @@ def Plain : JointLife ο → Prop
   | .between _ _ m => m = none
   | .running _ => True
 
-theorem one_surv (t : ℝ) : jointSurv w (fun _ : ο => α) (fun _ => β) E t
+lemma one_surv (t : ℝ) : jointSurv w (fun _ : ο => α) (fun _ => β) E t
     = Real.exp (-jointCum w α β (E default) t) := by
   simp [jointSurv]
 
-theorem failed_ge {t m C : ℝ} (hm : 0 ≤ m) (h1 : m ≤ jointHaz w α β (E default) t)
+lemma failed_ge {t m C : ℝ} (hm : 0 ≤ m) (h1 : m ≤ jointHaz w α β (E default) t)
     (h2 : jointCum w α β (E default) t ≤ C) :
     m * Real.exp (-C) ≤ jointLifeTerm w (fun _ : ο => α) (fun _ => β) E (.failed t none) := by
   simp only [jointLifeTerm, one_surv, Fintype.sum_unique]
   exact mul_le_mul h1 (Real.exp_le_exp.2 (neg_le_neg h2)) (Real.exp_pos _).le (hm.trans h1)
 
-theorem running_ge {t C : ℝ} (h2 : jointCum w α β (E default) t ≤ C) :
+lemma running_ge {t C : ℝ} (h2 : jointCum w α β (E default) t ≤ C) :
     Real.exp (-C) ≤ jointLifeTerm w (fun _ : ο => α) (fun _ => β) E (.running t) := by
   simp only [jointLifeTerm, one_surv]
   exact Real.exp_le_exp.2 (neg_le_neg h2)
 
-theorem between_ge {l u : ℝ} (h1 : jointCum w α β (E default) l ≤ 1 / 4)
+lemma between_ge {l u : ℝ} (h1 : jointCum w α β (E default) l ≤ 1 / 4)
     (h2 : 2 ≤ jointCum w α β (E default) u) :
     1 / 2 ≤ jointLifeTerm w (fun _ : ο => α) (fun _ => β) E (.between l u none) := by
   simp only [jointLifeTerm, one_surv]
@@ -59,7 +59,7 @@ end One
 /-! ### Integrals -/
 
 /-- An integral over a function that rises at the rate `r` up to its end. -/
-theorem integral_rise {f : ℝ → ℝ} {T M r : ℝ} (hT : 0 ≤ T) (hr : 0 < r) (hM : 0 ≤ M)
+lemma integral_rise {f : ℝ → ℝ} {T M r : ℝ} (hT : 0 ≤ T) (hr : 0 < r) (hM : 0 ≤ M)
     (hf : IntervalIntegrable f volume 0 T)
     (h : ∀ x, 0 < x → x ≤ T → f x ≤ M * Real.exp (-(r * (T - x)))) :
     ∫ x in (0 : ℝ)..T, f x ≤ M / r := by
@@ -81,7 +81,7 @@ theorem integral_rise {f : ℝ → ℝ} {T M r : ℝ} (hT : 0 ≤ T) (hr : 0 < r
         simp only [sub_self, mul_zero, neg_zero, Real.exp_zero, mul_one]
         linarith
 
-theorem integral_flat {f : ℝ → ℝ} {T M : ℝ} (hT : 0 ≤ T) (hf : IntervalIntegrable f volume 0 T)
+lemma integral_flat {f : ℝ → ℝ} {T M : ℝ} (hT : 0 ≤ T) (hf : IntervalIntegrable f volume 0 T)
     (h : ∀ x, 0 < x → x ≤ T → f x ≤ M) : ∫ x in (0 : ℝ)..T, f x ≤ T * M := by
   calc ∫ x in (0 : ℝ)..T, f x ≤ ∫ _x in (0 : ℝ)..T, M :=
         intervalIntegral.integral_mono_on_of_le_Ioo hT hf intervalIntegrable_const
@@ -89,11 +89,11 @@ theorem integral_flat {f : ℝ → ℝ} {T M : ℝ} (hT : 0 ≤ T) (hf : Interva
     _ = T * M := by rw [intervalIntegral.integral_const, smul_eq_mul, sub_zero]
 
 /-- The cumulative hazard is the integral of the hazard. -/
-theorem cum_eq_integral (α β : ℝ) (η : ℝ → ℝ) (t : ℝ) :
+lemma cum_eq_integral (α β : ℝ) (η : ℝ → ℝ) (t : ℝ) :
     jointCum .hazard α β η t = ∫ x in (0 : ℝ)..t, jointHaz .hazard α β η x := rfl
 
 /-- The cumulative hazard is at least the least hazard in an interval times its length. -/
-theorem cum_ge {α β : ℝ} (hα : 0 < α) (hβ : 0 < β) {η : ℝ → ℝ} (h : Tame η) {a b t m : ℝ}
+lemma cum_ge {α β : ℝ} (hα : 0 < α) (hβ : 0 < β) {η : ℝ → ℝ} (h : Tame η) {a b t m : ℝ}
     (ha : 0 ≤ a) (hab : a ≤ b) (hbt : b ≤ t)
     (hm : ∀ x, a < x → x < b → m ≤ jointHaz .hazard α β η x) :
     (b - a) * m ≤ jointCum .hazard α β η t := by
@@ -116,7 +116,7 @@ theorem cum_ge {α β : ℝ} (hα : 0 < α) (hβ : 0 < β) {η : ℝ → ℝ} (h
 noncomputable def lift (T₀ b t : ℝ) : ℝ := Real.log (t / T₀) + b * (t - T₀)
 
 /-- `g_b` lies below its tangents. -/
-theorem lift_le {T₀ b t x : ℝ} (hT : 0 < T₀) (ht : 0 < t) (hx : 0 < x) :
+lemma lift_le {T₀ b t x : ℝ} (hT : 0 < T₀) (ht : 0 < t) (hx : 0 < x) :
     lift T₀ b x ≤ lift T₀ b t - (1 / t + b) * (t - x) := by
   have h1 : Real.log (x / T₀) = Real.log (t / T₀) + Real.log (x / t) := by
     rw [← Real.log_mul (by positivity) (by positivity)]; congr 1; field_simp
@@ -131,9 +131,9 @@ variable {T₀ z V b K : ℝ} {η : ℝ → ℝ}
 /-- The scale at which the hazard is `β e ^ (z (V + g_b(t)))`. -/
 noncomputable def scaleAt (T₀ z : ℝ) : ℝ := T₀ ^ (z / (1 + z))
 
-theorem scaleAt_pos (hT : 0 < T₀) (z : ℝ) : 0 < scaleAt T₀ z := Real.rpow_pos_of_pos hT _
+lemma scaleAt_pos (hT : 0 < T₀) (z : ℝ) : 0 < scaleAt T₀ z := Real.rpow_pos_of_pos hT _
 
-theorem haz_eq (hT : 0 < T₀) (hz : 0 ≤ z) {t : ℝ} (ht : 0 < t) :
+lemma haz_eq (hT : 0 < T₀) (hz : 0 ≤ z) {t : ℝ} (ht : 0 < t) :
     jointHaz .hazard (scaleAt T₀ z) (1 + z) η t
       = (1 + z) * Real.exp (z * (V + lift T₀ b t) + (η t - z * (V + b * (t - T₀)))) := by
   have h1 : scaleAt T₀ z ^ (-(1 + z)) = Real.exp (-(z * Real.log T₀)) := by
@@ -149,7 +149,7 @@ theorem haz_eq (hT : 0 < T₀) (hz : 0 ≤ z) {t : ℝ} (ht : 0 < t) :
   congr 2
   ring
 
-theorem haz_le (hT : 0 < T₀) (hz : 0 ≤ z) {t : ℝ} (ht : 0 < t)
+lemma haz_le (hT : 0 < T₀) (hz : 0 ≤ z) {t : ℝ} (ht : 0 < t)
     (h : |η t - z * (V + b * (t - T₀))| ≤ K) :
     jointHaz .hazard (scaleAt T₀ z) (1 + z) η t
       ≤ (1 + z) * Real.exp K * Real.exp (z * (V + lift T₀ b t)) := by
@@ -157,7 +157,7 @@ theorem haz_le (hT : 0 < T₀) (hz : 0 ≤ z) {t : ℝ} (ht : 0 < t)
   have := (abs_le.1 h).2
   exact mul_le_mul_of_nonneg_left (Real.exp_le_exp.2 (by linarith)) (by linarith)
 
-theorem haz_ge (hT : 0 < T₀) (hz : 0 ≤ z) {t : ℝ} (ht : 0 < t)
+lemma haz_ge (hT : 0 < T₀) (hz : 0 ≤ z) {t : ℝ} (ht : 0 < t)
     (h : |η t - z * (V + b * (t - T₀))| ≤ K) :
     (1 + z) * Real.exp (-K) * Real.exp (z * (V + lift T₀ b t))
       ≤ jointHaz .hazard (scaleAt T₀ z) (1 + z) η t := by
@@ -167,7 +167,7 @@ theorem haz_ge (hT : 0 < T₀) (hz : 0 ≤ z) {t : ℝ} (ht : 0 < t)
 
 /-- Where `g_b` still rises at `T`, the cumulative hazard at `T` is at most a multiple of the hazard
 over its rate. -/
-theorem cum_rise (hT₀ : 0 < T₀) (hz : 0 < z) (h : Tame η) {T : ℝ} (hT : 0 < T)
+lemma cum_rise (hT₀ : 0 < T₀) (hz : 0 < z) (h : Tame η) {T : ℝ} (hT : 0 < T)
     (hη : ∀ t, 0 ≤ t → t ≤ T → |η t - z * (V + b * (t - T₀))| ≤ K) (hδ : 0 < 1 / T + b) :
     jointCum .hazard (scaleAt T₀ z) (1 + z) η T
       ≤ (1 + z) * Real.exp K * Real.exp (z * (V + lift T₀ b T)) / (z * (1 / T + b)) := by
@@ -181,7 +181,7 @@ theorem cum_rise (hT₀ : 0 < T₀) (hz : 0 < z) (h : Tame η) {T : ℝ} (hT : 0
   nlinarith
 
 /-- Where `V + g_b` stays below `-a`, the cumulative hazard is small. -/
-theorem cum_flat (hT₀ : 0 < T₀) (hz : 0 ≤ z) (h : Tame η) {T a : ℝ} (hT : 0 ≤ T)
+lemma cum_flat (hT₀ : 0 < T₀) (hz : 0 ≤ z) (h : Tame η) {T a : ℝ} (hT : 0 ≤ T)
     (hη : ∀ t, 0 ≤ t → t ≤ T → |η t - z * (V + b * (t - T₀))| ≤ K)
     (ha : ∀ x, 0 < x → x ≤ T → V + lift T₀ b x ≤ -a) :
     jointCum .hazard (scaleAt T₀ z) (1 + z) η T
@@ -195,7 +195,7 @@ theorem cum_flat (hT₀ : 0 < T₀) (hz : 0 ≤ z) (h : Tame η) {T a : ℝ} (hT
   nlinarith
 
 /-- Where `V + g_b` is above `a` over an interval, it is large. -/
-theorem cum_steep (hT₀ : 0 < T₀) (hz : 0 ≤ z) (h : Tame η) {c d T a : ℝ} (hc : 0 ≤ c) (hcd : c ≤ d)
+lemma cum_steep (hT₀ : 0 < T₀) (hz : 0 ≤ z) (h : Tame η) {c d T a : ℝ} (hc : 0 ≤ c) (hcd : c ≤ d)
     (hdT : d ≤ T) (hη : ∀ t, 0 ≤ t → t ≤ T → |η t - z * (V + b * (t - T₀))| ≤ K)
     (ha : ∀ x, c < x → x < d → a ≤ V + lift T₀ b x) :
     (d - c) * ((1 + z) * Real.exp (-K) * Real.exp (z * a))
@@ -208,11 +208,11 @@ theorem cum_steep (hT₀ : 0 < T₀) (hz : 0 ≤ z) (h : Tame η) {c d T a : ℝ
 
 /-! ### On the way -/
 
-theorem tendsto_inv_pow (n : ℕ) (hn : n ≠ 0) : Tendsto (fun s : ℝ => s⁻¹ ^ n) (𝓝[>] 0) atTop :=
+lemma tendsto_inv_pow (n : ℕ) (hn : n ≠ 0) : Tendsto (fun s : ℝ => s⁻¹ ^ n) (𝓝[>] 0) atTop :=
   (tendsto_pow_atTop hn).comp tendsto_inv_nhdsGT_zero
 
 /-- `(1 + x ^ 2) e ^ (- a x)` goes to 0, with `x = s ^ (-n)`. -/
-theorem tendsto_small {a : ℝ} (ha : 0 < a) (n : ℕ) (hn : n ≠ 0) :
+lemma tendsto_small {a : ℝ} (ha : 0 < a) (n : ℕ) (hn : n ≠ 0) :
     Tendsto (fun s : ℝ => (1 + (s⁻¹ ^ n) ^ 2) * Real.exp (-(a * s⁻¹ ^ n))) (𝓝[>] 0) (𝓝 0) := by
   have h : Tendsto (fun x : ℝ => (1 + x ^ 2) * Real.exp (-(a * x))) atTop (𝓝 0) := by
     have h1 := tendsto_rpow_mul_exp_neg_mul_atTop_nhds_zero 2 a ha
@@ -224,7 +224,7 @@ theorem tendsto_small {a : ℝ} (ha : 0 < a) (n : ℕ) (hn : n ≠ 0) :
     ring
   exact h.comp (tendsto_inv_pow n hn)
 
-theorem prod_zpow_sum {I : Type*} (S : Finset I) {s : ℝ} (hs : s ≠ 0) (e : I → ℤ) :
+lemma prod_zpow_sum {I : Type*} (S : Finset I) {s : ℝ} (hs : s ≠ 0) (e : I → ℤ) :
     ∏ i ∈ S, s ^ e i = s ^ ∑ i ∈ S, e i := by
   classical
   induction S using Finset.induction_on with
@@ -233,7 +233,7 @@ theorem prod_zpow_sum {I : Type*} (S : Finset I) {s : ℝ} (hs : s ≠ 0) (e : I
 
 /-- If each factor stays above a multiple of a power of `s`, as `s` goes to 0, and the powers add up
 to one below 0, the product has no upper limit. -/
-theorem prod_runs_off {I : Type*} [Fintype I] {F : ℝ → I → ℝ≥0∞} (e : I → ℤ) (he : ∑ i, e i < 0)
+lemma prod_runs_off {I : Type*} [Fintype I] {F : ℝ → I → ℝ≥0∞} (e : I → ℤ) (he : ∑ i, e i < 0)
     (h : ∀ i, ∃ c : ℝ, 0 < c ∧ ∀ᶠ s : ℝ in 𝓝[>] 0, ENNReal.ofReal (c * s ^ e i) ≤ F s i)
     {G : ℝ → Prop} (hG : ∀ᶠ s in 𝓝[>] 0, G s) {M : ℝ≥0∞} (hM : M < ⊤) :
     ∃ s : ℝ, 0 < s ∧ G s ∧ M < ∏ i, F s i := by

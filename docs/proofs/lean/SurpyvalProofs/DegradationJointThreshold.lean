@@ -19,14 +19,14 @@ open Surpyval.DegradationJointNoise Surpyval.DegradationJointLife
 noncomputable def calm (γ : Type*) [Fintype γ] : ℝ≥0∞ :=
   gaussianReal 0 1 (Icc (-1) 1) ^ Fintype.card γ
 
-theorem calm_ne_zero (γ : Type*) [Fintype γ] : calm γ ≠ 0 := by
+lemma calm_ne_zero (γ : Type*) [Fintype γ] : calm γ ≠ 0 := by
   refine pow_ne_zero _ fun h => ?_
   have := standard_interval (R := 1) (a := -1) (b := 1) fun x hx => abs_le.2 hx
   rw [h, nonpos_iff_eq_zero, ENNReal.ofReal_eq_zero] at this
   have := bell_pos 1
   linarith
 
-theorem calm_ne_top (γ : Type*) [Fintype γ] : calm γ ≠ ⊤ :=
+lemma calm_ne_top (γ : Type*) [Fintype γ] : calm γ ≠ ⊤ :=
   ENNReal.pow_ne_top (measure_ne_top _ _)
 
 theorem two_then_rest {γ : Type*} [Fintype γ] [DecidableEq γ] {i j : γ} (hij : i ≠ j)
@@ -126,7 +126,7 @@ structure Straight (i : JointItem ι κ μ ρ Λ ζ ο) (ia ib : ι) (r₀ : ρ)
 variable {ia ib : ι} {r₀ : ρ} {l₀ : Λ}
 
 omit [Fintype κ] [Fintype ρ] [Fintype Λ] [Fintype ζ] [Fintype ο] in
-theorem Way.valid {q : Way} (hq : q.Fine) :
+lemma Way.valid {q : Way} (hq : q.Fine) :
     (q.parameters ia ib r₀ l₀ : JointParameters ι κ μ ρ Λ ζ ο).Valid where
   cov := by
     have h := Matrix.posSemidef_self_mul_conjTranspose (q.factor ia ib)
@@ -137,7 +137,7 @@ theorem Way.valid {q : Way} (hq : q.Fine) :
 
 omit [Fintype κ] [Fintype Λ] [Fintype ζ] [Fintype ο] in
 /-- The path parameters by the numbers `x`. -/
-theorem Way.path (q : Way) (h : ia ≠ ib) {i : JointItem ι κ μ ρ Λ ζ ο}
+lemma Way.path (q : Way) (h : ia ≠ ib) {i : JointItem ι κ μ ρ Λ ζ ο}
     (hi : Straight i ia ib r₀ l₀) (x : ι → ℝ) (j : ι) :
     ((q.parameters ia ib r₀ l₀ : JointParameters ι κ μ ρ Λ ζ ο).mean *ᵥ i.who
         + q.factor ia ib *ᵥ x) j
@@ -165,7 +165,7 @@ theorem Way.path (q : Way) (h : ia ≠ ib) {i : JointItem ι κ μ ρ Λ ζ ο}
   split_ifs <;> ring
 
 omit [Fintype κ] [Fintype ρ] [Fintype Λ] [Fintype ζ] [Fintype ο] in
-theorem Way.inside {q : Way} (hq : q.Fine) (h : ia ≠ ib) (hV : 0 < q.sV) (hb : 0 < q.sb)
+lemma Way.inside {q : Way} (hq : q.Fine) (h : ia ≠ ib) (hV : 0 < q.sV) (hb : 0 < q.sb)
     (hε : 0 < q.ε) :
     (q.parameters ia ib r₀ l₀ : JointParameters ι κ μ ρ Λ ζ ο).Inside where
   cov := by
@@ -224,7 +224,7 @@ theorem Way.inside {q : Way} (hq : q.Fine) (h : ia ≠ ib) (hV : 0 < q.sV) (hb :
 
 omit [Fintype ρ] [Fintype Λ] [Fintype ζ] [Fintype ο] in
 /-- The readings' density on the paths of a bounded set. -/
-theorem readings_ge (i : JointItem ι κ μ ρ Λ ζ ο) (R : ℝ) :
+lemma readings_ge (i : JointItem ι κ μ ρ Λ ζ ο) (R : ℝ) :
     ∃ c : ℝ, 0 < c ∧ ∀ (q : Way) (θ : ι → ℝ), (∀ j, |θ j| ≤ R) →
       c ≤ jointReadings (q.parameters ia ib r₀ l₀) i θ := by
   refine ⟨∏ j, bell (|(i.reading j).value| + R * ∑ a, |(i.reading j).own a|),
@@ -249,7 +249,7 @@ def Way.Good (q : Way) (w : JointWay) (life : JointLife ο) (R Tm K k u v : ℝ)
 
 /-- One item on the way, from below: a multiple of `k p r`, where `p` and `r` are chances of the two
 numbers, in the one order or the other, on which the item's life adds at least `k`. -/
-theorem item_ge (w : JointWay) (h : ia ≠ ib) {i : JointItem ι κ μ ρ Λ ζ ο}
+lemma item_ge (w : JointWay) (h : ia ≠ ib) {i : JointItem ι κ μ ρ Λ ζ ο}
     (hi : Straight i ia ib r₀ l₀) (hst : JointItem.Steady i) (R Tm : ℝ) (hR : 1 ≤ R) :
     ∃ K : ℝ, 0 ≤ K ∧ ∃ c : ℝ, 0 < c ∧ ∀ q : Way, q.Fine → |q.T| ≤ R → ∀ k p r : ℝ, 0 ≤ k → 0 ≤ p →
       ((∃ I : Set ℝ, MeasurableSet I ∧ ∃ J : ℝ → Set ℝ, (∀ u, MeasurableSet (J u)) ∧

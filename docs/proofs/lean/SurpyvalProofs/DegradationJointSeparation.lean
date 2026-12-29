@@ -34,7 +34,7 @@ section Falls
 
 variable {A B A' B' : ο → ℝ} {E E' : ο → ℝ → ℝ} {o : ο} {r : ℝ} {w : JointWay}
 
-theorem surv_falls
+lemma surv_falls
     (hc : ∀ q t, 0 ≤ t → jointCum w (A' q) (B' q) (E' q) t
       = (if q = o then r else 1) * jointCum w (A q) (B q) (E q) t) {t : ℝ} (ht : 0 ≤ t) :
     jointSurv w A' B' E' t
@@ -53,7 +53,7 @@ theorem surv_falls
 
 omit [DecidableEq ο] in
 /-- Where the hazard stays, so does what a life adds. -/
-theorem life_stays
+lemma life_stays
     (hc : ∀ q t, 0 ≤ t → jointCum w (A' q) (B' q) (E' q) t = jointCum w (A q) (B q) (E q) t)
     (hh : ∀ q t, 0 ≤ t → jointHaz w (A' q) (B' q) (E' q) t = jointHaz w (A q) (B q) (E q) t)
     {life : JointLife ο} (hl : LifeSound life) :
@@ -77,7 +77,7 @@ theorem life_stays
       simp only [hh m x hx0, hs x hx0]
 
 /-- Where one mode's hazard falls, what a life adds that did not end by it rises. -/
-theorem life_rises (hA : ∀ q, 0 < A q) (hB : ∀ q, 0 < B q) (hE : ∀ q, Tame (E q))
+lemma life_rises (hA : ∀ q, 0 < A q) (hB : ∀ q, 0 < B q) (hE : ∀ q, Tame (E q))
     (hA' : ∀ q, 0 < A' q) (hB' : ∀ q, 0 < B' q) (hE' : ∀ q, Tame (E' q)) (hr : r < 1)
     (hc : ∀ q t, 0 ≤ t → jointCum w (A' q) (B' q) (E' q) t
       = (if q = o then r else 1) * jointCum w (A q) (B q) (E q) t)
@@ -134,7 +134,7 @@ end Falls
 
 /-! ### A product of integrals rises with one factor -/
 
-theorem prod_lt_of_le {I : Type*} [Fintype I] [DecidableEq I] {a b : I → ℝ≥0∞}
+lemma prod_lt_of_le {I : Type*} [Fintype I] [DecidableEq I] {a b : I → ℝ≥0∞}
     (h0 : ∀ i, a i ≠ 0) (hf : ∏ i, a i < ⊤) (hle : ∀ i, a i ≤ b i) (hlt : ∃ i, a i ≠ ⊤ → a i < b i) :
     ∏ i, a i < ∏ i, b i := by
   obtain ⟨i, hi⟩ := hlt
@@ -148,7 +148,7 @@ theorem prod_lt_of_le {I : Type*} [Fintype I] [DecidableEq I] {a b : I → ℝ�
         ENNReal.mul_lt_mul_left h1 h2 (hi h3)
     _ ≤ _ := by gcongr with j _; exact hle j
 
-theorem integral_rises {Θ : Type*} [MeasurableSpace Θ] {P : Measure Θ} [NeZero P] {f g : Θ → ℝ}
+lemma integral_rises {Θ : Type*} [MeasurableSpace Θ] {P : Measure Θ} [NeZero P] {f g : Θ → ℝ}
     (hf : Measurable f) (hg : Measurable g) (h0 : ∀ θ, 0 < f θ) :
     ((∫⁻ θ, ENNReal.ofReal (f θ) ∂P) ≠ 0) ∧
     ((∀ θ, f θ < g θ) → (∫⁻ θ, ENNReal.ofReal (f θ) ∂P) ≠ ⊤ →
@@ -186,27 +186,27 @@ noncomputable def turned (w : JointWay) (p : JointParameters ι κ μ ρ Λ ζ �
 variable {w : JointWay} {p : JointParameters ι κ μ ρ Λ ζ ο} {o : ο} {d₀ : ℝ} {δ : ζ → ℝ}
 
 omit [Fintype ο] [DecidableEq ι] [Fintype ρ] in
-theorem turned_exponent (i : JointItem ι κ μ ρ Λ ζ ο) (θ : ι → ℝ) (t : ℝ) :
+lemma turned_exponent (i : JointItem ι κ μ ρ Λ ζ ο) (θ : ι → ℝ) (t : ℝ) :
     jointExponent (turned w p o d₀ δ) i θ o t = jointExponent p i θ o t + pace w (p.shape o) * dotProduct δ i.covariate := by
   simp only [jointExponent, turned, Function.update_self, add_dotProduct, smul_dotProduct,
     smul_eq_mul]
   ring
 
 omit [Fintype ο] [DecidableEq ι] [Fintype ρ] in
-theorem turned_other {q : ο} (hq : q ≠ o) (i : JointItem ι κ μ ρ Λ ζ ο) (θ : ι → ℝ) :
+lemma turned_other {q : ο} (hq : q ≠ o) (i : JointItem ι κ μ ρ Λ ζ ο) (θ : ι → ℝ) :
     jointExponent (turned w p o d₀ δ) i θ q = jointExponent p i θ q := by
   funext t
   simp only [jointExponent, turned, Function.update_of_ne hq]
 
 omit [Fintype ο] [DecidableEq ι] [Fintype ρ] [Fintype ι] [Fintype κ] [Fintype Λ] [Fintype ζ] in
-theorem turned_scale (hp : ∀ q, 0 < p.scale q) (q : ο) :
+lemma turned_scale (hp : ∀ q, 0 < p.scale q) (q : ο) :
     0 < (turned w p o d₀ δ).scale q := by
   by_cases h : q = o
   · subst h; simp only [turned, Function.update_self]; exact mul_pos (hp _) (Real.exp_pos _)
   · simp only [turned, Function.update_of_ne h]; exact hp q
 
 omit [Fintype ο] [DecidableEq ι] [Fintype ρ] in
-theorem turned_cum_haz (hp : ∀ q, 0 < p.scale q) (i : JointItem ι κ μ ρ Λ ζ ο) (θ : ι → ℝ) (q : ο)
+lemma turned_cum_haz (hp : ∀ q, 0 < p.scale q) (i : JointItem ι κ μ ρ Λ ζ ο) (θ : ι → ℝ) (q : ο)
     (t : ℝ) (ht : 0 ≤ t) :
     jointCum w ((turned w p o d₀ δ).scale q) ((turned w p o d₀ δ).shape q)
         (jointExponent (turned w p o d₀ δ) i θ q) t
@@ -263,7 +263,7 @@ theorem turned_cum_haz (hp : ∀ q, 0 < p.scale q) (i : JointItem ι κ μ ρ Λ
 
 omit [DecidableEq ι] [Fintype ρ] in
 /-- On every path what the item's life adds does not fall, and rises where the item counts for it. -/
-theorem turned_life [Nonempty ο] (hp : p.Valid) {i : JointItem ι κ μ ρ Λ ζ ο} (hi : i.Sound)
+lemma turned_life [Nonempty ο] (hp : p.Valid) {i : JointItem ι κ μ ρ Λ ζ ο} (hi : i.Sound)
     (hst : JointItem.Steady i) (hf : MayBe o i.life → d₀ + dotProduct δ i.covariate = 0)
     (hr : ¬ MayBe o i.life → d₀ + dotProduct δ i.covariate ≤ 0) (θ : ι → ℝ) :
     jointLifeTerm w p.scale p.shape (jointExponent p i θ) i.life
@@ -292,7 +292,7 @@ theorem turned_life [Nonempty ο] (hp : p.Valid) {i : JointItem ι κ μ ρ Λ �
     exact ⟨h1.1, fun _ h2 => h1.2 h2⟩
 
 omit [DecidableEq ο] [DecidableEq ι] [Fintype ρ] in
-theorem chance_whole (hp : p.Valid) {i : JointItem ι κ μ ρ Λ ζ ο} (he : i.entry = 0)
+lemma chance_whole (hp : p.Valid) {i : JointItem ι κ μ ρ Λ ζ ο} (he : i.entry = 0)
     (hu : i.untl = none) (θ : ι → ℝ) :
     jointInData w p.scale p.shape (jointExponent p i θ) i.entry i.untl = 1 := by
   rw [he, hu]

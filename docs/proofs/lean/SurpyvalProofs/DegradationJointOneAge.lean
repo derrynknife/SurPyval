@@ -23,7 +23,7 @@ noncomputable def oneAgeWay (T₀ s : ℝ) : Way where
   α := scaleAt T₀ (s⁻¹ ^ 4)
   β := 1 + s⁻¹ ^ 4
 
-theorem oneAgeWay_fine {T₀ s : ℝ} (hT : 0 < T₀) (hs : 0 < s) (h1 : s ≤ 1) :
+lemma oneAgeWay_fine {T₀ s : ℝ} (hT : 0 < T₀) (hs : 0 < s) (h1 : s ≤ 1) :
     (oneAgeWay T₀ s).Fine where
   ε0 := by simp only [oneAgeWay]; positivity
   ε1 := pow_le_one₀ hs.le h1
@@ -37,7 +37,7 @@ variable {ι κ μ ρ Λ ζ ο : Type*} [Fintype ι] [DecidableEq ι] [Fintype �
   {ia ib : ι} {r₀ : ρ} {l₀ : Λ}
 
 omit [Unique ο] in
-theorem good_of_adds' {T₀ s : ℝ} {life : JointLife ο} {R Tm K k u v : ℝ} (hV : |s ^ 2 * u| ≤ R)
+lemma good_of_adds' {T₀ s : ℝ} {life : JointLife ο} {R Tm K k u v : ℝ} (hV : |s ^ 2 * u| ≤ R)
     (hb : |-(1 / T₀) + s * v| ≤ R)
     (h : Adds T₀ (s⁻¹ ^ 4) K Tm (s ^ 2 * u) (-(1 / T₀) + s * v) k life) :
     (oneAgeWay T₀ s).Good .hazard life R Tm K k u v :=
@@ -55,7 +55,7 @@ open Classical in
 noncomputable def ageOrder (T₀ : ℝ) (life : JointLife ο) : ℤ :=
   if life = .failed T₀ none then -1 else 0
 
-theorem oneAge_item (h : ia ≠ ib) {i : JointItem ι κ μ ρ Λ ζ ο} (hi : Straight i ia ib r₀ l₀)
+lemma oneAge_item (h : ia ≠ ib) {i : JointItem ι κ μ ρ Λ ζ ο} (hi : Straight i ia ib r₀ l₀)
     (hst : JointItem.Steady i) (hso : i.Sound) {T₀ : ℝ} (hT₀ : 0 < T₀) (hb : OneAge T₀ i.life) :
     ∃ c : ℝ, 0 < c ∧ ∀ᶠ s : ℝ in 𝓝[>] 0, ENNReal.ofReal (c * s ^ ageOrder T₀ i.life)
       ≤ jointSeen .hazard ((oneAgeWay T₀ s).parameters ia ib r₀ l₀) i := by

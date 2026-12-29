@@ -21,14 +21,14 @@ noncomputable def used (η : ℝ → ℝ) (t : ℝ) : ℝ := ∫ x in (0 : ℝ).
 
 variable {η : ℝ → ℝ}
 
-theorem ii_of_le {f g : ℝ → ℝ} {a b : ℝ} (hab : a ≤ b) (hf : Measurable f)
+lemma ii_of_le {f g : ℝ → ℝ} {a b : ℝ} (hab : a ≤ b) (hf : Measurable f)
     (hg : IntervalIntegrable g volume a b) (h : ∀ x, a < x → x ≤ b → |f x| ≤ g x) :
     IntervalIntegrable f volume a b := by
   rw [intervalIntegrable_iff_integrableOn_Ioc_of_le hab] at *
   refine Integrable.mono' hg hf.aestronglyMeasurable ?_
   exact (ae_restrict_mem measurableSet_Ioc).mono fun x hx => h x hx.1 hx.2
 
-theorem Tame.exp_ii (h : Tame η) {a b : ℝ} (ha : 0 ≤ a) (hab : a ≤ b) :
+lemma Tame.exp_ii (h : Tame η) {a b : ℝ} (ha : 0 ≤ a) (hab : a ≤ b) :
     IntervalIntegrable (fun x => Real.exp (η x)) volume a b := by
   obtain ⟨K, hK⟩ := h.bdd b
   refine ii_of_le hab (h.meas.exp) (g := fun _ => Real.exp K) intervalIntegrable_const
@@ -36,12 +36,12 @@ theorem Tame.exp_ii (h : Tame η) {a b : ℝ} (ha : 0 ≤ a) (hab : a ≤ b) :
   rw [abs_of_pos (Real.exp_pos _)]
   exact Real.exp_le_exp.2 ((le_abs_self _).trans (hK x (ha.trans h1.le) h2))
 
-theorem Tame.used_sub (h : Tame η) {a b : ℝ} (ha : 0 ≤ a) (hab : a ≤ b) :
+lemma Tame.used_sub (h : Tame η) {a b : ℝ} (ha : 0 ≤ a) (hab : a ≤ b) :
     used η b - used η a = ∫ x in a..b, Real.exp (η x) :=
   integral_interval_sub_left (h.exp_ii le_rfl (ha.trans hab)) (h.exp_ii le_rfl ha)
 
 /-- The age used up over an interval lies between multiples of its length. -/
-theorem Tame.used_between (h : Tame η) {K a b : ℝ} (ha : 0 ≤ a) (hab : a ≤ b)
+lemma Tame.used_between (h : Tame η) {K a b : ℝ} (ha : 0 ≤ a) (hab : a ≤ b)
     (hK : ∀ t, a ≤ t → t ≤ b → |η t| ≤ K) :
     (b - a) * Real.exp (-K) ≤ used η b - used η a
       ∧ used η b - used η a ≤ (b - a) * Real.exp K := by
@@ -54,21 +54,21 @@ theorem Tame.used_between (h : Tame η) {K a b : ℝ} (ha : 0 ≤ a) (hab : a �
     refine integral_mono_on hab (h.exp_ii ha hab) intervalIntegrable_const fun x hx => ?_
     exact Real.exp_le_exp.2 (abs_le.1 (hK x hx.1 hx.2)).2
 
-theorem used_zero : used η 0 = 0 := integral_same
+lemma used_zero : used η 0 = 0 := integral_same
 
-theorem Tame.used_lt (h : Tame η) {a b : ℝ} (ha : 0 ≤ a) (hab : a < b) : used η a < used η b := by
+lemma Tame.used_lt (h : Tame η) {a b : ℝ} (ha : 0 ≤ a) (hab : a < b) : used η a < used η b := by
   obtain ⟨K, hK⟩ := h.bdd b
   have := (h.used_between ha hab.le fun t h1 h2 => hK t (ha.trans h1) h2).1
   have : 0 < (b - a) * Real.exp (-K) := mul_pos (by linarith) (Real.exp_pos _)
   linarith
 
-theorem Tame.used_pos (h : Tame η) {t : ℝ} (ht : 0 < t) : 0 < used η t := by
+lemma Tame.used_pos (h : Tame η) {t : ℝ} (ht : 0 < t) : 0 < used η t := by
   simpa [used_zero] using h.used_lt le_rfl ht
 
-theorem used_nonneg {t : ℝ} (ht : 0 ≤ t) : 0 ≤ used η t :=
+lemma used_nonneg {t : ℝ} (ht : 0 ≤ t) : 0 ≤ used η t :=
   integral_nonneg ht fun _ _ => (Real.exp_pos _).le
 
-theorem measurable_primitive {Θ : Type*} [MeasurableSpace Θ] {f : Θ → ℝ → ℝ}
+lemma measurable_primitive {Θ : Type*} [MeasurableSpace Θ] {f : Θ → ℝ → ℝ}
     (hf : Measurable (Function.uncurry f)) :
     Measurable fun p : Θ × ℝ => ∫ x in (0 : ℝ)..p.2, f p.1 x := by
   have hA : MeasurableSet {q : (Θ × ℝ) × ℝ | 0 < q.2 ∧ q.2 ≤ q.1.2} := by
@@ -90,7 +90,7 @@ theorem measurable_primitive {Θ : Type*} [MeasurableSpace Θ] {f : Θ → ℝ �
     ← MeasureTheory.integral_indicator measurableSet_Ioc]
   rfl
 
-theorem Tame.used_meas (h : Tame η) : Measurable (used η) := by
+lemma Tame.used_meas (h : Tame η) : Measurable (used η) := by
   have h1 : Measurable (Function.uncurry fun (_ : Unit) x => Real.exp (η x)) :=
     h.meas.exp.comp measurable_snd
   have h2 := measurable_primitive h1
@@ -102,10 +102,10 @@ theorem Tame.used_meas (h : Tame η) : Measurable (used η) := by
 
 variable {α β : ℝ}
 
-theorem jointCum_zero (w : JointWay) (hβ : 0 < β) : jointCum w α β η 0 = 0 := by
+lemma jointCum_zero (w : JointWay) (hβ : 0 < β) : jointCum w α β η 0 = 0 := by
   cases w <;> simp [jointCum, hβ.ne']
 
-theorem jointHaz_pos (w : JointWay) (hα : 0 < α) (hβ : 0 < β) (h : Tame η) {t : ℝ} (ht : 0 < t) :
+lemma jointHaz_pos (w : JointWay) (hα : 0 < α) (hβ : 0 < β) (h : Tame η) {t : ℝ} (ht : 0 < t) :
     0 < jointHaz w α β η t := by
   cases w
   · simp only [jointHaz]; positivity
@@ -113,7 +113,7 @@ theorem jointHaz_pos (w : JointWay) (hα : 0 < α) (hβ : 0 < β) (h : Tame η) 
     simp only [used] at this
     simp only [jointHaz]; positivity
 
-theorem jointHaz_meas (w : JointWay) (h : Tame η) : Measurable (jointHaz w α β η) := by
+lemma jointHaz_meas (w : JointWay) (h : Tame η) : Measurable (jointHaz w α β η) := by
   have := h.meas
   cases w
   · change Measurable fun t : ℝ => β * α ^ (-β) * t ^ (β - 1) * Real.exp (η t)
@@ -122,7 +122,7 @@ theorem jointHaz_meas (w : JointWay) (h : Tame η) : Measurable (jointHaz w α �
     change Measurable fun t => β * α ^ (-β) * (used η t) ^ (β - 1) * Real.exp (η t)
     fun_prop
 
-theorem jointHaz_ii (w : JointWay) (hα : 0 < α) (hβ : 0 < β) (h : Tame η) {a b : ℝ} (ha : 0 ≤ a)
+lemma jointHaz_ii (w : JointWay) (hα : 0 < α) (hβ : 0 < β) (h : Tame η) {a b : ℝ} (ha : 0 ≤ a)
     (hab : a ≤ b) : IntervalIntegrable (jointHaz w α β η) volume a b := by
   obtain ⟨K, hK⟩ := h.bdd b
   have hr : ∀ c, IntervalIntegrable (fun x : ℝ => c * x ^ (β - 1)) volume a b := fun c =>
@@ -161,7 +161,7 @@ theorem jointHaz_ii (w : JointWay) (hα : 0 < α) (hβ : 0 < β) (h : Tame η) {
         ≤ β * α ^ (-β) * (x ^ (β - 1) * Real.exp (|β - 1| * K)) * Real.exp K := by gcongr
       _ = _ := by ring
 
-theorem jointCum_lt (w : JointWay) (hα : 0 < α) (hβ : 0 < β) (h : Tame η) {a b : ℝ} (ha : 0 ≤ a)
+lemma jointCum_lt (w : JointWay) (hα : 0 < α) (hβ : 0 < β) (h : Tame η) {a b : ℝ} (ha : 0 ≤ a)
     (hab : a < b) : jointCum w α β η a < jointCum w α β η b := by
   cases w
   · have h1 := jointHaz_ii .hazard hα hβ h ha hab.le
@@ -177,13 +177,13 @@ theorem jointCum_lt (w : JointWay) (hα : 0 < α) (hβ : 0 < β) (h : Tame η) {
     simp only [jointCum]
     gcongr
 
-theorem jointCum_le (w : JointWay) (hα : 0 < α) (hβ : 0 < β) (h : Tame η) {a b : ℝ} (ha : 0 ≤ a)
+lemma jointCum_le (w : JointWay) (hα : 0 < α) (hβ : 0 < β) (h : Tame η) {a b : ℝ} (ha : 0 ≤ a)
     (hab : a ≤ b) : jointCum w α β η a ≤ jointCum w α β η b := by
   rcases hab.eq_or_lt with rfl | hab
   · exact le_rfl
   · exact (jointCum_lt w hα hβ h ha hab).le
 
-theorem jointCum_pos (w : JointWay) (hα : 0 < α) (hβ : 0 < β) (h : Tame η) {t : ℝ} (ht : 0 < t) :
+lemma jointCum_pos (w : JointWay) (hα : 0 < α) (hβ : 0 < β) (h : Tame η) {t : ℝ} (ht : 0 < t) :
     0 < jointCum w α β η t := by
   simpa [jointCum_zero w hβ] using jointCum_lt w hα hβ h le_rfl ht
 
@@ -191,7 +191,7 @@ theorem jointCum_pos (w : JointWay) (hα : 0 < α) (hβ : 0 < β) (h : Tame η) 
 
 variable {Θ : Type*} [MeasurableSpace Θ] {e : Θ → ℝ → ℝ}
 
-theorem jointCum_meas₂ (w : JointWay) (he : Measurable (Function.uncurry e)) :
+lemma jointCum_meas₂ (w : JointWay) (he : Measurable (Function.uncurry e)) :
     Measurable fun p : Θ × ℝ => jointCum w α β (e p.1) p.2 := by
   cases w
   · refine measurable_primitive
@@ -203,7 +203,7 @@ theorem jointCum_meas₂ (w : JointWay) (he : Measurable (Function.uncurry e)) :
     simp only [jointCum]
     fun_prop
 
-theorem jointHaz_meas₂ (w : JointWay) (he : Measurable (Function.uncurry e)) :
+lemma jointHaz_meas₂ (w : JointWay) (he : Measurable (Function.uncurry e)) :
     Measurable fun p : Θ × ℝ => jointHaz w α β (e p.1) p.2 := by
   have h1 : Measurable fun p : Θ × ℝ => e p.1 p.2 := he
   cases w
@@ -217,19 +217,19 @@ theorem jointHaz_meas₂ (w : JointWay) (he : Measurable (Function.uncurry e)) :
 
 variable {ο : Type*} [Fintype ο] {A B : ο → ℝ} {E : ο → ℝ → ℝ}
 
-theorem at_age {G : Θ × ℝ → ℝ} (h : Measurable G) (t : ℝ) : Measurable fun θ => G (θ, t) :=
+lemma at_age {G : Θ × ℝ → ℝ} (h : Measurable G) (t : ℝ) : Measurable fun θ => G (θ, t) :=
   h.comp measurable_prodMk_right
 
-theorem at_path {G : Θ × ℝ → ℝ} (h : Measurable G) (θ : Θ) : Measurable fun t => G (θ, t) :=
+lemma at_path {G : Θ × ℝ → ℝ} (h : Measurable G) (θ : Θ) : Measurable fun t => G (θ, t) :=
   h.comp measurable_prodMk_left
 
-theorem jointSurv_meas₂ (w : JointWay) {F : Θ → ο → ℝ → ℝ}
+lemma jointSurv_meas₂ (w : JointWay) {F : Θ → ο → ℝ → ℝ}
     (hF : ∀ o, Measurable (Function.uncurry fun θ => F θ o)) :
     Measurable fun p : Θ × ℝ => jointSurv w A B (F p.1) p.2 := by
   simp only [jointSurv]
   exact (Finset.measurable_fun_sum _ fun o _ => jointCum_meas₂ w (hF o)).neg.exp
 
-theorem jointLifeTerm_meas (w : JointWay) {F : Θ → ο → ℝ → ℝ}
+lemma jointLifeTerm_meas (w : JointWay) {F : Θ → ο → ℝ → ℝ}
     (hF : ∀ o, Measurable (Function.uncurry fun θ => F θ o)) (life : JointLife ο) :
     Measurable fun θ => jointLifeTerm w A B (F θ) life := by
   have hS : ∀ t, Measurable fun θ => jointSurv w A B (F θ) t := by
@@ -261,14 +261,14 @@ theorem jointLifeTerm_meas (w : JointWay) {F : Θ → ο → ℝ → ℝ}
       rw [h4]
       exact h2.measurable.sub h3.measurable
 
-theorem jointSurv_meas (w : JointWay) (hE : ∀ o, Tame (E o)) : Measurable (jointSurv w A B E) := by
+lemma jointSurv_meas (w : JointWay) (hE : ∀ o, Tame (E o)) : Measurable (jointSurv w A B E) := by
   have h1 := jointSurv_meas₂ (Θ := Unit) (A := A) (B := B) w (F := fun _ => E)
     fun o => (hE o).meas.comp measurable_snd
   have h2 := at_path h1 ()
   exact h2
 
 /-- The part of the chance to fail by mode `o` next to an age is integrable. -/
-theorem part_ii (w : JointWay) (hA : ∀ o, 0 < A o) (hB : ∀ o, 0 < B o) (hE : ∀ o, Tame (E o))
+lemma part_ii (w : JointWay) (hA : ∀ o, 0 < A o) (hB : ∀ o, 0 < B o) (hE : ∀ o, Tame (E o))
     (o : ο) {a b : ℝ} (ha : 0 ≤ a) (hab : a ≤ b) :
     IntervalIntegrable (fun x => jointHaz w (A o) (B o) (E o) x * jointSurv w A B E x)
       volume a b := by
@@ -279,7 +279,7 @@ theorem part_ii (w : JointWay) (hA : ∀ o, 0 < A o) (hB : ∀ o, 0 < B o) (hE :
   rw [abs_of_pos (mul_pos h2 (jointSurv_pos _ _ _ _ _))]
   exact mul_le_of_le_one_right h2.le (jointSurv_le_one w hA hB _ hx.le)
 
-theorem jointSurv_lt [Nonempty ο] (w : JointWay) (hA : ∀ o, 0 < A o) (hB : ∀ o, 0 < B o)
+lemma jointSurv_lt [Nonempty ο] (w : JointWay) (hA : ∀ o, 0 < A o) (hB : ∀ o, 0 < B o)
     (hE : ∀ o, Tame (E o)) {a b : ℝ} (ha : 0 ≤ a) (hab : a < b) :
     jointSurv w A B E b < jointSurv w A B E a := by
   rw [jointSurv, jointSurv, Real.exp_lt_exp, neg_lt_neg_iff]
@@ -287,7 +287,7 @@ theorem jointSurv_lt [Nonempty ο] (w : JointWay) (hA : ∀ o, 0 < A o) (hB : �
     jointCum_lt w (hA o) (hB o) (hE o) ha hab
 
 /-- What a life adds is above 0. -/
-theorem jointLifeTerm_pos [Nonempty ο] (w : JointWay) (hA : ∀ o, 0 < A o) (hB : ∀ o, 0 < B o)
+lemma jointLifeTerm_pos [Nonempty ο] (w : JointWay) (hA : ∀ o, 0 < A o) (hB : ∀ o, 0 < B o)
     (hE : ∀ o, Tame (E o)) {life : JointLife ο} (hl : LifeSound life) :
     0 < jointLifeTerm w A B E life := by
   cases life with
@@ -322,7 +322,7 @@ structure JointItem.Steady (i : JointItem ι κ μ ρ Λ ζ ο) : Prop where
 variable {i : JointItem ι κ μ ρ Λ ζ ο}
 
 omit [Fintype ρ] [Fintype ο] [DecidableEq ι] in
-theorem Steady.exponent_meas₂ (h : JointItem.Steady i) (p : JointParameters ι κ μ ρ Λ ζ ο) (o : ο) :
+lemma Steady.exponent_meas₂ (h : JointItem.Steady i) (p : JointParameters ι κ μ ρ Λ ζ ο) (o : ο) :
     Measurable (Function.uncurry fun θ : ι → ℝ => jointExponent p i θ o) := by
   have h1 := h.own_meas
   have h2 := h.shared_meas
@@ -334,7 +334,7 @@ theorem Steady.exponent_meas₂ (h : JointItem.Steady i) (p : JointParameters ι
     (h2 l a).comp measurable_snd
   fun_prop
 
-theorem dot_le {γ : Type*} [Fintype γ] {a b : γ → ℝ} {K : ℝ} (h : ∀ j, |a j| ≤ K) :
+lemma dot_le {γ : Type*} [Fintype γ] {a b : γ → ℝ} {K : ℝ} (h : ∀ j, |a j| ≤ K) :
     |dotProduct a b| ≤ K * ∑ j, |b j| := by
   rw [Finset.mul_sum]
   refine (Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum fun j _ => ?_)
@@ -342,7 +342,7 @@ theorem dot_le {γ : Type*} [Fintype γ] {a b : γ → ℝ} {K : ℝ} (h : ∀ j
   exact mul_le_mul_of_nonneg_right (h j) (abs_nonneg _)
 
 omit [Fintype ρ] [Fintype ο] [DecidableEq ι] in
-theorem Steady.tame (h : JointItem.Steady i) (p : JointParameters ι κ μ ρ Λ ζ ο) (θ : ι → ℝ)
+lemma Steady.tame (h : JointItem.Steady i) (p : JointParameters ι κ μ ρ Λ ζ ο) (θ : ι → ℝ)
     (o : ο) : Tame (jointExponent p i θ o) where
   meas := at_path (G := fun q : (ι → ℝ) × ℝ => jointExponent p i q.1 o q.2)
     (Steady.exponent_meas₂ h p o) θ
@@ -359,7 +359,7 @@ theorem Steady.tame (h : JointItem.Steady i) (p : JointParameters ι κ μ ρ Λ
     · exact dot_le fun a => hK' l t a h0 h1
 
 omit [Fintype ρ] in
-theorem jointReadings_meas (p : JointParameters ι κ μ ρ Λ ζ ο) (i : JointItem ι κ μ ρ Λ ζ ο) :
+lemma jointReadings_meas (p : JointParameters ι κ μ ρ Λ ζ ο) (i : JointItem ι κ μ ρ Λ ζ ο) :
     Measurable (jointReadings p i) := by
   unfold jointReadings
   refine Finset.measurable_fun_prod _ fun j _ => ?_
@@ -367,7 +367,7 @@ theorem jointReadings_meas (p : JointParameters ι κ μ ρ Λ ζ ο) (i : Joint
   fun_prop
 
 omit [Fintype ρ] in
-theorem jointReadings_pos {p : JointParameters ι κ μ ρ Λ ζ ο} (hp : ∀ l, 0 < p.noise l)
+lemma jointReadings_pos {p : JointParameters ι κ μ ρ Λ ζ ο} (hp : ∀ l, 0 < p.noise l)
     (i : JointItem ι κ μ ρ Λ ζ ο) (θ : ι → ℝ) : 0 < jointReadings p i θ :=
   Finset.prod_pos fun j _ => ProbabilityTheory.gaussianPDFReal_pos _ _ _
     (Real.toNNReal_pos.2 (pow_pos (hp _) 2)).ne'

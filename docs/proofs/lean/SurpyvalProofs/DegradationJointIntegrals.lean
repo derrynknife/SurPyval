@@ -18,7 +18,7 @@ variable {ι κ μ ρ Λ ζ ο : Type*} [Fintype ι] [DecidableEq ι] [Fintype �
   [Fintype ζ] [Fintype ο] [Fintype μ] [DecidableEq μ] {own : ι → μ} {ofs : κ → μ}
 
 /-- The integral over the paths of a function of one parameter alone. -/
-theorem lintegral_one {p : JointParameters ι κ μ ρ Λ ζ ο} (hp : p.Valid)
+lemma lintegral_one {p : JointParameters ι κ μ ρ Λ ζ ο} (hp : p.Valid)
     (i : JointItem ι κ μ ρ Λ ζ ο) (j : ι) {f : ℝ → ℝ≥0∞} (hf : Measurable f) :
     ∫⁻ θ, f (θ j) ∂(jointPaths p i)
       = ∫⁻ x, f x ∂(gaussianReal ((p.mean *ᵥ i.who) j) (p.cov j j).toNNReal) := by
@@ -27,7 +27,7 @@ theorem lintegral_one {p : JointParameters ι κ μ ρ Λ ζ ο} (hp : p.Valid)
   exact h.lintegral_comp hf
 
 /-- The mean of `e ^ (- k (θ_j - c) ^ 2 / σ ^ 2)`. -/
-theorem one_square {p : JointParameters ι κ μ ρ Λ ζ ο} (hp : p.Valid)
+lemma one_square {p : JointParameters ι κ μ ρ Λ ζ ο} (hp : p.Valid)
     (i : JointItem ι κ μ ρ Λ ζ ο) (j : ι) {k : ℝ} (hk : 0 ≤ k) (c : ℝ) :
     ∫⁻ θ, ENNReal.ofReal (Real.exp (-(k * ((θ j - c) / p.noise (own j)) ^ 2))) ∂(jointPaths p i)
       = ENNReal.ofReal ((Real.sqrt (1 + 2 * k * (p.cov j j / p.noise (own j) ^ 2)))⁻¹
@@ -48,7 +48,7 @@ theorem one_square {p : JointParameters ι κ μ ρ Λ ζ ο} (hp : p.Valid)
 
 /-- The least of these over the parameters `j`: it falls with the spread as `W ^ (-1/2)`, all but a
 part as small as one likes, and with the distance of the mean from the centre. -/
-theorem least_square (own : ι → μ) {k δ : ℝ} (hk : 0 < k) (hδ : 0 < δ) (hδ1 : δ < 1) :
+lemma least_square (own : ι → μ) {k δ : ℝ} (hk : 0 < k) (hδ : 0 < δ) (hδ1 : δ < 1) :
     ∃ A b : ℝ, 0 < A ∧ 0 < b ∧ ∀ (p : JointParameters ι κ μ ρ Λ ζ ο), p.Valid →
       ∀ (i : JointItem ι κ μ ρ Λ ζ ο) (c : ι → ℝ) (X : ℝ≥0∞),
         X ≤ 1 → (∀ j, X ≤ ENNReal.ofReal
@@ -166,7 +166,7 @@ def KnownAge (i : JointItem ι κ μ ρ Λ ζ ο) : Prop := ∃ T m, i.life = .f
 noncomputable def failFactor (ofs : κ → μ) (p : JointParameters ι κ μ ρ Λ ζ ο) : ℝ :=
   (1 + noises p) * (1 + sharedSize ofs p)
 
-theorem one_le_failFactor {p : JointParameters ι κ μ ρ Λ ζ ο} (hp : p.Valid) :
+lemma one_le_failFactor {p : JointParameters ι κ μ ρ Λ ζ ο} (hp : p.Valid) :
     1 ≤ failFactor ofs p := by
   have h1 := noises_nonneg hp
   have h2 := sharedSize_nonneg (ofs := ofs) hp
@@ -174,7 +174,7 @@ theorem one_le_failFactor {p : JointParameters ι κ μ ρ Λ ζ ο} (hp : p.Val
 
 open Classical in
 /-- An item whose readings determine its path. -/
-theorem determined_le (w : JointWay) (ofs : κ → μ) {i : JointItem ι κ μ ρ Λ ζ ο} (hi : i.Sound)
+lemma determined_le (w : JointWay) (ofs : κ → μ) {i : JointItem ι κ μ ρ Λ ζ ο} (hi : i.Sound)
     (hst : JointItem.Steady i) (hset : ∀ T m, i.life = .failed T m → Settles i T) (B : ℝ)
     {G c₀ : ℝ} {c : (κ → ℝ) → ι → ℝ} (hG : 0 < G) (hc₀ : 0 ≤ c₀)
     (hc : ∀ C, ‖c C‖ ≤ c₀ * (1 + ‖C‖))
@@ -301,7 +301,7 @@ theorem determined_le (w : JointWay) (ofs : κ → μ) {i : JointItem ι κ μ �
   simp only [D]; ring
 
 /-- An item that did not fail at a known age. -/
-theorem other_le (w : JointWay) {i : JointItem ι κ μ ρ Λ ζ ο} (hi : i.Sound)
+lemma other_le (w : JointWay) {i : JointItem ι κ μ ρ Λ ζ ο} (hi : i.Sound)
     (hst : JointItem.Steady i) (hkn : ¬ KnownAge i) (B : ℝ) {p : JointParameters ι κ μ ρ Λ ζ ο}
     (hp : p.Valid) :
     jointSeen w p i ≤ ENNReal.ofReal (inverses p i * Real.exp (-(least p i / 4))) := by
@@ -325,7 +325,7 @@ theorem other_le (w : JointWay) {i : JointItem ι κ μ ρ Λ ζ ο} (hi : i.Sou
 
 /-- An item that failed at a known age and whose readings do not determine its path. `Ω` is any bound
 of the other items' distances by which its own mean is bounded. -/
-theorem failed_le (w : JointWay) (ofs : κ → μ) {i : JointItem ι κ μ ρ Λ ζ ο} (hi : i.Sound)
+lemma failed_le (w : JointWay) (ofs : κ → μ) {i : JointItem ι κ μ ρ Λ ζ ο} (hi : i.Sound)
     (hst : JointItem.Steady i) (hset : ∀ T m, i.life = .failed T m → Settles i T)
     (hkn : KnownAge i) (B : ℝ) {c₁ : ℝ} (hc₁ : 0 ≤ c₁) :
     ∃ A : ℝ, 0 < A ∧ ∀ p : JointParameters ι κ μ ρ Λ ζ ο, p.Valid → Boxed B p → ∀ Ω : ℝ, 0 ≤ Ω →

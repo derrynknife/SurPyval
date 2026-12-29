@@ -76,7 +76,7 @@ section Density
 
 variable {α β : ℝ} {η : ℝ → ℝ}
 
-theorem mul_exp_le (y : ℝ) {a : ℝ} (ha : 0 < a) : y * Real.exp (-(a * y)) ≤ 1 / a := by
+lemma mul_exp_le (y : ℝ) {a : ℝ} (ha : 0 < a) : y * Real.exp (-(a * y)) ≤ 1 / a := by
   have h1 := Real.add_one_le_exp (a * y)
   rw [Real.exp_neg, le_div_iff₀ ha, mul_comm, ← mul_assoc, ← div_eq_mul_inv,
     div_le_one (Real.exp_pos _)]
@@ -84,7 +84,7 @@ theorem mul_exp_le (y : ℝ) {a : ℝ} (ha : 0 < a) : y * Real.exp (-(a * y)) �
 
 /-- If the exponent has not risen faster than at the rate `k` since the age `T₁`, the density of the
 failure is at most a multiple of `1 + k`. -/
-theorem density_le (w : JointWay) {T₁ T B : ℝ} (h0 : 0 ≤ T₁) (hT : T₁ < T) :
+lemma density_le (w : JointWay) {T₁ T B : ℝ} (h0 : 0 ≤ T₁) (hT : T₁ < T) :
     ∃ c : ℝ, 0 < c ∧ ∀ (α β k : ℝ) (η : ℝ → ℝ), 0 < α → 0 < β → β ≤ Real.exp B → 0 ≤ k → Tame η →
       (∀ x, T₁ ≤ x → x ≤ T → η T - k * (T - x) ≤ η x) →
       jointHaz w α β η T * Real.exp (-jointCum w α β η T) ≤ c * (1 + k) := by
@@ -236,7 +236,7 @@ theorem smooth_settles {f g : ℝ → ℝ} {T₁ T lag : ℝ} (hg : ContDiff ℝ
   rw [show T - lag - (s - lag) = T - s by ring, abs_of_nonneg (by linarith)]
 
 /-- The size of a vector: its largest entry. -/
-theorem sum_abs_le {γ : Type*} [Fintype γ] (v : γ → ℝ) : ∑ a, |v a| ≤ Fintype.card γ * ‖v‖ := by
+lemma sum_abs_le {γ : Type*} [Fintype γ] (v : γ → ℝ) : ∑ a, |v a| ≤ Fintype.card γ * ‖v‖ := by
   calc ∑ a, |v a| ≤ ∑ _a : γ, ‖v‖ := Finset.sum_le_sum fun a _ => norm_le_pi_norm v a
     _ = _ := by simp
 

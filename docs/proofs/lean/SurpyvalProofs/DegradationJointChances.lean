@@ -15,22 +15,22 @@ open Surpyval.DegradationJointModel
 /-- The standard normal density at `R`. -/
 noncomputable def bell (R : ℝ) : ℝ := gaussianPDFReal 0 1 R
 
-theorem bell_pos (R : ℝ) : 0 < bell R := gaussianPDFReal_pos _ _ _ one_ne_zero
+lemma bell_pos (R : ℝ) : 0 < bell R := gaussianPDFReal_pos _ _ _ one_ne_zero
 
-theorem bell_le {x R : ℝ} (h : |x| ≤ R) : bell R ≤ bell x := by
+lemma bell_le {x R : ℝ} (h : |x| ≤ R) : bell R ≤ bell x := by
   simp only [bell, gaussianPDFReal, sub_zero, NNReal.coe_one, mul_one]
   have := sq_le_sq' (abs_le.1 h).1 (abs_le.1 h).2
   gcongr
 
 /-- The chance of an interval is at least its length times the least density in it. -/
-theorem standard_interval {R a b : ℝ} (h : ∀ x ∈ Icc a b, |x| ≤ R) :
+lemma standard_interval {R a b : ℝ} (h : ∀ x ∈ Icc a b, |x| ≤ R) :
     ENNReal.ofReal ((b - a) * bell R) ≤ gaussianReal 0 1 (Icc a b) := by
   rw [gaussianReal_apply 0 one_ne_zero, mul_comm, ENNReal.ofReal_mul (bell_pos R).le,
     ← Real.volume_Icc, ← setLIntegral_const]
   exact setLIntegral_mono' measurableSet_Icc fun x hx => ENNReal.ofReal_le_ofReal (bell_le (h x hx))
 
 /-- The chance of a box is the product. -/
-theorem independents_box {γ : Type*} [Fintype γ] (s : γ → Set ℝ) :
+lemma independents_box {γ : Type*} [Fintype γ] (s : γ → Set ℝ) :
     independents γ (univ.pi s) = ∏ j, gaussianReal 0 1 (s j) := Measure.pi_pi _ _
 
 /-- The paths next to one path on which rows `X j` change by at most `s`: their chance is at least a

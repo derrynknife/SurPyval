@@ -24,7 +24,7 @@ noncomputable def thresholdWay (z : ℝ) : Way where
   α := 1
   β := 1 + z
 
-theorem thresholdWay_fine {z : ℝ} (hz : 0 ≤ z) : (thresholdWay z).Fine where
+lemma thresholdWay_fine {z : ℝ} (hz : 0 ≤ z) : (thresholdWay z).Fine where
   ε0 := le_rfl
   ε1 := zero_le_one
   z0 := hz
@@ -32,7 +32,7 @@ theorem thresholdWay_fine {z : ℝ} (hz : 0 ≤ z) : (thresholdWay z).Fine where
   α0 := one_pos
   β0 := by simp only [thresholdWay]; linarith
 
-theorem top_small (C K : ℝ) {a c : ℝ} (ha : 0 < a) (hc : 0 < c) :
+lemma top_small (C K : ℝ) {a c : ℝ} (ha : 0 < a) (hc : 0 < c) :
     ∀ᶠ z : ℝ in atTop, C * ((1 + z) * Real.exp K * Real.exp (-(z * a))) ≤ c := by
   have h1 := tendsto_rpow_mul_exp_neg_mul_atTop_nhds_zero 1 a ha
   have h2 := tendsto_rpow_mul_exp_neg_mul_atTop_nhds_zero 0 a ha
@@ -48,7 +48,7 @@ variable {ι κ μ ρ Λ ζ ο : Type*} [Fintype ι] [DecidableEq ι] [Fintype �
   {ia ib : ι} {r₀ : ρ} {l₀ : Λ}
 
 omit [Unique ο] in
-theorem good_of_adds₁ {z : ℝ} {life : JointLife ο} {R Tm K k u v : ℝ} (hV : |u| ≤ R)
+lemma good_of_adds₁ {z : ℝ} {life : JointLife ο} {R Tm K k u v : ℝ} (hV : |u| ≤ R)
     (hb : |v| ≤ R) (h : Adds 1 z K Tm (u + v) v k life) :
     (thresholdWay z).Good .hazard life R Tm K k u v := by
   refine ⟨by simpa [thresholdWay] using hV, by simpa [thresholdWay] using hb, fun E hE hη => ?_⟩
@@ -61,10 +61,10 @@ theorem good_of_adds₁ {z : ℝ} {life : JointLife ο} {R Tm K k u v : ℝ} (hV
   rw [h1] at this
   exact this
 
-theorem lift_one (u v x : ℝ) : u + v + lift 1 v x = u + v * x + Real.log x := by
+lemma lift_one (u v x : ℝ) : u + v + lift 1 v x = u + v * x + Real.log x := by
   simp only [lift, div_one]; ring
 
-theorem never_item (h : ia ≠ ib) {i : JointItem ι κ μ ρ Λ ζ ο} (hi : Straight i ia ib r₀ l₀)
+lemma never_item (h : ia ≠ ib) {i : JointItem ι κ μ ρ Λ ζ ο} (hi : Straight i ia ib r₀ l₀)
     (hst : JointItem.Steady i) (hso : i.Sound) (hb : Plain i.life) :
     ∃ c : ℝ, 0 < c ∧ ∀ᶠ z : ℝ in atTop,
       ENNReal.ofReal c ≤ jointSeen .hazard ((thresholdWay z).parameters ia ib r₀ l₀) i := by
