@@ -905,7 +905,8 @@ class ParametricSearches(EstimateAtOneHalf):
         if self._user_fixed_idx():
             return least
         if far is None:
-            if only is None:
+            # (the walked searches have ``TailRegion.members`` for it)
+            if only is None and self._BY_LINES:
                 least = self._lr_not_short(idx, value, path, least)
             return least
         coords, _ = self._lr_coords()
@@ -1025,9 +1026,7 @@ class ParametricSearches(EstimateAtOneHalf):
         """These searches without the lines (``_BY_LINES``), kept."""
         kept = self.__dict__.get("_lr_walked_kept")
         if kept is None:
-            kept = self.__dict__["_lr_walked_kept"] = WalkedSearches(
-                self.model
-            )
+            kept = self.__dict__["_lr_walked_kept"] = WalkedSearches(self)
         return kept
 
     def _lr_function_sides(
@@ -1785,6 +1784,11 @@ class WalkedSearches(ParametricSearches):
 
     _BY_LINES = False
 
+    def __init__(self, asked: ParametricSearches) -> None:
+        super().__init__(asked.model)
+        #: The searches whose parameters' sides the region is taken within
+        self._asked = asked
+
     def _cb_lr_psi_bounds(
         self,
         psi_of: Callable[[npt.NDArray], float],
@@ -1796,55 +1800,56 @@ class WalkedSearches(ParametricSearches):
         *region: Any,
         **options: Any,
     ) -> tuple[float, float]:
-        """``ParametricSearches._cb_lr_psi_bounds``, started also from the
-        member at which ``psi_of`` is most extreme of those that the region's
-        own look around has (``TailRegion.members``), as the walks' points do
-        not reach all of its far corners: a GumbelLEV's lower hazard was 6e-11
-        for 0. A bound that is still short of that member's value is that
-        value, and counts as not settled."""
-        box, seeds, trace = region
-        coords = self._lr_coords()[0]
-        far = region_of(self)
-        members = [] if far is None else far.members(crit)
-        with np.errstate(all="ignore"):
-            points = [
-                np.array([c.to_u(v) for c, v in zip(coords, theta)])
-                for theta in members
-            ]
-            kept = [
-                (float(psi_of(theta)), u)
-                for theta, u in zip(members, points)
-                if all(
-                    (low is None or v >= low) and (high is None or v <= high)
-                    for v, (low, high) in zip(u, box)
+        """``ParametricSearches._cb_lr_psi_bounds``, taken out to the extreme
+        that the region's own look around has (``TailRegion.extreme``), as the
+        walks do not reach all of its far corners: a GumbelLEV's lower hazard
+        was 6e-11 for 0. A side can only move outwards, to a value that the
+        level allows."""
+        unsettled: set[float] = set()
+        found = super()._cb_lr_psi_bounds(
+            psi_of,
+            free,
+            crit,
+            want_lower,
+            want_upper,
+            ends,
+            *region,
+            **{**options, "unsettled": unsettled},
+        )
+        around = region_of(self)
+        out = list(found)
+        if around is not None:
+            corners = [
+                around.of(
+                    np.array(
+                        [
+                            self._asked._lr_param_side(j, crit, d)
+                            for j in (0, 1)
+                        ]
+                    )
                 )
+                for d in (-1, 1)
             ]
-        kept = [(value, u) for value, u in kept if not np.isnan(value)]
-        out = [np.nan, np.nan]
-        unsettled = options.get("unsettled")
-        for k, (want, way) in enumerate(
-            ((want_lower, -1.0), (want_upper, 1.0))
-        ):
-            if not want:
-                continue
-            more = list(seeds), trace
-            best = max(kept, key=lambda v: way * v[0]) if kept else None
-            if best is not None:
-                more = (
-                    [*seeds, [best[1]]],
-                    None if trace is None else [*trace, best[1]],
-                )
-            out[k] = super()._cb_lr_psi_bounds(
-                psi_of, free, crit, k == 0, k == 1, ends, box, *more, **options
-            )[k]
-            if best is None:
-                continue
-            value = min(max(best[0], ends[0]), ends[1])
-            short = way * (value - out[k])
-            if not short <= 1e-6 * max(1.0, abs(value)):
-                out[k] = value
-                if unsettled is not None:
-                    unsettled.add(way)
+            sides = [(min(v), max(v)) for v in zip(*corners)]
+            for k, way in enumerate((-1.0, 1.0)):
+                if not (want_lower, want_upper)[k]:
+                    continue
+                theirs = around.extreme(psi_of, crit, way, sides)
+                if theirs is None:
+                    continue
+                value = min(max(theirs[0], ends[0]), ends[1])
+                further = way * (value - out[k])
+                same = _LR_THE_SAME * max(1.0, abs(value))
+                if not further <= same:
+                    out[k] = value
+                    unsettled.discard(way)
+                    if not theirs[1]:
+                        unsettled.add(way)
+                elif further >= -same:
+                    # (two searches of different kinds agree)
+                    unsettled.discard(way)
+        if options.get("unsettled") is not None:
+            options["unsettled"].update(unsettled)
         return out[0], out[1]
 
 

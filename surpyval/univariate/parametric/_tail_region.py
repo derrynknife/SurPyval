@@ -32,6 +32,7 @@ from typing import Any
 import numpy as np
 import numpy.typing as npt
 from scipy.optimize import brentq, minimize_scalar
+from scipy.special import log_ndtr
 
 #: The largest spread looked at, in the data's ranges: a chance of a window is
 #: then a difference of 1e-5 or more of its terms, good to 1e-10 or so
@@ -40,16 +41,19 @@ _WIDEST = 1e5
 _NARROWEST = 1e-6
 #: How many spreads from the data a location is looked at: the log of a density
 #: there is as large, and so is that of its window's chance. Their difference
-#: is good to 1e-8 or so, a tenth of ``_FLAT``, and to less further out
+#: is good to 1e-8 or so, a tenth of ``_FLAT``, and to less further out. (And
+#: how many widths of the narrowest window, for the same)
 _FAR = 1e7
 #: The most times of the data that the location is looked for around
 _AROUND = 8
 #: The most steps, each half as long again as the last, out to a crossing
 _STEPS = 60
-#: At how many spreads the members of the region are looked for
-_ROUND = 60
-#: ... and how often the way to an end of a stretch of them is halved
-_HALVES = 20
+#: At how many spreads a function's extreme over the region is looked for
+_ROUND = 120
+#: ... and how often the way to the end of a stretch of locations is halved
+_HALVES = 40
+#: ... and how often a place between two is looked for
+_ZOOMS = 4
 #: How many of the lowest places on a line are followed down
 _VALLEYS = 3
 #: A likelihood this far above the best there is is one that lost its digits.
@@ -66,8 +70,48 @@ _ON_IT = 1e-6
 _LOOKS = 60_000
 _ROWS = 2e8
 
+#: How many likelihoods of a scan cost what one of the package's does
+_TOGETHER = 50
+
 #: Where a location is, in spreads from a time of the data
 _NEAR = np.sinh(np.linspace(-6.5, 6.5, 27))
+
+
+def _less(q: Any) -> Any:
+    """``log(1 - exp(q))`` for ``q`` up to 0."""
+    return np.where(
+        q > -np.log(2.0), np.log(-np.expm1(q)), np.log1p(-np.exp(q))
+    )
+
+
+def _ln_first(z: Any) -> Any:
+    """The log of the chance of a smallest value up to ``z``."""
+    return np.where(z < -30.0, z, _less(-np.exp(z)))
+
+
+#: The logs of the density, of the survival and of the chance of a failure by
+#: ``z``, of each family's own law, for the looks along a line (``_scan``)
+_LAWS: dict[str, tuple[Callable[..., Any], ...]] = {
+    "Normal": (
+        lambda z: -0.5 * z * z - 0.5 * np.log(2.0 * np.pi),
+        lambda z: log_ndtr(-z),
+        log_ndtr,
+    ),
+    "Logistic": (
+        lambda z: -np.logaddexp(0.0, z) - np.logaddexp(0.0, -z),
+        lambda z: -np.logaddexp(0.0, z),
+        lambda z: -np.logaddexp(0.0, -z),
+    ),
+    "Gumbel": (lambda z: z - np.exp(z), lambda z: -np.exp(z), _ln_first),
+    "GumbelLEV": (
+        lambda z: -z - np.exp(-z),
+        lambda z: _ln_first(-z),
+        lambda z: -np.exp(-z),
+    ),
+}
+_LAWS["LogNormal"] = _LAWS["Normal"]
+_LAWS["LogLogistic"] = _LAWS["Logistic"]
+_LAWS["Weibull"] = _LAWS["Gumbel"]
 
 
 class _OutOfWork(Exception):
@@ -99,7 +143,23 @@ class TailRegion:
         self.looks = min(_LOOKS, int(_ROWS / (200 + rows)))
         self.taken = 0
         self.unseen = False
-        self._members: dict[float, list[npt.NDArray]] = {}
+        self._across: dict[tuple, list[tuple[float, float]]] = {}
+        self._rows = self._as_rows(searches.surv_data)
+        self._law = _LAWS[searches.dist.name]
+        # (the density is of the time, and the scan's of its log)
+        low, _, _, _, n, dead = self._rows
+        self._apart = float(np.sum((n * low)[dead])) if log else 0.0
+
+        # (the chance of a window is lost to rounding as the location's
+        # distance, or the spread, over the window's width)
+        with np.errstate(all="ignore"):
+            widths = np.r_[
+                self._rows[3] - self._rows[2],
+                (self._rows[1] - self._rows[0])[~self._rows[5]],
+            ]
+        thin = _FAR * float(np.min(widths[widths > 0], initial=np.inf))
+        self.furthest = max(thin, 10.0 * self.wide)
+        self.widest = min(_WIDEST * self.wide, thin)
 
     # -- the coordinates ----------------------------------------------------
 
@@ -129,6 +189,59 @@ class TailRegion:
             return np.inf
         return 2.0 * (nll - self.best)
 
+    def _as_rows(self, data: Any) -> tuple[npt.NDArray, ...]:
+        """The data as the scan takes them: each row's two ends, its window's
+        two, its count and whether it is a known failure."""
+        x = np.asarray(data.x, dtype=float)
+        x = x.reshape(len(x), -1)
+        c = np.asarray(data.c).ravel()
+        low, high = x[:, 0].copy(), x[:, -1].copy()
+        t = np.asarray(data.t, dtype=float).reshape(-1, 2)
+        first, last = t[:, 0].copy(), t[:, 1].copy()
+        with np.errstate(all="ignore"):
+            if self.log:
+                low, high, first, last = (
+                    np.where(v > 0, np.log(np.maximum(v, 0.0)), -np.inf)
+                    for v in (low, high, first, last)
+                )
+        low = np.where(c == -1, first, low)
+        high = np.where(c == 1, last, high)
+        n = np.asarray(data.n, dtype=float).ravel()
+        return low, high, first, last, n, c == 0
+
+    def _scan_nll(
+        self, place: npt.NDArray, spread: npt.NDArray
+    ) -> npt.NDArray:
+        """The negative log-likelihood of the location and spread at many
+        members together, but for ``_apart``: to look along a line with, and
+        for no end by itself."""
+        ln_f, ln_s, ln_ff = self._law
+        low, high, first, last, n, dead = self._rows
+        m, size = place[:, None], np.exp(spread)[:, None]
+
+        def mass(a: npt.NDArray, b: npt.NDArray) -> npt.NDArray:
+            a, b = (a - m) / size, (b - m) / size
+            s_a, s_b, f_a, f_b = ln_s(a), ln_s(b), ln_ff(a), ln_ff(b)
+            return np.where(
+                s_a < -np.log(2.0),
+                s_a + _less(s_b - s_a),
+                f_b + _less(f_a - f_b),
+            )
+
+        known = ln_f((low - m) / size) - spread[:, None]
+        value = np.where(dead, known, mass(low, high)) - mass(first, last)
+        return -np.sum(n * value, axis=1)
+
+    def _scan(self, place: npt.NDArray, spread: npt.NDArray) -> npt.NDArray:
+        """:meth:`deviance` at many members together (``_scan_nll``)."""
+        self.taken += 1 + place.size // _TOGETHER
+        if self.taken > self.looks:
+            raise _OutOfWork
+        nll = self._scan_nll(place, spread) + self._apart
+        with np.errstate(all="ignore"):
+            fine = np.isfinite(nll) & (nll >= self.best - _ABOVE)
+        return np.where(fine, 2.0 * (nll - self.best), np.inf)
+
     # -- the least along a line ---------------------------------------------
 
     def _places(self, spread: float) -> npt.NDArray:
@@ -145,14 +258,15 @@ class TailRegion:
         """Which places the digits hold at, at spreads ``size``, and a double
         holds the scale of a time. Past the last of them is not seen, as past
         the widest spread."""
-        near = np.abs(place - self.middle) < _FAR * size + 10.0 * self.wide
-        return near & (np.abs(place) < self.most)
+        gone = np.abs(place - self.middle)
+        near = gone < _FAR * size + 10.0 * self.wide
+        return near & (gone < self.furthest) & (np.abs(place) < self.most)
 
     def _spreads(self, from_: float, slope: float) -> npt.NDArray:
         """The logs of the spread that are looked at on the line ``m = from_ -
         s slope``: all over, and where it passes the data's times by so many
         spreads (between these it can be 300 of its widths to the next)."""
-        low, high = np.log(np.array([_NARROWEST, _WIDEST]) * self.wide)
+        low, high = np.log([_NARROWEST * self.wide, self.widest])
         out = [np.linspace(low, high, 72)]
         with np.errstate(all="ignore"):
             for t in self.around:
@@ -166,10 +280,12 @@ class TailRegion:
         self,
         f: Callable[[float], float],
         at: npt.NDArray,
+        values: npt.NDArray,
         enough: float,
         nearer: Callable[[float, float], float],
     ) -> float:
-        """The least of ``f``, from the lowest of its places ``at``; the first
+        """The least of ``f``, from the lowest of its places ``at``, by the
+        scan's ``values`` there; the first
         that is below ``enough`` will do. Where it is lowest at the last of
         them on either side, what is past that is not known (``unseen``),
         unless it has stopped falling there, since the place ``nearer``: the
@@ -179,15 +295,15 @@ class TailRegion:
         if self.unseen:
             # (all of the line is past what a double holds)
             return np.inf
-        values = np.array([f(float(v)) for v in at])
-        best = float(np.min(values, initial=np.inf))
+        best = f(float(at[int(np.argmin(values))]))
         if best < enough:
             return best
         low_, high_ = nearer(float(at[0]), 1.0), nearer(float(at[-1]), -1.0)
         first = min(int(np.searchsorted(at, low_)), at.size - 1)
         last = max(int(np.searchsorted(at, high_, side="right")) - 1, 0)
         self.unseen = any(
-            best == values[end] and not values[before] - best < _FLAT
+            np.min(values) == values[end]
+            and not values[before] - values[end] < _FLAT
             for end, before in (
                 (0, max(first, 1)),
                 (-1, min(last, at.size - 2)),
@@ -223,7 +339,9 @@ class TailRegion:
         def nearer(v: float, inwards: float) -> float:
             return v + inwards * float(np.log(2.0))
 
-        return self._least(f, self._spreads(from_, slope), enough, nearer)
+        at = self._spreads(from_, slope)
+        values = self._scan(from_ - np.exp(at) * slope, at)
+        return self._least(f, at, values, enough, nearer)
 
     def at_spread(self, spread: float, enough: float = -np.inf) -> float:
         """The least deviance at a log of the spread."""
@@ -233,63 +351,142 @@ class TailRegion:
             return 0.5 * (v + self.middle)
 
         return self._least(
-            lambda m: self.deviance(m, spread), at, enough, nearer
+            lambda m: self.deviance(m, spread),
+            at,
+            self._scan(at, np.full(at.size, spread)),
+            enough,
+            nearer,
         )
 
-    def members(self, crit: float) -> list[npt.NDArray]:
-        """Parameters that the level allows, from all over the region: at each
-        of ``_ROUND`` spreads both ends of every stretch of locations at which
-        the deviance is below ``crit``; kept."""
-        if crit in self._members:
-            return self._members[crit]
-        out: list[npt.NDArray] = []
-        low, high = np.log(np.array([_NARROWEST, _WIDEST]) * self.wide)
+    # -- the extreme of any function ------------------------------------------
+
+    def extreme(
+        self,
+        psi: Callable[[npt.NDArray], float],
+        crit: float,
+        way: float,
+        sides: list[tuple[float, float]],
+    ) -> tuple[float, bool] | None:
+        """The most extreme value (the least for ``way`` -1) of a function
+        ``psi`` of the parameters over the members that the level allows, of
+        those with a location and a log of the spread within ``sides``, and
+        whether it is one that turns within the spreads looked at. By a look at
+        ``_ROUND`` spreads, and from the best few of them on to the turn."""
+        low, high = np.log([_NARROWEST * self.wide, self.widest])
+        low, high = max(low, sides[1][0]), min(high, sides[1][1])
+        if not low < high:
+            return None
         self.taken = 0
+
+        def best_at(spread: float) -> tuple[float, npt.NDArray | None]:
+            out: tuple[float, npt.NDArray | None] = (-np.inf, None)
+
+            def value(m: float) -> float:
+                v = way * float(psi(self.theta(float(m), spread)))
+                return -np.inf if np.isnan(v) else v
+
+            for a, b in self._stretches(spread, crit):
+                a, b = max(a, sides[0][0]), min(b, sides[0][1])
+                if a > b:
+                    continue
+                places = np.linspace(a, b, 7)
+                found = [value(m) for m in places]
+                j = int(np.argmax(found))
+                top, at = found[j], float(places[j])
+                if 0 < j < 6 and top > max(found[0], found[-1]):
+                    turn = minimize_scalar(
+                        lambda m: -value(m),
+                        bounds=(places[j - 1], places[j + 1]),
+                        method="bounded",
+                    )
+                    if -turn.fun > top:
+                        top, at = -float(turn.fun), float(turn.x)
+                if top > out[0]:
+                    out = top, self.theta(at, spread)
+            return out
+
         with np.errstate(all="ignore"):
             try:
-                for spread in np.linspace(low, high, _ROUND):
-                    out += self._across(float(spread), crit)
+                grid = np.linspace(low, high, _ROUND)
+                looks = [best_at(float(v)) for v in grid]
+                tops = np.array([v for v, _ in looks])
+                padded = np.r_[-np.inf, tops, -np.inf]
+                peaks = np.flatnonzero(
+                    (tops > padded[:-2]) & (tops >= padded[2:])
+                )
+                last = _ROUND - 1
+                for j in peaks[np.argsort(-tops[peaks])][:_VALLEYS]:
+                    looks.append(looks[j])
+                    if np.isinf(tops[j]):
+                        continue
+                    a, b = grid[max(j - 1, 0)], grid[min(j + 1, last)]
+                    found = minimize_scalar(
+                        lambda v: -best_at(float(v))[0],
+                        bounds=(a, b),
+                        method="bounded",
+                        options={"xatol": 1e-9},
+                    )
+                    looks.append(best_at(float(found.x)))
             except _OutOfWork:
-                pass
-        self._members[crit] = out
-        return out
+                return None
+            top, theta = max(looks, key=lambda v: v[0])
+            if theta is None or top == -np.inf:
+                return None
+            self.taken = 0
+            if not self.deviance(*self.of(theta)) < crit + _ON_IT:
+                return None
+        at_edge = top in (tops[0], tops[-1]) and np.isfinite(top)
+        return way * top, not at_edge
 
-    def _across(self, spread: float, crit: float) -> list[npt.NDArray]:
-        """The members at one spread, as the ends of the stretches."""
+    def _stretches(
+        self, spread: float, crit: float
+    ) -> list[tuple[float, float]]:
+        """The stretches of locations that the level allows at one spread;
+        kept."""
+        key = spread, crit
+        if key in self._across:
+            return self._across[key]
 
-        def f(m: float) -> float:
-            return self.deviance(float(m), spread)
+        def f(m: npt.NDArray) -> npt.NDArray:
+            return self._scan(m, np.full(m.size, spread))
 
         at = self._places(spread)
+        self._across[key] = []
         if at.size < 2:
             return []
-        values = np.array([f(m) for m in at])
+        values = f(at)
         if not np.min(values) < crit:
             # (a stretch between two places)
             low = int(np.argmin(values))
             a, b = at[max(low - 1, 0)], at[min(low + 1, at.size - 1)]
-            found = minimize_scalar(f, bounds=(a, b), method="bounded")
-            if not found.fun < crit:
+            for _ in range(_ZOOMS):
+                more = np.linspace(a, b, 41)
+                found = f(more)
+                low = int(np.argmin(found))
+                if found[low] < crit:
+                    break
+                a, b = more[max(low - 1, 0)], more[min(low + 1, 40)]
+            else:
                 return []
-            low = int(np.searchsorted(at, found.x))
-            at = np.insert(at, low, found.x)
-            values = np.insert(values, low, found.fun)
-        inside = values < crit
-        ends = []
-        for j in np.flatnonzero(inside):
-            for k in (j - 1, j + 1):
-                if not 0 <= k < at.size:
-                    ends.append(at[j])
-                elif not inside[k]:
-                    here, there = at[j], at[k]
-                    for _ in range(_HALVES):
-                        half = 0.5 * (here + there)
-                        if f(half) < crit:
-                            here = half
-                        else:
-                            there = half
-                    ends.append(here)
-        return [self.theta(float(m), spread) for m in np.unique(ends)]
+            at, values = np.r_[at, more], np.r_[values, found]
+            order = np.argsort(at)
+            at, values = at[order], values[order]
+        turns = np.diff(np.r_[False, values < crit, False] * 1)
+        first = np.flatnonzero(turns == 1)
+        last = np.flatnonzero(turns == -1) - 1
+        here = np.r_[at[first], at[last]]
+        there = np.r_[
+            at[np.maximum(first - 1, 0)], at[np.minimum(last + 1, at.size - 1)]
+        ]
+        for _ in range(_HALVES):
+            half = 0.5 * (here + there)
+            allowed = f(half) < crit
+            here = np.where(allowed, half, here)
+            there = np.where(allowed, there, half)
+        k = first.size
+        pairs = [(float(here[j]), float(here[k + j])) for j in range(k)]
+        self._across[key] = pairs
+        return pairs
 
     # -- the ends -----------------------------------------------------------
 
@@ -298,7 +495,7 @@ class TailRegion:
         run off past the spreads at which the digits hold, the best location
         at the widest of them, on its way out."""
         if self._begun is None:
-            spread = float(np.log(_WIDEST * self.wide)) - 0.1
+            spread = float(np.log(self.widest)) - 0.1
             self._begun = self.at
             if self.at[1] > spread and self.wide > 0:
                 self.taken = 0
@@ -377,7 +574,7 @@ class TailRegion:
         """The end of the location (``idx`` 0) or of the log of the spread,
         below (``way`` -1) or above the estimate."""
         if idx:
-            low, high = np.log(np.array([_NARROWEST, _WIDEST]) * self.wide)
+            low, high = np.log([_NARROWEST * self.wide, self.widest])
             within = float(low), float(high)
             return self._crossing(
                 self.at_spread, self._begin()[1], 0.25, way, crit, within
