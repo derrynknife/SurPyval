@@ -20,13 +20,13 @@ next shape is Halley's step from there; where that leaves the two ends, or
 gets no nearer, it is the middle between them. (That one look gives a range
 for the best shape of complete data, and that halving it leads there, is known
 from Mao and Li, 2009, arXiv 0906.4823.) The number of looks
-until the shape is near has a proven limit for all data; how fast the steps
-get better from there is proven for Newton's, and for Halley's where all
-entered late (a Gompertz counts as such), but not for the others. So the search
-is ended by the proven bound on how far off the shape is, or where that is
-small and a look brings it no lower. The bound is what is reported:
-``docs/proofs/weibull_direct_late.rst``, Theorems 1, 2, 5, 6 and 7. Three to
-five looks do for ordinary data.
+until the shape is near has a proven limit for all data. From there each step
+gets nearer, by a factor that the page gives, for Newton's and for Halley's;
+where some were watched from the start Halley's is taken only at a place where
+that is so (``_SURE``), and else Newton's. The search is ended by the proven
+bound on how far off the shape is, or where that is small and a look brings it
+no lower. The bound is what is reported: ``docs/proofs/weibull_direct_late.rst``,
+Theorems 1, 2, 5, 6 and 7. Three to five looks do for ordinary data.
 
 ``docs/proofs/weibull_one_way.rst`` has another way to the same shape where
 nobody entered late, with steps that go one way. The tests hold the one to
@@ -74,6 +74,11 @@ _BY_A_SEARCH: contextvars.ContextVar[bool] = contextvars.ContextVar(
 
 #: This often a proposal is taken though the last look did not halve the range
 _SPARED = 10
+
+#: Near the answer Halley's step in the log of the shape ``b`` counts where ``b``
+#: times the mean is no further from 0 than this. From there it gets nearer
+#: (``weibull_direct_late``, "Good proposals"); near -0.86 it can go anywhere
+_SURE = 0.5
 
 #: The families, with the code of the units that are not failures, and what is
 #: taken of an age: its log, the age, the age from the other end, or the age
@@ -460,7 +465,11 @@ def shapes_of(
                     halved, after = by_half, step
             nearer = (size <= 0.5 * nearest[todo]) & (spared[todo] < _SPARED)
             take = (after > less) & (after < more)
-            take &= halved | nearer | (q <= 0.25)
+            # (near enough every step counts, but the one in the log of the
+            # shape only where it is sure to go nearer)
+            near = q <= 0.25
+            sure = ~from_start | (size <= _SURE)
+            take &= np.where(near, sure, halved | nearer)
             if not take.all():
                 # (near enough, Newton's steps go there alone: Theorem 3)
                 middle = np.where(
@@ -468,10 +477,10 @@ def shapes_of(
                 )
                 newton = now - at.mean / at.second
                 after = np.where(
-                    take, after, np.where(q <= 0.25, newton, middle)
+                    take, after, np.where(near, newton, middle)
                 )
             nearest[todo] = np.where(take, size, nearest[todo])
-            spared[todo] += take & ~halved & (q > 0.25)
+            spared[todo] += take & ~halved & ~near
             b[todo] = after
             todo = todo[~done]
     return out
