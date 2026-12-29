@@ -253,8 +253,8 @@ _LEAN: "dict[str, dict[str, tuple[InLean, ...]]]" = {
         ),
         "Theorem 3": (
             _in_lean(
-                "ceiling MassesOnSets.log_ceiling gain_le_of_points exists_gain_ge "
-                "best_iff_gain"
+                "ceiling MassesOnSets.log_ceiling gain_le_of_points "
+                "exists_gain_ge best_iff_gain"
             ),
         ),
         "Theorem 4": (_in_lean("em_never_falls em_rate em_rate_equal"),),
@@ -499,7 +499,8 @@ _LEAN: "dict[str, dict[str, tuple[InLean, ...]]]" = {
         ),
         "Theorem 2": (
             _in_lean(
-                "late_look_start late_look_late gompertz_look OneLook.look OneLook.look'",
+                "late_look_start late_look_late gompertz_look "
+                "OneLook.look OneLook.look'",
                 but="that with units watched from the start it is at most "
                 "0.24 q of b",
             ),
@@ -685,6 +686,12 @@ for _of in (_LEAN, _FROM_NOTES):
             _key = f"{_page}: {_name}"
             LEAN[_key] = (*LEAN.get(_key, ()), *_found)
 
+#: The families of the first page
+_EIGHT = (
+    *("Weibull", "LogNormal", "LogLogistic", "DiscreteWeibull"),
+    *("Normal", "Logistic", "Gumbel", "GumbelLEV"),
+)
+
 #: The claims that a model makes of its own fit which Lean has checked whole:
 #: that the fit is the best (``"fit"``), whether there is a best answer
 #: (``"exists"``) and how many optima there are (``"count"``), each by the
@@ -695,8 +702,14 @@ for _of in (_LEAN, _FROM_NOTES):
 _BY_LEAN: "dict[str, dict[str, tuple[str, ...]]]" = {
     "fit": {
         "proofs/weibull_one_way: Theorem 4": ("Weibull",),
+        f"{_FIRST}: Theorem 5": _EIGHT,
+        f"{_FIRST}: Theorem 6": _EIGHT,
         "proofs/logistic_solved: Theorem 4": (
             *("Logistic", "LogLogistic", "AFT(LogLogistic)"),
+            *("PO(Logistic)", "PO(LogLogistic)"),
+        ),
+        "proofs/weibull_direct_regressions: Theorem 3": (
+            *("PH(Weibull)", "AFT(Weibull)"),
         ),
         "proofs/counting_peaks: Theorem 10a": ("Weibull",),
         "proofs/counting_peaks: Theorem 10b": ("Weibull",),
@@ -708,8 +721,8 @@ _BY_LEAN: "dict[str, dict[str, tuple[str, ...]]]" = {
         "proofs/other_measures: Theorem 1": (),
     },
     "exists": {
-        f"{_FIRST}: Theorem 2": ("Weibull", "Logistic", "LogLogistic"),
-        f"{_FIRST}: Theorem 3": ("Weibull", "Logistic", "LogLogistic"),
+        f"{_FIRST}: Theorem 2": _EIGHT,
+        f"{_FIRST}: Theorem 3": _EIGHT,
         "proofs/truncated: Theorem 7": ("Weibull", "LogNormal"),
         "proofs/truncated: Theorem 7a": ("Logistic", "LogLogistic"),
         "proofs/nonparametric: Theorem 1": (),
@@ -723,9 +736,9 @@ _BY_LEAN: "dict[str, dict[str, tuple[str, ...]]]" = {
         "proofs/other_measures: Theorem 2": (),
     },
     "count": {
-        f"{_FIRST}: Theorem 1": ("Weibull", "Logistic", "LogLogistic"),
-        f"{_FIRST}: Theorem 2": ("Weibull", "Logistic", "LogLogistic"),
-        f"{_FIRST}: Theorem 3": ("Weibull", "Logistic", "LogLogistic"),
+        f"{_FIRST}: Theorem 1": _EIGHT,
+        f"{_FIRST}: Theorem 2": _EIGHT,
+        f"{_FIRST}: Theorem 3": _EIGHT,
         "proofs/truncated: Theorem 7": ("Weibull",),
         "proofs/truncated: Theorem 7a": ("Logistic", "LogLogistic"),
     },

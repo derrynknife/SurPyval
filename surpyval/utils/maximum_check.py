@@ -1348,7 +1348,7 @@ _KINDS = {
 
 
 def law_of(model: Any) -> str:
-    """The name of the law of ``model``: ``"Weibull"``, or
+    """The name of the law of ``model``: ``"Weibull"`` of a distribution, or
     ``"AFT(LogLogistic)"`` of a regression; ``""`` for any other model.
 
     Examples
@@ -1358,16 +1358,15 @@ def law_of(model: Any) -> str:
     >>> law_of(surv.Weibull.fit([4, 7, 9, 12, 15]))
     'Weibull'
     """
-    if _fitted_apart(model):
+    plain = type(model).__name__ == "Parametric"
+    regression = type(model).__name__ == "ParametricRegressionModel"
+    if not (plain or regression):
+        # (a degradation model has a law too, and it is not the model's)
         return ""
-    for attribute in ("dist", "distribution"):
-        name = getattr(getattr(model, attribute, None), "canonical_name", None)
-        if isinstance(name, str):
-            break
-    else:
-        return ""
-    if not hasattr(model, "reg_model"):
-        return name
+    of = model.dist if plain else model.distribution
+    name = getattr(of, "canonical_name", "")
+    if plain:
+        return str(name)
     kind = _KINDS.get(str(getattr(model, "kind", "")), "a regression")
     return f"{kind}({name})"
 

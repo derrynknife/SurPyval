@@ -674,10 +674,14 @@ KNOWN_BY = [
     # (with late entry Lean has how far off the shape is, and no likelihood)
     (lambda: sp.Weibull.fit(X, tl=1), "worked out", "proven"),
     (lambda: sp.LogLogistic.fit(X), "proven", "proven"),
-    (lambda: sp.Gumbel.fit(X), "worked out", "worked out"),
-    (lambda: sp.Normal.fit(X), "worked out", "worked out"),
+    # (solved, by a rule that Lean has not)
+    (lambda: sp.Gumbel.fit(X), "worked out", "proven"),
+    (lambda: sp.Normal.fit(X, c=[0, 0, 1, 0, 1]), "worked out", "proven"),
+    # (searched for, as the weights differ)
+    (lambda: sp.Normal.fit(X, w=[1, 2, 1, 1, 1]), "proven", "proven"),
+    (lambda: sp.Gumbel.fit(X, w=[1, 2, 1, 1, 1]), "proven", "proven"),
     (lambda: sp.Gamma.fit(X), "worked out", "worked out"),
-    (lambda: sp.DiscreteWeibull.fit(X), "worked out", "worked out"),
+    (lambda: sp.DiscreteWeibull.fit(X), "proven", "proven"),
     (lambda: sp.Exponential.fit(X), "argued", "argued"),
     (lambda: sp.KaplanMeier.fit(X), "proven", "proven"),
     (lambda: sp.Weibull.fit(X, how="MPP"), "proven", "proven"),
@@ -687,7 +691,11 @@ KNOWN_BY = [
     ),
     (
         lambda: sp.LogisticPO.fit(X, Z=[0, 1, 0, 1, 1]),
-        *("worked out", "worked out"),
+        *("proven", "worked out"),
+    ),
+    (
+        lambda: sp.WeibullPH.fit(X, Z=[0, 1, 0, 1, 1]),
+        *("proven", "worked out"),
     ),
 ]
 
@@ -700,6 +708,13 @@ def test_only_what_lean_has_checked_is_called_proven(fit, best, there_is):
     assert f"A best one exists: yes, {there_is}" in text
     lean = {"proven": "(checked by", "worked out": "(not checked by"}
     assert best == "argued" or f", {best} {lean[best]} Lean)" in text
+
+
+def test_a_model_that_only_has_a_law_is_not_of_it():
+    t, y = [1, 1, 2, 2, 4, 4], [9.0, 8.5, 8.1, 7.7, 6.0, 5.5]
+    model = sp.DestructiveDegradation.fit(t, y, threshold=2)
+    assert mc.law_of(model) == ""
+    assert "proven" not in repr(model.maximum_check())
 
 
 def test_a_saved_check_does_not_say_what_lean_has():
