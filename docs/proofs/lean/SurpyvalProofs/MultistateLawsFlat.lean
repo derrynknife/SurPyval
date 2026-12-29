@@ -49,10 +49,17 @@ def AtOnce (k : K) (s : EReal) (row : Row K) : Prop :=
   | .unknown l r => l < r ∧ s < r ∧ row.entry = l
   | _ => False
 
+/-- A row that no laws make certain: a failure known to be from `k`, or one from a cause not known in a window that ends. -/
+def NotSure (k : K) (row : Row K) : Prop :=
+  match row.seen with
+  | .within _ _ j => j = k
+  | .unknown _ r => r < ⊤
+  | _ => False
+
 /-- **Theorem 20, the last sentence**, for any families of which that of `k` has a rate that can grow without end. -/
 theorem laws_none_at_once [Nontrivial K] {m : ℕ} {rows : Fin m → Row K} (hn : ∀ i, 0 < (rows i).n) {J : Set (K → ℝ → ℝ)} {k : K}
     {G : Set (ℝ → ℝ)} (hJ : Allows J st k G) (hG : Speeds (st k) G) (hrow : ∀ i, AtOnce k (st k) (rows i))
-    (hex : ∃ i l r, (rows i).seen = .within l r k) : ¬∃ f, Best rows J f := by
+    (hex : ∃ i, NotSure k (rows i)) : ¬∃ f, Best rows J f := by
   rintro ⟨F, hF, hpos, hbest⟩
   have h := hJ.life F hF
   obtain ⟨g, hg, hfast⟩ := hG
@@ -67,7 +74,7 @@ theorem laws_none_at_once [Nontrivial K] {m : ℕ} {rows : Fin m → Row K} (hn 
     rcases le_total l (st k) with h' | h'
     · rw [max_eq_right h', (h k).surv_start le_rfl, (h k).surv_start h']
     · rw [max_eq_left h']
-  have hC : ∀ i, 0 < C i ∧ value F (rows i) ≤ C i ∧ ((∃ l r, (rows i).seen = .within l r k) → value F (rows i) < C i) := by
+  have hC : ∀ i, 0 < C i ∧ value F (rows i) ≤ C i ∧ (NotSure k (rows i) → value F (rows i) < C i) := by
     intro i
     have hR := hrow i
     unfold AtOnce at hR
@@ -89,9 +96,13 @@ theorem laws_none_at_once [Nontrivial K] {m : ℕ} {rows : Fin m → Row K} (hn 
       exact ⟨div_pos (others_pos h j ((max_lt hlr hr).trans_le le_top)) hP, key.le, fun _ => key⟩
     | unknown l r =>
       rw [e] at hR
-      refine ⟨one_pos, ?_, fun ⟨l, r, hh⟩ => by simp at hh⟩
-      rw [hR.2.2, div_le_one (free_pos h (hR.1.trans_le le_top))]
-      simp only [chance]; linarith [free_nonneg h r]
+      refine ⟨one_pos, ?_, fun hs => ?_⟩
+      · rw [hR.2.2, div_le_one (free_pos h (hR.1.trans_le le_top))]
+        simp only [chance]; linarith [free_nonneg h r]
+      · unfold NotSure at hs
+        rw [e] at hs
+        rw [hR.2.2, div_lt_one (free_pos h (hR.1.trans_le le_top))]
+        simp only [chance]; linarith [free_pos h hs]
   have hlt : lik rows F < ∏ i, C i ^ (rows i).n := by
     obtain ⟨i, hi⟩ := hex
     exact Finset.prod_lt_prod₀ (fun i _ => rpow_pos_of_pos (hv i) _) (fun i _ => rpow_le_rpow (hv i).le (hC i).2.1 (hn i).le)
@@ -181,11 +192,11 @@ lemma rate_speeds {β : ℝ} (hβ : 0 < β) : Speeds (start .log) (rateFamily β
     rw [rate_surv hβ ht0, rate_surv hβ hl0, ← exp_sub]; congr 1; ring
 
 /-- **Theorem 20, the last sentence** of multistate.rst. One of two or more causes, `k`, is an Exponential or a Rayleigh, and the others have any families
-of laws with a density above 0 on their supports. Every failure is from `k`, one at least, or from a cause not known, in a window that opens when the unit
-entered (at the start, or later), and no unit is known to have run. Then there is no best answer. -/
+of laws with a density above 0 on their supports. Every failure is from `k`, or from a cause not known, in a window that opens when the unit entered (at the
+start, or later), and no unit is known to have run; and one failure at least is known to be from `k`, or its window ends. Then there is no best answer. -/
 theorem causes_none_at_once [Nontrivial K] {m : ℕ} {rows : Fin m → Row K} (hn : ∀ i, 0 < (rows i).n) {𝒢 : K → Set (ℝ → ℝ)}
     (h𝒢 : ∀ k, ∀ f ∈ 𝒢 k, Life (st k) f) {k : K} {β : ℝ} (hβ : 0 < β) (hk : 𝒢 k = rateFamily β) (hsk : st k = start .log)
-    (hrow : ∀ i, AtOnce k (start .log) (rows i)) (hex : ∃ i l r, (rows i).seen = .within l r k) : ¬∃ f, Best rows (lawsOf 𝒢) f := by
+    (hrow : ∀ i, AtOnce k (start .log) (rows i)) (hex : ∃ i, NotSure k (rows i)) : ¬∃ f, Best rows (lawsOf 𝒢) f := by
   have hG : Speeds (st k) (𝒢 k) := by rw [hk, hsk]; exact rate_speeds hβ
   exact laws_none_at_once hn (allows_of_family h𝒢 k) hG (by rw [hsk]; exact hrow) hex
 

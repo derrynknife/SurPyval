@@ -42,11 +42,11 @@ lemma gapM_other (hs : OnlyIn r per p q q') : ∀ {l : List (ℝ × P)}, (∀ x 
 
 lemma agree_ne (hs : OnlyIn r per p q q') {x : S} (hx : x ≠ r) (p' : P) : q p' x = q' p' x := hs.2 p' x hx
 
-/-- What can be seen at the ends of gaps for the theorem: `r` at none of them; a move into a state that `r` is left for at a known time only from a state
+/-- What can be seen at the ends of gaps for the theorem: `r` at no visit, nor a stay in `r` (a move into it at a known time can be seen); a move into a state that `r` is left for at a known time only from a state
 seen before, not `r`; and if a unit can have been in such a state after `r`, at the end of a gap, the gap ends in the period `p` or before. `v` is what the
 visit before the gap saw. -/
 def Step.Fits (may : S → S → Prop) (r : S) (per : P → O) (p : O) (v : S → ℝ) (s : Step S P) : Prop :=
-  s.w r = 0 ∧ (∀ k, may r k → s.w k ≠ 0 → (∀ p', s.kind ≠ .entered p') ∧ (∀ p', s.kind = .moved p' → v r = 0)) ∧
+  (s.w r ≠ 0 → s.kind ≠ .visit ∧ ∀ p', s.kind = .moved p' → v r = 0) ∧ (∀ k, may r k → s.w k ≠ 0 → (∀ p', s.kind ≠ .entered p') ∧ (∀ p', s.kind = .moved p' → v r = 0)) ∧
     ∀ a k, v a ≠ 0 → Reach may a r → may r k → s.w k ≠ 0 → ∀ p', s.EndsIn per p' → p' ≤ p
 
 lemma timely_split {s : Step S P} (ht : s.Timely per) : ∃ l t p', s.pieces = l ++ [(t, p')] ∧ 0 < t ∧ (∀ x ∈ l, per x.2 < per p') ∧ ∀ x ∈ l, 0 < x.1 := by
@@ -60,16 +60,17 @@ include hr hq hq' hs in
 /-- With faster rates out of `r` no gap has a lower chance. -/
 lemma stepM_faster {T : ℝ} (hf : ∀ x, per x = p → Faster r may T (q x) (q' x)) {v : S → ℝ} {s : Step S P} (ht : s.Timely per) (hT : ∀ x ∈ s.pieces, x.1 ≤ T)
     (hfit : s.Fits may r per p v) {a b : S} (ha : v a ≠ 0) (hb : s.w b ≠ 0) : stepM q s a b ≤ stepM q' s a b := by
-  have hbr : b ≠ r := fun h => hb (h ▸ hfit.1)
   by_cases hthrough : s.Through may a r b
   swap
   · -- it cannot have been in `r`
     refine le_of_eq (stepM_congr hq hq' fun x hx p' => agree_ne hs (fun h => hthrough (h ▸ hx)) p')
-  obtain ⟨-, h2, h3⟩ := hfit
+  obtain ⟨h0, h2, h3⟩ := hfit
+  have hbr : s.kind = .visit → b ≠ r := fun e h => (h0 (h ▸ hb)).1 e
   unfold Step.Through at hthrough
   unfold stepM
   split <;> rename_i e <;> rw [e] at hthrough
-  · obtain ⟨g1, g2⟩ := hthrough
+  · have hbr := hbr e
+    obtain ⟨g1, g2⟩ := hthrough
     have hrb : may r b := (reach_from hr g2).resolve_left hbr
     obtain ⟨l, t, p', e1, e2, e3, e4⟩ := timely_split ht
     have hp' : per p' ≤ p := h3 a b ha g1 hrb hb _ ⟨l, t, p', e1, rfl⟩
@@ -88,8 +89,9 @@ lemma stepM_faster {T : ℝ} (hf : ∀ x, per x = p → Faster r may T (q x) (q'
       · simp only [List.mem_singleton] at h; rw [h]; exact hpp
   · rename_i p'
     obtain ⟨rfl, hab⟩ := hthrough
-    have hrb : may r b := hab.resolve_left (Ne.symm hbr)
-    exact absurd ((h2 b hrb hb).2 p' e) ha
+    rcases hab with rfl | hrb
+    · exact absurd ((h0 hb).2 p' e) ha
+    · exact absurd ((h2 b hrb hb).2 p' e) ha
   · rename_i p'
     -- a move at a known time into another state: the state before was not one that `r` is left for
     refine le_of_eq (Finset.sum_congr rfl fun c _ => ?_)
@@ -268,7 +270,7 @@ lemma back_faster_strict {T : ℝ} (hf : ∀ x, per x = p → Faster r may T (q 
 end
 
 /-- The hypotheses of Theorem 8 on the data. The state `r` is left for final states only; no visit but a unit's first has seen it, nor said that the unit may
-have been in it; and no move into the states that it is left for has a known time, but for one from a state seen before that is not `r`. In `p`, or before it, ends
+have been in it (a move into it at a known time can have been seen); and no move into the states that it is left for has a known time, but for one from a state seen before that is not `r`. In `p`, or before it, ends
 every gap at the end of which a unit can have been in one of those states after being in `r`; and over some gap that ends in `p` a unit went from a state to another
 with no way between them but through `r`. -/
 structure ThroughOnly (may : S → S → Prop) (r : S) (per : P → O) (p : O) (u : ρ → Unit' S P) : Prop where
@@ -307,11 +309,11 @@ lemma records_faster {u : ρ → Unit' S P} (H : ThroughOnly may r per p u) : �
     have h2 := (mul_pos_iff_of_pos_left h1).mp ha
     have hbr : b₀ ≠ r := fun h => by
       -- the end is not `r`, as no visit but the first saw it
-      have hfs : ∀ {l : List (Step S P)} {v : S → ℝ}, AllFit may r per p v l → ∀ s ∈ l, s.w r = 0 := fun {l} => by
+      have hfs : ∀ {l : List (Step S P)} {v : S → ℝ}, AllFit may r per p v l → ∀ s ∈ l, s.w r ≠ 0 → s.kind ≠ .visit := fun {l} => by
         induction l with
         | nil => intro v _ s hs; simp at hs
-        | cons s l ih => intro v hv x hx; rcases List.mem_cons.mp hx with rfl | hx; exacts [hv.2.1.1, ih hv.2.2 x hx]
-      have hw : s.w r = 0 := hfs (hfit i) s (by rw [e]; simp)
+        | cons s l ih => intro v hv x hx; rcases List.mem_cons.mp hx with rfl | hx; exacts [fun h => (hv.2.1.1 h).1, ih hv.2.2 x hx]
+      have hw : s.w r = 0 := by_contra fun h => hfs (hfit i) s (by rw [e]; simp) h hk
       have hzero : ∀ b, s.w b = 0 := fun b => by
         by_contra hc; exact hc ((ho₂ b hc).trans h ▸ hw)
       obtain ⟨-, -, -, a, h3, h4⟩ := hu i

@@ -197,36 +197,41 @@ lemma allows_of_family {𝒢 : K → Set (ℝ → ℝ)} (h : ∀ k, ∀ f ∈ �
     · subst hj; simpa using hg
     · simpa [Function.update_of_ne hj] using hf j
 
-/-- **Theorem 20, part 1** of multistate.rst. The causes have any families of laws with a density above 0 on their supports, that of `k` all the laws of a
-location and a slope, on the age or its log. The failures from `k` at a known age, one at least, are all at the one age `τ` inside the supports; every
+omit [Fintype K] in
+lemma allows_of_peaks {𝒢 : K → Set (ℝ → ℝ)} (h : ∀ k, ∀ f ∈ 𝒢 k, Life (st k) f) {k : K} {G : Set (ℝ → ℝ)} (hG : G ⊆ 𝒢 k) : Allows (lawsOf 𝒢) st k G where
+  life := (allows_of_family h k).life
+  change f hf g hg := (allows_of_family h k).change f hf g (hG hg)
+
+/-- **Theorem 20, part 1** of multistate.rst. The causes have any families of laws with a density above 0 on their supports, and that of `k` holds all the laws of
+a location and a slope, on the age or its log. The failures from `k` at a known age, one at least, are all at the one age `τ` inside the supports; every
 row alone allows `τ`, a window of a cause not known holds it, and no window of another cause opens at `τ` or later. Units may have entered late, at `τ` or
 before. Then there is no best answer. -/
 theorem causes_none_one_age {m : ℕ} {rows : Fin m → Row K} (hn : ∀ i, 0 < (rows i).n) {𝒢 : K → Set (ℝ → ℝ)}
-    (h𝒢 : ∀ k, ∀ f ∈ 𝒢 k, Life (st k) f) {k : K} (hk : 𝒢 k = scaleFamily c L) (hsk : st k = start c) {τ : ℝ} (hst : ∀ j, st j < τ)
+    (h𝒢 : ∀ k, ∀ f ∈ 𝒢 k, Life (st k) f) {k : K} (hk : scaleFamily c L ⊆ 𝒢 k) (hsk : st k = start c) {τ : ℝ} (hst : ∀ j, st j < τ)
     (hrow : ∀ i, AllowsAge k τ (rows i)) (hex : ∃ i, (rows i).seen = .at τ k) : ¬∃ f, Best rows (lawsOf 𝒢) f := by
-  have hG : Peaks (st k) (𝒢 k) τ := by rw [hk, hsk]; exact scale_peaks (hsk ▸ hst k)
-  exact (laws_none_one_age hn (allows_of_family h𝒢 k) hG hst hrow hex).2
+  have hG : Peaks (st k) (scaleFamily c L) τ := by rw [hsk]; exact scale_peaks (hsk ▸ hst k)
+  exact (laws_none_one_age hn (allows_of_peaks h𝒢 hk) hG hst hrow hex).2
 
-/-- **Theorem 20, part 2** of multistate.rst. The causes, two or more, have any families of laws with a density above 0 on their supports, that of `k` all
-the laws of a location and a slope, on the age or its log. The cause `k` has no failure at a known age; all its windows, one at least, open at the one age
+/-- **Theorem 20, part 2** of multistate.rst. The causes, two or more, have any families of laws with a density above 0 on their supports, and that of `k` holds
+all the laws of a location and a slope, on the age or its log. The cause `k` has no failure at a known age; all its windows, one at least, open at the one age
 `τ₀`; and there is an age `τ > τ₀` that they hold, and those of a cause not known, which open at `τ₀` or before, hold too, while every other unit was last
 known to be running, or had its window end, at `τ₀` or before. Units may have entered late. Then there is no best answer. -/
 theorem causes_none_after_look [Nontrivial K] {m : ℕ} {rows : Fin m → Row K} (hn : ∀ i, 0 < (rows i).n) {𝒢 : K → Set (ℝ → ℝ)}
-    (h𝒢 : ∀ k, ∀ f ∈ 𝒢 k, Life (st k) f) {k : K} (hk : 𝒢 k = scaleFamily c L) (hsk : st k = start c) {τ₀ : EReal} {τ : ℝ} (hτ : τ₀ < τ)
+    (h𝒢 : ∀ k, ∀ f ∈ 𝒢 k, Life (st k) f) {k : K} (hk : scaleFamily c L ⊆ 𝒢 k) (hsk : st k = start c) {τ₀ : EReal} {τ : ℝ} (hτ : τ₀ < τ)
     (hst : st k ≤ τ₀) (hrow : ∀ i, AfterLook k τ₀ τ (rows i)) (hex : ∃ i l r, (rows i).seen = .within l r k) :
     ¬∃ f, Best rows (lawsOf 𝒢) f := by
-  have hG : Gathers (st k) (𝒢 k) := by rw [hk, hsk]; exact scale_gathers
-  exact (laws_none_after_look hn (allows_of_family h𝒢 k) hG hτ hst hrow hex).2
+  have hG : Gathers (st k) (scaleFamily c L) := by rw [hsk]; exact scale_gathers
+  exact (laws_none_after_look hn (allows_of_peaks h𝒢 hk) hG hτ hst hrow hex).2
 
-/-- **Theorem 26** of multistate.rst. There are two causes, `k` and `j`, with any families of laws with a density above 0 on their supports, that of `k`
-all the laws of a location and a slope, on the age or its log. All the failures of `k`, one at least, are in one window from `L` to a finite `R`, and every
+/-- **Theorem 26** of multistate.rst. There are two causes, `k` and `j`, with any families of laws with a density above 0 on their supports, and that of `k`
+holds all the laws of a location and a slope, on the age or its log. All the failures of `k`, one at least, are in one window from `L` to a finite `R`, and every
 other unit failed from `j`, or from a cause not known, in the same window, or failed from `j` at `L` or before, or was last known to be running at `L` or
 before. No unit entered after the start. Then there is no best answer. -/
 theorem causes_none_last_window {m : ℕ} {rows : Fin m → Row K} (hn : ∀ i, 0 < (rows i).n) {k j : K} (hjk : j ≠ k) (htwo : ∀ i, i = k ∨ i = j)
-    {𝒢 : K → Set (ℝ → ℝ)} (h𝒢 : ∀ k, ∀ f ∈ 𝒢 k, Life (st k) f) (hk : 𝒢 k = scaleFamily c L) (hsk : st k = start c) {l : EReal} {R : ℝ}
+    {𝒢 : K → Set (ℝ → ℝ)} (h𝒢 : ∀ k, ∀ f ∈ 𝒢 k, Life (st k) f) (hk : scaleFamily c L ⊆ 𝒢 k) (hsk : st k = start c) {l : EReal} {R : ℝ}
     (hlR : l < R) (hrow : ∀ i, LastWindow k l R (rows i)) (hex : ∃ i l r, (rows i).seen = .within l r k) : ¬∃ f, Best rows (lawsOf 𝒢) f := by
-  have hG : Gathers (st k) (𝒢 k) := by rw [hk, hsk]; exact scale_gathers
-  exact (laws_none_last_window hn hjk htwo (allows_of_family h𝒢 k) hG hlR hrow hex).2
+  have hG : Gathers (st k) (scaleFamily c L) := by rw [hsk]; exact scale_gathers
+  exact (laws_none_last_window hn hjk htwo (allows_of_peaks h𝒢 hk) hG hlR hrow hex).2
 
 end Surpyval.MultistateLaws
 
