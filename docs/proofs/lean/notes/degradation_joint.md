@@ -1,6 +1,6 @@
 # degradation_joint.rst in Lean
 
-Read: READY at 23bd42e1a, whole (since then the files of the joint models changed only in that helpers are lemmas), but for what is later and not yet read: Theorem 8 both happen, Theorem 9 `wiener_two_best`, Theorem 11 convergence and the fit in hand, under Theorem 16 what the code does, and Theorem 26 convergence and in plain words.
+Read: READY at 23bd42e1a, and what the code does under Theorem 16 at a25ec8634 (since 23bd42e1a the files of the joint models changed only in that helpers are lemmas), but for what is later and not yet read: Theorem 8 both happen, Theorem 9 `wiener_two_best`, Theorem 11 convergence and the fit in hand, and Theorem 26 convergence and in plain words.
 
 Files `SurpyvalProofs/Degradation*.lean`, each with the namespace `Surpyval.<File>`. `ι` is the set of rows, `Fin q → ℝ` a point of
 the stresses or of their coefficients, `⬝ᵥ` their product.
