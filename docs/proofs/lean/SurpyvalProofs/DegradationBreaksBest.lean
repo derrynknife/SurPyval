@@ -102,9 +102,10 @@ theorem breaks_strictConcave (h : LogConcaveLaw F g ψ) (hs : StrictAnti ψ) (he
       simp only [Prod.snd_add, Prod.smul_snd, smul_eq_mul, hi, ite_true] at this h3 ⊢
       linarith
 
-/-- With an exact row, two times and no free direction there is a best answer. -/
-lemma breaks_exists (h : LogConcaveLaw F g ψ) (he : ∃ i, know i = .exact) (ht : ∃ i j, φ i ≠ φ j)
-    (hf : ¬∃ d, Free φ y know d) : ∃ θ, Highest (lineLik F g φ y know) {θ | 0 < θ.2.2} θ := by
+/-- With an exact row, two times and no free direction the places with `b > 0` that are as good as any one number are closed
+and bounded. -/
+lemma breaks_good (h : LogConcaveLaw F g ψ) (he : ∃ i, know i = .exact) (ht : ∃ i j, φ i ≠ φ j)
+    (hf : ¬∃ d, Free φ y know d) (M : ℝ) : IsCompact {θ : ℝ × ℝ × ℝ | 0 < θ.2.2 ∧ M ≤ lineLik F g φ y know θ} := by
   obtain ⟨C, B, hC, hB, hpart⟩ := part_le h
   obtain ⟨m, hm, hseen⟩ := ways_seen (φ := φ) (y := y) (know := know) fun d h0 hd => by
     obtain ⟨a, b⟩ := not_free (fun hh => hf ⟨d, hh⟩) h0 hd
@@ -127,8 +128,6 @@ lemma breaks_exists (h : LogConcaveLaw F g ψ) (he : ∃ i, know i = .exact) (ht
     have := mul_le_mul_of_nonneg_left (hseen θ hθ.le) hB.le
     simp only [n]
     linarith
-  let x₀ : ℝ × ℝ × ℝ := (0, 0, 1)
-  let M := lineLik F g φ y know x₀
   let A := Fintype.card ι * C
   let D := B * m
   have hD : 0 < D := mul_pos hB hm
@@ -138,14 +137,16 @@ lemma breaks_exists (h : LogConcaveLaw F g ψ) (he : ∃ i, know i = .exact) (ht
   have hsub : ∀ θ ∈ {θ : ℝ × ℝ × ℝ | δ ≤ θ.2.2} ∩ Metric.closedBall 0 R, 0 < θ.2.2 := fun θ hθ => hδ.trans_le hθ.1
   have hcomp : IsCompact ({θ : ℝ × ℝ × ℝ | δ ≤ θ.2.2} ∩ Metric.closedBall 0 R) :=
     (isCompact_closedBall _ _).inter_left (isClosed_le continuous_const (by fun_prop))
-  refine exists_highest_of_bounded hcomp hsub ?_ (x₀ := x₀) (by simp [x₀]) fun θ hθ hle => ?_
-  · unfold lineLik
+  have hcont : ContinuousOn (lineLik F g φ y know) ({θ : ℝ × ℝ × ℝ | δ ≤ θ.2.2} ∩ Metric.closedBall 0 R) := by
+    unfold lineLik
     refine continuousOn_finsetSum _ fun i _ => ?_
     refine ((part_continuous h _).comp (along_continuous i)).continuousOn.add ?_
     split_ifs
     · exact ContinuousOn.log (by fun_prop) fun θ hθ => (hsub θ hθ).ne'
     · exact continuousOn_const
-  · have hθ : 0 < θ.2.2 := hθ
+  have hin : ∀ θ : ℝ × ℝ × ℝ, 0 < θ.2.2 → M ≤ lineLik F g φ y know θ →
+      θ ∈ {θ : ℝ × ℝ × ℝ | δ ≤ θ.2.2} ∩ Metric.closedBall 0 R := by
+    intro θ hθ hle
     have hb := hle.trans (bound θ hθ)
     have hnorm : θ.2.2 ≤ ‖θ‖ := (le_abs_self _).trans ((norm_snd_le θ.2).trans (norm_snd_le θ))
     have hM : M ≤ A - D * ‖θ‖ + n * log θ.2.2 := hb
@@ -160,6 +161,27 @@ lemma breaks_exists (h : LogConcaveLaw F g ψ) (he : ∃ i, know i = .exact) (ht
       have h3 : n * (θ.2.2 * (2 * n / D)⁻¹ - 1) = θ.2.2 * D / 2 - n := by field_simp
       rw [h3] at h2
       nlinarith [mul_le_mul_of_nonneg_left hnorm hD.le]
+  have e : {θ : ℝ × ℝ × ℝ | 0 < θ.2.2 ∧ M ≤ lineLik F g φ y know θ}
+      = ({θ : ℝ × ℝ × ℝ | δ ≤ θ.2.2} ∩ Metric.closedBall 0 R) ∩ lineLik F g φ y know ⁻¹' Ici M := by
+    ext θ
+    exact ⟨fun hθ => ⟨hin θ hθ.1 hθ.2, hθ.2⟩, fun hθ => ⟨hsub θ hθ.1, hθ.2⟩⟩
+  rw [e]
+  exact hcomp.of_isClosed_subset (hcont.preimage_isClosed_of_isClosed hcomp.isClosed isClosed_Ici) inter_subset_left
+
+/-- The log-likelihood is continuous where `b > 0`. -/
+lemma lineLik_continuousOn (h : LogConcaveLaw F g ψ) : ContinuousOn (lineLik F g φ y know) {θ | 0 < θ.2.2} := by
+  unfold lineLik
+  refine continuousOn_finsetSum _ fun i _ => ?_
+  refine ((part_continuous h _).comp (along_continuous i)).continuousOn.add ?_
+  split_ifs
+  · exact ContinuousOn.log (by fun_prop) fun θ hθ => (show 0 < θ.2.2 from hθ).ne'
+  · exact continuousOn_const
+
+/-- With an exact row, two times and no free direction there is a best answer. -/
+lemma breaks_exists (h : LogConcaveLaw F g ψ) (he : ∃ i, know i = .exact) (ht : ∃ i j, φ i ≠ φ j)
+    (hf : ¬∃ d, Free φ y know d) : ∃ θ, Highest (lineLik F g φ y know) {θ | 0 < θ.2.2} θ :=
+  exists_highest_of_bounded (x₀ := (0, 0, 1)) (breaks_good h he ht hf (lineLik F g φ y know (0, 0, 1)))
+    (fun _ hθ => hθ.1) ((lineLik_continuousOn h).mono fun _ hθ => hθ.1) (show (0 : ℝ) < 1 from one_pos) fun _ hθ hle => ⟨hθ, hle⟩
 
 /-- **Theorem 11 (b)** of degradation_joint.rst. With an exact row, and units broken at two times or more, there is a best
 answer if and only if no direction is free, -/
@@ -266,6 +288,25 @@ lemma censored_highest (hf : ¬∃ d, Free φ y know d) {S : Set (ℝ × ℝ × 
   rw [Finset.sum_sub_distrib, ← Finset.mul_sum, Finset.sum_const, Finset.card_univ, nsmul_eq_mul] at h1
   have := mul_le_mul_of_nonneg_left (hseen θ (hS0 θ hθ)) hB.le
   have hle : M ≤ lineLik F g φ y know θ := hle
+  linarith
+
+include h hne hd in
+/-- Without an exact row: the places with `b ≥ 0` that are as good as any one number are closed and bounded. -/
+lemma censored_good (hf : ¬∃ d, Free φ y know d) (M : ℝ) :
+    IsCompact {θ : ℝ × ℝ × ℝ | 0 ≤ θ.2.2 ∧ M ≤ lineLik F g φ y know θ} := by
+  obtain ⟨C, B, hC, hB, hpart⟩ := part_le h
+  obtain ⟨m, hm, hseen⟩ := ways_seen (φ := φ) (y := y) (know := know) fun d h0 hd' =>
+    hd d (not_free (fun hh => hf ⟨d, hh⟩) h0 hd').1
+  have hcl : IsClosed ({θ : ℝ × ℝ × ℝ | 0 ≤ θ.2.2} ∩ {θ | M ≤ lineLik F g φ y know θ}) :=
+    (isClosed_le continuous_const (by fun_prop)).inter (isClosed_le continuous_const (lineLik_continuous h hne))
+  refine (isCompact_closedBall (0 : ℝ × ℝ × ℝ) ((Fintype.card ι * C - M) / (B * m))).of_isClosed_subset hcl
+    fun θ hθ => ?_
+  rw [mem_closedBall_zero_iff, le_div_iff₀ (mul_pos hB hm)]
+  have h1 : lineLik F g φ y know θ ≤ ∑ i, (C - B * wrong (know i) (along φ y θ i)) := by
+    rw [lineLik_censored hne]; exact Finset.sum_le_sum fun i _ => hpart _ _
+  rw [Finset.sum_sub_distrib, ← Finset.mul_sum, Finset.sum_const, Finset.card_univ, nsmul_eq_mul] at h1
+  have := mul_le_mul_of_nonneg_left (hseen θ hθ.1) hB.le
+  have hle : M ≤ lineLik F g φ y know θ := hθ.2
   linarith
 
 /-- The slope of what a row adds. -/

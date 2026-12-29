@@ -60,9 +60,9 @@ theorem gauss_square {k : ℝ} (hk : 0 ≤ k) (m a : ℝ) (v : ℝ≥0) :
 /-- The mean of the size of a standard normal number. -/
 noncomputable def meanAbs : ℝ := ∫ x, |x| ∂(gaussianReal 0 1)
 
-theorem meanAbs_nonneg : 0 ≤ meanAbs := integral_nonneg fun _ => abs_nonneg _
+lemma meanAbs_nonneg : 0 ≤ meanAbs := integral_nonneg fun _ => abs_nonneg _
 
-theorem gauss_abs (m : ℝ) (v : ℝ≥0) :
+lemma gauss_abs (m : ℝ) (v : ℝ≥0) :
     ∫⁻ x, ENNReal.ofReal |x| ∂(gaussianReal m v)
       ≤ ENNReal.ofReal (|m| + Real.sqrt v * meanAbs) := by
   have hmap : gaussianReal m v = (gaussianReal 0 1).map fun x => m + Real.sqrt v * x := by
@@ -110,7 +110,7 @@ theorem combination {V J : Type*} [AddCommGroup V] [Module ℝ V] [Fintype J]
   exact Finset.sum_congr rfl fun r _ => by rw [map_smul, smul_eq_mul, mul_comm]
 
 /-- The same as a bound of squares. -/
-theorem combination_sq {V J : Type*} [AddCommGroup V] [Module ℝ V] [Fintype J]
+lemma combination_sq {V J : Type*} [AddCommGroup V] [Module ℝ V] [Fintype J]
     (T : V →ₗ[ℝ] (J → ℝ)) (f : V →ₗ[ℝ] ℝ) (h : ∀ v, T v = 0 → f v = 0) :
     ∃ G : ℝ, 0 ≤ G ∧ ∀ v, f v ^ 2 ≤ G * ∑ r, T v r ^ 2 := by
   obtain ⟨g, hg⟩ := combination T f h
@@ -119,7 +119,7 @@ theorem combination_sq {V J : Type*} [AddCommGroup V] [Module ℝ V] [Fintype J]
   exact Finset.sum_mul_sq_le_sq_mul_sq _ _ _
 
 /-- A bound from below of a sum, one place for each term, is one of the sum of the least values. -/
-theorem le_sum_iInf {I Θ : Type*} [Fintype I] [Nonempty Θ] {Q : I → Θ → ℝ}
+lemma le_sum_iInf {I Θ : Type*} [Fintype I] [Nonempty Θ] {Q : I → Θ → ℝ}
     {b : ℝ} (h : ∀ t : I → Θ, b ≤ ∑ i, Q i (t i)) :
     b ≤ ∑ i, ⨅ t, Q i t := by
   refine le_of_forall_pos_le_add fun ε hε => ?_
@@ -140,7 +140,7 @@ theorem le_sum_iInf {I Θ : Type*} [Fintype I] [Nonempty Θ] {Q : I → Θ → �
 
 /-! ### Powers and exponentials -/
 
-theorem poly_exp (n : ℕ) {b : ℝ} (hb : 0 < b) :
+lemma poly_exp (n : ℕ) {b : ℝ} (hb : 0 < b) :
     ∃ C : ℝ, 0 < C ∧ ∀ x : ℝ, 0 ≤ x → (1 + x) ^ n * Real.exp (-(b * x ^ 2)) ≤ C := by
   refine ⟨n.factorial * Real.exp (1 + 1 / (4 * b)), by positivity, fun x hx => ?_⟩
   have h1 : (1 + x) ^ n ≤ n.factorial * Real.exp (1 + x) := by
@@ -155,7 +155,7 @@ theorem poly_exp (n : ℕ) {b : ℝ} (hb : 0 < b) :
     _ = n.factorial * Real.exp (1 + x + -(b * x ^ 2)) := by rw [mul_assoc, ← Real.exp_add]
     _ ≤ _ := by gcongr
 
-theorem poly_exp_inv (n : ℕ) {b : ℝ} (hb : 0 < b) :
+lemma poly_exp_inv (n : ℕ) {b : ℝ} (hb : 0 < b) :
     ∃ C : ℝ, 0 < C ∧ ∀ x : ℝ, 0 ≤ x → (1 + x) ^ n * Real.exp (-(b * x ^ 2)) ≤ C / (1 + x) := by
   obtain ⟨C, hC, h⟩ := poly_exp (n + 1) hb
   refine ⟨C, hC, fun x hx => ?_⟩
@@ -164,7 +164,7 @@ theorem poly_exp_inv (n : ℕ) {b : ℝ} (hb : 0 < b) :
   ring
 
 /-- A noise that goes to 0 or to infinity. -/
-theorem noise_ends (F N : ℕ) (hN : F < N) {a : ℝ} (ha : 0 < a) :
+lemma noise_ends (F N : ℕ) (hN : F < N) {a : ℝ} (ha : 0 < a) :
     ∃ C : ℝ, 0 < C ∧ ∀ s : ℝ, 0 < s →
       (1 + s) ^ F * s⁻¹ ^ N * Real.exp (-(a * s⁻¹ ^ 2)) ≤ C * min s s⁻¹ := by
   obtain ⟨C, hC, h⟩ := poly_exp (N + 1) ha

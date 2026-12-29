@@ -14,11 +14,11 @@ open Surpyval.DegradationJointRise Surpyval.DegradationJointLastFailure
 
 /-! ### A constant hazard: the two models are one -/
 
-theorem haz_flat (w : JointWay) (z : ℝ) (η : ℝ → ℝ) (t : ℝ) :
+lemma haz_flat (w : JointWay) (z : ℝ) (η : ℝ → ℝ) (t : ℝ) :
     jointHaz w z⁻¹ 1 η t = z * Real.exp (η t) := by
   cases w <;> simp [jointHaz, Real.rpow_neg_one]
 
-theorem cum_flat' (w : JointWay) (z : ℝ) (η : ℝ → ℝ) (t : ℝ) :
+lemma cum_flat' (w : JointWay) (z : ℝ) (η : ℝ → ℝ) (t : ℝ) :
     jointCum w z⁻¹ 1 η t = ∫ x in (0 : ℝ)..t, z * Real.exp (η x) := by
   cases w
   · simp [jointCum, Real.rpow_neg_one]
@@ -35,7 +35,7 @@ def AddsFlat (w : JointWay) (T₀ z K Tm V b k : ℝ) (life : JointLife ο) : Pr
     (∀ o t, 0 ≤ t → t ≤ Tm → |E o t - z * (V + b * (t - T₀))| ≤ K) →
     k ≤ jointLifeTerm w (fun _ => z⁻¹) (fun _ => 1) E life
 
-theorem exp_between {η : ℝ → ℝ} {t : ℝ} (h : |η t - z * (V + b * (t - T₀))| ≤ K) :
+lemma exp_between {η : ℝ → ℝ} {t : ℝ} (h : |η t - z * (V + b * (t - T₀))| ≤ K) :
     Real.exp (-K) * Real.exp (z * (V + b * (t - T₀))) ≤ Real.exp (η t) ∧
       Real.exp (η t) ≤ Real.exp K * Real.exp (z * (V + b * (t - T₀))) := by
   rw [← Real.exp_add, ← Real.exp_add]
@@ -43,7 +43,7 @@ theorem exp_between {η : ℝ → ℝ} {t : ℝ} (h : |η t - z * (V + b * (t - 
     Real.exp_le_exp.2 (by linarith [(abs_le.1 h).2])⟩
 
 /-- With paths that rise, the cumulative hazard is at most the hazard over the rate. -/
-theorem flat_rise (hz : 0 < z) {η : ℝ → ℝ} (h : Tame η) {T : ℝ} (hT : 0 ≤ T) (hb : 0 < b)
+lemma flat_rise (hz : 0 < z) {η : ℝ → ℝ} (h : Tame η) {T : ℝ} (hT : 0 ≤ T) (hb : 0 < b)
     (hη : ∀ t, 0 ≤ t → t ≤ T → |η t - z * (V + b * (t - T₀))| ≤ K) :
     jointCum w z⁻¹ 1 η T ≤ Real.exp K * Real.exp (z * (V + b * (T - T₀))) / b := by
   rw [cum_flat' w z]
@@ -60,7 +60,7 @@ theorem flat_rise (hz : 0 < z) {η : ℝ → ℝ} (h : Tame η) {T : ℝ} (hT : 
       _ = _ := by ring
   · field_simp
 
-theorem flat_below (hz : 0 < z) {η : ℝ → ℝ} (h : Tame η) {T a : ℝ} (hT : 0 ≤ T)
+lemma flat_below (hz : 0 < z) {η : ℝ → ℝ} (h : Tame η) {T a : ℝ} (hT : 0 ≤ T)
     (hη : ∀ t, 0 ≤ t → t ≤ T → |η t - z * (V + b * (t - T₀))| ≤ K)
     (ha : ∀ x, 0 < x → x ≤ T → V + b * (x - T₀) ≤ -a) :
     jointCum w z⁻¹ 1 η T ≤ T * (z * Real.exp K * Real.exp (-(z * a))) := by
@@ -72,7 +72,7 @@ theorem flat_below (hz : 0 < z) {η : ℝ → ℝ} (h : Tame η) {T a : ℝ} (hT
   gcongr
   nlinarith
 
-theorem flat_steep (hz : 0 < z) {η : ℝ → ℝ} (h : Tame η) {c T : ℝ} (hc : 0 ≤ c) (hcT : c ≤ T)
+lemma flat_steep (hz : 0 < z) {η : ℝ → ℝ} (h : Tame η) {c T : ℝ} (hc : 0 ≤ c) (hcT : c ≤ T)
     (hη : ∀ t, 0 ≤ t → t ≤ T → |η t - z * (V + b * (t - T₀))| ≤ K)
     (ha : ∀ x, c < x → x < T → 0 ≤ V + b * (x - T₀)) :
     (T - c) * (z * Real.exp (-K)) ≤ jointCum w z⁻¹ 1 η T := by
@@ -94,7 +94,7 @@ theorem flat_steep (hz : 0 < z) {η : ℝ → ℝ} (h : Tame η) {c T : ℝ} (hc
     exact le_mul_of_one_le_right (Real.exp_pos _).le h4
   linarith
 
-theorem flat_failed (hz : 0 < z) {T e C : ℝ} (hT : 0 ≤ T) (hTm : T ≤ Tm) (hb : 0 < b)
+lemma flat_failed (hz : 0 < z) {T e C : ℝ} (hT : 0 ≤ T) (hTm : T ≤ Tm) (hb : 0 < b)
     (h1 : e - 1 ≤ z * (V + b * (T - T₀))) (h2 : z * (V + b * (T - T₀)) ≤ e)
     (h3 : Real.exp e / b ≤ C) :
     AddsFlat w T₀ z K Tm V b (z * Real.exp e * Real.exp (-K - 1) * Real.exp (-(Real.exp K * C)))
@@ -128,7 +128,7 @@ noncomputable def tieWay (T₀ s : ℝ) : Way where
   α := (s⁻¹ ^ 2)⁻¹
   β := 1
 
-theorem tieWay_fine {T₀ s : ℝ} (hs : 0 < s) (h1 : s ≤ 1) : (tieWay T₀ s).Fine where
+lemma tieWay_fine {T₀ s : ℝ} (hs : 0 < s) (h1 : s ≤ 1) : (tieWay T₀ s).Fine where
   ε0 := by simp only [tieWay]; positivity
   ε1 := pow_le_one₀ hs.le h1
   z0 := by simp only [tieWay]; positivity
@@ -141,7 +141,7 @@ variable {ι κ μ ρ Λ ζ ο : Type*} [Fintype ι] [DecidableEq ι] [Fintype �
   {ia ib : ι} {r₀ : ρ} {l₀ : Λ}
 
 omit [Unique ο] in
-theorem good_of_flat {w : JointWay} {T₀ s : ℝ} {life : JointLife ο} {R Tm K k u v : ℝ}
+lemma good_of_flat {w : JointWay} {T₀ s : ℝ} {life : JointLife ο} {R Tm K k u v : ℝ}
     (hV : |s * u| ≤ R) (hb : |v| ≤ R) (h : AddsFlat w T₀ (s⁻¹ ^ 2) K Tm (s * u) v k life) :
     (tieWay T₀ s).Good w life R Tm K k u v := by
   refine ⟨hV, by simpa [tieWay] using hb, fun E hE hη => h E hE fun o t h1 h2 => ?_⟩
@@ -159,7 +159,7 @@ open Classical in
 noncomputable def tieOrder (T₀ : ℝ) (life : JointLife ο) : ℤ :=
   (if life = .failed T₀ none then -1 else 0) + if Against T₀ life then 1 else 0
 
-theorem tie_item (w : JointWay) (h : ia ≠ ib) {i : JointItem ι κ μ ρ Λ ζ ο}
+lemma tie_item (w : JointWay) (h : ia ≠ ib) {i : JointItem ι κ μ ρ Λ ζ ο}
     (hi : Straight i ia ib r₀ l₀) (hst : JointItem.Steady i) (hso : i.Sound) {T₀ : ℝ}
     (hT₀ : 0 < T₀) (hb : Plain i.life) :
     ∃ c : ℝ, 0 < c ∧ ∀ᶠ s : ℝ in 𝓝[>] 0, ENNReal.ofReal (c * s ^ tieOrder T₀ i.life)

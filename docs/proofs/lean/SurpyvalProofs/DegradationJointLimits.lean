@@ -13,7 +13,7 @@ open scoped BigOperators
 open Surpyval.DegradationJointModel Surpyval.DegradationJointLife
 
 /-- The hazard at `y` is at most a multiple of that of the Weibull law. -/
-theorem haz_le_pow (w : JointWay) {α β K T : ℝ} {η : ℝ → ℝ} (hα : 0 < α) (hβ : 0 < β) (h : Tame η)
+lemma haz_le_pow (w : JointWay) {α β K T : ℝ} {η : ℝ → ℝ} (hα : 0 < α) (hβ : 0 < β) (h : Tame η)
     (hK : ∀ t, 0 ≤ t → t ≤ T → |η t| ≤ K) {y : ℝ} (hy : 0 < y) (hyT : y ≤ T) :
     jointHaz w α β η y ≤ β * α ^ (-β) * Real.exp ((|β - 1| + 1) * K) * y ^ (β - 1) := by
   have hK0 : 0 ≤ K := (abs_nonneg _).trans (hK y hy.le hyT)
@@ -67,7 +67,7 @@ structure Goes (l : Filter X) (a b : X → ℝ) (α β : ℝ) (e : X → ℝ →
   bdd : ∀ᶠ x in l, ∀ t, 0 ≤ t → t ≤ T → |e x t| ≤ K
 
 /-- One bound of the hazards all along. -/
-theorem Goes.dominated (h : Goes l a b α β e η T K) (w : JointWay) :
+lemma Goes.dominated (h : Goes l a b α β e η T K) (w : JointWay) :
     ∃ C : ℝ, 0 ≤ C ∧ ∀ᶠ x in l, 0 < a x ∧ 0 < b x ∧ ∀ y, 0 < y → y ≤ T →
       jointHaz w (a x) (b x) (e x) y ≤ C * y ^ (β / 2 - 1) := by
   have hβ := h.β0
@@ -105,7 +105,7 @@ theorem Goes.dominated (h : Goes l a b α β e η T K) (w : JointWay) :
     _ = f (a x, b x) * y ^ (β / 2 - 1) := by simp only [f]; ring
     _ ≤ _ := by gcongr
 
-theorem Goes.used_tendsto (h : Goes l a b α β e η T K) {t : ℝ} (ht : 0 ≤ t) (htT : t ≤ T) :
+lemma Goes.used_tendsto (h : Goes l a b α β e η T K) {t : ℝ} (ht : 0 ≤ t) (htT : t ≤ T) :
     Tendsto (fun x => used (e x) t) l (𝓝 (used η t)) := by
   refine intervalIntegral.tendsto_integral_filter_of_dominated_convergence (fun _ => Real.exp K)
     (Eventually.of_forall fun x => ((h.tame x).meas.exp).aestronglyMeasurable) ?_
@@ -118,7 +118,7 @@ theorem Goes.used_tendsto (h : Goes l a b α β e η T K) {t : ℝ} (ht : 0 ≤ 
   · rw [uIoc_of_le ht] at hy
     exact (Real.continuous_exp.tendsto _).comp (h.he y hy.1.le (hy.2.trans htT))
 
-theorem Goes.haz_tendsto (h : Goes l a b α β e η T K) (w : JointWay) {t : ℝ} (ht : 0 < t)
+lemma Goes.haz_tendsto (h : Goes l a b α β e η T K) (w : JointWay) {t : ℝ} (ht : 0 < t)
     (htT : t ≤ T) :
     Tendsto (fun x => jointHaz w (a x) (b x) (e x) t) l (𝓝 (jointHaz w α β η t)) := by
   have h1 : Tendsto (fun x => a x ^ (-b x)) l (𝓝 (α ^ (-β))) := h.ha.rpow h.hb.neg (Or.inl h.α0.ne')
@@ -130,7 +130,7 @@ theorem Goes.haz_tendsto (h : Goes l a b α β e η T K) (w : JointWay) {t : ℝ
   · exact ((h.hb.mul h1).mul ((h.used_tendsto ht.le htT).rpow h3
       (Or.inl (h.tameη.used_pos ht).ne'))).mul h2
 
-theorem Goes.cum_tendsto (h : Goes l a b α β e η T K) (w : JointWay) {t : ℝ} (ht : 0 ≤ t)
+lemma Goes.cum_tendsto (h : Goes l a b α β e η T K) (w : JointWay) {t : ℝ} (ht : 0 ≤ t)
     (htT : t ≤ T) :
     Tendsto (fun x => jointCum w (a x) (b x) (e x) t) l (𝓝 (jointCum w α β η t)) := by
   cases w
@@ -156,7 +156,7 @@ end One
 variable {ο : Type*} [Fintype ο] {X : Type*} {l : Filter X} [l.IsCountablyGenerated]
   {a b : X → ο → ℝ} {α β : ο → ℝ} {e : X → ο → ℝ → ℝ} {η : ο → ℝ → ℝ} {T K : ℝ}
 
-theorem surv_tendsto (w : JointWay)
+lemma surv_tendsto (w : JointWay)
     (h : ∀ o, Goes l (fun x => a x o) (fun x => b x o) (α o) (β o) (fun x => e x o) (η o) T K)
     {t : ℝ} (ht : 0 ≤ t) (htT : t ≤ T) :
     Tendsto (fun x => jointSurv w (a x) (b x) (e x) t) l (𝓝 (jointSurv w α β η t)) :=
@@ -169,7 +169,7 @@ def Within (T : ℝ) : JointLife ο → Prop
   | .between _ u _ => u ≤ T
   | .running s => s ≤ T
 
-theorem life_tendsto (w : JointWay)
+lemma life_tendsto (w : JointWay)
     (h : ∀ o, Goes l (fun x => a x o) (fun x => b x o) (α o) (β o) (fun x => e x o) (η o) T K)
     {life : JointLife ο} (hl : LifeSound life) (hT : Within T life) :
     Tendsto (fun x => jointLifeTerm w (a x) (b x) (e x) life) l

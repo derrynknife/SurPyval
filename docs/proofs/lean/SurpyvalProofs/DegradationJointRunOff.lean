@@ -20,7 +20,7 @@ variable {ι κ μ ρ Λ ζ ο I : Type*} [Fintype ι] [DecidableEq ι] [Fintype
 
 /-! ### Small steps -/
 
-theorem one_add_sum_le {S : Finset μ} {f : μ → ℝ} (h : ∀ l, 0 ≤ f l) :
+lemma one_add_sum_le {S : Finset μ} {f : μ → ℝ} (h : ∀ l, 0 ≤ f l) :
     1 + ∑ l ∈ S, f l ≤ ∏ l ∈ S, (1 + f l) := by
   classical
   induction S using Finset.induction_on with
@@ -31,7 +31,7 @@ theorem one_add_sum_le {S : Finset μ} {f : μ → ℝ} (h : ∀ l, 0 ≤ f l) :
     have h2 : 0 ≤ ∑ l ∈ S, f l := Finset.sum_nonneg fun l _ => h l
     nlinarith [mul_nonneg h1 h2, mul_le_mul_of_nonneg_left ih h1]
 
-theorem least_positive {J : Type*} (S : Finset J) {b : J → ℝ} (h : ∀ j ∈ S, 0 < b j) :
+lemma least_positive {J : Type*} (S : Finset J) {b : J → ℝ} (h : ∀ j ∈ S, 0 < b j) :
     ∃ b₀ : ℝ, 0 < b₀ ∧ ∀ j ∈ S, b₀ ≤ b j := by
   classical
   induction S using Finset.induction_on with
@@ -44,7 +44,7 @@ theorem least_positive {J : Type*} (S : Finset J) {b : J → ℝ} (h : ∀ j ∈
     · exact (min_le_right _ _).trans (h1 j hj)
 
 /-- An entry of a covariance is at most the mean of the two variances. -/
-theorem cov_entry_le {D : Matrix ι ι ℝ} (hD : D.PosSemidef) (j k : ι) :
+lemma cov_entry_le {D : Matrix ι ι ℝ} (hD : D.PosSemidef) (j k : ι) :
     |D j k| ≤ (D j j + D k k) / 2 := by
   have hsym : D k j = D j k := by simpa using hD.1.apply j k
   have h : ∀ s : ℝ, 0 ≤ D j j + s * D j k + s * D k j + s * s * D k k := by
@@ -60,7 +60,7 @@ theorem cov_entry_le {D : Matrix ι ι ℝ} (hD : D.PosSemidef) (j k : ι) :
   exact abs_le.2 ⟨by linarith, by linarith⟩
 
 /-- Where the means of some items are held, so are the coefficients. -/
-theorem mean_le (d : I → JointItem ι κ μ ρ Λ ζ ο) (𝓜 : Finset I)
+lemma mean_le (d : I → JointItem ι κ μ ρ Λ ζ ο) (𝓜 : Finset I)
     (hspan : ∀ v : ρ → ℝ, (∀ i ∈ 𝓜, (d i).who ⬝ᵥ v = 0) → v = 0) (c : I → (κ → ℝ) → ι → ℝ)
     (c₀ : I → ℝ) (hc₀ : ∀ i, 0 ≤ c₀ i) (hc : ∀ i C, ‖c i C‖ ≤ c₀ i * (1 + ‖C‖)) :
     ∃ c₁ : ℝ, 0 ≤ c₁ ∧ ∀ p : JointParameters ι κ μ ρ Λ ζ ο, p.Valid → ∀ j r,
