@@ -602,8 +602,8 @@ v0.37 (unreleased)
 - **Likelihood-ratio bounds of the discrete growth models are faster:** those of a
   ``ModifiedGompertzGrowth`` take about 0.7 of the time, with the same answers to the last
   bit (#2520).
-- **The likelihood-ratio bounds of** ``induced_cb`` **reach their ends, most of them in
-  less time.** Where the readings were few or their noise small, some stopped just short (by up
+- **The likelihood-ratio bounds of** ``induced_cb`` **reach their ends, most of them in less
+  time.** Where the readings were few or their noise small, some stopped just short (by up
   to 0.0001 on the normal scale, with no warning), and a few were ``nan`` or far off, with a
   warning. The ones that were ``nan`` on the samples tried are now numbers (#2521).
 - **Several bounds on one multi-state model are quicker.** The Wald bounds of
