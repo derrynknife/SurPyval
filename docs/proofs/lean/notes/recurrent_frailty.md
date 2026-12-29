@@ -21,8 +21,14 @@ with the weights `1 - j / m` of Efron's ties; `rateLik` and `RecurrentFrailtyPoo
 | Lemma 5 | The events' part less `n_g log A_g` is bounded | shared, causes | `recurrent_rates_bounded` | `RecurrentFrailtyBest` | nothing |
 | Theorem 2 | No direction, an event before the end of its window, something watched from age 0 for a power law: a best answer | shared; gamma, log-normal | `recurrent_shared_best` | `RecurrentFrailtyBest` | nothing |
 | Theorem 3 | Every event at the last `v` of its cluster, and two events in one: no upper bound | shared; gamma, log-normal | `recurrent_gamma_unbounded`, `recurrent_lognormal_unbounded` | `RecurrentFrailtyUnbounded` | nothing |
+| Theorem 4 | A best answer if and only if there is no direction | shared; inverse Gaussian | `recurrent_invGauss_iff` | `RecurrentFrailtyInvGauss` | nothing |
+| Theorem 5, there is a highest value | A power law of which nothing is watched from age 0 has a highest point on `b >= 0` | shared, without the condition `b > 0` (`late`); three laws | `recurrent_late_highest` | `RecurrentFrailtyInvGauss` | that `L` is defined and continuous for every real `b` is `late_range` with `logLik_continuousOn` |
+| Theorem 5, there is none | No best with `b > 0` where at every variance `L < E` on `b >= 0`, or a point with `b < 0` is higher than all of them | as above | `recurrent_late_none` | `RecurrentFrailtyInvGauss` | the supremum `E` on `b = 0` is taken to be finite |
 | Theorem 6 | At a given variance no other point is flat, or as good, as the best | shared, causes; three laws | `recurrent_strictly_concave`, `recurrent_one_peak` | `RecurrentFrailtyConcave` | that there is a best one is `recurrent_best_bounded` with one law |
-| Lemma 6 | `ψ` and `J` of the gamma in closed form, the slope of `J`, and which way its parts go | gamma | `recurrent_gamma_adds`, `recurrent_gamma_J`, `recurrent_gamma_J_slope`, `recurrent_gamma_J_parts` | `RecurrentFrailtyUnbounded`, `RecurrentFrailtyJ` | the slope at `θ = 0` itself: its formula is `gammaJ'_zero`, but that it is the one-sided slope there is not said |
+| Lemma 6 | `ψ` and `J` of the gamma in closed form, the slope of `J`, and which way its parts go | gamma | `recurrent_gamma_adds`, `recurrent_gamma_J`, `recurrent_gamma_J_slope`, `recurrent_gamma_J_parts` | `RecurrentFrailtyUnbounded`, `RecurrentFrailtyJ` | the slope at `θ = 0` itself: its formula is `gammaJ'_zero`, but that it is the one-sided slope there is not said. "Falls" and "rises" are proved as "does not rise" and "does not fall" |
+| Lemma 7 (a) | The slope of what a cluster adds in the variance; a bound on `V`; `J` rises from a variance of 0 by at most the integral of the page's rate | log-normal | `recurrent_lognormal_heat`, `recurrent_lognormal_second_ge`, `recurrent_lognormal_near_zero` | `RecurrentFrailtyHeat`, `RecurrentFrailtyNoVariance` | the integral in closed form; that `J` has a slope is not needed. Brascamp and Lieb's inequality is proved for this use, by parts |
+| Lemma 7 (b) | `J` rises from a variance of 0 by at most the difference of the highest values of `F` | inverse Gaussian | `recurrent_invGauss_near_zero` | `RecurrentFrailtyBessel` | the equation of the best `B`, below the lemma |
+| Lemma 8 | `0 < V <= m`; the slope of `log V` is at most 1 for the gamma, and that of `V` is bounded for the log-normal | gamma, log-normal | `recurrent_gamma_second`, `recurrent_lognormal_second` | `RecurrentFrailtyMoments` | nothing |
 | Theorem 9, first form | One ceiling for every variance, from points whose slopes cancel | shared, causes; three laws | `recurrent_ceiling` | `RecurrentFrailtyCeiling` | that `L` has a slope at the points is a hypothesis; every cluster has a window |
 | Theorem 9, second form | The ceiling that is a plane in the variance too | shared, causes; log-normal, inverse Gaussian | `recurrent_ceiling_plane`, `recurrent_jointly_concave` | `RecurrentFrailtySpread` | as above, with the slope in the parameters and the variance together |
 | Theorem 10 | A best answer if and only if some source had an event | `pooled_rate`, rates | `recurrent_rates_iff` | `RecurrentFrailtyFinite` | nothing |
@@ -31,15 +37,20 @@ with the weights `1 - j / m` of Efron's ties; `rateLik` and `RecurrentFrailtyPoo
 | Theorem 13 | The ceiling from one mean | probabilities | `recurrent_probabilities_ceiling` | `RecurrentFrailtyPooledCeiling` | nothing |
 | Theorem 14 | The same as Theorem 2, with types of event | causes; gamma, log-normal | `recurrent_causes_best` | `RecurrentFrailtyBest` | nothing |
 | Theorem 15 | A best answer if and only if there is no direction | `RecurrentCoxFrailty`; gamma, log-normal | `recurrent_cox_gamma_iff`, `recurrent_cox_lognormal_iff` | `RecurrentFrailtyFinite` | that the condition is that of `AndersenGill` |
+| Theorem 16 | Nothing is more than `lambda^2` above a point near the best, and the best is within `2 lambda` | finite sums of exponentials; gamma, log-normal | `recurrent_near`, with `recurrent_gamma_tame`, `recurrent_lognormal_tame` | `RecurrentFrailtyNear` | the bound on `W` from the jumps' block, below Lemma 8; "The end" |
+| Theorem 19 | As Theorem 2, where an event is before the last `v` watched in its cluster and the covariates stay in a cluster | shared; gamma, log-normal | `recurrent_cluster_best` | `RecurrentFrailtyBest` | nothing |
+| Theorem 20 | `T` is reached and above 0; a best answer if and only if some point reaches `B`; below `B` where every window is from age 0 and each `I_g = 1` | the data `Ends`; gamma | `recurrent_least_reached`, `recurrent_least_pos`, `recurrent_ends_ceiling` (the bound (*)), `recurrent_ends_gamma_iff`, `recurrent_below_limit` | `RecurrentFrailtyEnds`, `RecurrentFrailtyLimit` | "Without covariates `T` is the sum of `(v_g - v_0)_+`" |
+| "In the fit" of Theorem 20 | From a variance on that meets the page's conditions, with a `T'` not below `T`, the likelihood is below `B`; with the ceilings up to there, there is no best | `Ends`; gamma | `recurrent_ends_tail`, `recurrent_ends_tail_fresh`, `recurrent_ends_refused` | `RecurrentFrailtyRunsOff` | how the code finds the best slope, and rounding |
 
-Not done yet: Theorems 4, 5, 7, 8, 12 (second half), 16 to 27, and Lemmas 7 to 10.
+Not done yet: Theorems 7, 8, 12 (second half), 17, 18, 21 to 27, and Lemmas 9 and 10.
 
 **Tried against the package.** The log-likelihoods of the Lean definitions, each with the mean over the frailty taken
 from the law itself by numerical integration, less those of the package, were the same constant at 4 or 5 points for
 each set of random data: the shared model (three baselines, three laws, windows from age 0 and late, two items to a
 cluster) to 1e-13; `RecurrentCoxFrailty` (Efron and Breslow, tied events, late entry, two laws) to 3e-14;
 `pooled_rate` of both kinds to 6e-10 (the integration was cut there at a chance of about 1e-9).
-`CauseSpecificFrailty` has not been tried.
+`CauseSpecificFrailty` (a power law, a log-linear and a constant rate at once, two covariates,
+from age 0 and late) to 2e-13.
 
 **What was found.** Nothing on the page was wrong. The page proves Lemma 5 for one process and Theorem 14 "as for
 Theorem 2"; the Lean proof is one for both, and needs of each type only that some event of the same slope is before the
