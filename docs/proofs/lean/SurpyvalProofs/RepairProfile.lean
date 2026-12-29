@@ -154,7 +154,7 @@ lemma spent_not_const (hG : GoodGroups S G) (g : γ) {q : ℝ} (h : S.Legal) (hq
   rw [Measure.restrict_apply (show MeasurableSet {t : ℝ | ¬t = exp c} from (measurableSet_singleton _).compl)] at h3
   have h4 : volume (Set.Ioc (S.v r q) (S.u r q)) = 0 := by
     refine le_antisymm ((measure_mono (t := ({t | ¬t = exp c} ∩ Set.Ioc (S.v r q) (S.u r q)) ∪ {exp c}) fun t ht => ?_).trans
-      ((measure_union_le _ _).trans (by simp [h3]))) zero_le'
+      ((measure_union_le _ _).trans (by simp [h3]))) bot_le
     by_cases e : t = exp c
     · exact Or.inr e
     · exact Or.inl ⟨e, ht⟩
