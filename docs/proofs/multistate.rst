@@ -698,8 +698,8 @@ in :math:`r`.
 
 *(b) If every* :math:`D_r > 0` *and every* :math:`T_r > 0` *there is a best answer.*
 
-*(c) If every interval ends in a final state,* :math:`\ell` *has one peak, by Theorem 1. If not it can have more than one: two best answers that are equally
-good are possible, with every* :math:`T_r > 0`.
+*(c) With the conditions of (b), and if every interval ends in a final state,* :math:`\ell` *has one peak, by Theorem 1. If some do not it can have more than
+one: two best answers that are equally good are possible, with every* :math:`D_r > 0` *and* :math:`T_r > 0`.
 
 *(d) In a box of the* :math:`\Lambda_r` *with the middle* :math:`c` *and the half widths* :math:`\rho_r` *the part after the first sum is at most its value at*
 :math:`c`, *and* :math:`\sum_r |\partial_r| \rho_r`, *and* :math:`\sum_k (\rho_{r_k} + \rho_{s_k})^2 w_k^2 / 24`. *In any box it is at most* :math:`\sum_r
