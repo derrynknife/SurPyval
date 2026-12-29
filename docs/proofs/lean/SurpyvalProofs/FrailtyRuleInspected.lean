@@ -352,7 +352,7 @@ lemma lognormalF_edge (hd : d.Legal) {φ : κ → ℝ} (hφ : φ ∈ d.range) (g
     have := hw w
     rw [lognormalF_exp hd hφ, lognormalF_exp hd hφ] at this
     exact exp_le_exp.mp this
-  have tilt := shift_le (log_lik_concave hd hφ g) (log_lik_continuous hd hφ g) hν hw' δ0
+  have tilt := gauss_shift_le (log_lik_concave hd hφ g) (log_lik_continuous hd hφ g) hν hw' δ0
   have i2 : Integrable fun x => exp (p x - ν / 2 * (x + δ) ^ 2) := by
     refine ((gauss_tilt_integrable hν (-(ν * δ))).const_mul (exp (-(ν / 2 * δ ^ 2)))).mono'
       (((log_lik_continuous hd hφ g).sub (by fun_prop)).rexp.aestronglyMeasurable) (ae_of_all _ fun x => ?_)

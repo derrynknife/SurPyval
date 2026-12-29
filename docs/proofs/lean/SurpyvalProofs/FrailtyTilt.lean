@@ -246,7 +246,7 @@ theorem tilt_le (hq : ConcaveOn ℝ univ q) (hc : Continuous q) (h0 : ∀ y, q y
   linarith
 
 /-- The same for `f w = exp (p w - ν w ^ 2 / 2)` with its highest point at `w₀`, and a shift by `δ ≥ 0`. -/
-theorem shift_le {p : ℝ → ℝ} (hp : ConcaveOn ℝ univ p) (hc : Continuous p) (hν : 0 < ν) {w₀ : ℝ}
+theorem gauss_shift_le {p : ℝ → ℝ} (hp : ConcaveOn ℝ univ p) (hc : Continuous p) (hν : 0 < ν) {w₀ : ℝ}
     (h0 : ∀ w, p w - ν / 2 * w ^ 2 ≤ p w₀ - ν / 2 * w₀ ^ 2) {δ : ℝ} (hδ : 0 ≤ δ) :
     ∫ x, exp (p x - ν / 2 * (x + δ) ^ 2) ≤ exp (δ * (√ν - ν * w₀)) * ∫ x, exp (p x - ν / 2 * x ^ 2) := by
   set q : ℝ → ℝ := fun y => p (y + w₀) - ν * w₀ * y - ν / 2 * w₀ ^ 2 with hqd
@@ -303,6 +303,6 @@ theorem shift_le {p : ℝ → ℝ} (hp : ConcaveOn ℝ univ p) (hc : Continuous 
   rw [this]; field_simp; ring
 
 #print axioms tilt_le
-#print axioms shift_le
+#print axioms gauss_shift_le
 
 end Surpyval.FrailtyTilt

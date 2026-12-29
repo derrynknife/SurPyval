@@ -87,7 +87,7 @@ lemma F_edge (hH : 0 < H) (hν : 0 < ν) {b d w₀ : ℝ} (hd : d ≤ 1) (hd0 : 
     simp only [hp]
     rw [h2, h4]
     nlinarith [mul_nonneg hν.le (sq_nonneg (w - w₀))]
-  have tilt := shift_le pc (by fun_prop) hν top δ0
+  have tilt := gauss_shift_le pc (by fun_prop) hν top δ0
   have i2 : Integrable fun x => exp (p x - ν / 2 * (x + δ) ^ 2) := by
     refine ((gauss_tilt_integrable hν (D - ν * δ)).const_mul (exp (-(ν / 2 * δ ^ 2)))).mono'
       (by fun_prop) (ae_of_all _ fun x => ?_)
