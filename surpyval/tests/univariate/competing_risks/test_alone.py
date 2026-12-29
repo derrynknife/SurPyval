@@ -664,3 +664,15 @@ def test_a_cause_that_cannot_come_so_soon(wide, late):
     assert _alone.refusal([surv.Normal] * 2, ["a", "b"], *data)
     with pytest.raises(ValueError, match="outside the support of the Weibull"):
         _fit(rows, causes, c, {"a": surv.Normal, "b": surv.Weibull})
+
+
+@pytest.mark.parametrize("end, refused", [(8.0, True), (np.inf, False)])
+def test_the_last_window_has_to_end(end, refused):
+    """Theorem 26 is of a window that ends. (A fit is not asked of one that
+    does not: such a row is refused before.)"""
+    x = np.array([[4.0, end], [4.0, end], [2.0, 2.0]])
+    e, c = np.array(["a", "b", "b"], dtype=object), np.array([2, 2, 0])
+    found = _alone.in_the_last_window(
+        [surv.Weibull] * 2, ["a", "b"], x, c, np.ones(3), e, None
+    )
+    assert found == ("a" if refused else None)

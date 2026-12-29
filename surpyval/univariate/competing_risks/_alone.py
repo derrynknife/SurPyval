@@ -323,6 +323,7 @@ def in_the_last_window(
             name not in POINT_MASS_FAMILIES
             or not np.any(own)
             or not np.all(rows.window[own])
+            or not np.all(np.isfinite(rows.high[own]))
             or np.any(rows.entry > start)
         ):
             continue
