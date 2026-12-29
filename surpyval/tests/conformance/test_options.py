@@ -37,6 +37,7 @@ bounds of a kind that was not asked for. :data:`NO_METHOD` lists the
 exemptions.
 """
 
+import ast
 import contextlib
 import fnmatch
 import functools
@@ -46,6 +47,7 @@ import re
 import sys
 import warnings
 from dataclasses import replace
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -1860,12 +1862,54 @@ def test_cb_method_each_kind_is_offered_or_refused_by_name(case, name, probe):
     assert not problems, f"{case.name}: {name}: " + "; ".join(problems)
 
 
-def _never_swept_params():
-    """(case, bound method, kind) of each kind of bound that a model class
-    offers and no case of it sweeps, in any bound method: the probes' answers
-    are made up, so no other test of the suite need have worked one out. The
-    case is the class's with the fewest rows of data, the method its first
-    that offers the kind."""
+#: (model class, bound method, kind) that
+#: :func:`test_cb_method_a_kind_never_swept_is_worked_out` leaves out though
+#: no sweep has it, with the reason, and the test of another file that works
+#: that bound out, to its end, on data of its own ("file::test", the file
+#: under ``surpyval/tests``). Such a bound is not left untested, only not
+#: worked out here. :func:`test_too_long_to_work_out_is_needed` checks them.
+TOO_LONG_TO_WORK_OUT = {
+    ("ParametricMultiState", "cb", "lr"): (
+        "more than 12 minutes on the registry's data",
+        "multistate/test_parametric_multistate_bounds.py"
+        "::test_two_states_are_the_exponential_rates_lambert_w_bound",
+    ),
+    ("ParametricMultiState", "length_of_stay_cb", "lr"): (
+        "more than 12 minutes on the registry's data",
+        "multistate/test_parametric_multistate_bounds.py"
+        "::test_two_states_are_the_exponential_rates_lambert_w_bound",
+    ),
+    ("ParametricMultiStateRegression", "cb", "lr"): (
+        "more than 12 minutes on the registry's data",
+        "multistate/test_parametric_multistate_bounds.py"
+        "::test_regression_occupancy_bound_is_where_the_deviance_is_crit",
+    ),
+    ("ParametricMultiStateRegression", "length_of_stay_cb", "lr"): (
+        "more than 12 minutes on the registry's data",
+        "multistate/test_parametric_multistate_bounds.py"
+        "::test_regression_length_of_stay_is_its_groups_lambert_w_bound",
+    ),
+    ("ParametricPanelMultiStateRegression", "param_cb", "lr"): (
+        "more than 12 minutes for the registry's fit, all parameters",
+        "multistate/test_parametric_parameter_bounds.py"
+        "::test_a_panel_regression_s_coefficient",
+    ),
+    ("JointModel", "param_cb", "lr"): (
+        "10 minutes for the registry's fit, all parameters",
+        "univariate/joint/test_joint_bounds.py"
+        "::test_lr_ends_are_where_an_independent_profile_crosses",
+    ),
+}
+
+
+def _never_swept():
+    """{(model class, bound method, kind): case} of each kind of bound that a
+    bound method of a model class offers and no sweep of the registry works
+    out for it, in any case of the class: the probes' answers are made up, so
+    no other test here works one out. (A sweep that only the weekly
+    run has is none.) The case is the one with the fewest rows of data. The
+    list is made from the registry, so that a new method or kind joins it by
+    itself."""
 
     def rows(data):
         if isinstance(data, (dict, tuple)):
@@ -1874,9 +1918,10 @@ def _never_swept_params():
         return len(data) if hasattr(data, "__len__") else 0
 
     swept = {
-        (case.model_class, spec.kwargs.get("method"))
+        (case.model_class, spec.method, spec.kwargs.get("method"))
         for case in CASES
         for spec in case.bounds
+        if not spec.nightly
     }
     chosen: dict = {}
     for param in _method_probe_params():
@@ -1884,30 +1929,87 @@ def _never_swept_params():
         if case.name == "IndependenceCopula":
             continue  # (nothing to bound)
         for kind in also_offered(case, name):
-            key = (case.model_class, kind)
-            if key not in swept:
-                chosen.setdefault(key, []).append((case, name))
+            if (case.model_class, name, kind) not in swept:
+                key = (case.model_class.rpartition(".")[2], name, kind)
+                chosen.setdefault(key, []).append(case)
+    return {
+        key: min(cases, key=lambda c: rows(c.data()))
+        for key, cases in chosen.items()
+    }
+
+
+def _never_swept_params():
+    """The pairs of :func:`_never_swept`, but for those of
+    :data:`TOO_LONG_TO_WORK_OUT`. A likelihood-ratio or BCa bound is marked
+    slow: the longest take some minutes."""
     return [
-        pytest.param(case, name, kind, id=f"{case.name}-{name}-{kind}")
-        for (_, kind), offers in chosen.items()
-        for case, name in [min(offers, key=lambda o: rows(o[0].data()))]
+        pytest.param(
+            case,
+            name,
+            kind,
+            id=f"{case.name}-{name}-{kind}",
+            marks=[pytest.mark.slow] if kind in ("lr", "bca") else [],
+        )
+        for (cls, name, kind), case in _never_swept().items()
+        if (cls, name, kind) not in TOO_LONG_TO_WORK_OUT
     ]
+
+
+def test_too_long_to_work_out_is_needed():
+    """Each exception of :data:`TOO_LONG_TO_WORK_OUT` is of a bound that is
+    still offered and that no sweep works out, has its reason, and names a
+    test that is there and that calls that bound method with that kind."""
+    gone = set(TOO_LONG_TO_WORK_OUT) - set(_never_swept())
+    assert not gone, (
+        f"{sorted(gone)}: no longer offered, or a sweep works it out. Take "
+        "it out of TOO_LONG_TO_WORK_OUT."
+    )
+    tests = Path(__file__).resolve().parents[1]
+    for (cls, name, kind), (reason, where) in TOO_LONG_TO_WORK_OUT.items():
+        assert reason, (cls, name, kind)
+        file, _, test = where.partition("::")
+        tree = ast.parse((tests / file).read_text(encoding="utf-8"))
+        found = [
+            node
+            for node in tree.body
+            if isinstance(node, ast.FunctionDef) and node.name == test
+        ]
+        assert found, f"{(cls, name, kind)}: there is no test {where}"
+        body = ast.unparse(found[0])
+        assert (
+            f".{name}" in body and f"method='{kind}'" in body
+        ), f"{where} does not work out {name}(method={kind!r}) of a {cls}"
 
 
 @pytest.mark.parametrize("case, name, kind", _never_swept_params())
 def test_cb_method_a_kind_never_swept_is_worked_out(case, name, kind):
-    """One bound of each kind that a model class offers and no sweep works
-    out (:func:`_never_swept_params`), by its engine, to its end: it is the
-    right way round, in the range of what it bounds, and holds the estimate
-    where a bound of its kind does (the ends of a bootstrap of five refits
-    need not).
+    """One bound of each kind that a bound method offers and no sweep of the
+    registry works out (:func:`_never_swept_params`), by its engine, to its
+    end: it is the right way round, in the range of what it bounds, and holds
+    the estimate where a bound of its kind does (the ends of a bootstrap of
+    five refits need not). A likelihood-ratio bound is worked out twice, each
+    on a fit that nothing has asked before, and is the same to the last bit.
 
     There is no time limit: a bound may take long, but must end. One that
     never does fails by the run's own limits (``--hang-limit`` and
     ``--timeout`` on CI, and at worst the job's)."""
-    probe = _Probe(case, name, shared_fit(case), {}, [])
-    found = probe.at(kind, "two-sided", 0.05)
-    at = slice(None) if probe.k is None else [probe.k]
+
+    def worked_out():
+        probe = _Probe(case, name, fresh_fit(case), {}, [])
+        return probe, probe.at(kind, "two-sided", 0.05)
+
+    probe, found = worked_out()
+    if ENGINE_OF_KIND.get(kind) == "lr":
+        np.testing.assert_array_equal(worked_out()[1], found)
+    if probe.base.kind == "param":
+        # (the parameters that have a bound of this kind: ``_call``)
+        at = [
+            k
+            for k, n in enumerate(_parameters(probe.model)[0])
+            if kind not in _NOT_BY.get((probe.cls, n), ())
+        ]
+    else:
+        at = slice(None) if probe.k is None else [probe.k]
     value = estimate(case, probe.base, probe.fname, probe.event)[at]
     lower, upper = (
         end[at] for end in value_range(case, probe.base, probe.fname)
@@ -2721,7 +2823,9 @@ def test_cb_method_property_fails_a_refusal_naming_a_missing_method():
 
 #: Other spellings of each kind, which every bound method reads as the
 #: kind itself (``surpyval.utils.validation.canonical_bound_method``): case
-#: does not matter, and three names mean ``"lr"``.
+#: does not matter, and three names mean ``"lr"``. (The few refits that the
+#: probes hand a ``"bca"`` can hide a slightly other level: with one planted
+#: under "BCA", 587 of 1,019 pairs of case and method were seen to differ.)
 BOUND_METHOD_SPELLINGS = {
     "wald": ("WALD", "Wald"),
     "lr": ("LR", "likelihood", "likelihood-ratio", "profile", "Profile"),
