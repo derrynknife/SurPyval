@@ -165,8 +165,9 @@ def _settled(
     - for an interval before ``y_T``, ``-t`` and ``1 + t``, with ``v`` the
       difference of its ends';
     - ``\lambda_T`` for each of the ``n_T`` failures at ``y_T``, whatever
-      makes the sum 0. That ``\lambda_T <= 1`` is what makes the cut the
-      best one.
+      makes the sum 0. Where no range ends at ``y_T``, ``\lambda_T <= 1``
+      says that the cut is the best one. Where one does it can be above 1.
+      Nothing is proven unless it is below 1 (``A > 0``).
 
     As the slopes add up to 0, a member ``u = rho y - a`` of shape ``k`` has a
     log-likelihood of at most the sum over the rows of the highest value of
