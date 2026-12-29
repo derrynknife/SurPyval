@@ -25,14 +25,13 @@ tests, burn-in and warranty calculations, repairable systems, degradation),
 alongside the tools of biostatistics and econometrics (Kaplan-Meier, Cox
 regression, competing risks, frailty, predictive metrics).
 
-Answers that are proven
------------------------
+Answers that are solved and proven
+----------------------------------
 
-A search for the best fit can stop too soon, or on the wrong peak, without a sign of
-it. For many models SurPyval does not search. It *solves* for the best parameters, for
-your data, censored and truncated as they are, and **proves that no others fit better**.
-Data that have no best answer are refused with the reason, or the model says so, and a
-fit that was not shown to be the best says that too:
+A search for the best fit can stop too soon, or on the wrong peak, without a sign of it.
+For many models SurPyval does not search. It *solves* for the best parameters, for your
+data, censored as they are, and says how much better any others could be. Data that are
+known to have no best answer are refused with the reason, or the model says so:
 
 .. code-block:: python
 
@@ -40,9 +39,10 @@ fit that was not shown to be the best says that too:
     >>> model.maximum
     'verified'
 
-The mathematics is written out in full, and much of it has been checked line by line by a
-computer, with the proof assistant Lean. :doc:`What Is Proven` says for which models and
-data, and what it does not say.
+For the Weibull, the Logistic, the LogLogistic and the Kaplan-Meier curve, among others,
+the mathematics is **proven**: every step has been checked by a computer, with the proof
+assistant Lean. :doc:`What Is Proven` says what is proven, for which models and data, and
+what is not.
 
 Installation
 ------------
@@ -72,8 +72,8 @@ Where to start
 - New to SurPyval? Read the :doc:`Quickstart`. In ten minutes it fits a
   first model, shows why censoring matters, and gives a small example of
   every area of the package.
-- Want to know how far to trust an answer? :doc:`What Is Proven` lists the fits
-  that are proven to be the best there are, and :doc:`Trusting a Bound` says how
+- Want to know how far to trust an answer? :doc:`What Is Proven` says which
+  answers are proven, and :doc:`Trusting a Bound` says how
   to check a confidence bound.
 - Not sure which model your data needs? :doc:`Choosing a Model` asks one
   yes-or-no question at a time: the shape of the problem, how to write each

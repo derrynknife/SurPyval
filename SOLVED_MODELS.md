@@ -1,12 +1,12 @@
 # Solved models and machine-checked proofs
 
-A sheet to look things up on: which fits SurPyval **solves**, on which data, where the proof is, and what of it
-[Lean](https://lean-lang.org) has checked. For users the same is told in
+A sheet to look things up on: which fits SurPyval **solves**, on which data, and what of the mathematics is **proven**, that is,
+checked by [Lean](https://lean-lang.org). For users the same is told in
 [What Is Proven](docs/What%20Is%20Proven.rst); every model and kind of data, solved or not, is in the
 [Proof Record](docs/Proof%20Record.rst).
 
-*Solved* means worked out by a method of its own, without a general search, with a proof that the answer is the best one
-(exceptions are named). *Last checked against the code on 29 December 2026.*
+*Solved* means worked out by a method of its own, without a general search. *Proven* is said only of what Lean has checked. The
+rest is written out on the page named, and can be wrong. *Last checked against the code on 29 December 2026.*
 
 **Data**
 
@@ -18,13 +18,13 @@ A sheet to look things up on: which fits SurPyval **solves**, on which data, whe
 
 **In Lean**
 
-- **Yes**: the theorems that the method rests on are checked. What the package's code does, and its rounding, is not in Lean.
-- **Part**: what is named is checked.
-- **No**: the proof is written out on the page, for pencil and paper.
+- **Yes**: proven. The theorems that the method rests on are checked. What the package's code does, and its rounding, is not in Lean.
+- **Part**: what is named is proven, and nothing else.
+- **No**: not proven. The mathematics is on the page, and Lean has not checked it.
 
 ## Fits: one distribution, maximum likelihood
 
-| Model | Solved for | Proof | In Lean | Lean theorems |
+| Model | Solved for | Worked out in | In Lean | Lean theorems |
 | --- | --- | --- | --- | --- |
 | Weibull | Failures | [weibull_one_way](docs/proofs/weibull_one_way.rst) | Yes | `complete_best_iff`, `complete_best_unique`, `newton_from_above`, `shape_bounds` |
 | Weibull | Failures, running | [weibull_one_way](docs/proofs/weibull_one_way.rst) | Yes | `running_best_iff`, `running_best_exists_iff`, `one_way`, `one_way_any`, `stop_bound` |
@@ -40,13 +40,13 @@ A sheet to look things up on: which fits SurPyval **solves**, on which data, whe
 | LogNormal with an offset | A failure at a known age, any censoring, no windows | [offsets_mixtures](docs/proofs/offsets_mixtures.rst) | No | |
 
 - **A LogNormal with an offset** has no best answer: its likelihood grows without end as the offset closes on the first
-  failure. What is solved for is the highest ordinary peak seen. That no other is higher is *not* proven.
+  failure. What is solved for is the highest ordinary peak seen. That no other is higher is not shown.
 - **Plain formulas**: the Exponential on failures and running units, late entry or not; the Normal, the LogNormal and the
   InverseGaussian on failures.
 
 ## Fits: the best of several peaks, `fit(..., solve=True)`
 
-| Model | Solved for | Proof | In Lean | Lean theorems |
+| Model | Solved for | Worked out in | In Lean | Lean theorems |
 | --- | --- | --- | --- | --- |
 | Weibull | Any censoring, any windows, weights | [solved_many_peaks](docs/proofs/solved_many_peaks.rst) | Part: every ceiling that the method uses, and that no shape is left out | `ceiling_over_strip`, `ceiling_small_shapes`, `ceiling_large_shapes`, `ceiling_from_worse_rows`, `walk_covers` |
 | Gompertz | The same | [solved_gompertz](docs/proofs/solved_gompertz.rst) | Part: the ceilings | `gompertz_ceiling_over_strip`, `gompertz_ceiling_steep_down`, `gompertz_is_weibull` |
@@ -58,14 +58,14 @@ that of the search. The model says which it was.
 
 ## Fits: with covariates, maximum likelihood
 
-| Model | Solved for | Proof | In Lean | Lean theorems |
+| Model | Solved for | Worked out in | In Lean | Lean theorems |
 | --- | --- | --- | --- | --- |
 | `WeibullPH`, `WeibullAFT` | Any censoring, no windows, weights | [weibull_direct_regressions](docs/proofs/weibull_direct_regressions.rst) | Part: one best answer at most, and exactly when there is one; not the steps | `ph_one_top_no_windows`, `ph_top_is_best_no_windows`, `ph_best_iff_no_windows` |
 | `AFT(LogLogistic)`, `PO(LogLogistic)`, `LogisticPO` | Any censoring, no windows, weights | [logistic_solved](docs/proofs/logistic_solved.rst) | Yes, but for how fast the last steps are | as for the Logistic |
 
 ## Fits: product spacing and moments
 
-| Model | Way | Solved for | Proof | In Lean |
+| Model | Way | Solved for | Worked out in | In Lean |
 | --- | --- | --- | --- | --- |
 | Weibull, Gumbel, GumbelLEV, Normal, LogNormal, Logistic, LogLogistic | `how="MPS"` | Failures, running, found failed; no windows | [direct_moments_and_spacings](docs/proofs/direct_moments_and_spacings.rst) | No |
 | Weibull, LogLogistic | `how="MOM"` | Failures | [direct_moments_and_spacings](docs/proofs/direct_moments_and_spacings.rst) | No |
@@ -77,12 +77,12 @@ The moments of a Gamma, a LogNormal, a Uniform and a Beta have plain formulas.
 
 ## Likelihood-ratio bounds
 
-| Model | Solved for | Proof | In Lean |
+| Model | Solved for | Worked out in | In Lean |
 | --- | --- | --- | --- |
 | Weibull, Gumbel, GumbelLEV, Normal, LogNormal, Logistic, LogLogistic | Any censoring, no windows; parameters, `sf`, `ff`, `Hf`, quantiles | [direct_lr_bounds](docs/proofs/direct_lr_bounds.rst) | No |
 | Their accelerated life regressions; `WeibullPH`, `GumbelPH`, `LogisticPO`, `PO(LogLogistic)`; proportional hazards and accelerated life of the Exponential and the Rayleigh | The same, and the coefficients | [direct_lr_bounds](docs/proofs/direct_lr_bounds.rst) | No |
 
-## Other proofs in Lean
+## Other models with proofs in Lean
 
 These are not about a solved fit. The full list, with every statement and what is left out, is in
 [docs/proofs/lean/README.md](docs/proofs/lean/README.md).
@@ -105,6 +105,6 @@ These are not about a solved fit. The full list, with every statement and what i
 ## Not solved
 
 Everything else is searched for: mixtures, additive hazards, frailty, joint and recurrent models, the Beta, the offsets of
-other distributions, and other regressions. Many of these fits are proven to be the best after the search, and the
-[Proof Record](docs/Proof%20Record.rst) says which. How the highest peak of a mixture of Weibulls could be found is proven in
+other distributions, and other regressions. Many of these fits are checked after the search, and the
+[Proof Record](docs/Proof%20Record.rst) says which. How the highest peak of a mixture of Weibulls could be found is worked out in
 [mixture_highest_peak](docs/proofs/mixture_highest_peak.rst); no fit does so yet.
