@@ -1,6 +1,6 @@
 """The likelihoods of the Lean file LateGumbel, worked out from their words
 and held to the package on random rows, with the condition for a best answer
-(LateGumbel, LateGompertz):
+(gumbel_exists_start, gumbel_exists_late):
 
     PYTHONPATH=. python research/lean/tries/late_line.py
 """

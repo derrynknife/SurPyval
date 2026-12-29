@@ -100,7 +100,7 @@ theorem steps_tail (hR : al < M) {T : ℕ → ℝ} (h0 : 0 < T 0) (hq : qTail μ
   have good : ∀ i, LateLast.Good (off μ g) (tiltVar μ fun x => x) (fun b => M - al + 6 / b) (Set.Ioi 0) T i := fun i hi hqi => by
     have hi : 0 < T i := hi
     rcases hT i with e | ⟨hx, e⟩
-    · rw [e]; exact LateLast.newton_step sb hi hqi
+    · rw [e]; exact LateLast.newton_last_step sb hi hqi
     · rw [e]
       have third := third_tail h.pos h.fin h.le h.even h.above h.mid hi
       have a1 : |tiltThird μ (fun x => x) (T i)| ≤ (M - al + 6 / T i - 3 / T i) * tiltVar μ (fun x => x) (T i) := by
@@ -216,7 +216,7 @@ theorem steps_within {T : ℕ → ℝ} (hq : qInside μ al M g (T 0) ≤ 1 / 4) 
   have sb := h.bend g
   have good : ∀ i, LateLast.Good (off μ g) (tiltVar μ fun x => x) (fun _ => M - al) Set.univ T i := fun i hi hqi => by
     rcases hT i with e | e
-    · rw [e]; exact LateLast.newton_step sb hi hqi
+    · rw [e]; exact LateLast.newton_last_step sb hi hqi
     · rw [e]
       obtain ⟨-, k1, k2⟩ := LateLast.halley_step sb hi (fun _ _ => rfl) hqi
       have n0 : 0 ≤ lookSize (off μ g) (tiltVar μ fun x => x) (fun _ => M - al) (T i) :=

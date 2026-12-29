@@ -9,7 +9,7 @@ import SurpyvalProofs.LateHalleyNumbers
 * `any_step`: what `q` is at any place near `b`, by how close the tangent of `F` comes to 0 there.
 * `halley_step`: Halley's step for `F` in `b` makes `q` at most `1.72 q²`, if `k` is a constant (all units late; a Gompertz).
 * `halley_log_step`: Halley's step for `log (1 + b F)` in the log of `b` makes `q` at most `0.94 q`, if `|b F| ≤ 1/2`.
-* `newton_step`: Newton's makes it at most `0.73 q²`, which is `SlowBend.step`.
+* `newton_last_step`: Newton's makes it at most `0.73 q²`, which is `SlowBend.step`.
 * `last_steps`: so steps of these kinds, in any order, go to the root, and after `n` of them `q ≤ 0.94 ^ n / 4`; `last_steps_fast`: after `12 + n` of them `q ≤ 0.6 ^ n / 8`.
 -/
 
@@ -299,7 +299,7 @@ def Good (F F1 k : ℝ → ℝ) (I : Set ℝ) (T : ℕ → ℝ) (i : ℕ) : Prop
 
 omit hb in
 /-- Newton's step is one of them. -/
-theorem newton_step (hb : b ∈ I) (hq : lookSize F F1 k b ≤ 1 / 4) :
+theorem newton_last_step (hb : b ∈ I) (hq : lookSize F F1 k b ≤ 1 / 4) :
     b - F b / F1 b ∈ I ∧ lookSize F F1 k (b - F b / F1 b) ≤ 0.94 * lookSize F F1 k b ∧
       (lookSize F F1 k b ≤ 1 / 8 → lookSize F F1 k (b - F b / F1 b) ≤ 0.6 * lookSize F F1 k b) := by
   obtain ⟨h1, h2⟩ := h.step hb hq
