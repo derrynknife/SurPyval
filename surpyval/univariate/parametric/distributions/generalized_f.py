@@ -615,12 +615,15 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
         runs to infinity with shapes :math:`s_1 = a c` and :math:`s_2 = b
         c`: :math:`\delta^2 = 1/s_1 + 1/s_2`, :math:`Q = (1/s_1 - 1/s_2)
         / \delta`, :math:`P = (\delta^2 - Q^2) / 2` and :math:`\sigma = c
-        \delta`."""
-        s1, s2 = a * c, b * c
-        d2 = 1.0 / s1 + 1.0 / s2
-        delta = onp.sqrt(d2)
-        Q = (1.0 / s1 - 1.0 / s2) / delta
-        return onp.array([mu, c * delta, Q, (d2 - Q * Q) / 2.0])
+        \delta`. Not a number with a rate, ``a`` or ``b``, of 0:
+        the limit is then a power law with an end, and no member is on this
+        ridge (#2544)."""
+        s1, s2 = onp.float64(a * c), onp.float64(b * c)
+        with onp.errstate(all="ignore"):
+            d2 = 1.0 / s1 + 1.0 / s2
+            delta = onp.sqrt(d2)
+            Q = (1.0 / s1 - 1.0 / s2) / delta
+            return onp.array([mu, c * delta, Q, (d2 - Q * Q) / 2.0])
 
     def _ridge_limits(
         self, neg_ll: Any, params: Any, data: Any = None
