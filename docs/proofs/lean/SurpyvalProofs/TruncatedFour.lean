@@ -293,7 +293,7 @@ lemma explains_of_not_apart (hD : Data D) (hk : SomeKnown D) (h : ¬ firstEnd D 
     have : (D i).starts = y := by simp [LineRow.starts, e]
     have h2 : (D i).l < y := by
       revert hl e; generalize D i = row; obtain ⟨seen, l, r, n⟩ := row
-      rintro e hl _; obtain rfl : seen = .at y := e; exact hl.2.1
+      rintro e hl; obtain rfl : seen = .at y := e; exact hl.2.1
     simp [insideStart, this, h2]
   have h3 : (y : EReal) ≤ lastStart D := h1 ▸ le_iSup (fun i => insideStart (D i)) i
   have h4 : lastStart D ≠ ⊤ := by
