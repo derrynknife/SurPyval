@@ -1,5 +1,7 @@
 # direct_moments_and_spacings.rst
 
+Read: READY at 01dc6a782
+
 `G`, `psi`, `P`, `start`, `step` and `after` are the page's. The law of a member of a family is a measure on the ages, and its mean and variance are the
 integrals of that measure: no formula for a moment is taken as given.
 

@@ -90,8 +90,17 @@ branches are put together.
 
 | Of the page | In one sentence | Data | Lean theorem | File | What is left out |
 
-*What is left out* is empty only if the Lean theorem says the whole of it. Under the table: what was tried against the
-package, and what was found wrong on the page.
+- The first column names the theorem as the page does: `Theorem 3`, `Theorem 2 (a)`, `Lemma 1`, `Corollary`. A theorem in parts
+  has a row for each part, also for one that is not in Lean. A row with another name is passed over when the record is made.
+- *What is left out* is empty only if the Lean theorem says the whole of it, for every law and model that the theorem of the page
+  is about. Else it says what is missing, and names the laws as SurPyval does (`LogisticPO`, `Weibull`).
+- Under the table: what was tried against the package, and what was found wrong on the page.
+- Two people on one page: `<page>_<part>.md`, such as `nonparametric_g.md`, with the rows of each in its own.
+- The line `Read: READY at <commit>` under the title is put in when the branches are put together, once the reader has said so.
+  Without it the page does not count as checked by Lean.
+
+`python3 research/lean/put_together.py --check` tells of a theorem of the page without a row, of a name that is not on the page,
+and of a Lean theorem that is not in the file beside it.
 
 A branch adds files, and changes none of these: `README.md`, `SurpyvalProofs.lean`, another page's files,
 `surpyval/utils/theorems.py`, `docs/Proof Record.rst`. They are made from the notes when the branches are put together.
