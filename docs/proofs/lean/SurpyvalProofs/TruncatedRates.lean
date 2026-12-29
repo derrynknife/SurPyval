@@ -98,8 +98,7 @@ lemma Tame.rises (h : Tame L) : MonotoneOn L.f (Iic 0) := fun x hx y hy hxy => b
   simpa [Law.flip] using this
 
 /-- Lemma 3 of the page: beside a point at or above the top a stretch of at most `1` has a fixed share of the density there. -/
-lemma Tame.beside (h : Tame L) : ∃ k, 0 < k ∧ ∀ z t, 0 ≤ z → 0 ≤ t → t ≤ 1 → k * L.f z * t ≤ L.F z - L.F (z - t) := by
-  refine ⟨min 1 (L.f (-1) / L.f 0), lt_min one_pos (div_pos (L.pos _) (L.pos _)), fun z t hz ht ht1 => ?_⟩
+lemma Tame.beside_least (h : Tame L) {z t : ℝ} (hz : 0 ≤ z) (ht : 0 ≤ t) (ht1 : t ≤ 1) : min 1 (L.f (-1) / L.f 0) * L.f z * t ≤ L.F z - L.F (z - t) := by
   have key : ∀ u ∈ Icc (z - t) z, min 1 (L.f (-1) / L.f 0) * L.f z ≤ L.f u := fun u hu => by
     have pz := L.pos z
     rcases le_total 0 u with h0 | h0
@@ -117,6 +116,9 @@ lemma Tame.beside (h : Tame L) : ∃ k, 0 < k ∧ ∀ z t, 0 ≤ z → 0 ≤ t �
     have h1 := key c ⟨hc.1.le, hc.2.le⟩
     rw [e, sub_sub_cancel, le_div_iff₀ ht] at h1
     exact h1
+
+lemma Tame.beside (h : Tame L) : ∃ k, 0 < k ∧ ∀ z t, 0 ≤ z → 0 ≤ t → t ≤ 1 → k * L.f z * t ≤ L.F z - L.F (z - t) :=
+  ⟨min 1 (L.f (-1) / L.f 0), lt_min one_pos (div_pos (L.pos _) (L.pos _)), fun _ _ hz ht ht1 => h.beside_least hz ht ht1⟩
 
 /-! ## The four laws -/
 
