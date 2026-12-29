@@ -17,7 +17,7 @@ namespace Surpyval.GammaBetaGompertzSplit
 open GammaDirectLaw GammaDirectScale GammaDirectDigamma FrailtyPrekopa
 
 /-- **Lemma 1** of gamma_beta_gompertz.rst as it is used on the page: the log of the integral of `e^p` over an interval is concave in what the interval and `p` depend on, if `p` is concave in that and the number `w` together, and the ends move so that a mean of two intervals is in the interval at the mean. -/
-theorem log_mass_concave {P : Type*} [AddCommGroup P] [Module ℝ P] {C : Set P} (hC : Convex ℝ C) {Z : P → Set ℝ} {p : P → ℝ → ℝ} (oZ : ∀ x ∈ C, IsOpen (Z x)) (cZ : ∀ x ∈ C, (Z x).OrdConnected) (nZ : ∀ x ∈ C, (Z x).Nonempty) (cp : ∀ x ∈ C, Continuous (p x))
+theorem log_mass_concave {P : Type*} [AddCommGroup P] [Module ℝ P] {C : Set P} (hC : Convex ℝ C) {Z : P → Set ℝ} {p : P → ℝ → ℝ} (oZ : ∀ x ∈ C, IsOpen (Z x)) (cZ : ∀ x ∈ C, (Z x).OrdConnected) (nZ : ∀ x ∈ C, (Z x).Nonempty) (cp : ∀ x ∈ C, ContinuousOn (p x) (Z x))
     (ip : ∀ x ∈ C, IntegrableOn (fun w => exp (p x w)) (Z x))
     (H : ∀ x ∈ C, ∀ y ∈ C, ∀ a b : ℝ, 0 < a → 0 < b → a + b = 1 → ∀ s ∈ Z x, ∀ t ∈ Z y, a * s + b * t ∈ Z (a • x + b • y) ∧ a * p x s + b * p y t ≤ p (a • x + b • y) (a * s + b * t)) :
     ConcaveOn ℝ C fun x => log (∫ w in Z x, exp (p x w)) := by
@@ -33,8 +33,8 @@ theorem log_mass_concave {P : Type*} [AddCommGroup P] [Module ℝ P] {C : Set P}
     rw [setIntegral_pos_iff_support_of_nonneg_ae (Eventually.of_forall fun t => (exp_pos _).le) (ip z hz)]
     have : Function.support (fun w => exp (p z w)) ∩ Z z = Z z := inter_eq_right.2 fun t _ => (exp_pos _).ne'
     rw [this]; exact (oZ z hz).measure_pos _ (nZ z hz)
-  have key := (prekopa_leindler (f := fun w => exp (p x w)) (g := fun w => exp (p y w)) (h := (Z (a • x + b • y)).indicator fun w => exp (p (a • x + b • y) w)) (cZ x hx) (oZ x hx) (nZ x hx) (ip x hx) (cp x hx).rexp.continuousOn (fun _ _ => exp_pos _) (cZ y hy) (oZ y hy) (nZ y hy) (ip y hy)
-    (cp y hy).rexp.continuousOn (fun _ _ => exp_pos _) ((ip _ hm).integrable_indicator (oZ _ hm).measurableSet) (fun w => indicator_nonneg (fun _ _ => (exp_pos _).le) w) ha hb hab fun s hs t ht => by
+  have key := (prekopa_leindler (f := fun w => exp (p x w)) (g := fun w => exp (p y w)) (h := (Z (a • x + b • y)).indicator fun w => exp (p (a • x + b • y) w)) (cZ x hx) (oZ x hx) (nZ x hx) (ip x hx) (cp x hx).rexp (fun _ _ => exp_pos _) (cZ y hy) (oZ y hy) (nZ y hy) (ip y hy)
+    (cp y hy).rexp (fun _ _ => exp_pos _) ((ip _ hm).integrable_indicator (oZ _ hm).measurableSet) (fun w => indicator_nonneg (fun _ _ => (exp_pos _).le) w) ha hb hab fun s hs t ht => by
       obtain ⟨h1, h2⟩ := H x hx y hy a b ha hb hab s hs t ht
       rw [indicator_of_mem h1, ← exp_mul, ← exp_mul, ← exp_add]
       exact exp_le_exp.2 (by linarith)).1
@@ -172,7 +172,7 @@ lemma zone_mean (row : Row) {k k' v v' a b s t : ℝ} (ha : 0 < a) (hb : 0 < b) 
 theorem rest_concave {row : Row} (h : row.Plain) : ConcaveOn ℝ {p : ℝ × ℝ | 0 < p.1} fun p => rest row p.1 p.2 := by
   have hC : Convex ℝ {p : ℝ × ℝ | 0 < p.1} := (convex_Ioi (0 : ℝ)).linear_preimage (LinearMap.fst ℝ ℝ ℝ)
   have mass : ConcaveOn ℝ {p : ℝ × ℝ | 0 < p.1} fun p => log (∫ w in zone row p.1 p.2, exp (expo p.1 w)) := by
-    refine log_mass_concave hC (Z := fun p => zone row p.1 p.2) (p := fun p => expo p.1) (fun p _ => zone_open _ _ _) (fun p _ => zone_interval _ _ _) (fun p hp => zone_nonempty h hp _) (fun p _ => continuous_expo _) (fun p hp => (integrable_expo hp).integrableOn) ?_
+    refine log_mass_concave hC (Z := fun p => zone row p.1 p.2) (p := fun p => expo p.1) (fun p _ => zone_open _ _ _) (fun p _ => zone_interval _ _ _) (fun p hp => zone_nonempty h hp _) (fun p _ => (continuous_expo _).continuousOn) (fun p hp => (integrable_expo hp).integrableOn) ?_
     intro p hp q hq a b ha hb _ s hs t ht
     refine ⟨by simpa using zone_mean row ha hb hs ht, ?_⟩
     have := (persp_convex hp hq s t ha hb).1
