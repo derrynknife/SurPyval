@@ -152,6 +152,38 @@ def test_a_maximum_on_a_ridge_is_not_crawled_to(monkeypatch):
     assert highest(rows) <= at + 1e-9
 
 
+def test_a_search_from_the_ridge_is_not_taken_unless_it_is_the_best(
+    monkeypatch,
+):
+    """Not where an earlier search did better, nor where it ends at no
+    maximum: the fit then goes on as it did without it."""
+    from surpyval.univariate.parametric.fitters import mle
+
+    seen = {}
+    search = mle._from_a_ridge
+
+    def tried(model, judge, derivatives, best):
+        found = search(model, judge, derivatives, best)
+        top = float(found.fun)
+        for name, at in (("below", top - 1e-6), ("beside", top - 1e-13)):
+            seen[name] = search(model, judge, derivatives, at)
+        with monkeypatch.context() as patch:
+            # (all but a Geometric: the likelihood is level there)
+            patch.setattr(
+                type(model.dist),
+                "_start_on_a_ridge",
+                lambda *_: np.array([2e9, 8e9]),
+            )
+            seen["far"] = search(model, judge, derivatives, np.inf)
+        return found
+
+    monkeypatch.setattr(mle, "_from_a_ridge", tried)
+    model = quiet_fit(on_a_ridge()[1])
+    assert model.maximum == "verified"
+    assert seen["below"] is None and seen["far"] is None
+    assert seen["beside"] is not None
+
+
 @pytest.mark.parametrize("late", [False, True])
 @pytest.mark.parametrize("kinds", KINDS)
 def test_the_most_likely_place_is_next_to_the_top(kinds, late):

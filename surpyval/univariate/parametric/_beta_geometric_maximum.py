@@ -351,13 +351,16 @@ def most_likely(surv_data: Any) -> "_Array | None":
     at = np.linspace(*_LOOKED_OVER, _LOOKS)
     with np.errstate(all="ignore"):
         for _ in range(_ROUNDS):
-            value = rows.profile(np.exp(at))
+            thetas = np.exp(at)
+            value = rows.profile(thetas)
             # (infinite where the best chance was not found)
             value = np.where(np.isfinite(value), value, -np.inf)
             i = int(np.argmax(value))
             if i in (0, at.size - 1) or not np.isfinite(value[i]):
                 return None
-            theta = float(np.exp(at[i]))
+            # (as the profile kept it: the exponential of one number alone
+            # can differ from it in the last bit)
+            theta = float(thetas[i])
             at = np.linspace(at[i - 1], at[i + 1], _LOOKS_CLOSER)
         if not value[i] > rows.profile(np.zeros(1))[0]:
             return None
