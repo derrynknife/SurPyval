@@ -9,6 +9,7 @@ from numpy.testing import assert_allclose
 from scipy.optimize import OptimizeResult
 
 import surpyval as sp
+from surpyval.tests._helpers import a_law_of_ones_own
 from surpyval.tests.utils.test_maximum_check import Halved
 from surpyval.univariate.parametric._maximum_exists import (
     limit_to_beat,
@@ -263,15 +264,9 @@ def test_a_gompertz_proven_to_have_none_is_not_searched_on(monkeypatch):
 
 def test_a_law_of_the_users_own_is_not_held_to_the_limits_of_a_gompertz():
     data = sp.SurpyvalData([5, 7, 2], c=[0, 1, -1], tl=0, tr=[9, 9, 6])
-    kind = type(sp.Gompertz)
-    mine = type("Gompertz_", (kind,), {"__module__": "mine"})("Gompertz")
+    mine = a_law_of_ones_own(sp.Gompertz, "Gompertz")
     assert tm.limit_to_beat(sp.Gompertz, data) is not None
     assert tm.limit_to_beat(mine, data) is None
-
-
-def _own(name):
-    law = type(getattr(sp, name))
-    return type("Mine", (law,), {"__module__": "mine"})(name)
 
 
 @pytest.mark.parametrize("tl", [None, [0, 1, 1]])
@@ -279,8 +274,9 @@ def _own(name):
 def test_a_law_of_the_users_own_that_stops_at_the_spike_is_told(name, tl):
     """The ranges only touch at 5, and the search ran up to that limit."""
     ranges = {"x": [[1, 5], [5, 8], [2, 5]], "c": [2, 2, 2], "tl": tl}
-    with pytest.warns(UserWarning, match="intervals that abut there"):
-        model = _own(name).fit(**ranges)
+    limit = f"in the limit where SurPyval's {name} tends to"
+    with pytest.warns(UserWarning, match=limit):
+        model = a_law_of_ones_own(getattr(sp, name)).fit(**ranges)
     assert model.maximum == "no finite maximum"
 
 

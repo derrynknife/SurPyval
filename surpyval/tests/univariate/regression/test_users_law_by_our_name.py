@@ -52,9 +52,13 @@ def _mine(name):
 
 
 def _fit(kind, name, x, Z):
+    with warnings.catch_warnings():
+        # (that a name of ours is not used for it has tests of its own)
+        warnings.filterwarnings("ignore", message=".*Weibull")
+        law = _mine(name)
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
-        model = getattr(surv, kind)(_mine(name)).fit(x, Z)
+        model = getattr(surv, kind)(law).fit(x, Z)
     return model, [str(w.message) for w in caught]
 
 
@@ -138,5 +142,5 @@ def test_the_likelihood_is_the_laws_own(kind, factor):
 )
 def test_it_is_not_replaced_by_ours(model):
     """These build their model from the name: they took our Weibull."""
-    with pytest.raises(ValueError, match="Weibull .of your own."):
+    with pytest.raises(ValueError, match=r"Weibull \(changed\)"):
         getattr(surv, model)(_mine("Weibull"))

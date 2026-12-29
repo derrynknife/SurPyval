@@ -10,6 +10,7 @@ import pytest
 
 import surpyval as sp
 from surpyval._bootstrap import Resampling, bootstrap_draws
+from surpyval.tests._helpers import a_law_of_ones_own
 from surpyval.univariate.parametric.distributions.weibull import Weibull_
 from surpyval.univariate.parametric.fitters import (
     direct_moments_and_spacings as direct,
@@ -427,11 +428,8 @@ def test_a_search_that_is_proven_says_so(law, options):
 
 @pytest.mark.filterwarnings("ignore::UserWarning")
 def test_a_family_of_the_users_own_by_spacings_says_nothing():
-    class Exponential_2(type(sp.Exponential)):
-        """Its own formula need not be the package's."""
-
     x = [13.0, 15.0, 18.0, 25.0, 31.0, 33.0]
-    model = Exponential_2("Exponential").fit(x, how="MPS")
+    model = a_law_of_ones_own(sp.Exponential).fit(x, how="MPS")
     assert model.maximum == "not applicable"
     assert model.maximum_gap is None
     assert model.maximum_check().status == "not known"
@@ -450,10 +448,9 @@ def test_a_family_with_another_chance_is_searched(monkeypatch):
             warnings.simplefilter("ignore")
             assert sp.Weibull.fit(ages, how="MPS").optimizer != "direct"
 
-    class Weibull_2(Weibull_):
-        """A family of the user's own is not taken for the package's."""
-
-    assert direct.match_moments(Weibull_2("Weibull"), x) is None
+    # A family of the user's own is not taken for the package's
+    mine = a_law_of_ones_own(sp.Weibull)
+    assert direct.match_moments(mine, x) is None
 
 
 @pytest.mark.parametrize("how", ["MPS", "MOM"])

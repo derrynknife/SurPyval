@@ -12,6 +12,7 @@ import pytest
 import surpyval as sp
 from surpyval import life_models
 from surpyval.bayes import _draws_together
+from surpyval.tests._helpers import a_law_of_ones_own
 from surpyval.tests.conformance.registry import CASE_BY_NAME, fitted
 from surpyval.univariate.regression import _log_age
 
@@ -263,10 +264,6 @@ def test_the_blocks_do_not_show(monkeypatch, at_once):
 # -- what is left to one draw a call -----------------------------------------
 
 
-class _Mine(type(sp.Weibull)):  # type: ignore[misc]
-    """A law of the user's own under SurPyval's name."""
-
-
 class _MyPH(type(sp.WeibullPH)):  # type: ignore[misc]
     """A regression of the user's own."""
 
@@ -330,7 +327,7 @@ OTHERS = [
 @pytest.mark.parametrize(
     "make",
     [
-        lambda: sp.PH(_Mine("Weibull")),
+        lambda: sp.PH(a_law_of_ones_own(sp.Weibull)),
         lambda: _MyPH("WeibullPH", sp.Weibull, *_phi_of(sp.WeibullPH)),
         lambda: type(sp.WeibullPH)(
             "WeibullPH",

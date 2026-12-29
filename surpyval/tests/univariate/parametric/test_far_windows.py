@@ -6,6 +6,7 @@ import numpy as np
 import pytest
 
 import surpyval as sp
+from surpyval.tests._helpers import a_law_of_ones_own
 from surpyval.univariate.parametric import _far_windows as far
 from surpyval.utils.normal import log_ndtr_apart, log_ratio, ratio_raw
 
@@ -86,9 +87,6 @@ def test_the_log_of_the_ratio_far_out():
 
 
 def test_who_has_formulas():
-    class Mine(type(sp.Normal)):
-        pass
-
     data, ways = rows(0), np.ones(len(rows(0).x_tl), dtype=int)
     for name in ("Gamma_", ""):
         assert far.ll_far_out(data, ways, name, (1.0, 1.0), 0.0, 1.0) is None
@@ -96,7 +94,7 @@ def test_who_has_formulas():
     # (a law of one's own can have any chance beyond an age)
     from surpyval.univariate.parametric.fitters.concave import family_of
 
-    assert family_of(Mine("Normal")) == ""
+    assert family_of(a_law_of_ones_own(sp.Normal)) == ""
 
 
 @pytest.mark.parametrize("name", LAWS)

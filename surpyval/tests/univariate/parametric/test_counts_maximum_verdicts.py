@@ -8,6 +8,7 @@ import numpy as np
 import pytest
 
 import surpyval as sp
+from surpyval.tests._helpers import a_law_of_ones_own
 from surpyval.univariate.parametric.fitters.concave import Coordinates
 from surpyval.univariate.parametric.fitters.declared_concave import (
     refuted,
@@ -456,8 +457,7 @@ def test_a_class_of_the_users_own_is_read_as_no_family(law):
     from surpyval.univariate.parametric._maximum_exists import covered
 
     ours = getattr(sp, law)
-    theirs = type(ours)
-    mine = type(theirs.__name__, (theirs,), {"__module__": "mine"})(law)
+    mine = a_law_of_ones_own(ours, law)
     x = [0.2, 0.4, 0.7] if law == "Beta" else [2, 3, 5]
     data = sp.SurpyvalData(x)
     assert covered(ours, data) is not None

@@ -7,6 +7,7 @@ import numpy as np
 import pytest
 
 import surpyval as sp
+from surpyval.tests._helpers import a_law_of_ones_own
 from surpyval.univariate.parametric.fitters import direct_gamma as direct
 from surpyval.univariate.parametric.fitters import direct_shape
 from surpyval.univariate.parametric.fitters import mle as mle_module
@@ -440,10 +441,7 @@ def test_other_fits_are_searched_for():
 
 
 def test_a_law_of_the_users_own_is_searched_for():
-    class Mine(type(sp.Gamma)):
-        pass
-
-    mine = Mine("Mine")
+    mine = a_law_of_ones_own(sp.Gamma)
     data = sp.SurpyvalData([2, 3, 4, 5, 7], c=[0, 0, 1, 0, 1])
     assert direct_shape.solve(sp.Gamma, data) is not None
     assert direct_shape.solve(mine, data) is None

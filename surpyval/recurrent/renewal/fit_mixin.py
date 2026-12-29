@@ -61,6 +61,26 @@ def shows_repair(data: Any) -> bool:
 _RUN_OFF_RESTARTS = 5
 
 
+def _is_memoryless(dist: Any) -> bool:
+    """Whether ``dist`` has a hazard that does not depend on age: SurPyval's
+    Exponential, or one of the user's own that is built on it, by its hazard
+    at a few ages (its law is any that the user wrote, #2360)."""
+    if own_name(dist) == "Exponential":
+        return True
+    from surpyval import Exponential
+
+    if not isinstance(dist, type(Exponential)):
+        return False
+    ages = np.array([0.1, 0.5, 1.0, 2.0, 5.0])
+    params = [1.0] * len(dist.parameter_names)
+    try:
+        with np.errstate(all="ignore"):
+            hazard = np.asarray(dist.hf(ages, *params), dtype=float)
+    except (TypeError, ValueError):
+        return False
+    return bool(np.all(np.isfinite(hazard)) and np.ptp(hazard) <= 1e-9)
+
+
 class RenewalFitMixin(FitterRepr, RecurrentDataFrameMixin):
     """
     Shared maximum-likelihood scaffolding for the imperfect-repair fitters
@@ -95,7 +115,7 @@ class RenewalFitMixin(FitterRepr, RecurrentDataFrameMixin):
         that of a homogeneous Poisson process. The fit reported q = 17
         with an interval from 6e-86 to 5e87, in silence. ``process`` is
         the model of that Poisson process to fit instead."""
-        if own_name(dist) != "Exponential":
+        if not _is_memoryless(dist):
             return
         import warnings
 

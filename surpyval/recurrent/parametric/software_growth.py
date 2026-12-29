@@ -485,7 +485,7 @@ def fit_against_limits(
                 warn_unverified(f"The {fitter.name} fit")
     else:
         model, said = run(None)
-        closer = _closer_than_limit(fitter, data, model.params)
+        closer = closer_than_limit(fitter, data, model.params)
         if closer is False:
             raise ValueError(fitter._no_growth_curve())
         if closer is None:
@@ -617,13 +617,16 @@ def _at_a_limit(fitter: Any, data: Any, limits: list) -> str:
     return fitter._no_growth(*means)
 
 
-def _closer_than_limit(fitter: Any, data: Any, params: Any) -> bool | None:
+def closer_than_limit(
+    fitter: Any, data: Any, params: Any, cif: Any = None
+) -> bool | None:
     """Whether the least squares curve at ``params`` is closer to the MCF
     than the model's limit, ``c t**p``, or one is known to be: the squared
     error falls as the limit's curve starts to bend, by a term in ``t**(p
     + m)`` (``m`` the power of the time that the model bends with). ``False``
     only where no curve is proven to be as close as the limit, or the limit
-    goes through every point; ``None`` where neither is known."""
+    goes through every point; ``None`` where neither is known. ``cif`` is the
+    curve of ``params``, where it is not that of ``fitter``."""
     p = fitter._limit_power
     if p is None:
         return True
@@ -637,7 +640,7 @@ def _closer_than_limit(fitter: Any, data: Any, params: Any) -> bool | None:
     if np.sum(bend) < -1e-12 * np.sum(np.abs(bend)):
         return True
     with np.errstate(all="ignore"):
-        error = float(np.sum((fitter.cif(q, *params) - mcf) ** 2))
+        error = float(np.sum(((cif or fitter.cif)(q, *params) - mcf) ** 2))
     margin = CURVE_MARGIN * float(np.sum(mcf**2))
     if error < float(np.sum(left**2)) - margin:
         return True

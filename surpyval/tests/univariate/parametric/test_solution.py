@@ -8,6 +8,7 @@ import pytest
 from scipy.special import gamma
 
 import surpyval as sp
+from surpyval.tests._helpers import a_law_of_ones_own
 from surpyval.tests.univariate.parametric.test_every_peak import (
     THREE,
     _built,
@@ -211,7 +212,7 @@ def test_all_units_seen_late_have_a_best_answer_only_above_the_middle():
 
 
 def test_a_law_of_the_users_own_is_not_counted_by_ours():
-    own = type("Mine", (type(sp.Weibull),), {"__module__": "mine"})("Weibull")
+    own = a_law_of_ones_own(sp.Weibull)
     assert _quietly(own.fit, X).solution.count_optima().how == "at least"
 
 

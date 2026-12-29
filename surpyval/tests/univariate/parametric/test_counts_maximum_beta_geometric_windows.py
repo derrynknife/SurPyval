@@ -11,6 +11,7 @@ import pytest
 from scipy.optimize import minimize
 
 import surpyval as sp
+from surpyval.tests._helpers import a_law_of_ones_own
 from surpyval.univariate.parametric import _beta_geometric_windows as bgw
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
 from surpyval.utils.no_maximum import NoFiniteMaximumError
@@ -240,14 +241,11 @@ def test_data_with_no_best_answer_are_refused(rows):
 
 
 def test_a_class_of_the_users_own_is_not_the_packages():
-    class BetaGeometric_(type(sp.BetaGeometric)):
-        pass
-
     from surpyval.univariate.parametric._maximum_exists import covered
 
     data = sp.SurpyvalData([3, 3, 4], c=[0, 0, -1], tl=2)
     assert covered(sp.BetaGeometric, data) is not None
-    assert covered(BetaGeometric_("BetaGeometric"), data) is None
+    assert covered(a_law_of_ones_own(sp.BetaGeometric), data) is None
 
 
 @pytest.mark.parametrize(

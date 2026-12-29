@@ -250,7 +250,12 @@ def resolve_distribution(name: str, custom: bool = False) -> Any:
     dist = registered_custom(name)
     if dist is not None:
         return dist
-    raise ValueError(f"Unknown distribution '{name}'")
+    raise ValueError(
+        f"Unknown distribution '{name}'. A saved model holds the name of its "
+        "distribution and not its functions, so one of a distribution of "
+        "your own cannot be read back: fit it again, or make it with your "
+        "distribution's `from_params` from the saved parameters."
+    )
 
 
 # The most counts the discrete ``quantile_cb`` asks of a vectorised band at

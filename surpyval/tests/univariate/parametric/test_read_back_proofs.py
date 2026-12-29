@@ -10,6 +10,7 @@ import numpy as np
 import pytest
 
 import surpyval as sp
+from surpyval.tests._helpers import a_law_of_ones_own
 
 INF = np.inf
 X = np.array([4.0, 7.0, 9.0, 12.0, 15.0, 18.5, 21.0, 26.0])
@@ -145,12 +146,9 @@ def test_a_found_that_says_nothing_is_that_of_an_older_version(found):
 
 
 def test_a_law_of_the_users_is_not_taken_for_the_package_s():
-    class Mine(type(sp.Weibull)):
-        __module__ = "mine"
-
-    model = Mine("Weibull").fit(X)
+    model = a_law_of_ones_own(sp.Weibull, "Weibull").fit(X)
     fitted = _says(model)
     assert fitted[0] == "not known" and "of the user's own" in fitted[3]
-    again = sp.from_dict(_saved(model))
-    assert _says(again) == fitted
-    assert _says(sp.from_dict(_saved(again))) == fitted
+    # (its functions are not in what is saved: it is not read back as ours)
+    with pytest.raises(ValueError, match="distribution of your own"):
+        sp.from_dict(_saved(model))

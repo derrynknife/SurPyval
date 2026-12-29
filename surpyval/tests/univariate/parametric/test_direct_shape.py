@@ -12,6 +12,7 @@ import numpy as np
 import pytest
 
 import surpyval as sp
+from surpyval.tests._helpers import a_law_of_ones_own
 from surpyval.univariate.parametric import optimised_fit
 from surpyval.univariate.parametric.distributions.weibull import Weibull_
 from surpyval.univariate.parametric.fitters import direct_shape
@@ -356,11 +357,8 @@ def test_other_fits_are_searched_for(options):
 
 
 def test_a_law_of_the_users_own_is_searched_for(monkeypatch):
-    class Mine(Weibull_):
-        pass
-
     x = [3.0, 5.0, 8.0, 9.0, 12.0]
-    assert Mine("Mine").fit(x).optimizer != "direct"
+    assert a_law_of_ones_own(sp.Weibull).fit(x).optimizer != "direct"
 
     # A function of ours that is replaced: the likelihood is another one
     real = Weibull_.log_df

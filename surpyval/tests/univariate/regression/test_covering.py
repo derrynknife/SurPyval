@@ -9,6 +9,7 @@ import numpy as np
 import pytest
 
 import surpyval as sp
+from surpyval.tests._helpers import a_law_of_ones_own
 from surpyval.univariate.regression import (
     Eyring,
     InversePower,
@@ -254,10 +255,7 @@ def test_what_is_not_covered_says_why(model, options, why):
 
 
 def _another_law():
-    class Mine(type(sp.Weibull)):
-        __module__ = "mine"
-
-    return sp.PH(Mine("Weibull"))
+    return sp.PH(a_law_of_ones_own(sp.Weibull))
 
 
 def _another_link(phi, bounds):

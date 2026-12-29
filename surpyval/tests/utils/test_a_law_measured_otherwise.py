@@ -13,7 +13,6 @@ over unseen by a law that changes it.
 
 import copy
 import re
-import warnings
 from pathlib import Path
 
 import numpy as np
@@ -225,7 +224,8 @@ def test_a_uniform_of_ones_own_has_no_wald_bound(made):
 
         law = Mine("Mine")
     model = law.fit(X)
-    _same([X.min(), X.max()], model.params)
+    # (the density as it is made of Hf is not known at the last age itself)
+    _same([X.min(), X.max()], model.params, 3e-3)
     with pytest.raises(ValueError, match="no Wald bound"):
         model.cb([9.0])
 
@@ -253,8 +253,10 @@ AT = {
     "DiscreteWeibull": (0.6, 1.0),
 }
 #: Not made with a name alone, without a hazard, or of one number
-APART = ("Hypoexponential", "FixedEventProbability", "ExactEventTime")
-APART += ("Bernoulli",)
+APART = {
+    *("Hypoexponential", "FixedEventProbability", "ExactEventTime"),
+    "Bernoulli",
+}
 
 
 @pytest.mark.parametrize("written", ["Hf", "log_sf", "sf", "ff", "hf+Hf"])
@@ -291,7 +293,7 @@ def test_the_family_s_functions_can_be_built_on(written):
     assert seen > 20
 
 
-class Renamed(type(sp.Normal)):
+class Renamed(type(sp.Normal)):  # type: ignore[misc]
     """Nothing of the law is changed."""
 
     __module__ = "mine"

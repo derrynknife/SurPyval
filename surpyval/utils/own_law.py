@@ -171,6 +171,10 @@ _NOT_OF_THE_LAW = frozenset(
     {"name", "plot_x_scale", "y_ticks", "_looks_for_both"}
 )
 
+#: What starts the name of a function that makes a model or draws from one:
+#: another in its place does not change what the law is.
+_MAKES_OR_DRAWS = ("fit", "_fit_from", "from_", "random", "_resampling")
+
 #: The parts of a law that is made of another.
 _PARTS = frozenset({"dist", "latency", "base", "effort"})
 
@@ -200,7 +204,7 @@ def family_of(obj: Any) -> "type | None":
 
 
 @lru_cache(maxsize=None)
-def _as_made(family: type) -> Any:
+def as_made(family: type) -> Any:
     """An object of the class ``family`` of the package as it makes it, with
     which one is compared; ``None`` where that takes more than a name."""
     for given in ((), ("law",)):
@@ -220,7 +224,7 @@ def _names_of(law: type) -> "frozenset[str]":
         kind = kinds.pop()
         if _ours(kind):
             names.update(dir(kind))
-            made = _as_made(kind)
+            made = as_made(kind)
             names.update(getattr(made, "__dict__", {}))
             kinds += type.__subclasses__(kind)
     return frozenset(names)
@@ -287,7 +291,7 @@ def ranges_changed(obj: Any) -> bool:
     held = getattr(obj, "__dict__", {})
     if family is None or "bounds" not in held:
         return False
-    given = getattr(_as_made(family), "__dict__", {})
+    given = getattr(as_made(family), "__dict__", {})
     names, k = held.get("parameter_names"), held.get("k")
     if _takes_more(family) and not _same(names, given.get("parameter_names")):
         if not isinstance(k, int):
@@ -352,13 +356,17 @@ def _is_unchanged(obj: Any) -> bool:
     family = family_of(obj)
     if family is None or not is_a_law(obj):
         return False
-    kind, made = type(obj), _as_made(family)
+    kind, made = type(obj), as_made(family)
     held = getattr(obj, "__dict__", {})
     given = getattr(made, "__dict__", {})
     if kind is family:
         # (one of the package's, which can hold what it was made with, but
         # no function, and nothing in the place of what its class has)
-        put = held.keys() - given.keys() - _PARTS - _NOT_OF_THE_LAW
+        put = {
+            name
+            for name in held.keys() - given.keys() - _PARTS - _NOT_OF_THE_LAW
+            if not name.startswith(_MAKES_OR_DRAWS)
+        }
         if any(
             callable(held[name]) or (made is not None and hasattr(kind, name))
             for name in put
@@ -674,7 +682,7 @@ def _refuse_another_law(
 ) -> Any:
     """An object of the family of ``law``, for its function ``name``; refused
     where what the user wrote, ``failing``, is not the family's."""
-    made = _as_made(family_of(law))
+    made = as_made(family_of(law))
     try:
         where = [
             _differs(law, made, theirs, x, params)

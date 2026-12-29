@@ -17,6 +17,7 @@ from surpyval._likelihood_ratio.ahead import (
     three_point_steps,
 )
 from surpyval._likelihood_ratio.search import central_gradient
+from surpyval.tests._helpers import a_law_of_ones_own
 from surpyval.univariate.parametric import _at_many as many_at
 from surpyval.univariate.parametric import _likelihood_ratio as lr
 from surpyval.univariate.parametric import (
@@ -150,11 +151,7 @@ def test_an_offset_and_a_limited_share_as_well(name, kwargs):
 
 
 def test_a_family_made_from_one_of_the_packages_own_is_asked_one_by_one():
-    class Mine(type(sp.Weibull)):
-        pass
-
-    mine = Mine.__new__(Mine)
-    mine.__dict__.update(sp.Weibull.__dict__)
+    mine = a_law_of_ones_own(sp.Weibull)
     assert not many_at.gives_many_at_once(mine)
     assert many_at.gives_many_at_once(sp.Weibull)
 

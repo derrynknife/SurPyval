@@ -10,6 +10,7 @@ import numpy as np
 import pytest
 
 import surpyval as sp
+from surpyval.tests._helpers import a_law_of_ones_own
 from surpyval.univariate.regression.frailty import _on_request
 from surpyval.univariate.regression.frailty._variance_proof import (
     proven_name,
@@ -171,11 +172,7 @@ def test_a_pickled_model_says_the_same():
     assert proven_name(copy_of := pickle.loads(pickle.dumps(sp.Weibull)))
     assert copy_of is not sp.Weibull
     assert not proven_name(OTHER)
-
-    class Mine(type(sp.Weibull)):
-        pass
-
-    assert not proven_name(Mine("Weibull"))
+    assert not proven_name(a_law_of_ones_own(sp.Weibull, "Weibull"))
     # nor is a copy with another hazard put on it
     changed = copy_module.copy(sp.Weibull)
     assert proven_name(changed) == "Weibull"

@@ -26,6 +26,10 @@ from surpyval.recurrent.parametric._no_best_fit import (
     run_offs_are_kept,
     run_offs_kept,
 )
+from surpyval.recurrent.parametric._ours_behind import (
+    level_with_ours,
+    warn_as_ours_would,
+)
 from surpyval.recurrent.parametric.counting_process import (
     _LAW,
     IntensityModel,
@@ -283,7 +287,7 @@ class NHPPFitter(BayesFitMixin, IntensityModel):
         limits = self._limits_to_beat(data.split_for_nhpp_likelihood())
         limit = max(limits, default=-np.inf)
         if log_likelihood > limit + LIMIT_MARGIN:
-            return True
+            return not level_with_ours(self, data, log_likelihood)
         warn_no_maximum(
             f"the {self.name} likelihood is no higher anywhere the search "
             f"went (log-likelihood {log_likelihood:.7g}) than in the limit "
@@ -563,6 +567,8 @@ class NHPPFitter(BayesFitMixin, IntensityModel):
                 model._neg_ll.search_floor = units  # type: ignore
             model._mle = np.asarray(params, dtype=float)
             model._n_obs = bic_sample_size(data)
+        if maximum != "no finite maximum":
+            warn_as_ours_would(self, data, how, params)
         return model
 
     def _judged(

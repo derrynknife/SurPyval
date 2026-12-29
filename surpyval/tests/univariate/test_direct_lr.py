@@ -10,6 +10,7 @@ import pytest
 import surpyval as surv
 from surpyval import AcceleratedLife, life_models
 from surpyval._likelihood_ratio.search import critical_value
+from surpyval.tests._helpers import a_law_of_ones_own
 from surpyval.univariate import _direct_lr as direct
 from surpyval.univariate.regression._likelihood_ratio import lr_search
 
@@ -401,10 +402,6 @@ def test_an_end_that_was_not_shown_is_not_given():
 # -- what is not solved ----------------------------------------------------
 
 
-class _Mine(type(surv.Weibull)):  # type: ignore[misc]
-    __module__ = "mine"
-
-
 X = [3.0, 4.0, 5.0, 6.0, 8.0, 9.0, 11.0]
 #: Ages whose likelihood has a peak with an offset (X has none, and is refused)
 PEAKED = [13.0, 14.0, 15.0, 15.5, 16.0, 16.5, 17.0, 18.0, 19.0, 21.0]
@@ -423,7 +420,7 @@ PEAKED = [13.0, 14.0, 15.0, 15.5, 16.0, 16.5, 17.0, 18.0, 19.0, 21.0]
         lambda: surv.Weibull.fit([3, 5, 4, 6, 9], c=[-1, 1, 1, -1, -1]),
         lambda: surv.Weibull.fit(X, how="MPS"),
         lambda: surv.Gamma.fit(X),
-        lambda: _Mine("Weibull").fit(X),
+        lambda: a_law_of_ones_own(surv.Weibull).fit(X),
     ],
     ids=[
         "offset and late entry",

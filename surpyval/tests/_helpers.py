@@ -21,6 +21,30 @@ from surpyval.datasets import load_rossi_static
 from surpyval.life_models import Power
 
 # ---------------------------------------------------------------------------
+# A law of the user's own
+# ---------------------------------------------------------------------------
+
+
+def a_law_of_ones_own(family, name="Mine"):
+    """A distribution that a user makes from ``family``, one of SurPyval's:
+    its cumulative hazard is written anew, so the package must not take it
+    for its own. The numbers are those of ``family``, so a test can compare
+    the two. (A class that changes nothing is still SurPyval's law.)"""
+    kind = type(family)
+
+    class Mine(kind):
+        __module__ = "mine"
+
+        def Hf(self, x, *params):
+            return 1.0 * kind.Hf(self, x, *params)
+
+    with warnings.catch_warnings():
+        # (one of our names on a law of the user's own is warned of)
+        warnings.simplefilter("ignore")
+        return Mine(name)
+
+
+# ---------------------------------------------------------------------------
 # Calls
 # ---------------------------------------------------------------------------
 

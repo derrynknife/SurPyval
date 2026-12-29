@@ -6,6 +6,7 @@ import numpy as np
 import pytest
 
 import surpyval as sp
+from surpyval.tests._helpers import a_law_of_ones_own
 from surpyval.univariate.parametric._other_measures import data_have_one
 from surpyval.utils.errors import NotAvailable
 from surpyval.utils.no_maximum import NoFiniteMaximumError
@@ -26,10 +27,7 @@ LAWS = [
 
 
 def _own():
-    class Own(type(sp.Weibull)):
-        """A user's own."""
-
-    return Own("Weibull")
+    return a_law_of_ones_own(sp.Weibull)
 
 
 def _too_few(dist, how, **data):

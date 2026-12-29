@@ -8,6 +8,7 @@ import numpy as np
 import pytest
 
 import surpyval as sp
+from surpyval.tests._helpers import a_law_of_ones_own
 from surpyval.univariate.regression import _moment_proof as proof
 from surpyval.univariate.regression._moment_fit import law_of
 from surpyval.utils.theorems import READ, theorems_in
@@ -187,11 +188,8 @@ def test_nothing_is_said_past_the_theorems(how):
 
 @pytest.mark.parametrize("how", ["MOM", "MPS"])
 def test_a_law_of_the_users_own(how):
-    class Own(type(sp.Weibull)):
-        """Its formula need not be the package's."""
-
     model = sp.WeibullAFT.fit(X, Z, how=how)
-    model.dist = Own("Weibull")
+    model.dist = a_law_of_ones_own(sp.Weibull, "Weibull")
     found = model.maximum_check()
     assert (found.status, found.maximum_exists) == ("not known", None)
     assert proof.moment_fit_exists(model).exists is None

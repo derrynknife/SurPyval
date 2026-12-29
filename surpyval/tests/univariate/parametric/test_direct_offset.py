@@ -8,6 +8,7 @@ import numpy as np
 import pytest
 
 import surpyval as sp
+from surpyval.tests._helpers import a_law_of_ones_own
 from surpyval.univariate.parametric.fitters import direct_offset as direct
 from surpyval.univariate.parametric.fitters import mle as mle_module
 from surpyval.univariate.parametric.fitters.offset_profile import highest_peak
@@ -168,13 +169,10 @@ def test_what_it_is_not_for():
     data = sample(1, "running")
     ages, n = np.array(data["x"]), len(data["x"])
 
-    class Own(type(sp.LogNormal)):
-        pass
-
     for law, more in (
         (sp.LogNormal, {"tl": 5.0}),
         (sp.LogNormal, {"w": np.linspace(0.5, 1.5, n)}),
-        (Own("Own"), {}),
+        (a_law_of_ones_own(sp.LogNormal), {}),
         (sp.Weibull, {}),
     ):
         given = sp.SurpyvalData(ages, data["c"], data["n"], **more)

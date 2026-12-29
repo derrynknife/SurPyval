@@ -29,7 +29,7 @@ from surpyval import (
     WeibullPH,
     WeibullPO,
 )
-from surpyval.tests._helpers import weibull_ph_data
+from surpyval.tests._helpers import a_law_of_ones_own, weibull_ph_data
 from surpyval.univariate.regression import (
     AFT,
     AcceleratedLife,
@@ -1273,21 +1273,15 @@ def test_issue_2400_a_height_that_rounding_made_is_no_reason(before, after):
 
 
 def test_a_law_of_the_users_own_is_held_to_no_limit_of_ours():
-    class Exponential_(type(surv.Exponential)):
-        __module__ = "mine"
-
+    mine = a_law_of_ones_own(surv.Exponential, "Exponential")
     x, tr, Z, _ = _RARE[2]
     data = _covariate_data(Z, x=x, tr=tr)
     kind, params = "Proportional Hazard", [1e-9, 0.4]
-    asked = [
-        (kind, dist, data, params)
-        for dist in (surv.Exponential, Exponential_("Exponential"))
-    ]
+    asked = [(kind, dist, data, params) for dist in (surv.Exponential, mine)]
     for law in (_rare_groups.rare_groups, _rare_groups.all_rare):
         assert law(*asked[0]) is not None and law(*asked[1]) is None
     data = _covariate_data(Z, x=x, tr=tr, n=[1] * 6)
     assert _rare_groups._frame(kind, surv.Exponential, data) is not None
-    mine = Exponential_("Exponential")
     assert _rare_groups._frame(kind, mine, data) is None
     assert _rare_groups.better_answer(kind, mine, data, params) is None
 
