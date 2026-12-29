@@ -315,6 +315,31 @@ theorem says the whole of what the page says.
 
 <!-- The tables of the notes begin here (put_together.py) -->
 
+### aalen_weights
+
+What was tried and found: [`notes/aalen_weights.md`](notes/aalen_weights.md).
+
+| Of the page | In one sentence | Data | Lean theorem | File | What is left out |
+| --- | --- | --- | --- | --- | --- |
+| Theorem 1, the two parts | V is the squares at each time and the products of two times | any, ties and penalty too | `aalen_two_parts` | AalenWeightsAlgebra |  |
+| Theorem 1, the mean of part (2) | It is 0 where the model holds for every unit and there is no penalty | units at risk as they come; covariates and weights known just before each time | `aalen_cross_mean` | AalenWeightsCross |  |
+| Theorem 2 (a) | The residuals when one unit fails alone | any, penalty too | `aalen_alone` | AalenWeightsAlgebra |  |
+| Theorem 2 (b) | The leverage is above 0 and at most 1, and 1 exactly if no other unit tells of the covariates; then the time adds nothing | any without a penalty | `aalen_last_of_its_kind` | AalenWeightsAlgebra |  |
+| Theorem 2 (c) | Units that fail together and are told from all survivors leave no residual | any without a penalty | `aalen_all_of_a_kind` | AalenWeightsAlgebra |  |
+| Theorem 2 (d) | What a group of units alike keeps: 1 - 1/m, or 2 / (1 + ω)² of two | any without a penalty | `aalen_equal_group`, `aalen_two_alike`; for any weights `aalen_group` | AalenWeightsAlgebra |  |
+| Theorem 3 | The mean square of B - B* is the mean of the counts | as above, with bounded g; any penalty | `aalen_mean` | AalenWeightsModel |  |
+| Theorem 3, the parts | The same for the failures set aside and for the others; the two add up | as above | `aalen_mean_parts` | AalenWeightsModel |  |
+| Theorem 3, the parenthesis | dB* = b ds where the model holds, without a penalty, as long as the fit goes on | as above | `aalen_target` | AalenWeightsModel |  |
+| Theorem 4 (a) | No direction has a negative variance | any; with ties for the package's own rule | `aalen_variance_nonneg`, `aalen_package_nonneg` | AalenWeightsAlgebra, AalenWeightsTies |  |
+| Theorem 4 (b) | It is V up to the first failure set aside | the same | `aalen_variance_eq_robust`, `aalen_package_eq_robust` | the same |  |
+| Theorem 4 (c) | It does not change with the scale of the weights and the penalty | the same | `aalen_variance_scaled`, `aalen_package_scaled` | the same |  |
+| Theorem 4 (d) | A failure set aside adds g g', that of a fit without weights if all are 1 | one failure at the time | `aalen_variance_grows` | AalenWeightsAlgebra |  |
+| Theorem 5 (a) | The mean square error of the weighted Kaplan-Meier curve | hazards bounded; any entries, causes and weights known just before each time | `kaplan_meier_mean_square` | AalenWeightsKaplanMeier |  |
+| Theorem 5 (b) | The three terms, and Greenwood's against the fall of log S | 0 < h < 1 | `greenwood_between` | AalenWeightsTerms |  |
+| Theorem 5 (c) | What the squares of the influences keep of Greenwood's term | one failure, somebody left | `greenwood_share` | AalenWeightsTerms |  |
+| Theorem 6 | The mean square error of the weighted incidences | one hazard of each cause for all; somebody at risk up to t | `incidence_mean_square` | AalenWeightsIncidence |  |
+| Nelson-Aalen (text) | A failure keeps (1 - h)² (1 + κ), κ at most 1 | one failure, somebody left | `nelson_aalen_share` | AalenWeightsTerms |  |
+
 ### direct_moments_and_spacings
 
 What was tried and found: [`notes/direct_moments_and_spacings.md`](notes/direct_moments_and_spacings.md).
