@@ -205,12 +205,13 @@ def _has_key(obj, key):
     return False
 
 
-def check_round_trip(case, model, x=None, Z=None):
+def check_round_trip(case, model, x=None, Z=None, ref=None):
     """Assert ``model`` survives a strict-JSON ``to_dict`` / ``from_dict``
     round trip: the document is strict JSON stamped with a schema that
     reads it, and the restored model is of the same class and predicts
     exactly what ``model`` does (at ``x`` and ``Z``, by default the
-    case's query). Returns the restored model."""
+    case's query). ``ref`` is what ``model`` predicts there, where the
+    caller has it. Returns the restored model."""
     d = model.to_dict()
     text = json.dumps(d, allow_nan=False)
     schema = d["schema"]
@@ -225,8 +226,10 @@ def check_round_trip(case, model, x=None, Z=None):
     got = restored if isinstance(restored, type) else type(restored)
     assert got is expected
 
-    ref = predictions(case, model, x=x, Z=Z)
+    if ref is None:
+        ref = predictions(case, model, x=x, Z=Z)
     new = predictions(case, restored, x=x, Z=Z)
+    assert ref.keys() == new.keys()
     for key in ref:
         np.testing.assert_array_equal(new[key], ref[key], err_msg=key)
     return restored

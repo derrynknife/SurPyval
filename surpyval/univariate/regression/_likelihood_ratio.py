@@ -2216,6 +2216,10 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
                 return shown
         return self._walked_side(idx, crit, direction)
 
+    #: The critical value that the walk under way goes to, for a family's own
+    #: starts (``_lr_profile_starts``)
+    _lr_walked_to: float = np.inf
+
     def _walked_side(self, idx: int, crit: float, direction: Any) -> float:
         """``_lr_param_side`` by the walk alone."""
         key = self._lr_key(idx, crit, direction)
@@ -2243,6 +2247,7 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
                 return end
         value = None
         far = self._far_from_the_means(crit)
+        self._lr_walked_to = crit
         if not far:
             value = super()._lr_param_side(idx, crit, direction)
             if key not in self.__dict__.get("_lr_open", {}):

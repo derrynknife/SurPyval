@@ -11,6 +11,7 @@ from surpyval.utils.covering_proof import (
     _climb,
     _far,
     _found,
+    _out_of_rounding,
     _positive,
     _Search,
     _zones,
@@ -269,3 +270,32 @@ def test_a_climb_does_not_go_where_rounding_hides_the_value():
     out = np.array([1e53, 1e53, 1.0])
     assert law.value(out)[0] > first
     assert not _found(law, out, first, None, 0).higher
+
+
+def test_a_search_that_rounding_hides_to_the_end_proves_nothing():
+    """A likelihood as high at every point on the way in, with as much of it
+    lost to rounding: the steps in end, and nothing is said."""
+
+    class Hidden:
+        looks = 0
+
+        def __init__(self, law):
+            self.law = law
+
+        def __getattr__(self, name):
+            return getattr(self.law, name)
+
+        def value(self, at):
+            return np.zeros(np.atleast_2d(at).shape[0])
+
+        def noise(self, at):
+            type(self).looks += 1
+            return np.ones(np.atleast_2d(at).shape[0])
+
+    law, _ = rows(3, "logit", "late")
+    hidden = Hidden(law)
+    assert _out_of_rounding(hidden, np.array([1e9, -1e9, 1.0])) is None
+    assert 300 < Hidden.looks < 400
+    size = law.G.shape[1]
+    found = cover(hidden, np.r_[np.full(size, 1e9), 1e-3])
+    assert not found.proven and not found.none and found.gap is None

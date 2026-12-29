@@ -30,8 +30,12 @@ from ._maximum_exists import (
 )
 from ._maximum_on_request import theorem_of
 from ._start_stop import joined_rows
-from .fitters import solved_peaks
-from .fitters._curve_ceiling import ceiling_above, is_there_a_best
+from .fitters import direct_uniform, solved_peaks
+from .fitters._curve_ceiling import (
+    an_end_is_far_off,
+    ceiling_above,
+    is_there_a_best,
+)
 from .fitters._logistic_peaks import ages_of
 from .fitters._one_curve import curve_of, peaks_of
 from .fitters._truncated_maximum import (
@@ -147,6 +151,14 @@ def one_sample_exists(model: Any) -> Existence:
     >>> model.maximum, one_sample_exists(model).exists
     ('verified', True)
     """
+    solved = direct_uniform.solution_of(model)
+    if solved is not None:
+        why = "the best answer was worked out directly"
+        named = direct_uniform.theorem_of(model)
+        return Existence(solved.exists, why if solved.exists else "", named)
+    read_off = direct_uniform.read_off_by(model)
+    if read_off and model.maximum == "verified":
+        return Existence(True, "its ends are failures", read_off)
     dist, fixed = model.dist, _fixed(model)
     offset, lfp, zi = bool(model.offset), bool(model.lfp), bool(model.zi)
     hr = float(model.hr)
@@ -408,6 +420,8 @@ def curve_check(model: Any) -> MaximumCheck:
     >>> model.maximum, curve_check(model).status
     ('not proven', 'proven')
     """
+    if direct_uniform.solution_of(model) is not None:
+        return direct_uniform.check(model)
     theorem = _on_one_curve(model)
     if not theorem or model.maximum == "no finite maximum":
         return MaximumCheck.not_known("")
@@ -428,6 +442,9 @@ def curve_check(model: Any) -> MaximumCheck:
         solved = _solved_check(model, proof.why, -fit[3])
         if solved.status != "not known" or small == _WORK:
             return solved
+        if an_end_is_far_off(model.dist, data):
+            # (the strips beside it are cut for a minute, and never end)
+            return MaximumCheck.not_known(solved.why or proof.why)
         proof = ceiling_above(*fit, _WORK)
     if proof.gap is None:
         return solved if solved.why else MaximumCheck.not_known(proof.why)
@@ -502,6 +519,8 @@ def _solved_directly(model: Any) -> str:
         return ""
     model._ensure_surv_data()
     dist, data = model.dist, model.surv_data
+    if dist.name == "Uniform":
+        return direct_uniform.theorem_of(model)
     gompertz = type(dist).__name__ == "Gompertz_"
     if type(dist).__name__ in _LARGER:
         # (one that was solved for: ``_solved_shapes``)
@@ -564,7 +583,7 @@ def theorem_of_fit(model: Any) -> str:
     >>> theorem_of_fit(surv.Beta.fit([0.2, 0.3, 0.5, 0.6]))
     ''
     """
-    directly = _solved_directly(model)
+    directly = _solved_directly(model) or direct_uniform.read_off_by(model)
     if directly:
         return directly
     if _on_its_page(model):

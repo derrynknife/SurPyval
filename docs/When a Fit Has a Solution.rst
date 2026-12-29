@@ -248,9 +248,11 @@ failed, here and in the table.
        one between :math:`k - 1` and :math:`k`: failures at 4 and 5 are not
        enough (they touch at 4), failures at 4 and 6 are. *Exact* where the
        family's own condition is.
-   * - Uniform (failures only)
-     - Failures at two ages. *Exact*, and the answer is a formula: the first and
-       the last.
+   * - Uniform
+     - On failures, two ages: the answer is the first and the last. With other
+       rows, no single time that explains every row; and with no failure at a
+       known age and no interval, also a higher mean age of the units found
+       failed than of those still running. *Exact*.
 
 *Exact*: there is a solution exactly when the data are so. *Enough*: when they
 are so there is a solution, and otherwise there may still be one. The grounds
@@ -303,9 +305,11 @@ of each are in the tables under "What is in the package" and in
    * - Gamma, Beta, BirnbaumSaunders, InverseGaussian
      - Not known. *None* where one time explains every row, or where the units
        were all seen through one window and looked at once, at one age.
-   * - Uniform (failures only)
-     - Failures at two ages, and the first of them not exactly at its own
-       ``tr``: the likelihood would rise without limit there. *Exact.*
+   * - Uniform
+     - On failures, two ages, and the first of them not exactly at its own
+       ``tr``: the likelihood would rise without limit there. With other rows,
+       some Uniform as likely as every law that it tends to as an end runs off,
+       or comes up to the end of a window; the fit settles which. *Exact.*
    * - The others
      - Not known.
 
