@@ -1,6 +1,6 @@
 # normal_direct.rst
 
-Read: READY at f73e97b17
+Read: READY at 87cebfe89
 
 | Of the page | In one sentence | Data | Lean theorem | File | What is left out |
 |---|---|---|---|---|---|

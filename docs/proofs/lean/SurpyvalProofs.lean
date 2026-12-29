@@ -696,8 +696,6 @@ import SurpyvalProofs.LargerFamiliesStirling
 import SurpyvalProofs.LargerFamiliesTilt
 import SurpyvalProofs.LargerFamiliesTypes
 import SurpyvalProofs.OffsetBoundsBetween
-import SurpyvalProofs.OffsetBoundsFamily
-import SurpyvalProofs.OffsetBoundsFar
 import SurpyvalProofs.OffsetBoundsFloors
 import SurpyvalProofs.OffsetBoundsPath
 import SurpyvalProofs.OffsetsMixturesAnalytic
@@ -765,3 +763,6 @@ import SurpyvalProofs.WeibullAnySearch
 import SurpyvalProofs.WeibullAnyStretch
 import SurpyvalProofs.WeibullAnyThird
 import SurpyvalProofs.WeibullAnyWhole
+import SurpyvalProofs.OffsetBoundsPairs
+import SurpyvalProofs.OffsetBoundsPast
+import SurpyvalProofs.OffsetBoundsRows
