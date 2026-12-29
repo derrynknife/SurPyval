@@ -1336,6 +1336,21 @@ What was tried and found: [`notes/uniform_any.md`](notes/uniform_any.md).
 | Theorem 10 (b) | Next to `a = α` every law of the box is below its limit where the slopes add up; and the mirror image. | any rows, `α < β` | `below_start_limit`, `below_start_limit'` | `UniformAnyNone`, `UniformAnyMirror` |  |
 | Theorem 10 (c) | If every law is below some limit, there is no best answer. | any rows, `α < β` | `none_best` | `UniformAnyNone` |  |
 
+### weibull_direct_any
+
+What was tried and found: [`notes/weibull_direct_any.md`](notes/weibull_direct_any.md).
+
+| Of the page | In one sentence | Data | Lean theorem | File | What is left out |
+| --- | --- | --- | --- | --- | --- |
+| The known fact (Banach 1938) | A symmetric form of three vectors that is at most `Λ` in size along one direction three times is so along any three. | any numbers of parameters | `weibullAny_cubic_mixed` | `WeibullAnyNear.lean` |  |
+| Theorem 1 | With `ρ ≥ 2 abs(s)`, the ball in the domain and `Λ ρ ≤ 1/2` there is exactly one flat point in the ball, a peak; how far it is and how much higher; and Newton's steps go to it with the page's errors. | any function of finitely many numbers with continuous third slopes on an open set | `weibullAny_near_enough` | `WeibullAnyNewton.lean` |  |
+| Lemma 1 | `m`, `V` and `K` are the mean, the variance and the third central moment of the log age in a stretch; `V` falls, its slope is `K`, and `abs(K) ≤ min(τ, 2/b) V`. | any stretch, also from the start | `weibullAny_stretch` | `WeibullAnyStretch.lean` |  |
+| Lemma 2 | The three slopes of `log(1 - e^(-z))` in `log z`, and their bounds, 0.42 and 0.43 among them. |  | `weibullAny_chance_slopes` | `WeibullAnyNumbers.lean` |  |
+| Theorem 2 | In the ball the third slope along any direction is at most the page's `Λ`, from one look at its middle. | any rows | `weibullAny_third`; with Theorem 1 `weibullAny_look` | `WeibullAnyLook.lean` |  |
+| Theorem 3 | About each peak at which `J` is positive definite all places near enough pass, for every `ρ` from `2 abs(s)` to some `ρ₁`. | any rows | `weibullAny_passes` | `WeibullAnyPasses.lean` |  |
+| Theorem 4, right | When the search ends, the highest of the peaks found is the best Weibull, and every best one is among them. | any rows, any ceilings that are right | `weibullAny_search_right`; for any tests `weibullAny_frame_right` | `WeibullAnyWhole.lean`, `WeibullAnySearch.lean` | That the peaks are found only to within the error of the steps |
+| Theorem 4, the end | Every such search ends, under the page's four assumptions. | as above, with ceilings within a constant times the square of the length | `weibullAny_search_ends`; for any tests `weibullAny_frame_ends` | the same | That the ceilings of Theorem 10 of `counting_peaks.rst` are that near, and how the two signs are shown: Lean takes the signs themselves |
+
 ### weibull_direct_late
 
 What was tried and found: [`notes/weibull_direct_late.md`](notes/weibull_direct_late.md).

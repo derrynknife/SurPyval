@@ -756,3 +756,12 @@ import SurpyvalProofs.GammaRunningShare
 import SurpyvalProofs.GammaRunningSigns
 import SurpyvalProofs.GammaRunningSmall
 import SurpyvalProofs.GammaRunningTilts
+import SurpyvalProofs.WeibullAnyLook
+import SurpyvalProofs.WeibullAnyNear
+import SurpyvalProofs.WeibullAnyNewton
+import SurpyvalProofs.WeibullAnyNumbers
+import SurpyvalProofs.WeibullAnyPasses
+import SurpyvalProofs.WeibullAnySearch
+import SurpyvalProofs.WeibullAnyStretch
+import SurpyvalProofs.WeibullAnyThird
+import SurpyvalProofs.WeibullAnyWhole
