@@ -20,7 +20,7 @@
 | Theorem 4 (b) | The AMH has at most `(3 K + 2) / 2` of them for `K` different rows, unless the log-likelihood is the same everywhere. | The same | `amh_peaks` | `CopulasAMH.lean` | |
 | Theorem 4 (c) | | | | | Not in Lean yet. |
 | Lemma 5 | A bound on the second derivative over a cell bounds the value and the slope in it; and the slope from two values. | Any function with two derivatives | `copulas_cell`, `copulas_slope` | `CopulasWalk.lean` | |
-| Lemma 6 | The second derivative of the log of an integral of positive terms is at most the highest of theirs and a quarter of the square of the range of their slopes. | Terms whose first two derivatives have integrable bounds near the point, which the page does not name | `copulas_log_integral` | `CopulasWalk.lean` | |
+| Lemma 6 | The second derivative of the log of an integral of positive terms is at most the highest of theirs and a quarter of the square of the range of their slopes. | Terms whose first two derivatives have integrable bounds near the point | `copulas_log_integral` | `CopulasWalk.lean` | |
 | Lemma 7 | | | | | Not in Lean yet. |
 | Lemma 8 | The bounds of the page's table on the chance of a range that does not hold what was seen. | One series seen, one range | `clayton_low`, `clayton_high`, `gumbel_low`, `gumbel_high`, `joe_low`, `joe_high`, `frank_low`, `frank_high` | `CopulasGiven.lean` | |
 | Theorem 5 | If the walk by cells on both sides of the fit stays at most `M`, and what lies past it does, the log-likelihood is at most `M` everywhere. | Any log-likelihood of one number with two derivatives in the cells | `copulas_ceiling` | `CopulasWalk.lean` | |
@@ -28,7 +28,7 @@
 | Theorem 7 | | | | | Not in Lean yet. |
 | Lemma 9 | | | | | Not in Lean yet. |
 | Theorem 8 | | | | | Not in Lean yet. |
-| Theorem 9 (a) | | | | | Not in Lean yet. |
+| Theorem 9 (a) | If the tied rows weigh more than those ruled out and those whose ranges share one point only, the Student-t's log-likelihood has no bound: no best answer. The same for the opposite rows. | Rows of two series, seen, below, above or between, any truncation | `student_unbounded`, `student_none`, `student_none_opposite` | `CopulasStudentTied.lean` | |
 | Theorem 9 (b) | | | | | Not in Lean yet. |
 | Theorem 15 | | | | | Not in Lean yet. |
 | Theorem 10 | A vine whose later pairs are independence has a best answer exactly if each pair of the first tree has, and it is these together; what each pair is short of adds up. | Rows seen in every series | `vine_best`, `vine_best_iff`, `vine_within` | `CopulasSums.lean` | |
@@ -55,11 +55,12 @@
 The definitions in Python beside `_rows_loglik` of the package, on random rows seen, below, above and between: Clayton, Gumbel, Joe
 and Frank of two, three and four series, 720 rows, the logs within 1.4e-6 (the plain alternating sum loses digits); the Gaussian of
 two, 150 rows, within 1e-8 (its integral by quadrature); the AMH and the Frank of two with `theta` of either sign, 150 rows each,
-within 2e-13. The steps of `Walk` in `CopulasWalk.lean` are those of `_climb` in `_proof.py`.
+within 2e-13; the Student-t of two, 150 rows, within 2e-9 (by quadrature). The steps of `Walk` in `CopulasWalk.lean` are those of `_climb` in `_proof.py`.
 
 ## Found wrong on the page
 
-Nothing so far. Lemma 6 needs that the integral can be differentiated twice under the sign, which the page takes for granted.
+Nothing so far. Lemma 6 needs that the integral can be differentiated twice under the sign, which the page took for granted; the clause is on
+the page now.
 
 ## Of use to another page
 
