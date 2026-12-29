@@ -521,11 +521,8 @@ these is a ceiling for* :math:`L` *on* :math:`X`:
        - s_i \, \partial_i L(p) + \frac{m s_i^2}{2 r_i^2} \right\} .
 
 *Proof.* The first is Theorem 1. The others say something only where the ranges in them are
-bounded. If those of the slopes are, :math:`L` is continuous on :math:`X`, with slopes that lie in the ranges
-(Lemma 5a). If those of the second derivatives are, :math:`L` is twice differentiable on :math:`X`, even where the ranges
-of its slopes are not bounded (as for :math:`\log \Phi` very far down). For the functions of the list that have an end or a jump have no bound for
-their second derivative there: :math:`\log t`, :math:`1/t`, :math:`t^p` with :math:`p < 2` and not 0 or 1, :math:`\log \Gamma`,
-:math:`\log(1 - e^{-t})`, the incomplete functions. As in the proof of Lemma 5(a), then, no part is at one. For the second ceiling go
+bounded: the second where those of the slopes are, the third where those of the second derivatives are too. Then :math:`L` is
+continuous on :math:`X`, with slopes, and for the third with slopes of these, that lie in the ranges (Lemma 5a). For the second ceiling go
 from :math:`c` to a point of :math:`X` in a straight line, and use the mean value theorem. For the
 third do the same to second order: with :math:`h = x - p`,
 
@@ -537,7 +534,7 @@ third do the same to second order: with :math:`h = x - p`,
 The right side is a sum of convex functions of one :math:`h_i` each. Each is highest at an end,
 :math:`h_i = -s_i` or :math:`t_i`. :math:`\blacksquare`
 
-The slopes' ranges are also cut to :math:`\partial_i L(c) \pm \sum_j r_j \max |H_{ij}(X)|` where the second
+The slopes' ranges are also cut to :math:`\partial_i L(c) \pm \sum_j r_j \max |H_{ij}(X)|` where they and those of the second
 derivatives are bounded, by the same mean value theorem; where that is done, "bounded slopes" on this page may be read of the
 ranges after the cut.
 

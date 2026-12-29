@@ -9,6 +9,7 @@ import SurpyvalProofs.GeneralProverPeak
 
 * `closed_by_slope`: a box may be closed by its slope (`BySlope`); `face_up`, `face_down`: it may be cut to a face;
 * `ranges_twice`: with two ends for the ranges the formula has slopes and second slopes along the lines in the box (`Twice`), and `second_ceiling`, `third_ceiling`: Theorem 2 from the ranges;
+* `slopes_cut`: the ranges of the slopes cut by those of the second derivatives, and `closed_by_slope`, `second_ceiling`, `face_up_cut`, `face_down_cut` with them;
 * `falls_to_end`: what Theorem 3 asks of a parameter that is held at an end.
 -/
 
@@ -75,12 +76,26 @@ lemma climb_down {W : Set ι} {X : Set (ι → ℝ)} {G : (ι → ℝ) → ι �
   rw [← is_real h2, ← is_real ((F.near z hz).self_of_nhdsWithin (self_slice z))]
   exact_mod_cast h1
 
-/-- **A box closed by its slope**, step 2 of the division: the ranges of the slopes in the parameters in which the box has a width have two ends, and one of them is above 0, the upper end of the box in that parameter not being the region's, or below 0, the lower end not being the region's. -/
-theorem closed_by_slope {a b : ι → ℝ} (h : Works (Icc lo hi) True turn L V D H) (hsub : Icc lo hi ⊆ box a b) (two : ∀ i, lo i < hi i → Ends (D i)) {i : ι} (wi : lo i < hi i) (sign : (0 < (ends (D i)).lo ∧ hi i < b i) ∨ ((ends (D i)).hi < 0 ∧ a i < lo i)) :
+/-- On the box the formula is the same infinity throughout, or has slopes that the ranges `C` hold. -/
+def Sloped (L : (ι → ℝ) → EReal) (C : ι → Option Span) (lo hi : ι → ℝ) : Prop := Same (Wide lo hi) (Icc lo hi) L ∨ ∃ G, Fine (Wide lo hi) (Icc lo hi) L C G
+
+/-- So it is with the ranges of a box, where those in the parameters in which it has a width have two ends. -/
+theorem slopes_from_ranges (h : Works (Icc lo hi) True turn L V D H) (two : ∀ i, lo i < hi i → Ends (D i)) : Sloped L D lo hi := by
+  rcases smooth_there h (W := Wide lo hi) wide_slice two with a | ⟨G, F, -⟩
+  · exact Or.inl a
+  · exact Or.inr ⟨G, F⟩
+
+lemma sloped_cont (h : Sloped L D lo hi) : ContinuousOn L (Icc lo hi) := by
+  rcases h with ⟨c, -, hc⟩ | ⟨G, F⟩
+  · exact (continuousOn_const (c := c)).congr fun x hx => (hc x hx).self_of_nhdsWithin (self_slice x)
+  · refine ((continuous_coe_real_ereal.comp_continuousOn (F.on wide_slice))).congr fun x hx => ?_
+    exact (is_real ((F.near x hx).self_of_nhdsWithin (self_slice x))).symm
+
+/-- **A box closed by its slope**, step 2 of the division: the formula is smooth on the box (`slopes_from_ranges`, or `slopes_cut`), and one of the ranges of its slopes in the parameters in which the box has a width is above 0, the upper end of the box in that parameter not being the region's, or below 0, the lower end not being the region's. -/
+theorem closed_by_slope {a b : ι → ℝ} (T : Sloped L D lo hi) (hsub : Icc lo hi ⊆ box a b) {i : ι} (wi : lo i < hi i) (sign : (0 < (ends (D i)).lo ∧ hi i < b i) ∨ ((ends (D i)).hi < 0 ∧ a i < lo i)) :
     BySlope L (box a b) (box lo hi) := by
-  have T := smooth_there h (W := Wide lo hi) wide_slice two
-  refine ⟨tame_cont T wide_slice, fun top z hz hb => ?_⟩
-  rcases T with ⟨c, hc, ff⟩ | ⟨G, F, -⟩
+  refine ⟨sloped_cont T, fun top z hz hb => ?_⟩
+  rcases T with ⟨c, hc, ff⟩ | ⟨G, F⟩
   · exfalso
     have e : L z = c := (ff z hz).self_of_nhdsWithin (self_slice z)
     rcases hc with rfl | rfl
@@ -185,10 +200,9 @@ lemma fine_twice {W : Set ι} {X : Set (ι → ℝ)} (hX : Convex ℝ X) (one : 
     exact Finset.sum_congr rfl fun i _ => mul_comm _ _
 
 /-- **Theorem 2, the second ceiling, from the ranges**: `D i` within `d i` in size for the parameters in which the box has a width, and `r i` the half widths about `c`. -/
-theorem second_ceiling (h : Works (Icc lo hi) True turn L V D H) {c r d : ι → ℝ} (hc : c ∈ Icc lo hi) (hr : ∀ x ∈ Icc lo hi, ∀ i, |x i - c i| ≤ r i) (hd : ∀ i, lo i < hi i → ((-(d i) : ℝ) : EReal) ≤ (ends (D i)).lo ∧ (ends (D i)).hi ≤ (d i : EReal)) (d0 : ∀ i, 0 ≤ d i) {x : ι → ℝ} (hx : x ∈ Icc lo hi) :
+theorem second_ceiling (T : Sloped L D lo hi) {c r d : ι → ℝ} (hc : c ∈ Icc lo hi) (hr : ∀ x ∈ Icc lo hi, ∀ i, |x i - c i| ≤ r i) (hd : ∀ i, lo i < hi i → ((-(d i) : ℝ) : EReal) ≤ (ends (D i)).lo ∧ (ends (D i)).hi ≤ (d i : EReal)) (d0 : ∀ i, 0 ≤ d i) {x : ι → ℝ} (hx : x ∈ Icc lo hi) :
     L x ≤ L c + ((∑ i, r i * d i : ℝ) : EReal) := by
-  have two : ∀ i ∈ Wide lo hi, Ends (D i) := fun i hi' => ⟨(EReal.bot_lt_coe _).trans_le (hd i hi').1, (hd i hi').2.trans_lt (EReal.coe_lt_top _)⟩
-  rcases smooth_there h wide_slice two with ⟨a, ha, ff⟩ | ⟨G, F, -⟩
+  rcases T with ⟨a, ha, ff⟩ | ⟨G, F⟩
   · have e : ∀ x ∈ Icc lo hi, L x = a := fun x hx => (ff x hx).self_of_nhdsWithin (self_slice x)
     rw [e x hx, e c hc]
     rcases ha with rfl | rfl
@@ -273,9 +287,75 @@ theorem third_ceiling (h : Works (Icc lo hi) True turn L V D H) (two : ∀ i, lo
     have real : ∀ x ∈ Icc lo hi, L x = ((L x).toReal : EReal) := fun x hx => (is_real ((F.near x hx).self_of_nhdsWithin (self_slice x))).symm
     rw [real x hx, real p hp, ← EReal.coe_add]; exact_mod_cast b
 
+/-- Along a parameter towards a place `e` that the slopes point to the formula does not fall. -/
+lemma face_goes (T : Sloped L D lo hi) {i : ι} (wi : lo i < hi i) {e : ℝ} (he : e ∈ Icc (lo i) (hi i)) {x : ι → ℝ} (go : ∀ G, Fine (Wide lo hi) (Icc lo hi) L D G → ∀ z ∈ Icc lo hi, 0 ≤ G z i * (e - x i)) (hx : x ∈ box lo hi) : L x ≤ L (Function.update x i e) := by
+  have hy : Function.update x i e ∈ Icc lo hi := update_in hx he
+  rcases T with ⟨a, -, ff⟩ | ⟨G, F⟩
+  · rw [(ff x hx).self_of_nhdsWithin (self_slice x), (ff _ hy).self_of_nhdsWithin (self_slice _)]
+  set y := Function.update x i e with hY
+  have dv : y - x = (e - x i) • (Pi.single i (1:ℝ) : ι → ℝ) := by
+    funext j; by_cases q : j = i
+    · subst q; simp [hY]
+    · simp [hY, q]
+  have al : Along (Wide lo hi) (y - x) := fun j hj => by simp [wide_slice x hx y hy j hj]
+  have real : ∀ x ∈ Icc lo hi, L x = ((L x).toReal : EReal) := fun x hx => (is_real ((F.near x hx).self_of_nhdsWithin (self_slice x))).symm
+  have d : ∀ t ∈ Icc (0:ℝ) 1, HasDerivAt (fun s : ℝ => (L (x + s • (y - x))).toReal) (G (x + t • (y - x)) i * (e - x i)) t := fun t ht => by
+    have p := on_way (convex_Icc lo hi) hx hy ht
+    have dd := F.der _ p _ al
+    have k := HasDerivAt.comp_sub_const (x := t) t (f := fun s : ℝ => (L (x + t • (y - x) + s • (y - x))).toReal) (by rw [sub_self]; exact dd)
+    refine (k.congr_of_eventuallyEq (Eventually.of_forall fun s => ?_)).congr_deriv ?_
+    · simp only
+      have : x + t • (y - x) + (s - t) • (y - x) = x + s • (y - x) := by module
+      rw [this]
+    · rw [dv]; simp [Pi.single_apply]
+  have m : MonotoneOn (fun s : ℝ => (L (x + s • (y - x))).toReal) (Icc 0 1) :=
+    monotoneOn_of_hasDerivWithinAt_nonneg (convex_Icc 0 1) (fun t ht => (d t ht).continuousAt.continuousWithinAt) (fun t ht => (d t (interior_subset ht)).hasDerivWithinAt) fun t ht => go G F _ (on_way (convex_Icc lo hi) hx hy (interior_subset ht))
+  have := m ⟨le_rfl, zero_le_one⟩ ⟨zero_le_one, le_rfl⟩ zero_le_one
+  simp only [zero_smul, add_zero, one_smul, add_sub_cancel] at this
+  rw [real x hx, real y hy]; exact_mod_cast this
+
+/-- **The ranges of the slopes cut**: with two ends for all of them and for those of the second derivatives (`h i j` in size at most), the slope in the parameter `i` is within `∑ j, r j * h i j` of that at the centre `c`, whose range `D' i` is worked out for the box of that one point. `C` is any range that holds what is in both. -/
+theorem slopes_cut (h : Works (Icc lo hi) True turn L V D H) (two : ∀ i, lo i < hi i → Ends (D i)) {c r : ι → ℝ} {k : ι → ι → ℝ} (hc : c ∈ Icc lo hi) (hr : ∀ x ∈ Icc lo hi, ∀ i, |x i - c i| ≤ r i) (hk : ∀ i j, lo i < hi i → lo j < hi j → ((-(k i j) : ℝ) : EReal) ≤ (ends (H i j)).lo ∧ (ends (H i j)).hi ≤ (k i j : EReal)) (k0 : ∀ i j, 0 ≤ k i j)
+    {V' : Span} {D' : ι → Option Span} {H' : ι → ι → Option Span} (at_c : Works {c} True turn L V' D' H') {C : ι → Option Span} (hC : ∀ i, lo i < hi i → ∀ g : ℝ, (ends (D i)).has g → (Ends (D' i) → ∃ a : ℝ, (ends (D' i)).has a ∧ |g - a| ≤ ∑ j, r j * k i j) → (ends (C i)).has g) : Sloped L C lo hi := by
+  rcases smooth_there h (W := Wide lo hi) wide_slice two with a | ⟨G, F, F2⟩
+  · exact Or.inl a
+  obtain ⟨K, m, -⟩ := F2 (Or.inl (room_box fun i hi' => hi')) fun i hi' j hj => ⟨(EReal.bot_lt_coe _).trans_le (hk i j hi' hj).1, (hk i j hi' hj).2.trans_lt (EReal.coe_lt_top _)⟩
+  refine Or.inr ⟨G, F.near, F.cont, fun x hx i hi' => hC i hi' _ (F.mem x hx i hi') fun tw => ⟨G c i, slope_at_point F hc hi' at_c tw, ?_⟩, F.der⟩
+  have al : Along (Wide lo hi) (x - c) := fun j hj => by simp [wide_slice c hc x hx j hj]
+  have shift : ∀ t s : ℝ, c + (t + s) • (x - c) = (c + t • (x - c)) + s • (x - c) := fun t s => by module
+  have d : ∀ t ∈ Icc (0:ℝ) 1, HasDerivWithinAt (fun s : ℝ => G (c + s • (x - c)) i) (∑ j, K (c + t • (x - c)) i j * (x - c) j) (Icc 0 1) t := fun t ht => by
+    have p := on_way (convex_Icc lo hi) hc hx ht
+    have d := m.der _ p _ al i hi'
+    have d' : HasDerivWithinAt (fun s : ℝ => G (c + t • (x - c) + s • (x - c)) i) (∑ j, K (c + t • (x - c)) i j * (x - c) j) {s | c + t • (x - c) + s • (x - c) ∈ Icc lo hi} (t - t) := by rw [sub_self]; exact d
+    have e := d'.scomp_of_eq (h := fun s : ℝ => s - t) (h' := 1) (s := Icc 0 1) t ((hasDerivWithinAt_id t _).sub_const t) (fun s hs => by change _ ∈ Icc lo hi; rw [← shift, add_sub_cancel]; exact on_way (convex_Icc lo hi) hc hx hs) rfl
+    rw [one_smul] at e
+    refine e.congr (fun s _ => ?_) ?_ <;> simp only [Function.comp] <;> rw [← shift, add_sub_cancel]
+  have b : ∀ t ∈ Icc (0:ℝ) 1, ‖∑ j, K (c + t • (x - c)) i j * (x - c) j‖ ≤ ∑ j, r j * k i j := fun t ht => by
+    have p := on_way (convex_Icc lo hi) hc hx ht
+    refine (norm_sum_le _ _).trans (Finset.sum_le_sum fun j _ => ?_)
+    rw [Real.norm_eq_abs, abs_mul, mul_comm (r j)]
+    by_cases w : lo j < hi j
+    · have q := m.mem _ p i hi' j w
+      exact mul_le_mul (abs_le.mpr ⟨by exact_mod_cast (hk i j hi' w).1.trans q.1, by exact_mod_cast q.2.trans (hk i j hi' w).2⟩) (hr x hx j) (abs_nonneg _) (k0 i j)
+    · rw [al j w, abs_zero, mul_zero]; exact mul_nonneg (k0 i j) ((abs_nonneg _).trans (hr x hx j))
+  have := (convex_Icc (0:ℝ) 1).norm_image_sub_le_of_norm_hasDerivWithin_le d b ⟨le_rfl, zero_le_one⟩ ⟨zero_le_one, le_rfl⟩
+  simpa [Real.norm_eq_abs] using this
+
+/-- **Cut to a face by a slope that was cut**: upwards. (`face_up` asks nothing of the other slopes.) -/
+theorem face_up_cut (T : Sloped L D lo hi) {i : ι} (wi : lo i < hi i) (s : 0 < (ends (D i)).lo) : ∀ x ∈ box lo hi, L x ≤ L (Function.update x i (hi i)) := fun x hx =>
+  face_goes T wi (e := hi i) ⟨wi.le, le_rfl⟩ (fun G F z hz => mul_nonneg (by have := s.trans_le (F.mem z hz i wi).1; exact_mod_cast this.le) (sub_nonneg.mpr (hx.2 i))) hx
+
+/-- Downwards. -/
+theorem face_down_cut (T : Sloped L D lo hi) {i : ι} (wi : lo i < hi i) (s : (ends (D i)).hi < 0) : ∀ x ∈ box lo hi, L x ≤ L (Function.update x i (lo i)) := fun x hx =>
+  face_goes T wi (e := lo i) ⟨le_rfl, wi.le⟩ (fun G F z hz => mul_nonneg_of_nonpos_of_nonpos (by have := (F.mem z hz i wi).2.trans_lt s; exact_mod_cast this.le) (sub_nonpos.mpr (hx.1 i))) hx
+
 end Surpyval.GeneralProver
 
 #print axioms Surpyval.GeneralProver.closed_by_slope
+#print axioms Surpyval.GeneralProver.slopes_from_ranges
+#print axioms Surpyval.GeneralProver.slopes_cut
+#print axioms Surpyval.GeneralProver.face_up_cut
+#print axioms Surpyval.GeneralProver.face_down_cut
 #print axioms Surpyval.GeneralProver.face_up
 #print axioms Surpyval.GeneralProver.face_down
 #print axioms Surpyval.GeneralProver.falls_to_end
