@@ -694,17 +694,27 @@ means. If it does, no point is the highest, unless every end is :math:`x`: the
 measure then depends on :math:`F(x)` alone, and is highest wherever that is the
 share of the rows that were found failed. :math:`\blacksquare`
 
+*Every unit at one age, for three more families.* With one failure and every unit
+at its age :math:`x` the same holds of any family that gives :math:`x` every
+chance between 0 and 1: the best answers are the members that give it that share.
+A Gamma of any shape does so by its rate, and a BirnbaumSaunders of any shape by
+its scale, as :math:`\sqrt{x / \beta} - \sqrt{\beta / x}` takes every value. An
+InverseGaussian with the mean :math:`2x` does so by its shape: with :math:`r =
+\sqrt{\lambda / x}` the chance is :math:`\Phi(-r/2) + e^{r^2} \Phi(-3r/2)`, which
+is continuous, 1 at :math:`r = 0`, and at most :math:`\Phi(-r/2) + e^{-r^2/8}`.
+
 **One peak and convergence.** By Theorem 1 of the likelihood page the measure is
 strictly concave unless every row ends at one age. So there is one peak at most,
 and a climb reaches it from any start in cases 1 and 2, and in case 3 from any
 start better than every flat law (Theorem 4 there). **The fit in hand** is
 proven by Theorems 5 and 6 there, on the made-up rows.
 
-**Theorem 8.** *For the Exponential and the Rayleigh there is a best answer if
-and only if some unit is known to have failed (exactly or by some age) and some
-unit to have lasted past an age above 0, as one exact failure at an age above 0
-shows of both. There is then exactly one, the only peak. (A unit known to have
-failed by age 0 is refused.)*
+**Theorem 8.** *For the Exponential and the Rayleigh there is exactly one best
+answer if and only if some unit is known to have failed (exactly or by some age)
+and some unit to have lasted past an age above 0, as one exact failure at an age
+above 0 shows of both. It is then the only peak. Otherwise there is none, unless
+every row is a unit still running at age 0: then all rates are as good as each
+other. (A unit known to have failed by age 0 is refused.)*
 
 *Proof.* Let :math:`y` be the age, or half its square, and :math:`\lambda > 0`
 with :math:`1 - F = e^{-\lambda y}`. Among the made-up rows of Theorem 6 a unit
@@ -1080,7 +1090,9 @@ The ages are different, :math:`y_1 < \dots < y_k` with :math:`k \ge 2`, and the
 plotted chances have :math:`0 \le p_1 \le \dots \le p_k < 1`. (Points at one age
 share one :math:`F`. They count as one at their mean, with their number for the
 weight; the rest of their squares is a constant.) For the seven families
-:math:`F(x) = \Phi(b y - a)`.
+:math:`F(x) = \Phi(b y - a)`. At the age 0 every law of a life has :math:`F = 0`.
+A point there adds the constant :math:`w_i p_i^2`, and is left out: the theorems
+are of the other points, and :math:`p_1` is the first of those.
 
 When there is a best answer
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -1219,9 +1231,9 @@ O(\alpha^2)`, below 0 in the end by Lemma A.
 the step at :math:`x_j`. The proof of cases 2, 3 and 4 uses nothing else, and in
 case 1 the flat law has :math:`S = 0` and no member has. :math:`\blacksquare`
 
-**Theorem 26.** *For the Exponential and the Rayleigh, with one plotted age or
-more, there is a best answer if and only if some* :math:`p_i` *at an age above 0
-is above 0.*
+**Theorem 26.** *For the Exponential and the Rayleigh, with one plotted age
+above 0 or more, there is a best answer if and only if some* :math:`p_i` *at an
+age above 0 is above 0.*
 
 *Proof.* Let :math:`y` be the age, or half its square, and
 :math:`F = 1 - e^{-\lambda y}`. At an age of 0 every member has :math:`F = 0`,
@@ -1303,17 +1315,38 @@ are bounded by 1, and the small ones by 2 as well. In that corner :math:`z` is 0
 between the first and the last age, and :math:`b \ge (v_1 - u_1) / (y_k - y_1)`.
 It is covered by rectangles of the age :math:`m` with :math:`z = 0`, between
 :math:`y_1` and :math:`y_k`, and of :math:`b` from that number to infinity, and
-bounded by 1. Around the fit 3 is used. A rectangle whose bound is within a
+bounded by 1: over a rectangle :math:`b (y - m)` is lowest at the largest
+:math:`m`, and highest at the smallest, with the least or the most :math:`b` as
+the sign of :math:`y - m` there asks. Around the fit 3 is used. A rectangle whose bound is within a
 millionth of :math:`S` at the best member met (or :math:`10^{-12}`) is done, and
 the others are halved. When none is left, no member is lower than the best one
 met by more than that. Whether there is a best answer is a question for Theorem
 16.
 
-*This is a proof by computation.* **Not proven:** a bound on its rounding. The
-numbers :math:`Q_i` are at most the highest value of
-:math:`3 |\varphi \varphi'| + |\varphi''|` over the line, taken as 0.61
-(Normal), 0.17 (Logistic) and 0.60 (the Gumbels). These were worked out
-numerically and rounded up, not enclosed.
+*This is a proof by computation.* **Not proven:** a bound on its rounding.
+
+*The numbers* :math:`Q_i` are at most the highest value of
+:math:`3 |\varphi \varphi'| + |\varphi''|` over the line, for which 0.61
+(Normal), 0.17 (Logistic) and 0.60 (the Gumbels) serve. *Normal:*
+:math:`|z| e^{-z^2} \le (2e)^{-1/2} < 0.43` and :math:`|z^2 - 1| e^{-z^2/2} \le
+1`, so that it is at most :math:`3 \cdot 0.43 / (2 \pi) + 1 / \sqrt{2 \pi} <
+0.61`. *Logistic:* with :math:`r = |1 - 2 \Phi|` in :math:`[0, 1)` it is
+:math:`\frac{3}{16} r (1 - r^2)^2 + \frac 18 (1 - r^2) |3 r^2 - 1| < 0.17`.
+*The Gumbels:* with :math:`t = e^z` and :math:`y = t e^{-t}` it is
+:math:`3 y^2 |1 - t| + y |1 - 3t + t^2|`. With :math:`y \le t` up to 0.38,
+:math:`y \le e^{-1}` up to 1, the tangent of :math:`y` at 1.6 up to 2,
+:math:`y \le 2 e^{-2}` up to 2.62 and :math:`y \le 256 \, e^{-4} t^{-3}`
+beyond, that is a polynomial in :math:`t`, or one over :math:`t^6`, on each
+piece, and below 0.60. It is highest, 0.589, near :math:`t = 1.57`.
+
+*Over a range of* :math:`z` the code has a number that is often lower. With
+:math:`\varphi = e^h`, :math:`\varphi' = \varphi h'` and :math:`\varphi'' =
+\varphi (h'^2 + h'')`, so that :math:`3 |\varphi \varphi'| + |\varphi''| \le G (3 G
+A + A^2 + B)` with :math:`G`, :math:`A` and :math:`B` the most of :math:`\varphi`,
+:math:`|h'|` and :math:`-h''` over the range. :math:`h'` falls all the way and is
+0 at 0. So :math:`\varphi` is highest at the place of the range nearest to 0, and
+:math:`|h'|` at an end. :math:`-h''` is 1 (Normal), :math:`2 \varphi` (Logistic),
+or :math:`e^z` or :math:`e^{-z}` (the Gumbels), highest at that place or at an end.
 
 The fit and the truth
 ~~~~~~~~~~~~~~~~~~~~~
