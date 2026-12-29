@@ -537,7 +537,9 @@ def _polished(
             here, long = (a, b)[side], wide[side]
             at = here + np.linspace(-1.0, 1.0, 9) * long
             crease = (data.in_a, data.in_b)[side][0]
-            i, j = np.searchsorted(crease, (here - long, here + long))
+            i, j = map(
+                int, np.searchsorted(crease, (here - long, here + long))
+            )
             if j - i > 16:
                 k = int(np.searchsorted(crease, here))
                 i, j = max(k - 8, 0), k + 8
