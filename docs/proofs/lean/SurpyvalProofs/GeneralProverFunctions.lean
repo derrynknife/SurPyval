@@ -15,10 +15,10 @@ open Set Filter Topology Real
 
 namespace Surpyval.GeneralProver
 
-variable {V P P₂ : Span}
+variable {V P P₂ : Span} {turn : Prop}
 
 /-- Where the code says nothing. -/
-lemma known_nothing (φ : EReal → EReal) (V : Span) (h : ∃ p, P₂.has p ∧ p ≠ 0) : Known φ V Span.all P₂ where
+lemma known_nothing (φ : EReal → EReal) (V : Span) (h : ∃ p, P₂.has p ∧ p ≠ 0) : Known turn φ V Span.all P₂ where
   alive := ⟨⊤, ⟨bot_le, le_rfl⟩, EReal.top_ne_zero⟩
   alive₂ := h
   slopes := Or.inl rfl
@@ -32,7 +32,7 @@ lemma rises_between {h d : ℝ → ℝ} {s t : ℝ} (hst : s < t) (hd : ∀ x �
 
 /-- **A function on a range inside its domain.** `h` is the function on numbers, with the derivatives `d` and `e`. -/
 lemma known_inside {φ : EReal → EReal} {h d e : ℝ → ℝ} (cont : ContinuousOn φ {t | V.has t}) (near : ∀ t : ℝ, V.has t → ∀ᶠ s : ℝ in 𝓝 t, φ s = h s) (d1 : ∀ t : ℝ, V.has t → HasDerivAt h (d t) t ∧ P.has (d t)) (d2 : ∀ t : ℝ, V.has t → HasDerivAt d (e t) t ∧ P₂.has (e t))
-    (ce : ContinuousOn e {s | V.has s}) (alive : ∃ p, P.has p ∧ p ≠ 0) (alive₂ : ∃ p, P₂.has p ∧ p ≠ 0) (flat : ∀ c, V.has c → c = ⊤ ∨ c = ⊥ → φ c ≠ ⊤ → φ c ≠ ⊥ → P.has 0 ∧ P₂.has 0) : Known φ V P P₂ where
+    (ce : ContinuousOn e {s | V.has s}) (alive : ∃ p, P.has p ∧ p ≠ 0) (alive₂ : ∃ p, P₂.has p ∧ p ≠ 0) (flat : ∀ c, V.has c → c = ⊤ ∨ c = ⊥ → φ c ≠ ⊤ → φ c ≠ ⊥ → P.has 0 ∧ P₂.has 0) : Known turn φ V P P₂ where
   alive := alive
   alive₂ := alive₂
   slopes := Or.inr
@@ -42,11 +42,11 @@ lemma known_inside {φ : EReal → EReal} {h d e : ℝ → ℝ} (cont : Continuo
         exact rises_between hst fun x hx => d1 x (Span.has_between hs ht (EReal.coe_le_coe_iff.mpr hx.1) (EReal.coe_le_coe_iff.mpr hx.2))
       flat := fun c hc hi h1 h2 => (flat c hc hi h1 h2).1 }
   flat₂ := fun _ c hc hi h1 h2 => (flat c hc hi h1 h2).2
-  smooth := fun _ => ⟨h, d, fun t ht => ⟨near t ht, d1 t ht⟩, fun _ => ⟨e, ce, fun t ht => ⟨(d2 t ht).1.hasDerivWithinAt, (d2 t ht).2⟩⟩⟩
+  smooth := fun _ => ⟨h, d, fun t ht => ⟨near t ht, d1 t ht⟩, fun _ => ⟨e, fun _ => ce, fun t ht => ⟨(d2 t ht).1.hasDerivWithinAt, (d2 t ht).2⟩⟩⟩
 
 /-- **A log**: minus infinity at 0 and below, with the derivatives `d` and `e` above. If the range reaches 0, `P` has no upper end. -/
 lemma known_from {φ : EReal → EReal} {h d e : ℝ → ℝ} (cont : Continuous φ) (below : ∀ t : EReal, t ≤ 0 → φ t = ⊥) (above : ∀ t : ℝ, 0 < t → φ t = h t) (d1 : ∀ t : ℝ, 0 < t → HasDerivAt h (d t) t) (hP : ∀ t : ℝ, V.has t → 0 < t → P.has (d t)) (d2 : ∀ t : ℝ, 0 < t → HasDerivAt d (e t) t)
-    (hP₂ : ∀ t : ℝ, V.has t → 0 < t → P₂.has (e t)) (ce : ContinuousOn e (Ioi 0)) (reach : V.lo ≤ 0 → P.hi = ⊤) (alive : ∃ p, P.has p ∧ p ≠ 0) (alive₂ : ∃ p, P₂.has p ∧ p ≠ 0) (flat : V.has ⊤ → φ ⊤ ≠ ⊤ → P.has 0 ∧ P₂.has 0) : Known φ V P P₂ where
+    (hP₂ : ∀ t : ℝ, V.has t → 0 < t → P₂.has (e t)) (ce : ContinuousOn e (Ioi 0)) (reach : V.lo ≤ 0 → P.hi = ⊤) (alive : ∃ p, P.has p ∧ p ≠ 0) (alive₂ : ∃ p, P₂.has p ∧ p ≠ 0) (flat : V.has ⊤ → φ ⊤ ≠ ⊤ → P.has 0 ∧ P₂.has 0) : Known turn φ V P P₂ where
   alive := alive
   alive₂ := alive₂
   slopes := Or.inr
@@ -70,7 +70,7 @@ lemma known_from {φ : EReal → EReal} {h d e : ℝ → ℝ} (cont : Continuous
       by_contra hc
       have := reach (ht.1.trans (by exact_mod_cast not_lt.mp hc))
       exact absurd this b.2.ne
-    refine ⟨h, d, fun t ht => ⟨?_, d1 t (pos t ht), hP t ht (pos t ht)⟩, fun _ => ⟨e, ce.mono fun t ht => pos t ht, fun t ht => ⟨(d2 t (pos t ht)).hasDerivWithinAt, hP₂ t ht (pos t ht)⟩⟩⟩
+    refine ⟨h, d, fun t ht => ⟨?_, d1 t (pos t ht), hP t ht (pos t ht)⟩, fun _ => ⟨e, fun _ => ce.mono fun t ht => pos t ht, fun t ht => ⟨(d2 t (pos t ht)).hasDerivWithinAt, hP₂ t ht (pos t ht)⟩⟩⟩
     filter_upwards [lt_mem_nhds (pos t ht)] with s hs using above s hs
 
 /-! ## The functions -/
@@ -141,7 +141,7 @@ noncomputable def inverseX (t : EReal) : EReal := by classical exact if 0 ≤ t 
 
 /-! ## They are known -/
 
-theorem exp_known (hP : ∀ t, V.has t → P.has (expX t)) (hP₂ : ∀ t, V.has t → P₂.has (expX t)) (l : Live P) (l₂ : Live P₂) : Known expX V P P₂ :=
+theorem exp_known (hP : ∀ t, V.has t → P.has (expX t)) (hP₂ : ∀ t, V.has t → P₂.has (expX t)) (l : Live P) (l₂ : Live P₂) : Known turn expX V P P₂ :=
   known_inside (h := exp) (d := exp) (e := exp) expX_cont.continuousOn (fun t _ => Eventually.of_forall expX_real) (fun t ht => ⟨hasDerivAt_exp t, by rw [← expX_real]; exact hP t ht⟩) (fun t ht => ⟨hasDerivAt_exp t, by rw [← expX_real]; exact hP₂ t ht⟩)
     continuous_exp.continuousOn l l₂ fun c hc hi h1 _ => by
       rcases hi with rfl | rfl
@@ -149,13 +149,13 @@ theorem exp_known (hP : ∀ t, V.has t → P.has (expX t)) (hP₂ : ∀ t, V.has
       · have a := hP _ hc; have b := hP₂ _ hc; rw [expX_bot] at a b; exact ⟨a, b⟩
 
 /-- The log: `P` holds `1 / t` and `P₂` holds `- 1 / t ^ 2` for the numbers above 0 of the range; where it reaches 0, `P` has no upper end. -/
-theorem log_known (hP : ∀ t : ℝ, V.has t → 0 < t → P.has ((t⁻¹ : ℝ) : EReal)) (hP₂ : ∀ t : ℝ, V.has t → 0 < t → P₂.has ((-(t ^ 2)⁻¹ : ℝ) : EReal)) (reach : V.lo ≤ 0 → P.hi = ⊤) (l : Live P) (l₂ : Live P₂) : Known logX V P P₂ :=
+theorem log_known (hP : ∀ t : ℝ, V.has t → 0 < t → P.has ((t⁻¹ : ℝ) : EReal)) (hP₂ : ∀ t : ℝ, V.has t → 0 < t → P₂.has ((-(t ^ 2)⁻¹ : ℝ) : EReal)) (reach : V.lo ≤ 0 → P.hi = ⊤) (l : Live P) (l₂ : Live P₂) : Known turn logX V P P₂ :=
   known_from logX_cont (fun _ h => logX_below h) (fun _ h => logX_real h) (fun _ ht => hasDerivAt_log ht.ne') hP (fun _ ht => hasDerivAt_inv ht.ne') hP₂
     (fun _ ht => ((continuousAt_id.pow 2).inv₀ (pow_ne_zero 2 (ne_of_gt ht))).neg.continuousWithinAt) reach l l₂ fun _ h => absurd logX_top h
 
 /-- `log (1 - e ^ (-t))`: `P` holds `1 / (e ^ t - 1)` and `P₂` holds `- e ^ t / (e ^ t - 1) ^ 2`. -/
 theorem log1mexp_known (hP : ∀ t : ℝ, V.has t → 0 < t → P.has (((exp t - 1)⁻¹ : ℝ) : EReal)) (hP₂ : ∀ t : ℝ, V.has t → 0 < t → P₂.has ((-(exp t / (exp t - 1) ^ 2) : ℝ) : EReal)) (reach : V.lo ≤ 0 → P.hi = ⊤) (l : Live P) (l₂ : Live P₂) (far : V.has ⊤ → P.has 0 ∧ P₂.has 0) :
-    Known log1mexpX V P P₂ := by
+    Known turn log1mexpX V P P₂ := by
   have pos : ∀ {t : ℝ}, 0 < t → 0 < exp t - 1 := fun h => by linarith [add_one_lt_exp h.ne']
   refine known_from log1mexpX_cont (fun _ h => log1mexpX_below h) (fun _ h => log1mexpX_real h) (d := fun t => (exp t - 1)⁻¹) (e := fun t => -(exp t / (exp t - 1) ^ 2)) (fun t ht => ?_) hP (fun t ht => ?_) hP₂ ?_ reach l l₂ fun h _ => far h
   · have := hasDeriv_logFail ht
@@ -169,7 +169,7 @@ theorem log1mexp_known (hP : ∀ t : ℝ, V.has t → 0 < t → P.has (((exp t -
     exact k.neg.continuousWithinAt
 
 /-- `log (1 + e ^ t)`: `P` holds `s = e ^ t / (1 + e ^ t)` and `P₂` holds `s (1 - s)`. -/
-theorem softplus_known (hP : ∀ t : ℝ, V.has t → P.has ((exp t / (1 + exp t) : ℝ) : EReal)) (hP₂ : ∀ t : ℝ, V.has t → P₂.has ((exp t / (1 + exp t) ^ 2 : ℝ) : EReal)) (l : Live P) (l₂ : Live P₂) (far : V.has ⊥ → P.has 0 ∧ P₂.has 0) : Known softplusX V P P₂ := by
+theorem softplus_known (hP : ∀ t : ℝ, V.has t → P.has ((exp t / (1 + exp t) : ℝ) : EReal)) (hP₂ : ∀ t : ℝ, V.has t → P₂.has ((exp t / (1 + exp t) ^ 2 : ℝ) : EReal)) (l : Live P) (l₂ : Live P₂) (far : V.has ⊥ → P.has 0 ∧ P₂.has 0) : Known turn softplusX V P P₂ := by
   have pos : ∀ t : ℝ, 1 + exp t ≠ 0 := fun t => by positivity
   refine known_inside (h := fun t => log (1 + exp t)) (d := fun t => exp t / (1 + exp t)) (e := fun t => exp t / (1 + exp t) ^ 2) ?_ (fun t _ => Eventually.of_forall fun s => softplusX_real s) (fun t ht => ⟨?_, hP t ht⟩) (fun t ht => ⟨?_, hP₂ t ht⟩) ?_ l l₂ fun c hc hi h1 _ => ?_
   · exact (ENNReal.continuous_log.comp (continuous_const.add EReal.expHomeomorph.continuous)).continuousOn
@@ -182,7 +182,7 @@ theorem softplus_known (hP : ∀ t : ℝ, V.has t → P.has ((exp t / (1 + exp t
     · exact far hc
 
 /-- `t ^ 2`: `P` holds `2 t` and `P₂` holds 2. -/
-theorem square_known (hP : ∀ t : ℝ, V.has t → P.has ((2 * t : ℝ) : EReal)) (hP₂ : P₂.has ((2 : ℝ) : EReal)) (l : Live P) : Known squareX V P P₂ :=
+theorem square_known (hP : ∀ t : ℝ, V.has t → P.has ((2 * t : ℝ) : EReal)) (hP₂ : P₂.has ((2 : ℝ) : EReal)) (l : Live P) : Known turn squareX V P P₂ :=
   known_inside (h := fun t => t ^ 2) (d := fun t => 2 * t) (e := fun _ => 2) squareX_cont.continuousOn (fun t _ => Eventually.of_forall fun s => squareX_real s) (fun t ht => ⟨by simpa using hasDerivAt_pow 2 t, hP t ht⟩) (fun t ht => ⟨by simpa using (hasDerivAt_id t).const_mul 2, hP₂⟩)
     continuousOn_const l ⟨_, hP₂, by simp⟩ fun c hc hi h1 _ => by
       refine absurd ?_ h1
@@ -199,7 +199,7 @@ lemma inverseX_real {t : ℝ} (h : t ≠ 0) : inverseX t = (t⁻¹ : ℝ) := by
     rw [ite_eq_left n, EReal.toENNReal_of_ne_top (EReal.coe_ne_top _), EReal.toReal_coe, ← ENNReal.ofReal_inv_of_pos k, EReal.coe_ennreal_ofReal, max_eq_left (inv_nonneg.mpr k.le)]
 
 /-- `1 / t` on a range on one side of 0: `P` holds `- 1 / t ^ 2` and `P₂` holds `2 / t ^ 3`. (On a range that holds 0 the code says nothing.) -/
-theorem inverse_known (side : 0 < V.lo ∨ V.hi < 0) (hP : ∀ t : ℝ, V.has t → P.has ((-(t ^ 2)⁻¹ : ℝ) : EReal)) (hP₂ : ∀ t : ℝ, V.has t → P₂.has ((2 * (t ^ 3)⁻¹ : ℝ) : EReal)) (l : Live P) (l₂ : Live P₂) (far : V.has ⊤ ∨ V.has ⊥ → P.has 0 ∧ P₂.has 0) : Known inverseX V P P₂ := by
+theorem inverse_known (side : 0 < V.lo ∨ V.hi < 0) (hP : ∀ t : ℝ, V.has t → P.has ((-(t ^ 2)⁻¹ : ℝ) : EReal)) (hP₂ : ∀ t : ℝ, V.has t → P₂.has ((2 * (t ^ 3)⁻¹ : ℝ) : EReal)) (l : Live P) (l₂ : Live P₂) (far : V.has ⊤ ∨ V.has ⊥ → P.has 0 ∧ P₂.has 0) : Known turn inverseX V P P₂ := by
   classical
   have off : ∀ t : ℝ, V.has t → t ≠ 0 := fun t ht e => by
     subst e
@@ -220,7 +220,7 @@ theorem inverse_known (side : 0 < V.lo ∨ V.hi < 0) (hP : ∀ t : ℝ, V.has t 
     exact (continuousAt_const.mul ((continuousAt_id.pow 3).inv₀ (pow_ne_zero 3 t0))).continuousWithinAt
 
 /-- **The share of the repair models.** Both ways to it, `v / u` and `1 - g / u`, divide by an age `u` that is at least the gap `g > 0`: on such a range the range of the slope of `1 / u` has two ends, and that of its second derivative. So both ways have bounded slopes wherever those of `u` and `v` are. -/
-theorem share_divides {g : ℝ} (hg : 0 < g) (hV : ((g : ℝ) : EReal) ≤ V.lo) : Known inverseX V ⟨((-(g ^ 2)⁻¹ : ℝ) : EReal), 0⟩ ⟨0, ((2 * (g ^ 3)⁻¹ : ℝ) : EReal)⟩ ∧ (⟨((-(g ^ 2)⁻¹ : ℝ) : EReal), 0⟩ : Span).Bounded ∧ (⟨0, ((2 * (g ^ 3)⁻¹ : ℝ) : EReal)⟩ : Span).Bounded := by
+theorem share_divides {g : ℝ} (hg : 0 < g) (hV : ((g : ℝ) : EReal) ≤ V.lo) : Known turn inverseX V ⟨((-(g ^ 2)⁻¹ : ℝ) : EReal), 0⟩ ⟨0, ((2 * (g ^ 3)⁻¹ : ℝ) : EReal)⟩ ∧ (⟨((-(g ^ 2)⁻¹ : ℝ) : EReal), 0⟩ : Span).Bounded ∧ (⟨0, ((2 * (g ^ 3)⁻¹ : ℝ) : EReal)⟩ : Span).Bounded := by
   have big : ∀ t : ℝ, V.has t → g ≤ t := fun t ht => by exact_mod_cast hV.trans ht.1
   have a : (((-(g ^ 2)⁻¹ : ℝ) : EReal)) ≤ 0 := by exact_mod_cast (by have := inv_pos.mpr (pow_pos hg 2); linarith : -(g ^ 2)⁻¹ ≤ 0)
   have b : (0 : EReal) ≤ ((2 * (g ^ 3)⁻¹ : ℝ) : EReal) := by exact_mod_cast (by positivity : 0 ≤ 2 * (g ^ 3)⁻¹)
@@ -243,7 +243,7 @@ theorem share_divides {g : ℝ} (hg : 0 < g) (hV : ((g : ℝ) : EReal) ≤ V.lo)
 noncomputable def expRatioX (t : EReal) : EReal := ((SolvedManyPeaksRows.share t.toReal : ℝ) : EReal)
 
 /-- It is known on ranges with two ends: `P` and `P₂` hold its derivatives. -/
-theorem expRatio_known (two : V.Bounded) (hP : ∀ t : ℝ, V.has t → P.has ((deriv SolvedManyPeaksRows.share t : ℝ) : EReal)) (hP₂ : ∀ t : ℝ, V.has t → P₂.has ((deriv (deriv SolvedManyPeaksRows.share) t : ℝ) : EReal)) (l : Live P) (l₂ : Live P₂) : Known expRatioX V P P₂ := by
+theorem expRatio_known (two : V.Bounded) (hP : ∀ t : ℝ, V.has t → P.has ((deriv SolvedManyPeaksRows.share t : ℝ) : EReal)) (hP₂ : ∀ t : ℝ, V.has t → P₂.has ((deriv (deriv SolvedManyPeaksRows.share) t : ℝ) : EReal)) (l : Live P) (l₂ : Live P₂) : Known turn expRatioX V P P₂ := by
   have s2 := SolvedManyPeaksRows.share_smooth
   have s1 : ContDiff ℝ 1 (deriv SolvedManyPeaksRows.share) := by
     have := (contDiff_succ_iff_deriv (n := 1) (f := SolvedManyPeaksRows.share)).mp (by simpa [one_add_one_eq_two] using s2)

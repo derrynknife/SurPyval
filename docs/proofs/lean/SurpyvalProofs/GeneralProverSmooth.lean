@@ -34,16 +34,21 @@ structure Fine₂ (W : Set ι) (X : Set (ι → ℝ)) (H : ι → ι → Option 
   mem : ∀ x ∈ X, ∀ i ∈ W, ∀ j ∈ W, (ends (H i j)).has (K x i j)
   der : ∀ x ∈ X, ∀ v, Along W v → ∀ i ∈ W, HasDerivWithinAt (fun t : ℝ => G (x + t • v) i) (∑ j, K x i j * v j) {t | x + t • v ∈ X} 0
   contG : ∀ i ∈ W, ContinuousOn (fun x => G x i) X
-  contK : ∀ i ∈ W, ∀ j ∈ W, ContinuousOn (fun x => K x i j) X
 
-/-- Next to every point of `X` there is one from which every parameter of `W` can be moved some way in `X`. A box has it in the parameters in which it has a width (`roomy_box`). -/
+/-- They are continuous. -/
+def Steady (W : Set ι) (X : Set (ι → ℝ)) (K : (ι → ℝ) → ι → ι → ℝ) : Prop := ∀ i ∈ W, ∀ j ∈ W, ContinuousOn (fun x => K x i j) X
+
+/-- From every point of `X` every parameter of `W` can be moved some way in `X`: so it is in a box, in the parameters in which it has a width (`room_box`). -/
+def Room (W : Set ι) (X : Set (ι → ℝ)) : Prop := ∀ x ∈ X, ∀ j ∈ W, UniqueDiffWithinAt ℝ {t : ℝ | x + t • (Pi.single j 1 : ι → ℝ) ∈ X} 0
+
+/-- Next to every point of `X` there is one from which every parameter of `W` can be moved some way in `X`. So it is in the turned parameters. -/
 def Roomy (W : Set ι) (X : Set (ι → ℝ)) : Prop := X ⊆ closure {x | x ∈ X ∧ ∀ j ∈ W, UniqueDiffWithinAt ℝ {t : ℝ | x + t • (Pi.single j 1 : ι → ℝ) ∈ X} 0}
 
 /-- What is shown of every part. -/
-def Tame (W : Set ι) (X : Set (ι → ℝ)) (f : (ι → ℝ) → EReal) (D : ι → Option Span) (H : ι → ι → Option Span) : Prop :=
-  Same W X f ∨ ∃ G, Fine W X f D G ∧ (Roomy W X → (∀ i ∈ W, ∀ j ∈ W, Ends (H i j)) → ∃ K, Fine₂ W X H G K)
+def Tame (turn : Prop) (W : Set ι) (X : Set (ι → ℝ)) (f : (ι → ℝ) → EReal) (D : ι → Option Span) (H : ι → ι → Option Span) : Prop :=
+  Same W X f ∨ ∃ G, Fine W X f D G ∧ ((Room W X ∨ turn ∧ Roomy W X) → (∀ i ∈ W, ∀ j ∈ W, Ends (H i j)) → ∃ K, Fine₂ W X H G K ∧ (turn → Steady W X K))
 
-variable {W : Set ι} {X : Set (ι → ℝ)} {f g : (ι → ℝ) → EReal} {V U : Span} {D E D' : ι → Option Span} {H K H' : ι → ι → Option Span} {strict : Prop}
+variable {W : Set ι} {X : Set (ι → ℝ)} {f g : (ι → ℝ) → EReal} {V U : Span} {D E D' : ι → Option Span} {H K H' : ι → ι → Option Span} {strict turn : Prop}
 
 omit [Fintype ι] [DecidableEq ι] in
 lemma self_slice (x : ι → ℝ) : x ∈ slice W x := fun _ _ => rfl
@@ -65,7 +70,7 @@ lemma none_has_zero : (ends none).has ((0:ℝ) : EReal) := ⟨le_rfl, le_rfl⟩
 lemma ends_none : Ends none := ⟨EReal.bot_lt_zero, EReal.zero_lt_top⟩
 
 /-- A part does not hang on a parameter in which it has no slope. -/
-theorem works_free (h : Works X strict f V D H) {i : ι} (hi : D i = none) (x : ι → ℝ) (s : ℝ) : f (Function.update x i s) = f x := by
+theorem works_free (h : Works X strict turn f V D H) {i : ι} (hi : D i = none) (x : ι → ℝ) (s : ℝ) : f (Function.update x i s) = f x := by
   induction h with
   | param c m V D hV hD =>
     have z : m i = 0 := by have := (hD i).1; rw [hi] at this; exact EReal.coe_eq_zero.mp (le_antisymm this.2 this.1)
@@ -100,13 +105,13 @@ lemma free_slice (h : ∀ i ∈ W, ∀ (x : ι → ℝ) (s : ℝ), f (Function.u
 
 /-- A part with one value on each slice, where 0 is in the ranges. -/
 lemma tame_level (lev : ∀ x ∈ X, ∀ᶠ y in 𝓝[slice W x] x, f y = f x) (eq : ∀ x ∈ X, ∀ y ∈ X, f y = f x) (z : ∀ i ∈ W, (ends (D i)).has 0) (z₂ : (∀ x ∈ X, f x ≠ ⊤ ∧ f x ≠ ⊥) → ∀ i ∈ W, ∀ j ∈ W, (ends (H i j)).has 0) :
-    Tame W X f D H := by
+    Tame turn W X f D H := by
   rcases X.eq_empty_or_nonempty with rfl | ⟨x₀, h₀⟩
-  · exact Or.inr ⟨fun _ _ => 0, ⟨by simp, by simp, by simp, by simp⟩, fun _ _ => ⟨fun _ _ _ => 0, ⟨by simp, by simp, by simp, by simp⟩⟩⟩
+  · exact Or.inr ⟨fun _ _ => 0, ⟨by simp, by simp, by simp, by simp⟩, fun _ _ => ⟨fun _ _ _ => 0, ⟨by simp, by simp, by simp⟩, fun _ => by simp [Steady]⟩⟩
   by_cases inf : f x₀ = ⊤ ∨ f x₀ = ⊥
   · exact Or.inl ⟨f x₀, inf, fun x hx => (lev x hx).mono fun y hy => by rw [hy, eq x₀ h₀ x hx]⟩
   push Not at inf
-  refine Or.inr ⟨fun _ _ => 0, ⟨fun x hx => ?_, fun x hx => ?_, fun x _ i hi => z i hi, fun x hx v hv => ?_⟩, fun _ _ => ⟨fun _ _ _ => 0, ⟨fun x _ i hi j hj => ?_, fun x _ v _ i _ => ?_, fun _ _ => continuousOn_const, fun _ _ _ _ => continuousOn_const⟩⟩⟩
+  refine Or.inr ⟨fun _ _ => 0, ⟨fun x hx => ?_, fun x hx => ?_, fun x _ i hi => z i hi, fun x hx v hv => ?_⟩, fun _ _ => ⟨fun _ _ _ => 0, ⟨fun x _ i hi j hj => ?_, fun x _ v _ i _ => ?_, fun _ _ => continuousOn_const⟩, fun _ _ _ _ _ => continuousOn_const⟩⟩
   · exact (lev x hx).mono fun y hy => by rw [hy, eq x₀ h₀ x hx]; exact inf
   · refine (continuousWithinAt_const (b := (f x).toReal)).congr_of_eventuallyEq ((lev x hx).mono fun y hy => by simp only [hy]) rfl
   · simp only [zero_mul, Finset.sum_const_zero]
@@ -115,7 +120,7 @@ lemma tame_level (lev : ∀ x ∈ X, ∀ᶠ y in 𝓝[slice W x] x, f y = f x) (
   · simpa using hasDerivWithinAt_const (0:ℝ) _ (0:ℝ)
 
 /-- A part that hangs on none of `W`. -/
-lemma tame_free (one : ∀ x ∈ X, ∀ y ∈ X, y ∈ slice W x) (h : ∀ i ∈ W, ∀ (x : ι → ℝ) (s : ℝ), f (Function.update x i s) = f x) (hD : ∀ i ∈ W, D i = none) (hH : ∀ i ∈ W, ∀ j ∈ W, H i j = none) : Tame W X f D H :=
+lemma tame_free (one : ∀ x ∈ X, ∀ y ∈ X, y ∈ slice W x) (h : ∀ i ∈ W, ∀ (x : ι → ℝ) (s : ℝ), f (Function.update x i s) = f x) (hD : ∀ i ∈ W, D i = none) (hH : ∀ i ∈ W, ∀ j ∈ W, H i j = none) : Tame turn W X f D H :=
   tame_level (fun x _ => eventually_mem_nhdsWithin.mono fun y hy => free_slice h hy) (fun x hx y hy => free_slice h (one x hx y hy)) (fun i hi => by rw [hD i hi]; exact none_has_zero) fun _ i hi j hj => by rw [hH i hi j hj]; exact none_has_zero
 
 omit [Fintype ι] [DecidableEq ι] in
@@ -142,7 +147,7 @@ lemma sum_ends {s t q : Option Span} (h : SumSpan (ends s) (ends t) (ends q)) (h
   · rw [e, plus_top] at b; exact lt_irrefl _ b
 
 /-- **A sum.** -/
-lemma tame_sum (hf : Tame W X f D H) (hg : Tame W X g E K) (hD : ∀ i, SumOf (D i) (E i) (D' i)) (hH : ∀ i j, SumOf (H i j) (K i j) (H' i j)) : Tame W X (fun x => plus (f x) (g x)) D' H' := by
+lemma tame_sum (hf : Tame turn W X f D H) (hg : Tame turn W X g E K) (hD : ∀ i, SumOf (D i) (E i) (D' i)) (hH : ∀ i j, SumOf (H i j) (K i j) (H' i j)) : Tame turn W X (fun x => plus (f x) (g x)) D' H' := by
   rcases hf with ⟨c, hc, ff⟩ | ⟨G, F, F2⟩ <;> rcases hg with ⟨c', hc', gg⟩ | ⟨G', F', F2'⟩
   · refine Or.inl ⟨plus c c', ?_, fun x hx => ((ff x hx).and (gg x hx)).mono fun y hy => by simp only [hy.1, hy.2]⟩
     rcases hc with rfl | rfl <;> rcases hc' with rfl | rfl <;> simp [plus_top, top_plus, plus_bot]
@@ -163,9 +168,9 @@ lemma tame_sum (hf : Tame W X f D H) (hg : Tame W X g E K) (hD : ∀ i, SumOf (D
       rwa [plus_real] at this
     · refine (((F.der x hx v hv).add (F'.der x hx v hv)).congr_deriv ?_).congr_of_eventuallyEq (((to_slice x hv).eventually (nr x hx)).mono fun t ht => (toReal_plus ht.1 ht.2).1)
       simp only [add_mul, Finset.sum_add_distrib]
-    · obtain ⟨M, m⟩ := F2 rm fun i hi j hj => (sum_ends (hH i j).2.1 (h2 i hi j hj)).1
-      obtain ⟨M', m'⟩ := F2' rm fun i hi j hj => (sum_ends (hH i j).2.1 (h2 i hi j hj)).2
-      refine ⟨fun x i j => M x i j + M' x i j, ⟨fun x hx i hi j hj => ?_, fun x hx v hv i hi => ?_, fun i hi => (m.contG i hi).add (m'.contG i hi), fun i hi j hj => (m.contK i hi j hj).add (m'.contK i hi j hj)⟩⟩
+    · obtain ⟨M, m, sm⟩ := F2 rm fun i hi j hj => (sum_ends (hH i j).2.1 (h2 i hi j hj)).1
+      obtain ⟨M', m', sm'⟩ := F2' rm fun i hi j hj => (sum_ends (hH i j).2.1 (h2 i hi j hj)).2
+      refine ⟨fun x i j => M x i j + M' x i j, ⟨fun x hx i hi j hj => ?_, fun x hx v hv i hi => ?_, fun i hi => (m.contG i hi).add (m'.contG i hi)⟩, fun t i hi j hj => (sm t i hi j hj).add (sm' t i hi j hj)⟩
       · have := sum_holds (hH i j).2.1 (m.mem x hx i hi j hj) (m'.mem x hx i hi j hj)
         rwa [plus_real] at this
       · refine ((m.der x hx v hv i hi).add (m'.der x hx v hv i hi)).congr_deriv ?_
@@ -173,7 +178,7 @@ lemma tame_sum (hf : Tame W X f D H) (hg : Tame W X g E K) (hD : ∀ i, SumOf (D
 
 omit [DecidableEq ι] in
 /-- With no slope in a parameter there is no second derivative in it. -/
-lemma none_bends (h : Works X strict f V D H) {i : ι} (hi : D i = none) (j : ι) : H i j = none ∧ H j i = none := by
+lemma none_bends (h : Works X strict turn f V D H) {i : ι} (hi : D i = none) (j : ι) : H i j = none ∧ H j i = none := by
   induction h with
   | param c m V D hV hD => exact ⟨rfl, rfl⟩
   | const c V hV => exact ⟨rfl, rfl⟩
@@ -191,7 +196,7 @@ lemma none_bends (h : Works X strict f V D H) {i : ι} (hi : D i = none) (j : ι
     exact ⟨(hH i j).1.mpr ⟨(i1 a).1, (i2 b).1⟩, (hH j i).1.mpr ⟨(i1 a).2, (i2 b).2⟩⟩
 
 omit [DecidableEq ι] in
-lemma none_or_alive (h : Works X strict f V D H) (i j : ι) : Alive (H i j) := by
+lemma none_or_alive (h : Works X strict turn f V D H) (i j : ι) : Alive (H i j) := by
   induction h with
   | param c m V D hV hD => intro T hT; exact absurd hT (by simp)
   | const c V hV => intro T hT; exact absurd hT (by simp)
@@ -277,8 +282,7 @@ omit [DecidableEq ι] in
 lemma fine₂_mul (one : ∀ x ∈ X, ∀ y ∈ X, y ∈ slice W x) {G G' : (ι → ℝ) → ι → ℝ} {M M' : (ι → ℝ) → ι → ι → ℝ} (vf : ∀ x ∈ X, V.has (f x)) (vg : ∀ x ∈ X, U.has (g x)) (F : Fine W X f D G) (F' : Fine W X g E G') (m : Fine₂ W X H G M) (m' : Fine₂ W X K G' M')
     (hH : ∀ i j, Mul2Span V U (H i j) (K i j) (D i) (E j) (D j) (E i) (H' i j)) :
     Fine₂ W X H' (mulSlope f g G G') fun x i j => M x i j * (g x).toReal + (G x i * G' x j + G x j * G' x i) + (f x).toReal * M' x i j := by
-  refine ⟨fun x hx i hi j hj => ?_, fun x hx v hv i hi => ?_, fun i hi => ((m.contG i hi).mul (F'.on one)).add ((F.on one).mul (m'.contG i hi)), fun i hi j hj =>
-    (((m.contK i hi j hj).mul (F'.on one)).add (((m.contG i hi).mul (m'.contG j hj)).add ((m.contG j hj).mul (m'.contG i hi)))).add ((F.on one).mul (m'.contK i hi j hj))⟩
+  refine ⟨fun x hx i hi j hj => ?_, fun x hx v hv i hi => ?_, fun i hi => ((m.contG i hi).mul (F'.on one)).add ((F.on one).mul (m'.contG i hi))⟩
   · have a1 := (F.near x hx).self_of_nhdsWithin (self_slice x)
     have a2 := (F'.near x hx).self_of_nhdsWithin (self_slice x)
     have := hH i j _ _ _ _ _ _ _ _ (m.mem x hx i hi j hj) (vg x hx) (F.mem x hx i hi) (F'.mem x hx j hj) (F.mem x hx j hj) (F'.mem x hx i hi) (vf x hx) (m'.mem x hx i hi j hj)
@@ -294,13 +298,13 @@ lemma fine₂_mul (one : ∀ x ∈ X, ∀ y ∈ X, y ∈ slice W x) {G G' : (ι 
     exact e1 _ _ _ _ _ _ _ _ (Finset.sum_congr rfl fun j _ => by ring) (Finset.sum_congr rfl fun j _ => by ring) (Finset.sum_congr rfl fun j _ => by ring) (Finset.sum_congr rfl fun j _ => by ring)
 
 /-- **A product.** -/
-lemma tame_mul {V' : Span} (wf : Works X strict f V D H) (wg : Works X strict g U E K) (one : ∀ x ∈ X, ∀ y ∈ X, y ∈ slice W x) (hf : (∀ i ∈ W, Ends (D i)) → Tame W X f D H) (hg : (∀ i ∈ W, Ends (E i)) → Tame W X g E K)
+lemma tame_mul {V' : Span} (wf : Works X strict turn f V D H) (wg : Works X strict turn g U E K) (one : ∀ x ∈ X, ∀ y ∈ X, y ∈ slice W x) (hf : (∀ i ∈ W, Ends (D i)) → Tame turn W X f D H) (hg : (∀ i ∈ W, Ends (E i)) → Tame turn W X g E K)
     (zf : (∀ a, V.has a → a = 0) → ∀ i, D i = none) (zg : (∀ a, U.has a → a = 0) → ∀ i, E i = none)
     (hD : ∀ i, (D' i = none ↔ D i = none ∧ E i = none) ∧ MulSpan V U (ends (D i)) (ends (E i)) (ends (D' i)) ∧ Alive (D' i)) (jD : Jump V U → (∀ a, V.has a → a = 0) ∨ (∀ a, U.has a → a = 0) ∨ ∀ i, D' i = none ∨ D' i = some Span.all)
     (hH : ∀ i j, (H' i j = none ↔ H i j = none ∧ K i j = none ∧ (D i = none ∨ E j = none) ∧ (D j = none ∨ E i = none)) ∧ Mul2Span V U (H i j) (K i j) (D i) (E j) (D j) (E i) (H' i j) ∧ Alive (H' i j))
-    (hE : ∀ i ∈ W, Ends (D' i)) (w' : Works X strict (fun x => f x * g x) V' D' H') : Tame W X (fun x => f x * g x) D' H' := by
+    (hE : ∀ i ∈ W, Ends (D' i)) (w' : Works X strict turn (fun x => f x * g x) V' D' H') : Tame turn W X (fun x => f x * g x) D' H' := by
   rcases X.eq_empty_or_nonempty with rfl | ⟨x₀, h₀⟩
-  · exact Or.inr ⟨fun _ _ => 0, ⟨by simp, by simp, by simp, by simp⟩, fun _ _ => ⟨fun _ _ _ => 0, ⟨by simp, by simp, by simp, by simp⟩⟩⟩
+  · exact Or.inr ⟨fun _ _ => 0, ⟨by simp, by simp, by simp, by simp⟩, fun _ _ => ⟨fun _ _ _ => 0, ⟨by simp, by simp, by simp⟩, fun _ => by simp [Steady]⟩⟩
   have vf := ranges_hold_value wf
   have vg := ranges_hold_value wg
   obtain ⟨dn, hdn⟩ : ∃ dn : ι → EReal, ∀ i, (ends (D i)).has (dn i) := ⟨fun i => (ends_some (works_alive wf i)).choose, fun i => (ends_some (works_alive wf i)).choose_spec⟩
@@ -372,9 +376,10 @@ lemma tame_mul {V' : Span} (wf : Works X strict f V D H) (wg : Works X strict g 
         rcases k with k | k <;> rw [k] at k1 k2
         · rw [plus_top] at k2; exact lt_irrefl _ (k2.trans_lt q.2)
         · rw [EReal.add_bot] at k1; exact lt_irrefl _ (q.1.trans_le k1)
-    obtain ⟨M, m⟩ := F2 rm fun i hi j hj => (bend i hi j hj).1
-    obtain ⟨M', m'⟩ := F2' rm fun i hi j hj => (bend i hi j hj).2
-    exact ⟨_, fine₂_mul one vf vg F F' m m' fun i j => (hH i j).2.1⟩
+    obtain ⟨M, m, sm⟩ := F2 rm fun i hi j hj => (bend i hi j hj).1
+    obtain ⟨M', m', sm'⟩ := F2' rm fun i hi j hj => (bend i hi j hj).2
+    exact ⟨_, fine₂_mul one vf vg F F' m m' fun i j => (hH i j).2.1, fun t i hi j hj =>
+      (((sm t i hi j hj).mul (F'.on one)).add (((m.contG i hi).mul (m'.contG j hj)).add ((m.contG j hj).mul (m'.contG i hi)))).add ((F.on one).mul (sm' t i hi j hj))⟩
 
 omit [Fintype ι] [DecidableEq ι] in
 lemma times_ends {P S Q : Span} (h : ∀ p s, P.has p → S.has s → Q.has (p * s)) (hQ : Q.Bounded) {p s : EReal} (hp : P.has p) (p0 : p ≠ 0) (hs : S.has s) : S.Bounded :=
@@ -405,14 +410,13 @@ lemma fine_through {G : (ι → ℝ) → ι → ℝ} {φ : EReal → EReal} {P :
 
 omit [DecidableEq ι] in
 lemma fine₂_through (one : ∀ x ∈ X, ∀ y ∈ X, y ∈ slice W x) {G : (ι → ℝ) → ι → ℝ} {M : (ι → ℝ) → ι → ι → ℝ} {P P₂ : Span} {d e : ℝ → ℝ} (vf : ∀ x ∈ X, V.has (f x)) (F : Fine W X f D G) (m : Fine₂ W X H G M) (hP : ∀ t : ℝ, V.has t → P.has (d t))
-    (ce : ContinuousOn e {s | V.has s}) (he : ∀ t : ℝ, V.has t → HasDerivWithinAt d (e t) {s | V.has s} t ∧ P₂.has (e t)) (hH : ∀ i j, Fun2Span P P₂ (H i j) (D i) (D j) (H' i j)) :
+    (he : ∀ t : ℝ, V.has t → HasDerivWithinAt d (e t) {s | V.has s} t ∧ P₂.has (e t)) (hH : ∀ i j, Fun2Span P P₂ (H i j) (D i) (D j) (H' i j)) :
     Fine₂ W X H' (fun x i => d (f x).toReal * G x i) fun x i j => d (f x).toReal * M x i j + e (f x).toReal * (G x i * G x j) := by
   have here := fun x hx => (F.near x hx).self_of_nhdsWithin (self_slice x)
   have inV := fun x hx => (show V.has ((f x).toReal : EReal) by rw [is_real (here x hx)]; exact vf x hx)
   have into : MapsTo (fun x => (f x).toReal) X {s | V.has s} := fun x hx => inV x hx
   have cd : ContinuousOn d {s | V.has s} := fun t ht => (he t ht).1.continuousWithinAt
-  refine ⟨fun x hx i hi j hj => ?_, fun x hx v hv i hi => ?_, fun i hi => (cd.comp (F.on one) into).mul (m.contG i hi), fun i hi j hj =>
-    ((cd.comp (F.on one) into).mul (m.contK i hi j hj)).add ((ce.comp (F.on one) into).mul ((m.contG i hi).mul (m.contG j hj)))⟩
+  refine ⟨fun x hx i hi j hj => ?_, fun x hx v hv i hi => ?_, fun i hi => (cd.comp (F.on one) into).mul (m.contG i hi)⟩
   · have := hH i j _ _ _ _ _ (hP _ (inV x hx)) (m.mem x hx i hi j hj) (he _ (inV x hx)).2 (F.mem x hx i hi) (F.mem x hx j hj)
     simp only [← EReal.coe_mul, plus_real, ← EReal.coe_add] at this
     exact this
@@ -432,12 +436,12 @@ lemma fine₂_through (one : ∀ x ∈ X, ∀ y ∈ X, y ∈ slice W x) {G : (ι
     congr 1 <;> exact Finset.sum_congr rfl fun j _ => by ring
 
 /-- **A function of a part.** -/
-lemma tame_through {φ : EReal → EReal} {P P₂ V' : Span} (wf : Works X strict f V D H) (one : ∀ x ∈ X, ∀ y ∈ X, y ∈ slice W x) (hf : (∀ i ∈ W, Ends (D i)) → Tame W X f D H) (hφ : Known φ V P P₂)
+lemma tame_through {φ : EReal → EReal} {P P₂ V' : Span} (wf : Works X strict turn f V D H) (one : ∀ x ∈ X, ∀ y ∈ X, y ∈ slice W x) (hf : (∀ i ∈ W, Ends (D i)) → Tame turn W X f D H) (hφ : Known turn φ V P P₂)
     (hD : ∀ i, (D' i = none ↔ D i = none) ∧ (∀ p s, P.has p → (ends (D i)).has s → (ends (D' i)).has (p * s)) ∧ Alive (D' i))
     (hH : ∀ i j, (H' i j = none ↔ H i j = none ∧ (D i = none ∨ D j = none)) ∧ Fun2Span P P₂ (H i j) (D i) (D j) (H' i j) ∧ Alive (H' i j)) (hE : ∀ i ∈ W, Ends (D' i))
-    (w' : Works X strict (fun x => φ (f x)) V' D' H') : Tame W X (fun x => φ (f x)) D' H' := by
+    (w' : Works X strict turn (fun x => φ (f x)) V' D' H') : Tame turn W X (fun x => φ (f x)) D' H' := by
   rcases X.eq_empty_or_nonempty with rfl | ⟨x₀, h₀⟩
-  · exact Or.inr ⟨fun _ _ => 0, ⟨by simp, by simp, by simp, by simp⟩, fun _ _ => ⟨fun _ _ _ => 0, ⟨by simp, by simp, by simp, by simp⟩⟩⟩
+  · exact Or.inr ⟨fun _ _ => 0, ⟨by simp, by simp, by simp, by simp⟩, fun _ _ => ⟨fun _ _ _ => 0, ⟨by simp, by simp, by simp⟩, fun _ => by simp [Steady]⟩⟩
   have vf := ranges_hold_value wf
   by_cases no : ∀ i ∈ W, D i = none
   · have none' : ∀ i ∈ W, D' i = none := fun i hi => (hD i).1.mpr (no i hi)
@@ -478,7 +482,7 @@ lemma tame_through {φ : EReal → EReal} {P P₂ V' : Span} (wf : Works X stric
       obtain ⟨b, hb⟩ := ends_some (none_or_alive wf i₀ i₀)
       have := (hH i₀ i₀).2.1 p b q' a a hp hb hq' ha ha
       exact (not_far (e2 i₀ hi₀ i₀ hi₀) this.1 this.2).2 (far_times far (mul_ne_zero a0 a0))
-    obtain ⟨M, m⟩ := F2 rm fun i hi j hj => by
+    obtain ⟨M, m, sm⟩ := F2 rm fun i hi j hj => by
       obtain ⟨b, hb⟩ := ends_some (none_or_alive wf i j)
       obtain ⟨s, hs⟩ := ends_some (works_alive wf i)
       obtain ⟨t, ht⟩ := ends_some (works_alive wf j)
@@ -488,7 +492,11 @@ lemma tame_through {φ : EReal → EReal} {P P₂ V' : Span} (wf : Works X stric
       rw [mul_comm] at k
       exact (not_far (e2 i hi j hj) this.1 this.2).1 k
     obtain ⟨e, ce, he⟩ := h2 P2b
-    exact ⟨_, fine₂_through one vf F m (fun t ht => (hs t ht).2.2) ce he fun i j => (hH i j).2.1⟩
+    have into : MapsTo (fun x => (f x).toReal) X {s | V.has s} := fun x hx => by
+      change V.has ((f x).toReal : EReal); rw [is_real ((F.near x hx).self_of_nhdsWithin (self_slice x))]; exact vf x hx
+    have cd : ContinuousOn d {s | V.has s} := fun t ht => (he t ht).1.continuousWithinAt
+    exact ⟨_, fine₂_through one vf F m (fun t ht => (hs t ht).2.2) he fun i j => (hH i j).2.1, fun t i hi j hj =>
+      ((cd.comp (F.on one) into).mul (sm t i hi j hj)).add (((ce t).comp (F.on one) into).mul ((m.contG i hi).mul (m.contG j hj)))⟩
 
 omit [Fintype ι] in
 lemma along_one {i : ι} (hi : i ∈ W) : Along W (Pi.single i (1:ℝ)) := fun k hk => Pi.single_eq_of_ne (fun e => hk (by rw [e]; exact hi)) _
@@ -516,26 +524,30 @@ lemma room {lo hi x : ι → ℝ} (hx : x ∈ Icc lo hi) {j : ι} (hj : lo j < h
   exact uniqueDiffOn_Icc (by linarith) 0 ⟨by linarith [hx.1 j], by linarith [hx.2 j]⟩
 
 omit [Fintype ι] in
-/-- A box is roomy in the parameters in which it has a width. -/
-lemma roomy_box {lo hi : ι → ℝ} (h : ∀ i ∈ W, lo i < hi i) : Roomy W (Icc lo hi) := fun x hx => subset_closure ⟨hx, fun j hj => room hx (h j hj)⟩
+lemma room_box {lo hi : ι → ℝ} (h : ∀ i ∈ W, lo i < hi i) : Room W (Icc lo hi) := fun _ hx j hj => room hx (h j hj)
 
 /-- Two ways to the second derivatives: they are the same, so both ranges hold them. -/
-lemma fine₂_both (rm : Roomy W X) {G G' : (ι → ℝ) → ι → ℝ} {M M' : (ι → ℝ) → ι → ι → ℝ} (eG : ∀ x ∈ X, ∀ i ∈ W, G x i = G' x i) (m : Fine₂ W X H G M) (m' : Fine₂ W X K G' M') (hH : ∀ i j, Overlap (H i j) (K i j) (H' i j)) : Fine₂ W X H' G M := by
-  have same : ∀ i ∈ W, ∀ j ∈ W, EqOn (fun x => M x i j) (fun x => M' x i j) X := fun i hi j hj => by
-    refine EqOn.of_subset_closure (s := {x | x ∈ X ∧ ∀ j ∈ W, UniqueDiffWithinAt ℝ {t : ℝ | x + t • (Pi.single j 1 : ι → ℝ) ∈ X} 0}) (fun x hx => ?_) (m.contK i hi j hj) (m'.contK i hi j hj) (fun x hx => hx.1) rm
-    have d := m.der x hx.1 _ (along_one hj) i hi
-    have d' := m'.der x hx.1 _ (along_one hj) i hi
+lemma fine₂_both (rm : Room W X ∨ turn ∧ Roomy W X) {G G' : (ι → ℝ) → ι → ℝ} {M M' : (ι → ℝ) → ι → ι → ℝ} (eG : ∀ x ∈ X, ∀ i ∈ W, G x i = G' x i) (m : Fine₂ W X H G M) (m' : Fine₂ W X K G' M') (sm : turn → Steady W X M) (sm' : turn → Steady W X M') (hH : ∀ i j, Overlap (H i j) (K i j) (H' i j)) :
+    Fine₂ W X H' G M := by
+  have at_room : ∀ i ∈ W, ∀ j ∈ W, ∀ x ∈ X, UniqueDiffWithinAt ℝ {t : ℝ | x + t • (Pi.single j 1 : ι → ℝ) ∈ X} 0 → M x i j = M' x i j := fun i hi j hj x hx r => by
+    have d := m.der x hx _ (along_one hj) i hi
+    have d' := m'.der x hx _ (along_one hj) i hi
     have e : ∀ t ∈ {t : ℝ | x + t • (Pi.single j 1 : ι → ℝ) ∈ X}, G (x + t • (Pi.single j 1 : ι → ℝ)) i = G' (x + t • (Pi.single j 1 : ι → ℝ)) i := fun t ht => eG _ ht i hi
-    have k := (hx.2 j hj).eq_deriv _ d (d'.congr e (by simpa using eG x hx.1 i hi))
+    have k := r.eq_deriv _ d (d'.congr e (by simpa using eG x hx i hi))
     simpa [Pi.single_apply] using k
-  exact ⟨fun x hx i hi j hj => overlap_has (hH i j) (m.mem x hx i hi j hj) (by rw [show M x i j = M' x i j from same i hi j hj hx]; exact m'.mem x hx i hi j hj), m.der, m.contG, m.contK⟩
+  have same : ∀ i ∈ W, ∀ j ∈ W, ∀ x ∈ X, M x i j = M' x i j := fun i hi j hj => by
+    rcases rm with rm | ⟨t, rm⟩
+    · exact fun x hx => at_room i hi j hj x hx (rm x hx j hj)
+    · have := EqOn.of_subset_closure (f := fun x => M x i j) (g := fun x => M' x i j) (s := {x | x ∈ X ∧ ∀ j ∈ W, UniqueDiffWithinAt ℝ {t : ℝ | x + t • (Pi.single j 1 : ι → ℝ) ∈ X} 0}) (fun x hx => at_room i hi j hj x hx.1 (hx.2 j hj)) (sm t i hi j hj) (sm' t i hi j hj) (fun x hx => hx.1) rm
+      exact fun x hx => this hx
+  exact ⟨fun x hx i hi j hj => overlap_has (hH i j) (m.mem x hx i hi j hj) (by rw [same i hi j hj x hx]; exact m'.mem x hx i hi j hj), m.der, m.contG⟩
 
 /-- **Lemma 5 (a)**: where the ranges of the slopes in the parameters `W` have two ends, and the box has a width in no other, the formula is next to every point of the box, going any way in these parameters, the same infinity throughout or a number, continuous, with slopes that the ranges hold; and with two ends for the ranges of the second derivatives
 these slopes have slopes along every line in the box, which those ranges hold. (An overlap of two ranges counts as one with two ends only where both have two: `strict`.) -/
-theorem smooth_there (h : Works X True f V D H) (one : ∀ x ∈ X, ∀ y ∈ X, y ∈ slice W x) (hE : ∀ i ∈ W, Ends (D i)) : Tame W X f D H := by
+theorem smooth_there (h : Works X True turn f V D H) (one : ∀ x ∈ X, ∀ y ∈ X, y ∈ slice W x) (hE : ∀ i ∈ W, Ends (D i)) : Tame turn W X f D H := by
   induction h with
   | param c m V D hV hD =>
-    refine Or.inr ⟨fun _ i => m i, ⟨fun x _ => Eventually.of_forall fun y => ⟨EReal.coe_ne_top _, EReal.coe_ne_bot _⟩, fun x _ => ?_, fun x _ i _ => (hD i).1, fun x _ v _ => ?_⟩, fun _ _ => ⟨fun _ _ _ => 0, ⟨fun x _ i _ j _ => none_has_zero, fun x _ v _ i _ => ?_, fun _ _ => continuousOn_const, fun _ _ _ _ => continuousOn_const⟩⟩⟩
+    refine Or.inr ⟨fun _ i => m i, ⟨fun x _ => Eventually.of_forall fun y => ⟨EReal.coe_ne_top _, EReal.coe_ne_bot _⟩, fun x _ => ?_, fun x _ i _ => (hD i).1, fun x _ v _ => ?_⟩, fun _ _ => ⟨fun _ _ _ => 0, ⟨fun x _ i _ j _ => none_has_zero, fun x _ v _ i _ => ?_, fun _ _ => continuousOn_const⟩, fun _ _ _ _ _ => continuousOn_const⟩⟩
     · simp only [EReal.toReal_coe]; exact (continuous_const.add (continuous_finsetSum _ fun j _ => continuous_const.mul (continuous_apply j))).continuousWithinAt
     · simp only [EReal.toReal_coe, Pi.add_apply, Pi.smul_apply, smul_eq_mul]
       refine (HasDerivAt.fun_sum (u := Finset.univ) (A := fun j t => m j * (x j + t * v j)) (A' := fun j => m j * v j) fun j _ => ?_).const_add c
@@ -556,9 +568,9 @@ theorem smooth_there (h : Works X True f V D H) (one : ∀ x ∈ X, ∀ y ∈ X,
       have hv : Along W (Pi.single i (1:ℝ)) := along_one hi
       simpa [Pi.single_apply] using (F.der x hx _ hv).unique (F'.der x hx _ hv)
     refine Or.inr ⟨G, ⟨F.near, F.cont, fun x hx i hi => overlap_has (hD i) (F.mem x hx i hi) (by rw [eG x hx i hi]; exact F'.mem x hx i hi), F.der⟩, fun rm h2 => ?_⟩
-    obtain ⟨M, m⟩ := F2 rm fun i hi j hj => (t2 i j (h2 i hi j hj)).1
-    obtain ⟨M', m'⟩ := F2' rm fun i hi j hj => (t2 i j (h2 i hi j hj)).2
-    exact ⟨M, fine₂_both rm eG m m' hH⟩
+    obtain ⟨M, m, sm⟩ := F2 rm fun i hi j hj => (t2 i j (h2 i hi j hj)).1
+    obtain ⟨M', m', sm'⟩ := F2' rm fun i hi j hj => (t2 i j (h2 i hi j hj)).2
+    exact ⟨M, fine₂_both rm eG m m' sm sm' hH, sm⟩
 
 end Surpyval.GeneralProver
 

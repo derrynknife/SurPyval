@@ -3,7 +3,7 @@ import SurpyvalProofs.GeneralProverSpans
 /-!
 # What the code works out over a box
 
-Theorem 1 and Lemma 5 (b) of `docs/proofs/general_prover.rst`. A formula is built from the parameters and constants by sums, products and functions, and the code gives over a box `X` a range `V` of its value, ranges `D i` of its slopes and `H i j` of its second derivatives. `Works X strict f V D H` are the rules by which it does so. Each
+Theorem 1 and Lemma 5 (b) of `docs/proofs/general_prover.rst`. A formula is built from the parameters and constants by sums, products and functions, and the code gives over a box `X` a range `V` of its value, ranges `D i` of its slopes and `H i j` of its second derivatives. `Works X strict turn f V D H` are the rules by which it does so. Each
 asks only that the new range *holds* what the rule gives, so ranges that rounding has made wider meet it too. `none` is the range of a slope in a parameter that a part of the formula does not depend on; any other holds a number that is not 0 (`Alive`), as rounding widens every range that would be 0 alone.
 
 * `ranges_hold_value`: Theorem 1 for the value.
@@ -36,14 +36,14 @@ def Mul2Span (V U : Span) (hf hg dfi dgj dfj dgi q : Option Span) : Prop := ∀ 
   (ends q).lo ≤ a * u + (p * r + p' * r') + v * b ∧ plus (plus (a * u) (plus (p * r) (p' * r'))) (v * b) ≤ (ends q).hi
 
 /-- What is known of a function on the range `V`, with the ranges `P` and `P₂` of its first two derivatives. Either nothing is said of its slopes (`P` is everything, as the code has it where the function can jump or its argument can leave its domain), or `P` holds them (`Through`). Where `P` has two ends the function is a number next to every number
-of `V` and has a slope there, in `P`; and where `P₂` has, that slope has one too, in `P₂`. -/
-structure Known (φ : EReal → EReal) (V P P₂ : Span) : Prop where
+of `V` and has a slope there, in `P`; and where `P₂` has, that slope has one too, in `P₂`; with `turn` the second is continuous on the range (`GeneralProverTurned.lean` asks for that). -/
+structure Known (turn : Prop) (φ : EReal → EReal) (V P P₂ : Span) : Prop where
   alive : ∃ p, P.has p ∧ p ≠ 0
   alive₂ : ∃ p, P₂.has p ∧ p ≠ 0
   slopes : P = Span.all ∨ Through φ V P
   flat₂ : P.Bounded → ∀ c, V.has c → c = ⊤ ∨ c = ⊥ → φ c ≠ ⊤ → φ c ≠ ⊥ → P₂.has 0
   smooth : P.Bounded → ∃ h d : ℝ → ℝ, (∀ t : ℝ, V.has t → (∀ᶠ s : ℝ in 𝓝 t, φ s = h s) ∧ HasDerivAt h (d t) t ∧ P.has (d t)) ∧
-    (P₂.Bounded → ∃ e : ℝ → ℝ, ContinuousOn e {s | V.has s} ∧ ∀ t : ℝ, V.has t → HasDerivWithinAt d (e t) {s | V.has s} t ∧ P₂.has (e t))
+    (P₂.Bounded → ∃ e : ℝ → ℝ, (turn → ContinuousOn e {s | V.has s}) ∧ ∀ t : ℝ, V.has t → HasDerivWithinAt d (e t) {s | V.has s} t ∧ P₂.has (e t))
 
 /-- A slope's range that has two ends, or is that of none. -/
 def Ends (o : Option Span) : Prop := (ends o).Bounded
@@ -51,34 +51,47 @@ def Ends (o : Option Span) : Prop := (ends o).Bounded
 /-- The second derivative of a function of a part: `φ' f'' + φ'' f' f'`. -/
 def Fun2Span (P P₂ : Span) (hf dfi dfj q : Option Span) : Prop := ∀ p a p₂ s t, P.has p → (ends hf).has a → P₂.has p₂ → (ends dfi).has s → (ends dfj).has t → (ends q).lo ≤ p * a + p₂ * (s * t) ∧ plus (p * a) (p₂ * (s * t)) ≤ (ends q).hi
 
+/-- **What is known of a function of two parts** on the ranges `V` and `U`: `P` and `Q` hold its slopes in the first and the second, `A`, `B`, `C` its second derivatives, `B` the mixed one. With the one or the other held it is known as a function of one part; and where `P` and `Q` have two ends each, so have `V` and `U`, and it is next to
+every pair of numbers of these ranges a function `h` with a derivative there, whose two parts `d₁`, `d₂` have derivatives on the ranges if `A`, `B` and `C` have two ends as well. -/
+structure Known₂ (turn : Prop) (ψ : EReal → EReal → EReal) (V U P Q A B C : Span) : Prop where
+  first : ∀ c, U.has c → Known turn (fun t => ψ t c) V P A
+  second : ∀ a, V.has a → Known turn (fun t => ψ a t) U Q C
+  aliveB : ∃ p, B.has p ∧ p ≠ 0
+  ends : P.Bounded → Q.Bounded → V.Bounded ∧ U.Bounded
+  smooth : P.Bounded → Q.Bounded → ∃ (h d₁ d₂ : ℝ × ℝ → ℝ), (∀ z : ℝ × ℝ, V.has z.1 → U.has z.2 → (∀ᶠ y : ℝ × ℝ in 𝓝 z, ψ y.1 y.2 = h y) ∧
+      HasFDerivAt h (d₁ z • ContinuousLinearMap.fst ℝ ℝ ℝ + d₂ z • ContinuousLinearMap.snd ℝ ℝ ℝ) z ∧ P.has (d₁ z) ∧ Q.has (d₂ z)) ∧
+    (A.Bounded → B.Bounded → C.Bounded → ∃ a b c : ℝ × ℝ → ℝ, (turn → ∀ k ∈ [a, b, c], ContinuousOn k {z | V.has z.1 ∧ U.has z.2}) ∧ ∀ z : ℝ × ℝ, V.has z.1 → U.has z.2 →
+      HasFDerivWithinAt d₁ (a z • ContinuousLinearMap.fst ℝ ℝ ℝ + b z • ContinuousLinearMap.snd ℝ ℝ ℝ) {z | V.has z.1 ∧ U.has z.2} z ∧
+      HasFDerivWithinAt d₂ (b z • ContinuousLinearMap.fst ℝ ℝ ℝ + c z • ContinuousLinearMap.snd ℝ ℝ ℝ) {z | V.has z.1 ∧ U.has z.2} z ∧ A.has (a z) ∧ B.has (b z) ∧ C.has (c z))
+
 /-- What two ranges leave. -/
 def Overlap (s t q : Option Span) : Prop := (q = none ↔ s = none ∧ t = none) ∧ ends q = ⟨max (ends s).lo (ends t).lo, min (ends s).hi (ends t).hi⟩ ∧ Alive q
 
-/-- **The rules of the code** over the box `X`. With `strict` an overlap has two ends only where both of its ranges do (`both`); without it nothing is asked there, and Theorem 1 and Lemma 5 (b) hold all the same. -/
-inductive Works (X : Set (ι → ℝ)) (strict : Prop) : ((ι → ℝ) → EReal) → Span → (ι → Option Span) → (ι → ι → Option Span) → Prop
+/-- **The rules of the code** over the box `X`. With `strict` an overlap has two ends only where both of its ranges do (`both`); without it nothing is asked there, and Theorem 1 and Lemma 5 (b) hold all the same. `turn` is for the turned parameters, see `Known`. -/
+inductive Works (X : Set (ι → ℝ)) (strict turn : Prop) : ((ι → ℝ) → EReal) → Span → (ι → Option Span) → (ι → ι → Option Span) → Prop
   /-- a parameter: its slope is 1 in itself, and none in the others. Or, where the code works in `u` with the parameters `c + S u`, a number and a sum of products of `u` with the row `s` of `S`, its slopes -/
-  | param (c : ℝ) (s : ι → ℝ) (V : Span) (D : ι → Option Span) (hV : ∀ x ∈ X, V.has ((c + ∑ j, s j * x j : ℝ) : EReal)) (hD : ∀ j, (ends (D j)).has (s j) ∧ Alive (D j)) : Works X strict (fun x => ((c + ∑ j, s j * x j : ℝ) : EReal)) V D fun _ _ => none
+  | param (c : ℝ) (s : ι → ℝ) (V : Span) (D : ι → Option Span) (hV : ∀ x ∈ X, V.has ((c + ∑ j, s j * x j : ℝ) : EReal)) (hD : ∀ j, (ends (D j)).has (s j) ∧ Alive (D j)) : Works X strict turn (fun x => ((c + ∑ j, s j * x j : ℝ) : EReal)) V D fun _ _ => none
   /-- a constant -/
-  | const (c : ℝ) (V : Span) (hV : V.has c) : Works X strict (fun _ => (c : EReal)) V (fun _ => none) fun _ _ => none
+  | const (c : ℝ) (V : Span) (hV : V.has c) : Works X strict turn (fun _ => (c : EReal)) V (fun _ => none) fun _ _ => none
   /-- a sum, `∞ - ∞` being `∞` -/
-  | sum {f g V U D E H K} (V' : Span) (D' : ι → Option Span) (H' : ι → ι → Option Span) (hf : Works X strict f V D H) (hg : Works X strict g U E K) (hV : SumSpan V U V') (hD : ∀ i, SumOf (D i) (E i) (D' i)) (hH : ∀ i j, SumOf (H i j) (K i j) (H' i j)) :
-      Works X strict (fun x => plus (f x) (g x)) V' D' H'
+  | sum {f g V U D E H K} (V' : Span) (D' : ι → Option Span) (H' : ι → ι → Option Span) (hf : Works X strict turn f V D H) (hg : Works X strict turn g U E K) (hV : SumSpan V U V') (hD : ∀ i, SumOf (D i) (E i) (D' i)) (hH : ∀ i j, SumOf (H i j) (K i j) (H' i j)) :
+      Works X strict turn (fun x => plus (f x) (g x)) V' D' H'
   /-- a product, 0 times infinity being 0; where that can come up nothing is said of the derivatives, but for a factor that is 0. The range that is 0 alone is that of a constant -/
-  | mul {f g V U D E H K} (V' : Span) (D' : ι → Option Span) (H' : ι → ι → Option Span) (hf : Works X strict f V D H) (hg : Works X strict g U E K) (hV : ∀ a b, V.has a → U.has b → V'.has (a * b))
+  | mul {f g V U D E H K} (V' : Span) (D' : ι → Option Span) (H' : ι → ι → Option Span) (hf : Works X strict turn f V D H) (hg : Works X strict turn g U E K) (hV : ∀ a b, V.has a → U.has b → V'.has (a * b))
       (zf : (∀ a, V.has a → a = 0) → ∀ i, D i = none) (zg : (∀ a, U.has a → a = 0) → ∀ i, E i = none)
       (hD : ∀ i, (D' i = none ↔ D i = none ∧ E i = none) ∧ MulSpan V U (ends (D i)) (ends (E i)) (ends (D' i)) ∧ Alive (D' i)) (jD : Jump V U → (∀ a, V.has a → a = 0) ∨ (∀ a, U.has a → a = 0) ∨ ∀ i, D' i = none ∨ D' i = some Span.all)
       (hH : ∀ i j, (H' i j = none ↔ H i j = none ∧ K i j = none ∧ (D i = none ∨ E j = none) ∧ (D j = none ∨ E i = none)) ∧ Mul2Span V U (H i j) (K i j) (D i) (E j) (D j) (E i) (H' i j) ∧ Alive (H' i j)) :
-      Works X strict (fun x => f x * g x) V' D' H'
+      Works X strict turn (fun x => f x * g x) V' D' H'
   /-- a function of a part, with the ranges `P` and `P₂` of its first two derivatives -/
-  | through {f V D H} (φ : EReal → EReal) (P P₂ V' : Span) (D' : ι → Option Span) (H' : ι → ι → Option Span) (hf : Works X strict f V D H) (hφ : Known φ V P P₂) (hV : ∀ a, V.has a → V'.has (φ a))
+  | through {f V D H} (φ : EReal → EReal) (P P₂ V' : Span) (D' : ι → Option Span) (H' : ι → ι → Option Span) (hf : Works X strict turn f V D H) (hφ : Known turn φ V P P₂) (hV : ∀ a, V.has a → V'.has (φ a))
       (hD : ∀ i, (D' i = none ↔ D i = none) ∧ (∀ p s, P.has p → (ends (D i)).has s → (ends (D' i)).has (p * s)) ∧ Alive (D' i))
-      (hH : ∀ i j, (H' i j = none ↔ H i j = none ∧ (D i = none ∨ D j = none)) ∧ Fun2Span P P₂ (H i j) (D i) (D j) (H' i j) ∧ Alive (H' i j)) : Works X strict (fun x => φ (f x)) V' D' H'
+      (hH : ∀ i j, (H' i j = none ↔ H i j = none ∧ (D i = none ∨ D j = none)) ∧ Fun2Span P P₂ (H i j) (D i) (D j) (H' i j) ∧ Alive (H' i j)) : Works X strict turn (fun x => φ (f x)) V' D' H'
   /-- two ways to one range: the overlap -/
-  | both {f V U D E H K} (hf : Works X strict f V D H) (hg : Works X strict f U E K) (D' : ι → Option Span) (H' : ι → ι → Option Span) (hD : ∀ i, Overlap (D i) (E i) (D' i)) (hH : ∀ i j, Overlap (H i j) (K i j) (H' i j))
+  | both {f V U D E H K} (hf : Works X strict turn f V D H) (hg : Works X strict turn f U E K) (D' : ι → Option Span) (H' : ι → ι → Option Span) (hD : ∀ i, Overlap (D i) (E i) (D' i)) (hH : ∀ i j, Overlap (H i j) (K i j) (H' i j))
       (two : strict → (∀ i, Ends (D' i) → Ends (D i) ∧ Ends (E i)) ∧ ∀ i j, Ends (H' i j) → Ends (H i j) ∧ Ends (K i j)) :
-      Works X strict f ⟨max V.lo U.lo, min V.hi U.hi⟩ D' H'
+      Works X strict turn f ⟨max V.lo U.lo, min V.hi U.hi⟩ D' H'
 
-variable {X : Set (ι → ℝ)} {strict : Prop} {f : (ι → ℝ) → EReal} {V : Span} {D : ι → Option Span} {H : ι → ι → Option Span}
+variable {X : Set (ι → ℝ)} {strict turn : Prop} {f : (ι → ℝ) → EReal} {V : Span} {D : ι → Option Span} {H : ι → ι → Option Span}
 
 lemma sum_holds {S T Q : Span} (h : SumSpan S T Q) {a b : EReal} (ha : S.has a) (hb : T.has b) : Q.has (plus a b) := by
   refine ⟨h.1.trans ((add_le_add ha.1 hb.1).trans ?_), (plus_mono ha.2 hb.2).trans h.2⟩
@@ -94,7 +107,7 @@ lemma sum_holds {S T Q : Span} (h : SumSpan S T Q) {a b : EReal} (ha : S.has a) 
 
 omit [DecidableEq ι] in
 /-- **Theorem 1, the value**: the range holds the formula's value at every point of the box. -/
-theorem ranges_hold_value (h : Works X strict f V D H) : ∀ x ∈ X, V.has (f x) := by
+theorem ranges_hold_value (h : Works X strict turn f V D H) : ∀ x ∈ X, V.has (f x) := by
   induction h with
   | param c s V D hV hD => exact hV
   | const c V hV => exact fun x _ => hV
@@ -105,7 +118,7 @@ theorem ranges_hold_value (h : Works X strict f V D H) : ∀ x ∈ X, V.has (f x
 
 omit [DecidableEq ι] in
 /-- Every range of a slope that is there holds a number other than 0. -/
-lemma works_alive (h : Works X strict f V D H) : ∀ i, Alive (D i) := by
+lemma works_alive (h : Works X strict turn f V D H) : ∀ i, Alive (D i) := by
   induction h with
   | param c s V D hV hD => exact fun i => (hD i).2
   | const c V hV => intro j T hT; exact absurd hT (by simp)
@@ -120,7 +133,7 @@ lemma ends_some {o : Option Span} (h : Alive o) : ∃ a, (ends o).has a := by
   | some S => obtain ⟨a, ha, -⟩ := h S rfl; exact ⟨a, ha⟩
 
 /-- **The claim in the proof of Lemma 5 (b)**: between two points of the box that differ in one parameter alone every part of the formula moves as its range of slopes allows. -/
-theorem slopes_say (h : Works X strict f V D H) {x : ι → ℝ} {i : ι} {s : ℝ} (hx : x ∈ X) (hs : Function.update x i s ∈ X) (hlt : x i < s) : Rises (ends (D i)) (s - x i) (f x) (f (Function.update x i s)) := by
+theorem slopes_say (h : Works X strict turn f V D H) {x : ι → ℝ} {i : ι} {s : ℝ} (hx : x ∈ X) (hs : Function.update x i s ∈ X) (hlt : x i < s) : Rises (ends (D i)) (s - x i) (f x) (f (Function.update x i s)) := by
   have hw : 0 < s - x i := sub_pos.mpr hlt
   induction h with
   | param c m V D hV hD =>
@@ -183,11 +196,11 @@ theorem slopes_say (h : Works X strict f V D H) {x : ι → ℝ} {i : ι} {s : �
   | both hf hg D' H' hD hH two i1 i2 => rw [(hD i).2.1]; exact rises_both i1 i2
 
 /-- **Lemma 5 (b)**, upwards: where the lower end of the range of the slope in a parameter is at least `δ > 0`, and the value is above minus infinity, going up in this parameter alone adds at least `δ` times the way. -/
-theorem slope_up (h : Works X strict f V D H) {x : ι → ℝ} {i : ι} {s δ : ℝ} (hx : x ∈ X) (hs : Function.update x i s ∈ X) (hlt : x i < s) (hδ : (δ : EReal) ≤ (ends (D i)).lo) : f x + ((δ * (s - x i) : ℝ) : EReal) ≤ f (Function.update x i s) :=
+theorem slope_up (h : Works X strict turn f V D H) {x : ι → ℝ} {i : ι} {s δ : ℝ} (hx : x ∈ X) (hs : Function.update x i s ∈ X) (hlt : x i < s) (hδ : (δ : EReal) ≤ (ends (D i)).lo) : f x + ((δ * (s - x i) : ℝ) : EReal) ≤ f (Function.update x i s) :=
   (slopes_say h hx hs hlt δ).1 hδ
 
 /-- **Lemma 5 (b)**, downwards: with the upper end at most `-δ`, going down in the parameter adds at least `δ` times the way. -/
-theorem slope_down (h : Works X strict f V D H) {x : ι → ℝ} {i : ι} {s δ : ℝ} (hx : x ∈ X) (hs : Function.update x i s ∈ X) (hlt : s < x i) (hδ : (ends (D i)).hi ≤ ((-δ : ℝ) : EReal)) : f x + ((δ * (x i - s) : ℝ) : EReal) ≤ f (Function.update x i s) := by
+theorem slope_down (h : Works X strict turn f V D H) {x : ι → ℝ} {i : ι} {s δ : ℝ} (hx : x ∈ X) (hs : Function.update x i s ∈ X) (hlt : s < x i) (hδ : (ends (D i)).hi ≤ ((-δ : ℝ) : EReal)) : f x + ((δ * (x i - s) : ℝ) : EReal) ≤ f (Function.update x i s) := by
   have k := slopes_say h (x := Function.update x i s) (i := i) (s := x i) hs (by simpa using hx) (by simpa using hlt)
   have := (k (-δ)).2 hδ
   simp only [Function.update_idem, Function.update_eq_self, Function.update_self] at this
@@ -197,7 +210,7 @@ theorem slope_down (h : Works X strict f V D H) {x : ι → ℝ} {i : ι} {s δ 
   rwa [z, EReal.coe_zero, add_zero] at this
 
 /-- **Theorem 1, the slopes**: where the formula is a number on the box next to a point, along a parameter in which the box has a width there, and has a slope there (from inside the box), the range holds it. -/
-theorem slope_there (h : Works X strict f V D H) {x : ι → ℝ} {i : ι} {A : Set ℝ} {F : ℝ → ℝ} {m : ℝ} (hx : x ∈ X) (hA : ∀ s ∈ A, Function.update x i s ∈ X ∧ f (Function.update x i s) = F s) (hxA : x i ∈ A) (wide : (𝓝[A \ {x i}] (x i)).NeBot) (hd : HasDerivWithinAt F m A (x i)) :
+theorem slope_there (h : Works X strict turn f V D H) {x : ι → ℝ} {i : ι} {A : Set ℝ} {F : ℝ → ℝ} {m : ℝ} (hx : x ∈ X) (hA : ∀ s ∈ A, Function.update x i s ∈ X ∧ f (Function.update x i s) = F s) (hxA : x i ∈ A) (wide : (𝓝[A \ {x i}] (x i)).NeBot) (hd : HasDerivWithinAt F m A (x i)) :
     (ends (D i)).has m := by
   have k := hasDerivWithinAt_iff_tendsto_slope.mp hd
   have q : ∀ s ∈ A \ {x i}, (ends (D i)).has ((slope F (x i) s : ℝ) : EReal) := fun s hs => by
@@ -214,9 +227,9 @@ theorem slope_there (h : Works X strict f V D H) {x : ι → ℝ} {i : ι} {A : 
   exact ⟨ge_of_tendsto k' (eventually_mem_nhdsWithin.mono fun s hs => (q s hs).1), le_of_tendsto k' (eventually_mem_nhdsWithin.mono fun s hs => (q s hs).2)⟩
 
 /-- A plain parameter. -/
-lemma Works.plain (i : ι) (V S : Span) (hV : ∀ x ∈ X, V.has (x i)) (hS : S.has 1) : Works X strict (fun x => (x i : EReal)) V (Function.update (fun _ => none) i (some S)) fun _ _ => none := by
+lemma Works.plain (i : ι) (V S : Span) (hV : ∀ x ∈ X, V.has (x i)) (hS : S.has 1) : Works X strict turn (fun x => (x i : EReal)) V (Function.update (fun _ => none) i (some S)) fun _ _ => none := by
   have e : ∀ x : ι → ℝ, (0 + ∑ j, (if j = i then (1:ℝ) else 0) * x j) = x i := fun x => by simp
-  have := Works.param (X := X) (strict := strict) 0 (fun j => if j = i then 1 else 0) V (Function.update (fun _ => none) i (some S)) (fun x hx => by rw [e]; exact hV x hx) fun j => by
+  have := Works.param (X := X) (strict := strict) (turn := turn) 0 (fun j => if j = i then 1 else 0) V (Function.update (fun _ => none) i (some S)) (fun x hx => by rw [e]; exact hV x hx) fun j => by
     by_cases h : j = i
     · subst h; rw [Function.update_self, ite_eq_left rfl]
       exact ⟨hS, fun T hT => ⟨1, by rw [← Option.some.inj hT]; exact hS, one_ne_zero⟩⟩
@@ -225,7 +238,7 @@ lemma Works.plain (i : ι) (V S : Span) (hV : ∀ x ∈ X, V.has (x i)) (hS : S.
 
 omit [DecidableEq ι] in
 /-- What holds over a box holds over a part of it. -/
-theorem Works.part {Y : Set (ι → ℝ)} (h : Works X strict f V D H) (hY : Y ⊆ X) : Works Y strict f V D H := by
+theorem Works.part {Y : Set (ι → ℝ)} (h : Works X strict turn f V D H) (hY : Y ⊆ X) : Works Y strict turn f V D H := by
   induction h with
   | param c s V D hV hD => exact .param c s V D (fun x hx => hV x (hY hx)) hD
   | const c V hV => exact .const c V hV

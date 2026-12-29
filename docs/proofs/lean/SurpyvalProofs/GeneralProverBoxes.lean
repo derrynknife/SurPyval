@@ -16,7 +16,7 @@ open Set Filter Topology Matrix
 
 namespace Surpyval.GeneralProver
 
-variable {ι : Type*} [Fintype ι] [DecidableEq ι] {strict : Prop} {L : (ι → ℝ) → EReal} {V : Span} {D : ι → Option Span} {H : ι → ι → Option Span} {lo hi : ι → ℝ}
+variable {ι : Type*} [Fintype ι] [DecidableEq ι] {strict turn : Prop} {L : (ι → ℝ) → EReal} {V : Span} {D : ι → Option Span} {H : ι → ι → Option Span} {lo hi : ι → ℝ}
 
 omit [DecidableEq ι] [Fintype ι] in
 /-- The parameters in which a box has a width. -/
@@ -28,7 +28,7 @@ lemma wide_slice : ∀ x ∈ Icc lo hi, ∀ y ∈ Icc lo hi, y ∈ slice (Wide l
   linarith [hx.1 i, hx.2 i, hy.1 i, hy.2 i]
 
 /-- The formula is continuous where the ranges of its slopes have two ends. -/
-lemma tame_cont {W : Set ι} {X : Set (ι → ℝ)} (h : Tame W X L D H) (one : ∀ x ∈ X, ∀ y ∈ X, y ∈ slice W x) : ContinuousOn L X := by
+lemma tame_cont {W : Set ι} {X : Set (ι → ℝ)} (h : Tame turn W X L D H) (one : ∀ x ∈ X, ∀ y ∈ X, y ∈ slice W x) : ContinuousOn L X := by
   rcases h with ⟨c, -, hc⟩ | ⟨G, F, -⟩
   · exact (continuousOn_const (c := c)).congr fun x hx => (hc x hx).self_of_nhdsWithin (self_slice x)
   · refine ((continuous_coe_real_ereal.comp_continuousOn (F.on one))).congr fun x hx => ?_
@@ -76,7 +76,7 @@ lemma climb_down {W : Set ι} {X : Set (ι → ℝ)} {G : (ι → ℝ) → ι �
   exact_mod_cast h1
 
 /-- **A box closed by its slope**, step 2 of the division: the ranges of the slopes in the parameters in which the box has a width have two ends, and one of them is above 0, the upper end of the box in that parameter not being the region's, or below 0, the lower end not being the region's. -/
-theorem closed_by_slope {a b : ι → ℝ} (h : Works (Icc lo hi) True L V D H) (hsub : Icc lo hi ⊆ box a b) (two : ∀ i, lo i < hi i → Ends (D i)) {i : ι} (wi : lo i < hi i) (sign : (0 < (ends (D i)).lo ∧ hi i < b i) ∨ ((ends (D i)).hi < 0 ∧ a i < lo i)) :
+theorem closed_by_slope {a b : ι → ℝ} (h : Works (Icc lo hi) True turn L V D H) (hsub : Icc lo hi ⊆ box a b) (two : ∀ i, lo i < hi i → Ends (D i)) {i : ι} (wi : lo i < hi i) (sign : (0 < (ends (D i)).lo ∧ hi i < b i) ∨ ((ends (D i)).hi < 0 ∧ a i < lo i)) :
     BySlope L (box a b) (box lo hi) := by
   have T := smooth_there h (W := Wide lo hi) wide_slice two
   refine ⟨tame_cont T wide_slice, fun top z hz hb => ?_⟩
@@ -118,21 +118,21 @@ lemma update_in {x : ι → ℝ} (hx : x ∈ Icc lo hi) {i : ι} {s : ℝ} (hs :
   · simpa [e] using hx.2 j
 
 /-- **Cut to the upper face**, step 3 of the division: with the range of the slope in a parameter above 0, the point of the upper face straight ahead is no lower. -/
-theorem face_up (h : Works (Icc lo hi) strict L V D H) {i : ι} (s : 0 < (ends (D i)).lo) : ∀ x ∈ box lo hi, L x ≤ L (Function.update x i (hi i)) := fun x hx => by
+theorem face_up (h : Works (Icc lo hi) strict turn L V D H) {i : ι} (s : 0 < (ends (D i)).lo) : ∀ x ∈ box lo hi, L x ≤ L (Function.update x i (hi i)) := fun x hx => by
   rcases (hx.2 i).eq_or_lt with e | e
   · rw [← e, Function.update_eq_self]
   · have := slope_up h hx (update_in hx ⟨(hx.1 i).trans (hx.2 i), le_rfl⟩) e (δ := 0) (by exact_mod_cast s.le)
     simpa using this
 
 /-- **Cut to the lower face.** -/
-theorem face_down (h : Works (Icc lo hi) strict L V D H) {i : ι} (s : (ends (D i)).hi < 0) : ∀ x ∈ box lo hi, L x ≤ L (Function.update x i (lo i)) := fun x hx => by
+theorem face_down (h : Works (Icc lo hi) strict turn L V D H) {i : ι} (s : (ends (D i)).hi < 0) : ∀ x ∈ box lo hi, L x ≤ L (Function.update x i (lo i)) := fun x hx => by
   rcases (hx.1 i).eq_or_lt with e | e
   · rw [e, Function.update_eq_self]
   · have := slope_down h hx (update_in hx ⟨le_rfl, (hx.1 i).trans (hx.2 i)⟩) e (δ := 0) (by rw [neg_zero]; exact_mod_cast s.le)
     simpa using this
 
 /-- **What Theorem 3 asks of a parameter held at an end** `e`, that is `fall` of `Peak`: with a ceiling below infinity on the box and the range of the slope above 0 where it is the upper end, below 0 where it is the lower, going towards that end the formula does not fall, and rises where it is above minus infinity. -/
-theorem falls_to_end (h : Works (Icc lo hi) strict L V D H) (hV : V.hi < ⊤) {i : ι} {e : ℝ} (he : (e = hi i ∧ 0 < (ends (D i)).lo) ∨ (e = lo i ∧ (ends (D i)).hi < 0)) {x : ι → ℝ} (hx : x ∈ box lo hi) {s : ℝ} (hs : s ∈ Icc (lo i) (hi i)) (near : |s - e| < |x i - e|) :
+theorem falls_to_end (h : Works (Icc lo hi) strict turn L V D H) (hV : V.hi < ⊤) {i : ι} {e : ℝ} (he : (e = hi i ∧ 0 < (ends (D i)).lo) ∨ (e = lo i ∧ (ends (D i)).hi < 0)) {x : ι → ℝ} (hx : x ∈ box lo hi) {s : ℝ} (hs : s ∈ Icc (lo i) (hi i)) (near : |s - e| < |x i - e|) :
     L x ≤ L (Function.update x i s) ∧ (L x ≠ ⊥ → L x < L (Function.update x i s)) := by
   have m := update_in hx hs
   have key : ∀ δ : ℝ, 0 < δ → L x + (δ : EReal) ≤ L (Function.update x i s) → L x ≤ L (Function.update x i s) ∧ (L x ≠ ⊥ → L x < L (Function.update x i s)) := fun δ hδ k => by
@@ -185,7 +185,7 @@ lemma fine_twice {W : Set ι} {X : Set (ι → ℝ)} (hX : Convex ℝ X) (one : 
     exact Finset.sum_congr rfl fun i _ => mul_comm _ _
 
 /-- **Theorem 2, the second ceiling, from the ranges**: `D i` within `d i` in size for the parameters in which the box has a width, and `r i` the half widths about `c`. -/
-theorem second_ceiling (h : Works (Icc lo hi) True L V D H) {c r d : ι → ℝ} (hc : c ∈ Icc lo hi) (hr : ∀ x ∈ Icc lo hi, ∀ i, |x i - c i| ≤ r i) (hd : ∀ i, lo i < hi i → ((-(d i) : ℝ) : EReal) ≤ (ends (D i)).lo ∧ (ends (D i)).hi ≤ (d i : EReal)) (d0 : ∀ i, 0 ≤ d i) {x : ι → ℝ} (hx : x ∈ Icc lo hi) :
+theorem second_ceiling (h : Works (Icc lo hi) True turn L V D H) {c r d : ι → ℝ} (hc : c ∈ Icc lo hi) (hr : ∀ x ∈ Icc lo hi, ∀ i, |x i - c i| ≤ r i) (hd : ∀ i, lo i < hi i → ((-(d i) : ℝ) : EReal) ≤ (ends (D i)).lo ∧ (ends (D i)).hi ≤ (d i : EReal)) (d0 : ∀ i, 0 ≤ d i) {x : ι → ℝ} (hx : x ∈ Icc lo hi) :
     L x ≤ L c + ((∑ i, r i * d i : ℝ) : EReal) := by
   have two : ∀ i ∈ Wide lo hi, Ends (D i) := fun i hi' => ⟨(EReal.bot_lt_coe _).trans_le (hd i hi').1, (hd i hi').2.trans_lt (EReal.coe_lt_top _)⟩
   rcases smooth_there h wide_slice two with ⟨a, ha, ff⟩ | ⟨G, F, -⟩
@@ -221,7 +221,7 @@ theorem second_ceiling (h : Works (Icc lo hi) True L V D H) {c r d : ι → ℝ}
     rw [real x hx, real c hc, ← EReal.coe_add]; exact_mod_cast this
 
 /-- The slope at a point is in the range that the code works out for the box of that one point, if that has two ends. -/
-lemma slope_at_point {W : Set ι} {X : Set (ι → ℝ)} {G : (ι → ℝ) → ι → ℝ} (F : Fine W X L D G) {p : ι → ℝ} (hp : p ∈ X) {i : ι} (hi' : i ∈ W) {V' : Span} {D' : ι → Option Span} {H' : ι → ι → Option Span} (h : Works {p} True L V' D' H') (two : Ends (D' i)) : (ends (D' i)).has (G p i) := by
+lemma slope_at_point {W : Set ι} {X : Set (ι → ℝ)} {G : (ι → ℝ) → ι → ℝ} (F : Fine W X L D G) {p : ι → ℝ} (hp : p ∈ X) {i : ι} (hi' : i ∈ W) {V' : Span} {D' : ι → Option Span} {H' : ι → ι → Option Span} (h : Works {p} True turn L V' D' H') (two : Ends (D' i)) : (ends (D' i)).has (G p i) := by
   have T := smooth_there h (W := {i}) (fun x hx y hy j _ => by rw [mem_singleton_iff.mp hx, mem_singleton_iff.mp hy]) fun j hj => by rw [mem_singleton_iff.mp hj]; exact two
   rcases T with ⟨c, hc, ff⟩ | ⟨G', F', -⟩
   · have e := (ff p rfl).self_of_nhdsWithin (self_slice p)
@@ -237,15 +237,15 @@ lemma slope_at_point {W : Set ι} {X : Set (ι → ℝ)} {G : (ι → ℝ) → �
 
 /-- **Theorem 2, the third ceiling, from the ranges**: from a point `p` of a box that reaches from `p i - s i` to `p i + t i`, with any `r i > 0` and any `m ≥ 0` for which no matrix with its entries in the ranges of the second derivatives gives more than `m`, in units of `r`. (Where the formula is the same infinity on the whole box there is nothing to say.) The slopes `g` at `p` are in the ranges that the code
 works out for the box of that one point. -/
-theorem third_ceiling (h : Works (Icc lo hi) True L V D H) (two : ∀ i, lo i < hi i → Ends (D i)) (two' : ∀ i j, lo i < hi i → lo j < hi j → Ends (H i j)) {p s t r : ι → ℝ} (hp : p ∈ Icc lo hi) (hst : ∀ x ∈ Icc lo hi, ∀ i, -s i ≤ x i - p i ∧ x i - p i ≤ t i) (r0 : ∀ i, 0 < r i) {m : ℝ} (m0 : 0 ≤ m)
+theorem third_ceiling (h : Works (Icc lo hi) True turn L V D H) (two : ∀ i, lo i < hi i → Ends (D i)) (two' : ∀ i j, lo i < hi i → lo j < hi j → Ends (H i j)) {p s t r : ι → ℝ} (hp : p ∈ Icc lo hi) (hst : ∀ x ∈ Icc lo hi, ∀ i, -s i ≤ x i - p i ∧ x i - p i ≤ t i) (r0 : ∀ i, 0 < r i) {m : ℝ} (m0 : 0 ≤ m)
     (hm : ∀ M : ι → ι → ℝ, (∀ i j, lo i < hi i → lo j < hi j → (ends (H i j)).has (M i j)) → (∀ i j, ¬(lo i < hi i ∧ lo j < hi j) → M i j = 0) → ∀ v : ι → ℝ, ∑ i, ∑ j, v i * r i * M i j * r j * v j ≤ m * ∑ i, v i ^ 2) :
-    (∀ x ∈ Icc lo hi, L x = L p) ∨ ∃ g : ι → ℝ, (∀ i, lo i < hi i → ∀ V' D' H', Works {p} True L V' D' H' → Ends (D' i) → (ends (D' i)).has (g i)) ∧ (∀ i, ¬lo i < hi i → g i = 0) ∧
+    (∀ x ∈ Icc lo hi, L x = L p) ∨ ∃ g : ι → ℝ, (∀ i, lo i < hi i → ∀ V' D' H', Works {p} True turn L V' D' H' → Ends (D' i) → (ends (D' i)).has (g i)) ∧ (∀ i, ¬lo i < hi i → g i = 0) ∧
       ∀ x ∈ Icc lo hi, L x ≤ L p + ((∑ i, max (t i * g i + m * t i ^ 2 / (2 * r i ^ 2)) (-s i * g i + m * s i ^ 2 / (2 * r i ^ 2)) : ℝ) : EReal) := by
   classical
   rcases smooth_there h (W := Wide lo hi) wide_slice two with ⟨a, ha, ff⟩ | ⟨G, F, F2⟩
   · have e : ∀ x ∈ Icc lo hi, L x = a := fun x hx => (ff x hx).self_of_nhdsWithin (self_slice x)
     exact Or.inl fun x hx => by rw [e x hx, e p hp]
-  obtain ⟨K, k⟩ := F2 (roomy_box fun i hi' => hi') fun i hi' j hj => two' i j hi' hj
+  obtain ⟨K, k, -⟩ := F2 (Or.inl (room_box fun i hi' => hi')) fun i hi' j hj => two' i j hi' hj
   have T := fine_twice (convex_Icc lo hi) wide_slice F k
   -- the parameters without a width put to 0
   set g : (ι → ℝ) → ι → ℝ := fun x i => if lo i < hi i then G x i else 0 with hg

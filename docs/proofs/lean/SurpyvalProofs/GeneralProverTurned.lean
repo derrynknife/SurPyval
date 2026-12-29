@@ -11,7 +11,7 @@ open Set Filter Topology Matrix
 
 namespace Surpyval.GeneralProver
 
-variable {ι κ : Type*} [Fintype ι] [DecidableEq ι] [Fintype κ] [DecidableEq κ] {strict : Prop} {L : (ι → ℝ) → EReal}
+variable {ι κ : Type*} [Fintype ι] [DecidableEq ι] [Fintype κ] [DecidableEq κ] {strict turn : Prop} {L : (ι → ℝ) → EReal}
 
 /-- A convex set with an inside is roomy. -/
 lemma roomy_convex {W : Set κ} {X : Set (κ → ℝ)} (hX : Convex ℝ X) (inside : (interior X).Nonempty) : Roomy W X := by
@@ -40,9 +40,9 @@ lemma squares_bound {A : κ → κ → ℝ} {err : ℝ} (h0 : 0 ≤ err) (h : �
 it falls away from the end; in `u` (`turned`), over the points of `B` with the held parameters at their ends, the ranges `H'` of the second derivatives, plus 1 on the diagonal, are at most `A i j` in size with the root of the sum of squares at most `err < 1`; and at the fit (`here`) the slopes are at most `c j` in size, with the root of the sum of squares at most `γ`. -/
 theorem peak_from_ranges {lo hi fit e : ι → ℝ} {held : Finset ι} {S : Matrix ι κ ℝ} {R : Matrix κ ι ℝ} {V V' V₀ : Span} {D : ι → Option Span} {H : ι → ι → Option Span} {D' D₀ : κ → Option Span} {H' H₀ : κ → κ → Option Span} {A : κ → κ → ℝ} {c : κ → ℝ} {err γ : ℝ}
     (fitIn : fit ∈ face lo hi e held) (atEnd : ∀ i ∈ held, e i = lo i ∨ e i = hi i) (inner : ∀ i ∉ held, lo i < fit i ∧ fit i < hi i) (free : ∀ u : κ → ℝ, ∀ i ∈ held, (S *ᵥ u) i = 0) (RS : R * S = 1) (SR : ∀ v : ι → ℝ, (∀ i ∈ held, v i = 0) → S *ᵥ (R *ᵥ v) = v)
-    (big : Works (Icc lo hi) strict L V D H) (hV : V.hi < ⊤) (real : L fit ≠ ⊥) (falls : ∀ i ∈ held, (e i = hi i ∧ 0 < (ends (D i)).lo) ∨ (e i = lo i ∧ (ends (D i)).hi < 0))
-    (turned : Works {u | fit + S *ᵥ u ∈ face lo hi e held} True (fun u => L (fit + S *ᵥ u)) V' D' H') (two : ∀ j, Ends (D' j)) (two' : ∀ i j, Ends (H' i j)) (hA : ∀ i j, ∀ m : ℝ, (ends (H' i j)).has m → |m + if i = j then 1 else 0| ≤ A i j) (err0 : 0 ≤ err) (err1 : err < 1)
-    (hAe : ∑ i, ∑ j, A i j ^ 2 ≤ err ^ 2) (here : Works {0} True (fun u => L (fit + S *ᵥ u)) V₀ D₀ H₀) (two₀ : ∀ j, Ends (D₀ j)) (hc : ∀ j, ∀ m : ℝ, (ends (D₀ j)).has m → |m| ≤ c j) (γ0 : 0 ≤ γ) (hγ : ∑ j, c j ^ 2 ≤ γ ^ 2) :
+    (big : Works (Icc lo hi) strict turn L V D H) (hV : V.hi < ⊤) (real : L fit ≠ ⊥) (falls : ∀ i ∈ held, (e i = hi i ∧ 0 < (ends (D i)).lo) ∨ (e i = lo i ∧ (ends (D i)).hi < 0))
+    (turned : Works {u | fit + S *ᵥ u ∈ face lo hi e held} True True (fun u => L (fit + S *ᵥ u)) V' D' H') (two : ∀ j, Ends (D' j)) (two' : ∀ i j, Ends (H' i j)) (hA : ∀ i j, ∀ m : ℝ, (ends (H' i j)).has m → |m + if i = j then 1 else 0| ≤ A i j) (err0 : 0 ≤ err) (err1 : err < 1)
+    (hAe : ∑ i, ∑ j, A i j ^ 2 ≤ err ^ 2) (here : Works {0} True True (fun u => L (fit + S *ᵥ u)) V₀ D₀ H₀) (two₀ : ∀ j, Ends (D₀ j)) (hc : ∀ j, ∀ m : ℝ, (ends (D₀ j)).has m → |m| ≤ c j) (γ0 : 0 ≤ γ) (hγ : ∑ j, c j ^ 2 ≤ γ ^ 2) :
     ∃ g M, Peak L lo hi fit e held (fun x => (L x).toReal) g M S err γ := by
   set X : Set (κ → ℝ) := {u | fit + S *ᵥ u ∈ face lo hi e held} with hX
   have cS : Continuous fun u : κ → ℝ => fit + S *ᵥ u := by fun_prop
@@ -95,7 +95,7 @@ theorem peak_from_ranges {lo hi fit e : ι → ℝ} {held : Finset ι} {S : Matr
     rcases ha with rfl | rfl
     · exact topfit k
     · exact real k
-  obtain ⟨K, k⟩ := F2 (roomy_convex convX ins) fun i _ j _ => two' i j
+  obtain ⟨K, k, -⟩ := F2 (Or.inr ⟨trivial, roomy_convex convX ins⟩) fun i _ j _ => two' i j
   have T := fine_twice convX one F k
   have num : ∀ x ∈ face lo hi e held, L x ≠ ⊤ ∧ L x ≠ ⊥ := fun x hx => by
     have := (F.near _ (inX x hx)).self_of_nhdsWithin (self_slice _)
