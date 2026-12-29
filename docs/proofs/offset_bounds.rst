@@ -3,6 +3,15 @@
 Likelihood-Ratio Bounds of a Model With an Offset
 =================================================
 
+.. What Lean has, written by scripts/proof_record.py: edit LEAN in
+   surpyval/utils/theorems.py
+
+**Not checked by Lean.** What this page shows is worked out here, and Lean has not
+checked it, also where this page calls it proven. :doc:`/What Is Proven` says what the
+difference is.
+
+.. (the end of what Lean has)
+
 *In plain words.* A likelihood-ratio bound is the furthest that a quantity goes among the members of a family that fit nearly as well as the best one. With an offset those members are no longer a convex set. But at each offset they are one, and for what is bounded here one number is left there once the quantity is held. So the question whether any member goes further than the end that was found is a question about a line, the offsets, and a line can be covered: this page shows a floor under what a member loses on each piece of it (Theorem 2). Two offsets that no member has are the ends of the line (Theorem 1). And a path of members from the estimate to the end shows that the end is of the same piece of the set as the estimate (Theorem 3). A bound is given only where all three were worked out, with every rounding counted. How the end was found does not matter.
 
 *What is known already.* That the log-likelihood at one offset is concave: Burridge (1981) and Pratt (1981), as in :doc:`/proofs/direct_lr_bounds`. The coordinates and the ranges are those of the proof that an offset's fit is the highest (:doc:`/proofs/offsets_mixtures`, Theorem 18).
@@ -18,9 +27,10 @@ Minus the log-likelihood :math:`L` is the sum of :math:`n_i` times
 
 - *failed at a known time:* :math:`\log (x_i - \gamma) - \log b - \log f_0(z_i)`;
 - *still running:* :math:`- \log S_0(z_i)`, and 0 for one whose time is not after the offset;
-- *found failed*, at a time that is not before the first failure: :math:`- \log F_0(z_i)`.
+- *found failed*, at a time that is not before the first failure: :math:`- \log F_0(z_i)`;
+- *failed between two times* :math:`x_i < x_i'`: :math:`- \log P_i`, :math:`P_i = F_0(z_i + D_i) - F_0(z_i)`, with :math:`z_i` for the first time and :math:`D_i > 0` how far the standard value of the second is above it. The offset is before the first time.
 
-There is a failure at a known time, no truncation, nothing is held and no unit failed between two known times. :math:`N` is the number of failures at a known time.
+There is a failure at a known time, no truncation, and nothing is held. :math:`N` is the number of failures at a known time.
 
 Fix the offset. Then :math:`z_i` is linear in :math:`(a, b)`, :math:`a = - b m`, so :math:`L` is convex there, and strictly, as soon as two times differ or one failure is known, by :math:`- N \log b`. The map from :math:`(\gamma, a, b)` to the parameters is continuous both ways.
 
@@ -52,7 +62,9 @@ For a lower bound take :math:`- \psi`. If :math:`\psi` is the offset itself, 2 i
 - *the location*, held at :math:`m`: :math:`x = b`, :math:`g_i = \log(x_i - \gamma) - m`, :math:`h_i = 0`;
 - *the shape*, held at :math:`b`: :math:`x = a`, :math:`g_i = 1`, :math:`h_i = b \log (x_i - \gamma)`.
 
-In the first three :math:`x > 0` and the :math:`- N \log b` of :math:`L` is :math:`- N \log x`; in the last it is a constant. So :math:`L` is convex in :math:`x`. The time :math:`t` has to be after :math:`\gamma_2`, whether it is the time asked about or the value at which a quantile is held: at one that is not, some offsets of the stretch are past it, the standard value there is not defined for them, and nothing is shown. (The quantile, the location and the shape themselves are defined for every member.) The searches have those.
+In the first three :math:`x > 0` and the :math:`- N \log b` of :math:`L` is :math:`- N \log x`; in the last it is a constant. So :math:`L` is convex in :math:`x`. The quantile, the location and the shape are defined for every member. The standard value at :math:`t` is so only for an offset before :math:`t`; a time that offsets of the stretch are past is below. The searches have those.
+
+*Units that failed between two times.* Here :math:`D_i = x (g_i' - g_i)`, or :math:`b (\log(x_i' - \gamma) - \log(x_i - \gamma))` where the shape is held, so it is linear in :math:`x` as :math:`z_i` is. :math:`\log P_i` is concave in the two standard values together (:doc:`/proofs/direct_lr_bounds`, Lemma 1), so :math:`L` stays convex in :math:`x`, and in :math:`(a, b)` at one offset.
 
 A floor at one offset
 ---------------------
@@ -90,9 +102,43 @@ With a parameter held a far offset has no member:
 
 **Lemma 1.** *Let* :math:`v = \log(x_{(1)} - \gamma)`. *With the shape held at b,* :math:`L \ge N (v - \log b - \log \sup f_0)`. *With the location held at* :math:`m < v`, :math:`L \ge N (v + \log(v - m) - \log \sup_{w > 0} w f_0(w))`. *Both rise with v.*
 
-*Proof.* The units that did not fail at a known time add 0 or more, and a failure's age is at least :math:`e^v`. That is the first. For the second, :math:`z_i \ge b (v - m) = w > 0`, and :math:`f_0` falls from 0 on, so :math:`- \log f_0(z_i) - \log b \ge - \log f_0(w) - \log w + \log(v - m)`. :math:`\blacksquare`
+*Proof.* The units that did not fail at a known time add 0 or more, as minus the log of a chance does, and a failure's age is at least :math:`e^v`. That is the first. For the second, :math:`z_i \ge b (v - m) = w > 0`, and :math:`f_0` falls from 0 on, so :math:`- \log f_0(z_i) - \log b \ge - \log f_0(w) - \log w + \log(v - m)`. :math:`\blacksquare`
 
 The code has :math:`e^{-0.9}` for the first supremum (it is 0.368, 0.399 and 0.25) and :math:`e^{-1.38} = 0.2516` for the second (0.193, 0.242 and 0.224). From the offset on at which this passes the level no cell is needed, and :math:`\gamma_1` is not either: Proposition 1 holds with :math:`- \infty` for it.
+
+A time that an offset can be past
+---------------------------------
+
+Let :math:`\gamma_1 < t \le \gamma_2`. A member with :math:`\gamma \ge t` has a survival of 1 at :math:`t`; take its standard value there as minus infinity, to which that of the members goes as :math:`\gamma` comes up to :math:`t`. With that it is continuous on the stretch, and the proof of Proposition 1 for an *upper* bound on it holds as it stands. Its *lower* bound is minus infinity, a survival of 1, if the path of Theorem 3 goes to an offset past :math:`t`: that is a member. A quantile held at :math:`t` is held by no member with :math:`\gamma \ge t`, as each of its lives is later. So condition 2 is asked for offsets before :math:`t` alone, with cells that get smaller as what is left to :math:`t` does. The last of them needs a floor of its own.
+
+**Lemma 2.** *Let the standard value at t be held at z,* :math:`t < x_{(1)}`, *and let* :math:`0 < \epsilon < x_{(1)} - t`. *At every offset with* :math:`0 < t - \gamma \le \epsilon`, *whatever b,*
+
+.. math:: L \ge \sum n_i \left( \log(x_i - t) + \log \log \frac{x_i - t}{\epsilon} + \kappa \right) , \qquad \kappa = \min_{c > 0} \left( - \log c - \log f_0(z + c) \right) ,
+
+*the sum over the failures at a known time. For each* :math:`c_0 > 0` *with* :math:`\sigma = - (\log f_0)'(z + c_0) > 0`, :math:`\kappa \ge 1 + \log \sigma - \sigma c_0 - \log f_0(z + c_0)`.
+
+*Proof.* The other units add 0 or more. A failure's age is above :math:`x_i - t`, and :math:`G_i = \log((x_i - \gamma) / (t - \gamma)) \ge \log((x_i - t) / \epsilon) > 0`. Its standard value is :math:`z + c` with :math:`c = b G_i`, and :math:`- \log b = \log G_i - \log c`. The second: :math:`- \log f_0` is convex, so it is above its tangent, :math:`- \log f_0(z + c) \ge - \log f_0(z + c_0) + \sigma (c - c_0)`, and :math:`- \log c + \sigma c` is least at :math:`c = 1 / \sigma`. :math:`\blacksquare`
+
+It goes to infinity as :math:`\epsilon` goes to 0, so there is an :math:`\epsilon` from which on nothing is left to cover; :math:`c_0` is where the minimum is, about.
+
+A unit that failed between two times
+------------------------------------
+
+Theorems 1 to 3 ask for the slopes of :math:`\log P`, :math:`P = F_0(z + D) - F_0(z)`, over ranges of :math:`z` and :math:`D`. Let :math:`s = (\log f_0)'`, which falls, :math:`u = - s' > 0`, :math:`p_1 = f_0(z) / P`, :math:`p_2 = f_0(z + D) / P`, :math:`s_1 = s(z)`, :math:`s_2 = s(z + D)`, and let :math:`E` and :math:`V` be the mean and the variance under the density :math:`f_0 / P` on :math:`(z, z + D)`.
+
+**Lemma 3.** (a) *The slopes of* :math:`\log P` *in z and in D are* :math:`e = p_2 - p_1 = E s` *and* :math:`p_2`. *Minus its second derivatives are*
+
+.. math:: k_{zz} = e (e - s_2) + p_1 (s_1 - s_2) = E u - V s , \quad k_{zD} = p_2 (e - s_2) , \quad k_{DD} = p_2 (p_2 - s_2) ,
+
+*each 0 or more.* (b) *As z rises with D fixed,* :math:`p_1` *does not fall and* :math:`p_2` *and e do not rise; as D rises with z fixed, none of the three rises.* (c) :math:`s_2 \le e \le s_1`, :math:`0 \le s_1 - s_2 \le D \max u` *over the ages between, and* :math:`\min u - (s_1 - s_2)^2 / 4 \le k_{zz} \le \max u`.
+
+*Proof.* (a) :math:`\partial_D P = f_0(z + D)`, :math:`\partial_z P = f_0(z + D) - f_0(z) = \int f_0' = P \, E s`. From these :math:`\partial_z p_2 = p_2 (s_2 - e)`, :math:`\partial_D p_2 = p_2 (s_2 - p_2)` and :math:`\partial_z p_1 = p_1 (s_1 - e)`, and :math:`- \partial_z e = - p_2 (s_2 - e) + p_1 (s_1 - e) = (p_2 - p_1)(e - s_2) + p_1 (s_1 - s_2)`. Also :math:`\partial_z \log P = \log'` of :math:`\int_0^D f_0(z + v) dv`, whose second derivative is :math:`E s' + V s`. As :math:`s` falls, :math:`s_2 \le E s \le s_1`, so :math:`k_{zz}` and :math:`k_{zD}` are 0 or more. For :math:`k_{DD}`: if :math:`s_2 \le 0` it is clear; else :math:`s > s_2` between the two, so :math:`f_0(z + D) - f_0(z) = \int f_0 s \ge s_2 P`, and :math:`p_2 \ge s_2 + p_1`. (b) The signs of the derivatives above are those of :math:`s_2 - e \le 0`, :math:`s_2 - p_2 \le 0`, :math:`s_1 - e \ge 0` and :math:`- k_{zz} \le 0`; and :math:`\partial_D p_1 = - p_1 p_2 < 0`, :math:`\partial_D e = \partial_z p_2 \le 0`. (c) The first two are from :math:`s` falling, with the slope :math:`- u`. A variable between :math:`s_2` and :math:`s_1` has a variance of at most a quarter of the square of their distance and at least 0. :math:`\blacksquare`
+
+So over ranges of :math:`z` and :math:`D` the ends of :math:`p_1`, :math:`p_2` and :math:`e` are at the corners, and (c) keeps the ranges of the second slopes from growing where the two times are close. Along a way with the first derivatives :math:`(z', D')` and the second :math:`(z'', D'')` minus the second derivative of :math:`\log P` is :math:`k_{zz} z'^2 + 2 k_{zD} z' D' + k_{DD} D'^2 - e z'' - p_2 D''`, and so for two ways at once. These are added to the sums of Theorems 1 to 3, as :math:`n u z'^2 - n t z''` is for another unit.
+
+With :math:`w = x_i - \gamma`, :math:`w' = x_i' - \gamma` and :math:`y` the coordinate of a time, the distance :math:`y' - y` is, in the coordinate :math:`q`, :math:`\log(w' / w)`, which rises with :math:`q`; with :math:`r = e^{-q} / w` and :math:`r' = e^{-q} / w'` its first derivative is :math:`r - r' = r (x_i' - x_i) / w'` and its second :math:`- (r - r')(1 - r - r')`. In the far coordinate it and its derivatives are the integrals over :math:`d` from the first time to the second of :math:`1 / (1 + s d)`, :math:`- d / (1 + s d)^2` and :math:`2 d^2 / (1 + s d)^3`: they are taken as differences, and as the width times the range of these, and what both allow is used.
+
+:math:`\log P` itself is worked out as :math:`- e^z + \log(1 - e^{- e^z (e^D - 1)})` for a Weibull, as :math:`\log F_0(z + D) + \log S_0(z) + \log(1 - e^{-D})` for a LogLogistic, and for a LogNormal from the logs of :math:`F_0`, or of :math:`S_0`, at the two.
 
 A path to the end
 -----------------
@@ -103,7 +149,22 @@ A path to the end
 
 On a cell of middle :math:`q_c` and half width :math:`\eta` a function with the value :math:`L_c` and the slope :math:`L_c'` at the middle and with no second slope above :math:`\beta` is at most :math:`L_c + |L_c'| \eta + \max(\beta, 0) \eta^2 / 2`. The places are about the best :math:`(A, b)` at the ends of the cell, which nothing hangs on. A unit still running that the offset comes near or passes on the cell is put at the most that it adds: :math:`- \log S_0` rises, and :math:`z_i` is at most what it is with the largest age and the largest :math:`A` that there are on the cell and that end of the range of :math:`b` which makes it most. (Such a unit's time is before the first failure, so :math:`\log(x_i - \gamma) + q < 0` and that is the smallest :math:`b`; the code takes the greater of the two.)
 
-:math:`\theta_*` is the end that was found, moved towards the best of its offset by a part in :math:`10^{10}` to :math:`10^6` of the way, until :math:`L \le l` is shown there. For the offset's own bound the path goes to an offset that is short of the end by :math:`10^{-7}` of its distance from the estimate.
+:math:`\theta_*` is the end that was found, moved towards the best of its offset by a part in :math:`10^{10}` to :math:`10^6` of the way, until :math:`L \le l` is shown there. Where that best is itself next to the level, as it is by an end of the stretch, the offset is moved by such a part of the way to the estimate's too. A place is only used if :math:`\psi` has moved there by no more than :math:`10^{-7}` of the distance. For the offset's own bound the path goes to an offset that is short of the end by :math:`10^{-7}` of its distance from the estimate.
+
+An end that no member reaches
+-----------------------------
+
+In the far coordinate :math:`s = 1 / (x_{(1)} - \gamma)`, with :math:`\beta = b s`, :math:`z_i = A + \beta y_i` and :math:`y_i = \log(1 + s d_i) / s`, :math:`L` is a function of :math:`(s, A, \beta)` that is continuous at :math:`s = 0` too, where :math:`y_i = d_i`. That is the family's limit there: a location and scale law of the times themselves. It is not a member of the family.
+
+**Proposition 2.** *Let there be a path as in Theorem 3, in* :math:`(s, A, \beta)`, *from the estimate to a place with s = 0, all along which* :math:`L \le l` *and* :math:`\beta > 0`, *with* :math:`L < l` *at one place of the limit. Then*
+
+(a) *on C the offset has no lower bound, and b and m have no upper bound;*
+
+(b) *let* :math:`\psi` *be the standard value at t, or the time of the share p, let* :math:`v > \psi(\hat\theta)` *be as in conditions 1 and 2 of Proposition 1, and let* :math:`(A_*, \beta_*)` *be a place of the limit with* :math:`\beta_* > 0` *and* :math:`L \le l`. *Then the bound on* :math:`\psi` *is between its value there,* :math:`A_* + \beta_* d_t`, *or* :math:`x_{(1)} + (F_0^{-1}(p) - A_*) / \beta_*`, *and v.*
+
+*Proof.* The places of the path with :math:`s > 0` are members, joined to the estimate, so they are in :math:`C`. (a) As :math:`s` goes to 0 on it, :math:`\gamma = x_{(1)} - 1 / s` goes to minus infinity, :math:`\beta` stays above a number that is above 0, so :math:`b = \beta / s` goes to infinity, and as :math:`A = b (\log(1 / s) - m)` stays bounded, :math:`m = \log(1 / s) - A s / \beta` goes to infinity. (b) :math:`v` is Proposition 1's. At the limit :math:`L` is convex in :math:`(A, \beta)`. On the line from :math:`(A_*, \beta_*)` to the place where :math:`L < l`, all but the first are then places with :math:`L < l`. Near each of them, with a small :math:`s > 0`, there are members with :math:`L < l`, as :math:`L` is continuous, and those are in :math:`C`: at such an :math:`s` the slice of the region is convex and holds a place of the path. :math:`\psi` is continuous at :math:`s = 0`: the standard value at :math:`t` is :math:`A + \beta y_t`, and the time is where that is :math:`F_0^{-1}(p)`. So :math:`\psi` on :math:`C` comes as near as one likes to its value at each of these places, and so to that at :math:`(A_*, \beta_*)`. :math:`\blacksquare`
+
+The cells of condition 2 start at :math:`s = 0`, so :math:`v` past an end at the limit is asked of the limit too. The code has two places of the limit with :math:`L \le l`, the end of the path and one next to :math:`(A_*, \beta_*)`; between them :math:`L < l`, as it is strictly convex there. The end itself is looked for there as the value at which the least :math:`L` is :math:`l`, one free number at a time. The path is Theorem 3's with the ceilings in the far coordinate from a gap of four times the range on.
 
 What the code does
 ------------------
@@ -114,7 +175,7 @@ What the code does
 
 *The end* is looked for on a drawing of the region's edge: at 28 offsets the rays from the best of each, 16 of them, are followed to where they leave the slice, all at once, and from the highest places Newton's steps go to the highest one. A place that is not the highest is refused by Theorem 2.
 
-*What is left to the searches*, as if this had not been asked: the density, the hazard and the means, which are not monotone in one linear quantity; a unit that failed between two known times; a truncation; a limited share, zeros or a known hazard ratio beside the offset; a parameter that is held; a region that reaches the first failure; a time that an offset of the region can be past; an offset's own lower bound where the region goes on to minus infinity, and a bound that is only reached there; more than 5,000 rows of data, for which the searches are quicker; and whatever was not shown.
+*What is left to the searches*, as if this had not been asked: the density, the hazard and the means, which are not monotone in one linear quantity; a truncation; a unit that failed between two times of which the first is before an offset of the stretch; a limited share, zeros or a known hazard ratio beside the offset; a parameter that is held; a region that reaches the first failure; more than 5,000 rows of data, for which the searches are quicker; and whatever was not shown.
 
 References
 ----------

@@ -3,6 +3,15 @@
 Weibull Regressions by Moments and by Spacings
 ==============================================
 
+.. What Lean has, written by scripts/proof_record.py: edit LEAN in
+   surpyval/utils/theorems.py
+
+**Not checked by Lean.** What this page shows is worked out here, and Lean has not
+checked it, also where this page calls it proven. :doc:`/What Is Proven` says what the
+difference is.
+
+.. (the end of what Lean has)
+
 *In plain words.*
 
 - **The coefficients by moments.** Divide each age by its fitted mean. The
@@ -150,6 +159,10 @@ c(s) \lambda \, |v|_A`. The ratios have changed by factors of :math:`e^{-s}` at 
 :math:`A^+ \ge e^{-s} A`. So the new :math:`\lambda` is at most :math:`e^{s/2} s \, c(s)
 \lambda` and the new :math:`K` at most :math:`e^{s/2} K`. Multiply. :math:`e^s c(s)` rises
 and is 0.699 at :math:`\frac14`.
+The numbers are those of :math:`s \mapsto e^s (e^s - 1 - s)`, which rises, each put in
+again with more digits than are printed: at most 0.04374, 0.0010145, :math:`5.2 \cdot 10^{-7}`
+and so on.
+(From 1.1e-3, which is rounded up more, the third would come out at 6.1e-7.)
 
 (c) By Theorem 1 the places where :math:`Q \le Q(\theta_0)` are a closed and bounded set,
 on which :math:`K` is continuous. All steps stay in it. While :math:`s > \frac14`,

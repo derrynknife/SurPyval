@@ -1,5 +1,7 @@
 # recurrent_frailty.rst in Lean
 
+Read: READY at a24c2176f
+
 The page is long; this note is on what is done so far. The files are `RecurrentFrailty*.lean`; the laws of the
 frailty and what a cluster adds (`mass`, `psi`) are those of `FrailtyDefinitions.lean`, which the page on the shared
 frailty of one event has too.

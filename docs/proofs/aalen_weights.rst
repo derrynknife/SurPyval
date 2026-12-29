@@ -3,6 +3,15 @@
 The Variance of Aalen's Additive Model With Weights
 ===================================================
 
+.. What Lean has, written by scripts/proof_record.py: edit LEAN in
+   surpyval/utils/theorems.py
+
+**Not checked by Lean.** What this page shows is worked out here, and Lean has not
+checked it, also where this page calls it proven. :doc:`/What Is Proven` says what the
+difference is.
+
+.. (the end of what Lean has)
+
 This page is about the bounds of ``AalenAdditive.fit(..., w=w)``. Their variance is built
 from the squares of residuals. At late ages, where few units are at risk, a residual can
 be 0 or next to it whatever the data are, and the bounds then had no width, or far too
@@ -127,12 +136,17 @@ Let :math:`D_i(s)` be 1 where :math:`h_i(s) > 1/2` and else 0. The failures with
 
 where :math:`\tilde\psi` is :math:`\psi` made of the failures that are not set aside: with
 :math:`(1 - D_i) dN_i` in place of :math:`dN_i`, in :math:`dB` as well.
+(Where several units fail at one time SurPyval sets aside more: also units not above a half
+themselves whose fitted hazard :math:`X_i' dB` is, where no survivor tells of their covariates.
+Theorem 4 (a) to (c) hold for any rule of who is set aside, and so for this one.)
 
 **Theorem 3.** (Its mean.) *Let* :math:`B^*(t) = \int_0^t \sum_i g_i \lambda_i\, ds`, *with*
 :math:`g_i = 0` *for a unit that is not at risk, and let* :math:`g` *be bounded up to*
 :math:`t`. *(Where the model holds for every unit and* :math:`P = 0`, :math:`dB^* = b\, ds`.)
-*In both let* :math:`g = 0` *from the first event time on at which* :math:`A` *has no
-inverse, where the fit stops, so that* :math:`dB^* = b\, ds` *up to there alone. Then*
+*In both let* :math:`g = 0` *wherever* :math:`A` *has no inverse, and from the first event time
+on at which it has none, where the fit stops. So* :math:`dB^* = b\, ds` *at the times up to
+there at which* :math:`A` *has an inverse. (It can lose it before, when the last unit of a group
+is withdrawn and nobody fails for a while.) Then*
 
 .. math::
 
@@ -262,7 +276,8 @@ that, with :math:`\kappa = \sum_{i \ne j} w_i^2 / (r - w_j)^2`, which is at most
 :math:`r > 0`, with the hazards :math:`\lambda_i` bounded, and :math:`S^* = e^{-\Lambda^*}`. (It
 is the survival itself if all units have one hazard.)
 
-**Theorem 5.** *(a) Up to a time with somebody at risk until then,*
+**Theorem 5.** *(a) At any time* :math:`t` *(where nobody is at risk, both curves stay as they
+are),*
 
 .. math::
 

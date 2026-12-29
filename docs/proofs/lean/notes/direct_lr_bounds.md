@@ -1,5 +1,7 @@
 # direct_lr_bounds.rst in Lean
 
+Read: READY at 95aa6b0f3
+
 The files are `DirectLrBoundsLaw`, `DirectLrBoundsMembers`, `DirectLrBoundsReach`, `DirectLrBoundsZeros`, `DirectLrBoundsOpen` and
 `DirectLrBoundsFamilies`. `L : Law` is any law that the page allows. In `DirectLrBoundsReach` `l` is any concave function,
 and a direction is a linear function.

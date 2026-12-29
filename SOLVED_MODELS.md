@@ -30,9 +30,9 @@ rest is written out on the page named, and can be wrong. *Last checked against t
 | Weibull | Failures, running | the same | Part: the same (note 1) | `running_best_iff`, `running_best_exists_iff`, `one_way`, `one_way_any`, `stop_bound` |
 | Weibull | Failures, running; late entry | [weibull_direct_late](docs/proofs/weibull_direct_late.rst) | Part: the same, and how far off the shape is, but not how much likelihood that is (note 1) | `late_shape_iff`, `late_look_start`, `late_look_late`, `late_steps_start`, `late_steps_late`, `late_search_start`, `late_search_late` |
 | Gompertz | Failures, running; late entry | [weibull_direct_late](docs/proofs/weibull_direct_late.rst) | Part: one best answer at most, when there is one, one look, and Newton's steps from a near shape; not the search for a near one, nor the last steps that the code takes | `gompertz_best_iff`, `gompertz_one_best`, `gompertz_best_exists_iff`, `gompertz_look`, `gompertz_steps` |
-| Gumbel | Failures, running; late entry | [weibull_direct_late](docs/proofs/weibull_direct_late.rst) | No: it is a Weibull on `exp(age)`, and that step is on paper | |
-| GumbelLEV | Failures, found failed; right truncation (`tr`) | the same, with the ages turned round | No | |
-| Normal, LogNormal | Any censoring, no windows | [normal_direct](docs/proofs/normal_direct.rst) | No | |
+| Gumbel | Failures, running; late entry | [weibull_direct_late](docs/proofs/weibull_direct_late.rst) | Part: without late entry, one best answer at most and when there is one (note 2). The method not: it is a Weibull's on `exp(age)`, and that step is on paper | `family_best_iff`, `family_only_peak` |
+| GumbelLEV | Failures, found failed; right truncation (`tr`) | the same, with the ages turned round | Part: the same, without truncation (note 2) | the same |
+| Normal, LogNormal | Any censoring, no windows | [normal_direct](docs/proofs/normal_direct.rst) | Part: one best answer at most and when there is one (note 2); not the method | the same |
 | Normal, LogNormal | Failures in any windows; failures and running with late entry | [normal_direct_any](docs/proofs/normal_direct_any.rst) | Part: when a LogNormal has a best answer with late entry | `lognormal_best_iff_from_start`, `lognormal_best_iff_late` |
 | Logistic, LogLogistic | Any censoring, no windows | [logistic_solved](docs/proofs/logistic_solved.rst) | Yes, but for how fast the last steps are | `logistic_one_best`, `logistic_best_iff`, `logistic_best_iff_looked`, `logistic_newton`, `logistic_verified`, and `loglogistic_...` |
 | Gamma | Failures, running | [gamma_direct](docs/proofs/gamma_direct.rst) | No | |
@@ -42,6 +42,10 @@ rest is written out on the page named, and can be wrong. *Last checked against t
 - **Note 1.** The code takes Halley's steps at the end. Lean has Newton's from there, and Halley's only from much nearer and without late entry. The
   answer does not rest on the steps: the last look at the data says how far off the shape is, and that is in Lean. The steps
   of `weibull_one_way` are another way to the same shape, for data without late entry; the tests hold the one to the other.
+- **Note 2.** The first page of proofs is in Lean for eight families, on any censoring with any weights and without windows: when there is a
+  best answer (`family_best_iff`, `family_looked_iff`), one peak at most (`family_only_peak`), a climb gets to it (`family_climb`), and how much
+  better any other parameters can be than a fit in hand (`family_gap`). So a *searched* fit of these families, one with weights that differ
+  say, is proven to be the best where it says `"verified"`.
 - **A LogNormal with an offset** has no best answer: its likelihood grows without end as the offset closes on the first
   failure. What is solved for is the highest ordinary peak seen. That no other is higher is not shown.
 - **Plain formulas**: the Exponential on failures and running units, late entry or not; the Normal, the LogNormal and the
@@ -63,8 +67,8 @@ that of the search. The model says which it was.
 
 | Model | Solved for | Worked out in | In Lean | Lean theorems |
 | --- | --- | --- | --- | --- |
-| `WeibullPH`, `WeibullAFT` | Any censoring, no windows, weights | [weibull_direct_regressions](docs/proofs/weibull_direct_regressions.rst) | Part: one best answer at most, and exactly when there is one; not the steps. Units that were all only found failed or running are searched for | `ph_one_top_no_windows`, `ph_top_is_best_no_windows`, `ph_best_iff_no_windows`, `ph_best_iff_only_censored` |
-| `AFT(LogLogistic)`, `PO(LogLogistic)`, `LogisticPO` | Any censoring, no windows, weights | [logistic_solved](docs/proofs/logistic_solved.rst) | Yes, but for how fast the last steps are, and the change of the coefficients for the two proportional odds models | as for the Logistic |
+| `WeibullPH`, `WeibullAFT` | Any censoring, no windows, weights | [weibull_direct_regressions](docs/proofs/weibull_direct_regressions.rst) | Yes: one best answer at most, the steps, and one look. For `WeibullPH` also exactly when there is one. Units that were all only found failed or running are searched for | `weibull_regression_convex`, `weibull_regression_newton`, `weibull_regression_look`, `weibull_aft_...`; `ph_best_iff_no_windows`, `ph_best_iff_only_censored` |
+| `AFT(LogLogistic)`, `PO(LogLogistic)`, `LogisticPO` | Any censoring, no windows, weights | [logistic_solved](docs/proofs/logistic_solved.rst) | Yes, but for how fast the last steps are | as for the Logistic, and `logisticPO_...`, `loglogisticPO_...`, `loglogisticAFT_lik_eq` |
 
 ## Fits: product spacing and moments
 
@@ -92,7 +96,7 @@ These are not about a solved fit. The full list, with every statement and what i
 
 | Model | What is checked | Lean theorems |
 | --- | --- | --- |
-| Weibull, any censoring without windows | One peak at most, a peak is the best answer, and exactly when there is one | `one_top_no_windows`, `top_is_best_no_windows`, `best_iff_no_windows` |
+| Weibull, LogNormal, LogLogistic, DiscreteWeibull, Normal, Logistic, Gumbel, GumbelLEV; any censoring, any weights, no windows | One peak at most, a peak is the best answer, exactly when there is one, a climb gets to it, and how much better anything can be than a fit in hand | `family_only_peak`, `family_best_iff`, `family_looked_iff`, `family_climb`, `family_gap` |
 | Weibull, any data | The peaks are those of one curve in the shape; there is no limit to how many; how to count them | `peaks_of_curve`, `many_peaks`, `peaks_counted_page` |
 | Exponential, Rayleigh, any data | One peak at most | `one_scale_top` |
 | `WeibullPH` with windows | When there is a best answer | `ph_best_iff_from_start`, `ph_best_iff_late`, `ph_best_iff_reaches_every_limit` |
