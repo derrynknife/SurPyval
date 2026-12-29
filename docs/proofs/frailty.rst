@@ -659,13 +659,6 @@ causes have one rate at* :math:`z`, *a group with no failure whose units all hav
 covariates* :math:`z` *may be kept in* :math:`\bar\ell_\rho`, *for such* :math:`w` *and*
 :math:`\rho`.
 
-So let :math:`c` be the log-likelihood at the edge of a likelihood region. If
-:math:`\sup \ell_\rho > c` on a ray whose hazards at :math:`z` grow, and whose groups with no
-failure meet (a) too, the region holds hazards at :math:`z` of any size, and an upper
-bound on them has no end. If :math:`\sup \bar\ell_\rho < c` on every ray whose hazards at
-:math:`z` grow, it holds none on any way. Without groups that have no failure the
-two are the same number, and one or the other is the case.
-
 *Proof.* (a) A group adds :math:`\sum_f \log h_f + \sum_{j < D} \log(1 + j \theta) - (D +
 1/\theta) \log(1 + \theta H_g) + (1/\theta) \log(1 + \theta A_g)`. Along the way :math:`H_g =
 e^{s G_g} (H'_g + o(1))`, and :math:`A_g = e^{s G_g} (A'_g + o(1))`; the failures add
@@ -709,6 +702,13 @@ the causes one rate there. Then every hazard in it has the same rate, above 0, o
 :math:`w` and on :math:`\rho`. So it adds :math:`-(1/\theta) \log (H_g / A_g)`, the sums over
 all of it, on both; and along :math:`w'` its hazards change by one factor, which leaves
 that as it is. :math:`\blacksquare`
+
+So let :math:`c` be the log-likelihood at the edge of a likelihood region. If
+:math:`\sup \ell_\rho > c` on a ray whose hazards at :math:`z` grow, and whose groups with no
+failure meet (a) too, the region holds hazards at :math:`z` of any size, and an upper
+bound on them has no end. If :math:`\sup \bar\ell_\rho < c` on every ray whose hazards at
+:math:`z` grow, it holds none on any way. Without groups that have no failure the
+two are the same number, and one or the other is the case.
 
 **Theorem 24.** *(The incidence there.) Let the hazard of some cause at* :math:`z` *grow
 on a way* :math:`w`, *and let the cumulative hazards of the baselines be in proportion to*
