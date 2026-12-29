@@ -239,25 +239,6 @@ theorem share_divides {g : ℝ} (hg : 0 < g) (hV : ((g : ℝ) : EReal) ≤ V.lo)
   · have : (2 * (g ^ 3)⁻¹ : ℝ) ≠ 0 := by positivity
     exact EReal.coe_ne_zero.mpr this
 
-/-- `(1 - e ^ (-t)) / t`, 1 at 0, on numbers. -/
-noncomputable def expRatioX (t : EReal) : EReal := ((SolvedManyPeaksRows.share t.toReal : ℝ) : EReal)
-
-/-- It is known on ranges with two ends: `P` and `P₂` hold its derivatives. -/
-theorem expRatio_known (two : V.Bounded) (hP : ∀ t : ℝ, V.has t → P.has ((deriv SolvedManyPeaksRows.share t : ℝ) : EReal)) (hP₂ : ∀ t : ℝ, V.has t → P₂.has ((deriv (deriv SolvedManyPeaksRows.share) t : ℝ) : EReal)) (l : Live P) (l₂ : Live P₂) : Known turn expRatioX V P P₂ := by
-  have s2 := SolvedManyPeaksRows.share_smooth
-  have s1 : ContDiff ℝ 1 (deriv SolvedManyPeaksRows.share) := by
-    have := (contDiff_succ_iff_deriv (n := 1) (f := SolvedManyPeaksRows.share)).mp (by simpa [one_add_one_eq_two] using s2)
-    exact this.2.2
-  have fin : ∀ c, V.has c → c ≠ ⊤ ∧ c ≠ ⊥ := fun c hc => ⟨(hc.2.trans_lt two.2).ne, (two.1.trans_le hc.1).ne'⟩
-  refine known_inside (h := SolvedManyPeaksRows.share) (d := deriv SolvedManyPeaksRows.share) (e := deriv (deriv SolvedManyPeaksRows.share)) ?_ (fun t _ => Eventually.of_forall fun s => by simp [expRatioX])
-    (fun t ht => ⟨((s2.differentiable two_ne_zero) t).hasDerivAt, hP t ht⟩) (fun t ht => ⟨((s1.differentiable one_ne_zero) t).hasDerivAt, hP₂ t ht⟩) (s1.continuous_deriv le_rfl).continuousOn l l₂ fun c hc hi _ _ => ?_
-  · refine continuous_coe_real_ereal.comp_continuousOn (s2.continuous.comp_continuousOn (EReal.continuousOn_toReal.mono fun c hc => ?_))
-    have := fin c hc
-    simp [this.1, this.2]
-  · rcases hi with rfl | rfl
-    · exact absurd rfl (fin _ hc).1
-    · exact absurd rfl (fin _ hc).2
-
 /-! ## Where the derivatives rise and fall -/
 
 /-- The slope of `log (1 - e ^ (-t))` falls and its second derivative rises above 0. -/
@@ -293,4 +274,3 @@ end Surpyval.GeneralProver
 #print axioms Surpyval.GeneralProver.square_known
 #print axioms Surpyval.GeneralProver.inverse_known
 #print axioms Surpyval.GeneralProver.share_divides
-#print axioms Surpyval.GeneralProver.expRatio_known
