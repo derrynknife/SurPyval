@@ -49,8 +49,10 @@ with the weights `1 - j / m` of Efron's ties; `rateLik` and `RecurrentFrailtyPoo
 | Theorem 19 | As Theorem 2, where an event is before the last `v` watched in its cluster and the covariates stay in a cluster | shared; gamma, log-normal | `recurrent_cluster_best` | `RecurrentFrailtyBest` | nothing |
 | Theorem 20 | `T` is reached and above 0; a best answer if and only if some point reaches `B`; below `B` where every window is from age 0 and each `I_g = 1` | the data `Ends`; gamma | `recurrent_least_reached`, `recurrent_least_pos`, `recurrent_ends_ceiling` (the bound (*)), `recurrent_ends_gamma_iff`, `recurrent_below_limit` | `RecurrentFrailtyEnds`, `RecurrentFrailtyLimit` | "Without covariates `T` is the sum of `(v_g - v_0)_+`" |
 | "In the fit" of Theorem 20 | From a variance on that meets the page's conditions, with a `T'` not below `T`, the likelihood is below `B`; with the ceilings up to there, there is no best | `Ends`; gamma | `recurrent_ends_tail`, `recurrent_ends_tail_fresh`, `recurrent_ends_refused` | `RecurrentFrailtyRunsOff` | how the code finds the best slope, and rounding |
+| Theorem 21 | The Normal regression of the ends has a supremum `B`; a best answer if and only if some point reaches it | the data `Ends`; log-normal | `recurrent_ends_lognormal_iff` | `RecurrentFrailtyNormalLimit`, with `RecurrentFrailtyGumbel` and `RecurrentFrailtyRegress` | nothing |
+| Theorem 22 | No covariates, each cluster one event and one window from age 0 on a power law, ends not all the same and skewed to the left: a best answer | `Ends`; log-normal | `recurrent_skewed_best`, with `central_three` | `RecurrentFrailtySkew` | the size of `L - B` next to `B`; that the third central moment is `-2 zeta(3)` (that it is below 0 is proved) |
 
-Not done yet: Theorems 7, 8, 12 (second half), 21 to 24, 26 and 27.
+Not done yet: Theorems 7, 8, 12 (second half), 23, 24, 26 and 27.
 
 **Tried against the package.** The log-likelihoods of the Lean definitions, each with the mean over the frailty taken
 from the law itself by numerical integration, less those of the package, were the same constant at 4 or 5 points for
