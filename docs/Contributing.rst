@@ -34,8 +34,10 @@ are exempt.
 **Which mypy result counts.** mypy's result depends on the Python it runs
 under and on the versions of mypy and numpy, whose type stubs change from
 release to release. The result that counts is the lint job's: Python 3.12
-with a fresh install of ``requirements_dev.txt``, which pins mypy (2.4.1).
-numpy is not pinned, because the test jobs install the same file and are
+with a fresh install of ``requirements_dev.txt``, which pins mypy (2.4.1),
+and then a numpy below 2.6: with the type stubs of numpy 2.6.0 mypy 2.4.1
+does not finish on the package. The limit is in the lint job and not in
+``requirements_dev.txt``, because the test jobs install the same file and are
 to run on the newest numpy each Python has; the package was last checked
 with 2.5.5. ``pandas-stubs`` is not part of that environment: with it
 installed mypy reports errors in the pandas calls that the lint job does
@@ -47,6 +49,7 @@ does:
 
     python3.12 -m venv .venv-mypy
     .venv-mypy/bin/pip install -r requirements_dev.txt
+    .venv-mypy/bin/pip install "numpy<2.6"
     .venv-mypy/bin/mypy surpyval
 
 On Python 3.11 the newest numpy is 2.4, whose stubs give
@@ -170,9 +173,12 @@ through each property that applies to it:
   class (``test_attributes.py``);
 - every option of every confidence bound, ``interp=`` value and estimation
   option (``test_options.py``; that each kind of bound a ``method=``
-  asks for is offered or refused by name is checked where the call
-  chooses its engine: a likelihood-ratio search is stopped there and a
-  small bootstrap is made and recorded, ``conformance/routing.py``),
+  asks for is offered or refused by name, and each spelling of it read
+  alike, is checked with the engines answering at once, by an answer made
+  up from the question, ``conformance/given.py``; a kind that a bound method
+  of a model class offers and no case of it sweeps is worked out by its
+  engine, but for the few of ``TOO_LONG_TO_WORK_OUT``, each with the test
+  that works it out instead),
   behaviour outside the data
   (``test_outside_data.py``), that a fit which cannot converge says
   so (``test_convergence.py``), and that a covariate column the data
