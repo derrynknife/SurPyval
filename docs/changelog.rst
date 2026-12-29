@@ -13,9 +13,12 @@ v0.37 (unreleased)
 - **The reason, on request.** ``model.maximum_check()`` says why, names the written theorem
   where there is one, and runs a proof that is too slow for every fit where the model has
   one.
-- **Three new pages.** :doc:`Proof Record` lists what is proven, argued and open for every
-  model; :doc:`When a Fit Has a Solution` says what the data need; and :doc:`Proofs That a
-  Fit Has a Solution` has written proofs.
+- **Four new pages.** :doc:`What Is Proven` says on one page what Lean has checked, for
+  which models and data, and what is solved and not proven; :doc:`Proof Record` lists what
+  is proven, argued and open for every model; :doc:`When a Fit Has a Solution` says what
+  the data need; and :doc:`Proofs That a Fit Has a Solution` has written proofs.
+  ``SOLVED_MODELS.md`` in the source repository has each solved model beside the page it
+  is worked out on and its Lean theorems.
 - **Proofs that a machine has checked.** The proofs about the best answer of a Weibull,
   many of those for other distributions and Weibull regressions, and most of those for
   ``KaplanMeier``, ``Turnbull``, ``NelsonAalen``, ``FlemingHarrington`` and the

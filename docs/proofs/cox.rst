@@ -3,6 +3,15 @@
 The Cox Partial Likelihood
 ==========================
 
+.. What Lean has, written by scripts/proof_record.py: edit LEAN in
+   surpyval/utils/theorems.py
+
+**Not checked by Lean.** What this page shows is worked out here, and Lean has not
+checked it, also where this page calls it proven. :doc:`/What Is Proven` says what the
+difference is.
+
+.. (the end of what Lean has)
+
 This page says when the partial likelihood of ``CoxPH`` has a best answer, when
 it has only one, and how a fit is proven to have reached it. It covers every way
 of handling ties (``breslow``, ``efron``, ``exact`` and

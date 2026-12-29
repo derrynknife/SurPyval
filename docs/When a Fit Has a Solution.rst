@@ -15,14 +15,15 @@ guarantees that the fitting method has a solution, one or more. Then:
 - nothing is refused, or let through, by a rule of thumb.
 
 This page gives the conditions known so far, and says for each model what is in
-the package and on what grounds, what is written and still being checked, and
-what is open. It is not finished.
+the package and on what grounds, and what is open. It is not finished.
 
-A claim here is **proven** only where it names a written theorem, on
-:doc:`Proofs That a Fit Has a Solution` or a page like it. It is **argued** where
-the reasoning is in the code's documentation and has not been written out as a
-proof, and **written, not read** where it has, and nobody but its author has
-checked it yet. :doc:`Proof Record` has every row in detail.
+A claim here is **proven** only where `Lean <https://lean-lang.org>`__, a program that
+accepts a proof only if nothing is missing, has checked the whole of it. It is
+**worked out, not checked by Lean** where it names theorems that are written out in this
+documentation, on :doc:`Proofs That a Fit Has a Solution` or a page like it: they can be
+wrong. It is **argued** where the reasoning is only in the code's documentation.
+:doc:`What Is Proven` has the first kind on one page, and :doc:`Proof Record` has every row
+in detail.
 
 What counts as a solution
 -------------------------
@@ -152,7 +153,7 @@ which data each of them explains too well. Three outcomes are possible:
 - the rows do not settle it, but the best limit can be worked out. Then the fit
   has to beat it: a fit that does proves that there is a solution, and one that
   does not reports ``"no finite maximum"``;
-- the limits are not known, or not all. Then nothing is proven either way.
+- the limits are not known, or not all. Then nothing is known either way.
 
 Whether there is a solution is the first question. The second is whether the
 answer returned is one: see "Proof of the maximum" in
@@ -368,7 +369,7 @@ In the tables below:
   says that it ended without a finite maximum.)
 - **Condition mostly checked**: the rows settle it for most data. For the rest,
   the fit has to beat the best limit, or it reports ``"no finite maximum"``.
-  *That label is no proof.* It says that the fit ended at the limit of its
+  *That label alone does not settle it.* It says that the fit ended at the limit of its
   parameters, and is no better than that limit. That there is no solution is
   shown only where ``model.maximum_exists`` is ``False``, or the data were
   refused.
@@ -382,8 +383,8 @@ In the tables below:
 - **Open**: neither. The fit is checked to be at a peak, and ``model.maximum`` is
   ``"not proven"``. Some data that have no solution may still be refused.
 
-Each is followed by its grounds: *proven* or *written, not read*, with the
-theorems that it rests on, or *argued*. Where a table names no theorem for what
+Each is followed by its grounds: *proven* or *worked out, not checked by Lean*, with
+the theorems that it rests on, or *argued*. Where a table names no theorem for what
 the data need, that is argued.
 
 "Fit argued" with no word of a condition means that there is a solution wherever
@@ -487,13 +488,13 @@ not pass the check will not be.
 
 .. include:: solution_tables/checking.inc
 
-What is asked of a proof
+What is asked of a claim
 ------------------------
 
-A claim is called proven only when all of this is there (with all but the
-reading it is called *written, not read*):
+A claim is called *proven* only where Lean has checked the whole of it. One that is
+*worked out, not checked by Lean* has all of this:
 
-1. the condition or the ceiling as a theorem, with its proof written out, every
+1. the condition or the ceiling as a theorem, written out with its reasons, every
    way to the edge of the parameters' range named, and what it does not cover
    said;
 2. an allowance for rounding wherever two numbers are compared. (For a fit it may
@@ -503,8 +504,8 @@ reading it is called *written, not read*):
 3. a reading of the mathematics, step by step, by someone who did not write it,
    and then of the code: does it do what the theorem says?
 
-Random samples prove nothing. They are used to look for mistakes, in a proof and
-in the code.
+None of that makes it certain. Random samples do not either: they are used to look for
+mistakes, in the mathematics and in the code.
 
-Data are refused only on a proof or an argument that they have no solution. Where
+Data are refused only on one of these grounds, or an argument, that they have no solution. Where
 neither settles a sample, the fit runs, and says ``"not proven"``.
