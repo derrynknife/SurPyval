@@ -1,6 +1,6 @@
 # truncated_regressions.rst in Lean
 
-So far: Lemmas 1 to 19, Theorems 1 to 11 and 13, and Corollaries 1 to 3 and 13. So all that a "verified" rests on is here, and when there is a best answer by the rows. (What
+So far: Lemmas 1 to 19, Theorems 1 to 11, 13, 19 and 20, and Corollaries 1 to 3 and 13. So all that a "verified" rests on is here, and when there is a best answer by the rows. (What
 other files have of the later theorems for the Weibull is not in the table yet.) The theorems are in the namespace `Surpyval.TruncatedRegressions`,
 in files that begin `TruncatedRegressions`; the table gives the rest of each name. A cell is `Cell` (points `P`, directions `D`, as many as one likes), a plane is its
 values at the points and its slopes along the directions, and `IsCeiling c M g π π'` says that the plane is a ceiling of `g` on the part of the cell in `M`, a set
@@ -49,6 +49,8 @@ such as `b > 0`. What a row adds is `rowTerm`, made from the law's distribution 
 | Corollary 13 | With the shape held the log-likelihood of (a) is strictly concave. | Any shape held above 0 | `one_peak_held` | `OnePeak` | |
 | Theorem 11 | Exactly when there is a best answer: no mix as in Theorem 6 (b), no rule, and a rise from the best law at the edge, if there is one. | (a) smallest value, failures and running units with late entry; an Exponential, by the first alone; (b) normal, failures in any windows | `late_best_iff`, `late_edge_is_the_limit`, `exponential_late_best_iff`; `normal_edge_best_iff`, `edge_is_the_limit`, `edgeRise_is_the_slope` | `EdgeSmall`, `LateBest`; `Edge`, `EdgeNormal`, `EdgeBest` | |
 | Theorem 13 | A climb goes to the best answer. | The kinds of Theorem 10 with 1 to 3 of Theorem 7, or as under Theorem 11; any smooth parameters | `climb_to_best_of_three`, `climb_arrives`; `late_climb_arrives`, `normal_climb_arrives` | `Climb`, `LateBest`, `EdgeBest` | |
+| Theorem 19 | The logistic law's limits, of the tail ways, the flat way and the steep ways: (a) each is reached, (b) the log-likelihood runs off to nothing higher, (c) there is a best answer exactly if some regression reaches them all. | Any rows, full rank | `logistic_limits_reached`, `logistic_runs_off`, `logistic_best_iff_reaches` | `WayRows`, `FlatRows`, `Steep`, `EveryLogistic` | |
+| Theorem 20 | The same for the normal law, with the exponential and the steep ways. | Any rows, full rank, no mix as in Theorem 6 (b) | `normal_limits_reached`, `normal_runs_off`, `normal_best_iff_reaches` | `NormalFar`, `NormalRates`, `Steep`, `EveryNormal` | |
 
 ## Read this first
 
@@ -61,6 +63,9 @@ such as `b > 0`. What a row adds is `rowTerm`, made from the law's distribution 
   and a mean at most the end of its stretch (`J_slopes`).
 - In Theorem 11 "the laws at the edge" are `lateSum` at `b = 0` and `normalSum` at `q = 0`. That these are the limits of the log-likelihood, and that `lateRise` and `edgeRise` are its slopes there, are
   theorems too (`late_edge_is_the_limit`, `late_slope`, `edge_is_the_limit`, `edgeRise_is_the_slope`). For the normal law `EdgeLaw` says that the law has a finite integral in every window.
+- In Theorems 19 and 20 "not above the least upper bound of the limits" is: not above any number that no limit is above. So with no way at all the log-likelihood can only fall to minus infinity.
+  The share under `e^(b v)` is in closed form (`expShare`, by `e^(b v)` at the ends), that under `e^(-b v)` is the same with the ages turned round (`turned`), and the share under `e^(-H v)` is
+  the row of the normal law at `q = 0` (`normalRow`).
 - "Rule", "starts inside" and "ends inside" are `Agrees`, `StartsInside` and `EndsInside`: an exact failure always starts inside its window, and ends inside it unless it is at its end.
 - The three laws are one in Theorems 6 to 9: a law whose log density has a slope that falls strictly, is 0 at 0 (`Peaked`) and is at most `1 + abs(z)` (`Tame`). `small_tame`, `logis_tame` and
   `norm_tame` say that the three are such.
