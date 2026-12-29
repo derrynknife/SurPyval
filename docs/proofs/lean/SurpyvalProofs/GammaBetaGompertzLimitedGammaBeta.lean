@@ -1,5 +1,6 @@
 import SurpyvalProofs.GammaBetaGompertzLimitedGompertz
 import SurpyvalProofs.GammaBetaGompertzBetaOneSided
+import SurpyvalProofs.GammaBetaGompertzHeldFits
 
 /-!
 # A limited share without exact failures: the Gamma and the Beta
@@ -177,10 +178,95 @@ theorem gamma_limited_iff (ne : E.Nonempty) (pos : ∀ x ∈ E, 0 < x) (h : ∀ 
     exact ⟨p', hp', _, _, exp_pos _, exp_pos _, l⟩
   · rintro ⟨p, hp, k, r, hk, hr, l⟩
     obtain ⟨p', hp', m, -, best⟩ := q.2 ⟨p, hp, (log k, log k - log r), mem_univ _, by simpa only [sub_sub_cancel, exp_log hk, exp_log hr] using l⟩
-    refine ⟨p', hp', _, _, exp_pos _, exp_pos _, fun p'' h1 k' r' hk' hr' => ?_⟩
+    refine ⟨p', hp', exp m.1, exp (m.1 - m.2), exp_pos _, exp_pos _, fun p'' h1 k' r' hk' hr' => ?_⟩
     have := best p'' h1 (log k', log k' - log r') (mem_univ _)
     simpa only [sub_sub_cancel, exp_log hk', exp_log hr'] using this
+
+/-! ## The Beta -/
+
+open GammaBetaGompertzBetaLaw GammaBetaGompertzBetaOneAge GammaBetaGompertzBetaOneSided GammaBetaGompertzBetaWays
+
+/-- With `a + b` large, an age `δ` away from the mean has at most `ε` on its far side. -/
+lemma beta_sharp {δ ε : ℝ} (hδ : 0 < δ) (hε : 0 < ε) : ∃ N₀ : ℝ, 0 < N₀ ∧ ∀ a b : ℝ, 0 < a → 0 < b → N₀ ≤ a + b → ∀ x ∈ Ioo (0 : ℝ) 1, (x ≤ a / (a + b) - δ → 1 - betaSurv a b x ≤ ε) ∧ (a / (a + b) + δ ≤ x → betaSurv a b x ≤ ε) := by
+  have T : Tendsto (fun N : ℝ => exp (1 - (δ / 2) ^ 2 * N)) atTop (𝓝 0) := by
+    refine tendsto_exp_atBot.comp ((tendsto_atBot_add_const_left _ (1 : ℝ) (tendsto_neg_atTop_atBot.comp (tendsto_id.const_mul_atTop (by positivity : 0 < (δ / 2) ^ 2)))).congr fun N => ?_)
+    simp only [Function.comp, id]; ring
+  obtain ⟨N₀, h⟩ := eventually_atTop.1 (T.eventually (gt_mem_nhds hε))
+  refine ⟨max N₀ 1, by positivity, fun a b ha hb hN x hx => ⟨fun k => ?_, fun k => ?_⟩⟩
+  · have t := tail_down ha hb (d := δ / 2) (y := x) (by positivity) hx.1.le (by linarith)
+    rw [← both_sides ha hb hx.1.le]
+    exact t.trans (h _ ((le_max_left _ _).trans hN)).le
+  · have t := tail_up ha hb (d := δ / 2) (y := x) (by positivity) hx.2.le (by linarith)
+    have m := ch_mono ha hb (Ioi_subset_Ici_self : Ioi x ⊆ Ici x)
+    have e : betaSurv a b x = ch a b (Ioi x) := (law ha hb).2.2 x hx.1.le
+    rw [e]; exact (m.trans t).trans (h _ ((le_max_left _ _).trans hN)).le
+
+/-- The Beta gathers at any age between 0 and 1, and far out it has gathered at one or spread out flat. -/
+lemma beta_limited (ne : E.Nonempty) (ins : ∀ x ∈ E, x ∈ Ioo (0 : ℝ) 1) : Limited E Both fun v => betaSurv v.1 v.2 := by
+  obtain ⟨g, g0, gap⟩ := apart E
+  exact {
+  ne := ne
+  pos := fun x hx => (ins x hx).1
+  start := fun v hv => surv_one hv.1 hv.2
+  fall := fun v hv x y hx _ h => GammaBetaGompertzBetaOneAge.surv_falls hv.1 hv.2 (hx.imp id (ins x)) h
+  live := fun v hv x hx => surv_pos hv.1 hv.2 (ins x hx)
+  cont := fun x hx => surv_cont (ins x hx)
+  gathers := fun t ht α h0 h1 ε hε => by
+    obtain ⟨N₀, n0, sharp⟩ := beta_sharp (δ := g / 2) (ε := min ε (min (α / 2) ((1 - α) / 2))) (by positivity) (lt_min hε (lt_min (by linarith) (by linarith)))
+    obtain ⟨a, a0, a1, e⟩ := split_for n0 (ins t ht) (by linarith : 0 < 1 - α) (by linarith)
+    have b0 : 0 < N₀ - a := by linarith
+    have k := sharp a (N₀ - a) a0 b0 (by linarith)
+    have le1 : min ε (min (α / 2) ((1 - α) / 2)) ≤ ε := min_le_left _ _
+    have le2 : min ε (min (α / 2) ((1 - α) / 2)) ≤ α / 2 := (min_le_right _ _).trans (min_le_left _ _)
+    have le3 : min ε (min (α / 2) ((1 - α) / 2)) ≤ (1 - α) / 2 := (min_le_right _ _).trans (min_le_right _ _)
+    set μ := a / (a + (N₀ - a))
+    have n1 : μ - g / 2 < t := by by_contra j; have := (k t (ins t ht)).1 (not_lt.1 j); linarith
+    have n2 : t < μ + g / 2 := by by_contra j; have := (k t (ins t ht)).2 (not_lt.1 j); linarith
+    exact ⟨(a, N₀ - a), ⟨a0, b0⟩, by simp only; linarith, fun x hx h => ((k x (ins x hx)).1 (by have := gap x hx t ht h; linarith)).trans le1, fun x hx h => ((k x (ins x hx)).2 (by have := gap t ht x hx h; linarith)).trans le1⟩
+  leaves := fun ε hε => by
+    obtain ⟨R, R0, sharp⟩ := beta_sharp (δ := g / 2) (by positivity) hε
+    obtain ⟨C, C0, hC⟩ := dens_flat R
+    obtain ⟨D, D0, hD⟩ := GammaBetaGompertzGammaOneSided.list_bound E.toList odds
+    set η := ε / (C * (2 * D + 1)) with hη
+    have η0 : 0 < η := by positivity
+    refine ⟨Icc η R ×ˢ Icc η R, fun v hv => ⟨η0.trans_le hv.1.1, η0.trans_le hv.2.1⟩, isCompact_Icc.prod isCompact_Icc, ?_⟩
+    rintro ⟨a, b⟩ ⟨ha, hb⟩ hK
+    simp only at ha hb ⊢
+    rcases le_or_gt R (a + b) with hN | hN
+    · have s := sharp a b ha hb hN
+      have k := gathered_at (F := fun x => 1 - betaSurv a b x) (y := fun x => x) (c := a / (a + b)) (δ := g / 2) (ε := ε) ne (fun x hx z hz h => by have := gap x hx z hz h; linarith) (by positivity) (fun x hx h => (s x (ins x hx)).1 h) fun x hx h => by rw [sub_sub_cancel]; exact (s x (ins x hx)).2 h
+      exact Or.inl (by simpa only [sub_sub_cancel] using k)
+    · refine Or.inr fun x hx y hy => ?_
+      have h1 : a ≤ R := by linarith
+      have h2 : b ≤ R := by linarith
+      have hm : min a b < η := by
+        by_contra h; push Not at h
+        exact hK ⟨⟨h.trans (min_le_left _ _), h1⟩, h.trans (min_le_right _ _), h2⟩
+      have m0 : 0 < min a b := lt_min ha hb
+      have one : ∀ x ∈ E, ∀ y ∈ E, x < y → |betaSurv a b x - betaSurv a b y| ≤ ε := fun x hx y hy h => by
+        have d1 := abs_le.1 (hD x (Finset.mem_toList.2 hx))
+        have d2 := abs_le.1 (hD y (Finset.mem_toList.2 hy))
+        obtain ⟨i, ei⟩ := odds_integral (ins x hx) (ins y hy) h.le
+        have := setIntegral_mono_on ((beta_integrable (v := (a, b)) ⟨ha, hb⟩).1.integrableOn (s := Ioc x y)) (i.const_mul (C * min a b)) measurableSet_Ioc fun u hu => hC a b ha hb h1 h2 u ⟨(ins x hx).1.trans hu.1, hu.2.trans_lt (ins y hy).2⟩
+        rw [← chance_diff ha hb (ins x hx) h.le, integral_const_mul, ei] at this
+        rw [abs_of_pos (sub_pos.2 (GammaBetaGompertzBetaOneAge.surv_falls ha hb (Or.inr (ins x hx)) h))]
+        refine this.trans ?_
+        have u1 : C * min a b * (odds y - odds x) ≤ C * min a b * (2 * D + 1) := mul_le_mul_of_nonneg_left (by linarith) (by positivity)
+        have u2 : C * min a b * (2 * D + 1) ≤ C * η * (2 * D + 1) := mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_left hm.le C0.le) (by positivity)
+        have u3 : C * η * (2 * D + 1) = ε := by rw [hη]; field_simp
+        linarith
+      rcases lt_trichotomy x y with h | h | h
+      · exact one x hx y hy h
+      · rw [h, sub_self, abs_zero]; exact hε.le
+      · rw [abs_sub_comm]; exact one y hy x hx h }
+
+/-- **Theorem 18 (ii)** of gamma_beta_gompertz.rst for the Beta: a limited share, rows without truncation, no failed row an exact failure, and all ages of the rows, `E`, between 0 and 1. There is a best answer exactly when some member is at least level with the best step. -/
+theorem beta_limited_iff (ne : E.Nonempty) (ins : ∀ x ∈ E, x ∈ Ioo (0 : ℝ) 1) (h : ∀ row ∈ rows, Known E row) :
+    (∃ p ∈ Ioc (0 : ℝ) 1, ∃ v ∈ Both, ∀ p' ∈ Ioc (0 : ℝ) 1, ∀ v' ∈ Both, limLik rows p' (betaDens v'.1 v'.2) (betaSurv v'.1 v'.2) ≤ limLik rows p (betaDens v.1 v.2) (betaSurv v.1 v.2)) ↔
+      ∃ p ∈ Ioc (0 : ℝ) 1, ∃ v ∈ Both, stepBest rows E ≤ exp (limLik rows p (betaDens v.1 v.2) (betaSurv v.1 v.2)) :=
+  limited_iff (beta_limited ne ins) h fun v => betaDens v.1 v.2
 
 end Surpyval.GammaBetaGompertzLimited
 
 #print axioms Surpyval.GammaBetaGompertzLimited.gamma_limited_iff
+#print axioms Surpyval.GammaBetaGompertzLimited.beta_limited_iff
