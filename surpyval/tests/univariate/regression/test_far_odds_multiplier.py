@@ -10,6 +10,7 @@ import numpy as np
 import pytest
 
 import surpyval as sp
+from surpyval.tests._helpers import warnings_are_errors
 from surpyval.univariate.regression import _fit_skeleton
 from surpyval.univariate.regression._likelihood import regression_neg_ll
 
@@ -226,8 +227,7 @@ def test_a_scale_far_out_is_no_run_off(moved):
 )
 def test_a_peak_is_never_said_to_rise(s, best):
     x, z, c = _far_sample(s)
-    with warnings.catch_warnings():
-        warnings.simplefilter("error")
+    with warnings_are_errors():
         model = sp.PO(sp.Weibull).fit(x, Z=z[:, None], c=c)
     assert model.maximum in ("verified", "not proven")
     np.testing.assert_allclose(model.neg_ll(), best, atol=2e-6)
@@ -308,9 +308,8 @@ def _standard_errors_in_full(model, x, Z, c):
 )  # fmt: skip
 def test_standard_errors_with_the_baseline_far_off(x, z, c):
     """They were 20% and 40% too small, with no word."""
-    with warnings.catch_warnings():
+    with warnings_are_errors():
         # (nor is either a baseline that runs off: the slopes are 0 there)
-        warnings.simplefilter("error")
         model = sp.PO(sp.Weibull).fit(x, Z=np.array(z)[:, None], c=c)
         low, high = model.param_cb("coef_0")
     assert model.maximum == "not proven"
