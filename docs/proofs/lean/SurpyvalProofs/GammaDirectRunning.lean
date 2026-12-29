@@ -125,6 +125,9 @@ lemma slopes_le (a b κ₂ : ℝ) : ∃ C, 1 ≤ C ∧ ∀ κ θ τ, κ ≤ κ�
 
 /-! ## Integrals over the ages above `c` -/
 
+/-- The integral of `W e^g` over a set `s` of logs of ages. -/
+noncomputable def cutOn (s : Set ℝ) (W : ℝ → ℝ) (κ θ : ℝ) : ℝ := ∫ τ in s, W τ * exp (gOf κ θ τ)
+
 /-- The integral of `W e^g` over the logs of the ages above `q`. -/
 noncomputable def cut (q : ℝ) (W : ℝ → ℝ) (κ θ : ℝ) : ℝ := ∫ τ in Ioi q, W τ * exp (gOf κ θ τ)
 
@@ -151,14 +154,14 @@ lemma integrable_cut {W : ℝ → ℝ} (hW : Continuous W) {C κ θ : ℝ} (h : 
     _ = C * ((1 + pOf κ θ τ) ^ 3 * exp (gOf κ θ τ)) := by ring
     _ ≤ C * B τ := mul_le_mul_of_nonneg_left (b κ θ τ le_rfl le_rfl le_rfl) hC
 
-section Moving
+section MovingOn
 
-variable (q κ θ a b : ℝ)
+variable (s : Set ℝ) (κ θ a b : ℝ)
 
 /-- **The slope of an integral of `W e^g` along the line**, where `W` and its slope `W'` are at most a number times `1 + P` squared and cubed. -/
-lemma hasDerivAt_cut {W W' : ℝ → ℝ → ℝ} (hW : ∀ h, Continuous (W h)) (hW' : ∀ h, Continuous (W' h)) (d : ∀ h τ, HasDerivAt (fun h => W h τ) (W' h τ) h) (h₀ C : ℝ)
+lemma hasDerivAt_cutOn {W W' : ℝ → ℝ → ℝ} (hW : ∀ h, Continuous (W h)) (hW' : ∀ h, Continuous (W' h)) (d : ∀ h τ, HasDerivAt (fun h => W h τ) (W' h τ) h) (h₀ C : ℝ)
     (c1 : ∀ h, |h - h₀| ≤ 1 → ∀ τ, |W h τ| ≤ C * (1 + pOf (κ + h * a) (θ + h * b) τ) ^ 2) (c2 : ∀ h, |h - h₀| ≤ 1 → ∀ τ, |W' h τ| ≤ C * (1 + pOf (κ + h * a) (θ + h * b) τ) ^ 3) :
-    HasDerivAt (fun h => cut q (W h) (κ + h * a) (θ + h * b)) (cut q (fun τ => W' h₀ τ + W h₀ τ * gOne a b (κ + h₀ * a) (θ + h₀ * b) τ) (κ + h₀ * a) (θ + h₀ * b)) h₀ := by
+    HasDerivAt (fun h => cutOn s (W h) (κ + h * a) (θ + h * b)) (cutOn s (fun τ => W' h₀ τ + W h₀ τ * gOne a b (κ + h₀ * a) (θ + h₀ * b) τ) (κ + h₀ * a) (θ + h₀ * b)) h₀ := by
   obtain ⟨K, hK, k1⟩ := slopes_le a b (κ + (|h₀| + 1) * |a|)
   obtain ⟨B, hB, bB⟩ := box_bound (κ - (|h₀| + 1) * |a|) (κ + (|h₀| + 1) * |a|) (|θ| + (|h₀| + 1) * |b|)
   have hC : 0 ≤ C := by
@@ -174,7 +177,7 @@ lemma hasDerivAt_cut {W W' : ℝ → ℝ → ℝ} (hW : ∀ h, Continuous (W h))
     refine integrable_cut (hW h) (C := C) fun τ => (c1 h hh τ).trans ?_
     have hp := pOf_nonneg (κ + h * a) (θ + h * b) τ
     exact mul_le_mul_of_nonneg_left (pow_le_pow_right₀ (by linarith) (by norm_num)) hC
-  refine (hasDerivAt_integral_of_dominated_loc_of_deriv_le (μ := volume.restrict (Ioi q)) (F := fun h τ => W h τ * exp (gOf (κ + h * a) (θ + h * b) τ))
+  refine (hasDerivAt_integral_of_dominated_loc_of_deriv_le (μ := volume.restrict s) (F := fun h τ => W h τ * exp (gOf (κ + h * a) (θ + h * b) τ))
     (F' := fun h τ => (W' h τ + W h τ * gOne a b (κ + h * a) (θ + h * b) τ) * exp (gOf (κ + h * a) (θ + h * b) τ)) (x₀ := h₀) (s := Metric.ball h₀ 1) (bound := fun τ => (C + C * K) * B τ)
     (Metric.ball_mem_nhds h₀ one_pos) (Eventually.of_forall fun h => ((hW h).mul (continuous_exp.comp (continuous_gOf _ _))).aestronglyMeasurable) (hint h₀ (by simp)).integrableOn
     ((((hW' h₀).add ((hW h₀).mul (continuous_gOne _ _ _ _))).mul (continuous_exp.comp (continuous_gOf _ _))).aestronglyMeasurable) ?_ (hB.const_mul _).integrableOn ?_).2
@@ -198,6 +201,18 @@ lemma hasDerivAt_cut {W W' : ℝ → ℝ → ℝ} (hW : ∀ h, Continuous (W h))
     refine ((d h τ).mul (slope_one κ θ a b τ h).exp).congr_deriv ?_
     ring
 
+end MovingOn
+
+section Moving
+
+variable (q κ θ a b : ℝ)
+
+/-- The same over the ages above `q`. -/
+lemma hasDerivAt_cut {W W' : ℝ → ℝ → ℝ} (hW : ∀ h, Continuous (W h)) (hW' : ∀ h, Continuous (W' h)) (d : ∀ h τ, HasDerivAt (fun h => W h τ) (W' h τ) h) (h₀ C : ℝ)
+    (c1 : ∀ h, |h - h₀| ≤ 1 → ∀ τ, |W h τ| ≤ C * (1 + pOf (κ + h * a) (θ + h * b) τ) ^ 2) (c2 : ∀ h, |h - h₀| ≤ 1 → ∀ τ, |W' h τ| ≤ C * (1 + pOf (κ + h * a) (θ + h * b) τ) ^ 3) :
+    HasDerivAt (fun h => cut q (W h) (κ + h * a) (θ + h * b)) (cut q (fun τ => W' h₀ τ + W h₀ τ * gOne a b (κ + h₀ * a) (θ + h₀ * b) τ) (κ + h₀ * a) (θ + h₀ * b)) h₀ :=
+  hasDerivAt_cutOn (Ioi q) κ θ a b hW hW' d h₀ C c1 c2
+
 /-! ## The three slopes -/
 
 lemma line_abs_one {κ θ : ℝ} (τ : ℝ) : |(1 : ℝ)| ≤ 1 * (1 + pOf κ θ τ) ^ 2 := by
@@ -210,28 +225,30 @@ lemma near_ceiling (κ a : ℝ) {h h₀ : ℝ} (hh : |h - h₀| ≤ 1) : κ + h 
   have h2 : |h * a| ≤ (|h₀| + 1) * |a| := by rw [abs_mul]; exact mul_le_mul_of_nonneg_right h1 (abs_nonneg _)
   linarith [(abs_le.1 h2).2]
 
+variable (s : Set ℝ)
+
 /-- `J₀' = ∫ g' e^g`. -/
-lemma cut_one (h₀ : ℝ) : HasDerivAt (fun h => cut q (fun _ => 1) (κ + h * a) (θ + h * b)) (cut q (gOne a b (κ + h₀ * a) (θ + h₀ * b)) (κ + h₀ * a) (θ + h₀ * b)) h₀ := by
-  have d := hasDerivAt_cut q κ θ a b (W := fun _ _ => 1) (W' := fun _ _ => 0) (fun _ => continuous_const) (fun _ => continuous_const) (fun h τ => hasDerivAt_const h (1 : ℝ)) h₀ 1
+lemma cutOn_one (h₀ : ℝ) : HasDerivAt (fun h => cutOn s (fun _ => 1) (κ + h * a) (θ + h * b)) (cutOn s (gOne a b (κ + h₀ * a) (θ + h₀ * b)) (κ + h₀ * a) (θ + h₀ * b)) h₀ := by
+  have d := hasDerivAt_cutOn s κ θ a b (W := fun _ _ => 1) (W' := fun _ _ => 0) (fun _ => continuous_const) (fun _ => continuous_const) (fun h τ => hasDerivAt_const h (1 : ℝ)) h₀ 1
     (fun h _ τ => line_abs_one τ) (fun h _ τ => by have := pOf_nonneg (κ + h * a) (θ + h * b) τ; rw [abs_zero]; positivity)
   simpa using d
 
 /-- `J₁' = ∫ (g'' + g'²) e^g`. -/
-lemma cut_two (h₀ : ℝ) : HasDerivAt (fun h => cut q (gOne a b (κ + h * a) (θ + h * b)) (κ + h * a) (θ + h * b))
-    (cut q (fun τ => gTwo a b (κ + h₀ * a) (θ + h₀ * b) τ + gOne a b (κ + h₀ * a) (θ + h₀ * b) τ * gOne a b (κ + h₀ * a) (θ + h₀ * b) τ) (κ + h₀ * a) (θ + h₀ * b)) h₀ := by
+lemma cutOn_two (h₀ : ℝ) : HasDerivAt (fun h => cutOn s (gOne a b (κ + h * a) (θ + h * b)) (κ + h * a) (θ + h * b))
+    (cutOn s (fun τ => gTwo a b (κ + h₀ * a) (θ + h₀ * b) τ + gOne a b (κ + h₀ * a) (θ + h₀ * b) τ * gOne a b (κ + h₀ * a) (θ + h₀ * b) τ) (κ + h₀ * a) (θ + h₀ * b)) h₀ := by
   obtain ⟨K, hK, k1⟩ := slopes_le a b (κ + (|h₀| + 1) * |a|)
-  refine hasDerivAt_cut q κ θ a b (fun h => continuous_gOne _ _ _ _) (fun h => continuous_gTwo _ _ _ _) (fun h τ => slope_two κ θ a b τ h) h₀ K (fun h hh τ => ?_) (fun h hh τ => ?_)
+  refine hasDerivAt_cutOn s κ θ a b (fun h => continuous_gOne _ _ _ _) (fun h => continuous_gTwo _ _ _ _) (fun h τ => slope_two κ θ a b τ h) h₀ K (fun h hh τ => ?_) (fun h hh τ => ?_)
   · have hp := pOf_nonneg (κ + h * a) (θ + h * b) τ
     exact (k1 _ _ τ (near_ceiling κ a hh)).1.trans (mul_le_mul_of_nonneg_left (le_self_pow₀ (by linarith) (by norm_num)) (by linarith))
   · have hp := pOf_nonneg (κ + h * a) (θ + h * b) τ
     exact (k1 _ _ τ (near_ceiling κ a hh)).2.1.trans (mul_le_mul_of_nonneg_left (le_self_pow₀ (by linarith) (by norm_num)) (by linarith))
 
 /-- `J₂' = ∫ (g''' + 3 g' g'' + g'³) e^g`. -/
-lemma cut_three (h₀ : ℝ) : HasDerivAt (fun h => cut q (fun τ => gTwo a b (κ + h * a) (θ + h * b) τ + gOne a b (κ + h * a) (θ + h * b) τ * gOne a b (κ + h * a) (θ + h * b) τ) (κ + h * a) (θ + h * b))
-    (cut q (fun τ => gThree a b (κ + h₀ * a) (θ + h₀ * b) τ + 3 * (gOne a b (κ + h₀ * a) (θ + h₀ * b) τ * gTwo a b (κ + h₀ * a) (θ + h₀ * b) τ) + gOne a b (κ + h₀ * a) (θ + h₀ * b) τ ^ 3)
+lemma cutOn_three (h₀ : ℝ) : HasDerivAt (fun h => cutOn s (fun τ => gTwo a b (κ + h * a) (θ + h * b) τ + gOne a b (κ + h * a) (θ + h * b) τ * gOne a b (κ + h * a) (θ + h * b) τ) (κ + h * a) (θ + h * b))
+    (cutOn s (fun τ => gThree a b (κ + h₀ * a) (θ + h₀ * b) τ + 3 * (gOne a b (κ + h₀ * a) (θ + h₀ * b) τ * gTwo a b (κ + h₀ * a) (θ + h₀ * b) τ) + gOne a b (κ + h₀ * a) (θ + h₀ * b) τ ^ 3)
       (κ + h₀ * a) (θ + h₀ * b)) h₀ := by
   obtain ⟨K, hK, k1⟩ := slopes_le a b (κ + (|h₀| + 1) * |a|)
-  have d := hasDerivAt_cut q κ θ a b (W := fun h τ => gTwo a b (κ + h * a) (θ + h * b) τ + gOne a b (κ + h * a) (θ + h * b) τ * gOne a b (κ + h * a) (θ + h * b) τ)
+  have d := hasDerivAt_cutOn s κ θ a b (W := fun h τ => gTwo a b (κ + h * a) (θ + h * b) τ + gOne a b (κ + h * a) (θ + h * b) τ * gOne a b (κ + h * a) (θ + h * b) τ)
     (W' := fun h τ => gThree a b (κ + h * a) (θ + h * b) τ + 2 * gOne a b (κ + h * a) (θ + h * b) τ * gTwo a b (κ + h * a) (θ + h * b) τ)
     (fun h => (continuous_gTwo _ _ _ _).add ((continuous_gOne _ _ _ _).mul (continuous_gOne _ _ _ _)))
     (fun h => (continuous_gThree _ _ _ _).add ((continuous_const.mul (continuous_gOne _ _ _ _)).mul (continuous_gTwo _ _ _ _)))
@@ -260,6 +277,18 @@ lemma cut_three (h₀ : ℝ) : HasDerivAt (fun h => cut q (fun τ => gTwo a b (�
     have m2 : K * Q ≤ K * Q ^ 3 := mul_le_mul_of_nonneg_left (le_self_pow₀ hQ (by norm_num)) hK0
     have m3 : K ^ 2 * Q ^ 2 ≤ K ^ 2 * Q ^ 3 := mul_le_mul_of_nonneg_left (pow_le_pow_right₀ hQ (by norm_num)) (by positivity)
     linarith
+
+/-- The same above `q`. -/
+lemma cut_one (h₀ : ℝ) : HasDerivAt (fun h => cut q (fun _ => 1) (κ + h * a) (θ + h * b)) (cut q (gOne a b (κ + h₀ * a) (θ + h₀ * b)) (κ + h₀ * a) (θ + h₀ * b)) h₀ := cutOn_one κ θ a b (Ioi q) h₀
+
+/-- The same above `q`. -/
+lemma cut_two (h₀ : ℝ) : HasDerivAt (fun h => cut q (gOne a b (κ + h * a) (θ + h * b)) (κ + h * a) (θ + h * b))
+    (cut q (fun τ => gTwo a b (κ + h₀ * a) (θ + h₀ * b) τ + gOne a b (κ + h₀ * a) (θ + h₀ * b) τ * gOne a b (κ + h₀ * a) (θ + h₀ * b) τ) (κ + h₀ * a) (θ + h₀ * b)) h₀ := cutOn_two κ θ a b (Ioi q) h₀
+
+/-- The same above `q`. -/
+lemma cut_three (h₀ : ℝ) : HasDerivAt (fun h => cut q (fun τ => gTwo a b (κ + h * a) (θ + h * b) τ + gOne a b (κ + h * a) (θ + h * b) τ * gOne a b (κ + h * a) (θ + h * b) τ) (κ + h * a) (θ + h * b))
+    (cut q (fun τ => gThree a b (κ + h₀ * a) (θ + h₀ * b) τ + 3 * (gOne a b (κ + h₀ * a) (θ + h₀ * b) τ * gTwo a b (κ + h₀ * a) (θ + h₀ * b) τ) + gOne a b (κ + h₀ * a) (θ + h₀ * b) τ ^ 3)
+      (κ + h₀ * a) (θ + h₀ * b)) h₀ := cutOn_three κ θ a b (Ioi q) h₀
 
 end Moving
 
