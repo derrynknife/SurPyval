@@ -86,7 +86,7 @@ theorem tilt_enough {F : Family} (hF : Levels F) (h : Late D) (hk : SomeKnown D)
   have hH := rate_pos h hk
   have pos : 0 < nearSum (rate D) (pull F) (look (rate D) F) D := by
     rcases hF with rfl | rfl <;> · simp only [look]; rw [near_tilt h hH]; linarith
-  obtain ⟨a, b, ha, k⟩ := (beside hH F).above hH h.lateOr.fair h.lateOr.fall pos
+  obtain ⟨a, b, ha, k⟩ := (beside hH F).beside_above hH h.lateOr.fair h.lateOr.fall pos
   rw [rate, fails, time, fall_late_best h.lateOr (fails_pos h hk) (time_pos h hk)] at k
   exact (late_reaches_iff F h hk).mpr ⟨ht, a, b, ha, k.le⟩
 

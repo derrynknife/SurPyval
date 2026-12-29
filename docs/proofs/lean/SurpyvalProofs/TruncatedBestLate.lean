@@ -115,7 +115,7 @@ lemma above_constant {F : Family} (hF : F = .normal ∨ F = .smallest) (h : Late
     have e := near_late h hf hw
     have : 0 < 2 * (∑ i, watched (D i)) * (failMean D - middle D) := mul_pos (by positivity) (sub_pos.mpr hm)
     rcases hF with rfl | rfl <;> · simp only [pull, look]; rw [e]; exact this
-  obtain ⟨a, b, ha, k⟩ := (beside hH F).above hH h.fair h.fall pos
+  obtain ⟨a, b, ha, k⟩ := (beside hH F).beside_above hH h.fair h.fall pos
   exact ⟨a, b, ha, by rwa [fall_late_best h hf hw] at k⟩
 
 /-- **No member reaches it** if the mean is not after the middle. -/

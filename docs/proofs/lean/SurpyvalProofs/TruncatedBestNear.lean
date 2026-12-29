@@ -219,7 +219,7 @@ lemma lik_step {ι : Type*} [Fintype ι] {D : ι → LineRow} (hF : ∀ i, Fair 
 
 include B in
 /-- So some member is above the limit if `D_+ > 0`. -/
-theorem above {ι : Type*} [Fintype ι] {D : ι → LineRow} (hF : ∀ i, Fair (D i)) (hA : FallAllowed D) (hD : 0 < nearSum H lam g D) :
+theorem beside_above {ι : Type*} [Fintype ι] {D : ι → LineRow} (hF : ∀ i, Fair (D i)) (hA : FallAllowed D) (hD : 0 < nearSum H lam g D) :
     ∃ a b, 0 < a ∧ fallValue D H < L.lik D a b := by
   obtain ⟨t, h1, h2⟩ := (((B.lik_step hH hF hA).eventually (lt_mem_nhds hD)).and self_mem_nhdsWithin).exists
   have := (div_pos_iff_of_pos_right (B.e_pos t h2)).mp h1
@@ -631,13 +631,13 @@ variable {ι : Type*} [Fintype ι] {D : ι → LineRow}
 /-- **Theorem 6 (a)** of truncated.rst. If the highest limit is that of the law `exp (-H y)`, and `D_+ > 0`, there is a highest point. -/
 theorem best_beside_fall (F : Family) (hF : LevAllowed F D) (hD : Data D) (hN : NoTime D) {H : ℝ} (hH : 0 < H) (hA : FallAllowed D)
     (hB : limitTop D = (fallValue D H : ℝ)) (h : 0 < nearSum H (pull F) (look H F) D) : F.law.HasBest D := by
-  obtain ⟨a, b, ha, k⟩ := (beside hH F).above hH (fun i => (hD.legal i).fair) hA h
+  obtain ⟨a, b, ha, k⟩ := (beside hH F).beside_above hH (fun i => (hD.legal i).fair) hA h
   exact (best_iff_limits F hF hD hN).mpr ⟨a, b, ha, by rw [hB]; exact EReal.coe_le_coe_iff.mpr k.le⟩
 
 /-- **Theorem 6 (a), the mirror image**: the highest limit is that of a law that rises, `X_- (H)`. -/
 theorem best_beside_rise (F : Family) (hF : LevAllowed F D) (hD : Data D) (hN : NoTime D) {H : ℝ} (hH : 0 < H) (hA : FallAllowed (mirror D))
     (hB : limitTop D = (fallValue (mirror D) H : ℝ)) (h : 0 < nearSum H (pull (turned F)) (look H (turned F)) (mirror D)) : F.law.HasBest D := by
-  obtain ⟨a, b, ha, k⟩ := (beside hH (turned F)).above hH (fun i => ((hD.legal i).fair).flip) hA h
+  obtain ⟨a, b, ha, k⟩ := (beside hH (turned F)).beside_above hH (fun i => ((hD.legal i).fair).flip) hA h
   have e := lik_mirror (L := F.law) (D := D) a (-b)
   rw [neg_neg, ← turned_law] at e
   exact (best_iff_limits F hF hD hN).mpr ⟨a, -b, ha, by rw [hB, ← e]; exact EReal.coe_le_coe_iff.mpr k.le⟩
