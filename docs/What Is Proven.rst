@@ -24,8 +24,9 @@ So a SurPyval model says what is known of its own fit:
   cause, if a model is fitted a cause at a time; and for ``how="MPS"`` in the log of the
   product of the spacings). The number is ``model.maximum_gap``.
 - **Whether there is a best answer.** Data that are known to have none are refused with the
-  reason, or fitted with a warning. With an offset, and for a mixture, there never is one:
-  ``model.maximum`` is then ``"local maximum"`` and ``model.maximum_exists`` is ``False``.
+  reason, or fitted with a warning. With an offset, and for a mixture, there often is none
+  (a Weibull or a LogNormal with a failure at a known age, say). Then nothing warns:
+  ``model.maximum`` is ``"local maximum"`` and ``model.maximum_exists`` is ``False``.
 - **What is not known.** Any other word in ``model.maximum`` means that the fit was not
   shown to be the best (``"not applicable"``: it does not maximise a likelihood or a
   product of spacings). ``model.maximum_check()`` tries harder on request.
@@ -142,7 +143,7 @@ could be:
 - ``fit(..., solve=True)`` for a Gumbel and a GumbelLEV; and, without truncation, for an
   ExpoWeibull and a GeneralizedGamma, where there is a best answer clearly above the
   simpler laws that the family comes near to. Else the fit is that of the search, and says
-  so. Every ``solve=True`` stops after about half a minute;
+  so. Every ``solve=True`` gives up after about half a minute;
 - fits by product spacing, ``how="MPS"``, for a Weibull, Gumbel, GumbelLEV, Normal,
   LogNormal, Logistic and LogLogistic.
 
@@ -166,7 +167,7 @@ What this does not say
   *Weibull*. Whether a Weibull describes them is another question: see
   :doc:`Model Diagnostics`.
 - **The best answer is not the true one.** With few failures the best parameters can be far
-  from those of the units still to come. The bounds say how far.
+  from those of the units still to come. The bounds show how far, at the level you ask for.
 - **Some data are refused that may have a best answer**, by a rule of thumb.
   :doc:`When a Fit Has a Solution` says where.
 - **Lean has checked the mathematics, and not the program.** That SurPyval works out the

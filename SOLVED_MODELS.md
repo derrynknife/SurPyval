@@ -39,7 +39,7 @@ rest is written out on the page named, and can be wrong. *Last checked against t
 | Uniform | Any censoring, any windows, weights | [uniform_any](docs/proofs/uniform_any.rst) | No | |
 | LogNormal with an offset | A failure at a known age, any censoring, no windows | [offsets_mixtures](docs/proofs/offsets_mixtures.rst) | No | |
 
-- **Note 1.** The code takes Halley's steps at the end. Lean has Newton's from there, and Halley's only from much nearer. The
+- **Note 1.** The code takes Halley's steps at the end. Lean has Newton's from there, and Halley's only from much nearer and without late entry. The
   answer does not rest on the steps: the last look at the data says how far off the shape is, and that is in Lean. The steps
   of `weibull_one_way` are another way to the same shape, for data without late entry; the tests hold the one to the other.
 - **A LogNormal with an offset** has no best answer: its likelihood grows without end as the offset closes on the first
@@ -56,14 +56,14 @@ rest is written out on the page named, and can be wrong. *Last checked against t
 | Gumbel, GumbelLEV | The same | [solved_many_peaks](docs/proofs/solved_many_peaks.rst) | No | |
 | ExpoWeibull, GeneralizedGamma | Any censoring, no windows, where there is a best answer clearly above the simpler laws | [larger_families](docs/proofs/larger_families.rst) | No | |
 
-It stops after about half a minute, and where nothing is above the best law that the family only comes near to, the fit is
+It gives up after about half a minute, and where nothing is above the best law that the family only comes near to, the fit is
 that of the search. The model says which it was.
 
 ## Fits: with covariates, maximum likelihood
 
 | Model | Solved for | Worked out in | In Lean | Lean theorems |
 | --- | --- | --- | --- | --- |
-| `WeibullPH`, `WeibullAFT` | Any censoring, no windows, weights | [weibull_direct_regressions](docs/proofs/weibull_direct_regressions.rst) | Part: one best answer at most, and exactly when there is one; not the steps. Units that were all only found failed or running are searched for | `ph_one_top_no_windows`, `ph_top_is_best_no_windows`, `ph_best_iff_no_windows` |
+| `WeibullPH`, `WeibullAFT` | Any censoring, no windows, weights | [weibull_direct_regressions](docs/proofs/weibull_direct_regressions.rst) | Part: one best answer at most, and exactly when there is one; not the steps. Units that were all only found failed or running are searched for | `ph_one_top_no_windows`, `ph_top_is_best_no_windows`, `ph_best_iff_no_windows`, `ph_best_iff_only_censored` |
 | `AFT(LogLogistic)`, `PO(LogLogistic)`, `LogisticPO` | Any censoring, no windows, weights | [logistic_solved](docs/proofs/logistic_solved.rst) | Yes, but for how fast the last steps are, and the change of the coefficients for the two proportional odds models | as for the Logistic |
 
 ## Fits: product spacing and moments
