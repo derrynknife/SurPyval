@@ -12,3 +12,5 @@ Run from the folder above a folder `ob` that holds these scripts.
   proof before it leaves a bound to the searches, and of the proof alone.
 - `sample_291.py`: an upper bound of a median that is short, with no warning: -11.2147 (units of 1e-5),
   where the deviance is 3.6822 and the critical value 3.8415; the end is near -11.182.
+- `sample_291_units.py`: the same bound with the ages in other units; it is right where they are near 10.
+- `best.py FROM TO`: how near its best the free number of each cell of a proof is.
