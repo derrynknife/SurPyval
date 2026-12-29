@@ -158,7 +158,8 @@ least, if that is above 0, and the condition says that some such :math:`t` is be
 
 **Proposition 1.** *With late entry as well, 1 is needed (not for an Exponential). With no
 exact failure, but some unit known to have failed, there is no best answer if at some*
-:math:`k` *one age is inside every range, at no end of it.*
+:math:`k` *one age is inside every range, at no end of it (again not for an Exponential, whose
+shape is held).*
 
 *Proof.* An entry divides by a chance of at most 1, and so only raises what the proof above
 shows to have no limit. In the second case every row's chance goes to 1 along that path,
