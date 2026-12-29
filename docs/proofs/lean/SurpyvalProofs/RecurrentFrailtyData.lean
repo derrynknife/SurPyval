@@ -342,17 +342,18 @@ lemma shared_lin {κ : Type*} [Fintype κ] {power : Prop} {z : ι → κ → ℝ
 
 /-- The kinds of baseline of a type of event. -/
 inductive Baseline | power | loglinear | rate
+  deriving DecidableEq
 
 /-- The data of `CauseSpecificFrailty`. `K` are the types of event. The parameters are a level for each
 type, a shape or a slope for each type that has one, and coefficients for each type. The window `(i, k)`
 is the window `i` as it is watched for the type `k`. -/
-noncomputable def causes {κ K : Type*} [Fintype κ] [Fintype K] [DecidableEq K] (base : K → Baseline) (z : ι → κ → ℝ)
+def causes {κ K : Type*} [Fintype κ] [Fintype K] [DecidableEq K] (base : K → Baseline) (z : ι → κ → ℝ)
     (lo : ι × K → Option ℝ) (hi : ι × K → ℝ) (group : ι → γ) («at» : F → ι × K) (v : F → ℝ)
     (late : ∀ q, base q.2 ≠ .power → lo q ≠ none) (length : ∀ q, ∀ p, lo q = some p → p < hi q)
     (inside : ∀ f, v f ≤ hi («at» f) ∧ ∀ p, lo («at» f) = some p → p < v f) :
     Watch (K ⊕ {k // base k ≠ .rate} ⊕ K × κ → ℝ) (ι × K) γ F where
   level q := LinearMap.proj (Sum.inl q.2) + ∑ j, z q.1 j • LinearMap.proj (Sum.inr (Sum.inr (q.2, j)))
-  slope q := open Classical in
+  slope q :=
     if h : base q.2 ≠ .rate then LinearMap.proj (Sum.inr (Sum.inl ⟨q.2, h⟩)) else 0
   power q := base q.2 = .power
   lo := lo
