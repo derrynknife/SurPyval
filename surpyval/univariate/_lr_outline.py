@@ -622,7 +622,11 @@ class RegionOutline:
                 far = limit
             f_far = f(far)
             if f_far > 0.0:
-                out = float(brentq(f, near, far, xtol=xtol, rtol=1e-12))
+                # (far out the deviance can jump, and the halving run out of
+                # steps: where it then is will do, as it is looked at next)
+                out = float(
+                    brentq(f, near, far, xtol=xtol, rtol=1e-12, disp=False)
+                )
                 # (on the inside)
                 for back in (0.0, 1.0, 4.0):
                     if f(out - sign * back * xtol) <= 0.0:
@@ -868,7 +872,13 @@ class RegionOutline:
                 fa, fb = f(a), f(b)
                 if not fa * fb < 0:
                     return np.inf
-                return self.deviance(k, w, float(brentq(f, a, b, xtol=1e-9)))
+                v, run = brentq(
+                    f, a, b, xtol=1e-9, full_output=True, disp=False
+                )
+                # (not known, where the search did not settle on the line)
+                return (
+                    self.deviance(k, w, float(v)) if run.converged else np.inf
+                )
 
             found: list[tuple[float, int, int]] = []
             for i, (w, row) in enumerate(zip(here, rows)):

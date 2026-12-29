@@ -225,7 +225,8 @@ class EstimateAtOneHalf(LikelihoodRatioSearches):
                 if np.isnan(over):
                     return None
                 if over >= 0:
-                    log_end = brentq(excess, last, at, xtol=1e-12)
+                    # (one that has not settled is told by ``there``)
+                    log_end = brentq(excess, last, at, xtol=1e-12, disp=False)
                     end = float(np.exp(log_end))
                     there = abs(excess(log_end)) <= near
                     same = there and self._lr_same(profile(end))

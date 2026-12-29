@@ -51,6 +51,19 @@ class _Left(Exception):
     """A bound that is left to the searches, and why."""
 
 
+def _settled(
+    of: "Callable[[float], float]", a: float, b: float, xtol: float
+) -> float:
+    """Where ``of`` crosses 0 between ``a`` and ``b``; left to the searches
+    if this does not settle on it."""
+    at, run = brentq(
+        of, a, b, xtol=xtol, rtol=1e-14, full_output=True, disp=False
+    )
+    if not run.converged:
+        raise _Left("the end is not found")
+    return float(at)
+
+
 class _AtTheLimit(_Left):
     """An end that is only reached as the offset runs off."""
 
@@ -427,7 +440,7 @@ class _Region:
             over, near = self._over(log_gap, near)
             return over
 
-        return float(brentq(of, inside, there, xtol=1e-13, rtol=1e-14))
+        return _settled(of, inside, there, 1e-13)
 
     def places(self, along: Array, ray: Array) -> "tuple[Array, Array]":
         """The parameters where the rays ``ray`` (angles) leave the slices at
@@ -881,7 +894,7 @@ class _Proven(_Region):
             inside, outside = outside, outside + 2.0 * (outside - inside)
         else:
             raise _Left("no end at the limit")
-        end = float(brentq(over, inside, outside, xtol=1e-14, rtol=1e-14))
+        end = _settled(over, inside, outside, 1e-14)
         far = abs(end - hat)
         self.beyond(held(self._past(end, hat, way)))
         over(end)
