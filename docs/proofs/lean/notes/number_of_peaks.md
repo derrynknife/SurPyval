@@ -1,5 +1,7 @@
 # number_of_peaks.rst in Lean
 
+Read: READY at 66a03b64d
+
 *How Many Peaks a Likelihood Can Have.* The page rests on theorems that it quotes (K1 to K6) and Mathlib does not have. Theorem 4 needs none of them and is proven whole. The others are proven *given* the quoted ones: each is a named statement (`K1`, `K3`, `K4`, `K5`) and a hypothesis of the theorems that use it. So these
 are parts, and what is missing is the quoted theorems themselves and Lemma 3 for more than one dimension. Nothing on the page rests on (K6), and it is not here. (K2) is not used: (K3) holds what it says.
 
