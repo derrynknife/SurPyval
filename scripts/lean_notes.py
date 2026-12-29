@@ -41,6 +41,12 @@ NAME = re.compile(
     r"\W*(?P<name>(?:Theorem|Lemma|Corollary|Proposition) "
     r"[A-Z]?\d*[a-z]?)(?![\w.])(?P<part>[ ,]*(?:\([a-z0-9]+\)|\W*$|, ).*)$"
 )
+#: What a cell says where nothing is left out, with a remark or without
+NOTHING = re.compile(r"(?i)nothing(?:\.? \(.*\)?)?")
+#: Theorems whose rows nobody has read yet, of notes that somebody has
+HELD = {
+    "larger_families": ("Lemma 4", "Lemma 7", "Theorem 5", "Theorem 6"),
+}
 #: Notes that are left out for now, and why
 WAITS = {
     "truncated_open_bounds": "its corollary is not on the page yet",
@@ -124,11 +130,7 @@ def rows(text: str) -> list[Row]:
         elif not files:
             files = re.findall(r"[A-Z]\w+", cell)
         left = row.get("What is left out", "").strip(" -–.")
-        left = (
-            ""
-            if re.match(r"nothing\b", left, re.I)
-            else left.replace("**", "")
-        )
+        left = "" if NOTHING.fullmatch(left) else left.replace("**", "")
         # (in brackets: a remark, and nothing is left out)
         left = "" if left.startswith("(") and left.endswith(")") else left
         left = re.sub(r"^Not in Lean: ", "", left)
@@ -272,6 +274,8 @@ def read(note: Path) -> tuple[dict[str, Entry], list[str]]:
     ready = READY.search(text)
     if page in WAITS:
         return {}, []
+    if page in HELD:
+        found = [row for row in found if row.name not in HELD[page]]
     if ready is None:
         return {}, [f"{page}: not read yet"]
     rst = page_of(note)

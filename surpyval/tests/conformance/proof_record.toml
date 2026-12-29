@@ -793,7 +793,6 @@ existence = [
     "gg_best_iff_one_sided",
     "families_no_best_one_sided",
 ]
-fit = ["ggamma_near_normal", "ggamma_ceiling", "ggamma_exists"]
 
 [[row]]
 section = "One sample, by maximum likelihood"
@@ -2439,7 +2438,9 @@ peaks = [
     "loglogistic_offset_many_peaks",
     "lognormal_offset_many_peaks",
 ]
-climb = ["offset_no_best_answer"]
+
+[row.lean_part]
+climb = "Lean has that there is no best answer to get to on such data (``offset_no_best_answer``)."
 
 [[row]]
 section = "One sample, with an option"
@@ -2468,7 +2469,9 @@ climb = ["proofs/offsets_mixtures: Theorem 5"]
 
 [row.lean]
 none = ["offset_no_upper_limit", "offset_no_best_answer"]
-climb = ["offset_no_best_answer"]
+
+[row.lean_part]
+climb = "Lean has that there is no best answer to get to on such data (``offset_no_best_answer``)."
 
 [[row]]
 section = "One sample, with an option"
@@ -4243,7 +4246,9 @@ fit = [
 existence = ["two_clocks_best_iff_exponential"]
 peaks = ["two_clocks_exponential", "two_clocks_one_proportion"]
 climb = ["two_clocks_climb_arrives"]
-fit = ["two_clocks_exponential", "ceiling_of_slopes"]
+
+[row.lean_part]
+fit = "Lean has it (``two_clocks_exponential``, ``two_clocks_planes``) for places and slopes that the theorem asks for, and not that those of the code are such."
 
 [[row]]
 section = "Parametric regression"
@@ -4280,7 +4285,9 @@ fit = [
 [row.lean]
 peaks = ["two_clocks_exponential", "two_clocks_one_proportion"]
 climb = ["two_clocks_climb_arrives"]
-fit = ["two_clocks_exponential", "ceiling_of_slopes"]
+
+[row.lean_part]
+fit = "Lean has it (``two_clocks_exponential``, ``two_clocks_planes``) for places and slopes that the theorem asks for, and not that those of the code are such."
 
 [[row]]
 section = "Parametric regression"
@@ -4466,7 +4473,7 @@ cases = [
 ]
 needs = "With a failure seen: some failure came sooner after a service than the longest time that its item had gone without one; two failed items differ in that longest time; two differ in their number of services; and no rate puts every failure at one effective age that every other item allows."
 needs_is = "enough"
-none_where = "Some rate puts every failure at one effective age, with every other item consistent with a failure there; or every failure is at the longest time since a service of any item; or, of failures alone, their effective ages draw together fast enough as b goes to plus or minus infinity (Theorem 8 of docs/proofs/equivalence_ageing.rst): the gaps (3, 10) and (10, 1), say."
+none_where = "Some rate puts every failure at one effective age, with every other item consistent with a failure there; or, of failures and items running, every failure is at the longest time since a service of any item; or, of failures alone, their effective ages draw together fast enough as b goes to plus or minus infinity (Theorem 8 of docs/proofs/equivalence_ageing.rst): the gaps (3, 10) and (10, 1), say."
 peaks = "more than one"
 
 [row.proofs]
@@ -4543,7 +4550,7 @@ where = [
 ]
 needs = "A failure seen, one that came sooner after a service than the longest time that its item had gone without one."
 needs_is = "enough"
-none_where = "Every failure is at the longest time since a service of any item."
+none_where = "Of failures and items running: every failure is at the longest time since a service of any item."
 
 [row.proofs]
 existence = ["proofs/equivalence_ageing: Theorem 7"]
@@ -4641,6 +4648,7 @@ fit = [
     "equivalence_cover_best_gamma",
     "late_entry_best_scale",
     "late_entry_rectangle",
+    "late_entry_rectangle_known",
 ]
 
 [[row]]
@@ -5039,12 +5047,12 @@ peaks = "more than one"
 climb = "no"
 
 [row.proofs]
-existence = ["proofs/frailty: Theorem 3"]
+existence = ["proofs/frailty: Theorem 3", "proofs/frailty: Theorem 6"]
 none = ["proofs/frailty: Theorem 4"]
 fit = ["proofs/frailty: Theorem 9", "proofs/frailty: Theorem 10"]
 
 [row.lean]
-existence = ["FrailtyEnd.gamma_best"]
+existence = ["FrailtyEnd.gamma_best", "frailty_one_group"]
 none = ["frailty_unbounded"]
 fit = [
     "FrailtyLevels.gamma_split",
@@ -5053,6 +5061,8 @@ fit = [
     "gamma_end",
     "gamma_end_sharp",
     "frailty_near_zero",
+    "FrailtyLevels.gamma_ceiling",
+    "regions_cover",
 ]
 
 [[row]]
@@ -5084,12 +5094,16 @@ peaks = "no limit"
 climb = "no"
 
 [row.proofs]
-existence = ["proofs/frailty: Theorem 1", "proofs/frailty: Theorem 3"]
+existence = [
+    "proofs/frailty: Theorem 1",
+    "proofs/frailty: Theorem 3",
+    "proofs/frailty: Theorem 6",
+]
 peaks = ["proofs/frailty: Theorem 14"]
 fit = ["proofs/frailty: Theorem 9", "proofs/frailty: Theorem 10"]
 
 [row.lean]
-existence = ["frailty_none_if_separated", "FrailtyEnd.gamma_best"]
+existence = ["frailty_none_if_separated", "FrailtyEnd.gamma_best", "frailty_one_group"]
 peaks = ["any_number_of_peaks"]
 fit = [
     "FrailtyLevels.gamma_split",
@@ -5098,6 +5112,8 @@ fit = [
     "gamma_end",
     "gamma_end_sharp",
     "frailty_near_zero",
+    "FrailtyLevels.gamma_ceiling",
+    "regions_cover",
 ]
 
 [[row]]
@@ -5128,7 +5144,13 @@ fit = ["proofs/frailty: Theorem 9", "proofs/frailty: Theorem 10"]
 [row.lean]
 existence = ["FrailtyEnd.lognormal_best"]
 none = ["frailty_unbounded"]
-fit = ["frailty_split", "lognormal_end", "frailty_near_zero"]
+fit = [
+    "frailty_split",
+    "lognormal_end",
+    "frailty_near_zero",
+    "frailty_ceiling",
+    "regions_cover",
+]
 
 [[row]]
 section = "Frailty"
@@ -5222,6 +5244,11 @@ fit = [
     "frailty_near_zero",
     "gamma_taylor_near",
     "lognormal_taylor_near",
+    "heldSum_concave",
+    "gamma_end_number",
+    "lognormal_end_number",
+    "inspected_near_none",
+    "inspected_cover",
 ]
 
 [[row]]
@@ -5310,6 +5337,7 @@ just_enough = ["sp.CoxFrailty.fit([1, 2, 3, 4], Z=[[0], [1], [0], [1]], groups=[
 just_short = ["sp.CoxFrailty.fit([1, 2, 3, 4], Z=[[1], [1], [0], [0]], groups=[0, 1, 0, 1])"]
 peaks = "more than one"
 climb = "no"
+beside = "That one group alone always gives a variance of 0 Lean has with Breslow's ties (``frailty_one_group``); with Efron's it is worked out on the page."
 
 [row.proofs]
 existence = ["proofs/frailty: Theorem 11"]
@@ -7021,6 +7049,8 @@ fit = [
     "gamma_end",
     "gamma_end_sharp",
     "frailty_near_zero",
+    "FrailtyLevels.gamma_ceiling",
+    "regions_cover",
 ]
 
 [[row]]

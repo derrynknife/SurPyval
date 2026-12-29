@@ -7,7 +7,7 @@ Recurrent Events: Systems That Differ
    surpyval/utils/theorems.py
 
 **Checked by Lean in part.** In Lean: Lemmas 1, 2, 3, 4, 5, 8 and 10; Theorems 1, 2, 3,
-4, 5, 6, 7, 9, 10, 11, 13, 14, 18, 19, 20, 21, 23, 25 and 26. In Lean with limits:
+4, 5, 6, 7, 9, 10, 11, 13, 14, 18, 19, 20, 21, 23, 24, 25 and 26. In Lean with limits:
 Theorem 8 (left out: first half: a baseline of jumps); Lemma 6 (left out: the slope at
 ``θ = 0`` itself: its formula is ``gammaJ'_zero``, but that it is the one-sided slope
 there is not said. "Falls" and "rises" are proved as "does not rise" and "does not
@@ -19,12 +19,12 @@ data than the page's); Theorem 15 (left out: that the condition is that of
 Lemma 8; "The end"); Theorem 17 (left out: the paragraph after it, on fits with a best
 answer); Lemma 9 (left out: the integral for ``F' - 1 / a``: it is a series there, from
 which it falls); Theorem 22 (left out: the size of ``L - B`` next to ``B``; that the
-third central moment is ``-2 zeta(3)`` (that it is below 0 is proved)); Theorem 24 (left
-out: the size of ``L - B`` next to ``B``); Theorem 27 (left out: khovanskii's theorem,
-which the page quotes: it is not proven, but a hypothesis with a name and its number
-(``KhovanskiiNumber``), for two equations in the plane. No code uses Theorem 27).
-Everything else is worked out here, and Lean has not checked it, also where this page
-calls it proven. :doc:`/What Is Proven` says what the difference is.
+third central moment is ``-2 zeta(3)`` (that it is below 0 is proved)); Theorem 27 (left
+out: khovanskii's theorem, which the page quotes: it is not proven, but a hypothesis
+with a name and its number (``KhovanskiiNumber``), for two equations in the plane. No
+code uses Theorem 27). Everything else is worked out here, and Lean has not checked it,
+also where this page calls it proven. :doc:`/What Is Proven` says what the difference
+is.
 
 .. (the end of what Lean has)
 

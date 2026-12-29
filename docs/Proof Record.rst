@@ -42,13 +42,13 @@ The models of the conformance suite, on the data that each is registered with. T
      - 18
      - 150
    * - Does a climb with halved steps reach it?
-     - 34
-     - 36
+     - 31
+     - 39
      - 15
      - 216
    * - Is the fit in hand it?
-     - 98
-     - 61
+     - 96
+     - 63
      - 78
      - 64
 
@@ -209,7 +209,7 @@ One sample, by maximum likelihood
      - Exact condition, *proven*: :doc:`Theorem 1 </proofs/larger_families>`, :doc:`Theorem 2 </proofs/larger_families>`, :doc:`Theorem 3 </proofs/larger_families>`
      - More than one, the most not known, *argued*
      - No, *argued*
-     - At the fit; on request: Wherever there is a best answer, but near a tie, in about the time of the fit, *proven*: :doc:`Theorem 4 </proofs/larger_families>`, :doc:`Theorem 5 </proofs/larger_families>`, :doc:`Theorem 6 </proofs/larger_families>` (with ``solve=True``, wherever there is a best answer, but near a tie)
+     - At the fit; on request: Wherever there is a best answer, but near a tie, in about the time of the fit, *worked out, not checked by Lean*: :doc:`Theorem 4 </proofs/larger_families>`, :doc:`Theorem 5 </proofs/larger_families>`, :doc:`Theorem 6 </proofs/larger_families>` (with ``solve=True``, wherever there is a best answer, but near a tie)
      - ``univariate/parametric/_solved_shapes.py``, ``univariate/parametric/_generalized_gamma_censored.py``, ``univariate/parametric/_power_law_limit.py``, ``univariate/parametric/_shape_profile.py``
    * - NegativeBinomial
      - Failures at known counts, without windows
@@ -875,7 +875,6 @@ One sample, by maximum likelihood
 - **GeneralizedGamma** (Any other)
 
   - *Is there a best answer?* ``gg_best_iff``, ``families_no_best_of_one_age``, ``families_best_of_one_age``, ``gg_best_iff_one_sided``, ``families_no_best_one_sided``
-  - *Is the fit in hand it?* ``ggamma_near_normal``, ``ggamma_ceiling``, ``ggamma_exists``
 
 - **NegativeBinomial** (Failures at known counts, without windows)
 
@@ -1126,7 +1125,7 @@ One sample, with an option
      - Likelihood
      - None on some data, *argued*
      - No limit, *proven*: :doc:`Theorem 7a </proofs/offsets_mixtures>`, :doc:`Theorem 7 </proofs/offsets_mixtures>`
-     - No, *proven*: :doc:`Theorem 5 </proofs/offsets_mixtures>`
+     - No, *worked out, not checked by Lean*: :doc:`Theorem 5 </proofs/offsets_mixtures>`
      - Open
      - ``univariate/parametric/fitters/no_ceiling.py``, ``univariate/parametric/fitters/offset_verdict.py``, ``univariate/parametric/fitters/offset_profile.py``, ``univariate/parametric/fitters/offset_cells.py``, :doc:`Parametric Estimation`
    * - With an offset: Gamma
@@ -1134,7 +1133,7 @@ One sample, with an option
      - Likelihood
      - None on some data, *argued*
      - Open
-     - No, *proven*: :doc:`Theorem 5 </proofs/offsets_mixtures>`
+     - No, *worked out, not checked by Lean*: :doc:`Theorem 5 </proofs/offsets_mixtures>`
      - Open
      - ``univariate/parametric/fitters/no_ceiling.py``, ``univariate/parametric/fitters/offset_formula.py``
    * - With an offset: BirnbaumSaunders, ExpoWeibull, GeneralizedGamma, GeneralizedF
@@ -1426,12 +1425,12 @@ One sample, with an option
 - **With an offset: Weibull, LogLogistic, LogNormal** (Without windows, any censoring)
 
   - *How many peaks?* ``weibull_offset_many_peaks``, ``loglogistic_offset_many_peaks``, ``lognormal_offset_many_peaks``
-  - *Does a climb with halved steps reach it?* ``offset_no_best_answer``
+  - *Does a climb with halved steps reach it?* In part only. Lean has that there is no best answer to get to on such data (``offset_no_best_answer``).
   - *Which data have none?* ``offset_no_upper_limit``, ``offset_no_best_answer``
 
 - **With an offset: Gamma** (Without windows, any censoring)
 
-  - *Does a climb with halved steps reach it?* ``offset_no_best_answer``
+  - *Does a climb with halved steps reach it?* In part only. Lean has that there is no best answer to get to on such data (``offset_no_best_answer``).
   - *Which data have none?* ``offset_no_upper_limit``, ``offset_no_best_answer``
 
 - **With an offset: Exponential, Rayleigh** (Failures and right censored rows)
@@ -1820,7 +1819,7 @@ Parametric regression
      - Exact condition, *proven*: :doc:`Theorem 2 </proofs/equivalence_ageing>`
      - One, where a best answer exists, *proven*: :doc:`Theorem 4 </proofs/equivalence_ageing>`, :doc:`Theorem 4a </proofs/equivalence_ageing>`
      - Yes, from any start better than every fit to one of the clocks alone, where the best k is above 0 and two failures used the clocks at different rates, *proven*: :doc:`Theorem 10 </proofs/equivalence_ageing>`
-     - At the fit, *proven*: :doc:`Theorem 4 </proofs/equivalence_ageing>`, :doc:`Theorem 5 </Proofs That a Fit Has a Solution>` (the rounding of the ceilings is allowed for by an estimate, not a bound)
+     - At the fit, *worked out, not checked by Lean*: :doc:`Theorem 4 </proofs/equivalence_ageing>`, :doc:`Theorem 5 </Proofs That a Fit Has a Solution>` (the rounding of the ceilings is allowed for by an estimate, not a bound)
      - ``univariate/_equivalence_proof.py``, ``univariate/_profile_proof.py``, :doc:`proofs/equivalence_ageing`
    * - Equivalent time scale of an Exponential
      - Late entry, or no failure seen; no covariates
@@ -1828,7 +1827,7 @@ Parametric regression
      - Open
      - One, where a best answer exists, *proven*: :doc:`Theorem 4 </proofs/equivalence_ageing>`, :doc:`Theorem 4a </proofs/equivalence_ageing>`
      - Yes, from any start better than every fit to one of the clocks alone, where the best k is above 0 and two failures used the clocks at different rates, *proven*: :doc:`Theorem 10 </proofs/equivalence_ageing>`
-     - At the fit, *proven*: :doc:`Theorem 4 </proofs/equivalence_ageing>`, :doc:`Theorem 5 </Proofs That a Fit Has a Solution>` (the rounding of the ceilings is allowed for by an estimate, not a bound)
+     - At the fit, *worked out, not checked by Lean*: :doc:`Theorem 4 </proofs/equivalence_ageing>`, :doc:`Theorem 5 </Proofs That a Fit Has a Solution>` (the rounding of the ceilings is allowed for by an estimate, not a bound)
      - ``univariate/_equivalence_proof.py``, ``univariate/_profile_proof.py``, :doc:`proofs/equivalence_ageing`
    * - Equivalent time scale of a Gamma
      - Failures alone, no late entry
@@ -2188,7 +2187,7 @@ Parametric regression
 - **Service ageing of a Weibull, LogNormal or LogLogistic, exponential rate** (Any censoring, no late entry)
 
   - *Enough:* (*worked out, not checked by Lean*: :doc:`Theorem 7 </proofs/equivalence_ageing>`, :doc:`Theorem 8 </proofs/equivalence_ageing>`) With a failure seen: some failure came sooner after a service than the longest time that its item had gone without one; two failed items differ in that longest time; two differ in their number of services; and no rate puts every failure at one effective age that every other item allows.
-  - *There is none where:* (*argued*) Some rate puts every failure at one effective age, with every other item consistent with a failure there; or every failure is at the longest time since a service of any item; or, of failures alone, their effective ages draw together fast enough as b goes to plus or minus infinity (Theorem 8 of docs/proofs/equivalence_ageing.rst): the gaps (3, 10) and (10, 1), say.
+  - *There is none where:* (*argued*) Some rate puts every failure at one effective age, with every other item consistent with a failure there; or, of failures and items running, every failure is at the longest time since a service of any item; or, of failures alone, their effective ages draw together fast enough as b goes to plus or minus infinity (Theorem 8 of docs/proofs/equivalence_ageing.rst): the gaps (3, 10) and (10, 1), say.
 
 - **Service ageing of an Exponential, exponential rate** (Failures and items running, late entry or not)
 
@@ -2197,7 +2196,7 @@ Parametric regression
 - **Service ageing of an Exponential, exponential rate** (With items found failed or intervals, no late entry)
 
   - *Enough:* (*proven*: :doc:`Theorem 7 </proofs/equivalence_ageing>`) A failure seen, one that came sooner after a service than the longest time that its item had gone without one.
-  - *There is none where:* (*argued*) Every failure is at the longest time since a service of any item.
+  - *There is none where:* (*argued*) Of failures and items running: every failure is at the longest time since a service of any item.
 
 - **Service ageing of a Gamma, exponential rate** (With items running, or found failed)
 
@@ -2375,13 +2374,13 @@ Parametric regression
   - *Is there a best answer?* ``two_clocks_best_iff_exponential``
   - *How many peaks?* ``two_clocks_exponential``, ``two_clocks_one_proportion``
   - *Does a climb with halved steps reach it?* ``two_clocks_climb_arrives``
-  - *Is the fit in hand it?* ``two_clocks_exponential``, ``ceiling_of_slopes``
+  - *Is the fit in hand it?* In part only. Lean has it (``two_clocks_exponential``, ``two_clocks_planes``) for places and slopes that the theorem asks for, and not that those of the code are such.
 
 - **Equivalent time scale of an Exponential** (Late entry, or no failure seen; no covariates)
 
   - *How many peaks?* ``two_clocks_exponential``, ``two_clocks_one_proportion``
   - *Does a climb with halved steps reach it?* ``two_clocks_climb_arrives``
-  - *Is the fit in hand it?* ``two_clocks_exponential``, ``ceiling_of_slopes``
+  - *Is the fit in hand it?* In part only. Lean has it (``two_clocks_exponential``, ``two_clocks_planes``) for places and slopes that the theorem asks for, and not that those of the code are such.
 
 - **Equivalent time scale of a Gamma** (Failures alone, no late entry)
 
@@ -2431,7 +2430,7 @@ Parametric regression
 
 - **Service ageing of a Weibull or Gamma, power rate with p held** (Of a Gamma, failures alone; of a Weibull, failures and items running with late entry)
 
-  - *Is the fit in hand it?* ``equivalence_cover_all_gamma``, ``equivalence_cover_best_gamma``, ``late_entry_best_scale``, ``late_entry_rectangle``
+  - *Is the fit in hand it?* ``equivalence_cover_all_gamma``, ``equivalence_cover_best_gamma``, ``late_entry_best_scale``, ``late_entry_rectangle``, ``late_entry_rectangle_known``
 
 - **Service ageing, power rate with both parameters free** (Any)
 
@@ -2631,7 +2630,7 @@ Frailty
    * - Shared frailty, gamma: ``WeibullFrailty``
      - Failures and right censored rows
      - Likelihood
-     - Enough, *proven*: :doc:`Theorem 3 </proofs/frailty>`
+     - Enough, *proven*: :doc:`Theorem 3 </proofs/frailty>`, :doc:`Theorem 6 </proofs/frailty>`
      - More than one, the most not known, *argued*
      - No, *argued*
      - At the fit, *proven*: :doc:`Theorem 9 </proofs/frailty>`, :doc:`Theorem 10 </proofs/frailty>` (up to 400 rows in the fit, no frailty (a variance of 0) among the answers; model.maximum_check() for more)
@@ -2639,7 +2638,7 @@ Frailty
    * - Shared frailty, gamma: ``ExponentialFrailty``
      - Failures and right censored rows; also late entry with entry_selects="units"
      - Likelihood
-     - Exact condition, *proven*: :doc:`Theorem 1 </proofs/frailty>`, :doc:`Theorem 3 </proofs/frailty>`
+     - Exact condition, *proven*: :doc:`Theorem 1 </proofs/frailty>`, :doc:`Theorem 3 </proofs/frailty>`, :doc:`Theorem 6 </proofs/frailty>`
      - No limit, *proven*: :doc:`Theorem 14 </proofs/frailty>`
      - No, *argued*
      - At the fit, *proven*: :doc:`Theorem 9 </proofs/frailty>`, :doc:`Theorem 10 </proofs/frailty>` (up to 400 rows in the fit, no frailty (a variance of 0) among the answers; model.maximum_check() for more)
@@ -2817,14 +2816,14 @@ Frailty
 
 - **Shared frailty, gamma: WeibullFrailty** (Failures and right censored rows)
 
-  - *Enough:* (*proven*: :doc:`Theorem 3 </proofs/frailty>`) At least one failure, and no combination of the covariates that separates the units: none that is the same at every failure and nowhere larger, and smaller for some unit still running (with an intercept and the log age among the covariates). That is what a fit without a frailty needs. It also needs a group in which a unit failed before the group's last age, that no combination of the covariates moves to the end of its group. The best variance is then 0 or finite; with a single group it is always 0.
+  - *Enough:* (*proven*: :doc:`Theorem 3 </proofs/frailty>`, :doc:`Theorem 6 </proofs/frailty>`) At least one failure, and no combination of the covariates that separates the units: none that is the same at every failure and nowhere larger, and smaller for some unit still running (with an intercept and the log age among the covariates). That is what a fit without a frailty needs. It also needs a group in which a unit failed before the group's last age, that no combination of the covariates moves to the end of its group. The best variance is then 0 or finite; with a single group it is always 0.
   - *There is none where:* (*proven*: :doc:`Theorem 4 </proofs/frailty>`) Where every failure of every group is at the last age of its group, and two or more are together in some group: the shape and the variance grow without end. A peak at a usual variance is kept, as a local maximum with a warning; without one the data are refused. With one failure to a group, at its end, nothing is known.
   - *Just enough:* ``sp.WeibullFrailty.fit([5, 8, 9], c=[0, 1, 1], groups=[0, 0, 1])``, ``sp.WeibullFrailty.fit([5, 5, 8, 8, 9], c=[0, 0, 0, 0, 1], groups=[0, 0, 1, 1, 1])``
   - *Just short:* ``sp.WeibullFrailty.fit([5, 5, 8, 8], groups=[0, 0, 1, 1])``
 
 - **Shared frailty, gamma: ExponentialFrailty** (Failures and right censored rows; also late entry with entry_selects="units")
 
-  - *Exactly when:* (*proven*: :doc:`Theorem 1 </proofs/frailty>`, :doc:`Theorem 3 </proofs/frailty>`) What a fit without a frailty needs, and no more: at least one failure, and no combination of the covariates that separates the units: none that is the same at every failure and nowhere larger, and smaller for some unit still running (with an intercept among the covariates). The best variance is then 0 or finite; with a single group it is always 0.
+  - *Exactly when:* (*proven*: :doc:`Theorem 1 </proofs/frailty>`, :doc:`Theorem 3 </proofs/frailty>`, :doc:`Theorem 6 </proofs/frailty>`) What a fit without a frailty needs, and no more: at least one failure, and no combination of the covariates that separates the units: none that is the same at every failure and nowhere larger, and smaller for some unit still running (with an intercept among the covariates). The best variance is then 0 or finite; with a single group it is always 0.
   - *Just enough:* ``sp.ExponentialFrailty.fit([5, 5, 8, 8], groups=[0, 0, 1, 1])``, ``sp.ExponentialFrailty.fit([4, 5, 6, 7], Z=[[0], [1], [0], [1]], c=[0, 0, 1, 1], groups=[0, 0, 1, 1])``
   - *Just short:* ``sp.ExponentialFrailty.fit([4, 5, 6, 7], Z=[[1], [1], [0], [0]], c=[0, 0, 1, 1], groups=[0, 1, 0, 1])``
 
@@ -2860,6 +2859,7 @@ Frailty
 - **CoxFrailty, gamma** (Any that it takes)
 
   - *Exactly when:* (*proven*: :doc:`Theorem 11 </proofs/frailty>`) What the Cox fit without a frailty needs: at least one failure, and no combination of the covariates that separates the failures (none for which, at every failure time, those that fail have the largest value of all at risk, and at one of them some other unit at risk has a smaller one). The best variance is then always 0 or finite; with a single group it is always 0.
+  - *Beside* (*worked out, not checked by Lean*): That one group alone always gives a variance of 0 Lean has with Breslow's ties (``frailty_one_group``); with Efron's it is worked out on the page.
   - *Just enough:* ``sp.CoxFrailty.fit([1, 2, 3, 4], Z=[[0], [1], [0], [1]], groups=[0, 0, 1, 1])``
   - *Just short:* ``sp.CoxFrailty.fit([1, 2, 3, 4], Z=[[1], [1], [0], [0]], groups=[0, 1, 0, 1])``
 
@@ -2926,20 +2926,20 @@ Frailty
 
 - **Shared frailty, gamma: WeibullFrailty** (Failures and right censored rows)
 
-  - *Is there a best answer?* ``FrailtyEnd.gamma_best``
-  - *Is the fit in hand it?* ``FrailtyLevels.gamma_split``, ``gammaC_concave``, ``gammaP_convex``, ``gamma_end``, ``gamma_end_sharp``, ``frailty_near_zero``
+  - *Is there a best answer?* ``FrailtyEnd.gamma_best``, ``frailty_one_group``
+  - *Is the fit in hand it?* ``FrailtyLevels.gamma_split``, ``gammaC_concave``, ``gammaP_convex``, ``gamma_end``, ``gamma_end_sharp``, ``frailty_near_zero``, ``FrailtyLevels.gamma_ceiling``, ``regions_cover``
   - *Which data have none?* ``frailty_unbounded``
 
 - **Shared frailty, gamma: ExponentialFrailty** (Failures and right censored rows; also late entry with entry_selects="units")
 
-  - *Is there a best answer?* ``frailty_none_if_separated``, ``FrailtyEnd.gamma_best``
+  - *Is there a best answer?* ``frailty_none_if_separated``, ``FrailtyEnd.gamma_best``, ``frailty_one_group``
   - *How many peaks?* ``any_number_of_peaks``
-  - *Is the fit in hand it?* ``FrailtyLevels.gamma_split``, ``gammaC_concave``, ``gammaP_convex``, ``gamma_end``, ``gamma_end_sharp``, ``frailty_near_zero``
+  - *Is the fit in hand it?* ``FrailtyLevels.gamma_split``, ``gammaC_concave``, ``gammaP_convex``, ``gamma_end``, ``gamma_end_sharp``, ``frailty_near_zero``, ``FrailtyLevels.gamma_ceiling``, ``regions_cover``
 
 - **Shared frailty, lognormal, with a Weibull or an Exponential baseline** (Failures and right censored rows)
 
   - *Is there a best answer?* ``FrailtyEnd.lognormal_best``
-  - *Is the fit in hand it?* ``frailty_split``, ``lognormal_end``, ``frailty_near_zero``
+  - *Is the fit in hand it?* ``frailty_split``, ``lognormal_end``, ``frailty_near_zero``, ``frailty_ceiling``, ``regions_cover``
   - *Which data have none?* ``frailty_unbounded``
 
 - **Shared frailty, inverse Gaussian, with a Weibull or an Exponential baseline** (Failures and right censored rows)
@@ -2955,7 +2955,7 @@ Frailty
 - **Shared frailty, gamma and lognormal, with a Weibull or an Exponential baseline** (Some units inspected: left or interval censored rows)
 
   - *Is there a best answer?* ``gamma_inspected_all``, ``lognormal_inspected_all``
-  - *Is the fit in hand it?* ``frailty_split``, ``gamma_inspected``, ``lognormal_inspected``, ``frailty_near_zero``, ``gamma_taylor_near``, ``lognormal_taylor_near``
+  - *Is the fit in hand it?* ``frailty_split``, ``gamma_inspected``, ``lognormal_inspected``, ``frailty_near_zero``, ``gamma_taylor_near``, ``lognormal_taylor_near``, ``heldSum_concave``, ``gamma_end_number``, ``lognormal_end_number``, ``inspected_near_none``, ``inspected_cover``
   - *Which data have none?* ``inspected_none_if_separated``
 
 - **Shared frailty, inverse Gaussian, with a Weibull or an Exponential baseline** (Some units inspected: left or interval censored rows)
@@ -3874,7 +3874,7 @@ Competing risks and multi-state
 - **CompetingRisksFrailty, every cause a Weibull or an Exponential** (Failures and right censored rows; where every cause is an Exponential also late entry with entry_selects="units")
 
   - *Is there a best answer?* ``FrailtyEnd.gamma_best``
-  - *Is the fit in hand it?* ``FrailtyLevels.gamma_split``, ``gammaC_concave``, ``gammaP_convex``, ``gamma_end``, ``gamma_end_sharp``, ``frailty_near_zero``
+  - *Is the fit in hand it?* ``FrailtyLevels.gamma_split``, ``gammaC_concave``, ``gammaP_convex``, ``gamma_end``, ``gamma_end_sharp``, ``frailty_near_zero``, ``FrailtyLevels.gamma_ceiling``, ``regions_cover``
   - *Which data have none?* ``frailty_unbounded``
 
 Copulas and other multivariate models

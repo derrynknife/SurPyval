@@ -6,8 +6,8 @@ Proofs: the Larger Families
 .. What Lean has, written by scripts/proof_record.py: edit LEAN in
    surpyval/utils/theorems.py
 
-**Checked by Lean in part.** In Lean: Lemmas 2, 3, 4 and 7; Theorems 5, 6, 8, 9, 10 and
-11. In Lean with limits: Lemma 1 (left out: the GeneralizedF); Theorem 1 (left out: the
+**Checked by Lean in part.** In Lean: Lemmas 2 and 3; Theorems 8, 9, 10 and 11. In Lean
+with limits: Lemma 1 (left out: the GeneralizedF); Theorem 1 (left out: the
 GeneralizedF. For the other two nothing: the limit laws are written out in the theorem);
 Theorem 2 (left out: shown of any set of laws that is closed under moving and stretching
 the log age; that the GeneralizedGamma (every ``Q``) and the ExpoWeibull are such sets

@@ -57,7 +57,7 @@ rest is written out on the page named, and can be wrong. *Last checked against t
 | Weibull | Any censoring, any windows, weights | [solved_many_peaks](docs/proofs/solved_many_peaks.rst) | Part: every ceiling that the method uses, and that no shape is left out | `ceiling_over_strip`, `ceiling_small_shapes`, `ceiling_large_shapes`, `ceiling_from_worse_rows`, `walk_covers` |
 | Gompertz | The same | [solved_gompertz](docs/proofs/solved_gompertz.rst) | Part: the ceilings | `gompertz_ceiling_over_strip`, `gompertz_ceiling_steep_down`, `gompertz_is_weibull` |
 | Gumbel, GumbelLEV | The same | [solved_many_peaks](docs/proofs/solved_many_peaks.rst) | No | |
-| ExpoWeibull, GeneralizedGamma | Any censoring, no windows, where there is a best answer clearly above the simpler laws | [larger_families](docs/proofs/larger_families.rst) | Part: when there is a best answer, and every ceiling that the method uses; not that its numbers are right | `gg_best_iff`, `ew_best_iff`, `ggamma_ceiling`, `ggamma_exists`, `expow_ceiling`, `expow_exists` |
+| ExpoWeibull, GeneralizedGamma | Any censoring, no windows, where there is a best answer clearly above the simpler laws | [larger_families](docs/proofs/larger_families.rst) | Part: when there is a best answer, and for an ExpoWeibull every ceiling that the method uses; not that its numbers are right | `gg_best_iff`, `ew_best_iff`, `expow_ceiling`, `expow_exists` |
 
 It gives up after about half a minute, and where nothing is above the best law that the family only comes near to, the fit is
 that of the search. The model says which it was.

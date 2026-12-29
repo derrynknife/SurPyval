@@ -205,6 +205,23 @@ _LEAN: "dict[str, dict[str, tuple[InLean, ...]]]" = {
             ),
         ),
     },
+    "proofs/frailty": {
+        # (its Corollary, and what puts the ceilings together)
+        "Theorem 9": (
+            _in_lean(
+                "frailty_corollary frailty_ceiling "
+                "FrailtyLevels.gamma_ceiling cox_ceiling regions_cover"
+            ),
+        ),
+        "Theorem 9a": (_in_lean("inspected_cover regions_cover"),),
+        "Theorem 10": (
+            _in_lean(
+                "heldSum_concave gamma_end_number lognormal_end_number "
+                "regions_cover"
+            ),
+        ),
+        "Theorem 19a": (_in_lean("inspected_near_none"),),
+    },
     "proofs/logistic_solved": {
         "Lemma 1": (
             _in_lean(
@@ -1860,28 +1877,6 @@ _FROM_NOTES: "dict[str, dict[str, tuple[InLean, ...]]]" = {
                 ),
             ),
         ),
-        "Lemma 4": (
-            _in_lean(
-                "families_range_bend",
-            ),
-        ),
-        "Theorem 5": (
-            _in_lean(
-                "ggamma_near_normal range_row failure_row below_normal_cell",
-            ),
-        ),
-        "Lemma 7": (
-            _in_lean(
-                "ggamma_held_fourth ggamma_fourth_right ggamma_fourth_left "
-                "ggamma_fourth_about ggamma_fourth_after "
-                "ggamma_fourth_before",
-            ),
-        ),
-        "Theorem 6": (
-            _in_lean(
-                "ggamma_ceiling ggamma_exists",
-            ),
-        ),
         "Theorem 7": (
             _in_lean(
                 "ggamma_small_below ggamma_none families_small_shapes "
@@ -2825,9 +2820,6 @@ _FROM_NOTES: "dict[str, dict[str, tuple[InLean, ...]]]" = {
         "Theorem 24": (
             _in_lean(
                 "recurrent_joint_above recurrent_joint_best",
-                but=(
-                    "the size of ``L - B`` next to ``B``"
-                ),
             ),
         ),
         "Theorem 26": (

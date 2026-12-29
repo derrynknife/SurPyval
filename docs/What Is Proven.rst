@@ -102,8 +102,9 @@ Checked by Lean, for any data of the kind named:
        that the method ends at it; and how much better any other parameters can be
    * - GeneralizedGamma, ExpoWeibull
      - Any censoring
-     - Exactly which data have a best answer, and the limits that no likelihood on a part of
-       the shapes can pass, by which the best answer is known with ``solve=True``
+     - Exactly which data have a best answer; and for an ExpoWeibull the limits that no
+       likelihood on a part of the shapes can pass, by which the best answer is known with
+       ``solve=True``
    * - Uniform
      - Failures, with any truncation
      - That it goes from the first failure to the last
