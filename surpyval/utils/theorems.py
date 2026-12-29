@@ -535,12 +535,22 @@ _LEAN: "dict[str, dict[str, tuple[InLean, ...]]]" = {
     },
 }
 
-#: The same, each theorem by its name
-LEAN = {
-    f"{page}: {name}": found
-    for page, theorems in _LEAN.items()
-    for name, found in theorems.items()
+#: The same from the notes of the pages, ``docs/proofs/lean/notes``, of those
+#: that somebody has compared with the page and the package
+# fmt: off
+_FROM_NOTES: "dict[str, dict[str, tuple[InLean, ...]]]" = {
+    # (written by scripts/lean_notes.py from the notes: begin)
+    # (end: written by scripts/lean_notes.py)
 }
+# fmt: on
+
+#: Both together, each theorem by its name
+LEAN: "dict[str, tuple[InLean, ...]]" = {}
+for _of in (_LEAN, _FROM_NOTES):
+    for _page, _theorems in _of.items():
+        for _name, _found in _theorems.items():
+            _key = f"{_page}: {_name}"
+            LEAN[_key] = (*LEAN.get(_key, ()), *_found)
 
 #: Those that rest on a theorem quoted from elsewhere that nobody has compared
 #: with its source
