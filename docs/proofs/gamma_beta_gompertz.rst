@@ -654,77 +654,46 @@ Theorem 19 shows that there are such :math:`\alpha` and :math:`\lambda` for ever
 has a log-likelihood with no more than one point at which its slope is zero, and if there is one it is
 the best answer.*
 
-*Proof.* **This proof rests on a computation**: three inequalities are shown by enclosures over boxes,
+*Proof.* **This proof rests on a computation** for shapes above 2: two inequalities are shown by enclosures over boxes,
 as said where they come up. By Lemma 8 it is enough to find :math:`\alpha` and :math:`\lambda`.
 
 **Part 1: shapes up to 2.** Take :math:`\alpha = 0` and :math:`\lambda = (2 s - \psi') / k`. Then
 :math:`e(x) = c x` with :math:`k c = \psi' - 2 s + s^2 k`, above 0 for every :math:`s` as :math:`k
 \psi' > 1` (Lemma 5). That is (i).
 
-For (ii) let :math:`h = q^k e^{-q} / \int_q^\infty x^{k-1} e^{-x} dx`, let :math:`\mu` and :math:`V`
-be the mean and the variance of :math:`\log(X / q)` given :math:`X > q`, and :math:`m = E[X - q | X >
+For (ii) let :math:`\bar F` be the chance of :math:`X > q`, :math:`h = q^k e^{-q} / \int_q^\infty x^{k-1} e^{-x} dx`, let :math:`\mu` and
+:math:`V` be the mean and the variance of :math:`\log(X / q)` given :math:`X > q`, and :math:`m = E[X - q | X >
 q] > 0`. By parts :math:`E[X | X > q] = k + h`, so :math:`m = k - q + h`; the variance of :math:`X`
 given :math:`X > q` is :math:`k + h - h m`, and its covariance with :math:`Y` is :math:`1 - h \mu`. So
 the difference of the two sides of (ii) is
 
 .. math::
 
-    h m \, s^2 - 2 h \left( \mu + \frac{1}{k} \right) s + \psi' \left( 1 + \frac{h}{k} \right) - V ,
+    h m \, s^2 - 2 h \left( \mu + \frac{1}{k} \right) s + \psi' \left( 1 + \frac{h}{k} \right) - V .
 
-not below 0 for any :math:`s` if
-
-.. math::
-
-    J = m \left[ \psi' \left( 1 + \frac{h}{k} \right) - V \right] - h \left( \mu + \frac{1}{k}
-    \right)^2 \ge 0 . \tag{J}
-
-*For* :math:`q \ge 8`. Let :math:`w = X - q`. Its density above 0 is a constant times :math:`(1 + w /
-q)^{k - 1} e^{-w}`, so its moments rise with :math:`k`. At :math:`k = 2` the mean is :math:`(q + 2) / (q
-+ 1) \le 10/9` and the mean of :math:`w^2` is :math:`2 + 4 / (q + 1) \le 2.45`. At :math:`k = 1` the mean
-is 1, and for every :math:`k > 0` it is at least its limit at 0, :math:`(\int_q^\infty e^{q - x} dx / x)^{-1}
-- q \ge q / (q + 1) \ge 8/9`. And :math:`\mu \le m / q`, :math:`V \le 2.45 / q^2`, :math:`k^2 \psi' > k +
-1/2` (Lemma 5). So :math:`k^3 J / q` is at least
+Its least value over :math:`s` is at :math:`s = (\mu + 1 / k) / m`. Let :math:`N(q)` be that value times :math:`\bar F`:
 
 .. math::
 
-    m \left[ \left( k + \tfrac12 \right) \left( 1 + \tfrac{m}{q} \right) - \frac{2.45 \, k^3}{q^3}
-    \right] - k \left( 1 + \frac{m - k}{q} \right) \left( 1 + \frac{k m}{q} \right)^2 .
+    N = \bar F \left[ \psi' \left( 1 + \frac{h}{k} \right) - V - \frac{h}{m} \left( \mu + \frac{1}{k} \right)^2 \right] .
 
-This is a polynomial in :math:`k`, :math:`m` and :math:`1 / q \le 1/8`, and is above 0 for :math:`k \le
-1`, :math:`8/9 \le m \le 1` and for :math:`1 \le k \le 2`, :math:`1 \le m \le 10/9`: *by enclosures.*
-
-*For* :math:`q \le 1.2`. Let :math:`K(k) = \sum_{j \ge 0} q^j / ((k + 1) \cdots (k + j))`, for which
-:math:`\int_0^q x^{k-1} e^{-x} dx = q^k e^{-q} K / k`, let :math:`\psi_1, \psi_1'` be :math:`\psi, \psi'` at
-:math:`k + 1`, and :math:`y = \psi_1 - \log q`. The moments of :math:`Y` below :math:`q` are slopes of that
-integral in :math:`k`. So those above :math:`q` are known too, and with
+:math:`N \to 0` as :math:`q \to 0`, as there (ii) is an equality, and as :math:`q \to \infty`. Write a dot for :math:`q \, d / dq`. Then
+:math:`\dot h = h m`, :math:`\dot m = h m - q`, :math:`\dot \mu = h \mu - 1`, :math:`\dot V = h (V - \mu^2)`, and
 
 .. math::
 
-    U = (K - 1)(y^2 - \psi_1') - 2 y K' + K'' , \qquad
-    Z = 1 + k^2 (U + y^2) + h k (K y - K')^2 ,
+    \dot N = \frac{h \bar F}{k^2} (1 - g) , \qquad g = q \left( k \psi' - 1 + y^2 \right) , \qquad y = \frac{k \mu + 1}{m} - 1 , \qquad
+    \dot y = \frac{q y}{m} - 1 .
+
+Where :math:`\dot N = 0`, :math:`g = 1` and
 
 .. math::
 
-    \frac{k^3 J}{h (k + h)} = 1 + k^2 U + \frac{h k^2}{k + h} \left[ (K - 1) y - K' \right]^2 -
-    \frac{q}{k + h} Z .
+    \dot g = g + 2 q y \dot y = 1 - 2 q y + \frac{2}{m} (q y)^2 > 0 ,
 
-Nothing here is without a limit as :math:`k \to 0`. (:math:`-K'` and :math:`K''` are sums of terms above
-0.)
-
-If :math:`q \le 0.004`, then :math:`y \ge \psi(1) + 5.52 > 4.9`, so :math:`y^2 > \psi_1'` and :math:`U \ge 0`.
-:math:`K - 1` and :math:`-K'` are at most 0.0041 and :math:`K''` at most 0.0082, so :math:`Z \le 1 + 1.01 \, k y^2
-(k + h)`. :math:`k + h` is the mean of :math:`X` above :math:`q`, which rises with :math:`k`, and is at least
-:math:`1 / \log(1 + 1/q)`, as :math:`\int_q^\infty e^{q - x} dx / x < \log(1 + 1/q)`. So the whole is at
-least
-
-.. math::
-
-    1 - q \log(1 + 1/q) - 1.01 \cdot 2 \, q \, (0.923 + \log(1/q))^2 ,
-
-whose two last terms rise with :math:`q` up to 0.004, where they come to less than 0.37.
-
-*For* :math:`0.004 \le q \le 1.2` the right side, and for :math:`1.2 \le q \le 8` the number :math:`k^3 J`, is
-above 0 for all :math:`0 < k \le 2`: *by enclosures.*
+for every :math:`y`, as :math:`m < 2`: the difference :math:`2 - m` has the sign of :math:`\bar F - q f(q) / (q + 2 - k)`, :math:`f` the density,
+which tends to 0 and has the slope :math:`- f(q) (q + 4 - 2 k) / (q + 2 - k)^2 < 0`. So :math:`N` turns down wherever its slope is 0. If it were
+below 0 at some :math:`q`, it would have a lowest value inside, and could not turn down there. So :math:`N \ge 0`, and that is (ii).
 
 **Part 2: shapes from 2 on. The scale.** Put :math:`\epsilon = 1 / \sqrt k \le 0.7072`, and for an age
 :math:`x`
@@ -908,9 +877,8 @@ For :math:`\sigma \le -1`, :math:`T` is a quadratic in :math:`|\sigma|` whose co
 
 Parts 3 to 5 cover every :math:`q` and :math:`\sigma`. :math:`\blacksquare`
 
-*The computation.* The scripts are in ``research/best_answer/gamma_running``: ``small_shapes.py`` (part 1; half a minute),
-``deep.py`` (part 3; seconds) and ``large_shapes.py`` (parts 4 and 5; about seven minutes on four cores). Every number in them is
-an interval, rounded outwards, and every box is a ceiling or a floor over all of its points, never a value at one. A box on which the
+*The computation.* The scripts are in ``research/best_answer/gamma_running``: ``deep.py`` (part 3;
+seconds) and ``large_shapes.py`` (parts 4 and 5; about seven minutes on four cores). Every number in them is an interval, rounded outwards, and every box is a ceiling or a floor over all of its points, never a value at one. A box on which the
 sign is not shown is cut in two. **What is assumed** is that ``exp``, ``log`` and ``expm1`` are right to four units of the last digit.
 
 So for these data there is a best answer exactly when no age explains every row (Theorem 2), and where there is one a climb
