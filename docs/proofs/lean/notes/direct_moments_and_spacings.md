@@ -42,7 +42,7 @@ the ten others at 30 random places). The parameters of Theorem 7 are those of `f
 
 ## Not theorems
 
-What the page says of rounding; that the start of Theorem 1 was never found below 0.58 of the root; the number of steps of the spacings; how far the fit in hand can be from the best (that rests on
+What the page says of rounding; the remark that a known offset moves the mean alone; that the start of Theorem 1 was never found below 0.58 of the root; the number of steps of the spacings; how far the fit in hand can be from the best (that rests on
 Theorems 5 and 6 of the likelihood page).
 
 ## Found wrong on the page
