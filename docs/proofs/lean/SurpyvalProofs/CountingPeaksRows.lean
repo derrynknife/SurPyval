@@ -140,27 +140,28 @@ lemma row_slopes (h : Family J φ H) {row : StatRow} (hr : row.Legal J) : ∃ d�
     have := g2 ne fun ⟨⟨c, d, lin⟩, side⟩ => free ⟨E, rfl, ⟨c - η, d, fun t ht => by have := lin t ht; unfold tilt at this; linarith⟩, side⟩
     exact mul_neg_of_pos_of_neg hn (by linarith)
 
+/-- The two slopes of the log-likelihood in `η`: the second is at most 0, and below 0 if some row is not free. -/
+lemma lik_slopes (h : Family J φ H) : ∀ rows : List StatRow, (∀ row ∈ rows, row.Legal J) → ∃ d₁ d₂ : ℝ → ℝ, ∀ η ∈ H, HasDerivAt (statLik φ rows) (d₁ η) η ∧ HasDerivAt d₁ (d₂ η) η ∧ d₂ η ≤ 0 ∧ ((∃ row ∈ rows, ¬row.Free φ) → d₂ η < 0) := by
+  intro rows
+  induction rows with
+  | nil => exact fun _ => ⟨fun _ => 0, fun _ => 0, fun η _ => ⟨(hasDerivAt_const η (0:ℝ)).congr_of_eventuallyEq (Eventually.of_forall fun η => by simp [statLik]), hasDerivAt_const η 0, le_rfl, by simp⟩⟩
+  | cons r rows ih =>
+    intro hr
+    obtain ⟨a₁, a₂, ha⟩ := row_slopes h (hr r List.mem_cons_self)
+    obtain ⟨b₁, b₂, hb⟩ := ih fun row h' => hr row (List.mem_cons_of_mem _ h')
+    refine ⟨fun η => a₁ η + b₁ η, fun η => a₂ η + b₂ η, fun η hη => ?_⟩
+    obtain ⟨x1, x2, x3, x4⟩ := ha η hη
+    obtain ⟨y1, y2, y3, y4⟩ := hb η hη
+    refine ⟨?_, x2.add y2, by linarith, fun ⟨row, hm, hfree⟩ => ?_⟩
+    · have : statLik φ (r :: rows) = fun η => StatRow.add φ η r + statLik φ rows η := by funext η; simp [statLik]
+      rw [this]; exact x1.add y1
+    · rcases List.mem_cons.mp hm with e | e
+      · subst e; linarith [x4 hfree]
+      · linarith [y4 ⟨row, e, hfree⟩]
+
 /-- **Theorem 2 (b)** of counting_peaks.rst: if `T` has a log-concave density, the log-likelihood of any rows in any windows is strictly concave in `η`, unless every row is free. -/
 theorem strict_unless_free (h : Family J φ H) (cH : Convex ℝ H) {rows : List StatRow} (hr : ∀ row ∈ rows, row.Legal J) (hf : ∃ row ∈ rows, ¬row.Free φ) : StrictConcaveOn ℝ H (statLik φ rows) := by
-  have all : ∀ rows : List StatRow, (∀ row ∈ rows, row.Legal J) → ∃ d₁ d₂ : ℝ → ℝ, ∀ η ∈ H, HasDerivAt (statLik φ rows) (d₁ η) η ∧ HasDerivAt d₁ (d₂ η) η ∧ d₂ η ≤ 0 ∧
-      ((∃ row ∈ rows, ¬row.Free φ) → d₂ η < 0) := by
-    intro rows
-    induction rows with
-    | nil => exact fun _ => ⟨fun _ => 0, fun _ => 0, fun η _ => ⟨(hasDerivAt_const η (0:ℝ)).congr_of_eventuallyEq (Eventually.of_forall fun η => by simp [statLik]), hasDerivAt_const η 0, le_rfl, by simp⟩⟩
-    | cons r rows ih =>
-      intro hr
-      obtain ⟨a₁, a₂, ha⟩ := row_slopes h (hr r List.mem_cons_self)
-      obtain ⟨b₁, b₂, hb⟩ := ih fun row h' => hr row (List.mem_cons_of_mem _ h')
-      refine ⟨fun η => a₁ η + b₁ η, fun η => a₂ η + b₂ η, fun η hη => ?_⟩
-      obtain ⟨x1, x2, x3, x4⟩ := ha η hη
-      obtain ⟨y1, y2, y3, y4⟩ := hb η hη
-      refine ⟨?_, x2.add y2, by linarith, fun ⟨row, hm, hfree⟩ => ?_⟩
-      · have : statLik φ (r :: rows) = fun η => StatRow.add φ η r + statLik φ rows η := by funext η; simp [statLik]
-        rw [this]; exact x1.add y1
-      · rcases List.mem_cons.mp hm with e | e
-        · subst e; linarith [x4 hfree]
-        · linarith [y4 ⟨row, e, hfree⟩]
-  obtain ⟨d₁, d₂, hd⟩ := all rows hr
+  obtain ⟨d₁, d₂, hd⟩ := lik_slopes h rows hr
   exact GeneralBest.strictConcaveOn_of_derivs cH fun η hη => ⟨(hd η hη).1, (hd η hη).2.1, (hd η hη).2.2.2 hf⟩
 
 /-- The mass of a half line under an exponential law. -/

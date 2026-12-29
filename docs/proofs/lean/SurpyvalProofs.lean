@@ -1040,3 +1040,10 @@ import SurpyvalProofs.TruncatedTwoPeaks
 import SurpyvalProofs.TruncatedTwoScales
 import SurpyvalProofs.RegressionsRangeCeiling
 import SurpyvalProofs.RegressionsRangeCell
+import SurpyvalProofs.CountingPeaksAnyLaw
+import SurpyvalProofs.CountingPeaksBestValue
+import SurpyvalProofs.CountingPeaksFromZero
+import SurpyvalProofs.CountingPeaksManyLaws
+import SurpyvalProofs.CountingPeaksRidge
+import SurpyvalProofs.CountingPeaksRidgeBest
+import SurpyvalProofs.CountingPeaksRidgeGompertz
