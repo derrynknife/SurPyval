@@ -32,7 +32,24 @@ its atoms and failures (`Data`). *Every law* means any probability law above 0.
 | Theorem 17 | Without a gathering direction, and with a held group, there is one over all variances | the same | `gamma_inspected_all`, `lognormal_inspected_all` | `FrailtyInspectedEnd` | |
 | Theorem 17a | With a failure in every held group only a direction with a rising shape counts | the same | `gamma_inspected_failures`, `lognormal_inspected_failures` | `FrailtyInspectedEnd` | |
 | Theorem 18 | The inverse Gaussian needs no more than a unit in each group that is not one found failed | the same, with a level | `invGauss_inspected_all` | `FrailtyInspectedInvGauss` | |
-| Theorems 4, 6, 8, 13, 14, 19, 19a, 20, 21, 22, 23, 24; Lemmas 4, 5, 6 | | | *not yet* | | |
+| Theorem 19 | Next to a variance of 0 a group's part is Taylor's polynomial of the third order, within the fourth moment times a bound of the fourth derivative | any smooth likelihood given the frailty, those of units inspected among them | `gamma_taylor`, `invGauss_taylor`, `lognormal_taylor`; the moments `gamma_around`, `invGauss_around`, `normal_around` | `FrailtyTaylor`, `FrailtyCentral` | The numbers `M` for all frailties at once, which the package does not use |
+| Theorem 19a | The same with the fourth derivative near 1 only | failures, running, inspected | `gamma_taylor_near`, `lognormal_taylor_near`; `gamma_eighth`, `gamma_strays`, `normal_eighth`, `normal_strays` | `FrailtyTaylor`, `FrailtyCentral` | |
+| The numbers `M_r` | The bound of the fourth derivative from those of the log, their values by the cumulants of a unit's `τ`, and the bounds of these | the same | `fourth_near`, `group_logs`, `logs_exp`, `cumulant_bounds`, `cum_bounds` | `FrailtyTaylorNumbers`, `FrailtyCumulants` | |
+| The slope at 0 | The second derivative at a frailty of 1, by the mean and the variance of each `τ` | the same | `slope_at_none` | `FrailtyTaylorNumbers` | |
+| How it is used | With tangent planes about the best without a frailty, no variance up to `θ₁` is better; the numbers at `θ₁` serve for all below | the same | `inspected_near_none`, `gamma_share`, `lognormal_share`, `gammaRest_rises`, `lognormalRest_rises`, `code_radius` | `FrailtyTaylorUsed` | "The bounds on `B`": that each hazard and mean is highest at a corner of the simplex |
+| The trapezoid rule | Its error over the whole line, for a function analytic in a strip (Trefethen and Weideman) | | `trapezoid_error` | `FrailtyTrapezoid` | |
+| Lemma 4 | With the step of the page the rule is off by less than `3 exp (-45)`, and `10^-18` for `D + 1` and `D + 2` | failures and running units, lognormal | `lognormal_rule_exact` | `FrailtyRuleExact` | The text after it: where the sum is cut off, and what that loses |
+| Lemma 5 | The same with units inspected, and what is lost where the sum is cut off | failures, running, inspected; gamma, lognormal | `gamma_rule`, `lognormal_rule`, `ends_inspected` (`tilt_le` for Brascamp and Lieb, `cut_off`) | `FrailtyRuleInspected`, `FrailtyRule`, `FrailtyTilt` | The text after it on the integrals of the slopes |
+| Lemma 6 | A group watched from its entries is one of the kind above with another hazard and variance | gamma, inverse Gaussian | `gamma_shifts`, `invGauss_shifts` | `FrailtyLate` | |
+| Theorem 20 | Where no direction escapes there is a best answer over each range of the variance | late entry by groups, one cause | `gamma_late_bounded`, `invGauss_late_bounded` | `FrailtyLateBest` | |
+| After Theorem 20 | For an Exponential without covariates one group watched from the start is enough; a direction that escapes with a rising shape gathers | the same | `exponential_escapes`, `escapes_rising` | `FrailtyLateEdge` | |
+| Theorem 21 | With no gathering direction too, over all variances | the same, gamma, with a failure | `gamma_late_best` | `FrailtyLateBest` | |
+| Theorem 22 | Where every group entered late the log-likelihood has a finite limit as the level goes up, and may rise to it | the same | `gamma_every_late` | `FrailtyLateEdge` | The example, which is computed |
+| Theorem 23 (a) | Along a way that meets the conditions the log-likelihood tends to a number, and along any other to `-∞` | several causes, gamma, late entry by groups | `ways_limit` | `FrailtyWays` | |
+| Theorem 23 (b) | The ways are a cone of linear inequalities, made by finitely many rays; the condition on the late entries goes over to them | the same | `cone_forms`, `ways_rays`, `late_of_sum` (`minkowski_weyl` for Minkowski and Weyl) | `FrailtyRays`, `FrailtyCone` | |
+| Theorem 23 (c) | The limit along a way is not above that along one of its rays | the same | `ways_sup`, `grows_on_ray` | `FrailtyRays` | |
+| Theorem 24 | The incidence where the hazards at some covariates grow | several Weibull or Exponential causes, any law | `incidence_limit` | `FrailtyIncidence` | |
+| Theorems 4, 6, 8, 13, 14 | | | *not yet* | | |
 
 The positive stable law is taken as any law with `E[exp(-s u)] = exp(-s^α)`; that there is one is not shown.
 
@@ -40,9 +57,11 @@ The positive stable law is taken as any law with `E[exp(-s u)] = exp(-s^α)`; th
 
 `research/lean/check_frailty.py` writes the definitions out in Python. At the package's own fits of random samples the
 log-likelihoods agree to 1e-13: Weibull with the gamma, lognormal and inverse Gaussian, with and without units
-inspected, and the Cox criterion with Breslow's and Efron's ties. The lognormal differs by up to 6e-10 at a variance of
+inspected, Weibull and Exponential with late entry by groups, and the Cox criterion with Breslow's and Efron's ties. The lognormal differs by up to 6e-10 at a variance of
 1.4, from the 30 Gauss-Hermite nodes of its fit, as the page says.
 
 ## Found on the page
 
-Nothing false so far.
+Nothing false so far. One place says less than its proof: Theorem 23 (b) has the ways "that meet the conditions of (a)
+in the groups with a failure, those on `A'_g` left out". The proof takes `G_g = 0` in such a group without a late
+entry, which is what is left there of the condition on `A'_g`; the Lean cone has it too.
