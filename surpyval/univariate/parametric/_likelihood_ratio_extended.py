@@ -1953,8 +1953,14 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
     ) -> None:
         """``LikelihoodRatioSearches._lr_side_warnings``, whose check of the
         side searches as at its level (``_at_level``)."""
-        with self._at_level(crit):
-            super()._lr_side_warnings(name, idx, crit, direction, value)
+        from ._likelihood_ratio import said_in_the_callers_unit
+
+        key = self._lr_key(idx, crit, direction)
+        with (
+            self._at_level(crit),
+            said_in_the_callers_unit(self, name, key, value) as said,
+        ):
+            super()._lr_side_warnings(name, idx, crit, direction, said)
         self._warn_side_by_corner(name, idx, crit, direction, value)
 
     def _warn_side_by_corner(
@@ -3580,7 +3586,7 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
         j = self._gamma_idx
         if j is None or not self._lr_unbounded_fit():
             return
-        hi = float(self._bounds[j][1])
+        hi = float(self._bounds[j][1]) * self.model._lr_unit()
         theta = onp.asarray(self.params, dtype=float)
         with np.errstate(all="ignore"):
             origin = onp.ravel(
