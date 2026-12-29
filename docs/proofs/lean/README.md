@@ -457,6 +457,35 @@ What was tried and found: [`notes/normal_direct_any.md`](notes/normal_direct_any
 | Theorem 1 | One look with `u = λ Λ ≤ 1/2` and `t* √((H⁻¹)_kk) < k` shows that there is one best answer, how far below it the log-likelihood is at the most, and how far off it is. | failures in any windows, weights | `normal_win_verified`, `lognormal_win_verified` | `NormalDirectAnyRows` |  |
 | Theorem 2 | If there is a best answer the climb goes to it from any start with `k > 0`; the lower end is found in finitely many tenths; from some step on whole steps are taken, and each distance is at most a constant times the square of the one before. | failures in any windows, weights, that have a best answer | `normal_win_climb`, `normal_win_lower_end`, `lognormal_win_climb` | `NormalDirectAnyClimb` |  |
 
+### uniform_any
+
+What was tried and found: [`notes/uniform_any.md`](notes/uniform_any.md).
+
+| Of the page | In one sentence | Data | Lean theorem | File | What is left out |
+| --- | --- | --- | --- | --- | --- |
+| Lemma 1 | The log-likelihood is the sum of the logs of the lengths of the ranges in `[a, b]` less that of the windows; it is minus infinity where a row is impossible. | any rows | `uniform_log_lik`, `lik_eq_zero` | `UniformAnyDefinitions` | A law that begins at a known age that is the end of its own window (`Row.Clear`): that window has no length there, and the density has no value. Theorems 1, 4 and 5 leave this case out too. |
+| Theorem 1 | On failures alone the best Uniform goes from the first to the last; the best `a` is one only, and the best `b` if some window ends after it; else every later `b` is as good; with a window that ends at the first failure there is no upper limit. | failures at known ages, in any windows | `failures_best`, `failures_first_only`, `failures_last_only`, `failures_level`, `failures_no_limit` | `UniformAnyFailures` |  |
+| Theorem 2 | With a share that fails, the ends are still the first and the last failure, with a share of their own; without late entry and without an end of a window one share only is best. | failures in any windows, units still running, entered at any age | `share_ends`, `share_one_best` | `UniformAnyShare` |  |
+| Theorem 3 | Without windows the log-likelihood is concave in `(u, v)`. | any rows without windows | `no_windows_concave` | `UniformAnyNoWindows` |  |
+| Theorem 3 (a) | If `β < α`, every law between the two has the likelihood 1, and there are many. | the same | `no_windows_level`, `no_windows_many` | `UniformAnyThree` |  |
+| Theorem 3 (b) | If `α = β`, there is no upper limit with a failure at that age; without one every narrow enough law with the best share before it is a best answer, so none is the only one. | the same | `one_age_no_limit`, `one_age_every_narrow`, `one_age_none_single` | `UniformAnyOneAge` |  |
+| Theorem 3 (c) | If `α < β` and a unit failed at a known age or between two finite ages, there is exactly one best answer. | the same | `no_windows_one_best` | `UniformAnyThree` |  |
+| Theorem 3 (d) | If all units are found failed or still running, there is exactly one where the mean age of the first is above that of the second, and none otherwise. | the same | `no_windows_censored_one_best`, `no_windows_censored_none` | `UniformAnyThree` |  |
+| Theorem 4 | With failures and units still running the first failure is the best `a` at every `b`, and the only one at which the data are possible; there is a best answer if some failure's window does not end; one only without late entry and without ends of windows. | failures in any windows, units still running, entered at any age | `running_first_best`, `running_first_only`, `running_exists`, `running_one_best` | `UniformAnyRunning` |  |
+| Theorem 5 | There is a best answer exactly if some law is at least as likely as every limit of the likelihood along the three kinds of laws. | any rows, `α < β`, no failure at `α` that is the end of its own window | `best_iff_above_limits` | `UniformAnyLimits` |  |
+| Theorem 6 | While `a` and `b` stay between two neighbours the log-likelihood is `f(b) + g(a) - M log(b - a)` and a constant; a best answer there has `f' = M / (b - a)`, `g' = -M / (b - a)`. | any rows | `cell_formula`, `cell_best` | `UniformAnyCells` |  |
+| Theorem 7 | The ceiling over a figure with finitely many corners, also with one maximum for each part of the units. | any rows | `uniform_ceiling`, `uniform_ceiling_one` | `UniformAnyCeiling` |  |
+| Boxes | The laws of a box lie in the figure of its four corners, so the ceiling holds there; between two ends an end past the box is as good as none. | any rows | `box_mem`, `uniform_box_ceiling`, `high_past`, `low_past` | `UniformAnyCeiling` |  |
+| Theorem 8 (a) | On a ray from `(0, 0)` with `b ≥ B` a unit with an end of its window adds a constant, so the ceiling needs the two other corners alone. | any rows | `ray_constant`, `corner_ceiling` | `UniformAnyRays` |  |
+| Theorem 8 (b) | The same for `(0, 1)` and `a ≤ A`. | any rows | `ray_constant'`, `corner_ceiling'` | `UniformAnyRays` |  |
+| Theorem 8 (c) | Where both hold, a unit with both ends of its window adds a constant. | any rows | `both_constant` | `UniformAnyRays` |  |
+| Theorem 8 (d) | The ceiling for units with and without an end of their window together, and its mirror image. | any rows | `corner_ceiling_both`, `corner_ceiling_both'` | `UniformAnyRays` |  |
+| Theorem 9 | If the matrix has no positive eigenvalue, the log-likelihood is concave on the set and below its tangent there. | any rows | `uniform_concave`, `uniform_below_tangent` | `UniformAnyBends` |  |
+| At a limit | A range may be left out of the sum, which is then no lower. | any rows | `leave_out` | `UniformAnyBends` |  |
+| Theorem 10 (a) | Beyond all ends every law is below its limit for `b → ∞` where each window without an end is that of a unit still running, one of them after `α`; and the mirror image. | any rows, `α < β` | `below_far_limit`, `below_far_limit'` | `UniformAnyNone`, `UniformAnyMirror` |  |
+| Theorem 10 (b) | Next to `a = α` every law of the box is below its limit where the slopes add up; and the mirror image. | any rows, `α < β` | `below_start_limit`, `below_start_limit'` | `UniformAnyNone`, `UniformAnyMirror` |  |
+| Theorem 10 (c) | If every law is below some limit, there is no best answer. | any rows, `α < β` | `none_best` | `UniformAnyNone` |  |
+
 ### weibull_direct_regressions
 
 What was tried and found: [`notes/weibull_direct_regressions.md`](notes/weibull_direct_regressions.md).
