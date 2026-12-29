@@ -55,6 +55,8 @@ _NEWTON, _STARTS, _CUTS, _MOST = 40, 4, 8, 15_000
 #: shapes on any data, and with more rows the searches are as quick), and the
 #: rounds for an age at a limit law
 _WORK, _ROWS, _ROUNDS = 2_000_000, 1_000, 16
+#: The largest weight of the unit that is added
+_HEAVIEST = 1e200
 
 
 class _Family(NamedTuple):
@@ -233,6 +235,8 @@ class Region:
         v = terms(self.family.law, self.data.rows, *at.T).value
         psi = self._psi(alive, at, y)[0]
         on = (big < 1e-5) & (m > 0) & (np.abs(v - level) < 1e-8)
+        # (a unit of a weight past this: the chance is 1 to every digit)
+        on &= m < _HEAVIEST
         if value is not None:
             on &= np.abs(psi - value) < 1e-9 * (1 + abs(value))
         psi = np.where(on, psi, np.nan)
@@ -346,23 +350,33 @@ class Region:
         out = np.full(len(y), np.nan)
         if not self.value > level:
             return out
+        for i in range(len(y)):
+            # (each alone, so that a bound doesn't hang on the others asked
+            # for with it)
+            try:
+                out[i] = self._end(alive, level, y[i : i + 1], value)
+            except (ValueError, ArithmeticError, np.linalg.LinAlgError):
+                # A step on rows that no data have, with the unit at an age
+                # and of a weight of any size: not shown
+                pass
+        return out
+
+    def _end(
+        self, alive: bool, level: float, one: Array, value: float | None
+    ) -> float:
+        """:meth:`ends` at the one age of ``one``."""
         with np.errstate(all="ignore"):
-            for i in range(len(y)):
-                # (each alone, so that a bound doesn't hang on the others
-                # asked for with it)
-                one, here = y[i : i + 1], float(y[i])
-                hats = float(self._psi(alive, self.hat[None], one)[0][0])
-                start = self._start(alive, level, one)
-                sd = start[2]
-                end = self._newton(alive, level, start, one, value)
-                out[i] = self._shown(alive, level, end, sd, here, hats, value)
-                if np.isnan(out[i]):
-                    out[i] = self._at_a_limit(alive, level, here, hats, value)
-                if np.isnan(out[i]):
-                    end = self._over_the_shapes(alive, level, here, value)
-                    out[i] = self._shown(
-                        alive, level, end, sd, here, hats, value
-                    )
+            here = float(one[0])
+            hats = float(self._psi(alive, self.hat[None], one)[0][0])
+            start = self._start(alive, level, one)
+            sd = start[2]
+            end = self._newton(alive, level, start, one, value)
+            out = self._shown(alive, level, end, sd, here, hats, value)
+            if np.isnan(out):
+                out = self._at_a_limit(alive, level, here, hats, value)
+            if np.isnan(out):
+                end = self._over_the_shapes(alive, level, here, value)
+                out = self._shown(alive, level, end, sd, here, hats, value)
         return out
 
     def _shown(

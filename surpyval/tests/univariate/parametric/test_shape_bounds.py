@@ -519,3 +519,57 @@ def test_an_end_at_a_law_cut_off_past_the_last_failure():
         assert cut(best.x) > 1.01 * x.max()
         drop = 2 * (best.fun - model.neg_ll())
         assert drop == pytest.approx(CRIT, abs=1e-9)
+
+
+#: 22 failures and units still running, with counts. Newton's method went to
+#: a weight of 3e307 for the unit at an early age, and the call raised
+EARLY = """0.7902972668415683 0.9799193525094072 -0.9995759956910778
+0.929398811403698 1.0970723994305018 0.9384554658368397 0.9625739573412907
+-0.2806810058214585 -0.7075058921682073 -1.41821645355728 0.5137565238251576
+-0.23211548312506244 -1.9331230108262683 0.607562906938819 1.3322098852344155
+0.7516567448207017 -0.675178912424005 0.8771452347526631 1.0988677780889489
+0.8778212771989223 -0.8701640180096445 1.0840693796954228"""
+
+
+def _early():
+    signed = np.array(EARLY.split(), dtype=float)
+    n = [2, 5, 7, 2, 2, 2, 3, 6, 5, 5, 1, 6, 6, 2, 5, 6, 1, 1, 2, 1, 5, 2]
+    return sp.GeneralizedGamma.fit(
+        np.abs(signed), c=(signed < 0).astype(int), n=n
+    )
+
+
+def test_a_chance_next_to_one_does_not_raise():
+    model = _early()
+    ask = dict(on="sf", method="lr", alpha_ci=0.01)
+    low, high = model.cb([0.18569238650004996], **ask)[0]
+    assert low < float(model.sf(0.18569238650004996)) <= high <= 1
+
+
+@pytest.mark.parametrize("error", [ValueError, np.linalg.LinAlgError])
+def test_a_step_that_fails_leaves_the_side_to_the_searches(error, monkeypatch):
+    _, found = fitted("GeneralizedGamma")
+
+    def fails(*args, **kwargs):
+        raise error("on rows that no data have")
+
+    monkeypatch.setattr(own.Region, "_none_above", fails)
+    low, high = found.band(np.array([5.0]), None, "sf", CRIT, BOTH)
+    assert np.isnan(low[0]) and np.isnan(high[0])
+
+
+def test_a_law_of_a_weight_next_to_the_largest_double():
+    from surpyval.univariate.parametric.distributions._cut_off_laws import (
+        CutRows,
+        from_a_cut,
+    )
+
+    rows = CutRows(
+        np.array([1.0, 2.0]),
+        np.ones(2),
+        np.array([-np.inf]),
+        np.array([3.0]),
+        np.array([2.8e307]),
+    )
+    with np.errstate(all="ignore"):
+        assert from_a_cut(rows) is None
