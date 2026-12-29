@@ -259,6 +259,42 @@ def test_another_place_on_the_edge_is_left_to_the_searches(monkeypatch):
             asked()
 
 
+@pytest.mark.parametrize("looks", [None, 4.0])
+@pytest.mark.parametrize("name", CORES)
+def test_the_free_number_is_found_from_far_off(name, looks):
+    """Else the cells are looked at in places of no use, and a proof that
+    could be had is given up after 10 seconds."""
+    region = proven(fit(name, run=35.0, looks=looks))
+    data_, q = region.data, np.linspace(-1.0, 1.5, 6)
+    place, b = region.place(region.hat)
+    for held in (
+        shown.AtPlace(Iv(place - np.log(region.rows.range))),
+        shown.AtShape(b),
+        shown.AtTime(-3.0, data_.after_first(15.0)),
+    ):
+        x = region._free(held, q)
+        best = shown._best(data_, _Near, held, q, x)
+        for far in (0.01, 0.3, 30.0, 100.0):
+            # (the constant is beside its best by as many standard values)
+            start = x * far if held.shape else x - far
+            found = shown._best(data_, _Near, held, q, start)
+            np.testing.assert_allclose(found, best, rtol=1e-9, atol=1e-9)
+
+
+def test_a_proof_that_does_not_close_is_given_up(monkeypatch):
+    region = proven(fit("Weibull"))
+    looks = []
+
+    def none(data, chart, held, low, high, x):
+        looks.append(len(low))
+        return np.full(len(low), -np.inf), np.full(len(low), np.inf)
+
+    monkeypatch.setattr(shown, "_floor", none)
+    with pytest.raises(own._Left, match="not shown to end"):
+        region.beyond(shown.AtTime(0.0, region.data.after_first(25.0)))
+    assert sum(looks) <= shown._CELLS
+
+
 def minus_log_lik(model, region, q, A, b):
     """Of the model, at the coordinates of ``_offset_floor``."""
     gap = region.rows.range * np.exp(-q)

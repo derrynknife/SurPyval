@@ -57,8 +57,12 @@ Array = npt.NDArray
 
 _NUMBERS = {"smallest": SMALLEST, "normal": NORMAL, "logistic": LOGISTIC}
 
-#: The most times a cell is halved, and the most rows times cells looked at
-_HALVED, _WORK = 26, 3_000_000
+#: The most times a cell is halved; and the most rows times cells looked at,
+#: and the most cells, before a proof is given up: about 4 seconds. (Over some
+#: 1,900 proofs none took more than 280,000 and 650.)
+_HALVED, _WORK, _CELLS = 26, 800_000, 2_500
+#: From which standard value on the best free number is not next to it
+_STEEP = 6.0
 #: The sizes about the best ``x`` to look within, in its own standard errors
 _RADII = (0.05, 0.3, 1.0)
 
@@ -306,8 +310,21 @@ def _best(data: Data, chart: Any, held: Any, s: Array, x: Array) -> Array:
     if twos is not None:
         by = _by_two(held, twos, chart, s, s)
         G, H = (tuple(v.mid for v in part[0]) for part in by)
+    # How far x moves when a standard value moves by 1
+    one_of = np.max(np.where(ahead, np.abs(g), 0.0), axis=1)
+    if twos is not None:
+        ends = np.abs(G[0]), np.abs(G[0] + G[1])
+        one_of = np.maximum(one_of, np.max(np.maximum(*ends), axis=1))
+    under, over = np.full(len(x), -np.inf), np.full(len(x), np.inf)
+    if not held.shape:
+        # (a constant that puts the rows where they can be: outside that the
+        # chances have no digits)
+        there = np.sum(ahead * (h + x[:, None]), axis=1) / ahead.sum(axis=1)
+        x = x + np.clip(there, -_STEEP, 2.0) - there
     for _ in range(80):
-        one, two = _terms(rows, np.where(ahead, x[:, None] * g + h, 0.0))
+        z = np.where(ahead, x[:, None] * g + h, 0.0)
+        top = np.max(z, axis=1)
+        one, two = _terms(rows, z)
         F = -np.sum(one * g * n, axis=1) - many / x
         M = np.sum(two * g * g * n, axis=1) + many / x**2
         if twos is not None:
@@ -317,13 +334,26 @@ def _best(data: Data, chart: Any, held: Any, s: Array, x: Array) -> Array:
             F = F - np.sum((b * ends[1] - a * ends[0]) * twos.n.mid, axis=1)
             M = M + np.sum(c(*ends) * twos.n.mid, axis=1)
         step = -F / M
-        # (convex in x: the steps are held to a share of the way to 0, and to
-        # a few standard errors, and then come in)
-        most = 4.0 / np.sqrt(M)
+        # (convex in x, so the slope tells on which side the best is. From
+        # where it is flat a step can go far past it, so a step is held to a
+        # few standard errors; and from where it is steep each comes back by
+        # about 1 in the standard value, however small those errors are)
+        under = np.where(F < 0, np.maximum(under, x), under)
+        over = np.where(F > 0, np.minimum(over, x), over)
+        # (where it is all but level those errors say nothing)
+        most = np.clip(4.0 / np.sqrt(M), 2.0 / one_of, 50.0 / one_of)
         step = np.clip(step, -most, most)
         if held.shape:
+            # (one of 100 would take 100 of those: halved until it is near)
+            steep = (F > 0) | ~np.isfinite(F)
+            step = np.where(steep & (top > _STEEP), -0.5 * x, step)
             step = np.maximum(step, -0.7 * x)
-        x = np.where(np.isfinite(step), x + step, x)
+        after = x + step
+        out = (after <= under) | (after >= over)
+        middle = 0.5 * (under + over)
+        after = np.where(out & np.isfinite(middle), middle, after)
+        step = np.where(np.isfinite(after), after - x, 0.0)
+        x = x + step
         if np.all(np.abs(step) <= 1e-13 * np.abs(x)):
             break
     return x
@@ -444,10 +474,11 @@ def clears(
     each cell of the chart between ``edges``, with what is ``held``; ``x`` are
     starts for the free number at the cells' middles."""
     low, high, start = edges[:-1], edges[1:], x
-    work = 0
+    work = cells = 0
     for _ in range(_HALVED):
         work += len(low) * data.size
-        if work > _WORK:
+        cells += len(low)
+        if work > _WORK or cells > _CELLS:
             return False
         start = _best(data, chart, held, 0.5 * (low + high), start)
         if not np.all(np.isfinite(start)):
@@ -680,10 +711,11 @@ def joined(
     low, high = q[:-1], q[1:]
     if not low[0] < high[-1]:
         return True
-    work = 0
+    work = cells = 0
     for _ in range(_HALVED):
         work += len(low) * data.size
-        if work > _WORK:
+        cells += len(low)
+        if work > _WORK or cells > _CELLS:
             return False
         at = best(np.r_[low, high])
         two = np.array([at[: len(low)], at[len(low) :]])
