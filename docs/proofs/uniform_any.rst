@@ -3,6 +3,15 @@
 The Uniform for Any Data
 ========================
 
+.. What Lean has, written by scripts/proof_record.py: edit LEAN in
+   surpyval/utils/theorems.py
+
+**Not checked by Lean.** What this page shows is worked out here, and Lean has not
+checked it, also where this page calls it proven. :doc:`/What Is Proven` says what the
+difference is.
+
+.. (the end of what Lean has)
+
 *In plain words.* A Uniform has two parameters, its ends :math:`a < b`. On failures at known ages they are the first and the last failure. This page says what they are for any mix of units: failed at a known age, found failed, still running, failed between two ages, each seen through a window of its own or without one. It says when there is a best answer, when there is one only, how to find it, and how to show that no other pair of ends is better.
 
 *What is known already.* That the first and the last failure are the estimates for failures alone is in every textbook. Theorem 3 is the usual argument for a likelihood that is concave in the line :math:`u x + v`, as for a Normal or a Logistic. Bounding a difference of concave functions from above over a triangle, and dropping the triangles that cannot hold the best, is standard in global optimisation (Horst and Tuy 1996). Nothing on this page is claimed as new.

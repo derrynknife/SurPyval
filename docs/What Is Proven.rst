@@ -67,6 +67,13 @@ Checked by Lean, for any data of the kind named:
    * - Model
      - Data
      - What is proven
+   * - Weibull, LogNormal, LogLogistic, DiscreteWeibull, Normal, Logistic, Gumbel,
+       GumbelLEV
+     - Any censoring, any weights
+     - Which data have a best answer; that there is only one, and no lower peak; that a
+       climb with halved steps gets to it; and how much better any other parameters can be
+       than those of a fit in hand, however it was found. That is how a fit that was
+       searched for is ``"verified"``; those that are solved each have a rule of their own.
    * - Weibull
      - Failures and units still running, watched from the start or from a later age
      - Which data have a best answer; that there is only one; that a search between two ends
@@ -81,18 +88,18 @@ Checked by Lean, for any data of the kind named:
        is not covered, nor SurPyval's quicker last steps.
    * - Logistic, LogLogistic
      - Any censoring
+     - That the method ends at the best answer; and how far off it can still be when it
+       stops
+   * - Their regressions: ``AFT(LogLogistic)``, ``LogisticPO``, ``PO(LogLogistic)``
+     - Any censoring, any weights; covariates that are not combinations of one another
      - Which data have a best answer; that there is only one; that the method ends at it;
        and how far off it can still be when it stops
-   * - Their regressions: ``AFT(LogLogistic)``, ``LogisticPO``, ``PO(LogLogistic)``
-     - Any censoring; covariates that are not combinations of one another
-     - The same. For the two proportional odds models the coefficients change their sign or
-       scale, and that step is on paper only.
-   * - Weibull
-     - Any censoring
-     - Which data have a best answer, and that there is only one
-   * - ``WeibullPH``
-     - Any censoring; covariates that are not combinations of one another
-     - The same
+   * - ``WeibullPH``, ``WeibullAFT``
+     - Any censoring, any weights, with at least one failure at a known age or between two
+       ages; covariates that are not combinations of one another
+     - That there is only one best answer; that the method ends at it; and how far off it
+       can still be when it stops. For ``WeibullPH`` also which data have one, without such
+       a failure too.
    * - Weibull with ``solve=True``
      - Any censoring, any truncation
      - The limits that no likelihood on a piece of the shapes can pass, by which the best
@@ -133,13 +140,12 @@ full, and **Lean has not checked it**. These fits say how much better any other 
 could be:
 
 - Gumbel, on failures and units still running, entered late or not; and GumbelLEV, on
-  failures and units found failed;
-- Normal and LogNormal, on any censoring, or on failures seen through any windows, or on
-  failures and units still running that entered late;
+  failures and units found failed: which data have a best answer, and that there is only
+  one, is proven, and the rule for the fit is not (without truncation);
+- Normal and LogNormal, on any censoring (the same is proven of them), or on failures seen
+  through any windows, or on failures and units still running that entered late;
 - Gamma, on failures and units still running;
 - Uniform, on any censoring and any truncation;
-- ``WeibullPH`` and ``WeibullAFT``, on any censoring with at least one failure at a known
-  age or between two ages: the steps by which they are found;
 - ``fit(..., solve=True)`` for a Gumbel and a GumbelLEV; and, without truncation, for an
   ExpoWeibull and a GeneralizedGamma, where there is a best answer clearly above the
   simpler laws that the family comes near to. Else the fit is that of the search, and says
@@ -157,8 +163,9 @@ These do not say it:
 
 All other fits are searched for. Many of them are looked at afterwards in the same way,
 and say ``"verified"`` where nothing can be better. For some of these the argument is not
-written out yet, and ``model.maximum_check()`` says which. :doc:`Proof Record` has every
-model.
+written out yet, and ``model.maximum_check()`` says which. :doc:`Proof Record` says of every
+model what is proven, with the names of the Lean theorems; what is worked out and not
+checked by Lean; what is only argued; and what is open.
 
 What this does not say
 ----------------------
