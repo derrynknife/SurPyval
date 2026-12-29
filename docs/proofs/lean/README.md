@@ -929,6 +929,35 @@ What was tried and found: [`notes/regressions_by_moments_two_laws.md`](notes/reg
 | Theorem 5, the table | `√N` times the error of `γ` goes in law to a normal one with the mean 0 and the variance matrix `κ C⁻¹`, `κ` as in the table, for each of its six cells. | A random sample; from the means a LogLogistic has a shape above 2 | `two_laws_lognormal_means`, `two_laws_lognormal_logs`, `two_laws_lognormal_likely`, `two_laws_loglogistic_means`, `two_laws_loglogistic_logs`, `two_laws_loglogistic_likely` | `Table` | For any law of `T` with the variance that is needed: `two_laws_means_normal` (`MeansNormal`), `two_laws_logs_normal` (`LogsNormal`) |
 | Theorem 5, last sentence | The `κ` of the logs is below that of the means at every `σ` and at every shape above 2. |  | `two_laws_logs_below_lognormal`, `two_laws_logs_below_loglogistic` | `Kappa` |  |
 
+### rows
+
+What was tried and found: [`notes/rows.md`](notes/rows.md).
+
+| Of the page | In one sentence | Data | Lean theorem | File | What is left out |
+| --- | --- | --- | --- | --- | --- |
+| Lemma 1 | Only the order of the ages counts for what is taken and which terms it has | any row, any form | `rows_order_only` | RowsTerms | nothing |
+| Theorem 1, which rows are taken | A row is taken exactly if its flag goes with its ages, it is legal, and it is not running at its own entry age | any row, any form | `row_taken_iff` | RowsTerms | missing values (NaN), which are no ages; blanks in `c`, `n` or `w`, and counts or weights that are refused |
+| Theorem 1, the terms | The terms add the log of the chance of what is known, given its window | any row taken, any law on the ages with `∞` | `row_value` | RowsTerms | nothing |
+| Lemma 2 | Many rows are taken row by row, and refused if one is | any rows | `rows_taken`; the rows put together: `rows_same_units` | RowsChanges | the steps of the grouping itself; that a row typed with both an age and a range is left out first, with a warning |
+| Theorem 2 (a) | Another order, rows put together or taken apart: the same likelihood | any rows, counts and weights | `rows_same_units`, `rows_any_order`, `rows_put_together`, `rows_taken_apart` | RowsChanges | nothing |
+| Theorem 2 (b) | A life cut into stays: what the two rows add is what the one added (`rows_stays`); the likelihood is the same without weights, and over the scale `k` with them (`rows_stays_data`) | failed at a known age or running | `rows_stays`, `rows_stays_data` | RowsChanges | nothing |
+| Theorem 2 (c) | Joined data | any rows | `rows_joined`, `rows_joined_weights` | RowsChanges | nothing |
+| Theorem 2 (d) | Digits saved | - | none | - | all of it: it is about a file |
+| Theorem 2 (e) | Another clock | any rows; the density above 0 at the failures | `rows_clock`, `divide_clock`, `rows_rescaled`, `rows_rescaled_regions` | RowsChanges | that a named family is closed under a change of units is asked for |
+| Theorem 3 (a) | `to_xrd` gives the units at risk from after the entry up to and with the last age | failed at a known age or running, entered late or not | `risk_to_xrd`, `risk_step` | RowsAtRisk | nothing |
+| Theorem 3 (b) | `from_xrd` refuses exactly if more came than were running, and else gives `d` and `q - e` | the same | `risk_refused_iff`, `risk_given_back` | RowsAtRisk | nothing |
+| Theorem 3 (c) | The counts come back exactly if all entered before the first age, the rows if none entered late | the same | `risk_counts_back_iff`, `risk_rows_back_iff` | RowsAtRisk | nothing |
+| Theorem 3 (d) | The rows given have the same numbers at risk and failed | the same | `risk_same_table`, `risk_ages_gone` | RowsAtRisk | the estimates are not named: they are functions of these numbers |
+| Theorem 4 | A row says nothing exactly if what is known and the window are the same above `x₀` | any legal row but a failure at a known age | `silent_iff`; its term is 0: `silent_adds_zero`, `silent_row_adds_zero`; the remark and the table: `silent_no_window`, `silent_table`, `silent_not_normal` | RowsSilent | nothing |
+| Theorem 5 | A result never changes with such rows exactly if it is that of the others | any rows, any result | `silent_result_iff` | RowsSilent | nothing |
+| Theorem 5 (a) | The likelihood | any rows and weights | `silent_likelihood`, `silent_likelihood_weights` | RowsSilent | the computer's derivative of a term that is 0 |
+| Theorem 5 (b) | The numbers at risk | running at `x₀` or before, every failure above | `silent_risk` | RowsSilent | the estimates are not named, as above |
+| Theorem 5 (c) | Turnbull's masses at rest; Kaplan-Meier's, Nelson-Aalen's and Fleming-Harrington's numbers made of them | any rows and windows with a chance | `turnbull_silent_share`, `turnbull_silent_rest`, `turnbull_silent_counts`, `turnbull_silent_km_na`, `turnbull_silent_fh`, `turnbull_silent_fh_km`, `turnbull_silent_fh_var` | RowsSilentTurnbull | the piece cut in two by a new age; that the steps come to rest |
+| Theorem 5 (d) | `i = (N + 1) G`, and the positions are free of `N` exactly for `A = 0`, `B = 1` | any units at risk | `silent_rank`, `silent_positions_iff` | RowsSilent | nothing |
+| Theorem 5 (e) | The mean log spacing is another multiple of itself | units running at 0 | `silent_spacings` | RowsSilent | nothing |
+| Theorem 5 (f) to (i) | What the program does with such rows | - | none | - | all of it: no theorem, but what was read |
+| Theorem 6 | In a regression each row has its own covariates | any rows, any law for each covariate | `rows_regression` | RowsChanges | nothing |
+
 ### truncated
 
 What was tried and found: [`notes/truncated.md`](notes/truncated.md).
@@ -951,13 +980,41 @@ What was tried and found: [`notes/truncated.md`](notes/truncated.md).
 | Theorem 9 | For a GumbelLEV with failures at the ends of their own windows before `e*`: with `Γ ≥ 0` the log-likelihood has no upper limit; with `Γ < 0`, or without such a failure, Theorems 1, 2, 5 and 6 hold as they stand. | all rows, `s* > e*` | `no_upper_limit_at_ends`; `ways_out_at_ends`, `best_iff_at_ends`, `four_things_at_ends` | `TruncatedEndFailureRises.lean`, `TruncatedEndFailure.lean` | Theorem 6 for such data: its proof finds members above the limit and then uses Theorem 2, which is here |
 | Theorem 19 | The share of zeros and the law of the other rows come apart, and the best share is the weight of the zeros over that of the units watched from the start; if these all failed at 0 there is no highest point, and if there are none every share is as good. | `zi=True`; no unit only found failed, no window from the start with an upper limit | `zeros_split`, `zeros_best_iff`, `zeros_exists_iff`, `zeros_all_failed`, `zeros_no_matter` | `TruncatedShares.lean` |  |
 | Theorem 20 | With a free share of zeros, a free share that never fails, or both, there is a highest point if the rows that are left have the four things of Theorem 5. | all rows and zeros; `zi=True`, `lfp=True` or both | `shares_best` | `TruncatedSharesBest.lean` |  |
-| Theorem 21 | With a known hazard ratio Theorems 3, 4 and 4a hold, there is no highest point with late entry where the failures are not later than the middle of the time watched, and a GumbelLEV has no upper limit where `Γ`, its second sum times the ratio, is not below 0. | as in those theorems | `ratio_no_best_of_one_time` (its two parts are `no_upper_limit` and `near_zero_never_there`, for any law that is `Steep`, with `Family.steep.ratio`), `ratio_no_best_of_flat`, `ratio_touch`, `ratio_no_best_early`, `ratio_no_upper_limit_at_ends` | `TruncatedOneTime.lean`, `TruncatedTouch.lean`, `TruncatedLateRatio.lean`, `TruncatedEndFailureRises.lean` |  |
+| Theorem 21 | With a known hazard ratio Theorems 3, 4 and 4a hold, there is no highest point with late entry where the failures are not later than the middle of the time watched, and a GumbelLEV has no upper limit where `Γ`, its second sum times the ratio, is not below 0. | as in those theorems | `ratio_no_best_of_one_time` (its two parts are `no_upper_limit` and `near_zero_never_there`, for any steep law, which a law with a hazard ratio is), `ratio_no_best_of_flat`, `ratio_touch`, `ratio_no_best_early`, `ratio_no_upper_limit_at_ends` | `TruncatedOneTime.lean`, `TruncatedTouch.lean`, `TruncatedLateRatio.lean`, `TruncatedEndFailureRises.lean` |  |
 | Theorem 11 | Where no more than one point has a slope of zero and there is a highest point, a climb arrives there from any start above the highest limit. | as Theorem 1 | `climb_to_best`, `climb_from_anywhere` | `TruncatedClimb.lean` |  |
 | Theorem 13 (a) | Theorems 1 to 5 and the corollaries hold for the Gamma and the Beta, with their own laws that fall and rise, whatever failures are at the ends of their own windows. | as in those theorems | `gamma_beta_limits`, `gamma_beta_one_time`, `gamma_beta_touch`, `gamma_beta_flat`, `gamma_beta_four_things`, `gamma_beta_known_unwindowed`, `gamma_beta_known_from_start`, `gamma_beta_known_to_end` | `TruncatedOther.lean` |  |
+| Theorem 13 (b) | With exact failures only, for the Gamma and the Beta, the log-likelihood is strictly concave, a point is a highest one exactly if the slope is 0 there, and there is one at most. If no single time explains every row there is a highest point exactly if every limit is ruled out, or the best one is reached at a law with one parameter 0 and the slope in that parameter is above 0 there. | exact failures in any windows | `gamma_beta_known_concave`, `gamma_beta_known_best_iff` | `TruncatedKnownOther.lean` |  |
 | Theorem 14 (a) | What the InverseGaussian ends at on every way out, and that there is a highest point exactly if some member is as good as the best of that. | as Theorem 1 | `inverse_limits` | `TruncatedOther.lean` |  |
 | Theorem 14 (b) | Theorems 3 and 4 hold for the InverseGaussian. | as in those theorems | `inverse_one_time`, `inverse_touch` | `TruncatedOther.lean` |  |
+| Theorem 14 (c) | With exact failures only the InverseGaussian's log-likelihood is strictly concave; if no single time explains every row, some unit had no upper limit and some was watched from the start, there is one highest point and no other with a slope of 0. | exact failures in any windows; one without an end, one from the start | `inverse_known` | `TruncatedKnownOther.lean` |  |
 | Theorem 17 (a) | On a triangle of the parameters the log-likelihood is at most the highest, over the corners, of the sum of the rows' planes: Gamma, Beta, InverseGaussian. | all rows, the edges included | `tilt_row_below_plane`, `tilt_below_corner` | `TruncatedPlanes.lean` |  |
 | Theorem 17 (b) | The same for the BirnbaumSaunders. | all rows, the edges included | `saunders_below_corner` | `TruncatedPlanes.lean` |  |
+
+### truncated_1_7
+
+What was tried and found: [`notes/truncated_1_7.md`](notes/truncated_1_7.md).
+
+| Of the page | In one sentence | Data | Lean theorem | File | What is left out |
+| --- | --- | --- | --- | --- | --- |
+| Theorem 6 (a) | If the highest limit is that of a law `exp(-Hy)` and `D_+ > 0`, there is a highest point; and the mirror image. | all rows, the four laws | `best_beside_fall`, `best_beside_rise` | `TruncatedBestNear.lean` |  |
+| Theorem 6 (b) | The same next to the flat law, if `D_0(b) > 0` for some `b` that gives the units without a window their shares. | all rows | `best_beside_flat` | `TruncatedBestFlat.lean` |  |
+| Theorem 6 (c) | The same with only two-sided windows, if the mean squares over the windows are the greater. | two finite limits on every window | `best_beside_flat_square` | `TruncatedBestFlat.lean` |  |
+| Theorem 7 | For the Weibull, the LogNormal, the Gumbel and the Normal there is a highest point exactly if the failures' mean is later than the middle of the time watched, and no single time explains every row. | late | `late_best_iff` | `TruncatedBestLate.lean` |  |
+| Theorem 7, one point | For the Weibull and the Gumbel a point with both slopes 0 is above all others, also where some were watched from the start. | failures and running units, no upper limits | `forward_flat_best` | `TruncatedBestLate.lean` |  |
+| Theorem 7, from the start | Where some were watched from the start there is a highest point exactly if no single time explains every row. | the same, one of them from the start | `known_from_start_iff` | `TruncatedFour.lean` |  |
+| Theorem 7, the mirror image | The same turned round, for the Normal and the LogNormal; a failure may be at the end of its own window. | failures and units found failed, no lower limits, every window with an end | `early_best_iff` | `TruncatedBestLate.lean` |  |
+| Theorem 7, the mirror image for the GumbelLEV | It is the Gumbel of the ages turned round, with the page's other condition: the failures' mean is later than the earliest time watched. | the same | `lev_best_iff` with `gumbel_exists_late` and `gumbel_exists_start`, `gumbel_top_is_best` | `LateGumbel.lean` |  |
+| After Theorem 7a | For any of the four laws there is a highest point exactly if no single time explains every row and some member is as high as `d log(d / T) - d`. | late | `late_reaches_iff` | `TruncatedBestLate.lean` |  |
+| Before Theorem 7a | For the Logistic, the LogLogistic and the GumbelLEV `D > 0` is enough. | late, no single time explains every row | `tilt_enough` | `TruncatedBestHazards.lean` |  |
+| Theorem 7a | With one entry age: one peak at most for the Logistic and the LogLogistic, and a highest point exactly if `D > 0` and no single time explains every row. | late, one entry age | `logistic_best_iff_page`, `loglogistic_best_iff_page`, `logistic_top_best`, `loglogistic_top_best` | `LogisticEntry.lean` |  |
+| Theorem 7b | `D > 0` is not needed with two entry ages for the Logistic, nor with one for the GumbelLEV. | the page's two data sets | `logistic_beyond`, `largest_beyond` | `TruncatedBestBeyond.lean` |  |
+| Theorem 7c | With `D < 0` every member outside the page's `K` is below `B`, `K` is closed and bounded, and there is a highest point exactly if the highest value on `K` is at least `B`. | late, no single time explains every row, ages counted from the first entry | `compare_iff` | `TruncatedBestCompare.lean` |  |
+| Theorem 7d (a) | `D` is not 0 if all ages and weights are fractions. | late | `tie_never` | `TruncatedBestTie.lean` |  |
+| Theorem 7d (b) | With `D = 0`: a highest point if `C > 0`; and Theorem 7c with some other least `ω` if `C < 0`. | late, no single time explains every row; for `C < 0` the ages counted from the first entry | `tie_above`, `tie_below` | `TruncatedBestTie.lean` |  |
+| Theorem 7e | With two entry ages the LogLogistic can have two peaks: one with a shape below 3 and one with a shape above 3, both above `log 0.35`, and every member with the shape 3 is below that. | the page's data set | `logistic_two_peaks` | `TruncatedBestTwoPeaks.lean` |  |
+| Theorem 8, one point | For the Normal and the LogNormal a member with a slope of zero is a highest point, and there is no other highest point and no other member with a slope of zero. | failures at known times, any windows | `normal_windows_one` | `TruncatedBestWindows.lean` |  |
+| Theorem 8, `B = -∞` | If no law `exp(-Hy)` can be one in every window there is a highest point. | the same, no single time explains every row | `normal_windows_open` | `TruncatedBestWindows.lean` |  |
+| Theorem 8 | Else `B` is reached at some `H` above 0, below 0 or 0, and at any such `H` there is a highest point exactly if the sum of the squares is below that of the means of `y²` under `exp(-Hy)` cut to the windows. | the same | `normal_windows_best_iff`, `normal_windows_best_iff_at`; `limits_are_tilts`, `tilt_reached`, `balance` | `TruncatedBestWindows.lean`, `TruncatedBestTilt.lean` |  |
 
 ### truncated_late_normal
 
