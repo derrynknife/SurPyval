@@ -35,7 +35,7 @@ from surpyval.tests._helpers import (
 from surpyval.univariate.parametric._likelihood_ratio_extended import (
     FarFitSearch,
 )
-from surpyval.univariate.parametric.fitters import mle
+from surpyval.univariate.parametric.fitters import _offset_bounds, mle
 from surpyval.univariate.parametric.parametric import Parametric
 
 _UNCONFIRMED = "is not confirmed as the region's extreme"
@@ -726,17 +726,23 @@ def test_a_bound_short_of_the_fit_at_one_half_is_not_confirmed(direction):
     assert not parameter_side_confirmed(region, 0, crit, direction, planted)
 
 
-def test_a_bound_taken_from_a_limit_is_checked():
+def test_a_bound_taken_from_a_limit_is_checked(monkeypatch):
     # LogNormal[offset]'s Hf(4) upper bound at 95% is its limit's (the
     # Normal the family tends to as the offset runs off, ``_lr_widen``):
     # 0.0661621607 against the members' 0.0661394292. The limit's search
     # is checked as the members' is; where its check does not confirm the
     # side taken from it, the bound warns, and is as it was.
+    shown = fresh_conformance_fit("LogNormal[offset]").cb(
+        [4.0], on="Hf", alpha_ci=0.05, method="lr"
+    )
+    # (the search's bound, without the one that is shown to be it)
+    monkeypatch.setattr(_offset_bounds, "offset_bounds", lambda _: None)
     model = fresh_conformance_fit("LogNormal[offset]")
     out, messages = _call(
         lambda: model.cb([4.0], on="Hf", alpha_ci=0.05, method="lr")
     )
     assert float(out[0, 1]) == pytest.approx(0.0661621607, rel=1e-8)
+    np.testing.assert_allclose(shown, out, rtol=0, atol=1e-7 * np.ptp(out))
     assert not _unconfirmed(messages), messages
     real = check.side_confirmed
 
