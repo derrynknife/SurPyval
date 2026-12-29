@@ -1,5 +1,7 @@
 # weibull_direct_regressions.rst in Lean
 
+Read: READY at ee6976ceb
+
 The files are `WeibullRegressionsTerms.lean` (what one unit adds), `WeibullRegressionsBowl.lean` (strictly convex functions and Newton's
 steps), `WeibullRegressionsLook.lean` (how the steps end, and one look), `WeibullRegressionsUnits.lean` (the sum over the units) and
 `WeibullRegressionsRows.lean` (the likelihood of the rows). All theorems are in the namespace `Surpyval.WeibullRegressions`.
