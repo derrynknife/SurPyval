@@ -340,6 +340,37 @@ What was tried and found: [`notes/aalen_weights.md`](notes/aalen_weights.md).
 | Theorem 6 | The mean square error of the weighted incidences | one hazard of each cause for all; somebody at risk up to t | `incidence_mean_square` | AalenWeightsIncidence |  |
 | Nelson-Aalen (text) | A failure keeps (1 - h)² (1 + κ), κ at most 1 | one failure, somebody left | `nelson_aalen_share` | AalenWeightsTerms |  |
 
+### additive_weibull
+
+What was tried and found: [`notes/additive_weibull.md`](notes/additive_weibull.md).
+
+| Of the page | In one sentence | Data | Lean theorem | File | What is left out |
+| --- | --- | --- | --- | --- | --- |
+| Lemma 1 | At one shape the support is convex and the log-likelihood concave | any, late entry too | `fixed_shape_concave` | Ceiling |  |
+| Theorem 1 | Multipliers that balance give a ceiling at a shape | no late entry | `weibull_multipliers`, `gompertz_multipliers` | Ceiling |  |
+| Theorem 2 | The multipliers can be moved to balance, and are a ceiling over a range of shapes | any | `moved_multipliers`, `range_ceiling` | Ceiling | The rounding |
+| Theorem 3 | A Weibull's ceiling for large shapes | no late entry | `weibull_far_up_from_zero` | Far |  |
+| Theorem 4 | One set of multipliers for all shapes next to 0 | any | `weibull_next_to_zero` | Ceiling |  |
+| Theorem 5 | A Weibull has a highest point | no late entry; the balances of the page | `weibull_highest_from_zero` | Highest |  |
+| Theorems 6, 10 and 17 | No member is more than the reported gap above the fit | as the code covers them | `weibull_fit_in_hand`, `gompertz_fit_in_hand`, `weibull_late_fit_in_hand` | Ceiling | See below |
+| Theorem 7 | The log-likelihood can have two peaks | five rows | `additive_two_peaks` | Examples | Where the peaks are |
+| Theorem 8 | A Gompertz's ceiling, rising far up | no late entry | `gompertz_far_up_from_zero` | Far |  |
+| Theorem 9 | The same, falling far down | no late entry | `gompertz_far_down_from_zero` | Far |  |
+| Theorem 10 | A Gompertz has a highest point | no late entry | `gompertz_highest_from_zero` | Highest |  |
+| Lemma 2 | What the time watched costs is not below 0 on the support | any | `additive_loss_nonneg` | Data |  |
+| Theorem 11 | Theorem 1 with late entry | any | `multipliers_ceiling` | Ceiling |  |
+| Theorem 12 | Theorems 3 and 8 with late entry | any | `weibull_far_up`, `gompertz_far_up`, `gompertz_far_up_last_from_zero` | Far |  |
+| Theorem 13 | A Gompertz falling far down, with late entry | any | `gompertz_far_down`, `gompertz_far_down_exists` | Far |  |
+| Theorem 14 (a) | Next to the shape 0 the log-likelihood falls without limit | some unit watched from 0 | `weibull_near_zero_low` | Highest |  |
+| Theorem 14 (b) | It has the upper limit `ℓ*`, which is reached at some `v > 0`; no member is `v / x` | every unit entered late | `weibull_near_zero_limit`, `weibull_not_reciprocal` | NearZero |  |
+| Theorem 15 (a) | A Gompertz has a highest point | any | `gompertz_highest` | Highest |  |
+| Theorem 15 (b) | A Weibull has one | some unit watched from 0 | `weibull_highest` | Highest |  |
+| Theorem 15 (c) | It has one if and only if some member is at `ℓ*` or above | every unit entered late | `weibull_highest_late` | NearZero |  |
+| The example after it | No highest point; one if a late unit was watched from 0 | four rows | `additive_no_highest` | Examples |  |
+| Theorem 16 (a) | Failures at one age and nobody seen later: no upper limit | any entries | `one_age_no_limit` | Highest |  |
+| Theorem 16 (b) | With units seen later Theorem 15 decides | as there | `one_age_highest` | Highest |  |
+| The example after it | With the entry at 0.01 there is a highest point | four rows | `additive_entry_matters` | Examples |  |
+
 ### direct_moments_and_spacings
 
 What was tried and found: [`notes/direct_moments_and_spacings.md`](notes/direct_moments_and_spacings.md).
