@@ -588,6 +588,10 @@ v0.37 (unreleased)
   going forward (``occupancy``, ``transition_probabilities``, ``length_of_stay`` and their
   credible intervals): the equations of its draws are solved together. The numbers do not
   change, but for rounding (#2520).
+- **Predictions of a Bayesian regression are several times faster** (``fit_bayes``), and so
+  are those of competing risks made of them, at up to about a thousand times and for most
+  distributions: the draws of the posterior are worked out together. The numbers are the
+  same (#2521).
 - **Bayesian fits of** ``ParametricPanelMultiState`` **and of its regression take less
   time** on that clock, on small panels a third to two thirds of what they took: the
   likelihoods of the posterior's draws are found together. With some hundreds of units there
