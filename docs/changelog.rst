@@ -2661,9 +2661,11 @@ described below.
   fits that give its starting points, which could stand beside a verified fit.
 - The density of a ``GeneralizedGamma`` was too high, or ``nan``, at a ``sigma`` so small
   that a square overflows (1e-152 and the like); it is right there now.
-- ``GeneralizedF.fit`` raised ``ZeroDivisionError`` on some samples of a few units that were
-  each seen through a window of their own. It now gives the fit, or says why there is none
-  (#2544).
+- ``GeneralizedF.fit`` raised ``ZeroDivisionError`` on some samples of a few units that
+  were each seen through a window of their own. It now gives the fit, or says why there is
+  none (#2544). Where such a fit runs to a limit of its family, one of whose two rates is
+  next to 0, the log-likelihood it showed could also be slightly too high (by 0.0004 on
+  nine units), and so the warning could give the wrong reason.
 - **A** ``GeneralizedF`` **fit with a parameter held is compared with its
   generalised gamma limit** (#2043), with the same parameters held. With ``Q``
   held next to 0 it could say "verified" where there is no maximum.
