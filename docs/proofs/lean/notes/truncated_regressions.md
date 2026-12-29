@@ -1,5 +1,7 @@
 # truncated_regressions.rst in Lean
 
+Read: READY at 404c768fe
+
 All lemmas, theorems and corollaries of the page. Those about the smallest value's law with windows, from Theorem 14 on, are for the Weibull regression `WeibullPH`, in the namespace `Surpyval` (see "Read this first"); the
 others are in the namespace `Surpyval.TruncatedRegressions`,
 in files that begin `TruncatedRegressions`; the table gives the rest of each name, or the whole name of a file with another beginning (marked `*`). A cell is `Cell` (points `P`, directions `D`, as many as one likes), a plane is its
@@ -121,7 +123,5 @@ The way that `covering_proof.py` starts its cells and cuts them was read next to
 No theorem is false. Two sentences could be better:
 
 - After Theorem 12: "How many there can be for the smallest value's and the normal law is not known." There is no limit: Theorem 21 has it for the smallest value's law with as many groups, and Theorem 8 of `counting_peaks.rst` for both laws on
-  one sample. `more_peaks` proves it with two groups. The bullet on the number of peaks in "What is open" names only the smallest value's law as not bounded, and should name all three.
+  one sample. `more_peaks` proves it with two groups. The bullet on the number of peaks in "What is open" names only the smallest value's law as not bounded; the normal law is not bounded either.
 - Theorem 6 (a), second half ("comes as near to 0"), should say that no row is an exact failure, as its proof does: one at the very end of its window agrees with a later time, with room, and what it adds has no upper limit.
-
-Read: READY at 404c768fe.
