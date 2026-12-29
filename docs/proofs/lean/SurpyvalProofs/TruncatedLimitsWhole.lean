@@ -199,7 +199,7 @@ theorem below_limits (hU : Usual L) (hO : SteepFalls L D) (hD : Data D) (hN : No
   · exact left_case hU hD hN h0 hA hb hl
   have x0 : 0 ≤ x := ge_of_tendsto' ha fun k => (h0 k).le
   rcases x0.eq_or_lt with rfl | x0
-  · obtain ⟨h1, h2⟩ := flat_ceiling (u := (u : Filter ℕ)) (fun i => (hD.legal i).fair) hD.speaks (.of_forall h0) ha hb (.of_forall hl)
+  · obtain ⟨h1, h2⟩ := truncated_flat_ceiling (u := (u : Filter ℕ)) (fun i => (hD.legal i).fair) hD.speaks (.of_forall h0) ha hb (.of_forall hl)
     exact le_limitTop (.inl (.inr ⟨h1, rfl⟩)) h2
   · -- it stays inside
     exfalso

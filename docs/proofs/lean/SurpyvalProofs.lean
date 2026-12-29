@@ -1155,3 +1155,13 @@ import SurpyvalProofs.GeneralProverSpans
 import SurpyvalProofs.GeneralProverTame
 import SurpyvalProofs.GeneralProverTurned
 import SurpyvalProofs.GeneralProverTwo
+import SurpyvalProofs.TruncatedBoxEach
+import SurpyvalProofs.TruncatedBoxSlope
+import SurpyvalProofs.TruncatedCharts
+import SurpyvalProofs.TruncatedCorner
+import SurpyvalProofs.TruncatedFarTail
+import SurpyvalProofs.TruncatedGompCeilings
+import SurpyvalProofs.TruncatedNormalTail
+import SurpyvalProofs.TruncatedOpenWindows
+import SurpyvalProofs.TruncatedSaundersCeilings
+import SurpyvalProofs.TruncatedTiltCeilings

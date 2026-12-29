@@ -7,7 +7,7 @@ import Mathlib.Probability.Moments.SubGaussian
 For **Theorem 12** of `docs/proofs/truncated.rst`: (1) and (2) of "The ceiling of a box", without a derivative under the integral sign.
 
 A member has the density `exp ψ` over its integral. From the centre of a box, `ψ₀`, a step leads to `ψ₁`; `f` is the first derivative of `ψ` along the step and `X` the second. By Taylor's theorem `ψ₁ = ψ₀ + f + ρ`
-with `2 ρ` between the lowest and the highest `X` (`taylor_rest`). `row_ceiling` is then the page's (1) with its (2) for a range in a window, `known_ceiling` for an exact failure. The two sets may be without an end: what is
+with `2 ρ` between the lowest and the highest `X` (`taylor_rest`). `row_ceiling` is then the page's (1) with its (2) for a range in a window, `box_known` for an exact failure. The two sets may be without an end: what is
 asked is that `f` has a mean, and lies between two numbers on the row's own part.
 -/
 
@@ -140,7 +140,7 @@ noncomputable def slopeRange (E F : Set ℝ) (ψ f : ℝ → ℝ) : ℝ := mean 
 noncomputable def slopeKnown (y : ℝ) (F : Set ℝ) (ψ f : ℝ → ℝ) : ℝ := f y - mean F (fun y => exp (ψ y)) f
 
 /-- **(1) and (2) of "The ceiling of a box", for a range.** `lo` and `hi` are the least and the highest second derivative of `ψ` in the window, `α` and `β` those of the first on the row's own part. -/
-theorem range_ceiling {E F : Set ℝ} {ψ₀ ψ₁ f : ℝ → ℝ} {lo hi α β : ℝ} (mψ : Measurable ψ₀) (mf : Measurable f) (hE : Good E ψ₀ ψ₁ f) (hF : Good F ψ₀ ψ₁ f) (hEF : E ⊆ F)
+theorem box_range {E F : Set ℝ} {ψ₀ ψ₁ f : ℝ → ℝ} {lo hi α β : ℝ} (mψ : Measurable ψ₀) (mf : Measurable f) (hE : Good E ψ₀ ψ₁ f) (hF : Good F ψ₀ ψ₁ f) (hEF : E ⊆ F)
     (hr : ∀ y ∈ F, 2 * (ψ₁ y - ψ₀ y - f y) ∈ Icc lo hi) (hb : ∀ y ∈ E, f y ∈ Icc α β) :
     rowRange E F ψ₁ ≤ rowRange E F ψ₀ + slopeRange E F ψ₀ f + ((hi - lo) + (β - α) ^ 2 / 4) / 2 := by
   have a := log_le_log hE.pos₁ (mass_le hE.set mψ mf hE.pos₀ hE.int₀ (fun y hy => (hr y (hEF hy)).2) hb)
@@ -150,7 +150,7 @@ theorem range_ceiling {E F : Set ℝ} {ψ₀ ψ₁ f : ℝ → ℝ} {lo hi α β
   unfold rowRange slopeRange; linarith
 
 /-- **(1) and (2) for an exact failure**, whose last term is 0. -/
-theorem known_ceiling {F : Set ℝ} {ψ₀ ψ₁ f : ℝ → ℝ} {lo hi y : ℝ} (mψ : Measurable ψ₀) (mf : Measurable f) (hF : Good F ψ₀ ψ₁ f) (hy : y ∈ F) (hr : ∀ y ∈ F, 2 * (ψ₁ y - ψ₀ y - f y) ∈ Icc lo hi) :
+theorem box_known {F : Set ℝ} {ψ₀ ψ₁ f : ℝ → ℝ} {lo hi y : ℝ} (mψ : Measurable ψ₀) (mf : Measurable f) (hF : Good F ψ₀ ψ₁ f) (hy : y ∈ F) (hr : ∀ y ∈ F, 2 * (ψ₁ y - ψ₀ y - f y) ∈ Icc lo hi) :
     rowKnown y F ψ₁ ≤ rowKnown y F ψ₀ + slopeKnown y F ψ₀ f + (hi - lo) / 2 := by
   have b := log_le_log (mul_pos hF.pos₀ (exp_pos _)) (le_mass hF.set mψ mf hF.pos₀ hF.int₀ hF.int₁ hF.first fun y hy => (hr y hy).1)
   rw [log_mul hF.pos₀.ne' (exp_pos _).ne', log_exp] at b
@@ -218,7 +218,7 @@ theorem box_ceiling {ι : Type*} (I K : Finset ι) (hK : K ⊆ I) {n at₀ at₁
 end Surpyval.TruncatedBox
 
 #print axioms Surpyval.TruncatedBox.taylor_rest
-#print axioms Surpyval.TruncatedBox.range_ceiling
-#print axioms Surpyval.TruncatedBox.known_ceiling
+#print axioms Surpyval.TruncatedBox.box_range
+#print axioms Surpyval.TruncatedBox.box_known
 #print axioms Surpyval.TruncatedBox.row_slope
 #print axioms Surpyval.TruncatedBox.box_ceiling

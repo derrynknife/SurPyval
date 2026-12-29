@@ -7,8 +7,8 @@ import SurpyvalProofs.TruncatedEndFailure
 `x + s P ∇ℓ(x)`, `P` symmetric with all its eigenvalues between two numbers above 0, any other one at each step, and `s = 1, 1/2, 1/4, ...` the first that
 stays among the members and gains a quarter of `s ∇ℓ · P ∇ℓ`.
 
-`climb_arrives` is for any function with a continuous slope on an open set, a closed and bounded set of the points that are as good as the start, and one point only with a
-slope of zero. `climb_to_best` is Theorem 11 for the seven families.
+`truncated_climb_arrives` is for any function with a continuous slope on an open set, a closed and bounded set of the points that are as good as the start, and one point only with a
+slope of zero. `truncated_climb_to_best` is Theorem 11 for the seven families.
 -/
 
 open Real Set Filter Topology InnerProductSpace
@@ -135,7 +135,7 @@ lemma step_gains [CompleteSpace E] (hS : IsOpen S) (hf : ∀ x ∈ S, HasGradien
   gcongr
 
 /-- **A climb arrives**: where the points as good as the start are closed and bounded, and only `s` has a slope of zero. -/
-theorem climb_arrives [CompleteSpace E] (hS : IsOpen S) (hf : ∀ x ∈ S, HasGradientAt f (g x) x) (hg : ContinuousOn g S) (h0 : 0 < lo) (hh : lo ≤ hi) {x : ℕ → E} (hx : x 0 ∈ S)
+theorem truncated_climb_arrives [CompleteSpace E] (hS : IsOpen S) (hf : ∀ x ∈ S, HasGradientAt f (g x) x) (hg : ContinuousOn g S) (h0 : 0 < lo) (hh : lo ≤ hi) {x : ℕ → E} (hx : x 0 ∈ S)
     (hstep : ∀ k, Step S f g lo hi (x k) (x (k + 1))) (hK : IsCompact {y | y ∈ S ∧ f (x 0) ≤ f y}) {s : E} (hs : ∀ y ∈ S, g y = 0 → y = s) :
     Tendsto x atTop (𝓝 s) := by
   -- it goes up, and stays among those points
@@ -251,11 +251,11 @@ theorem climb_to_best_of_law (hL : Smooth L) (hU : Usual L) (hO : SteepFalls L D
       · rintro ⟨h, h'⟩; exact ⟨sub h, h'⟩
     rw [eq]
     exact (hc.continuousOn.mono sub).preimage_isClosed_of_isClosed big.isClosed isClosed_Ici |> big.of_isClosed_subset <| inter_subset_left
-  exact climb_arrives isOpen_members grad cg h0 hh hx.1 hx.2 hK fun y hy h => h1 y hy s s0 h gs
+  exact truncated_climb_arrives isOpen_members grad cg h0 hh hx.1 hx.2 hK fun y hy h => h1 y hy s s0 h gs
 
 /-- **Theorem 11** of truncated.rst. Let the data have no more than one point with a slope of zero (`h1`, what is proven of each kind of data in the theorems before), and a highest point `s`. Then a climb reaches it from any start
 whose log-likelihood is above the highest limit. -/
-theorem climb_to_best (F : Family) (hF : LevAllowed F D) (hD : Data D) (hN : NoTime D)
+theorem truncated_climb_to_best (F : Family) (hF : LevAllowed F D) (hD : Data D) (hN : NoTime D)
     (h1 : ∀ x ∈ Members, ∀ y ∈ Members, gradient (likAt F.law D) x = 0 → gradient (likAt F.law D) y = 0 → x = y) {s : Plane} (hs : F.law.IsBest D (s 0) (s 1))
     {lo hi : ℝ} (h0 : 0 < lo) (hh : lo ≤ hi) {x : ℕ → Plane} (hx : Climbs F.law D lo hi x) (hB : limitTop D < (likAt F.law D (x 0) : EReal)) : Tendsto x atTop (𝓝 s) :=
   climb_to_best_of_law F.smooth F.usual (hF.ends.steepFalls F.tame hD) hD hN h1 hs h0 hh hx hB
@@ -264,9 +264,9 @@ theorem climb_to_best (F : Family) (hF : LevAllowed F D) (hD : Data D) (hN : NoT
 theorem climb_from_anywhere (F : Family) (hF : LevAllowed F D) (hD : Data D) (hN : NoTime D)
     (h1 : ∀ x ∈ Members, ∀ y ∈ Members, gradient (likAt F.law D) x = 0 → gradient (likAt F.law D) y = 0 → x = y) {s : Plane} (hs : F.law.IsBest D (s 0) (s 1))
     {lo hi : ℝ} (h0 : 0 < lo) (hh : lo ≤ hi) {x : ℕ → Plane} (hx : Climbs F.law D lo hi x) (hB : limitTop D = ⊥) : Tendsto x atTop (𝓝 s) :=
-  climb_to_best F hF hD hN h1 hs h0 hh hx (hB ▸ EReal.bot_lt_coe _)
+  truncated_climb_to_best F hF hD hN h1 hs h0 hh hx (hB ▸ EReal.bot_lt_coe _)
 
 end Surpyval.TruncatedClimb
 
-#print axioms Surpyval.TruncatedClimb.climb_to_best
+#print axioms Surpyval.TruncatedClimb.truncated_climb_to_best
 #print axioms Surpyval.TruncatedClimb.climb_from_anywhere
