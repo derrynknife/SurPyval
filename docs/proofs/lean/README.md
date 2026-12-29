@@ -310,6 +310,11 @@ Outside the theorem, at the version that was read:
 
 ## The files
 
+- `SurpyvalProofs/GeneralBest.lean`, `GeneralDescent.lean`, `GeneralLogConcave.lean`: the steps that most pages take, for any
+  function: concavity from the second slopes, that there is a best answer and one at most, a parameter and its log; steps that
+  arrive (Newton's with halving, and from one side); and that the logs of all the chances that rows have are concave if the
+  density is log-concave, with the Normal, the smallest extreme value, the Logistic and the log of a Gamma as such laws. No
+  theorem of a page is in them.
 - `SurpyvalProofs/Definitions.lean`: the data, the Weibull and its log-likelihood as in SurPyval, and what a peak and a best
   answer are. All theorems on the Weibull use it, so it is the part to compare with the package.
 - `SurpyvalProofs/Row.lean`, `row_concave`: one unit whose age is known to be in a range, seen only because it is in a
