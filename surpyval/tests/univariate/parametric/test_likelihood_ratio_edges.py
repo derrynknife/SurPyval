@@ -1052,7 +1052,16 @@ def _limit_and_crit(searches, alpha_ci, bound):
 
 @pytest.fixture(scope="module")
 def offset_lognormal():
-    return _fresh("LogNormal[offset]")
+    """Its bounds are the searches' alone: those that are shown to be the
+    bound (``_offset_bounds``) are switched off for it."""
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(_offset_bounds, "offset_bounds", lambda _: None)
+        model = _fresh("LogNormal[offset]")
+        # (asked for once, and kept)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            model.param_cb("mu", alpha_ci=0.01, method="lr")
+    return model
 
 
 def test_an_offset_band_reaches_the_limit_model(offset_lognormal):
@@ -1069,6 +1078,12 @@ def test_an_offset_band_reaches_the_limit_model(offset_lognormal):
         band = model.cb(
             [6.0, 13.0], on="Hf", alpha_ci=0.01, bound="two-sided", method="lr"
         )
+        shown = _fresh("LogNormal[offset]").cb(
+            [6.0, 13.0], on="Hf", alpha_ci=0.01, bound="two-sided", method="lr"
+        )
+    np.testing.assert_allclose(
+        shown, band, rtol=0, atol=1e-7 * np.ptp(band, axis=1).min()
+    )
     searches = model._lr_extended()
     fit, theirs, crit = _limit_and_crit(searches, 0.01, "two-sided")
     assert fit.model.dist.name == "Normal"
