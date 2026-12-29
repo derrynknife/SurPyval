@@ -33,8 +33,10 @@ concave on ``{R : W - m_0 R positive semidefinite}``, a convex set, for any
 but not all is at most as likely as their density: at most ``-log det R / 2 +
 |z|^2 (1 - 1/k) / 2``, as the determinant of a correlation matrix is at most
 that of any block and no eigenvalue of the block is above ``k``. One observed
-in fewer is a chance, at most that of what it says of any one series. With
-``P`` of the first kind, ``s = 1 + P/N`` and ``g(m) = m - s log m``, that gives
+in one is a chance given that series, at most 1 (it can be far above the chance
+of what it says of another series alone), and one observed in none is at most
+the chance of what it says of any one series. With ``P`` of the first kind, ``s
+= 1 + P/N`` and ``g(m) = m - s log m``, that gives
 
     L(R) <= a constant - N/2 sum g(m_j) .
 
@@ -102,8 +104,9 @@ class Rows:
             if self.N
             else np.zeros((D, D))
         )
-        # What bounds the rows that are not observed in every series: at most
-        # that of any one series, and the density of those observed
+        # What bounds the rows that are not observed in every series: the
+        # density of those observed, 1 for one, and for none the chance of
+        # what is said of any one series
         seen = c == 0
         self.k = seen.sum(axis=1)[self.rest]
         self.seen, self.z, self.n = seen[self.rest], z[self.rest], n[self.rest]
@@ -125,6 +128,9 @@ class Rows:
             ):
                 own = np.where(d["c"] == code, p, 1.0)
                 self.chance = np.minimum(self.chance, own)
+        # (given the one series observed, the chance of what is said of
+        # another can be near 1, however small it is without that)
+        self.chance[self.k == 1] = 1.0
         self.sure = 0.5 * self.N * float(np.trace(self.W))
 
     def first(self) -> float:
