@@ -20,7 +20,7 @@ variable {ι κ σ : Type*} [Fintype ι] [Fintype κ] [Fintype σ] {D : History 
 
 noncomputable def mo (k m : ℕ) (l r s : ℝ) : ℝ := ∫ t in l..r, t ^ k / (1 + s * t) ^ m
 
-lemma mo_cont {k m : ℕ} {l r s : ℝ} (hl : 0 ≤ l) (hr : l ≤ r) (h : ∀ t ∈ Icc l r, 0 < 1 + s * t) : ContinuousOn (fun t => t ^ k / (1 + s * t) ^ m) (uIcc l r) := by
+lemma mo_cont {k m : ℕ} {l r s : ℝ} (_ : 0 ≤ l) (hr : l ≤ r) (h : ∀ t ∈ Icc l r, 0 < 1 + s * t) : ContinuousOn (fun t => t ^ k / (1 + s * t) ^ m) (uIcc l r) := by
   rw [uIcc_of_le hr]
   have c1 : Continuous fun t : ℝ => t ^ k := by fun_prop
   have c2 : Continuous fun t : ℝ => (1 + s * t) ^ m := by fun_prop
