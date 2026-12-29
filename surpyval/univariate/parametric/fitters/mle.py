@@ -95,6 +95,10 @@ from surpyval.univariate.parametric.fitters.runaway import (
     search_derivatives,
 )
 from surpyval.univariate.parametric.fitters.share_proof import prove_shares
+from surpyval.univariate.parametric.fitters.windowed_generalized_gamma import (
+    is_beside,
+    runs_to_a_law,
+)
 from surpyval.utils.aliases import canonical_name, is_own
 from surpyval.utils.linalg import finite_lstsq
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
@@ -1337,16 +1341,9 @@ def _search(
     the search there, as does the first rung stopping on its way there
     (``_Judge.corner``, #622); the offset is then the parameter named.
     """
-    if len(init) == 0:
-        # Every parameter is fixed; there is nothing to optimise, and
-        # the answer is exact
-        res = OptimizeResult(
-            x=init,
-            success=True,
-            fun=fun(init, *args),
-            message="",
-        )
-        return _Search(res, "all parameters fixed", True)
+    there = _with_nothing_to_search(model, fun, init, args)
+    if there is not None:
+        return there
 
     jac, hess = derivatives
     by_name = {None: None, "jac": jac, "hess": hess}
@@ -1383,6 +1380,11 @@ def _search(
         # rungs after it need no derivatives.
         if below and method == "Newton-CG":
             continue
+        if method == "Newton-CG":
+            near = _from_a_ridge(model, judge, derivatives, best)
+            if near is not None:
+                best_result, best_method, verified = near, "BFGS", True
+                break
         jac_i, hess_i = by_name[jac_name], by_name[hess_name]
         for x0 in _rung_starts(method, init, first_success):
             res = _run_rung(
@@ -1436,16 +1438,9 @@ def _search(
         )
         first, checked = not checked, True
         if runaway:
-            # (not where the top is within the rounding of the likelihood)
-            top = _verified_beside(
-                fun, derivatives, best_result, args, floor, obj_scale
+            best_result, verified, runaway = _unless_beside_the_top(
+                judge, derivatives, best_result, runaway
             )
-            if top is not None:
-                best_result, verified, runaway = top, True, ()
-            elif judge.short_of_a_law(best_result.x):
-                # (the rungs after it get there, and ``_beside_a_limit``
-                # then names what runs off)
-                runaway = ()
         if verified or runaway:
             break
         # Or onto the first failure with the offset (#622)
@@ -1462,8 +1457,12 @@ def _search(
         # offset is the parameter that runs off. This was only asked at
         # the end of the ladder, whose rest took 1,000 to 3,000
         # evaluations to reach the same verdict (#627).
-        if judge.runs_to_limit(best_result.x):
-            runaway, by_limit = (0,), True
+        # (Or towards one that a family with a shape besides tends to in
+        # windows.)
+        off = (0,) if judge.runs_to_limit(best_result.x) else ()
+        runaway = off or _off_to_a_law(model, best_result)
+        if runaway:
+            by_limit = True
             break
         # Or towards a law that the family tends to on truncated data
         # (``_beside_a_limit`` then says so). Data that are refused but
@@ -1519,9 +1518,114 @@ def _search(
     )
 
 
+def _unless_beside_the_top(
+    judge: _Judge,
+    derivatives: tuple[Callable[..., Any], Callable[..., Any]],
+    res: Any,
+    runaway: tuple[int, ...],
+) -> tuple[Any, bool, tuple[int, ...]]:
+    """``(res, verified, runaway)`` for the end ``res`` of a search at which
+    the parameters ``runaway`` seem to run off: not where the top is within
+    the rounding of the likelihood, and not short of a law of the family (the
+    searches after it get there, and ``_beside_a_limit`` then names what runs
+    off)."""
+    top = _verified_beside(
+        judge.fun, derivatives, res, judge.args, judge.floor, judge.obj_scale
+    )
+    if top is not None:
+        return top, True, ()
+    return res, False, () if judge.short_of_a_law(res.x) else runaway
+
+
+def _from_a_ridge(
+    model: "Parametric",
+    judge: _Judge,
+    derivatives: tuple[Callable[..., Any], Callable[..., Any]],
+    best: float,
+) -> Any:
+    """The verified maximum that a search from the family's own place on a
+    ridge (``dist._start_on_a_ridge``) ends at, or ``None``; no less likely,
+    but for rounding, than the ``best`` of the searches so far (their least
+    negative log-likelihood). In place of Newton's method, which crawls along
+    the ridge."""
+    fun, args = judge.fun, judge.args
+    if not _is_plain(model) or not is_own(model.dist):
+        return None
+    start = model.dist._start_on_a_ridge(model.surv_data)
+    if start is None:
+        return None
+    x0 = np.asarray(model.fitting_info["transform"](start), dtype=float)
+    if not np.all(np.isfinite(x0)):
+        return None
+    res = _run_rung(
+        fun,
+        "BFGS",
+        x0,
+        args,
+        derivatives[0],
+        None,
+        judge.floor,
+        judge.obj_scale,
+    )
+    _count_calls(res)
+    if not _usable(res):
+        return None
+    # (the likelihood is so level there that the search stops some way short)
+    top = _verified_beside(
+        fun, derivatives, res, args, judge.floor, judge.obj_scale
+    )
+    res = res if top is None else top
+    # (one of the searches before can have stopped at the top, unverified)
+    if not judge.worth(res) <= best + 1e-12 * max(abs(best), 1.0):
+        return None
+    return res if judge.verdict(res.x, False)[0] else None
+
+
 #: How far, as a share of its scale, Newton's method may move a parameter
 #: from where a search stopped for the search to have been at the top.
 _AT_THE_TOP = 1e-3
+
+
+def _off_to_a_law(model: "Parametric", res: Any) -> tuple[int, ...]:
+    """The parameters running off where a search that stopped short, at
+    ``res``, is on its way to a law that the family tends to in windows
+    (``windowed_generalized_gamma``)."""
+    if not _is_plain(model):
+        return ()
+    data, reached = model.surv_data, float(res.fun)
+    return runs_to_a_law(model.dist, data, reached, _ONE_FIT.get())
+
+
+def _with_nothing_to_search(
+    model: "Parametric",
+    fun: Callable[..., Any],
+    init: npt.NDArray,
+    args: tuple,
+) -> _Search | None:
+    """The end of a search that ends where it begins: with every parameter
+    fixed, or beside a law that the family tends to in windows; ``None`` of
+    any other."""
+    if len(init) == 0:
+        # Every parameter is fixed; there is nothing to optimise, and
+        # the answer is exact
+        res = OptimizeResult(
+            x=init,
+            success=True,
+            fun=fun(init, *args),
+            message="",
+        )
+        return _Search(res, "all parameters fixed", True)
+    if not _is_plain(model):
+        return None
+    if not is_beside(_space(model)[0](init), _ONE_FIT.get()):
+        return None
+    at = np.asarray(init, dtype=float)
+    res = OptimizeResult(
+        x=at, success=True, fun=float(fun(at, *args)), message=""
+    )
+    return _Search(
+        res, "beside a limit law", False, runaway=(2,), by_limit=True
+    )
 
 
 def _verified_beside(
@@ -2641,6 +2745,11 @@ def one_fit() -> Iterator[None]:
     finally:
         _ASKED.reset(inner)
         _ONE_FIT.reset(token)
+
+
+def kept_in_this_fit() -> dict | None:
+    """What :func:`one_fit` keeps; ``None`` outside it."""
+    return _ONE_FIT.get()
 
 
 def asked_by_a_user() -> bool:

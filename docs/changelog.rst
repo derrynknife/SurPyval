@@ -534,14 +534,21 @@ v0.37 (unreleased)
   902 s, and were the same to 4e-9. Fits with a late entry or a window, with a parameter
   held, with covariates on the spread, with a limited share or an offset besides, and with a
   unit of which it is not known whether it failed at 0 are searched for as before (#2521).
-- **And some of those with an offset.** The likelihood-ratio bounds of a ``Weibull``, a
-  ``LogNormal`` or a ``LogLogistic`` with an offset, on a parameter, ``sf``, ``ff``, ``Hf``
-  or a quantile, are given without a search where they can be shown to be the bound: about a
-  third of such questions in a trial, three to five times faster there with 60 or 200 units
-  and no faster with 20. The others are searched for as before, among them every bound with
-  late entry, a failure known only to lie between two times, a limited share or zeros beside
-  the offset, more than 5,000 rows, an infinite end, or members of the region whose offset
-  comes up to the first failure. The proof is in :doc:`/proofs/offset_bounds` (#2521).
+- **And most of those with an offset.** The likelihood-ratio bounds of a ``Weibull``, a
+  ``LogNormal`` or a ``LogLogistic`` with an offset, on a parameter, ``sf``, ``ff``,
+  ``Hf`` or a quantile, are given without a search where they can be shown to be the
+  bound: two thirds to three quarters of such questions in two trials. In a smaller one,
+  with 8 to 80 units, 91 of them took 61 s in all where the search took 790 s. The others
+  are searched for as before, among them every bound on ``hf``, ``df`` or a mean, every
+  bound with late entry or a window, weights that differ, a limited share or zeros beside
+  the offset, or more than 5,000 rows, and those where the region comes up to the first
+  failure. The proof is in :doc:`/proofs/offset_bounds` (#2521).
+- **And those of a** ``GeneralizedGamma`` **and an** ``ExpoWeibull``, on ``sf``, ``ff``,
+  ``Hf`` and the quantiles, for up to 1,000 rows without late entry or windows. They are
+  given without a search where they can be shown to be the furthest that the data allow,
+  typically in about a second or less, where the search took some seconds and now and
+  then a minute or more; the others are searched for as before. The proof is in
+  :doc:`/proofs/quick_shapes` (#2521).
 - **Likelihood-ratio bounds at many times on a large sample** are about eight times faster
   again: with 100,000 units, ``sf`` of a ``Weibull`` at 50 times takes about 0.09 s, where
   the direct bounds alone took 0.66 s. From 10,000 different rows of data on, without
@@ -610,9 +617,10 @@ v0.37 (unreleased)
   ``ModifiedGompertzGrowth`` take about 0.7 of the time, with the same answers to the last
   bit (#2520).
 - **The likelihood-ratio bounds of** ``induced_cb`` **reach their ends, most of them in less
-  time.** Where the readings were few or their noise small, some stopped just short (by up
-  to 0.0001 on the normal scale, with no warning), and a few were ``nan`` or far off, with a
-  warning. The ones that were ``nan`` on the samples tried are now numbers (#2521).
+  time.** Where the readings were few or their noise very small, some stopped short with no
+  warning, by up to 0.6 on the normal scale on the samples tried, and some were ``nan`` or
+  far off, with a warning. Those that were ``nan`` on the samples tried are now numbers. A
+  question with very quiet readings can take longer than before, up to some 20 s (#2521).
 - **Several bounds on one multi-state model are quicker.** The Wald bounds of
   ``ParametricMultiState`` and ``ParametricMultiStateRegression`` on other states, at other
   levels or sides, and the bootstrap bounds of ``MultiStateProportionalHazards`` with the
@@ -630,6 +638,19 @@ v0.37 (unreleased)
 - **A likelihood-ratio bound whose search ends at the smallest number the computer holds is
   open, with a warning.** It could be a finite number with none: the lower bound of a
   ``JointFrailty``'s ``terminal_shape`` was 0.0095 on twelve units, where it is 0 (#2521).
+- **The likelihood-ratio bounds of a** ``GeneralizedGamma`` on ``sf``, ``ff``, ``Hf`` and
+  the quantiles could stop short of their end without a word where the data allow a
+  distribution close to a power law, and in a few cases go far past it. With the lives
+  2.4, 5.1, 6, 6.5 and 10.3 and three units still running at 11.3, the upper 95% bound on
+  the survival at 11.3 was 0.711; it is 0.748 (#2534).
+- **An upper bound on a cumulative hazard of a** ``CompetingRisksFrailty`` **could be
+  finite where it has no end**, without a warning: with ``entry_selects="groups"``, a
+  ``Weibull`` or an ``Exponential`` baseline and a covariate that is the same for all of a
+  group. The data may not rule out hazards of any size in some of the groups alone; the
+  likelihood-ratio bound is then infinite now, with a warning. Where that cannot be
+  settled in a set number of steps, the bound is as before and comes with a warning. The
+  likelihood-ratio bounds on an incidence now take in the shares of the causes in that
+  limit, and say so; before, they were given without a warning (#2541).
 - **A Gompertz can have two peaks, and a fit that stopped on the lower one goes on to the
   higher**, where a best fit is known to exist. ``Gompertz.fit([0.8, 0.98, 1.09, 1.28, 1.96,
   5.64], c=[0, -1, 1, 1, 1, -1], n=[1, 37, 3, 30, 57, 14])`` gave a shape of -0.094 and a
@@ -668,9 +689,10 @@ v0.37 (unreleased)
   about twenty times: a smooth integrand is taken by one fixed rule, checked against a
   second one, and the rest goes to the adaptive integral as before. Values can differ in the
   last digits (#2521).
-- A ``BetaGeometric`` fit whose best ``b`` is large takes less than half the time (64 s in
-  place of 161 for one of 40 intervals, where the likelihood is nearly level). Its numbers
-  are the same to the last bit (#2520).
+- A few ``BetaGeometric`` fits, whose maximum lies on a long, nearly level ridge (their best
+  ``b`` is large), no longer take minutes: one of 40 intervals took 150 s and takes 1.5 s.
+  Their estimates can differ from before in the fifth figure. Most fits are as fast as they
+  were (#2520).
 
 **Fixed.**
 
@@ -2632,10 +2654,22 @@ described below.
   estimates. An offset fit is compared with the exponential law and its mirror image
   too. A ``GeneralizedF`` no longer gives the warnings of the ``GeneralizedGamma`` fit
   that it starts from.
+- **A** ``GeneralizedGamma`` **fit no longer depends on the unit of the ages** (#2543). With
+  ages far below 1 it could stop at its starting point, the LogNormal fit, and call that a
+  local maximum. Data that are shown to have no maximum are now refused in every unit.
+- **A** ``GeneralizedGamma`` **fitted to truncated data whose likelihood rises towards a
+  limit of the family** ends beside that limit and names it (``"no finite maximum"``). It
+  could stop short of it, ``"unverified"``, after minutes. A peak that such a limit is above
+  is now called ``"local maximum"``, and a peak that the search used to run past is found.
 - A ``GeneralizedGamma`` fit no longer passes on the warnings of the Weibull and LogNormal
   fits that give its starting points, which could stand beside a verified fit.
 - The density of a ``GeneralizedGamma`` was too high, or ``nan``, at a ``sigma`` so small
   that a square overflows (1e-152 and the like); it is right there now.
+- ``GeneralizedF.fit`` raised ``ZeroDivisionError`` on some samples of a few units that
+  were each seen through a window of their own. It now gives the fit, or says why there is
+  none (#2544). Where such a fit runs to a limit of its family, one of whose two rates is
+  next to 0, the log-likelihood it showed could also be slightly too high (by 0.0004 on
+  nine units), and so the warning could give the wrong reason.
 - **A** ``GeneralizedF`` **fit with a parameter held is compared with its
   generalised gamma limit** (#2043), with the same parameters held. With ``Q``
   held next to 0 it could say "verified" where there is no maximum.
