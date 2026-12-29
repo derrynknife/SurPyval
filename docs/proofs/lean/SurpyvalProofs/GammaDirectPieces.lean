@@ -272,7 +272,7 @@ lemma share_le (ha : p.a ≤ a') (hab : a' < b') (hb : b' ≤ p.b) {f g : ℝ �
   have r0 : 0 ≤ p.rho⁻¹ ^ 24 / (1 - p.rho⁻¹ ^ 2) := div_nonneg (by positivity) (by have := pow_lt_one₀ q0.le q1 two_ne_zero; linarith)
   set r := p.rho⁻¹ ^ 24 / (1 - p.rho⁻¹ ^ 2) with hr
   have int : (b' - a') * ((1 + P₁) ^ m * exp (-P₂)) ≤ ∫ x in a'..b', g x := by
-    have := intervalIntegral.integral_mono_on hab.le (continuous_const.intervalIntegrable a' b') (cg.intervalIntegrable a' b') fun w hw => low w ⟨ha.trans hw.1, hw.2.trans hb⟩
+    have := intervalIntegral.integral_mono_on (μ := volume) (f := fun _ => (1 + P₁) ^ m * exp (-P₂)) (g := g) hab.le (continuous_const.intervalIntegrable a' b') (cg.intervalIntegrable a' b') fun w hw => low w ⟨ha.trans hw.1, hw.2.trans hb⟩
     rwa [intervalIntegral.integral_const, smul_eq_mul] at this
   have s0 : 0 ≤ p.share k P₀ P₁ P₂ := by unfold Piece.share; rw [← hr]; positivity
   refine e.trans (le_trans ?_ (mul_le_mul_of_nonneg_left int s0))
