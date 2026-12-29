@@ -220,7 +220,7 @@ lemma row_least {L : Law} {rho : ℝ} (hr : 0 < rho) (hL : EndLaw L rho) {row : 
       linarith
 
 /-- For any such law: the rows gain `early` and lose `rho` times `late`. -/
-lemma no_upper_limit {L : Law} {rho : ℝ} (hr : 0 < rho) (hL : EndLaw L rho) (hD : ∀ i, (D i).Legal) {e : ℝ} (he : firstEnd D = e) (h : FailsAtEnd D e)
+lemma no_upper_limit_of_endLaw {L : Law} {rho : ℝ} (hr : 0 < rho) (hL : EndLaw L rho) (hD : ∀ i, (D i).Legal) {e : ℝ} (he : firstEnd D = e) (h : FailsAtEnd D e)
     (hg : 0 ≤ ∑ i, early e (D i) - rho * ∑ i, late e (D i)) (M : ℝ) : ∃ a b, 0 < a ∧ M < L.lik D a b := by
   classical
   choose C hC using fun i => row_least hr hL (hD i) (e := e) (he ▸ iInf_le (fun i => insideEnd (D i)) i)
@@ -240,12 +240,12 @@ lemma no_upper_limit {L : Law} {rho : ℝ} (hr : 0 < rho) (hL : EndLaw L rho) (h
 /-- **Theorem 9, its first half**, of truncated.rst. With some failure at the end of its own window before `e*`, and `Γ ≥ 0`, the log-likelihood of the
 GumbelLEV has no upper limit. -/
 theorem no_upper_limit_at_ends (hD : ∀ i, (D i).Legal) {e : ℝ} (he : firstEnd D = e) (h : FailsAtEnd D e) (hg : 0 ≤ endGain D e) (M : ℝ) :
-    ∃ a b, 0 < a ∧ M < largest.lik D a b := no_upper_limit one_pos largest_endLaw hD he h (by rwa [one_mul]) M
+    ∃ a b, 0 < a ∧ M < largest.lik D a b := no_upper_limit_of_endLaw one_pos largest_endLaw hD he h (by rwa [one_mul]) M
 
 /-- **Theorem 21, its part on Theorem 9**, of truncated.rst. With a known hazard ratio `rho` the second sum of `Γ` is multiplied by `rho`. -/
 theorem ratio_no_upper_limit_at_ends {rho : ℝ} (hr : 0 < rho) (hD : ∀ i, (D i).Legal) {e : ℝ} (he : firstEnd D = e) (h : FailsAtEnd D e)
     (hg : 0 ≤ ∑ i, early e (D i) - rho * ∑ i, late e (D i)) (M : ℝ) : ∃ a b, 0 < a ∧ M < (largest.ratio rho hr).lik D a b :=
-  no_upper_limit hr (largest_endLaw.ratio hr) hD he h hg M
+  no_upper_limit_of_endLaw hr (largest_endLaw.ratio hr) hD he h hg M
 
 /-- With `s* > e*` the time `e*` is a finite one. -/
 lemma first_end_finite (hD : ∀ i, (D i).Legal) (hN : firstEnd D < lastStart D) : ∃ e : ℝ, firstEnd D = e := by
@@ -267,7 +267,4 @@ theorem no_best_at_ends (hD : ∀ i, (D i).Legal) {e : ℝ} (he : firstEnd D = e
 end Surpyval.TruncatedEndFailureRises
 
 #print axioms Surpyval.TruncatedEndFailureRises.no_upper_limit_at_ends
-#print axioms Surpyval.TruncatedEndFailure.ways_out_at_ends
-#print axioms Surpyval.TruncatedEndFailure.best_iff_at_ends
-#print axioms Surpyval.TruncatedEndFailure.four_things_at_ends
 #print axioms Surpyval.TruncatedEndFailureRises.ratio_no_upper_limit_at_ends

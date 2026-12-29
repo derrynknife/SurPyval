@@ -431,6 +431,19 @@ def _path(
     return shapes(LAW, rows, lam, near[j, 1], near[j, 2], r)
 
 
+def _asked(grid: npt.NDArray, between: tuple[float, float]) -> npt.NDArray:
+    """The shapes of ``grid`` for the members with ``log mu`` in ``between``:
+    its ends, those between them, and two past each end, for the lines
+    through pairs."""
+    low, high = between
+    out = grid[(grid > low) & (grid < high)]
+    if np.isfinite(low):
+        out = np.r_[low - 0.6, low - 0.3, low, out]
+    if np.isfinite(high):
+        out = np.r_[out, high, high + 0.3, high + 0.6]
+    return np.unique(out)
+
+
 def ceiling(
     rows: Rows,
     start: tuple[float, float, float],
@@ -438,12 +451,14 @@ def ceiling(
     within: float,
     most: int = _MOST,
     settled: float = 0.0,
+    between: tuple[float, float] = (-np.inf, np.inf),
 ) -> Ceiling:
     """A number below ``target`` that no member's log-likelihood is above;
     ``start`` is a member ``(log mu, rho, a)`` near the best and ``within``
     how far ``target`` is above it. The members with ``mu`` below ``settled``
     are left out, as known to be below ``target`` or a law that no member
-    reaches."""
+    reaches. Only the members with ``log mu`` in ``between`` are asked about.
+    """
     n = rows.units
     r = float(np.clip(0.3 * np.sqrt(max(within, 0.0)), 1e-5, RADIUS))
     lam0 = float(start[0])
@@ -457,13 +472,17 @@ def ceiling(
     grid = np.r_[grid, np.arange(_TURN, max(lam0, 3.0) + 1.0, 0.5)]
     near = np.r_[lam0, lam0 - away, lam0 + away]
     near = near[(near > -8) & (near < max(lam0, 3.0) + 3)]
-    s = _path(rows, np.unique(np.r_[grid, near]), start, r)
+    grid = np.unique(np.r_[grid, near])
+    if between != (-np.inf, np.inf):
+        grid = _asked(grid, between)
+    s = _path(rows, grid, start, r)
 
     def note(some: Shapes) -> None:
         nonlocal best, at, used
         used += len(some.shape)
-        i = int(np.argmax(some.low))
-        if some.low[i] > best:
+        asked = (some.shape >= between[0]) & (some.shape <= between[1])
+        i = int(np.argmax(np.where(asked, some.low, -np.inf)))
+        if asked[i] and some.low[i] > best:
             best = float(some.low[i])
             at = (
                 float(some.shape[i]),
@@ -473,10 +492,12 @@ def ceiling(
 
     note(s)
     # Beyond the largest mu that has to be looked at
-    end = None
+    end = between[1] if between[1] < s.shape[-1] else None
     for L in _FAR:
         if best > target:
             return Ceiling(None, best, at, used)
+        if end is not None:
+            break
         if L < lam0 + 1:
             continue
         way = np.arange(s.shape[-1], L, max(0.5, L / 30))[1:]
@@ -489,6 +510,9 @@ def ceiling(
         note(more)
         s = s.join(more)
         i = int(np.searchsorted(s.shape, L))
+        if between[1] <= L:
+            end = between[1]
+            break
         beyond = _beyond(rows, L, float(s.rho[i]), float(s.a[i]))
         if beyond < target:
             end, highest = L, beyond
@@ -502,18 +526,21 @@ def ceiling(
         mu = np.exp(s.shape)
         up = np.full(len(mu), np.inf)
         low = s.shape <= _TURN + 0.31
-        up[low] = _cells(n, Shapes(*(v[low] for v in s)), _known_low)
+        if low.sum() > 1:
+            up[low] = _cells(n, Shapes(*(v[low] for v in s)), _known_low)
         # (the last of these has no pair past it)
         high = s.shape >= 0
-        with np.errstate(all="ignore"):
-            second = _cells(n, Shapes(*(v[high] for v in s)), _known_high)
-        second[0] = np.inf
-        up[high] = np.minimum(up[high], second)
+        if high.sum() > 1:
+            with np.errstate(all="ignore"):
+                second = _cells(n, Shapes(*(v[high] for v in s)), _known_high)
+            second[0] = np.inf
+            up[high] = np.minimum(up[high], second)
         # (each is of the stretch that ends at its shape)
-        count = (s.shape <= end) & ~(mu <= settled)
+        count = (np.r_[-np.inf, s.shape[:-1]] < end) & ~(mu <= settled)
+        count &= s.shape > between[0]
         over = np.flatnonzero(count & ~(up < target))
         if not len(over):
-            highest = max(highest, float(np.max(up[count])))
+            highest = max(highest, float(np.max(up[count], initial=-np.inf)))
             return Ceiling(highest, best, at, used)
         new = np.where(
             over == 0,

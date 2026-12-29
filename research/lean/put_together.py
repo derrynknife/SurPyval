@@ -99,6 +99,8 @@ def look(page, rows):
             if file in file_there:
                 known |= names(file)
         for theorem in re.findall(r"`([A-Za-z0-9_.']+)`", row[3]):
+            if not known or not re.search("[_.]", theorem):
+                continue  # ("The same" files, or a symbol)
             if theorem.rsplit(".", 1)[-1] not in known:
                 yield f"{page}: {row[0][:40]}: {theorem} is not in {row[4]}"
 
@@ -126,7 +128,8 @@ def unlike_the_pages(notes):
         rows.setdefault(page, set())
         for row in table(text):
             found = NAME.match(row[0].strip("*"))
-            if found:
+            # (not "Lemma 1 of the first page")
+            if found and not re.search(NAME.pattern + " of ", row[0]):
                 rows[page].add(found.group(1))
     for page, named in rows.items():
         text = page.read_text(encoding="utf-8")
