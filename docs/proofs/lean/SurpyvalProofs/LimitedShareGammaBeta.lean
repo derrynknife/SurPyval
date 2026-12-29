@@ -267,10 +267,10 @@ lemma quarter_nonempty : quarter.Nonempty := ⟨(1, 1), one_pos, one_pos⟩
 lemma share_best_iff (h : Own F S nat inv dens) (hS : S.Nonempty) (hw : WaysOut F S dens) (hg : Gathers F S dens) {D : Data} (hD : D.Legal F.X) (he : ∃ r ∈ D.failed, r.1.Exact) : HasBest F S dens D ↔ ¬∃ t, ∀ r ∈ D.failed, r.1.Explained t := by
   constructor
   · rintro ⟨q, -, hb⟩ ⟨t, ht⟩
-    obtain ⟨q', hq', hlt⟩ := none_of_gathers h hg hD he ht (allLik F dens D q)
+    obtain ⟨q', hq', hlt⟩ := limited_share_none_of_gathers h hg hD he ht (allLik F dens D q)
     exact absurd (hb q' hq') (not_le.mpr hlt)
   · intro hn
-    refine best_of_ways h hS hw hD ?_ hn
+    refine limited_share_best_of_ways h hS hw hD ?_ hn
     obtain ⟨r, hr, hx⟩ := he
     refine ⟨r, hr, ?_⟩
     cases h : r.1 with
@@ -283,7 +283,7 @@ theorem limited_share_gamma_iff (hw : WaysOut gammaFam quarter fun m => gammaPDF
 
 /-- **Theorem 8** of limited_share.rst for the Gamma, without an exact failure but with a range with both ends inside the support. -/
 theorem limited_share_gamma_exists (hw : WaysOut gammaFam quarter fun m => gammaPDFReal m.1 m.2) {D : Data} (hD : D.Legal (Ioi 0)) (h2 : ∃ r ∈ D.failed, r.1.TwoEnded (Ioi 0)) (hn : ¬∃ t, ∀ r ∈ D.failed, r.1.Explained t) :
-    HasBest gammaFam quarter (fun m => gammaPDFReal m.1 m.2) D := best_of_ways limited_share_gamma quarter_nonempty hw hD h2 hn
+    HasBest gammaFam quarter (fun m => gammaPDFReal m.1 m.2) D := limited_share_best_of_ways limited_share_gamma quarter_nonempty hw hD h2 hn
 
 /-- **Theorem 8** of limited_share.rst for the Beta, with an exact failure. -/
 theorem limited_share_beta_iff (hw : WaysOut betaFam quarter fun m => betaPDFReal m.1 m.2) {D : Data} (hD : D.Legal (Ioo 0 1)) (he : ∃ r ∈ D.failed, r.1.Exact) :
@@ -291,7 +291,7 @@ theorem limited_share_beta_iff (hw : WaysOut betaFam quarter fun m => betaPDFRea
 
 /-- **Theorem 8** of limited_share.rst for the Beta, without an exact failure but with a range with both ends inside the support. -/
 theorem limited_share_beta_exists (hw : WaysOut betaFam quarter fun m => betaPDFReal m.1 m.2) {D : Data} (hD : D.Legal (Ioo 0 1)) (h2 : ∃ r ∈ D.failed, r.1.TwoEnded (Ioo 0 1)) (hn : ¬∃ t, ∀ r ∈ D.failed, r.1.Explained t) :
-    HasBest betaFam quarter (fun m => betaPDFReal m.1 m.2) D := best_of_ways limited_share_beta quarter_nonempty hw hD h2 hn
+    HasBest betaFam quarter (fun m => betaPDFReal m.1 m.2) D := limited_share_best_of_ways limited_share_beta quarter_nonempty hw hD h2 hn
 
 end Surpyval.LimitedShareGammaBeta
 

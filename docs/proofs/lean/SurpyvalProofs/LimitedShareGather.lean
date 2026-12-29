@@ -122,7 +122,7 @@ def WaysOut (F : ExpFam κ) (S : Set M) (dens : M → ℝ → ℝ) : Prop := ∀
 def HasBest (F : ExpFam κ) (S : Set M) (dens : M → ℝ → ℝ) (D : Data) : Prop := ∃ q ∈ Ioc (0 : ℝ) 1 ×ˢ S, ∀ q' ∈ Ioc (0 : ℝ) 1 ×ˢ S, allLik F dens D q' ≤ allLik F dens D q
 
 /-- The first half of Theorem 8, for any family with what is supposed. -/
-theorem best_of_ways (h : Own F S nat inv dens) (hS : S.Nonempty) (hw : WaysOut F S dens) {D : Data} (hD : D.Legal F.X) (h2 : ∃ r ∈ D.failed, r.1.TwoEnded F.X) (hn : ¬∃ t, ∀ r ∈ D.failed, r.1.Explained t) : HasBest F S dens D := by
+theorem limited_share_best_of_ways (h : Own F S nat inv dens) (hS : S.Nonempty) (hw : WaysOut F S dens) {D : Data} (hD : D.Legal F.X) (h2 : ∃ r ∈ D.failed, r.1.TwoEnded F.X) (hn : ¬∃ t, ∀ r ∈ D.failed, r.1.Explained t) : HasBest F S dens D := by
   have hC : ContinuousOn (failedLik F dens D) S := by
     unfold failedLik
     have hf := hD.1
@@ -206,7 +206,7 @@ lemma by_sub (h : Own F S nat inv dens) {m : M} (hm : m ∈ S) {l r : ℝ} (hlr 
   rw [e, setIntegral_union ((Iic_disjoint_Ioc le_rfl).mono inter_subset_right inter_subset_right) (F.open_X.measurableSet.inter measurableSet_Ioc) (hd.mono_set inter_subset_left) (hd.mono_set inter_subset_left)]; ring
 
 /-- The second half of Theorem 8, for any family that gathers: one time explains every failed row, one of them an exact failure. The log-likelihood has no upper limit. -/
-theorem none_of_gathers (h : Own F S nat inv dens) (hg : Gathers F S dens) {D : Data} (hD : D.Legal F.X) (he : ∃ r ∈ D.failed, r.1.Exact) {t : ℝ} (ht : ∀ r ∈ D.failed, r.1.Explained t) (B : ℝ) : ∃ q ∈ Ioc (0 : ℝ) 1 ×ˢ S, B < allLik F dens D q := by
+theorem limited_share_none_of_gathers (h : Own F S nat inv dens) (hg : Gathers F S dens) {D : Data} (hD : D.Legal F.X) (he : ∃ r ∈ D.failed, r.1.Exact) {t : ℝ} (ht : ∀ r ∈ D.failed, r.1.Explained t) (B : ℝ) : ∃ q ∈ Ioc (0 : ℝ) 1 ×ˢ S, B < allLik F dens D q := by
   obtain ⟨⟨r0, n0⟩, hr0, hx0⟩ := he
   have r0t : r0 = .at t := by
     have := ht _ hr0
@@ -295,5 +295,5 @@ theorem none_of_gathers (h : Own F S nat inv dens) (hg : Gathers F S dens) {D : 
 
 end Surpyval.LimitedShareGather
 
-#print axioms Surpyval.LimitedShareGather.best_of_ways
-#print axioms Surpyval.LimitedShareGather.none_of_gathers
+#print axioms Surpyval.LimitedShareGather.limited_share_best_of_ways
+#print axioms Surpyval.LimitedShareGather.limited_share_none_of_gathers
