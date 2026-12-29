@@ -27,6 +27,7 @@ def Best (D : Set V) (M : V →ₗ[ℝ] W) (U : Set W) (F : W → ℝ) (x : V) :
 /-- `ell` goes to minus infinity from `x` along `w`. -/
 def Falls (M : V →ₗ[ℝ] W) (U : Set W) (F : W → ℝ) (x w : V) : Prop := ∀ t : ℝ, ∀ᶠ s in atTop, M (x + (s : ℝ) • w) ∈ U → F (M (x + s • w)) < t
 
+omit [FiniteDimensional ℝ W] in
 /-- A closed concave function that does not fall below `t` along one half line does not go to minus infinity along a parallel one. `u k` are points with `F ≥ t` that go off in the direction `q`. -/
 lemma stays {U : Set W} {F : W → ℝ} (hF : ConcaveOn ℝ U F) (hc : ClosedFn U F) {t : ℝ} {u : ℕ → W} {r : ℕ → ℝ} (hr : Tendsto r atTop atTop) {q : W}
     (hu : ∀ k, u k ∈ U ∧ t ≤ F (u k)) (hq : Tendsto (fun k => (r k)⁻¹ • u k) atTop (𝓝 q)) {u₁ : W} (h1 : u₁ ∈ U) {s : ℝ} (hs : 0 ≤ s) : u₁ + s • q ∈ U ∧ min t (F u₁) ≤ F (u₁ + s • q) := by
@@ -128,7 +129,7 @@ lemma core {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E] [FiniteD
   rcases le_or_gt (F (M x₀)) (F (M y)) with h | h
   · obtain ⟨z, g1, g2, g3⟩ := near y hy
     have := hmax (show z ∈ K from ⟨⟨g1, by rw [g2]; exact ⟨hyU, h⟩⟩, mem_closedBall_zero_iff.2 (hB z g1 (by rw [g2]; exact hyU) (by rw [g2]; exact h) fun w hw e => g3 w hw (e.trans g2))⟩)
-    simp only [mem_setOf_eq, g2] at this; exact this
+    simp only [mem_ofPred_eq, g2] at this; exact this
   · exact h.le.trans hxK.1.2.2
 
 /-- **Lemma A** of semiparametric.rst: if from some point of `D` with a finite log-likelihood it goes to minus infinity along every open direction `w` with `M w ≠ 0`, there is a highest point on `D`. -/
@@ -146,6 +147,7 @@ theorem lemmaA_exists {A : κ → V →ₗ[ℝ] ℝ} {b : κ → ℝ} {M : V →
   have := h3 (e y) (fun i => by simpa using hy i) (by simpa using hyU)
   simpa using this
 
+omit [FiniteDimensional ℝ V] [FiniteDimensional ℝ W] [Finite κ] in
 /-- **Lemma A**, the second statement: if `F` is strictly concave, `M x` is the same at every highest point. -/
 theorem lemmaA_same {A : κ → V →ₗ[ℝ] ℝ} {b : κ → ℝ} {M : V →ₗ[ℝ] W} {U : Set W} {F : W → ℝ} (hF : StrictConcaveOn ℝ U F) {x y : V} (hx : Best (Poly A b) M U F x) (hy : Best (Poly A b) M U F y) : M x = M y := by
   by_contra hne
@@ -160,9 +162,64 @@ theorem lemmaA_same {A : κ → V →ₗ[ℝ] ℝ} {b : κ → ℝ} {M : V →�
   simp only [smul_eq_mul] at h1
   linarith
 
+omit [FiniteDimensional ℝ V] [FiniteDimensional ℝ W] [Finite κ] in
 /-- **Lemma A**, the last statement: there is one highest point at most if `M w = 0` only for `w = 0`. -/
 theorem lemmaA_one {A : κ → V →ₗ[ℝ] ℝ} {b : κ → ℝ} {M : V →ₗ[ℝ] W} {U : Set W} {F : W → ℝ} (hF : StrictConcaveOn ℝ U F) (hM : ∀ w, M w = 0 → w = 0) {x y : V} (hx : Best (Poly A b) M U F x) (hy : Best (Poly A b) M U F y) : x = y :=
   sub_eq_zero.1 (hM _ (by rw [map_sub, lemmaA_same hF hx hy, sub_self]))
+
+/-! ## Sums of parts that are at most 0 -/
+
+section Sums
+
+variable {J : Type*} [Fintype J]
+
+omit [NormedSpace ℝ W] [FiniteDimensional ℝ W] in
+/-- A sum of parts that are at most 0, closed and continuous where they are finite, is closed. -/
+lemma closed_sum {U : J → Set W} {F : J → W → ℝ} (hc : ∀ j, ClosedFn (U j) (F j)) (hcont : ∀ j, ContinuousOn (F j) (U j)) (hneg : ∀ j, ∀ u ∈ U j, F j u ≤ 0) :
+    ClosedFn (⋂ j, U j) fun u => ∑ j, F j u := fun t => by
+  classical
+  set C : Set W := ⋂ j, {u | u ∈ U j ∧ t ≤ F j u}
+  have hC : IsClosed C := isClosed_iInter fun j => hc j t
+  have cont : ContinuousOn (fun u => ∑ j, F j u) C := continuousOn_finsetSum _ fun j _ => (hcont j).mono fun u hu => (mem_iInter.1 hu j).1
+  have e : {u | u ∈ ⋂ j, U j ∧ t ≤ ∑ j, F j u} = C ∩ (fun u => ∑ j, F j u) ⁻¹' Ici t := by
+    ext u
+    constructor
+    · rintro ⟨h1, h2⟩
+      refine ⟨mem_iInter.2 fun j => ⟨mem_iInter.1 h1 j, ?_⟩, h2⟩
+      have := Finset.add_sum_erase Finset.univ (fun j => F j u) (Finset.mem_univ j)
+      have h3 : ∑ i ∈ Finset.univ.erase j, F i u ≤ 0 := Finset.sum_nonpos fun i _ => hneg i u (mem_iInter.1 h1 i)
+      have h2' : t ≤ ∑ j, F j u := h2
+      linarith
+    · rintro ⟨h1, h2⟩
+      exact ⟨mem_iInter.2 fun j => (mem_iInter.1 h1 j).1, h2⟩
+  rw [e]; exact cont.preimage_isClosed_of_isClosed hC isClosed_Ici
+
+variable {X : J → Type*} [∀ j, AddCommGroup (X j)] [∀ j, Module ℝ (X j)]
+
+omit [FiniteDimensional ℝ W] in
+/-- A sum of strictly concave functions of parts `π j u` that together give `u` is strictly concave. -/
+lemma strict_sum {I : ∀ j, Set (X j)} {G : ∀ j, X j → ℝ} (π : ∀ j, W →ₗ[ℝ] X j) (hG : ∀ j, StrictConcaveOn ℝ (I j) (G j)) (inj : ∀ u v, (∀ j, π j u = π j v) → u = v) :
+    StrictConcaveOn ℝ (⋂ j, π j ⁻¹' I j) fun u => ∑ j, G j (π j u) := by
+  refine ⟨convex_iInter fun j => (hG j).1.linear_preimage (π j), fun x hx y hy hxy a b ha hb hab => ?_⟩
+  simp only [smul_eq_mul, Finset.mul_sum, ← Finset.sum_add_distrib]
+  obtain ⟨j, hj⟩ : ∃ j, π j x ≠ π j y := by by_contra h; push Not at h; exact hxy (inj x y h)
+  refine Finset.sum_lt_sum (fun i _ => ?_) ⟨j, Finset.mem_univ j, ?_⟩
+  · have := (hG i).concaveOn.2 (mem_iInter.1 hx i) (mem_iInter.1 hy i) ha.le hb.le hab
+    simpa [map_add, map_smul] using this
+  · have := (hG j).2 (mem_iInter.1 hx j) (mem_iInter.1 hy j) hj ha hb hab
+    simpa [map_add, map_smul] using this
+
+omit [FiniteDimensional ℝ V] [FiniteDimensional ℝ W] in
+/-- One part that goes to minus infinity takes the sum with it. -/
+lemma falls_of_part {M : V →ₗ[ℝ] W} {U : J → Set W} {F : J → W → ℝ} (hneg : ∀ j, ∀ u ∈ U j, F j u ≤ 0) {x w : V} (j : J) (h : Falls M (U j) (F j) x w) :
+    Falls M (⋂ j, U j) (fun u => ∑ j, F j u) x w := fun t => by
+  classical
+  filter_upwards [h t] with s hs hU
+  have := Finset.add_sum_erase Finset.univ (fun j => F j (M (x + s • w))) (Finset.mem_univ j)
+  have h3 : ∑ i ∈ Finset.univ.erase j, F i (M (x + s • w)) ≤ 0 := Finset.sum_nonpos fun i _ => hneg i _ (mem_iInter.1 hU i)
+  linarith [hs (mem_iInter.1 hU j)]
+
+end Sums
 
 #print axioms lemmaA_exists
 #print axioms lemmaA_same
