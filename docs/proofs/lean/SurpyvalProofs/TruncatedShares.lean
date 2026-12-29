@@ -4,7 +4,7 @@ import SurpyvalProofs.TruncatedTouch
 /-!
 # Zeros and a limited share
 
-**Theorems 19 and 20** of `docs/proofs/truncated.rst`.
+**Theorem 19** of `docs/proofs/truncated.rst`.
 
 A share `w0` of the units fails at 0, before every age, a share `wi` never, and `w = 1 - w0 - wi > 0` by the
 law. In SurPyval `w0` is `f0` (`zi=True`), `wi` is `1 - p` (`lfp=True`), and `ff = f0 + (p - f0) F`, which is
@@ -12,8 +12,6 @@ law. In SurPyval `w0` is `f0` (`zi=True`), `wi` is `1 - p` (`lfp=True`), and `ff
 
 * `zeros_split`, `zeros_best_iff` (**Theorem 19**): with zeros alone, no unit only found failed and no window from
   the start with an upper limit, the share and the law come apart.
-* `shares_best` (**Theorem 20**): the rows that are left when those are taken away that the shares can explain have
-  the four things of Theorem 5: then there is a highest point.
 * `limited_cancels`: with an upper limit on every window a limited share changes nothing.
 -/
 
