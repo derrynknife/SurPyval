@@ -606,3 +606,9 @@ import SurpyvalProofs.TruncatedGompertz
 import SurpyvalProofs.AdditiveMoreBaselines
 import SurpyvalProofs.AdditiveMoreNoLimit
 import SurpyvalProofs.AdditivePeaked
+import SurpyvalProofs.RegressionsCeiling
+import SurpyvalProofs.RegressionsCeilingWays
+import SurpyvalProofs.RegressionsConjugate
+import SurpyvalProofs.RegressionsCover
+import SurpyvalProofs.RegressionsNumbers
+import SurpyvalProofs.RegressionsNumbersNormal
