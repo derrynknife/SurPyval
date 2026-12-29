@@ -1,5 +1,7 @@
 # rows.rst
 
+Read: READY at 1acf5a150
+
 Every theorem and lemma of `docs/proofs/rows.rst` is here but for Theorem 2 (d), and its table of other measures. The Lean files say
 what a row is worth once the program's steps are those written in them; that the program takes these steps was read and tried, and is
 not proven (below).
