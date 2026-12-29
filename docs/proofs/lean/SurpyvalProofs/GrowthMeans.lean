@@ -21,19 +21,19 @@ noncomputable def mn (z : Ω → ℝ) (μ : Measure Ω) (s : ℝ) : ℝ := (∫ 
 noncomputable def vr (z : Ω → ℝ) (μ : Measure Ω) (s : ℝ) : ℝ := (∫ t, (z t - mn z μ s) ^ 2 * exp (s * z t) ∂μ) / it z μ s
 
 /-- The shapes about which the integral is finite. -/
-def Fin (z : Ω → ℝ) (μ : Measure Ω) : Set ℝ := interior (integrableExpSet z μ)
+def Dm (z : Ω → ℝ) (μ : Measure Ω) : Set ℝ := interior (integrableExpSet z μ)
 
 lemma lg_eq : lg z μ = cgf z μ := rfl
 
-lemma it_pos (hμ : μ ≠ 0) (hs : s ∈ Fin z μ) : 0 < it z μ s := mgf_pos' hμ (interior_subset (s := integrableExpSet z μ) hs)
+lemma it_pos (hμ : μ ≠ 0) (hs : s ∈ Dm z μ) : 0 < it z μ s := mgf_pos' hμ (interior_subset (s := integrableExpSet z μ) hs)
 
-lemma fin_open : IsOpen (Fin z μ) := isOpen_interior
+lemma fin_open : IsOpen (Dm z μ) := isOpen_interior
 
-lemma fin_convex : Convex ℝ (Fin z μ) := (convex_integrableExpSet (X := z) (μ := μ)).interior
+lemma fin_convex : Convex ℝ (Dm z μ) := (convex_integrableExpSet (X := z) (μ := μ)).interior
 
 /-- **Lemma 1** of growth.rst, the slopes: that of `log ∫` is the mean, and that of the mean the variance. -/
-theorem growth_log_slopes (hs : s ∈ Fin z μ) : HasDerivAt (lg z μ) (mn z μ s) s ∧ HasDerivAt (mn z μ) (vr z μ s) s := by
-  have e1 : ∀ v ∈ Fin z μ, deriv (cgf z μ) v = mn z μ v := fun v hv => deriv_cgf hv
+theorem growth_log_slopes (hs : s ∈ Dm z μ) : HasDerivAt (lg z μ) (mn z μ s) s ∧ HasDerivAt (mn z μ) (vr z μ s) s := by
+  have e1 : ∀ v ∈ Dm z μ, deriv (cgf z μ) v = mn z μ v := fun v hv => deriv_cgf hv
   have a := analyticAt_cgf hs
   constructor
   · rw [← e1 s hs]; exact a.differentiableAt.hasDerivAt
@@ -51,7 +51,7 @@ lemma vr_nonneg : 0 ≤ vr z μ s :=
   div_nonneg (integral_nonneg fun t => mul_nonneg (sq_nonneg _) (exp_pos _).le) (integral_nonneg fun t => (exp_pos _).le)
 
 /-- It is above 0 if `z` is not constant. -/
-lemma vr_pos (hμ : μ ≠ 0) (hs : s ∈ Fin z μ) (hz : ∀ c, ¬ ∀ᵐ t ∂μ, z t = c) : 0 < vr z μ s := by
+lemma vr_pos (hμ : μ ≠ 0) (hs : s ∈ Dm z μ) (hz : ∀ c, ¬ ∀ᵐ t ∂μ, z t = c) : 0 < vr z μ s := by
   refine lt_of_le_of_ne vr_nonneg fun e => hz (mn z μ s) ?_
   have p := it_pos hμ hs
   have h0 : ∫ t, (z t - mn z μ s) ^ 2 * exp (s * z t) ∂μ = 0 := by
@@ -69,30 +69,30 @@ lemma vr_pos (hμ : μ ≠ 0) (hs : s ∈ Fin z μ) (hz : ∀ c, ¬ ∀ᵐ t ∂
   linarith [pow_eq_zero_iff two_ne_zero |>.1 this]
 
 /-- **Lemma 1** of growth.rst: `log ∫` is convex in the shape, and strictly if `z` is not constant. -/
-theorem growth_log_convex : ConvexOn ℝ (Fin z μ) (lg z μ) ∧ (μ ≠ 0 → (∀ c, ¬ ∀ᵐ t ∂μ, z t = c) → StrictConvexOn ℝ (Fin z μ) (lg z μ)) := by
-  have int : interior (Fin z μ) = Fin z μ := fin_open.interior_eq
+theorem growth_log_convex : ConvexOn ℝ (Dm z μ) (lg z μ) ∧ (μ ≠ 0 → (∀ c, ¬ ∀ᵐ t ∂μ, z t = c) → StrictConvexOn ℝ (Dm z μ) (lg z μ)) := by
+  have int : interior (Dm z μ) = Dm z μ := fin_open.interior_eq
   constructor
   · refine convexOn_of_hasDerivWithinAt2_nonneg fin_convex (f' := mn z μ) (f'' := vr z μ) (fun s hs => (growth_log_slopes hs).1.continuousAt.continuousWithinAt) ?_ ?_ fun s _ => vr_nonneg
     · rw [int]; exact fun s hs => (growth_log_slopes hs).1.hasDerivWithinAt
     · rw [int]; exact fun s hs => (growth_log_slopes hs).2.hasDerivWithinAt
   · intro hμ hz
-    have mono : StrictMonoOn (mn z μ) (Fin z μ) := strictMonoOn_of_deriv_pos fin_convex (fun s hs => (growth_log_slopes hs).2.continuousAt.continuousWithinAt) fun s hs => by
+    have mono : StrictMonoOn (mn z μ) (Dm z μ) := strictMonoOn_of_deriv_pos fin_convex (fun s hs => (growth_log_slopes hs).2.continuousAt.continuousWithinAt) fun s hs => by
       rw [int] at hs; rw [(growth_log_slopes hs).2.deriv]; exact vr_pos hμ hs hz
     refine StrictMonoOn.strictConvexOn_of_deriv fin_convex (fun s hs => (growth_log_slopes hs).1.continuousAt.continuousWithinAt) ?_
     rw [int]
     intro a ha b hb hab
     rw [(growth_log_slopes ha).1.deriv, (growth_log_slopes hb).1.deriv]; exact mono ha hb hab
 
-lemma mn_mono : MonotoneOn (mn z μ) (Fin z μ) :=
+lemma mn_mono : MonotoneOn (mn z μ) (Dm z μ) :=
   monotoneOn_of_deriv_nonneg fin_convex (fun s hs => (growth_log_slopes hs).2.continuousAt.continuousWithinAt) (fun s hs => (growth_log_slopes (interior_subset hs)).2.differentiableAt.differentiableWithinAt)
     fun s hs => by rw [(growth_log_slopes (interior_subset hs)).2.deriv]; exact vr_nonneg
 
-lemma mn_strictMono (hμ : μ ≠ 0) (hz : ∀ c, ¬ ∀ᵐ t ∂μ, z t = c) : StrictMonoOn (mn z μ) (Fin z μ) :=
+lemma mn_strictMono (hμ : μ ≠ 0) (hz : ∀ c, ¬ ∀ᵐ t ∂μ, z t = c) : StrictMonoOn (mn z μ) (Dm z μ) :=
   strictMonoOn_of_deriv_pos fin_convex (fun s hs => (growth_log_slopes hs).2.continuousAt.continuousWithinAt) fun s hs => by
     rw [(growth_log_slopes (interior_subset hs)).2.deriv]; exact vr_pos hμ (interior_subset hs) hz
 
 /-- The mean is at most any bound of `z`. -/
-lemma mn_le (hμ : μ ≠ 0) (hs : s ∈ Fin z μ) {c : ℝ} (hc : ∀ᵐ t ∂μ, z t ≤ c) : mn z μ s ≤ c := by
+lemma mn_le (hμ : μ ≠ 0) (hs : s ∈ Dm z μ) {c : ℝ} (hc : ∀ᵐ t ∂μ, z t ≤ c) : mn z μ s ≤ c := by
   have p := it_pos hμ hs
   rw [mn, div_le_iff₀ p, it, ← integral_const_mul]
   have j := fun n => integrable_pow_mul_exp_of_mem_interior_integrableExpSet hs n
@@ -101,7 +101,7 @@ lemma mn_le (hμ : μ ≠ 0) (hs : s ∈ Fin z μ) {c : ℝ} (hc : ∀ᵐ t ∂�
   exact mul_le_mul_of_nonneg_right ht (exp_pos _).le
 
 /-- And below it, if `z` is not that bound throughout. -/
-lemma mn_lt (hμ : μ ≠ 0) (hs : s ∈ Fin z μ) {c : ℝ} (hc : ∀ᵐ t ∂μ, z t ≤ c) (hz : ¬ ∀ᵐ t ∂μ, z t = c) : mn z μ s < c := by
+lemma mn_lt (hμ : μ ≠ 0) (hs : s ∈ Dm z μ) {c : ℝ} (hc : ∀ᵐ t ∂μ, z t ≤ c) (hz : ¬ ∀ᵐ t ∂μ, z t = c) : mn z μ s < c := by
   refine lt_of_le_of_ne (mn_le hμ hs hc) fun e => hz ?_
   have p := it_pos hμ hs
   have j := fun n => integrable_pow_mul_exp_of_mem_interior_integrableExpSet hs n
@@ -118,7 +118,7 @@ lemma mn_lt (hμ : μ ≠ 0) (hs : s ∈ Fin z μ) {c : ℝ} (hc : ∀ᵐ t ∂�
   linarith [(mul_eq_zero.1 this).resolve_right (exp_pos _).ne']
 
 /-- **Lemma 1** of growth.rst, far out: as the shape grows the mean rises to the greatest value of `z`, its supremum `zs`. -/
-theorem growth_mean_far (hμ : μ ≠ 0) {s0 : ℝ} (h0 : Ici s0 ⊆ Fin z μ) {zs : ℝ} (hle : ∀ᵐ t ∂μ, z t ≤ zs) (hsup : ∀ c < zs, μ {t | c < z t} ≠ 0) : Tendsto (mn z μ) atTop (𝓝 zs) := by
+theorem growth_mean_far (hμ : μ ≠ 0) {s0 : ℝ} (h0 : Ici s0 ⊆ Dm z μ) {zs : ℝ} (hle : ∀ᵐ t ∂μ, z t ≤ zs) (hsup : ∀ c < zs, μ {t | c < z t} ≠ 0) : Tendsto (mn z μ) atTop (𝓝 zs) := by
   have hz : AEMeasurable z μ := aemeasurable_of_mem_interior_integrableExpSet (h0 (mem_Ici.2 le_rfl))
   rw [tendsto_order]
   refine ⟨fun c hc => ?_, fun c hc => ?_⟩
