@@ -303,3 +303,16 @@ import SurpyvalProofs.NumberOfPeaksFunctions
 import SurpyvalProofs.NumberOfPeaksMatrices
 import SurpyvalProofs.NumberOfPeaksPrimitive
 import SurpyvalProofs.NumberOfPeaksTame
+import SurpyvalProofs.LogisticPeaksCeiling
+import SurpyvalProofs.LogisticPeaksCurves
+import SurpyvalProofs.LogisticPeaksEdges
+import SurpyvalProofs.LogisticPeaksKept
+import SurpyvalProofs.LogisticPeaksLog
+import SurpyvalProofs.LogisticPeaksMirror
+import SurpyvalProofs.LogisticPeaksOneShape
+import SurpyvalProofs.LogisticPeaksParabola
+import SurpyvalProofs.LogisticPeaksReached
+import SurpyvalProofs.LogisticPeaksRows
+import SurpyvalProofs.LogisticPeaksTaylor
+import SurpyvalProofs.LogisticPeaksWhole
+import SurpyvalProofs.LogisticPeaksZeros

@@ -412,6 +412,37 @@ What was tried and found: [`notes/first_page.md`](notes/first_page.md).
 | Theorem 6 | With slopes computed to within `ρ`, the log-likelihood is nowhere further above the fit than `max_j (abs(G0 - Gj) + 2 ρ) abs(pj)` (`model.maximum_gap`). | Any concave function, any number of parameters; for the families of the page `family_gap` | `fit_gap`, `fit_gap_units`, `slopes_in_units`; `family_gap` | `FirstPageCeiling.lean`, `FirstPageFamilies.lean` | That each slope is computed to within `ρ` is the premise, as on the page: it is about rounding. |
 | Corollary of Theorem 6 | Further than `B / r` from the fit the log-likelihood is lower than at the fit; so there is a highest point in that ball if the ball is in the parameter space, which the corners of a simplex show. | The same | `fit_ball`, `fit_ball_highest`, `simplex_holds_ball`, `fit_verified` | `FirstPageCeiling.lean` |  |
 
+### logistic_peaks
+
+What was tried and found: [`notes/logistic_peaks.md`](notes/logistic_peaks.md).
+
+| Of the page | In one sentence | Data | Lean theorem | File | What is left out |
+| --- | --- | --- | --- | --- | --- |
+| Equation (range) | The log of the chance of a stretch, with any ends, is the two `s` and `L`. | any stretch | `log_inStretch` | `LogisticPeaksRows` | – |
+| Equation (whole) | The log-likelihood of the rows is the one written out. | all rows | `ageLik_eq` | `LogisticPeaksRows` | – |
+| "So `V ≥ 0`, `C ≥ V` and `K ≥ 0`" | So it is for legal rows. | all rows | `wholeOf_fair` | `LogisticPeaksRows` | – |
+| The place `y_*` | Ages measured from any place, with `a - b y_*` for `a`, give the same log-likelihood. | all rows | `ageLik_from` | `LogisticPeaksRows` | – |
+| "for a LogLogistic `b = β`, `a = β log α`" | Its log-likelihood is that of the Logistic of the logs of the ages less a constant, and the peaks are the same. | all rows but a unit still running at the age 0, which adds 0 | `logisticPeaks_loglogistic`, `logisticPeaks_loglogistic_peak` | `LogisticPeaksLog` | – |
+| Lemma 1 | A sum of `g / (m + e)^k` has no more zeros, each as often as it is one, than `g` has changes of sign. | any numbers | `logisticPeaks_zeros` | `LogisticPeaksZeros` | – |
+| Equation (slope) | It is the slope in `a`. | all rows | `slope_eq`, `hasDeriv_ageLik` | `LogisticPeaksOneShape` | – |
+| Theorem 1 (a) | At every `b` at most `S` zeros of the slope, or it is 0 everywhere, and at most `(S + 1) / 2` best `a`. | all rows | `logisticPeaks_slope_zeros`, `logisticPeaks_best_count`, `logisticPeaks_best_of_localMax` | `LogisticPeaksOneShape` | – |
+| Theorem 1 (b) | With `S = 1`, first above 0, one best `a` with a strict rise and fall, or strictly monotone; so all peaks are on one curve. | all rows | `logisticPeaks_ridge`, `logisticPeaks_one_curve` | `LogisticPeaksOneShape` | – |
+| Theorem 1 (c) | With `S = 0`, or `S = 1` first below 0, no peak. | all rows | `logisticPeaks_no_peak` | `LogisticPeaksOneShape` | – |
+| Theorem 2 | For every `K` there are failures with late entry with `S = 2 K - 1` and `K` best `a` at `b = 1`. | the rows of the page, `n_i = 1, 2, 4, …` | `logisticPeaks_reached` | `LogisticPeaksReached` | – |
+| Theorem 3 (a) | At a peak the slope in `a` is 0. | all rows | `logisticPeaks_peak_slope` | `LogisticPeaksOneShape` | – |
+| Theorem 3 (b) | Where the slope is 0 and the second one below 0 the zeros are one analytic curve with the slope `-ℓ_ab / ℓ_aa`, and the peaks are those along it. | all rows | `logisticPeaks_curve` | `LogisticPeaksCurves` | – |
+| "Where nothing is looked for" | Failures and units running seen from one age, and failures and units found failed seen to one age: a member at which the slope is 0, and so a peak, is above every other member. | these rows, a failure among them, ages inside the window | `logisticPeaks_mirror`, `logisticPeaks_seen_from_flat`, `logisticPeaks_seen_to_flat`, `logisticPeaks_seen_from`, `logisticPeaks_seen_to` | `LogisticPeaksMirror` | Without windows: `LogisticSolved` |
+| Theorem 4 (a) | On a box the log-likelihood is at most the highest corner of tangent plane plus `g`. | written out | `logisticPeaks_corner` | `LogisticPeaksCeiling` | – |
+| Theorem 4 (b) | On a box it is at most the parabola with `J`. | written out | `logisticPeaks_taylor` | `LogisticPeaksTaylor` | – |
+| "`S(1 - S)` falls with the size of `t`" | So it is. | any `t` | `bell_anti` | `LogisticPeaksTaylor` | – |
+| "The highest value of a parabola on a rectangle" | It is on an edge, or inside where the slopes are 0 and `J` bends down every way. | any numbers | `logisticPeaks_parabola` | `LogisticPeaksParabola` | – |
+| Theorem 5 | The bound for a small `b`. | written out | `logisticPeaks_small` | `LogisticPeaksEdges` | – |
+| Theorem 6 | The bound for a large `b`. | written out | `logisticPeaks_large` | `LogisticPeaksEdges` | – |
+| Theorem 7 | The bounds beside the boxes. | written out | `logisticPeaks_below`, `logisticPeaks_above` | `LogisticPeaksWhole` | – |
+| Theorem 8 | With all bounds below the fit on parts that cover all members there is a best answer, and no member is `ε` or more above the fit. | all rows | `logisticPeaks_ceiling` | `LogisticPeaksWhole` | – |
+| "Ages that cancel" | Theorem 8 with `y_1`, `y_J` and `τ` from the ages with `c_j ≠ 0` alone, as in a fit. | all rows | `logisticPeaks_ceiling_kept` | `LogisticPeaksKept` | – |
+| "The ages are divided by their stretch" | The log-likelihood changes by a number that is the same for all members. | all rows | `logisticPeaks_unit` | `LogisticPeaksKept` | – |
+
 ### logistic_solved
 
 What was tried and found: [`notes/logistic_solved.md`](notes/logistic_solved.md).
