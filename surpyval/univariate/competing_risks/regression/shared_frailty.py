@@ -1301,10 +1301,13 @@ class CompetingRisksFrailty(
             least, level = np.inf, False
             with np.errstate(all="ignore"), ignoring_warnings():
                 # (theta is the last. Next to 0 the search can stay where it
-                # starts, far above the least)
+                # starts, far above the least. Not where the limit is a
+                # larger family's: a lower one of these says less of the
+                # model)
+                others = _THETAS if lik.scaled else ()
                 for theta, steps in (
                     (fit[-1], _RAISED),
-                    *((np.log(theta), _RAISED[-1:]) for theta in _THETAS),
+                    *((np.log(theta), _RAISED[-1:]) for theta in others),
                 ):
                     u = np.r_[fit[:-1], theta]
                     for raised in steps:

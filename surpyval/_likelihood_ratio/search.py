@@ -61,6 +61,8 @@ _LR_EDGE_FLAT = 1e-9
 # (``_lr_walk``).
 _LR_HAIR = 1e-6
 _LR_RESOLVED = 1e-3
+# Two deviances are the same but for rounding within this, for their size
+_LR_SAME = 1e-9
 # The most points a walk carried from which a crossing's profile is solved
 # again (``_lr_confirm_root``), and how many times a walk goes on from a
 # lower branch it found there.

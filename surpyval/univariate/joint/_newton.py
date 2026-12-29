@@ -56,6 +56,8 @@ import autograd.numpy as anp
 import numpy as np
 import numpy.typing as npt
 
+from surpyval.utils.linalg import finite_lstsq, finite_svd
+
 from ._gradient import NoGradient, neg_ll_gradient
 from ._likelihood import neg_ll_at, numeric_theta, settled_nodes
 from .joint_model import internal_theta, reported_params
@@ -430,7 +432,7 @@ def _learnt(B: Array, s: Array, y: Array) -> Array:
 
 def _across(way: Array) -> Array:
     """Directions at right angles to ``way`` and to each other, in columns."""
-    return np.linalg.svd(way[None] / np.linalg.norm(way))[2][1:].T
+    return finite_svd(way[None] / np.linalg.norm(way))[2][1:].T
 
 
 class _Place:
@@ -664,8 +666,8 @@ def _with_zeros(space: Space, zero: list[int], c: float) -> Array | None:
     region ``{F <= c}``, with the straight way to it from the estimate;
     ``None`` where Newton's steps down to the least ``F`` there find none."""
     fixed = space.W[zero]
-    z = -np.linalg.lstsq(fixed, space.w_hat[zero], rcond=None)[0]
-    free = np.linalg.svd(fixed)[2][len(zero) :].T
+    z = -finite_lstsq(fixed, space.w_hat[zero], rcond=None)[0]
+    free = finite_svd(fixed)[2][len(zero) :].T
     B, f = np.eye(free.shape[1]), space.F(z)
     for _ in range(12):
         if not np.isfinite(f) or f <= 0.9 * c:
