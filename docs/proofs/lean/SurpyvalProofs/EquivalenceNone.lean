@@ -48,22 +48,17 @@ lemma blows_up (hD : D.Legal) {e : ι} {r : ℝ × ℝ} (he : D.row e = .failedA
 lemma lt_of_legal {l r : ℝ × ℝ} (h1 : l.1 ≤ r.1) (h2 : l.2 ≤ r.2) (h3 : l ≠ r) : l.1 < r.1 ∨ l.2 < r.2 := by
   by_contra hc; push Not at hc; exact h3 (Prod.ext (le_antisymm h1 hc.1) (le_antisymm h2 hc.2))
 
-/-- At a share between the ends. -/
-lemma none_inside (hD : D.Legal) {e : ι} {r : ℝ × ℝ} (he : D.row e = .failedAt r) {t T : ℝ} (ht : t ∈ Ioo (0 : ℝ) 1) (hT : 0 < T) (hs : ∀ i, Suits t T (D.row i)) :
-    Tendsto (fun b => D.lik K (age t) (b * log T) b) atTop atTop := by
-  refine blows_up hD he (t := fun _ => t) (Eventually.of_forall fun _ => ⟨ht.1.le, ht.2.le⟩) fun i => ?_
-  have hr := hD.rows i
-  have hi := hs i
+/-- What one row keeps along the path at a share between the ends. -/
+lemma inside_row {R : Row} (hr : R.Legal) {t T : ℝ} (ht : t ∈ Ioo (0 : ℝ) 1) (hT : 0 < T) (hi : Suits t T R) :
+    ∃ c > 0, ∀ᶠ b in atTop, c * b ^ R.exact ≤ R.term K (age t) (b * log T) b := by
   have w : ∀ (b : ℝ) (x : ℝ × ℝ), b * log (age t x) - b * log T = b * (log (age t x) - log T) := fun b x => by ring
-  cases hrow : D.row i with
+  cases R with
   | failedAt x =>
-    rw [hrow] at hi hr
     refine ⟨K.phi 0, K.phi_pos 0, Eventually.of_forall fun b => ?_⟩
     have : age t x = T := hi
     simp only [Row.exact, rpow_one, Row.term, dens, this, ite_eq_left hT, sub_self]
     exact le_of_eq (mul_comm (K.phi 0) b)
   | running x =>
-    rw [hrow] at hi hr
     have hx := age_pos ht hr
     refine ⟨K.S 0, K.S_pos 0, ?_⟩
     filter_upwards [eventually_ge_atTop 0] with b hb
@@ -72,7 +67,6 @@ lemma none_inside (hD : D.Legal) {e : ι} {r : ℝ × ℝ} (he : D.row e = .fail
     simp only [Row.exact, rpow_zero, mul_one, Row.term, cdf, ite_eq_left hx, w]
     linarith [K.F_add_S 0]
   | failedBy x =>
-    rw [hrow] at hi hr
     have hx := age_pos ht hr
     refine ⟨K.F 0, K.F_pos 0, ?_⟩
     filter_upwards [eventually_ge_atTop 0] with b hb
@@ -80,7 +74,6 @@ lemma none_inside (hD : D.Legal) {e : ι} {r : ℝ × ℝ} (he : D.row e = .fail
     simp only [Row.exact, rpow_zero, mul_one, Row.term, cdf, ite_eq_left hx, w]
     exact K.F_strictMono.monotone h1
   | failedBetween l x =>
-    rw [hrow] at hi hr
     obtain ⟨u, h1, h2, h3⟩ := hr
     have hl := age_pos ht u
     have hlt : age t l < age t x := by
@@ -99,6 +92,11 @@ lemma none_inside (hD : D.Legal) {e : ι} {r : ℝ × ℝ} (he : D.row e = .fail
     filter_upwards [eventually_ge_atTop 1] with b hb
     simp only [Row.exact, rpow_zero, mul_one, Row.term, cdf, ite_eq_left hl, ite_eq_left hx, w, ← hp, ← hq]
     exact sub_le_sub (K.F_strictMono.monotone (by nlinarith)) (K.F_strictMono.monotone (by nlinarith))
+
+/-- At a share between the ends. -/
+lemma none_inside (hD : D.Legal) {e : ι} {r : ℝ × ℝ} (he : D.row e = .failedAt r) {t T : ℝ} (ht : t ∈ Ioo (0 : ℝ) 1) (hT : 0 < T) (hs : ∀ i, Suits t T (D.row i)) :
+    Tendsto (fun b => D.lik K (age t) (b * log T) b) atTop atTop :=
+  blows_up hD he (t := fun _ => t) (Eventually.of_forall fun _ => ⟨ht.1.le, ht.2.le⟩) fun i => inside_row (hD.rows i) ht hT (hs i)
 
 /-- The path to the second clock's end: the share `b / (1 + b)`, that is `k = b`, and the place `b log (t T)`. The standard value of a reading `(h, s)` is `b log ((s + h / b) / T)`. -/
 lemma end_value {b T : ℝ} (hb : 0 < b) (hT : 0 < T) {x : ℝ × ℝ} (hx : Used x) :
@@ -147,20 +145,18 @@ lemma end_less {T : ℝ} (hT : 0 < T) {x : ℝ × ℝ} (hx : Used x) (h : x.2 < 
   have h3 := ratio_pos hb hT hx
   exact mul_le_mul_of_nonneg_left (log_le_log h3 h2.le) hb.le
 
-/-- At the end `t = 1`, that is as `k` goes to infinity. -/
-lemma none_at_end (hD : D.Legal) {e : ι} {r : ℝ × ℝ} (he : D.row e = .failedAt r) {T : ℝ} (hT : 0 < T) (hs : ∀ i, Suits 1 T (D.row i)) :
-    Tendsto (fun b => D.lik K (age (b / (1 + b))) (b * log (b / (1 + b) * T)) b) atTop atTop := by
-  have share : ∀ᶠ b : ℝ in atTop, b / (1 + b) ∈ Ioo (0 : ℝ) 1 := by
-    filter_upwards [eventually_gt_atTop 0] with b hb
-    exact ⟨by positivity, (div_lt_one (by positivity)).2 (by linarith)⟩
-  refine blows_up hD he (share.mono fun b hb => ⟨hb.1.le, hb.2.le⟩) fun i => ?_
-  have hr := hD.rows i
-  have hi := hs i
+lemma end_share : ∀ᶠ b : ℝ in atTop, b / (1 + b) ∈ Ioo (0 : ℝ) 1 := by
+  filter_upwards [eventually_gt_atTop 0] with b hb
+  exact ⟨by positivity, (div_lt_one (by positivity)).2 (by linarith)⟩
+
+/-- What one row keeps along the path to the end. -/
+lemma end_row {R : Row} (hr : R.Legal) {T : ℝ} (hT : 0 < T) (hi : Suits 1 T R) :
+    ∃ c > 0, ∀ᶠ b in atTop, c * b ^ R.exact ≤ R.term K (age (b / (1 + b))) (b * log (b / (1 + b) * T)) b := by
+  have share := end_share
   have one : ∀ x : ℝ × ℝ, age 1 x = x.2 := fun x => by simp [age]
   have cF := cont_F K
-  cases hrow : D.row i with
+  cases R with
   | failedAt x =>
-    rw [hrow] at hi hr
     have hx : x.2 = T := by rw [← one x]; exact hi
     have h1 := (K.cont_phi.tendsto _).comp (end_same hT hx)
     refine ⟨K.phi (x.1 / T) / 2, half_pos (K.phi_pos _), ?_⟩
@@ -169,7 +165,6 @@ lemma none_at_end (hD : D.Legal) {e : ι} {r : ℝ × ℝ} (he : D.row e = .fail
     simp only [Function.comp] at h2
     nlinarith
   | running x =>
-    rw [hrow] at hi hr
     have hx : x.2 ≤ T := by rw [← one x]; exact hi
     refine ⟨K.S (x.1 / T), K.S_pos _, ?_⟩
     filter_upwards [share, eventually_gt_atTop 0] with b hb hb0
@@ -184,7 +179,6 @@ lemma none_at_end (hD : D.Legal) {e : ι} {r : ℝ × ℝ} (he : D.row e = .fail
         _ = x.1 / T := by field_simp
     linarith [K.F_strictMono.monotone h1, K.F_add_S (x.1 / T)]
   | failedBy x =>
-    rw [hrow] at hi hr
     have hx : T ≤ x.2 := by rw [← one x]; exact hi
     refine ⟨K.F 0, K.F_pos 0, ?_⟩
     filter_upwards [share, eventually_gt_atTop 0] with b hb hb0
@@ -193,7 +187,6 @@ lemma none_at_end (hD : D.Legal) {e : ι} {r : ℝ × ℝ} (he : D.row e = .fail
     rw [one_le_div hT]
     have := div_nonneg hr.1 hb0.le; linarith
   | failedBetween l x =>
-    rw [hrow] at hi hr
     obtain ⟨u, h1, h2, h3⟩ := hr
     have ux : Used x := ⟨u.1.trans h1, u.2.1.trans h2, by linarith [u.2.2]⟩
     have i1 : l.2 ≤ T := by rw [← one l]; exact hi.1
@@ -217,6 +210,11 @@ lemma none_at_end (hD : D.Legal) {e : ι} {r : ℝ × ℝ} (he : D.row e = .fail
     filter_upwards [h4, share, eventually_gt_atTop 0] with b h5 hb hb0
     simp only [Row.exact, rpow_zero, mul_one, Row.term, cdf, ite_eq_left (age_pos hb u), ite_eq_left (age_pos hb ux), end_value hb0 hT u, end_value hb0 hT ux]
     exact h5
+
+/-- At the end `t = 1`, that is as `k` goes to infinity. -/
+lemma none_at_end (hD : D.Legal) {e : ι} {r : ℝ × ℝ} (he : D.row e = .failedAt r) {T : ℝ} (hT : 0 < T) (hs : ∀ i, Suits 1 T (D.row i)) :
+    Tendsto (fun b => D.lik K (age (b / (1 + b))) (b * log (b / (1 + b) * T)) b) atTop atTop :=
+  blows_up hD he (end_share.mono fun b hb => ⟨hb.1.le, hb.2.le⟩) fun i => end_row (hD.rows i) hT (hs i)
 
 lemma suits_swap {t T : ℝ} {R : Row} (h : Suits t T R) : Suits (1 - t) T R.swap := by
   cases R <;> simpa only [Row.swap, Suits, age_swap] using h
