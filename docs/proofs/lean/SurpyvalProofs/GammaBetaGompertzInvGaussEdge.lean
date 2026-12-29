@@ -312,6 +312,60 @@ lemma sum_apart {rows : List Row} (h : ∀ row ∈ rows, row.Plain) {A : Row} (h
   simp only [pasLik, List.map_append, List.sum_append, List.map_cons, List.sum_cons] at h1 ⊢
   linarith
 
+/-- The chance to run past an age above 0 goes to 0 with `h`: if a unit is known to have done so, the points at which the log-likelihood is at least a number are a closed set, which stays away from `h = 0`. -/
+theorem half_closed {rows : List Row} (h : ∀ row ∈ rows, row.Plain) {A : Row} (hA : A ∈ rows) (p0 : 0 < lowEnd A) (c : ℝ) : IsClosed {p : ℝ × ℝ | p ∈ Half ∧ c ≤ pasLik rows p.1 p.2} := by
+  obtain ⟨CA, NA, hCA, hNA, restA⟩ := sum_apart h hA
+  have nA := (h A hA).1.1
+  set p := lowEnd A with hp
+  refine isClosed_of_closure_subset fun z hz => ?_
+  obtain ⟨u, hu, lim⟩ := mem_closure_iff_seq_limit.1 hz
+  have l1 : Tendsto (fun j => (u j).1) atTop (𝓝 z.1) := (continuous_fst.tendsto z).comp lim
+  have l2 : Tendsto (fun j => (u j).2) atTop (𝓝 z.2) := (continuous_snd.tendsto z).comp lim
+  have z1 : 0 ≤ z.1 := ge_of_tendsto' l1 fun j => (hu j).1.1
+  have z2 : 0 ≤ z.2 := ge_of_tendsto' l2 fun j => (hu j).1.2.le
+  rcases eq_or_lt_of_le z2 with h0 | h0
+  · exfalso
+    -- the row `A` alone goes below any number
+    have small : Tendsto (fun j => A.n * part A (u j).1 (u j).2) atTop atBot := by
+      refine Tendsto.const_mul_atBot nA ?_
+      by_cases hx : ∃ x, A.seen = .failedAt x
+      · obtain ⟨x, hx⟩ := hx
+        have e : ∀ v h, part A v h = log (pasDens v h x) := fun v h => by unfold part; rw [hx]
+        have ex : x = p := by rw [hp]; unfold lowEnd; rw [hx]
+        have x0 : 0 < x := by rw [ex]; exact p0
+        have l3 : Tendsto (fun j => log (u j).2) atTop atBot := tendsto_log_nhdsGT_zero.comp (tendsto_nhdsWithin_iff.2 ⟨by rw [h0]; exact l2, Eventually.of_forall fun j => (hu j).1.2⟩)
+        refine tendsto_atBot_mono (fun j => ?_) (tendsto_atBot_add_const_right _ (-(log (x * √x) + log (√(2 * π)))) l3)
+        rw [e, exact_form (hu j).1.2 x0]
+        have : 0 ≤ ((u j).2 - (u j).1 * x) ^ 2 / (2 * x) := by positivity
+        linarith
+      · push Not at hx
+        obtain ⟨h1, h2, -⟩ := ends_of (h A hA) hx
+        have l3 : Tendsto (fun j => 1 - pas (u j).1 (u j).2 p) atTop (𝓝 0) := by
+          have h3 := ((cont_pas p).tendsto z).comp lim
+          have h4 : pas z.1 z.2 p = 1 := by
+            have s := sqrt_pos.2 p0
+            have e1 : lo z.1 z.2 p = -hi z.1 z.2 p := by unfold lo hi; rw [← h0]; ring
+            have even : normal.mirror.phi = normal.phi := by funext w; rw [normal.mirror_phi, phi_form, phi_form]; congr 2; ring
+            have h2 : normal.S (-hi z.1 z.2 p) = normal.F (hi z.1 z.2 p) := by rw [normal.S_eq, neg_neg]; unfold Law.F; rw [even]
+            unfold pas direct turned
+            rw [e1, h2, ← h0, mul_zero, exp_zero, one_mul]; exact normal.F_add_S _
+          rw [h4] at h3
+          simpa using h3.const_sub 1
+        have pos : ∀ j, 0 < 1 - pas (u j).1 (u j).2 p := fun j => sub_pos.2 (pas_below (hu j).1.2 p0)
+        have l4 : Tendsto (fun j => log (1 - pas (u j).1 (u j).2 p)) atTop atBot := tendsto_log_nhdsGT_zero.comp (tendsto_nhdsWithin_iff.2 ⟨l3, Eventually.of_forall pos⟩)
+        refine tendsto_atBot_mono (fun j => ?_) l4
+        rw [part_range hx]
+        obtain ⟨c1, c2, c3⟩ := cum_range (v := (u j).1) (hu j).1.2 h1 h2
+        refine log_le_log (sub_pos.2 c2) ?_
+        rw [← hp, cum_age p0]; linarith
+    have l5 : Tendsto (fun j => A.n * part A (u j).1 (u j).2 + (CA + NA * (u j).2)) atTop atBot := small.atBot_add ((l2.const_mul NA).const_add CA)
+    obtain ⟨j, hj⟩ := (l5.eventually (eventually_lt_atBot c)).exists
+    linarith [restA (u j).1 (u j).2 (hu j).1.2, (hu j).2]
+  · refine ⟨⟨z1, h0⟩, ?_⟩
+    have h3 : Tendsto (fun j => pasLik rows (u j).1 (u j).2) atTop (𝓝 (pasLik rows z.1 z.2)) :=
+      ((pasLik_cont h).continuousAt ((isOpen_lt continuous_const continuous_snd).mem_nhds h0)).tendsto.comp lim
+    exact ge_of_tendsto' h3 fun j => (hu j).2
+
 /-- If no age explains every row, the points of the half plane at which the log-likelihood is at least any number are a closed and bounded set. -/
 theorem half_compact {rows : List Row} (h : ∀ row ∈ rows, row.Plain) (hno : ¬OneAgeExplains rows) (c : ℝ) : IsCompact {p : ℝ × ℝ | p ∈ Half ∧ c ≤ pasLik rows p.1 p.2} := by
   obtain ⟨A, hA, B, hB, q, hq, q0, hqp⟩ := crossed h hno
@@ -383,56 +437,7 @@ theorem half_compact {rows : List Row} (h : ∀ row ∈ rows, row.Plain) (hno : 
       have h7 := hT2 v hv (by linarith)
       have h9 : 0 ≤ T1 / m := by positivity
       exact ⟨by linarith, by nlinarith⟩
-  -- the chance to run past `p` goes to 0 with `h`, so the set stays away from `h = 0`
-  have closed : IsClosed {p : ℝ × ℝ | p ∈ Half ∧ c ≤ pasLik rows p.1 p.2} := by
-    refine isClosed_of_closure_subset fun z hz => ?_
-    obtain ⟨u, hu, lim⟩ := mem_closure_iff_seq_limit.1 hz
-    have l1 : Tendsto (fun j => (u j).1) atTop (𝓝 z.1) := (continuous_fst.tendsto z).comp lim
-    have l2 : Tendsto (fun j => (u j).2) atTop (𝓝 z.2) := (continuous_snd.tendsto z).comp lim
-    have z1 : 0 ≤ z.1 := ge_of_tendsto' l1 fun j => (hu j).1.1
-    have z2 : 0 ≤ z.2 := ge_of_tendsto' l2 fun j => (hu j).1.2.le
-    rcases eq_or_lt_of_le z2 with h0 | h0
-    · exfalso
-      -- the row `A` alone goes below any number
-      have small : Tendsto (fun j => A.n * part A (u j).1 (u j).2) atTop atBot := by
-        refine Tendsto.const_mul_atBot nA ?_
-        by_cases hx : ∃ x, A.seen = .failedAt x
-        · obtain ⟨x, hx⟩ := hx
-          have e : ∀ v h, part A v h = log (pasDens v h x) := fun v h => by unfold part; rw [hx]
-          have ex : x = p := by rw [hp]; unfold lowEnd; rw [hx]
-          have x0 : 0 < x := by rw [ex]; exact p0
-          have l3 : Tendsto (fun j => log (u j).2) atTop atBot := tendsto_log_nhdsGT_zero.comp (tendsto_nhdsWithin_iff.2 ⟨by rw [h0]; exact l2, Eventually.of_forall fun j => (hu j).1.2⟩)
-          refine tendsto_atBot_mono (fun j => ?_) (tendsto_atBot_add_const_right _ (-(log (x * √x) + log (√(2 * π)))) l3)
-          rw [e, exact_form (hu j).1.2 x0]
-          have : 0 ≤ ((u j).2 - (u j).1 * x) ^ 2 / (2 * x) := by positivity
-          linarith
-        · push Not at hx
-          obtain ⟨h1, h2, -⟩ := ends_of (h A hA) hx
-          have l3 : Tendsto (fun j => 1 - pas (u j).1 (u j).2 p) atTop (𝓝 0) := by
-            have h3 := ((cont_pas p).tendsto z).comp lim
-            have h4 : pas z.1 z.2 p = 1 := by
-              have s := sqrt_pos.2 p0
-              have e1 : lo z.1 z.2 p = -hi z.1 z.2 p := by unfold lo hi; rw [← h0]; ring
-              have even : normal.mirror.phi = normal.phi := by funext w; rw [normal.mirror_phi, phi_form, phi_form]; congr 2; ring
-              have h2 : normal.S (-hi z.1 z.2 p) = normal.F (hi z.1 z.2 p) := by rw [normal.S_eq, neg_neg]; unfold Law.F; rw [even]
-              unfold pas direct turned
-              rw [e1, h2, ← h0, mul_zero, exp_zero, one_mul]; exact normal.F_add_S _
-            rw [h4] at h3
-            simpa using h3.const_sub 1
-          have pos : ∀ j, 0 < 1 - pas (u j).1 (u j).2 p := fun j => sub_pos.2 (pas_below (hu j).1.2 p0)
-          have l4 : Tendsto (fun j => log (1 - pas (u j).1 (u j).2 p)) atTop atBot := tendsto_log_nhdsGT_zero.comp (tendsto_nhdsWithin_iff.2 ⟨l3, Eventually.of_forall pos⟩)
-          refine tendsto_atBot_mono (fun j => ?_) l4
-          rw [part_range hx]
-          obtain ⟨c1, c2, c3⟩ := cum_range (v := (u j).1) (hu j).1.2 h1 h2
-          refine log_le_log (sub_pos.2 c2) ?_
-          rw [← hp, cum_age p0]; linarith
-      have l5 : Tendsto (fun j => A.n * part A (u j).1 (u j).2 + (CA + NA * (u j).2)) atTop atBot := small.atBot_add ((l2.const_mul NA).const_add CA)
-      obtain ⟨j, hj⟩ := (l5.eventually (eventually_lt_atBot c)).exists
-      linarith [restA (u j).1 (u j).2 (hu j).1.2, (hu j).2]
-    · refine ⟨⟨z1, h0⟩, ?_⟩
-      have h3 : Tendsto (fun j => pasLik rows (u j).1 (u j).2) atTop (𝓝 (pasLik rows z.1 z.2)) :=
-        ((pasLik_cont h).continuousAt ((isOpen_lt continuous_const continuous_snd).mem_nhds h0)).tendsto.comp lim
-      exact ge_of_tendsto' h3 fun j => (hu j).2
+  have closed := half_closed h hA p0 c
   refine (isCompact_Icc.prod isCompact_Icc : IsCompact (Icc 0 (T1 / m + T2) ×ˢ Icc 0 (T1 + T2 * m))).of_isClosed_subset closed fun z hz => ?_
   obtain ⟨b1, b2⟩ := bounded z hz.1 hz.2
   exact ⟨⟨hz.1.1, b1⟩, ⟨hz.1.2.le, b2⟩⟩

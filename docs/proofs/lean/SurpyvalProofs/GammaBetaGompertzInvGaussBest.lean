@@ -15,10 +15,10 @@ open DirectSpacingsLaw DirectSpacingsFit GammaBetaGompertzPassage GammaBetaGompe
 variable {v h x : ℝ} {rows : List Row}
 
 /-- A best answer: an InverseGaussian that no other is above. -/
-def IsBest (rows : List Row) (mu lam : ℝ) : Prop := 0 < mu ∧ 0 < lam ∧ ∀ m l, 0 < m → 0 < l → igLogLik rows m l ≤ igLogLik rows mu lam
+def IsBestIG (rows : List Row) (mu lam : ℝ) : Prop := 0 < mu ∧ 0 < lam ∧ ∀ m l, 0 < m → 0 < l → igLogLik rows m l ≤ igLogLik rows mu lam
 
 /-- The same in `v` and `h`. -/
-lemma best_iff (h : ∀ row ∈ rows, row.Plain) : (∃ mu lam, IsBest rows mu lam) ↔ ∃ v k, 0 < v ∧ 0 < k ∧ ∀ v' k', 0 < v' → 0 < k' → pasLik rows v' k' ≤ pasLik rows v k := by
+lemma best_iff (h : ∀ row ∈ rows, row.Plain) : (∃ mu lam, IsBestIG rows mu lam) ↔ ∃ v k, 0 < v ∧ 0 < k ∧ ∀ v' k', 0 < v' → 0 < k' → pasLik rows v' k' ≤ pasLik rows v k := by
   have pair : ∀ {m l : ℝ}, 0 < m → 0 < l → igLogLik rows m l = pasLik rows (√l / m) √l := fun {m l} hm hl => by
     have s := sqrt_pos.2 hl
     have e1 : √l / (√l / m) = m := by field_simp
@@ -213,7 +213,7 @@ lemma rise_mono (hr : ∀ row ∈ rows, row.Plain) {k k' : ℝ} (hk : 0 < k) (hk
 
 /-- **Theorem 4 (i)** of gamma_beta_gompertz.rst: with `h₀` the top of `V`, there is a best answer exactly if some member has `L ≥ V(h₀)`. -/
 theorem invgauss_best_iff (hr : ∀ row ∈ rows, row.Plain) (hno : ¬OneAgeExplains rows) {h0 : ℝ} (h0p : 0 < h0) (top : ∀ k, 0 < k → k ≠ h0 → edgeLik rows k < edgeLik rows h0) :
-    (∃ mu lam, IsBest rows mu lam) ↔ ∃ mu lam, 0 < mu ∧ 0 < lam ∧ edgeLik rows h0 ≤ igLogLik rows mu lam := by
+    (∃ mu lam, IsBestIG rows mu lam) ↔ ∃ mu lam, 0 < mu ∧ 0 < lam ∧ edgeLik rows h0 ≤ igLogLik rows mu lam := by
   have le_top : ∀ k, 0 < k → edgeLik rows k ≤ edgeLik rows h0 := fun k hk => by
     by_cases h : k = h0
     · rw [h]
@@ -248,8 +248,8 @@ theorem invgauss_best_iff (hr : ∀ row ∈ rows, row.Plain) (hno : ¬OneAgeExpl
 
 /-- **Theorem 4 (ii)** of gamma_beta_gompertz.rst: so there is a best answer if `rise(h₀) > 0`, and always if no unit is still running. -/
 theorem invgauss_rising (hr : ∀ row ∈ rows, row.Plain) (hno : ¬OneAgeExplains rows) {h0 : ℝ} (h0p : 0 < h0) (top : ∀ k, 0 < k → k ≠ h0 → edgeLik rows k < edgeLik rows h0) :
-    (0 < rise rows h0 → ∃ mu lam, IsBest rows mu lam) ∧ ((∀ row ∈ rows, ∀ x, row.seen ≠ .running x) → 0 < rise rows h0 ∧ ∃ mu lam, IsBest rows mu lam) := by
-  have one : 0 < rise rows h0 → ∃ mu lam, IsBest rows mu lam := fun hp => by
+    (0 < rise rows h0 → ∃ mu lam, IsBestIG rows mu lam) ∧ ((∀ row ∈ rows, ∀ x, row.seen ≠ .running x) → 0 < rise rows h0 ∧ ∃ mu lam, IsBestIG rows mu lam) := by
+  have one : 0 < rise rows h0 → ∃ mu lam, IsBestIG rows mu lam := fun hp => by
     rw [invgauss_best_iff hr hno h0p top]
     obtain ⟨W, hW⟩ := lik_from_edge hr h0p
     have d := hW 1 0
@@ -277,7 +277,7 @@ theorem invgauss_rising (hr : ∀ row ∈ rows, row.Plain) (hno : ¬OneAgeExplai
 
 /-- **Theorem 4 (iii)** of gamma_beta_gompertz.rst: with exact failures and running units alone there is a best answer exactly if `rise(h₀) > 0`. -/
 theorem invgauss_followed_iff (hr : ∀ row ∈ rows, row.Plain ∧ Followed row) (hno : ¬OneAgeExplains rows) {h0 : ℝ} (h0p : 0 < h0) (top : ∀ k, 0 < k → k ≠ h0 → edgeLik rows k < edgeLik rows h0) :
-    (∃ mu lam, IsBest rows mu lam) ↔ 0 < rise rows h0 := by
+    (∃ mu lam, IsBestIG rows mu lam) ↔ 0 < rise rows h0 := by
   have plain : ∀ row ∈ rows, row.Plain := fun row hrow => (hr row hrow).1
   refine ⟨fun hb => ?_, (invgauss_rising plain hno h0p top).1⟩
   by_contra hc
