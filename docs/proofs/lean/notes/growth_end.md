@@ -1,6 +1,6 @@
-# growth.rst, Theorems 13 to 23
+# growth.rst, Theorems 16 to 23
 
-(Theorems 1 to 12 are in `growth.md`.)
+(Theorems 1 to 15b are in `growth.md`.)
 
 | Of the page | In one sentence | Data | Lean theorem | File | What is left out |
 |---|---|---|---|---|---|
@@ -10,16 +10,14 @@
 | Theorem 18 | Both parts of `P` are convex; a ceiling over a triangle; the bound at the corner. | the same | `growth_gap_convex`, `growth_gap_ceiling`, `growth_gap_corner` | `GrowthGapsCeiling` | |
 | Theorem 19 | The two bounds of the slope from the sides; where one is below 0 `P` is below its value on the side; if every model is below some point of the sides there is no best fit. | the same | `growth_gap_first_slope`, `growth_gap_last_slope`, `growth_gap_first_falls`, `growth_gap_last_falls`, `growth_gap_none` | `GrowthGapsCeiling`, `GrowthGapsLimits` | |
 | Theorem 19a | Gaps that are more scattered than exponential ones have a best fit. | the same | `growth_gap_enough`, `growth_gap_means`, `growth_gap_means_ratio` | `GrowthGapsLimits` | |
-| Theorem 20 | A LloydLipow has one best fit, only one, and no other peak; the log-likelihood is strictly concave; no fit is better than the one in hand by more than the greatest of three numbers. | failures and trials of two stages or more | `growth_line_best`, `growth_line_concave`, `growth_line_gap` | `GrowthStageLine` (`GrowthStageBinomial`) | the remark on climbs |
+| Theorem 20 | A LloydLipow has one best fit, only one, and no other peak; the log-likelihood is strictly concave; no fit is better than the one in hand by more than the greatest of three numbers. | failures and trials of two stages or more | `growth_line_best`, `growth_line_concave`, `growth_line_gap` | `GrowthStageLine` (`GrowthStageBinomial`) | the remark on climbs, which the page itself says is not proven for the edge |
 | Theorem 21 | A CrowAMSAADiscrete has a best fit exactly if some failure is after the first configuration and some before the last. | failures and trials of two configurations or more | `growth_discrete_best_iff` | `GrowthDiscretePower` | |
-| The remark after it | The best can have a chance of 1. | 1 of 3, 2 of 2 | `growth_discrete_edge` | `GrowthDiscretePower` | |
+| The remark after it | The best can have a chance of 1. | 1 of 3, 2 of 2 | `growth_discrete_edge` | `GrowthDiscretePower` | whether there can be more than one peak, which the page says is not known |
 | Theorem 22 | The logs of the chances; a ceiling over a triangle; a triangle without a model. | the same | `growth_discrete_logs`, `growth_discrete_ceiling`, `growth_discrete_nowhere` | `GrowthDiscreteCeiling` | |
 | Below it, *beyond a rectangle* | Ceilings for small shapes, great shapes and small chances. | the same | `growth_discrete_small`, `growth_discrete_steep`, `growth_discrete_low` | `GrowthDiscreteCeiling` | |
 | Theorem 23 | The squared error at the best scale is `Σ y² - e^(2 Q)`; `Q` is a convex function less a convex one; Theorem 6 holds for it, and for `InflectionS` Theorem 10. | values of 0 or above, not all 0, at times after 0 | `growth_squares`, `growth_squares_convex`, `growth_squares_ceiling`; `growth_squares_table`, `growth_squares_power`, `growth_squares_musa`, `growth_squares_steep`; `growth_squares_triangle`, `growth_squares_early`, `growth_squares_late` | `GrowthSquares` | |
 | Below it, *existence* | There is a closest curve if some curve is closer than each limit; if some curve fits exactly; `InflectionS` can have infinitely many that do. | the same | `growth_closest_iff_limits`, `growth_closest_musa`, `growth_closest_inflection`; `growth_closest_exact`; `growth_inflection_many` | `GrowthSquaresExist` | what the limits are |
 | Not on the page: what the code refuses by | No curve is the closest where the values are the same at every time, or (`CrowAMSAA`, `Duane`, `CoxLewis`) 0 before the last. | the same | `growth_level_none`, `growth_level_musa`, `growth_level_inflection`, `growth_last_none`, `growth_last_inflection` | `GrowthSquaresExist` | data with one time only |
-
-Theorems 13 to 15b are not here yet.
 
 **The definitions.** `stageProb` is the likelihood, a product of powers with `0 ^ 0 = 1`, so that chances of 0 and 1 have a value; `stageLik` is its log where it is not 0 (`Fit`). A best fit has the greatest likelihood of all models. `Pairs` are the pairs `(R, α)` with `α ≥ 0` and `R ≤ 1` that give every stage a chance: the triangle of
 the page. In `GrowthDiscretePower` `T i` are the trials before configuration `i` (`T 0 = 0`), and there are `K + 2` configurations. In the `GrowthGaps` files `GapData` has the gaps, the time since the last failure and the places `g` of the gaps, any numbers above 0 and below 1 but for the first; `gapLik` is the log-likelihood in `α` and the two ends of `ψ`, `gapP` is `P`, `Models` the inside of the triangle and `Sides` its sides that are limits. A slope is said
