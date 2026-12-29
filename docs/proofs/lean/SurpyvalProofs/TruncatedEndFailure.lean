@@ -388,3 +388,7 @@ theorem four_things_at_ends (hD : Data D) (h4 : FourThings D) {e : ℝ} (he : fi
   (best_iff_at_ends hD h4.apart he hg).mpr ⟨1, 0, one_pos, four_things_no_limit h4 ▸ bot_le⟩
 
 end Surpyval.TruncatedEndFailure
+
+#print axioms Surpyval.TruncatedEndFailure.ways_out_at_ends
+#print axioms Surpyval.TruncatedEndFailure.best_iff_at_ends
+#print axioms Surpyval.TruncatedEndFailure.four_things_at_ends
