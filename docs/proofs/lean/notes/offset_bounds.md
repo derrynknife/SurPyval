@@ -37,7 +37,9 @@ which no proof here uses; and that `R` need not be in one piece, which is a rema
 **How the statements differ from the page.** Theorem 1 is for any number of dimensions. In Theorem 2 the last term is any number that is no less
 than `-F_δ δ - β δ² / 2` on the cell, and in Lemmas 1 and 2 the suprema and the minimum are any number on the right side of them. In Theorem 3 the order of the
 `q` is not needed. In Proposition 2 the path need not go one way in `s`: it is cut at the first place with `s = 0`. In (b) the place with `L < l` need
-have nothing to do with the path. A quantity is taken upwards; for a lower bound it is taken with a minus, as on the page.
+have nothing to do with the path. The `ψ` of `far_end_value` need only agree with
+the quantity near the limit: where `C` has offsets past `t` the standard value at `t` has no meaning there (Lean's `log` of a negative number is one of its size), so take
+`ψ = v` at those offsets; `time_past` gives `ψ ≤ v` at the others. A quantity is taken upwards; for a lower bound it is taken with a minus, as on the page.
 
 **Tried against the package.** `loss` and `farLoss`, written out in Python with 40 digits as they stand in Lean, for the three laws and all four kinds
 of row on 36 random samples: `L` and `L` in the far coordinate differ by 1e-37; `L` with a standard value held against the value of `_floor` at the
