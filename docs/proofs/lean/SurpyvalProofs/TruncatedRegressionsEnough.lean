@@ -440,7 +440,7 @@ theorem best_late_entry (h : Tame F g ψ) (hr : ∀ i, (rows i).Legal) (hw : ∀
 
 /-- **Corollary 3** of truncated_regressions.rst. No unit has a window, the covariates have full rank, and some row is an exact failure. There is a best answer exactly if no rule
 explains every row and no mix of the covariates is as in Theorem 6 (b). -/
-theorem best_iff_no_windows (h : Tame F g ψ) (hr : ∀ i, (rows i).Legal) (hsay : ∀ i, (rows i).Says) (hw : ∀ i, (rows i).l = ⊥ ∧ (rows i).r = ⊤) (hrank : LawFullRank x)
+theorem regression_best_iff_no_windows (h : Tame F g ψ) (hr : ∀ i, (rows i).Legal) (hsay : ∀ i, (rows i).Says) (hw : ∀ i, (rows i).l = ⊥ ∧ (rows i).r = ⊤) (hrank : LawFullRank x)
     (hex : ∃ i, Exact (rows i)) : (∃ θ, IsBest F g rows x θ) ↔ (¬∃ γ, RuleExplains rows x γ) ∧ ¬∃ κ, OneWay rows x κ ∧ ∃ i, x i ⬝ᵥ κ ≠ 0 := by
   refine ⟨fun hb => ⟨fun ⟨γ, hγ⟩ => (no_limit_if_rule h.toPeaked hr hγ hex).2 hb, fun ⟨κ, a, b⟩ => none_if_one_way h.toLogConcaveLaw h.strict hr hsay a b hb⟩, fun ⟨h3, hno⟩ => ?_⟩
   obtain ⟨i, hi⟩ := hex
@@ -501,7 +501,7 @@ end rows
 #print axioms best_of_three
 #print axioms best_iff_no_rule
 #print axioms best_late_entry
-#print axioms best_iff_no_windows
+#print axioms regression_best_iff_no_windows
 #print axioms held_best_iff
 
 end Surpyval.TruncatedRegressions

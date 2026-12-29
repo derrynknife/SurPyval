@@ -247,7 +247,7 @@ theorem neg_J_ceiling {A B : ℝ} (hAB : A < B) (b : E →L[ℝ] ℝ) (b0 : ℝ)
   tangent_ceiling (f := fun b => -J A B b) (J_convex hAB).convexOn.neg b (fun _ _ _ => mem_univ _) (mem_univ b0) (J_slopes hAB b0).1.neg
 
 /-- `log b`: the tangent at any `b0 > 0`, at the members of the model. -/
-theorem log_ceiling (b : E →L[ℝ] ℝ) {b0 : ℝ} (h0 : 0 < b0) :
+theorem log_shape_ceiling (b : E →L[ℝ] ℝ) {b0 : ℝ} (h0 : 0 < b0) :
     IsCeiling c (Members b) (fun θ => log (b θ)) (fun j => log b0 + b0⁻¹ * (b (c.P j) - b0)) fun k => b0⁻¹ * b (c.D k) :=
   tangent_ceiling strictConcaveOn_log_Ioi.concaveOn b (fun _ _ h => h) h0 (hasDerivAt_log h0.ne')
 
@@ -272,4 +272,4 @@ end Surpyval.TruncatedRegressions
 #print axioms Surpyval.TruncatedRegressions.zeta_ceiling
 #print axioms Surpyval.TruncatedRegressions.J_ceiling
 #print axioms Surpyval.TruncatedRegressions.neg_J_ceiling
-#print axioms Surpyval.TruncatedRegressions.log_ceiling
+#print axioms Surpyval.TruncatedRegressions.log_shape_ceiling
