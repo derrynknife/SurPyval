@@ -1,5 +1,7 @@
 # weibull_direct_late.rst
 
+Read: READY at bb7bb4105
+
 A Weibull from failures at known ages and units still running, each under watch from an age of its own, and what goes with it.
 
 *Data A*: rows with `Row.Legal` and `Row.Followed` (a failure at a known age, or a unit still running; the window begins at any age, 0 for "from the start", and has no end; weights above 0), at least one failure. Units of no use, still running at the age at which they entered, may be among them.
