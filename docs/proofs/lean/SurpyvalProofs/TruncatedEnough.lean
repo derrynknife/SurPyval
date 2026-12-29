@@ -137,11 +137,12 @@ lemma under_square {x u v w : ℝ} (hx : 0 ≤ x) (hu : 0 ≤ u) (hv : 0 ≤ v) 
 
 /-- **Beyond a row that ends inside at `q`.** Where the top is at or after `c`, at least `d` after `q`, a member that is not too bad has a bounded `a (c - q)`, and a bounded
 product of that with the rate at `c`. -/
-lemma left_both (hT : Tame L) (hO : EndsAllowed L D) (h : ∀ i, (D i).Legal) {j : ι} {q d : ℝ} (hq : (D j).stops = q) (hd : 0 < d) (M : ℝ) :
-    ∃ X, ∀ a b c, 0 < a → q + d ≤ c → (c : EReal) ≤ (D j).r → a * c + b ≤ 0 → -M ≤ L.lik D a b → a * (c - q) ≤ X ∧ rev L (a * c + b) * (a * (c - q)) ≤ X := by
+lemma left_core (hT : Tame L) {P : ℝ → ℝ → ℝ → Prop} (hP : ∃ K, 0 < K ∧ ∀ i y, (D i).seen = .at y → (y : EReal) = (D i).r → ∀ a b c, P a b c → 0 < a → a * c + b ≤ 0 →
+      rev L (a * y + b) ≤ K * (rev L (a * c + b) + max 0 (a * (c - y)))) (h : ∀ i, (D i).Legal) {j : ι} {q d : ℝ} (hq : (D j).stops = q) (hd : 0 < d) (M : ℝ) :
+    ∃ X, ∀ a b c, P a b c → 0 < a → q + d ≤ c → (c : EReal) ≤ (D j).r → a * c + b ≤ 0 → -M ≤ L.lik D a b → a * (c - q) ≤ X ∧ rev L (a * c + b) * (a * (c - q)) ≤ X := by
   obtain ⟨K, hK, hlose⟩ := loses_left hT
   obtain ⟨Y, hY0, hY⟩ := known_far D q
-  obtain ⟨K2, hK2, hown⟩ := own_const hO
+  obtain ⟨K2, hK2, hown⟩ := hP
   have k0 := rev_pos (L := L) 0
   set k := rev L 0 with hk
   have hkd : 0 < k * d := by positivity
@@ -149,7 +150,7 @@ lemma left_both (hT : Tame L) (hO : EndsAllowed L D) (h : ∀ i, (D i).Legal) {j
     have : 0 ≤ (1 / (k * d) + K2 / d) + (K2 / (k * d * k) + K2 * Y / (k * d) ^ 2) := by positivity
     linarith
   obtain ⟨X, hX⟩ := settle h hT k0 hd hB hK j M
-  refine ⟨max (X / k) X, fun a b c ha hcd hcr hc hM => ?_⟩
+  refine ⟨max (X / k) X, fun a b c hPc ha hcd hcr hc hM => ?_⟩
   have hD : d ≤ c - q := by linarith
   have hD0 : 0 < c - q := by linarith
   set x := drop L a b q c with hx
@@ -175,9 +176,7 @@ lemma left_both (hT : Tame L) (hO : EndsAllowed L D) (h : ∀ i, (D i).Legal) {j
       field_simp; ring
     linarith
   · have t0 : 0 ≤ max 0 (a * (c - y)) := le_max_left _ _
-    have t1 : a * c + b - max 0 (a * (c - y)) ≤ a * y + b := by
-      have := le_max_right 0 (a * (c - y)); linarith
-    have t3 : rev L (a * y + b) ≤ K2 * (rev L (a * c + b) + max 0 (a * (c - y))) := (hT.rev_anti t1).trans (hown i y e hr (a * c + b) _ hc t0)
+    have t3 : rev L (a * y + b) ≤ K2 * (rev L (a * c + b) + max 0 (a * (c - y))) := hown i y e hr a b c hPc ha hc
     have t4 : max 0 (a * (c - y)) ≤ x / k + x / (k * d) * Y := by
       refine max_le (by positivity) ?_
       calc a * (c - y) = a * (c - q) + a * (q - y) := by ring
@@ -191,17 +190,25 @@ lemma left_both (hT : Tame L) (hO : EndsAllowed L D) (h : ∀ i, (D i).Legal) {j
   · obtain ⟨o1, o2, -, o4⟩ := legal_order (h j)
     exact hlose (D j) a b q c (h j).1 o1 o2 o4 hq ha (by linarith) hcr hc
 
+lemma left_both (hT : Tame L) (hO : EndsAllowed L D) (h : ∀ i, (D i).Legal) {j : ι} {q d : ℝ} (hq : (D j).stops = q) (hd : 0 < d) (M : ℝ) :
+    ∃ X, ∀ a b c, 0 < a → q + d ≤ c → (c : EReal) ≤ (D j).r → a * c + b ≤ 0 → -M ≤ L.lik D a b → a * (c - q) ≤ X ∧ rev L (a * c + b) * (a * (c - q)) ≤ X := by
+  obtain ⟨K2, hK2, hown⟩ := own_const hO
+  obtain ⟨X, hX⟩ := left_core hT (P := fun _ _ _ => True) ⟨K2, hK2, fun i y e hr a b c _ _ hc => (hT.rev_anti (by have := le_max_right 0 (a * (c - y)); linarith)).trans
+    (hown i y e hr (a * c + b) _ hc (le_max_left _ _))⟩ h hq hd M
+  exact ⟨X, fun a b c => hX a b c trivial⟩
+
 lemma left_side (hT : Tame L) (hO : EndsAllowed L D) (h : ∀ i, (D i).Legal) {j : ι} {q d : ℝ} (hq : (D j).stops = q) (hd : 0 < d) (M : ℝ) :
     ∃ X, ∀ a b c, 0 < a → q + d ≤ c → (c : EReal) ≤ (D j).r → a * c + b ≤ 0 → -M ≤ L.lik D a b → a * (c - q) ≤ X := by
   obtain ⟨X, hX⟩ := left_both hT hO h hq hd M
   exact ⟨X, fun a b c h1 h2 h3 h4 h5 => (hX a b c h1 h2 h3 h4 h5).1⟩
 
 /-- **Beyond a row that starts inside at `p`.** Where the top is at or before `c`, at least `d` before `p`, the same. -/
-lemma right_both (hT : Tame L) (hO : EndsAllowed L D) (h : ∀ i, (D i).Legal) {j : ι} {p d : ℝ} (hp : (D j).starts = p) (hd : 0 < d) (M : ℝ) :
-    ∃ X, ∀ a b c, 0 < a → c + d ≤ p → (D j).l ≤ (c : EReal) → 0 ≤ a * c + b → -M ≤ L.lik D a b → a * (p - c) ≤ X ∧ haz L (a * c + b) * (a * (p - c)) ≤ X := by
+lemma right_core (hT : Tame L) {P : ℝ → ℝ → ℝ → Prop} (hP : ∃ K, 0 < K ∧ ∀ i y, (D i).seen = .at y → (y : EReal) = (D i).r → ∀ a b c, P a b c → 0 < a → 0 ≤ a * c + b → a * y + b < 0 →
+      rev L (a * y + b) ≤ K * (rev L 0 + -(a * y + b))) (h : ∀ i, (D i).Legal) {j : ι} {p d : ℝ} (hp : (D j).starts = p) (hd : 0 < d) (M : ℝ) :
+    ∃ X, ∀ a b c, P a b c → 0 < a → c + d ≤ p → (D j).l ≤ (c : EReal) → 0 ≤ a * c + b → -M ≤ L.lik D a b → a * (p - c) ≤ X ∧ haz L (a * c + b) * (a * (p - c)) ≤ X := by
   obtain ⟨K, hK, hlose⟩ := loses_right hT
   obtain ⟨Y, hY0, hY⟩ := known_far D p
-  obtain ⟨K2, hK2, hown⟩ := own_const hO
+  obtain ⟨K2, hK2, hown⟩ := hP
   have k0 := haz_pos (L := L) 0
   set k := haz L 0 with hk
   set R := rev L 0 with hR
@@ -211,7 +218,7 @@ lemma right_both (hT : Tame L) (hO : EndsAllowed L D) (h : ∀ i, (D i).Legal) {
     have : 0 ≤ (1 / (k * d) + K2 * R / (k * d)) + K2 * Y / (k * d) ^ 2 := by positivity
     linarith
   obtain ⟨X, hX⟩ := settle h hT k0 hd hB hK j M
-  refine ⟨max (X / k) X, fun a b c ha hcd hcl hc hM => ?_⟩
+  refine ⟨max (X / k) X, fun a b c hPc ha hcd hcl hc hM => ?_⟩
   have hD : d ≤ p - c := by linarith
   have hD0 : 0 < p - c := by linarith
   set x := rise L a b c p with hx
@@ -229,8 +236,7 @@ lemma right_both (hT : Tame L) (hO : EndsAllowed L D) (h : ∀ i, (D i).Legal) {
     have e' : 1 + (1 / (k * d) + K2 * R / (k * d)) * x + K2 * Y / (k * d) ^ 2 * x ^ 2 = 1 + x / (k * d) + K2 * (x / (k * d) * R + x / (k * d) * (x / (k * d) * Y)) := by
       field_simp; ring
     linarith
-  · have t2 := hown i y e hr 0 (-(a * y + b)) le_rfl (by linarith)
-    rw [show 0 - -(a * y + b) = a * y + b by ring] at t2
+  · have t2 := hown i y e hr a b c hPc ha hc hz
     have t0 : 0 ≤ -(a * y + b) := by linarith
     have t4 : -(a * y + b) ≤ x / (k * d) * Y := by
       calc -(a * y + b) ≤ a * (c - y) := by linarith
@@ -243,9 +249,68 @@ lemma right_both (hT : Tame L) (hO : EndsAllowed L D) (h : ∀ i, (D i).Legal) {
   · obtain ⟨-, o2, o3, o4⟩ := legal_order (h j)
     exact hlose (D j) a b p c (h j).1 o3 o2 o4 hp ha (by linarith) hcl hc
 
+lemma right_both (hT : Tame L) (hO : EndsAllowed L D) (h : ∀ i, (D i).Legal) {j : ι} {p d : ℝ} (hp : (D j).starts = p) (hd : 0 < d) (M : ℝ) :
+    ∃ X, ∀ a b c, 0 < a → c + d ≤ p → (D j).l ≤ (c : EReal) → 0 ≤ a * c + b → -M ≤ L.lik D a b → a * (p - c) ≤ X ∧ haz L (a * c + b) * (a * (p - c)) ≤ X := by
+  obtain ⟨K2, hK2, hown⟩ := own_const hO
+  obtain ⟨X, hX⟩ := right_core hT (P := fun _ _ _ => True) ⟨K2, hK2, fun i y e hr a b c _ _ _ hz => by
+    have t2 := hown i y e hr 0 (-(a * y + b)) le_rfl (by linarith)
+    rwa [show 0 - -(a * y + b) = a * y + b by ring] at t2⟩ h hp hd M
+  exact ⟨X, fun a b c => hX a b c trivial⟩
+
 lemma right_side (hT : Tame L) (hO : EndsAllowed L D) (h : ∀ i, (D i).Legal) {j : ι} {p d : ℝ} (hp : (D j).starts = p) (hd : 0 < d) (M : ℝ) :
     ∃ X, ∀ a b c, 0 < a → c + d ≤ p → (D j).l ≤ (c : EReal) → 0 ≤ a * c + b → -M ≤ L.lik D a b → a * (p - c) ≤ X := by
   obtain ⟨X, hX⟩ := right_both hT hO h hp hd M
   exact ⟨X, fun a b c h1 h2 h3 h4 h5 => (hX a b c h1 h2 h3 h4 h5).1⟩
+
+/-! ## Members that do not get steep
+
+With `a` bounded the condition on failures at the end of their own windows is not needed, for any of the page's laws. -/
+
+/-- Below `0` the density over the chance grows by a bounded factor over a bounded distance. -/
+def OwnEndNear (L : Law) : Prop := ∀ T, ∃ K, 0 < K ∧ ∀ z t, z ≤ 0 → 0 ≤ t → t ≤ T → rev L (z - t) ≤ K * (rev L z + t)
+
+lemma _root_.Surpyval.TruncatedRates.OwnEnd.near (h : OwnEnd L) : OwnEndNear L := fun _ => by
+  obtain ⟨K, hK, h⟩ := h
+  exact ⟨K, hK, fun z t h1 h2 _ => h z t h1 h2⟩
+
+lemma rev_largest (z : ℝ) : rev largest z = exp (-z) := by
+  have := exp_pos (-exp (-z))
+  simp only [rev, largest]; field_simp
+
+lemma _root_.Surpyval.TruncatedDefinitions.Family.ownEndNear (F : Family) : OwnEndNear F.law := by
+  by_cases hF : F = .largest
+  · subst hF
+    refine fun T => ⟨exp T, exp_pos _, fun z t _ h1 h2 => ?_⟩
+    change rev largest (z - t) ≤ exp T * (rev largest z + t)
+    rw [rev_largest, rev_largest, show -(z - t) = t + -z by ring, exp_add]
+    have h3 := exp_le_exp.mpr h2
+    have h4 := exp_pos (-z)
+    have h5 := exp_pos T
+    calc exp t * exp (-z) ≤ exp T * exp (-z) := by gcongr
+      _ ≤ _ := by gcongr; linarith
+  · exact (F.ownEnd hF).near
+
+/-- `left_both` at one `c`, for members that do not get steep. -/
+lemma left_slow (hT : Tame L) (hO : OwnEndNear L) (h : ∀ i, (D i).Legal) {j : ι} {q c : ℝ} (hq : (D j).stops = q) (hd : q < c) (hcr : (c : EReal) ≤ (D j).r) (A M : ℝ) :
+    ∃ X, ∀ a b, 0 < a → a ≤ A → a * c + b ≤ 0 → -M ≤ L.lik D a b → a * (c - q) ≤ X ∧ rev L (a * c + b) * (a * (c - q)) ≤ X := by
+  obtain ⟨Y, hY0, hY⟩ := known_far D c
+  obtain ⟨K2, hK2, hown⟩ := hO (|A| * Y)
+  obtain ⟨X, hX⟩ := left_core hT (P := fun a _ c' => a ≤ A ∧ c' = c) ⟨K2, hK2, fun i y e hr a b c' hP ha hc => by
+    obtain ⟨hA, rfl⟩ := hP
+    have h1 : a * (c' - y) ≤ |A| * Y := (mul_le_mul_of_nonneg_left (hY i y e) ha.le).trans (mul_le_mul_of_nonneg_right (hA.trans (le_abs_self A)) hY0)
+    exact (hT.rev_anti (by have := le_max_right 0 (a * (c' - y)); linarith)).trans (hown (a * c' + b) _ hc (le_max_left _ _) (max_le (by positivity) h1))⟩ h hq (sub_pos.mpr hd) M
+  exact ⟨X, fun a b h0 hA hc hM => hX a b c ⟨hA, rfl⟩ h0 (by linarith) hcr hc hM⟩
+
+/-- `right_both` at one `c`, for members that do not get steep. -/
+lemma right_slow (hT : Tame L) (hO : OwnEndNear L) (h : ∀ i, (D i).Legal) {j : ι} {p c : ℝ} (hp : (D j).starts = p) (hd : c < p) (hcl : (D j).l ≤ (c : EReal)) (A M : ℝ) :
+    ∃ X, ∀ a b, 0 < a → a ≤ A → 0 ≤ a * c + b → -M ≤ L.lik D a b → a * (p - c) ≤ X ∧ haz L (a * c + b) * (a * (p - c)) ≤ X := by
+  obtain ⟨Y, hY0, hY⟩ := known_far D c
+  obtain ⟨K2, hK2, hown⟩ := hO (|A| * Y)
+  obtain ⟨X, hX⟩ := right_core hT (P := fun a _ c' => a ≤ A ∧ c' = c) ⟨K2, hK2, fun i y e hr a b c' hP ha hc hz => by
+    obtain ⟨hA, rfl⟩ := hP
+    have h1 : a * (c' - y) ≤ |A| * Y := (mul_le_mul_of_nonneg_left (hY i y e) ha.le).trans (mul_le_mul_of_nonneg_right (hA.trans (le_abs_self A)) hY0)
+    have t2 := hown 0 (-(a * y + b)) le_rfl (by linarith) (by linarith)
+    rwa [show 0 - -(a * y + b) = a * y + b by ring] at t2⟩ h hp (sub_pos.mpr hd) M
+  exact ⟨X, fun a b h0 hA hc hM => hX a b c ⟨hA, rfl⟩ h0 (by linarith) hcl hc hM⟩
 
 end Surpyval.TruncatedEnough

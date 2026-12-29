@@ -161,7 +161,7 @@ lemma leaves_of_out {a b : ℕ → ℝ} (h : ∀ k : ℕ, ¬ InBox (1 / (k + 1))
     simp only at h1; linarith
 
 /-- For any law with what the page asks. -/
-theorem ways_out_of_law (hU : Usual L) (hO : EndsAllowed L D) (hD : Data D) (hN : NoTime D) :
+theorem ways_out_of_law (hU : Usual L) (hO : SteepFalls L D) (hD : Data D) (hN : NoTime D) :
     (∀ a b : ℕ → ℝ, (∀ k, 0 < a k) → Leaves a b → limsup (fun k => (L.lik D (a k) (b k) : EReal)) atTop ≤ limitTop D) ∧
       ∃ a b : ℕ → ℝ, (∀ k, 0 < a k) ∧ Leaves a b ∧ Tendsto (fun k => (L.lik D (a k) (b k) : EReal)) atTop (𝓝 (limitTop D)) := by
   have up : ∀ a b : ℕ → ℝ, (∀ k, 0 < a k) → Leaves a b → ∀ x : EReal, limitTop D < x → ∀ᶠ k in atTop, (L.lik D (a k) (b k) : EReal) < x := fun a b h0 hl x hx => by
@@ -192,11 +192,11 @@ limits, and there are such members along which it tends to that. For a GumbelLEV
 theorem ways_out (F : Family) (hF : LevAllowed F D) (hD : Data D) (hN : NoTime D) :
     (∀ a b : ℕ → ℝ, (∀ k, 0 < a k) → Leaves a b → limsup (fun k => (F.law.lik D (a k) (b k) : EReal)) atTop ≤ limitTop D) ∧
       ∃ a b : ℕ → ℝ, (∀ k, 0 < a k) ∧ Leaves a b ∧ Tendsto (fun k => (F.law.lik D (a k) (b k) : EReal)) atTop (𝓝 (limitTop D)) :=
-  ways_out_of_law F.usual hF.ends hD hN
+  ways_out_of_law F.usual (hF.ends.steepFalls F.tame hD) hD hN
 
 /-! ## Theorem 2 -/
 
-theorem best_iff_limits_of_law (hU : Usual L) (hO : EndsAllowed L D) (hD : Data D) (hN : NoTime D) :
+theorem best_iff_limits_of_law (hU : Usual L) (hO : SteepFalls L D) (hD : Data D) (hN : NoTime D) :
     L.HasBest D ↔ ∃ a b, 0 < a ∧ limitTop D ≤ (L.lik D a b : EReal) := by
   constructor
   · rintro ⟨a, b, ha, hb⟩
@@ -222,11 +222,25 @@ theorem best_iff_limits_of_law (hU : Usual L) (hO : EndsAllowed L D) (hD : Data 
 
 /-- **Theorem 2** of truncated.rst. There is a highest point exactly if some member is as high as the highest of the four limits. -/
 theorem best_iff_limits (F : Family) (hF : LevAllowed F D) (hD : Data D) (hN : NoTime D) :
-    F.law.HasBest D ↔ ∃ a b, 0 < a ∧ limitTop D ≤ (F.law.lik D a b : EReal) := best_iff_limits_of_law F.usual hF.ends hD hN
+    F.law.HasBest D ↔ ∃ a b, 0 < a ∧ limitTop D ≤ (F.law.lik D a b : EReal) := best_iff_limits_of_law F.usual (hF.ends.steepFalls F.tame hD) hD hN
 
 /-- **Theorem 2**, its last sentence: with all four limits ruled out there is a highest point. -/
 theorem best_of_no_limit (F : Family) (hF : LevAllowed F D) (hD : Data D) (hN : NoTime D) (hB : limitTop D = ⊥) : F.law.HasBest D :=
   (best_iff_limits F hF hD hN).mpr ⟨1, 0, one_pos, hB ▸ bot_le⟩
+
+/-- The four things of Theorem 5 rule out all four limits. -/
+theorem four_things_no_limit (h4 : FourThings D) : limitTop D = ⊥ := by
+  refine sSup_eq_bot.mpr fun x hx => absurd hx ?_
+  rintro ((⟨c, hc, -⟩ | ⟨hA, -⟩) | (⟨hA, -⟩ | ⟨hA, -⟩))
+  · have := h4.apart; rw [hc.1, hc.2.1] at this; exact lt_irrefl _ this
+  · obtain ⟨i, p, q, h1, h2, h3⟩ := h4.between
+    obtain ⟨k1, k2⟩ := hA i p q h1 h2
+    exact h3.elim k1 k2
+  · obtain ⟨i, p, h1, h2⟩ := h4.running
+    have := hA i h1; rw [h2] at this; exact EReal.coe_ne_bot _ this
+  · obtain ⟨i, q, h1, h2⟩ := h4.failed
+    have := hA i (by simp [mirror, LineRow.flip, h1])
+    rw [mirror, flip_starts, h2, ← EReal.coe_neg] at this; exact EReal.coe_ne_bot _ this
 
 /-! ## The integral of the page -/
 

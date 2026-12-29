@@ -24,16 +24,22 @@ variable {L : Law} {ι : Type*} [Fintype ι] {D : ι → LineRow}
 /-- What the page asks of a law. -/
 structure Usual (L : Law) : Prop where
   tame : Tame L
+  near : OwnEndNear L
   right : Steady L
   left : Steady L.flip
 
-lemma _root_.Surpyval.TruncatedDefinitions.Family.usual (F : Family) : Usual F.law := ⟨F.tame, F.steady.1, F.steady.2⟩
+lemma _root_.Surpyval.TruncatedDefinitions.Family.usual (F : Family) : Usual F.law := ⟨F.tame, F.ownEndNear, F.steady.1, F.steady.2⟩
 
 /-- A closed box of the half-plane. -/
 def InBox (a0 A R a b : ℝ) : Prop := a0 ≤ a ∧ a ≤ A ∧ |b| ≤ R
 
 /-- What Theorem 1 asks of the rows: `s* > e*`, or `s* = e*` and no failure at a known time. -/
 def NoTime (D : ι → LineRow) : Prop := firstEnd D < lastStart D ∨ (firstEnd D = lastStart D ∧ ¬ SomeKnown D)
+
+/-- Where no single time explains the rows, members that get steep are bad ones. -/
+def SteepFalls (L : Law) (D : ι → LineRow) : Prop := firstEnd D < lastStart D → ∀ M, ∃ A, ∀ a b, 0 < a → -M ≤ L.lik D a b → a ≤ A
+
+lemma _root_.Surpyval.TruncatedEnough.EndsAllowed.steepFalls (hT : Tame L) (hO : EndsAllowed L D) (hD : Data D) : SteepFalls L D := fun h M => steep_bounded hT hO hD.legal h M
 
 /-! ## Nothing ends higher -/
 
@@ -70,14 +76,15 @@ lemma no_time_rows (hD : Data D) (hN : NoTime D) : ∃ i j, ∃ p q : ℝ, q ≤
       · exact absurd eq (by simp)
 
 /-- Members that get steeper, stay at `-M` or above and are on their way along an ultrafilter. -/
-lemma steep_case {u : Filter ℕ} [u.NeBot] {a b : ℕ → ℝ} (hT : Tame L) (hO : EndsAllowed L D) (hD : Data D) (hN : NoTime D) (h0 : ∀ k, 0 < a k) (ha : Tendsto a u atTop)
+lemma steep_case {u : Filter ℕ} [u.NeBot] {a b : ℕ → ℝ} (hT : Tame L) (hO : SteepFalls L D) (hD : Data D) (hN : NoTime D) (h0 : ∀ k, 0 < a k) (ha : Tendsto a u atTop)
     {M : ℝ} (hM : ∀ k, M ≤ L.lik D (a k) (b k)) : (M : EReal) ≤ limitTop D := by
   obtain ⟨i, j, p, q, hqp, hp, hlp, hq, hqr, hN⟩ := no_time_rows hD hN
   rcases hN with hN | ⟨rfl, hc⟩
-  · obtain ⟨A, hA⟩ := steep_bounded hT hO hD.legal hN (-M)
+  · obtain ⟨A, hA⟩ := hO hN (-M)
     obtain ⟨k, hk⟩ := (ha.eventually_gt_atTop A).exists
     exact absurd (hA _ _ (h0 k) (by rw [neg_neg]; exact hM k)) (not_le.mpr hk)
   · -- the top gathers at `p`
+    have hO : EndsAllowed L D := .inr fun i y e => absurd ⟨i, y, e⟩ hc.2.2
     have low : ∀ x < p, ∀ᶠ k in u, a k * x + b k ≤ 0 := fun x hx => by
       obtain ⟨v, hv, hvp⟩ := EReal.lt_iff_exists_real_btwn.mp hlp
       have hvp := EReal.coe_lt_coe_iff.mp hvp
@@ -109,22 +116,22 @@ lemma steep_case {u : Filter ℕ} [u.NeBot] {a b : ℕ → ℝ} (hT : Tame L) (h
       linarith
 
 /-- The top goes far below every age. -/
-lemma right_case {u : Ultrafilter ℕ} {a b : ℕ → ℝ} (hU : Usual L) (hO : EndsAllowed L D) (hD : Data D) (hN : NoTime D) (h0 : ∀ k, 0 < a k) {A : ℝ} (hA : ∀ᶠ k in u, a k ≤ A)
+lemma right_case {u : Ultrafilter ℕ} {a b : ℕ → ℝ} (hU : Usual L) (hD : Data D) (hN : NoTime D) (h0 : ∀ k, 0 < a k) {A : ℝ} (hA : ∀ᶠ k in u, a k ≤ A)
     (hb : Tendsto b u atTop) {M : ℝ} (hM : ∀ k, M ≤ L.lik D (a k) (b k)) : (M : EReal) ≤ limitTop D := by
   obtain ⟨i, -, p, -, -, hp, hlp, -⟩ := no_time_rows hD hN
   obtain ⟨c, hc, hcp⟩ := EReal.lt_iff_exists_real_btwn.mp hlp
   have hcp := EReal.coe_lt_coe_iff.mp hcp
-  obtain ⟨X, hX⟩ := right_both hU.tame hO hD.legal hp (sub_pos.mpr hcp) (-M)
+  obtain ⟨X, hX⟩ := right_slow hU.tame hU.near hD.legal hp hcp hc.le A (-M)
   have hz : ∀ᶠ k in (u : Filter ℕ), 0 ≤ a k * c + b k := by
     filter_upwards [hA, hb.eventually_ge_atTop (A * |c|)] with k h1 h2
     have := h0 k
     nlinarith [mul_le_mul_of_nonneg_right h1 (abs_nonneg c), mul_le_mul_of_nonneg_left (neg_abs_le c) this.le]
   -- the hazard at `c` stays bounded, so it tends to a number
   have hB : ∀ᶠ k in (u : Filter ℕ), a k * haz L (a k * c + b k) ∈ Icc 0 (X / (p - c)) := by
-    filter_upwards [hz] with k hk
+    filter_upwards [hz, hA] with k hk hkA
     refine ⟨(mul_pos (h0 k) (haz_pos _)).le, ?_⟩
     rw [le_div_iff₀ (sub_pos.mpr hcp)]
-    have := (hX (a k) (b k) c (h0 k) (by linarith) hc.le hk (by rw [neg_neg]; exact hM k)).2
+    have := (hX (a k) (b k) (h0 k) hkA hk (by rw [neg_neg]; exact hM k)).2
     linarith
   obtain ⟨H, hH, hlim⟩ := (isCompact_Icc (a := (0 : ℝ)) (b := X / (p - c))).ultrafilter_le_nhds (u.map fun k => a k * haz L (a k * c + b k)) (by
     rw [le_principal_iff]; exact hB)
@@ -134,22 +141,22 @@ lemma right_case {u : Ultrafilter ℕ} {a b : ℕ → ℝ} (hU : Usual L) (hO : 
   · exact le_limitTop (.inl (.inr ⟨h1, rfl⟩)) h2
 
 /-- The top goes far above every age. -/
-lemma left_case {u : Ultrafilter ℕ} {a b : ℕ → ℝ} (hU : Usual L) (hO : EndsAllowed L D) (hD : Data D) (hN : NoTime D) (h0 : ∀ k, 0 < a k) {A : ℝ} (hA : ∀ᶠ k in u, a k ≤ A)
+lemma left_case {u : Ultrafilter ℕ} {a b : ℕ → ℝ} (hU : Usual L) (hD : Data D) (hN : NoTime D) (h0 : ∀ k, 0 < a k) {A : ℝ} (hA : ∀ᶠ k in u, a k ≤ A)
     (hb : Tendsto b u atBot) {M : ℝ} (hM : ∀ k, M ≤ L.lik D (a k) (b k)) : (M : EReal) ≤ limitTop D := by
   obtain ⟨-, j, -, q, -, -, -, hq, hqr, -⟩ := no_time_rows hD hN
   obtain ⟨c, hc, hcr⟩ := EReal.lt_iff_exists_real_btwn.mp hqr
   have hcq := EReal.coe_lt_coe_iff.mp hc
-  obtain ⟨X, hX⟩ := left_both hU.tame hO hD.legal hq (sub_pos.mpr hcq) (-M)
+  obtain ⟨X, hX⟩ := left_slow hU.tame hU.near hD.legal hq hcq hcr.le A (-M)
   have hz : ∀ᶠ k in (u : Filter ℕ), a k * c + b k ≤ 0 := by
     filter_upwards [hA, hb.eventually_le_atBot (-(A * |c|))] with k h1 h2
     have := h0 k
     nlinarith [mul_le_mul_of_nonneg_right h1 (abs_nonneg c), mul_le_mul_of_nonneg_left (le_abs_self c) this.le]
   have e : ∀ k, haz L.flip (a k * -c + -b k) = rev L (a k * c + b k) := fun k => by rw [haz_flip]; congr 1; ring
   have hB : ∀ᶠ k in (u : Filter ℕ), a k * haz L.flip (a k * -c + -b k) ∈ Icc 0 (X / (c - q)) := by
-    filter_upwards [hz] with k hk
+    filter_upwards [hz, hA] with k hk hkA
     refine ⟨(mul_pos (h0 k) (haz_pos _)).le, ?_⟩
     rw [le_div_iff₀ (sub_pos.mpr hcq), e]
-    have := (hX (a k) (b k) c (h0 k) (by linarith) hcr.le hk (by rw [neg_neg]; exact hM k)).2
+    have := (hX (a k) (b k) (h0 k) hkA hk (by rw [neg_neg]; exact hM k)).2
     linarith
   obtain ⟨H, hH, hlim⟩ := (isCompact_Icc (a := (0 : ℝ)) (b := X / (c - q))).ultrafilter_le_nhds (u.map fun k => a k * haz L.flip (a k * -c + -b k)) (by
     rw [le_principal_iff]; exact hB)
@@ -168,7 +175,7 @@ lemma to_ends (u : Ultrafilter ℕ) (g : ℕ → ℝ) : Tendsto g u atTop ∨ Te
   | coe x => exact .inr (.inr ⟨x, EReal.tendsto_coe.mp hx⟩)
 
 /-- **For a number above `B`** all members that reach it are in one closed box of the half-plane. -/
-theorem below_limits (hU : Usual L) (hO : EndsAllowed L D) (hD : Data D) (hN : NoTime D) {M : ℝ} (hM : limitTop D < M) :
+theorem below_limits (hU : Usual L) (hO : SteepFalls L D) (hD : Data D) (hN : NoTime D) {M : ℝ} (hM : limitTop D < M) :
     ∃ a0 A R, 0 < a0 ∧ ∀ a b, 0 < a → M ≤ L.lik D a b → InBox a0 A R a b := by
   by_contra hc
   push Not at hc
@@ -183,8 +190,8 @@ theorem below_limits (hU : Usual L) (hO : EndsAllowed L D) (hD : Data D) (hN : N
     exact absurd (h0 k) (not_lt.mpr hk.le)
   have hA : ∀ᶠ k in (u : Filter ℕ), a k ≤ x + 1 := (ha.eventually (gt_mem_nhds (lt_add_one x))).mono fun _ h => h.le
   rcases to_ends u b with hb | hb | ⟨z, hb⟩
-  · exact right_case hU hO hD hN h0 hA hb hl
-  · exact left_case hU hO hD hN h0 hA hb hl
+  · exact right_case hU hD hN h0 hA hb hl
+  · exact left_case hU hD hN h0 hA hb hl
   have x0 : 0 ≤ x := ge_of_tendsto' ha fun k => (h0 k).le
   rcases x0.eq_or_lt with rfl | x0
   · obtain ⟨h1, h2⟩ := flat_ceiling (u := (u : Filter ℕ)) (fun i => (hD.legal i).fair) hD.speaks (.of_forall h0) ha hb (.of_forall hl)
