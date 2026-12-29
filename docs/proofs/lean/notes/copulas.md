@@ -31,8 +31,8 @@
 | Theorem 8 | The same as Theorem 7 with censored rows, where all eigenvalues of `R^-1 W` are at least `m0 > (1 + C/N) / 2`. | Any rows, no truncation | `logLik_concave`, `eight` | `CopulasCensored.lean` | |
 | How the hypothesis of Theorem 8 is shown | Steps 1 to 3: the ceilings on the rows, what they leave for the eigenvalues, and that the slices together give the hypothesis. | Rows seen in two series or more, in one, in none | `like_le_seen`, `step_one`, `step_one_seen`, `step_one_none`, `step_two`, `step_two_any`, `room_one`, `room_two`, `step_three` | `CopulasMarginal.lean`, `CopulasCeilings.lean` | The numbers are the code's, with its rounding. |
 | Theorem 9 (a) | If the tied rows weigh more than those ruled out and those whose ranges share one point only, the Student-t's log-likelihood has no bound: no best answer. The same for the opposite rows. | Rows of two series, seen, below, above or between, any truncation | `student_unbounded`, `student_none`, `student_none_opposite` | `CopulasStudentTied.lean` | |
-| Theorem 9 (b) | | | | | Not in Lean yet. |
-| Theorem 15 | | | | | Not in Lean yet. |
+| Theorem 9 (b) | With more weight on the plain rows than on the tied and than on the opposite there is a highest point over the Student-t and the Gaussian copulas; it is a Student-t copula if one is better than every Gaussian. | Rows of two series, seen, below, above or between, no truncation | `student_best`, `student_or_gauss` | `CopulasStudentPath.lean`, `CopulasStudentRows.lean`, `CopulasStudentTail.lean`, `CopulasStudentEdges.lean`, `CopulasStudentBest.lean`, `CopulasStudentExists.lean` | |
+| Theorem 15 | With rows that are below their limits towards `u = v`, or towards `u + v = 1`, no Student-t copula is the best. | Rows seen in one series inside the range of the other, or in none with ranges that all start at 0 or all end at 1 | `student_limit` | `CopulasStudentLimit.lean` | |
 | Theorem 10 | A vine whose later pairs are independence has a best answer exactly if each pair of the first tree has, and it is these together; what each pair is short of adds up. | Rows seen in every series | `vine_best`, `vine_best_iff`, `vine_within` | `CopulasSums.lean` | |
 | Theorem 11 | With as many different rows of the design as columns, and full rank, there is a best answer exactly if each group has one at a finite number, and ceilings add up. | Any rows | `copulas_groups_best_iff`, `copulas_groups_ceiling` | `CopulasSums.lean` | |
 | Theorem 12 | The Frank and the Gaussian with a dependence that follows covariates have a best answer. | Rows of two series; the design of those seen in both with `u != v` and `u + v != 1` of full rank; coefficients in any space of finite dimension | `frank_covariates`, `gauss_covariates` | `CopulasCovariates.lean` | |
@@ -52,6 +52,8 @@
 - `Runs` in `CopulasPowers.lean` is all that Theorem 1 needs of a family. The proof is not the page's: the bounds on the densities
   (Lemma 1) are not used in it. `D k t <= ((k + 1) / t)^k`, for any generator, takes their place.
 
+- `CopulasStudentRows.lean`: the Student-t with `nu = 1 / p^2` and, at `p = 0`, the Gaussian. `row_student` and `row_gauss` say that it is
+  the likelihood of `CopulasStudent.lean` and that of `CopulasGauss.lean`.
 - `CopulasCensored.lean`: a row says which series are seen and gives a range between two numbers of `EReal` for each of the others; its
   likelihood is the normal density integrated over the ranges, over the densities of the scores seen.
 
@@ -62,6 +64,7 @@
 - Theorem 7: `R` and `W` are made diagonal together, and each entry is a function of one number.
 - Lemma 9: `log P + (log det R) / 2` is concave, by a theorem of Prekopa, which is proven in `GeneralLeindler.lean`. The inequality of
   Brascamp and Lieb is not used.
+- Theorem 9 (b): the chances above two scores are compared, in the place of the chance above one to the first order.
 - Theorem 6: `log P` is at most a constant less half of `log det R` for every row, in the place of Fischer's inequality.
 
 ## Tried against the package
