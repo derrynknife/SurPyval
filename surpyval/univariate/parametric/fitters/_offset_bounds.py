@@ -42,13 +42,17 @@ from surpyval.univariate.parametric.fitters._line_laws import (
 )
 from surpyval.univariate.parametric.fitters.concave import family_of
 from surpyval.univariate.parametric.fitters.offset_cells import _Far, _Near
-from surpyval.utils.enclosures import Iv, iv_log
+from surpyval.utils.enclosures import Iv, iv_exp, iv_log
 
 Array = npt.NDArray
 
 
 class _Left(Exception):
     """A bound that is left to the searches, and why."""
+
+
+class _AtTheLimit(_Left):
+    """An end that is only reached as the offset runs off."""
 
 
 #: How far beyond a bound the true one may be, over its distance from the
@@ -90,10 +94,13 @@ class _Rows(NamedTuple):
     n_right: Array
     left: Array
     n_left: Array
+    low: Array
+    high: Array
+    n_two: Array
     first: float
     range: float
     #: The times themselves, as they are stored
-    times: "tuple[Array, Array, Array]"
+    times: "tuple[Array, Array, Array, Array, Array]"
 
 
 class _Slices(NamedTuple):
@@ -105,6 +112,10 @@ class _Slices(NamedTuple):
     right: Array
     n_right: Array
     left: Array
+    low: Array
+    high: Array
+    #: Whether the first of two ages is after the offset
+    after: Array
     middle: Array
     size: Array
     #: What the log-likelihood has beside the laws' terms and the log of ``B``
@@ -124,8 +135,10 @@ def _slices(rows: _Rows, gap: Array) -> _Slices:
     size = np.sqrt((y - middle[:, None]) ** 2 @ n / total)
     right, there = logs(rows.right)
     left, _ = logs(rows.left)
+    low, after = logs(rows.low)
+    high, _ = logs(rows.high)
     beyond = np.max(
-        np.concatenate([y, right, left], axis=1), axis=1, initial=0.0
+        np.concatenate([y, right, left, high], axis=1), axis=1, initial=0.0
     )
     size = np.where(size > 0, size, beyond - middle)
 
@@ -137,6 +150,9 @@ def _slices(rows: _Rows, gap: Array) -> _Slices:
         scaled(right),
         np.where(there, rows.n_right, 0.0),
         scaled(left),
+        scaled(low),
+        scaled(high),
+        after,
         middle,
         size,
         -total * (np.log(size) + np.log(gap)) - y @ n,
@@ -190,6 +206,23 @@ def _line_look(rows: _Rows, law: Law, s: _Slices, at: Array) -> _Look:
         h = np.exp(law.log_g(z) - term)
         value = value + term @ rows.n_left
         add(s.left, rows.n_left, h, h * (h - law.score(z)))
+    if rows.low.size:
+        n, after = rows.n_two, s.after
+        z_2 = A + B * s.high
+        low = np.where(after, s.low, 0.0)
+        z_1 = np.where(after, A + B * low, z_2 - 1.0)
+        # (one that began before the offset has failed by its end)
+        term = np.where(after, law.log_range(z_1, z_2 - z_1), law.log_ff(z_2))
+        p_2 = np.exp(law.log_g(z_2) - term)
+        p_1 = np.where(after, np.exp(law.log_g(z_1) - term), 0.0)
+        value = value + term @ n
+        add(s.high, n, p_2, p_2 * (p_2 - law.score(z_2)))
+        add(low, n, -p_1, p_1 * (p_1 + law.score(z_1)))
+        # (what the two ends have together)
+        both = n * p_1 * p_2
+        aa = aa - 2.0 * np.sum(both, axis=1)
+        ab = ab - np.sum(both * (low + s.high), axis=1)
+        bb = bb - 2.0 * np.sum(both * low * s.high, axis=1)
     return _Look(
         -value, -np.stack([g_a, g_b], axis=1), np.stack([aa, ab, bb], axis=1)
     )
@@ -260,10 +293,7 @@ def _rows(e: Any) -> "tuple[_Rows, Any] | None":
     width = float(np.max(ends) - min(np.min(ends), first))
     if not 0 < width < np.inf or np.min(low[c == 0]) > first:
         return None
-    # (no ranges for a failure between two times there: ``_offset_floor``)
-    if np.any(c == 2):
-        return None
-    k = [c == v for v in (0, 1, -1)]
+    k = [c == v for v in (0, 1, -1, 2)]
     return (
         _Rows(
             low[k[0]] - first,
@@ -272,9 +302,12 @@ def _rows(e: Any) -> "tuple[_Rows, Any] | None":
             n[k[1]],
             high[k[2]] - first,
             n[k[2]],
+            low[k[3]] - first,
+            high[k[3]] - first,
+            n[k[3]],
             first,
             width,
-            (low[k[0]], low[k[1]], high[k[2]]),
+            (low[k[0]], low[k[1]], high[k[2]], low[k[3]], high[k[3]]),
         ),
         law,
     )
@@ -453,7 +486,7 @@ class _Region:
             along = (np.arange(_ACROSS) + 0.5) * np.pi / _ACROSS
             ray = np.arange(_AROUND) * 2.0 * np.pi / _AROUND
             one, two = (v.ravel() for v in np.meshgrid(along, ray))
-            rows = sum(part.size for part in self.rows[:6:2])
+            rows = sum(part.size for part in self.rows[:9:2])
             each = max(_AT_ONCE // max(rows, 1), _AROUND)
             parts = [
                 self.places(one[i : i + each], two[i : i + each])[0]
@@ -637,12 +670,14 @@ class _Proven(_Region):
             (x[2], rows.n_left),
             rows.first,
             rows.range,
+            (x[3], x[4], rows.n_two),
         )
         if data is None:
             raise _Left("no ranges on this machine, or a unit found failed")
         self.data = data
         self.hat = np.asarray(e.params, dtype=float)
         self._walls: "tuple[float, float] | None" = None
+        self._limit: "bool | None" = None
 
     # -- between the coordinates ---------------------------------------------
     def q_of(self, log_gap: Any) -> Any:
@@ -704,8 +739,17 @@ class _Proven(_Region):
             if not np.isfinite(first):
                 raise _Left("not shown to end")
         near = max(first, far) if timed else first
+        graded = None
+        if timed and self.first_past(held.d) <= last:
+            # Offsets that come up to the time from before it: the cells are
+            # smaller with what is left to it, and the last bit has a floor of
+            # its own
+            graded = self._up_to(held, near)
         parts: list[tuple[Any, Array, Array]] = []
-        if near < last:
+        if graded is not None:
+            q = 0.5 * (graded[1:] + graded[:-1])
+            parts.append((_Near, graded, self._free(held, q)))
+        elif near < last:
             many = max(int(np.ceil((last - near) / _CELL)), 4)
             edges = np.linspace(near, last, many + 1)
             q = 0.5 * (edges[1:] + edges[:-1])
@@ -720,6 +764,27 @@ class _Proven(_Region):
         for chart, edges, x in parts:
             if not shown.clears(self.data, chart, held, edges, self.level, x):
                 raise _Left("not shown to end")
+
+    def first_past(self, d: Iv) -> float:
+        """The ``q`` of the offset that is a time ``d`` after the first
+        failure: infinity for a time that no offset reaches."""
+        before = -float(d.hi.max())
+        return float(-np.log(before)) if before > 0 else np.inf
+
+    def _up_to(self, held: Any, near: float) -> Array:
+        """Cells from ``near`` up to so near the time that is held that the
+        rest is shown."""
+        d = float(held.d.mid[0])
+        far = np.exp(-near) + d
+        if not far > 0:
+            raise _Left("a time that far offsets of the region can be past")
+        steps = np.arange(0.0, 25.0, _CELL)
+        q = -np.log(far * np.exp(-steps) - d)
+        for k in range(4, len(q)):
+            gap = (held.d + iv_exp(Iv(-q[k]))).hi[0]
+            if shown.next_to(self.data, held, gap) > self.level:
+                return q[: k + 1]
+        raise _Left("not shown to end next to the time")
 
     def _free(self, held: Any, q: Array) -> Array:
         """Starts for the free number at some offsets, from the best place at
@@ -737,16 +802,24 @@ class _Proven(_Region):
         estimate, or it is left: a place next to it, where ``of`` differs by no
         more than ``most``, is a member, and so is a path from there."""
         q, A, b = self.line(theta)
-        at = self.best(np.array([q]))[0]
-        # (the edge is found to the digits of a sum, so from within)
-        for back in _BACK:
-            there = (1.0 - back) * (np.array([A, b]) - at) + at
-            near = theta.copy()
-            near[self.e._core_idx] = self.core(q, there)
-            if not abs(of(near) - of(theta)) <= most:
-                break
-            if shown.most_at(self.data, q, there) <= self.level:
-                return self.path(q)
+        off = np.array([A, b]) - self.best(np.array([q]))[0]
+        here = float(self.q_of(self.here))
+        j, core = self.e._gamma_idx, self.e._core_idx
+        # (the edge is found to the digits of a sum, so from within: towards
+        # the best of the slice, or where that is next to the edge itself, as
+        # it is by an end of the stretch, towards the estimate's offset)
+        for along in (0.0, 1.0):
+            for back in _BACK:
+                q_ = q + along * back * (here - q)
+                at = self.best(np.array([q_]))[0] + (1.0 - back) * off
+                near = theta.copy()
+                near[core] = self.core(q_, at)
+                if along:
+                    near[j] = self.rows.first - self.rows.range * np.exp(-q_)
+                if not abs(of(near) - of(theta)) <= most:
+                    break
+                if shown.most_at(self.data, _Near, q_, at) <= self.level:
+                    return self.path(q_)
         raise _Left("the end is not shown to be in the region")
 
     def core(self, q: float, at: Array) -> "tuple[float, float]":
@@ -758,8 +831,74 @@ class _Proven(_Region):
 
     def path(self, q: float) -> None:
         ends = float(self.q_of(self.here)), q
-        if not shown.joined(self.data, self.best, ends, self.level):
+        if not shown.joined(self.data, _Near, self.best, ends, self.level):
             raise _Left("not shown to be joined")
+
+    def far_best(self, s: Array) -> Array:
+        """The best ``(A, b)`` in the far chart, about."""
+        # (the limit is told from 1e-7 by a part in 1e7, and nothing rests on
+        # where a path goes)
+        s = np.maximum(s, 1e-7)
+        return self.best(np.log(s)) * np.stack([np.ones(len(s)), s], axis=1)
+
+    def to_the_limit(self) -> None:
+        """The region runs on to an offset of minus infinity, or it is
+        left."""
+        if self._limit is None:
+            here = float(self.q_of(self.here))
+            far = min(here, float(-np.log(_FAR)))
+            self.path(far)
+            # (the least above it, so that the two paths meet)
+            ends = 0.0, float(np.nextafter(np.exp(far), np.inf))
+            self._limit = shown.joined(
+                self.data, _Far, self.far_best, ends, self.level
+            )
+        if not self._limit:
+            raise _Left("not shown to run on")
+
+    def limit_end(
+        self, held: "Callable[[float], Any]", at: Any, hat: float, way: float
+    ) -> float:
+        """The end over the members at the limit, where what is bounded is
+        ``at((A, b))`` and ``held`` holds it: shown to be that of the whole
+        region."""
+        best = self.far_best(np.zeros(1))[0]
+        x, start = float(best[1]), float(at(best))
+
+        def over(v: float) -> float:
+            nonlocal x
+            value, found = shown.held_value(self.data, held(v), x)
+            x = found if np.isfinite(value) else x
+            return value - self.level
+
+        if not over(start) < 0:
+            raise _Left("the limit is not in the region")
+        step = way * abs(start - hat) + way * 1e-3 * (1.0 + abs(start))
+        inside, outside = start, start + step
+        for _ in range(60):
+            if over(outside) > 0:
+                break
+            inside, outside = outside, outside + 2.0 * (outside - inside)
+        else:
+            raise _Left("no end at the limit")
+        end = float(brentq(over, inside, outside, xtol=1e-14, rtol=1e-14))
+        far = abs(end - hat)
+        self.beyond(held(self._past(end, hat, way)))
+        over(end)
+        there = self.limit_place(held(end), x)
+        for back in _BACK:
+            near = (1.0 - back) * there + back * best
+            if not abs(at(near) - end) <= _SURE * far:
+                break
+            if shown.most_at(self.data, _Far, 0.0, near) <= self.level:
+                self.to_the_limit()
+                return end
+        raise _Left("the end is not shown to be in the region")
+
+    @staticmethod
+    def limit_place(held: Any, x: float) -> Array:
+        """The ``(A, b)`` at the limit, with ``held`` and the free number."""
+        return np.array([held.z - x * float(held.d.mid[0]), x])
 
     def _past(self, value: float, hat: float, way: float) -> float:
         if not way * (value - hat) > 0:
@@ -769,13 +908,19 @@ class _Proven(_Region):
     def _found(self, P: "Callable[[Array], Array]", way: float) -> Array:
         """The parameters of the end of ``P`` on the side ``way``, checked by
         the model's own likelihood."""
-        theta = _highest(self, lambda many: way * P(many))
+        try:
+            theta = _highest(self, lambda many: way * P(many))
+        except _Left as why:
+            if self.open:
+                # (flat, as the function is next to its limit)
+                raise _AtTheLimit(*why.args) from None
+            raise
+        gap = self.rows.first - theta[self.e._gamma_idx]
+        if self.open and np.log(gap) > self.high - 2.0:
+            raise _AtTheLimit("it is reached as the offset runs off")
         over = float(self.e._lr_neg_ll(theta)) - self.level - self.off
         if not abs(over) <= 1e-8 * self.crit:
             raise _Left("the place found is not on the edge")
-        gap = self.rows.first - theta[self.e._gamma_idx]
-        if self.open and np.log(gap) > self.high - 2.0:
-            raise _Left("it is reached as the offset runs off")
         return theta
 
     # -- the bounds ----------------------------------------------------------
@@ -786,7 +931,9 @@ class _Proven(_Region):
             return self._offset(way)
         normal, second = self.law.law is NORMAL, idx == e._core_idx[1]
         if self.open and way == (-1.0 if normal and second else 1.0):
-            raise _Left("it runs on without an end with the offset")
+            # (the shape is b s / s, and the place goes with the gap)
+            self.to_the_limit()
+            return 0.0 if normal and second else np.inf
 
         def P(theta: Array) -> Array:
             v = theta[:, idx]
@@ -809,7 +956,8 @@ class _Proven(_Region):
     def _offset(self, way: float) -> float:
         """The end of the offset, which is that of the stretch."""
         if way < 0 and self.open:
-            raise _Left("the offset runs on without an end")
+            self.to_the_limit()
+            return -np.inf
         first = self.rows.first
         end = first - float(np.exp(self.high if way < 0 else self.low))
         hat = float(self.hat[self.e._gamma_idx])
@@ -827,27 +975,43 @@ class _Proven(_Region):
 
     def _z(self, theta: Array, time: float) -> float:
         place, b = self.place(theta)
-        return b * (float(np.log(time - theta[self.e._gamma_idx])) - place)
-
-    def _after(self, time: float) -> Iv:
-        """``time`` from the first failure, where it is after every offset of
-        the region."""
-        d = self.data.after_first(time)
-        if not (d + float(np.exp(-self.walls()[1]))).lo[0] > 0:
-            raise _Left("a time that an offset of the region can be past")
-        return d
+        left = time - theta[self.e._gamma_idx]
+        return b * (float(np.log(left)) - place) if left > 0 else -np.inf
 
     def survival(self, time: float, on: str, way: float) -> float:
         """The end of the standard value at ``time``, as ``on``."""
         if not np.isfinite(time):
             raise _Left("no time")
-        d, j = self._after(time), self.e._gamma_idx
+        d, j = self.data.after_first(time), self.e._gamma_idx
+        past = self.first_past(d)
+        if way < 0 and past <= self.walls()[1]:
+            # (nothing has failed by then where the offset is past the time)
+            self.path(past + 1e-9 * (1.0 + abs(past)))
+            return 1.0 if on == "sf" else 0.0
 
         def P(theta: Array) -> Array:
             return np.array([self._z(one, time) for one in theta])
 
-        theta = self._found(P, way)
-        z, hat = self._z(theta, time), self._z(self.hat, time)
+        if not self.hat[j] < time:
+            raise _Left("the fit has no failure by then")
+
+        hat = self._z(self.hat, time)
+        try:
+            theta = self._found(P, way)
+        except _AtTheLimit:
+            t = float(d.mid[0])
+            z = self.limit_end(
+                lambda v: shown.AtTime(v, d),
+                lambda m: m[0] + m[1] * t,
+                hat,
+                way,
+            )
+            law = self.law.law
+            if on == "ff":
+                return float(np.exp(law.log_ff(z)))
+            log = float(law.log_sf(z))
+            return float(np.exp(log)) if on == "sf" else -log
+        z = self._z(theta, time)
         self.beyond(shown.AtTime(self._past(z, hat, way), d))
         self.holds(theta, lambda one: self._z(one, time), _SURE * abs(z - hat))
         core = theta[self.e._core_idx]
@@ -868,10 +1032,19 @@ class _Proven(_Region):
         def P(theta: Array) -> Array:
             return np.array([T(one) for one in theta])
 
-        theta = self._found(P, way)
+        try:
+            theta = self._found(P, way)
+        except _AtTheLimit:
+            return self.limit_end(
+                lambda v: shown.AtTime(z, self.data.after_first(v)),
+                lambda m: self.rows.first
+                + self.rows.range * (z - m[0]) / m[1],
+                T(self.hat),
+                way,
+            )
         end = T(theta)
         past = self._past(end, T(self.hat), way)
-        self.beyond(shown.AtTime(z, self._after(past)))
+        self.beyond(shown.AtTime(z, self.data.after_first(past)))
         self.holds(theta, T, _SURE * abs(end - T(self.hat)))
         return end
 
@@ -893,6 +1066,9 @@ def offset_bounds(model: Any) -> "OffsetBounds | None":
         return None
     searches = model._lr_extended()
     known = _rows(searches)
-    if known is None or sum(one.size for one in known[0].times) > _MOST_ROWS:
+    if known is None:
+        return None
+    # (one that failed between two ages is in two of them, and takes longer)
+    if sum(one.size for one in known[0].times) > _MOST_ROWS:
         return None
     return OffsetBounds(searches)

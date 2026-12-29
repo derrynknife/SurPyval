@@ -2048,6 +2048,13 @@ class FitInputsMixin:
         reached = -float(results["_neg_ll"])
         return best if there > reached + level else None
 
+    def _start_on_a_ridge(self, surv_data: SurpyvalData) -> Any:
+        """The distribution's own parameters next to the maximum on
+        ``surv_data``, for a plain fit whose first searches stopped short of
+        a maximum, where the family has a quicker way there than Newton's
+        method along a ridge; ``None`` by default."""
+        return None
+
     def _gap_where_it_ran(
         self, surv_data: SurpyvalData, results: dict
     ) -> float | None:

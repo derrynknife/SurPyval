@@ -1,5 +1,7 @@
 # logistic_peaks.rst in Lean
 
+Read: READY at 66a03b64d
+
 *The Peaks of a Logistic and a LogLogistic on Truncated Data.* All of the page's lemma and theorems are proven, for rows of every kind (failures at known ages, units still running, units found failed, ranges), each with any window or none, and any weights above 0.
 The log-likelihood is that of the rows (`ageLik`, in `LogisticPeaksRows.lean`), and the names in the files are those of the page.
 
