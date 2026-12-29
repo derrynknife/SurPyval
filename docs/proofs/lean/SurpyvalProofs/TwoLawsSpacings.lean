@@ -284,14 +284,16 @@ lemma least_time (hx : ∀ i, 0 < x i) (hk : 0 < k) {theta : Fin (p + 1) → ℝ
   rwa [← h1, ← h1, sub_add_cancel] at h2
 
 /-- **Theorem 3** of regressions_by_moments_two_laws.rst, another unit of the ages: with all ages times `k` the
-coefficients of the covariates and the spread stay, and the scale is times `k` (`mu + log k`). -/
+coefficients of the covariates and the spread stay, and the scale is times `k` (`mu + log k`). Those from the means
+stay from the means, and those from the logs from the logs. -/
 theorem two_laws_spacings_time (hD : IsOne D) (hk : 0 < k) (hx : ∀ i, 0 < x i) {theta : Fin (p + 1) → ℝ}
-    (h : FromEither n x z theta) {mu sigma : ℝ} (hbest : BestMember D n (broughtAge x z theta) mu sigma) :
-    ∃ theta', FromEither n (fun i => k * x i) z theta' ∧ (∀ j : Fin p, theta' j.succ = theta j.succ) ∧
+    {mu sigma : ℝ} (hbest : BestMember D n (broughtAge x z theta) mu sigma) :
+    ∃ theta', (SolvesMoments n x z theta → SolvesMoments n (fun i => k * x i) z theta') ∧
+      (IsLeast n x z theta → IsLeast n (fun i => k * x i) z theta') ∧ (∀ j : Fin p, theta' j.succ = theta j.succ) ∧
       BestMember D n (broughtAge (fun i => k * x i) z theta') (mu + log k) sigma := by
   have hs : ∀ j : Fin p, (theta + lift p (log k)) j.succ = theta j.succ := fun j => by
     rw [Pi.add_apply, lift_succ, add_zero]
-  refine ⟨theta + lift p (log k), h.imp (solves_time hk theta).mpr (least_time hx hk), hs, ?_⟩
+  refine ⟨theta + lift p (log k), (solves_time hk theta).mpr, least_time hx hk, hs, ?_⟩
   have h4 : broughtAge (fun i => k * x i) z (theta + lift p (log k)) = fun i => k * broughtAge x z theta i := by
     funext i; simp only [broughtAge, hs, mul_assoc]
   rw [h4]
@@ -322,18 +324,19 @@ lemma least_moved (hB : IsUnit B.det) {theta : Fin (p + 1) → ℝ} (h : IsLeast
   exact h _
 
 /-- **Theorem 3** of regressions_by_moments_two_laws.rst, other units of the covariates: for `B z + h`, `B` with an
-inverse, there are coefficients with the same fitted middle age at each unit, the spread stays, and the law at each
-unit is the same: `mu + γ' z̃ = mu + γ z`. -/
+inverse, there are coefficients with the same fitted middle age at each unit (from the means if they were, from the
+logs if they were), the spread stays, and the law at each unit is the same: `mu + γ' z̃ = mu + γ z`. -/
 theorem two_laws_spacings_covariates (hD : IsOne D) (hx : ∀ i, 0 < x i) (hB : IsUnit B.det)
-    {theta : Fin (p + 1) → ℝ} (h : FromEither n x z theta) {mu sigma : ℝ}
+    {theta : Fin (p + 1) → ℝ} {mu sigma : ℝ}
     (hbest : BestMember D n (broughtAge x z theta) mu sigma) :
-    ∃ theta' mu', FromEither n x (fun i => B *ᵥ z i + h0) theta' ∧
+    ∃ theta' mu', (SolvesMoments n x z theta → SolvesMoments n x (fun i => B *ᵥ z i + h0) theta') ∧
+      (IsLeast n x z theta → IsLeast n x (fun i => B *ᵥ z i + h0) theta') ∧
       BestMember D n (broughtAge x (fun i => B *ᵥ z i + h0) theta') mu' sigma ∧
       ∀ w : Fin p → ℝ, mu' + (fun j => theta' j.succ) ⬝ᵥ (B *ᵥ w + h0) = mu + (fun j => theta j.succ) ⬝ᵥ w := by
   set v := (B⁻¹)ᵀ *ᵥ fun j => theta j.succ with hv
   have hv' : ∀ j, (Bᵀ *ᵥ v) j = theta j.succ := fun j => congrFun (forth hB _) j
   refine ⟨moved theta v h0, mu + log (exp (-(v ⬝ᵥ h0))),
-    h.imp (solves_moved hv') (least_moved hB), ?_, fun w => ?_⟩
+    solves_moved hv', least_moved hB, ?_, fun w => ?_⟩
   · have h4 : broughtAge x (fun i => B *ᵥ z i + h0) (moved theta v h0) =
         fun i => exp (-(v ⬝ᵥ h0)) * broughtAge x z theta i := by
       funext i
