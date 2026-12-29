@@ -32,7 +32,7 @@
 | Theorem 9 (b) | | | | | Not in Lean yet. |
 | Theorem 15 | | | | | Not in Lean yet. |
 | Theorem 10 | A vine whose later pairs are independence has a best answer exactly if each pair of the first tree has, and it is these together; what each pair is short of adds up. | Rows seen in every series | `vine_best`, `vine_best_iff`, `vine_within` | `CopulasSums.lean` | |
-| Theorem 11 | With as many different rows of the design as columns, and full rank, there is a best answer exactly if each group has one at a finite number, and ceilings add up. | Any rows | `groups_best_iff`, `groups_ceiling` | `CopulasSums.lean` | |
+| Theorem 11 | With as many different rows of the design as columns, and full rank, there is a best answer exactly if each group has one at a finite number, and ceilings add up. | Any rows | `copulas_groups_best_iff`, `copulas_groups_ceiling` | `CopulasSums.lean` | |
 | Theorem 12 | | | | | Not in Lean yet. |
 | Theorem 13 | The bound on a box of coefficients from the second derivatives of the rows, and the highest value of the quadratic. | Rows with two derivatives at every number; any convex set in the place of a box | `box_ceiling`, `quadratic_ceiling` | `CopulasSums.lean` | |
 | Theorem 14 | | | | | Not in Lean yet. |

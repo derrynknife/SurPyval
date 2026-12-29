@@ -155,7 +155,7 @@ lemma groups_free (count : (range w).ncard = Fintype.card Q)
 /-- **Theorem 11** of copulas.rst. Let the design have as many different rows as columns, and full
 rank. There is a best answer exactly if each group of equal rows, on its own, has one at a finite
 number. -/
-theorem groups_best_iff (count : (range w).ncard = Fintype.card Q)
+theorem copulas_groups_best_iff (count : (range w).ncard = Fintype.card Q)
     (full : Submodule.span ℝ (range w) = ⊤) :
     (∃ g, Best (followLik n r w) g) ↔ ∀ v ∈ range w, ∃ t, Best (groupLik n r w v) t := by
   classical
@@ -179,7 +179,7 @@ theorem groups_best_iff (count : (range w).ncard = Fintype.card Q)
 
 omit [DecidableEq Q] in
 /-- **Theorem 11** of copulas.rst: ceilings of the groups add up. -/
-theorem groups_ceiling (M : (Q → ℝ) → ℝ) (h : ∀ v ∈ range w, ∀ t, groupLik n r w v t ≤ M v)
+theorem copulas_groups_ceiling (M : (Q → ℝ) → ℝ) (h : ∀ v ∈ range w, ∀ t, groupLik n r w v t ≤ M v)
     (g : Q → ℝ) : followLik n r w g ≤ ∑ v : range w, M v := by
   rw [followLik_groups]
   exact Finset.sum_le_sum fun v _ => h v.1 v.2 _
@@ -265,7 +265,7 @@ end Surpyval.CopulasSums
 #print axioms Surpyval.CopulasSums.vine_best
 #print axioms Surpyval.CopulasSums.vine_best_iff
 #print axioms Surpyval.CopulasSums.vine_within
-#print axioms Surpyval.CopulasSums.groups_best_iff
-#print axioms Surpyval.CopulasSums.groups_ceiling
+#print axioms Surpyval.CopulasSums.copulas_groups_best_iff
+#print axioms Surpyval.CopulasSums.copulas_groups_ceiling
 #print axioms Surpyval.CopulasSums.box_ceiling
 #print axioms Surpyval.CopulasSums.quadratic_ceiling
