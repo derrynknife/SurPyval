@@ -21,19 +21,21 @@
 | Theorem 4 (c) | | | | | Not in Lean yet. |
 | Lemma 5 | A bound on the second derivative over a cell bounds the value and the slope in it; and the slope from two values. | Any function with two derivatives | `copulas_cell`, `copulas_slope` | `CopulasWalk.lean` | |
 | Lemma 6 | The second derivative of the log of an integral of positive terms is at most the highest of theirs and a quarter of the square of the range of their slopes. | Terms whose first two derivatives have integrable bounds near the point | `copulas_log_integral` | `CopulasWalk.lean` | |
-| Lemma 7 | | | | | Not in Lean yet. |
+| Lemma 7 | The chance that all are below, and that all are above, does not fall as the parameter grows. | Clayton, Gumbel, Joe, Frank of any number of series, from independence on; Gaussian and AMH of two | `clayton_rises`, `gumbel_rises`, `joe_rises`, `frank_rises`, `gauss_below`, `gauss_above`, `amh_below`, `amh_above` | `CopulasOrder.lean`, `CopulasOrderFamilies.lean`, `CopulasOrderTwo.lean` | The Frank of two with `theta < 0` is `like_turned` in `CopulasFrankTwo.lean`. |
 | Lemma 8 | The bounds of the page's table on the chance of a range that does not hold what was seen. | One series seen, one range | `clayton_low`, `clayton_high`, `gumbel_low`, `gumbel_high`, `joe_low`, `joe_high`, `frank_low`, `frank_high` | `CopulasGiven.lean` | |
 | Theorem 5 | If the walk by cells on both sides of the fit stays at most `M`, and what lies past it does, the log-likelihood is at most `M` everywhere. | Any log-likelihood of one number with two derivatives in the cells | `copulas_ceiling` | `CopulasWalk.lean` | |
-| Theorem 6 | | | | | Not in Lean yet. |
-| Theorem 7 | | | | | Not in Lean yet. |
-| Lemma 9 | | | | | Not in Lean yet. |
-| Theorem 8 | | | | | Not in Lean yet. |
+| Past the last point, after Theorem 5 | Each kind of row, and each window, stays within its bound from the last point on. | Seen in two series or more; in one; in none; windows open at the same side, or with one series turned | `dense_far`, `clayton_far`, `gumbel_far`, `joe_far`, `frank_far`, `one_low`, `one_high`, `one_le_one`, `low_side_falls`, `high_side_falls`, `none_le_length`, `none_far`, `window_far`, `window_outside`, `window_side`; for the Gaussian `gauss_far`, `one_far`, `one_far'`, `gauss_le_length`, `gauss_none_far`, `gauss_window_side` | `CopulasFar.lean`, `CopulasFarSeen.lean`, `CopulasFarGauss.lean` | The interval arithmetic of the cells, and the rounding, which the page assumes. |
+| Theorem 6 | With `N > 0` and `W` not singular there is a best answer. | Rows seen in some series and known to ranges in the others; all correlation matrices, or those in any closed set | `six` | `CopulasSix.lean` | The paragraph on two peaks is not in Lean. |
+| Theorem 7 | With `d < log 2 - 1/2` at the fit every matrix as good is where the log-likelihood is strictly concave, and there is one best answer at most. | Every row seen in every series; any convex set of matrices | `fit_convex`, `seven_bowl`, `seven_one` | `CopulasMatrices.lean` | That there is one is Theorem 6. |
+| Lemma 9 | Along `R + t E` the second derivative of `log P` is at most `tr M^2 / 2`. | Any row | `nine`, `nine_page` | `CopulasCensored.lean` | |
+| Theorem 8 | The same as Theorem 7 with censored rows, where all eigenvalues of `R^-1 W` are at least `m0 > (1 + C/N) / 2`. | Any rows, no truncation | `logLik_concave`, `eight` | `CopulasCensored.lean` | |
+| How the hypothesis of Theorem 8 is shown | Steps 1 to 3: the ceilings on the rows, what they leave for the eigenvalues, and that the slices together give the hypothesis. | Rows seen in two series or more, in one, in none | `like_le_seen`, `step_one`, `step_one_seen`, `step_one_none`, `step_two`, `step_two_any`, `room_one`, `room_two`, `step_three` | `CopulasMarginal.lean`, `CopulasCeilings.lean` | The numbers are the code's, with its rounding. |
 | Theorem 9 (a) | If the tied rows weigh more than those ruled out and those whose ranges share one point only, the Student-t's log-likelihood has no bound: no best answer. The same for the opposite rows. | Rows of two series, seen, below, above or between, any truncation | `student_unbounded`, `student_none`, `student_none_opposite` | `CopulasStudentTied.lean` | |
 | Theorem 9 (b) | | | | | Not in Lean yet. |
 | Theorem 15 | | | | | Not in Lean yet. |
 | Theorem 10 | A vine whose later pairs are independence has a best answer exactly if each pair of the first tree has, and it is these together; what each pair is short of adds up. | Rows seen in every series | `vine_best`, `vine_best_iff`, `vine_within` | `CopulasSums.lean` | |
 | Theorem 11 | With as many different rows of the design as columns, and full rank, there is a best answer exactly if each group has one at a finite number, and ceilings add up. | Any rows | `copulas_groups_best_iff`, `copulas_groups_ceiling` | `CopulasSums.lean` | |
-| Theorem 12 | | | | | Not in Lean yet. |
+| Theorem 12 | The Frank and the Gaussian with a dependence that follows covariates have a best answer. | Rows of two series; the design of those seen in both with `u != v` and `u + v != 1` of full rank; coefficients in any space of finite dimension | `frank_covariates`, `gauss_covariates` | `CopulasCovariates.lean` | |
 | Theorem 13 | The bound on a box of coefficients from the second derivatives of the rows, and the highest value of the quadratic. | Rows with two derivatives at every number; any convex set in the place of a box | `box_ceiling`, `quadratic_ceiling` | `CopulasSums.lean` | |
 | Theorem 14 | | | | | Not in Lean yet. |
 
@@ -50,12 +52,25 @@
 - `Runs` in `CopulasPowers.lean` is all that Theorem 1 needs of a family. The proof is not the page's: the bounds on the densities
   (Lemma 1) are not used in it. `D k t <= ((k + 1) / t)^k`, for any generator, takes their place.
 
+- `CopulasCensored.lean`: a row says which series are seen and gives a range between two numbers of `EReal` for each of the others; its
+  likelihood is the normal density integrated over the ranges, over the densities of the scores seen.
+
+## Where the proof is not the page's
+
+- Lemma 7: the slope in the parameter is a sum of products of differences of `-psi'` and of the slope of `tau`, all of one sign. No
+  mixture and no theorem of Bernstein. The Gaussian: the difference at two values of `rho` changes its sign once and has the mean 0.
+- Theorem 7: `R` and `W` are made diagonal together, and each entry is a function of one number.
+- Lemma 9: `log P + (log det R) / 2` is concave, by a theorem of Prekopa, which is proven in `GeneralLeindler.lean`. The inequality of
+  Brascamp and Lieb is not used.
+- Theorem 6: `log P` is at most a constant less half of `log det R` for every row, in the place of Fischer's inequality.
+
 ## Tried against the package
 
 The definitions in Python beside `_rows_loglik` of the package, on random rows seen, below, above and between: Clayton, Gumbel, Joe
 and Frank of two, three and four series, 720 rows, the logs within 1.4e-6 (the plain alternating sum loses digits); the Gaussian of
 two, 150 rows, within 1e-8 (its integral by quadrature); the AMH and the Frank of two with `theta` of either sign, 150 rows each,
-within 2e-13; the Student-t of two, 150 rows, within 2e-9 (by quadrature). The steps of `Walk` in `CopulasWalk.lean` are those of `_climb` in `_proof.py`.
+within 2e-13; the Student-t of two, 150 rows, within 2e-9 (by quadrature);
+the Gaussian of three and four series with up to three known to ranges, 173 rows, within 2e-13. The steps of `Walk` in `CopulasWalk.lean` are those of `_climb` in `_proof.py`.
 
 ## Found wrong on the page
 
