@@ -104,7 +104,7 @@ lemma slope_at_flat (hE : AllLooked D) {θ : Fin (p + 2) → ℝ} (hf : IsFlatBe
   rw [flatSlope_eq hE, e, lineSlope_add, flat, lineSlope_smul, ← e]; ring
 
 /-- The places with `b ≥ 0` as good as a level are a closed and bounded set. -/
-theorem looked_level_compact (hD : ∀ i, (D i).Legal) (hE : AllLooked D) (hno : ¬ ∃ h, WayOut D h) (K : ℝ) : IsCompact {θ : Fin (p + 2) → ℝ | 0 ≤ θ 0 ∧ K ≤ lik L D θ} := by
+theorem regression_looked_level_compact (hD : ∀ i, (D i).Legal) (hE : AllLooked D) (hno : ¬ ∃ h, WayOut D h) (K : ℝ) : IsCompact {θ : Fin (p + 2) → ℝ | 0 ≤ θ 0 ∧ K ≤ lik L D θ} := by
   obtain ⟨C, c, c0, h1⟩ := lik_bounded L hD hno
   have cont : Continuous (lik L D) := continuous_iff_continuousAt.2 fun θ => lik_continuousAt L hD (all_dom hE θ)
   refine (isCompact_closedBall (0 : Fin (p + 2) → ℝ) ((C - K) / c)).of_isClosed_subset ((isClosed_le continuous_const (continuous_apply 0)).inter (isClosed_le continuous_const cont)) fun θ h => ?_
@@ -121,7 +121,7 @@ theorem looked_none_single (hD : ∀ i, (D i).Legal) (hE : AllLooked D) (hw : �
 
 /-- **Theorem 3**, second part: without one, one flat law is the best of them. -/
 theorem looked_flat_best (hD : ∀ i, (D i).Legal) (hE : AllLooked D) (hno : ¬ ∃ h, WayOut D h) : ∃! θ, IsFlatBest L D θ := by
-  have comp : IsCompact ({θ : Fin (p + 2) → ℝ | 0 ≤ θ 0 ∧ lik L D 0 ≤ lik L D θ} ∩ {θ | θ 0 = 0}) := (looked_level_compact hD hE hno _).inter_right (isClosed_eq (continuous_apply 0) continuous_const)
+  have comp : IsCompact ({θ : Fin (p + 2) → ℝ | 0 ≤ θ 0 ∧ lik L D 0 ≤ lik L D θ} ∩ {θ | θ 0 = 0}) := (regression_looked_level_compact hD hE hno _).inter_right (isClosed_eq (continuous_apply 0) continuous_const)
   obtain ⟨θ, hθ, hmax⟩ := comp.exists_isMaxOn ⟨0, ⟨le_rfl, le_rfl⟩, rfl⟩ fun θ _ => (lik_continuousAt L hD (all_dom hE θ)).continuousWithinAt
   have best : IsFlatBest L D θ := ⟨hθ.2, fun θ' h' => by
     rcases le_total (lik L D 0) (lik L D θ') with h | h
@@ -132,7 +132,7 @@ theorem looked_flat_best (hD : ∀ i, (D i).Legal) (hE : AllLooked D) (hno : ¬ 
   exact conc.eq_of_isMaxOn (fun x hx => h'.2 x hx) (fun x hx => best.2 x hx) h'.1 best.1
 
 /-- **Theorem 3** of regressions.rst: at the best flat law `θ`, there is a single highest point with `b > 0` exactly if the slope `S` in `b` is above 0. -/
-theorem looked_best_iff (hD : ∀ i, (D i).Legal) (hE : AllLooked D) (hno : ¬ ∃ h, WayOut D h) {θ : Fin (p + 2) → ℝ} (hf : IsFlatBest L D θ) : (∃! θ', IsLineBest L D θ') ↔ 0 < flatSlope L D θ := by
+theorem regression_looked_best_iff (hD : ∀ i, (D i).Legal) (hE : AllLooked D) (hno : ¬ ∃ h, WayOut D h) {θ : Fin (p + 2) → ℝ} (hf : IsFlatBest L D θ) : (∃! θ', IsLineBest L D θ') ↔ 0 < flatSlope L D θ := by
   have conc := line_strictConcave (L := L) hD hno
   set e0 : Fin (p + 2) → ℝ := Pi.single 0 1
   have e00 : e0 0 = 1 := by simp [e0]
@@ -161,7 +161,7 @@ theorem looked_best_iff (hD : ∀ i, (D i).Legal) (hE : AllLooked D) (hno : ¬ �
       obtain ⟨t, h4, h5⟩ := ((h3.eventually (lt_mem_nhds hS)).and self_mem_nhdsWithin).exists
       have t0 : 0 < t := h5
       exact ⟨t, t0, by have := pos_of_mul_pos_right h4 (inv_pos.2 t0).le; linarith⟩
-    obtain ⟨m, hm, hmax⟩ := (looked_level_compact (L := L) hD hE hno (lik L D θ)).exists_isMaxOn ⟨θ, hf.1.ge, le_rfl⟩ cont.continuousOn
+    obtain ⟨m, hm, hmax⟩ := (regression_looked_level_compact (L := L) hD hE hno (lik L D θ)).exists_isMaxOn ⟨θ, hf.1.ge, le_rfl⟩ cont.continuousOn
     have all : ∀ θ', 0 ≤ θ' 0 → lik L D θ' ≤ lik L D m := fun θ' h' => by
       rcases le_total (lik L D θ) (lik L D θ') with h | h
       · exact hmax ⟨h', h⟩
@@ -327,7 +327,7 @@ theorem looked_groups (hD : ∀ i, (D i).Legal) (hE : AllLooked D) (hz : ∀ i, 
   rw [and_iff_right hw]
   obtain ⟨hb1, -⟩ := (group_way_out hE hz hX).1 hw
   obtain ⟨θ, hf, -⟩ := looked_flat_best (L := L) hD hE hw
-  rw [looked_best_iff hD hE hw hf]
+  rw [regression_looked_best_iff hD hE hw hf]
   have hn := fun i => (hD i).1
   have posF : ∀ g, 0 < groupF γ D g := fun g => by
     obtain ⟨⟨i, x, e1, e2⟩, -⟩ := hb1 g
@@ -412,8 +412,8 @@ end Surpyval.RegressionsLooked
 
 #print axioms Surpyval.RegressionsLooked.looked_none_single
 #print axioms Surpyval.RegressionsLooked.looked_flat_best
-#print axioms Surpyval.RegressionsLooked.looked_best_iff
-#print axioms Surpyval.RegressionsLooked.looked_level_compact
+#print axioms Surpyval.RegressionsLooked.regression_looked_best_iff
+#print axioms Surpyval.RegressionsLooked.regression_looked_level_compact
 #print axioms Surpyval.RegressionsLooked.only_groups_of_rank
 #print axioms Surpyval.RegressionsLooked.looked_groups
 #print axioms Surpyval.RegressionsLooked.looked_groups_terms

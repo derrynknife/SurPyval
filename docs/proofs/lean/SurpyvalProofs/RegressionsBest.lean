@@ -132,7 +132,7 @@ lemma zero_of_still (hR : Ranked D) [Nonempty ι] {h : Fin (p + 2) → ℝ} (h0 
   refine Fin.cases h0 (fun j => Fin.cases h1 (fun j => congrFun c0 j) j) j
 
 /-- The places as good as a level are a closed and bounded set, inside `b > 0`. -/
-theorem level_compact (hD : ∀ i, (D i).Legal) (hE : ∃ i, (D i).Ended) (hno : ¬ ∃ h, WayOut D h) (K : ℝ) : IsCompact {θ : Fin (p + 2) → ℝ | 0 < θ 0 ∧ K ≤ lik L D θ} := by
+theorem regression_level_compact (hD : ∀ i, (D i).Legal) (hE : ∃ i, (D i).Ended) (hno : ¬ ∃ h, WayOut D h) (K : ℝ) : IsCompact {θ : Fin (p + 2) → ℝ | 0 < θ 0 ∧ K ≤ lik L D θ} := by
   obtain ⟨C, c, c0, h1⟩ := lik_bounded L hD hno
   obtain ⟨δ, d0, h2⟩ := lik_flat L hD hE K
   have e : {θ : Fin (p + 2) → ℝ | 0 < θ 0 ∧ K ≤ lik L D θ} = {θ | θ ∈ Metric.closedBall 0 ((C - K) / c) ∩ {θ | δ ≤ θ 0} ∧ K ≤ lik L D θ} := by
@@ -170,7 +170,7 @@ theorem line_best_iff (hD : ∀ i, (D i).Legal) (hE : ∃ i, (D i).Ended) (hR : 
   · intro hno
     set θ0 : Fin (p + 2) → ℝ := Pi.single 0 1
     have h0 : 0 < θ0 0 := by simp [θ0]
-    obtain ⟨θ, hθ, hmax⟩ := (level_compact (L := L) hD hE hno (lik L D θ0)).exists_isMaxOn ⟨θ0, h0, le_rfl⟩ fun θ hθ => (lik_continuousAt L hD fun _ => hθ.1).continuousWithinAt
+    obtain ⟨θ, hθ, hmax⟩ := (regression_level_compact (L := L) hD hE hno (lik L D θ0)).exists_isMaxOn ⟨θ0, h0, le_rfl⟩ fun θ hθ => (lik_continuousAt L hD fun _ => hθ.1).continuousWithinAt
     refine ⟨θ, hθ.1, fun θ' h' => ?_⟩
     rcases le_total (lik L D θ0) (lik L D θ') with h | h
     · exact hmax ⟨h', h⟩
@@ -179,7 +179,7 @@ theorem line_best_iff (hD : ∀ i, (D i).Legal) (hE : ∃ i, (D i).Ended) (hR : 
 /-! ## Theorem 5: the fit in hand -/
 
 /-- **Theorem 5** of regressions.rst. If the slopes `g j` at some places with `b > 0` mix to 0, the mix of the tangents is a ceiling for all `b > 0`. (The page takes one place more than there are parameters; it is true of any number.) -/
-theorem line_ceiling (hD : ∀ i, (D i).Legal) {J : Type*} [Fintype J] {θs g : J → Fin (p + 2) → ℝ} {c : J → ℝ} (h0 : ∀ j, 0 < θs j 0) (hg : ∀ j h, HasDerivAt (fun t : ℝ => lik L D (θs j + t • h)) (g j ⬝ᵥ h) 0)
+theorem regression_ceiling (hD : ∀ i, (D i).Legal) {J : Type*} [Fintype J] {θs g : J → Fin (p + 2) → ℝ} {c : J → ℝ} (h0 : ∀ j, 0 < θs j 0) (hg : ∀ j h, HasDerivAt (fun t : ℝ => lik L D (θs j + t • h)) (g j ⬝ᵥ h) 0)
     (hc : ∀ j, 0 ≤ c j) (h1 : ∑ j, c j = 1) (hz : ∑ j, c j • g j = 0) {θ : Fin (p + 2) → ℝ} (hθ : 0 < θ 0) : lik L D θ ≤ ∑ j, c j * (lik L D (θs j) - g j ⬝ᵥ θs j) := by
   have tan : ∀ j, lik L D θ ≤ lik L D (θs j) + g j ⬝ᵥ (θ - θs j) := fun j => by
     have hd := hg j (θ - θs j)
@@ -264,9 +264,9 @@ end Surpyval.RegressionsBest
 #print axioms Surpyval.RegressionsBest.line_strictConcave
 #print axioms Surpyval.RegressionsBest.line_one_best
 #print axioms Surpyval.RegressionsBest.line_flat_best
-#print axioms Surpyval.RegressionsBest.level_compact
+#print axioms Surpyval.RegressionsBest.regression_level_compact
 #print axioms Surpyval.RegressionsBest.line_best_iff
-#print axioms Surpyval.RegressionsBest.line_ceiling
+#print axioms Surpyval.RegressionsBest.regression_ceiling
 #print axioms Surpyval.RegressionsBest.held_strictConcave
 #print axioms Surpyval.RegressionsBest.held_compact
 #print axioms Surpyval.RegressionsBest.held_best_iff

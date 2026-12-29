@@ -119,7 +119,7 @@ theorem model_best_iff_looked (hD : ∀ i, (D i).Legal) (hE : AllLooked D) :
     ((∃ h, WayOut D h) → ¬ ∃! η, T.IsBest η) ∧ ((¬ ∃ h, WayOut D h) → ∃! θ, IsFlatBest L D θ ∧ ((∃! η, T.IsBest η) ↔ 0 < flatSlope L D θ)) := by
   refine ⟨fun hw => by rw [T.one_iff]; exact looked_none_single hD hE hw, fun hno => ?_⟩
   obtain ⟨θ, hf, hu⟩ := looked_flat_best (L := L) hD hE hno
-  exact ⟨θ, ⟨hf, by rw [T.one_iff]; exact looked_best_iff hD hE hno hf⟩, fun θ' h => hu θ' h.1⟩
+  exact ⟨θ, ⟨hf, by rw [T.one_iff]; exact regression_looked_best_iff hD hE hno hf⟩, fun θ' h => hu θ' h.1⟩
 
 /-- **Theorem 4** for the model: a climb in its own parameters gets to the best answer, from any start (Theorem 1) or from any start above the best flat law (Theorem 3). -/
 theorem model_climb (hD : ∀ i, (D i).Legal) (hno : ¬ ∃ h, WayOut D h) {ηs : Fin (p + 2) → ℝ} (hs : T.IsBest ηs) {G : (Fin (p + 2) → ℝ) → Fin (p + 2) → ℝ} (hG : ∀ η ∈ T.V, HasFDerivAt M (dotMap (G η)) η) {lo hi : ℝ} (hlo : 0 < lo)

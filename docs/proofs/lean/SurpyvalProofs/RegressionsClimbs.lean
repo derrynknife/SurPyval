@@ -104,7 +104,7 @@ lemma flat_is_best (hD : ∀ i, (D i).Legal) (hno : ¬ ∃ h, WayOut D h) {θs :
 /-- **Theorem 4** of regressions.rst for data as in Theorem 1: with no way out a climb gets to the highest point from any start with `b > 0`. -/
 theorem line_climb (hD : ∀ i, (D i).Legal) (hE : ∃ i, (D i).Ended) (hno : ¬ ∃ h, WayOut D h) {θs : Fin (p + 2) → ℝ} (hs : IsLineBest L D θs) {lo hi : ℝ} (hlo : 0 < lo) {x : ℕ → Fin (p + 2) → ℝ} (h0 : 0 < x 0 0)
     (hc : IsClimb (lik L D) (likGrad L D) {θ | 0 < θ 0} lo hi x) : Tendsto x atTop (𝓝 θs) :=
-  climb_converges right_open (fun _ h => hasFDeriv_lik hD (right_subset h)) (continuousOn_likGrad hD right_subset) hlo h0 (level_compact hD hE hno _) (fun _ h1 _ h2 => flat_is_best hD hno hs h1 h2) hc
+  regression_climb_converges right_open (fun _ h => hasFDeriv_lik hD (right_subset h)) (continuousOn_likGrad hD right_subset) hlo h0 (regression_level_compact hD hE hno _) (fun _ h1 _ h2 => flat_is_best hD hno hs h1 h2) hc
 
 /-- For data as in Theorem 3, the places with `b > 0` as good as a start above the best flat law are a closed and bounded set. -/
 lemma above_flat_compact (hD : ∀ i, (D i).Legal) (hE : AllLooked D) (hno : ¬ ∃ h, WayOut D h) {θf : Fin (p + 2) → ℝ} (hf : IsFlatBest L D θf) {K : ℝ} (hK : lik L D θf < K) : IsCompact {θ | θ ∈ {θ : Fin (p + 2) → ℝ | 0 < θ 0} ∧ K ≤ lik L D θ} := by
@@ -112,12 +112,12 @@ lemma above_flat_compact (hD : ∀ i, (D i).Legal) (hE : AllLooked D) (hno : ¬ 
     ext θ
     refine and_congr_left fun h => ⟨fun h1 => le_of_lt h1, fun h1 => lt_of_le_of_ne h1 fun h2 => ?_⟩
     exact absurd (hf.2 θ h2.symm) (not_le.2 (hK.trans_le h))
-  rw [e]; exact looked_level_compact hD hE hno K
+  rw [e]; exact regression_looked_level_compact hD hE hno K
 
 /-- **Theorem 4** for data as in Theorem 3: from any start above the best flat law. -/
 theorem looked_climb (hD : ∀ i, (D i).Legal) (hE : AllLooked D) (hno : ¬ ∃ h, WayOut D h) {θf θs : Fin (p + 2) → ℝ} (hf : IsFlatBest L D θf) (hs : IsLineBest L D θs) {lo hi : ℝ} (hlo : 0 < lo) {x : ℕ → Fin (p + 2) → ℝ}
     (h0 : 0 < x 0 0) (hx : lik L D θf < lik L D (x 0)) (hc : IsClimb (lik L D) (likGrad L D) {θ | 0 < θ 0} lo hi x) : Tendsto x atTop (𝓝 θs) :=
-  climb_converges right_open (fun _ h => hasFDeriv_lik hD (right_subset h)) (continuousOn_likGrad hD right_subset) hlo h0 (above_flat_compact hD hE hno hf hx) (fun _ h1 _ h2 => flat_is_best hD hno hs h1 h2) hc
+  regression_climb_converges right_open (fun _ h => hasFDeriv_lik hD (right_subset h)) (continuousOn_likGrad hD right_subset) hlo h0 (above_flat_compact hD hE hno hf hx) (fun _ h1 _ h2 => flat_is_best hD hno hs h1 h2) hc
 
 /-- **Theorem 4**: so does one in the model's own parameters `η`, with `θ = ψ η`: `V` is the open set of the parameters, `χ` goes back, both are smooth, and `G` is the slope in `η`. Either the data are as in Theorem 1, or as in Theorem 3 with a start above the best flat law. -/
 theorem line_climb_own (hD : ∀ i, (D i).Legal) (hno : ¬ ∃ h, WayOut D h) {θs : Fin (p + 2) → ℝ} (hs : IsLineBest L D θs) {V : Set (Fin (p + 2) → ℝ)} (hV : IsOpen V) {ψ χ : (Fin (p + 2) → ℝ) → Fin (p + 2) → ℝ}
@@ -127,7 +127,7 @@ theorem line_climb_own (hD : ∀ i, (D i).Legal) (hno : ¬ ∃ h, WayOut D h) {�
     (hc : IsClimb (fun η => lik L D (ψ η)) G V lo hi x) : Tendsto x atTop (𝓝 (χ θs)) ∧ Tendsto (fun k => ψ (x k)) atTop (𝓝 θs) := by
   refine climb_other_parameters (U := {θ | 0 < θ 0}) right_open (fun _ h => hasFDeriv_lik hD (right_subset h)) (continuousOn_likGrad hD right_subset) hV hψ hχ hψ1 hχ1 hG hlo h0 ?_ hs.1 (fun _ h1 _ h2 => flat_is_best hD hno hs h1 h2) hc
   rcases hstart with hE | ⟨hE, θf, hf, hx⟩
-  · exact level_compact hD hE hno _
+  · exact regression_level_compact hD hE hno _
   · exact above_flat_compact hD hE hno hf hx
 
 /-! ## With the spread known -/
@@ -193,7 +193,7 @@ lemma held_flat_best (hD : ∀ i, (D i).Legal) [Nonempty ι] (hR : Ranked D) {b 
 /-- **Theorem 6** of regressions.rst, last sentence: with `b` known a climb gets to the best answer from any start. -/
 theorem held_climb (hD : ∀ i, (D i).Legal) [Nonempty ι] (hR : Ranked D) {b : ℝ} (hb : 0 < b) (hno : ¬ ∃ h, WayOut D h ∧ h 0 = 0) {κs : Fin (p + 1) → ℝ} (hs : IsBestAt L D b (held b κs)) {lo hi : ℝ} (hlo : 0 < lo)
     {x : ℕ → Fin (p + 1) → ℝ} (hc : IsClimb (fun κ => lik L D (held b κ)) (heldGrad L D b) univ lo hi x) : Tendsto x atTop (𝓝 κs) :=
-  climb_converges isOpen_univ (fun κ _ => hasFDeriv_held hD hb κ) (continuousOn_heldGrad hD hb) hlo (mem_univ _) (held_level_compact hD hb hno _) (fun _ _ _ hg => held_flat_best hD hR hb hs hg) hc
+  regression_climb_converges isOpen_univ (fun κ _ => hasFDeriv_held hD hb κ) (continuousOn_heldGrad hD hb) hlo (mem_univ _) (held_level_compact hD hb hno _) (fun _ _ _ hg => held_flat_best hD hR hb hs hg) hc
 
 end Surpyval.RegressionsClimbs
 

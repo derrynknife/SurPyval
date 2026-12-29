@@ -155,7 +155,7 @@ theorem concave_climb (hf : StrictConcaveOn ℝ U f) (hs : ContDiffOn ℝ 1 f U)
     exact ((hMs.continuousOn_fderiv_of_isOpen T.openV le_rfl).clm_apply continuousOn_const).congr e
   have cχ := T.smooth'.continuousOn
   have cψ := T.smooth.continuousOn
-  refine climb_converges T.openV hG cG hlo h0 ?_ (fun η hη _ hz => ?_) hc
+  refine regression_climb_converges T.openV hG cG hlo h0 ?_ (fun η hη _ hz => ?_) hc
   · have e : {η | η ∈ V ∧ M (x 0) ≤ M η} = T.χ '' {θ | θ ∈ U ∧ f (T.ψ (x 0)) ≤ f θ} := by
       ext η
       constructor

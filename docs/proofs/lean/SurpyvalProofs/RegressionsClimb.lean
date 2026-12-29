@@ -6,7 +6,7 @@ import SurpyvalProofs.RegressionsLooked
 Theorem 4 of `docs/proofs/regressions.rst` (and of the page "Proofs That a Fit Has a Solution"). A *climb* goes from `θ` to `θ + s P g(θ)`, `g` the slope; `P` may change from step to step, with all its eigenvalues between two fixed numbers above 0;
 and `s` starts at 1 and is halved until the place is one of the parameters and `f` has gone up by at least a quarter of `s g'Pg`.
 
-`climb_converges` is for any function with a continuous slope on an open set: if the places as good as the start are a closed and bounded set in which one place has the slope 0, the climb goes to that place. `climb_other_parameters` is for the same function in other parameters.
+`regression_climb_converges` is for any function with a continuous slope on an open set: if the places as good as the start are a closed and bounded set in which one place has the slope 0, the climb goes to that place. `climb_other_parameters` is for the same function in other parameters.
 `line_climb`, `looked_climb` and `held_climb` are the page's.
 -/
 
@@ -81,7 +81,7 @@ lemma rise_at (hf : ∀ x ∈ U, HasFDerivAt f (dotMap (g x)) x) {x v : Fin m �
   rw [e]; simp only [zero_smul, add_zero, sub_zero]; field_simp
 
 /-- **The halving stops**: some `1 / 2 ^ i` is taken. -/
-theorem halving_stops (hU : IsOpen U) (hf : ∀ x ∈ U, HasFDerivAt f (dotMap (g x)) x) {lo hi : ℝ} (hlo : 0 < lo) {P : Matrix (Fin m) (Fin m) ℝ} (hP : Between lo hi P) {x : Fin m → ℝ} (hx : x ∈ U) : ∃ i : ℕ, Taken f g U P x ((1 / 2) ^ i) := by
+theorem regression_halving_stops (hU : IsOpen U) (hf : ∀ x ∈ U, HasFDerivAt f (dotMap (g x)) x) {lo hi : ℝ} (hlo : 0 < lo) {P : Matrix (Fin m) (Fin m) ℝ} (hP : Between lo hi P) {x : Fin m → ℝ} (hx : x ∈ U) : ∃ i : ℕ, Taken f g U P x ((1 / 2) ^ i) := by
   by_cases h0 : g x = 0
   · exact ⟨0, by simp [Taken, h0, hx]⟩
   set v := P *ᵥ g x with hv
@@ -169,7 +169,7 @@ lemma gathers_flat (hU : IsOpen U) (hf : ∀ x ∈ U, HasFDerivAt f (dotMap (g x
   linarith
 
 /-- **Theorem 4** of the page "Proofs That a Fit Has a Solution", for any function `f` with a continuous slope `g` on an open set `U`: if the places as good as the start are a closed and bounded set, and one place `θs` in it has the slope 0, a climb goes to `θs`. -/
-theorem climb_converges (hU : IsOpen U) (hf : ∀ x ∈ U, HasFDerivAt f (dotMap (g x)) x) (hg : ContinuousOn g U) {lo hi : ℝ} (hlo : 0 < lo) {x : ℕ → Fin m → ℝ} (h0 : x 0 ∈ U) (hK : IsCompact {θ | θ ∈ U ∧ f (x 0) ≤ f θ})
+theorem regression_climb_converges (hU : IsOpen U) (hf : ∀ x ∈ U, HasFDerivAt f (dotMap (g x)) x) (hg : ContinuousOn g U) {lo hi : ℝ} (hlo : 0 < lo) {x : ℕ → Fin m → ℝ} (h0 : x 0 ∈ U) (hK : IsCompact {θ | θ ∈ U ∧ f (x 0) ≤ f θ})
     {θs : Fin m → ℝ} (hs : ∀ θ ∈ U, f (x 0) ≤ f θ → g θ = 0 → θ = θs) (hc : IsClimb f g U lo hi x) : Tendsto x atTop (𝓝 θs) := by
   choose P hP i ht hfirst hstep using hc
   obtain ⟨s, hsdef⟩ : ∃ s : ℕ → ℝ, ∀ k, s k = (1 / 2) ^ i k := ⟨_, fun _ => rfl⟩
@@ -225,7 +225,7 @@ theorem climb_other_parameters (hU : IsOpen U) (hf : ∀ x ∈ U, HasFDerivAt f 
   have dχ : ∀ θ ∈ U, HasFDerivAt χ (fderiv ℝ χ θ) θ := fun θ hθ => ((hχ1.differentiableOn one_ne_zero).differentiableAt (hU.mem_nhds hθ)).hasFDerivAt
   have eG : ∀ η ∈ V, dotMap (G η) = (dotMap (g (ψ η))).comp (fderiv ℝ ψ η) := fun η hη => (hG η hη).unique ((hf _ (hψ η hη).1).comp η (dψ η hη))
   have conv : Tendsto x atTop (𝓝 (χ θs)) := by
-    refine climb_converges (f := fun η => f (ψ η)) hV hG ?_ hlo h0 ?_ (fun η hη hle h => ?_) hc
+    refine regression_climb_converges (f := fun η => f (ψ η)) hV hG ?_ hlo h0 ?_ (fun η hη hle h => ?_) hc
     · refine continuousOn_pi.2 fun j => ?_
       have e : ∀ η ∈ V, G η j = g (ψ η) ⬝ᵥ (fderiv ℝ ψ η (Pi.single j 1)) := fun η hη => by
         have := congrArg (fun A : (Fin m → ℝ) →L[ℝ] ℝ => A (Pi.single j 1)) (eG η hη)
@@ -261,6 +261,6 @@ theorem climb_other_parameters (hU : IsOpen U) (hf : ∀ x ∈ U, HasFDerivAt f 
 
 end Surpyval.RegressionsClimb
 
-#print axioms Surpyval.RegressionsClimb.halving_stops
-#print axioms Surpyval.RegressionsClimb.climb_converges
+#print axioms Surpyval.RegressionsClimb.regression_halving_stops
+#print axioms Surpyval.RegressionsClimb.regression_climb_converges
 #print axioms Surpyval.RegressionsClimb.climb_other_parameters
