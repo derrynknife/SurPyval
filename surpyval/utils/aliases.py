@@ -66,7 +66,7 @@ SAME_VALUES = "_same_values_as_the_class"
 
 #: Functions that make a model, or draw from one: what a law is does not
 #: change with them (by the start of the name)
-_NOT_THE_LAW = ("fit", "from_", "random", "_resampling")
+_NOT_THE_LAW = ("fit", "_fit", "from_", "random", "_resampling")
 
 
 @lru_cache(maxsize=None)
