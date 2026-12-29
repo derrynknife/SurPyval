@@ -152,9 +152,134 @@ theorem falls_to_end (h : Works (Icc lo hi) strict L V D H) (hV : V.hi < ⊤) {i
     have lt : s < x i := by rw [abs_of_nonneg (by linarith [hs.1]), abs_of_nonneg (by linarith)] at near; linarith
     exact key _ (mul_pos d0 (sub_pos.mpr lt)) (slope_down h hx m lt (by rw [EReal.coe_neg]; exact EReal.le_neg_of_le_neg d1))
 
+/-! ## Theorem 2 from the ranges -/
+
+omit [DecidableEq ι] in
+/-- With slopes that have slopes along the lines in a convex set, they are those that Theorems 2 and 3 use. -/
+lemma fine_twice {W : Set ι} {X : Set (ι → ℝ)} (hX : Convex ℝ X) (one : ∀ x ∈ X, ∀ y ∈ X, y ∈ slice W x) {G : (ι → ℝ) → ι → ℝ} {K : (ι → ℝ) → ι → ι → ℝ} (F : Fine W X L D G) (m : Fine₂ W X H G K) :
+    Twice (fun x => (L x).toReal) G (fun x => Matrix.of (K x)) X := by
+  have al : ∀ x ∈ X, ∀ y ∈ X, Along W (y - x) := fun x hx y hy i hi => by simp [one x hx y hy i hi]
+  have shift : ∀ (x v : ι → ℝ) (t s : ℝ), x + (t + s) • v = (x + t • v) + s • v := fun x v t s => by module
+  refine ⟨hX, fun x hx y hy t ht => ?_, fun x hx y hy t ht => ?_⟩
+  · have p := on_way hX hx hy ht
+    have d := F.der _ p _ (al x hx y hy)
+    have k : HasDerivAt (fun s : ℝ => (L (x + s • (y - x))).toReal) (∑ i, G (x + t • (y - x)) i * (y - x) i) t := by
+      have c := HasDerivAt.comp_sub_const (x := t) t (f := fun s : ℝ => (L (x + t • (y - x) + s • (y - x))).toReal) (by rw [sub_self]; exact d)
+      refine c.congr_of_eventuallyEq (Eventually.of_forall fun s => ?_)
+      simp only; rw [← shift, add_sub_cancel]
+    exact k.hasDerivWithinAt
+  · have p := on_way hX hx hy ht
+    have each : ∀ i, HasDerivWithinAt (fun s : ℝ => G (x + s • (y - x)) i * (y - x) i) ((∑ j, K (x + t • (y - x)) i j * (y - x) j) * (y - x) i) (Icc 0 1) t := fun i => by
+      by_cases hi : i ∈ W
+      · refine HasDerivWithinAt.mul_const ?_ _
+        have d := m.der _ p _ (al x hx y hy) i hi
+        have d' : HasDerivWithinAt (fun s : ℝ => G (x + t • (y - x) + s • (y - x)) i) (∑ j, K (x + t • (y - x)) i j * (y - x) j) {s | x + t • (y - x) + s • (y - x) ∈ X} (t - t) := by rw [sub_self]; exact d
+        have c := d'.scomp_of_eq (h := fun s : ℝ => s - t) (h' := 1) (s := Icc 0 1) t ((hasDerivWithinAt_id t _).sub_const t) (fun s hs => by change _ ∈ X; rw [← shift, add_sub_cancel]; exact on_way hX hx hy hs) rfl
+        rw [one_smul] at c
+        refine c.congr (fun s _ => ?_) ?_ <;> simp only [Function.comp] <;> rw [← shift, add_sub_cancel]
+      · have z : (y - x) i = 0 := al x hx y hy i hi
+        simp only [z, mul_zero]; exact hasDerivWithinAt_const _ _ _
+    have sum := HasDerivWithinAt.fun_sum (u := Finset.univ) fun i _ => each i
+    refine sum.congr_deriv ?_
+    simp only [dotProduct, mulVec, Matrix.of_apply]
+    exact Finset.sum_congr rfl fun i _ => mul_comm _ _
+
+/-- **Theorem 2, the second ceiling, from the ranges**: `D i` within `d i` in size for the parameters in which the box has a width, and `r i` the half widths about `c`. -/
+theorem second_ceiling (h : Works (Icc lo hi) True L V D H) {c r d : ι → ℝ} (hc : c ∈ Icc lo hi) (hr : ∀ x ∈ Icc lo hi, ∀ i, |x i - c i| ≤ r i) (hd : ∀ i, lo i < hi i → ((-(d i) : ℝ) : EReal) ≤ (ends (D i)).lo ∧ (ends (D i)).hi ≤ (d i : EReal)) (d0 : ∀ i, 0 ≤ d i) {x : ι → ℝ} (hx : x ∈ Icc lo hi) :
+    L x ≤ L c + ((∑ i, r i * d i : ℝ) : EReal) := by
+  have two : ∀ i ∈ Wide lo hi, Ends (D i) := fun i hi' => ⟨(EReal.bot_lt_coe _).trans_le (hd i hi').1, (hd i hi').2.trans_lt (EReal.coe_lt_top _)⟩
+  rcases smooth_there h wide_slice two with ⟨a, ha, ff⟩ | ⟨G, F, -⟩
+  · have e : ∀ x ∈ Icc lo hi, L x = a := fun x hx => (ff x hx).self_of_nhdsWithin (self_slice x)
+    rw [e x hx, e c hc]
+    rcases ha with rfl | rfl
+    · rw [EReal.top_add_coe]
+    · exact bot_le
+  · have real : ∀ x ∈ Icc lo hi, L x = ((L x).toReal : EReal) := fun x hx => (is_real ((F.near x hx).self_of_nhdsWithin (self_slice x))).symm
+    -- the slopes in the parameters without a width put to 0
+    classical
+    set g : (ι → ℝ) → ι → ℝ := fun x i => if lo i < hi i then G x i else 0 with hg
+    have dir : ∀ x ∈ Icc lo hi, ∀ y ∈ Icc lo hi, ∀ z, ∑ i, G z i * (y - x) i = g z ⬝ᵥ (y - x) := fun x hx y hy z => Finset.sum_congr rfl fun i _ => by
+      by_cases w : lo i < hi i
+      · simp [hg, w]
+      · have : (y - x) i = 0 := by have := wide_slice x hx y hy i w; simp [this]
+        rw [this, mul_zero, mul_zero]
+    have line : ∀ x ∈ Icc lo hi, ∀ y ∈ Icc lo hi, ∀ t ∈ Icc (0:ℝ) 1, HasDerivWithinAt (fun t : ℝ => (L (x + t • (y - x))).toReal) (g (x + t • (y - x)) ⬝ᵥ (y - x)) (Icc 0 1) t := fun x hx y hy t ht => by
+      have p := on_way (convex_Icc lo hi) hx hy ht
+      have dd := F.der _ p (y - x) fun i hi' => by simp [wide_slice x hx y hy i hi']
+      rw [dir x hx y hy] at dd
+      have k := HasDerivAt.comp_sub_const (x := t) t (f := fun s : ℝ => (L (x + t • (y - x) + s • (y - x))).toReal) (by rw [sub_self]; exact dd)
+      refine (k.congr_of_eventuallyEq (Eventually.of_forall fun s => ?_)).hasDerivWithinAt
+      simp only
+      have : x + t • (y - x) + (s - t) • (y - x) = x + s • (y - x) := by module
+      rw [this]
+    have := slope_ceiling (f := fun x => (L x).toReal) (g := g) (convex_Icc lo hi) line hc hr (D := d) (fun x hx i => by
+      by_cases w : lo i < hi i
+      · have m := F.mem x hx i w
+        rw [show g x i = G x i by simp [hg, w], abs_le]
+        exact ⟨by exact_mod_cast (hd i w).1.trans m.1, by exact_mod_cast m.2.trans (hd i w).2⟩
+      · rw [show g x i = 0 by simp [hg, w], abs_zero]; exact d0 i) hx
+    rw [real x hx, real c hc, ← EReal.coe_add]; exact_mod_cast this
+
+/-- The slope at a point is in the range that the code works out for the box of that one point, if that has two ends. -/
+lemma slope_at_point {W : Set ι} {X : Set (ι → ℝ)} {G : (ι → ℝ) → ι → ℝ} (F : Fine W X L D G) {p : ι → ℝ} (hp : p ∈ X) {i : ι} (hi' : i ∈ W) {V' : Span} {D' : ι → Option Span} {H' : ι → ι → Option Span} (h : Works {p} True L V' D' H') (two : Ends (D' i)) : (ends (D' i)).has (G p i) := by
+  have T := smooth_there h (W := {i}) (fun x hx y hy j _ => by rw [mem_singleton_iff.mp hx, mem_singleton_iff.mp hy]) fun j hj => by rw [mem_singleton_iff.mp hj]; exact two
+  rcases T with ⟨c, hc, ff⟩ | ⟨G', F', -⟩
+  · have e := (ff p rfl).self_of_nhdsWithin (self_slice p)
+    have r := (F.near p hp).self_of_nhdsWithin (self_slice p)
+    rcases hc with rfl | rfl
+    · exact absurd e r.1
+    · exact absurd e r.2
+  · have a := F.der p hp _ (along_one hi')
+    have b := F'.der p rfl _ (along_one (mem_singleton i))
+    have k := a.unique b
+    simp only [Pi.single_apply, mul_ite, mul_one, mul_zero, Finset.sum_ite_eq', Finset.mem_univ, ite_true] at k
+    rw [k]; exact F'.mem p rfl i (mem_singleton i)
+
+/-- **Theorem 2, the third ceiling, from the ranges**: from a point `p` of a box that reaches from `p i - s i` to `p i + t i`, with any `r i > 0` and any `m ≥ 0` for which no matrix with its entries in the ranges of the second derivatives gives more than `m`, in units of `r`. (Where the formula is the same infinity on the whole box there is nothing to say.) The slopes `g` at `p` are in the ranges that the code
+works out for the box of that one point. -/
+theorem third_ceiling (h : Works (Icc lo hi) True L V D H) (two : ∀ i, lo i < hi i → Ends (D i)) (two' : ∀ i j, lo i < hi i → lo j < hi j → Ends (H i j)) {p s t r : ι → ℝ} (hp : p ∈ Icc lo hi) (hst : ∀ x ∈ Icc lo hi, ∀ i, -s i ≤ x i - p i ∧ x i - p i ≤ t i) (r0 : ∀ i, 0 < r i) {m : ℝ} (m0 : 0 ≤ m)
+    (hm : ∀ M : ι → ι → ℝ, (∀ i j, lo i < hi i → lo j < hi j → (ends (H i j)).has (M i j)) → (∀ i j, ¬(lo i < hi i ∧ lo j < hi j) → M i j = 0) → ∀ v : ι → ℝ, ∑ i, ∑ j, v i * r i * M i j * r j * v j ≤ m * ∑ i, v i ^ 2) :
+    (∀ x ∈ Icc lo hi, L x = L p) ∨ ∃ g : ι → ℝ, (∀ i, lo i < hi i → ∀ V' D' H', Works {p} True L V' D' H' → Ends (D' i) → (ends (D' i)).has (g i)) ∧ (∀ i, ¬lo i < hi i → g i = 0) ∧
+      ∀ x ∈ Icc lo hi, L x ≤ L p + ((∑ i, max (t i * g i + m * t i ^ 2 / (2 * r i ^ 2)) (-s i * g i + m * s i ^ 2 / (2 * r i ^ 2)) : ℝ) : EReal) := by
+  classical
+  rcases smooth_there h (W := Wide lo hi) wide_slice two with ⟨a, ha, ff⟩ | ⟨G, F, F2⟩
+  · have e : ∀ x ∈ Icc lo hi, L x = a := fun x hx => (ff x hx).self_of_nhdsWithin (self_slice x)
+    exact Or.inl fun x hx => by rw [e x hx, e p hp]
+  obtain ⟨K, k⟩ := F2 (roomy_box fun i hi' => hi') fun i hi' j hj => two' i j hi' hj
+  have T := fine_twice (convex_Icc lo hi) wide_slice F k
+  -- the parameters without a width put to 0
+  set g : (ι → ℝ) → ι → ℝ := fun x i => if lo i < hi i then G x i else 0 with hg
+  set M : (ι → ℝ) → ι → ι → ℝ := fun x i j => if lo i < hi i ∧ lo j < hi j then K x i j else 0 with hM
+  have still : ∀ x ∈ Icc lo hi, ∀ y ∈ Icc lo hi, ∀ i, ¬lo i < hi i → (y - x) i = 0 := fun x hx y hy i w => by simp [wide_slice x hx y hy i w]
+  have dir : ∀ x ∈ Icc lo hi, ∀ y ∈ Icc lo hi, ∀ z, G z ⬝ᵥ (y - x) = g z ⬝ᵥ (y - x) := fun x hx y hy z => Finset.sum_congr rfl fun i _ => by
+    by_cases w : lo i < hi i
+    · simp [hg, w]
+    · rw [still x hx y hy i w, mul_zero, mul_zero]
+  have dir2 : ∀ x ∈ Icc lo hi, ∀ y ∈ Icc lo hi, ∀ z, (y - x) ⬝ᵥ Matrix.of (K z) *ᵥ (y - x) = (y - x) ⬝ᵥ Matrix.of (M z) *ᵥ (y - x) := fun x hx y hy z => Finset.sum_congr rfl fun i _ => by
+    by_cases w : lo i < hi i
+    · congr 1
+      refine Finset.sum_congr rfl fun j _ => ?_
+      by_cases w' : lo j < hi j
+      · simp [hM, w, w']
+      · change K z i j * (y - x) j = M z i j * (y - x) j
+        rw [still x hx y hy j w', mul_zero, mul_zero]
+    · rw [still x hx y hy i w, zero_mul, zero_mul]
+  have T' : Twice (fun x => (L x).toReal) g (fun x => Matrix.of (M x)) (Icc lo hi) := ⟨T.conv, fun x hx y hy t ht => by rw [← dir x hx y hy]; exact T.d1 x hx y hy t ht, fun x hx y hy t ht => by
+    rw [← dir2 x hx y hy]
+    simp only [← dir x hx y hy]; exact T.d2 x hx y hy t ht⟩
+  refine Or.inr ⟨g p, fun i w V' D' H' h' tw => ?_, fun i w => by simp [hg, w], fun x hx => ?_⟩
+  · rw [show g p i = G p i by simp [hg, w]]; exact slope_at_point F hp w h' tw
+  · have b := bend_ceiling T' hp hst r0 m0 (fun z hz v => hm (M z) (fun i j w w' => by rw [show M z i j = K z i j by simp [hM, w, w']]; exact k.mem z hz i w j w') (fun i j w => by simp only [hM, w, ite_false]) v) hx
+    have real : ∀ x ∈ Icc lo hi, L x = ((L x).toReal : EReal) := fun x hx => (is_real ((F.near x hx).self_of_nhdsWithin (self_slice x))).symm
+    rw [real x hx, real p hp, ← EReal.coe_add]; exact_mod_cast b
+
 end Surpyval.GeneralProver
 
 #print axioms Surpyval.GeneralProver.closed_by_slope
 #print axioms Surpyval.GeneralProver.face_up
 #print axioms Surpyval.GeneralProver.face_down
 #print axioms Surpyval.GeneralProver.falls_to_end
+#print axioms Surpyval.GeneralProver.fine_twice
+#print axioms Surpyval.GeneralProver.second_ceiling
+#print axioms Surpyval.GeneralProver.slope_at_point
+#print axioms Surpyval.GeneralProver.third_ceiling
