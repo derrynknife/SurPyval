@@ -521,7 +521,7 @@ Theorems 1 and 3. :math:`\blacksquare`
 **Theorem 7.** (There is none.) *Let the best power law that stops at an age,* :math:`F =
 e^{r (y - m)}`, *stop at the last failure* :math:`m = y_T`, *let every range that is
 not a failure begin before* :math:`m`, *and let it be at least as likely as the other
-limit laws. There is a* :math:`k_0 > 0`, *given in the proof, such that every member
+limit laws. Let* :math:`\lambda_T`, *of the proof, be below 1. There is a* :math:`k_0 > 0`, *given in the proof, such that every member
 with* :math:`0 < k < k_0` *is less likely. So if the ceiling over the other members is
 below it, there is no best answer.*
 
@@ -531,8 +531,9 @@ the slopes that the log-likelihood of the law has, on the scale :math:`v = r (y 
 :math:`t = e^v / (1 - e^v)`, at the beginning :math:`v` of a range that :math:`m` is in;
 :math:`-t` and :math:`1 + t` at the ends of an interval before :math:`m`, :math:`v` now
 the difference of its ends; and one number :math:`\lambda_T` for the failures at
-:math:`m` that makes the sum, by weight, 0. That :math:`m` is the best place to stop
-is :math:`\lambda_T \le 1`. That :math:`r` is the best rate says that the slopes times
+:math:`m` that makes the sum, by weight, 0. Where no range ends at :math:`m`,
+:math:`\lambda_T \le 1` says that :math:`m` is the best place to stop. Where one does,
+:math:`\lambda_T` can be above 1, and the theorem says nothing. That :math:`r` is the best rate says that the slopes times
 the places add up to :math:`-E`.
 
 For a member :math:`u = \rho y - a` the slopes times :math:`u` add up to
@@ -813,7 +814,8 @@ one-sided rows, there is a best answer.*
 It needs the fit to be above the Frechet law: close to it no :math:`L` is large enough,
 and the answer is "not proven".
 
-**Theorem 12.** (There is none.) *Theorem 7 holds for the ExpoWeibull with* :math:`\mu` *in
+**Theorem 12.** (There is none.) *Theorem 7 holds for the ExpoWeibull, with the same condition*
+:math:`\lambda_T < 1`, *with* :math:`\mu` *in
 the place of* :math:`k`, *with* 0 *in the place of* :math:`\gamma`,
 :math:`2 / \sqrt e` *in that of* :math:`1 / e`, *and* :math:`e^{-e^{u / k} / 2}` *in that of*
 :math:`e^{-e^{u / k}}`: *so* :math:`k_0 = \frac{n_T}{2 A} e^{1 - C / A}`, *with*
