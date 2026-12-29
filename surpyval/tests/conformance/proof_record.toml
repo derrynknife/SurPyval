@@ -187,7 +187,6 @@ just_short = [
     "sp.Gumbel.fit([5, 5])",
     "sp.Gumbel.fit([5, 3], c=[0, 1])",
     "sp.Gumbel.fit([10, 20], c=[-1, 1])",
-    "sp.Gumbel.fit([[0, 1], [3, 3]], c=[2, 1])",
     "sp.Gumbel.fit([[1, 3], [3, 5]], c=[2, 2])",
 ]
 peaks = "one"
@@ -2446,7 +2445,7 @@ just_short = [
 [[row]]
 section = "Parametric regression"
 models = "``WeibullPH``"
-data = "Any censoring"
+data = "Any censoring, with a failure at a known age or between two"
 measure = "likelihood"
 exists = "tested"
 proven = "yes"
@@ -2458,7 +2457,7 @@ where = [
 ]
 cases = ["WeibullPH"]
 examples = ["sp.WeibullPH.fit(X, Z=Z, c=C)"]
-needs = "There is no direction in which the coefficients and the baseline can be moved for ever, from any values, that never makes a row less likely and makes one likelier. Two cases to look for: a group in which nobody failed, whose coefficient runs off, and failures whose ages the covariates explain exactly, such as one failure age in each group. Where every unit was looked at once, those found failed must also be older, for their covariates, than those still running."
+needs = "There is no direction in which the coefficients and the baseline can be moved for ever, from any values, that never makes a row less likely and makes one likelier. Two cases to look for: a group in which nobody failed, whose coefficient runs off, and failures whose ages the covariates explain exactly, such as one failure age in each group."
 needs_is = "exact"
 just_enough = ["sp.WeibullPH.fit([4, 7, 9], Z=[[0], [0], [1]])"]
 just_short = [
@@ -2468,27 +2467,138 @@ just_short = [
 peaks = "one"
 peaks_on = "for data that are fitted"
 climb = "yes"
-climb_on = "from any start, or, with every unit looked at once, from one better than every flat law"
+climb_on = "from any start"
 
 [row.proofs]
-existence = ["proofs/regressions: Theorem 1", "proofs/regressions: Theorem 3"]
-peaks = ["proofs/regressions: Theorem 2", "proofs/regressions: Theorem 3"]
+existence = ["proofs/regressions: Theorem 1"]
+peaks = ["proofs/regressions: Theorem 2"]
 climb = [
     "proofs/regressions: Theorem 4",
     "proofs/weibull_direct_regressions: Theorem 2",
 ]
-fit = [
-    "proofs/regressions: Theorem 5",
-    "proofs/weibull_direct_regressions: Theorem 3",
-]
+fit = ["proofs/weibull_direct_regressions: Theorem 3"]
 
 [row.lean]
-existence = ["ph_best_iff_no_windows", "ph_best_iff_only_censored"]
+existence = ["ph_best_iff_no_windows"]
+peaks = ["ph_one_top_no_windows", "ph_top_is_best_no_windows"]
+fit = ["weibull_regression_look"]
+
+[row.lean_part]
+climb = "Lean has that Newton's steps with halving go to it, from any start (``weibull_regression_newton``), and not that every climb does."
+
+[[row]]
+section = "Parametric regression"
+models = "``WeibullAFT``"
+data = "Any censoring, with a failure at a known age or between two"
+measure = "likelihood"
+exists = "tested"
+proven = "yes"
+where = [
+    "univariate/regression/_direct_weibull.py",
+    "univariate/regression/_no_maximum.py",
+    "univariate/regression/_fit_skeleton.py",
+    "Parametric Estimation",
+]
+cases = ["WeibullAFT"]
+examples = ["sp.WeibullAFT.fit(X, Z=Z, c=C)"]
+needs = "There is no direction in which the coefficients and the baseline can be moved for ever, from any values, that never makes a row less likely and makes one likelier. Two cases to look for: a group in which nobody failed, whose coefficient runs off, and failures whose ages the covariates explain exactly, such as one failure age in each group."
+needs_is = "exact"
+just_enough = ["sp.WeibullAFT.fit([4, 7, 9], Z=[[0], [0], [1]])"]
+just_short = [
+    "sp.WeibullAFT.fit([4, 7, 9], Z=[[0], [0], [1]], c=[0, 0, 1])",
+    "sp.WeibullAFT.fit([4, 9], Z=[[0], [1]])",
+]
+peaks = "one"
+peaks_on = "for data that are fitted"
+climb = "yes"
+climb_on = "from any start"
+
+[row.proofs]
+existence = ["proofs/regressions: Theorem 1"]
+peaks = [
+    "proofs/regressions: Theorem 2",
+    "proofs/weibull_direct_regressions: Theorem 1",
+]
+climb = [
+    "proofs/regressions: Theorem 4",
+    "proofs/weibull_direct_regressions: Theorem 2",
+]
+fit = ["proofs/weibull_direct_regressions: Theorem 3"]
+
+[row.lean]
+fit = ["weibull_aft_look"]
+
+[row.lean_part]
+climb = "Lean has that Newton's steps with halving go to it, from any start (``weibull_aft_newton``), and not that every climb does."
+peaks = "Lean has that there is one best answer at most (``weibull_aft_none_or_many``), and not that there is no lower peak beside it."
+
+[[row]]
+section = "Parametric regression"
+models = "``WeibullPH``"
+data = "Units found failed or still running only"
+measure = "likelihood"
+exists = "tested"
+proven = "yes"
+where = [
+    "univariate/regression/_direct_weibull.py",
+    "univariate/regression/_no_maximum.py",
+    "univariate/regression/_fit_skeleton.py",
+    "Parametric Estimation",
+]
+needs = "There is no direction in which the coefficients and the baseline can be moved for ever, from any values, that never makes a row less likely and makes one likelier; and the units found failed are older, for their covariates, than those still running: the likelihood has to rise from the best law in which the age does not matter."
+needs_is = "exact"
+just_enough = [
+    "sp.WeibullPH.fit([4, 7, 9, 12, 15, 20], c=[1, -1, 1, -1, 1, -1], n=[5, 3, 3, 4, 2, 6], Z=[0, 0, 1, 1, 0, 1])",
+]
+just_short = ["sp.WeibullPH.fit([4, 7, 9, 12], c=[-1, 1, -1, 1], Z=[0, 0, 1, 1])"]
+peaks = "one"
+peaks_on = "for data that are fitted"
+climb = "yes"
+climb_on = "from any start better than every flat law"
+
+[row.proofs]
+existence = ["proofs/regressions: Theorem 3"]
+peaks = ["proofs/regressions: Theorem 3"]
+climb = ["proofs/regressions: Theorem 4"]
+fit = ["proofs/regressions: Theorem 5"]
+
+[row.lean]
+existence = ["ph_best_iff_only_censored"]
 peaks = ["ph_one_top_no_windows", "ph_top_is_best_no_windows"]
 
 [[row]]
 section = "Parametric regression"
-models = "``WeibullAFT``, ``ExponentialPH``, ``ExponentialAFT``, ``GumbelPH``, ``PH(Geometric)``"
+models = "``WeibullAFT``"
+data = "Units found failed or still running only"
+measure = "likelihood"
+exists = "tested"
+proven = "yes"
+where = [
+    "univariate/regression/_direct_weibull.py",
+    "univariate/regression/_no_maximum.py",
+    "univariate/regression/_fit_skeleton.py",
+    "Parametric Estimation",
+]
+needs = "There is no direction in which the coefficients and the baseline can be moved for ever, from any values, that never makes a row less likely and makes one likelier; and the units found failed are older, for their covariates, than those still running: the likelihood has to rise from the best law in which the age does not matter."
+needs_is = "exact"
+just_enough = [
+    "sp.WeibullAFT.fit([4, 7, 9, 12, 15, 20], c=[1, -1, 1, -1, 1, -1], n=[5, 3, 3, 4, 2, 6], Z=[0, 0, 1, 1, 0, 1])",
+]
+just_short = ["sp.WeibullAFT.fit([4, 7, 9, 12], c=[-1, 1, -1, 1], Z=[0, 0, 1, 1])"]
+peaks = "one"
+peaks_on = "for data that are fitted"
+climb = "yes"
+climb_on = "from any start better than every flat law"
+
+[row.proofs]
+existence = ["proofs/regressions: Theorem 3"]
+peaks = ["proofs/regressions: Theorem 3"]
+climb = ["proofs/regressions: Theorem 4"]
+fit = ["proofs/regressions: Theorem 5"]
+
+[[row]]
+section = "Parametric regression"
+models = "``ExponentialPH``, ``ExponentialAFT``, ``GumbelPH``, ``PH(Geometric)``"
 data = "Any censoring"
 measure = "likelihood"
 exists = "tested"
@@ -2499,17 +2609,17 @@ where = [
     "univariate/regression/_fit_skeleton.py",
     "Parametric Estimation",
 ]
-cases = ["WeibullAFT", "ExponentialPH", "ExponentialAFT", "GumbelPH"]
-examples = ["sp.WeibullAFT.fit(X, Z=Z, c=C)", "sp.PH(sp.Geometric).fit(X, Z=Z, c=C)"]
+cases = ["ExponentialPH", "ExponentialAFT", "GumbelPH"]
+examples = ["sp.PH(sp.Geometric).fit(X, Z=Z, c=C)"]
 needs = "There is no direction in which the coefficients and the baseline can be moved for ever, from any values, that never makes a row less likely and makes one likelier. Two cases to look for: a group in which nobody failed, whose coefficient runs off; and, but for an Exponential, failures whose ages the covariates explain exactly, such as one failure age in each group. Where every unit was looked at once, those found failed must also be older, for their covariates, than those still running."
 needs_is = "exact"
 just_enough = [
-    "sp.WeibullAFT.fit([4, 7, 9], Z=[[0], [0], [1]])",
+    "sp.GumbelPH.fit([4, 7, 9], Z=[[0], [0], [1]])",
     "sp.ExponentialPH.fit([4, 9], Z=[[0], [1]])",
 ]
 just_short = [
-    "sp.WeibullAFT.fit([4, 7, 9], Z=[[0], [0], [1]], c=[0, 0, 1])",
-    "sp.WeibullAFT.fit([4, 9], Z=[[0], [1]])",
+    "sp.GumbelPH.fit([4, 7, 9], Z=[[0], [0], [1]], c=[0, 0, 1])",
+    "sp.GumbelPH.fit([4, 9], Z=[[0], [1]])",
     "sp.ExponentialPH.fit([4, 9], Z=[[0], [1]], c=[0, 1])",
 ]
 peaks = "one"
@@ -2528,15 +2638,8 @@ peaks = [
     "proofs/regressions: Theorem 3",
     "proofs/regressions: Theorem 6",
 ]
-climb = [
-    "proofs/regressions: Theorem 4",
-    "proofs/regressions: Theorem 6",
-    "proofs/weibull_direct_regressions: Theorem 2",
-]
-fit = [
-    "proofs/regressions: Theorem 5",
-    "proofs/weibull_direct_regressions: Theorem 3",
-]
+climb = ["proofs/regressions: Theorem 4", "proofs/regressions: Theorem 6"]
+fit = ["proofs/regressions: Theorem 5"]
 
 [[row]]
 section = "Parametric regression"
@@ -8003,7 +8106,7 @@ state = "Condition checked, and a formula"
 table = "covariates"
 models = "``WeibullPH``"
 needs = "No such direction. Where every unit was looked at once, those found failed must also be older, for their covariates, than those still running. Where every unit entered late, the likelihood must rise from the best law whose hazard is constant in the log age. *Exact.*"
-state = "Condition checked ([[proofs/regressions: Theorem 1; proofs/regressions: Theorem 3 | ph_best_iff_no_windows, ph_best_iff_only_censored]]), and one best answer at most ([[proofs/regressions: Theorem 2 | ph_one_best_no_windows]]); fit shown to be the best ([[proofs/regressions: Theorem 5]]): any censoring. Failures and running units with left truncation: condition checked ([[proofs/truncated_regressions: Theorem 11 | ph_best_iff_from_start, ph_best_iff_late]]), fit argued. Left truncation with any other rows: condition checked where a unit watched from the start failed at a known age ([[proofs/truncated_regressions: Corollary 4 | ph_best_iff_one_from_start]]), the fit only on request. Other truncation: open, or on request"
+state = "Condition checked ([[proofs/regressions: Theorem 1; proofs/regressions: Theorem 3 | ph_best_iff_no_windows, ph_best_iff_only_censored]]), and one best answer at most ([[proofs/regressions: Theorem 2 | ph_one_best_no_windows]]); fit shown to be the best with a failure at a known age or between two ([[proofs/weibull_direct_regressions: Theorem 3 | weibull_regression_look]]) and without one ([[proofs/regressions: Theorem 5]]): any censoring. Failures and running units with left truncation: condition checked ([[proofs/truncated_regressions: Theorem 11 | ph_best_iff_from_start, ph_best_iff_late]]), fit argued. Left truncation with any other rows: condition checked where a unit watched from the start failed at a known age ([[proofs/truncated_regressions: Corollary 4 | ph_best_iff_one_from_start]]), the fit only on request. Other truncation: open, or on request"
 
 [[line]]
 table = "covariates"

@@ -168,6 +168,18 @@ def _names(file: Path) -> set[str]:
     return {name.rpartition(".")[2] for name in stated}
 
 
+def page_of(note: Path) -> Path:
+    """The page of theorems that ``note`` is about: that of its name, or, of
+    ``<page>_<part>.md``, that of the longest beginning of it."""
+    docs = ROOT / "docs"
+    if note.stem == "first_page":
+        return docs / "Proofs That a Fit Has a Solution.rst"
+    name = note.stem
+    while "_" in name and not (docs / "proofs" / f"{name}.rst").exists():
+        name = name.rpartition("_")[0]
+    return docs / "proofs" / f"{name}.rst"
+
+
 def read(note: Path) -> tuple[dict[str, tuple[list[str], str]], list[str]]:
     """The entries of a page from its ``note``, and what is wrong with it."""
     page, text = note.stem, note.read_text(encoding="utf-8")
@@ -175,9 +187,7 @@ def read(note: Path) -> tuple[dict[str, tuple[list[str], str]], list[str]]:
     ready = READY.search(text)
     if ready is None:
         return {}, [f"{page}: not read yet"]
-    rst = ROOT / "docs" / "proofs" / f"{page}.rst"
-    if page == "first_page":
-        rst = ROOT / "docs" / "Proofs That a Fit Has a Solution.rst"
+    rst = page_of(note)
     if not rst.exists():
         return {}, [f"{page}: there is no such page"]
     stated = {
@@ -185,7 +195,8 @@ def read(note: Path) -> tuple[dict[str, tuple[list[str], str]], list[str]]:
         for named in STATED.finditer(rst.read_text(encoding="utf-8"))
     }
     listed = {row.name for row in found}
-    told += [f"{page}: no row for {n}" for n in sorted(stated - listed)]
+    if rst.stem == page or page == "first_page":
+        told += [f"{page}: no row for {n}" for n in sorted(stated - listed)]
     told += [
         f"{page}: {n} is not on the page" for n in sorted(listed - stated)
     ]
@@ -231,22 +242,27 @@ def _quoted(text: str, indent: str) -> list[str]:
     return out
 
 
-def block(pages: dict[str, dict[str, tuple[list[str], str]]]) -> str:
+def block(pages: dict[str, list[dict[str, tuple[list[str], str]]]]) -> str:
     """The entries as Python."""
     out = [BEGIN]
-    for page, theorems in sorted(pages.items()):
+    for page, notes in sorted(pages.items()):
+        # (a page with two notes has an entry of each)
+        theorems: dict[str, list] = {}
+        for note in notes:
+            for name, found in note.items():
+                theorems.setdefault(name, []).append(found)
         out.append(f"    {json.dumps(page)}: {{\n")
-        for name, (by, left) in theorems.items():
-            out.append(
-                f"        {json.dumps(name)}: (\n            _in_lean(\n"
-            )
-            out.append("\n".join(_quoted(" ".join(by), " " * 16)) + ",\n")
-            if left:
-                said = "\n".join(_quoted(left, " " * 20))
-                out.append(
-                    f"                but=(\n{said}\n                ),\n"
-                )
-            out.append("            ),\n        ),\n")
+        for name, each in theorems.items():
+            out.append(f"        {json.dumps(name)}: (\n")
+            for by, left in each:
+                out.append("            _in_lean(\n")
+                out.append("\n".join(_quoted(" ".join(by), " " * 16)) + ",\n")
+                if left:
+                    said = "\n".join(_quoted(left, " " * 20))
+                    out.append(f"                but=(\n{said}\n")
+                    out.append("                ),\n")
+                out.append("            ),\n")
+            out.append("        ),\n")
         out.append("    },\n")
     return "".join([*out, END])
 
@@ -255,15 +271,15 @@ def main(argv: "list[str] | None" = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true")
     asked = parser.parse_args(argv)
-    pages, told = {}, []
+    pages: dict[str, list[dict[str, tuple[list[str], str]]]] = {}
+    told: list[str] = []
     for note in sorted((LEAN / "notes").glob("*.md")):
         found, wrong = read(note)
         told += wrong
         if found:
-            page = f"proofs/{note.stem}"
-            if note.stem == "first_page":
-                page = "Proofs That a Fit Has a Solution"
-            pages[page] = found
+            at = page_of(note).relative_to(ROOT / "docs")
+            page = at.with_suffix("").as_posix()
+            pages.setdefault(page, []).append(found)
     old = LIST.read_text(encoding="utf-8")
     before, rest = old.split(BEGIN)
     new = before + block(pages) + rest.split(END, 1)[1]

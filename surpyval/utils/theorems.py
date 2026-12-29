@@ -253,7 +253,7 @@ _LEAN: "dict[str, dict[str, tuple[InLean, ...]]]" = {
         ),
         "Theorem 3": (
             _in_lean(
-                "ceiling log_ceiling gain_le_of_points exists_gain_ge "
+                "ceiling MassesOnSets.log_ceiling gain_le_of_points exists_gain_ge "
                 "best_iff_gain"
             ),
         ),
@@ -264,9 +264,7 @@ _LEAN: "dict[str, dict[str, tuple[InLean, ...]]]" = {
         "Theorem 6": (
             _in_lean(
                 "kaplan_meier_iff kaplan_meier_best exists_kaplan_meier "
-                "best_shares",
-                but="where mass may lie between the failure ages and after "
-                "the last age, beyond the shares at the failure ages",
+                "best_shares"
             ),
         ),
         "Theorem 7": (
@@ -405,7 +403,11 @@ _LEAN: "dict[str, dict[str, tuple[InLean, ...]]]" = {
             ),
         ),
         "Theorem 3": (
-            _in_lean("ph_best_iff_only_censored", "WeibullPH"),
+            _in_lean(
+                "ph_best_iff_only_censored ph_one_top_no_windows "
+                "ph_top_is_best_no_windows",
+                "WeibullPH",
+            ),
             _in_lean(
                 "logistic_best_iff_looked isLoglogisBest_iff",
                 _LOG_LINES,
@@ -641,6 +643,33 @@ _FROM_NOTES: "dict[str, dict[str, tuple[InLean, ...]]]" = {
         "Theorem 4": (
             _in_lean(
                 "logisticPO_verified loglogisticPO_verified",
+            ),
+        ),
+    },
+    "proofs/weibull_direct_regressions": {
+        "Lemma 1": (
+            _in_lean(
+                "weibull_regression_third_slope",
+            ),
+        ),
+        "Lemma 2": (
+            _in_lean(
+                "weibull_regression_between_slopes",
+            ),
+        ),
+        "Theorem 1": (
+            _in_lean(
+                "weibull_regression_convex weibull_aft_none_or_many",
+            ),
+        ),
+        "Theorem 2": (
+            _in_lean(
+                "weibull_regression_newton weibull_aft_newton",
+            ),
+        ),
+        "Theorem 3": (
+            _in_lean(
+                "weibull_regression_look weibull_aft_look",
             ),
         ),
     },

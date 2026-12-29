@@ -47,8 +47,8 @@ The models of the conformance suite, on the data that each is registered with. T
      - 15
      - 216
    * - Is the fit in hand it?
-     - 17
-     - 142
+     - 19
+     - 140
      - 78
      - 64
 
@@ -504,7 +504,7 @@ One sample, by maximum likelihood
 
   - *Exactly when:* (*proven*: :doc:`Theorem 2 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 3 </Proofs That a Fit Has a Solution>`) No single failure time explains every row. (Each row says when its unit failed: at its age, for a failure; after it, for a unit still running; by it, for one found failed; within it, for an interval. Intervals that only touch at an age share it.) Failures at two different ages do not share one, nor do a failure and a unit still running at a later age. With no exact failure and no interval, the units found failed must also have a higher mean age than those still running. An interval from minus infinity only says that the unit failed by an age: it was found failed. Units all looked at once, at one age, have a best answer too, but a whole curve of them, among which the data cannot choose: they are refused.
   - *Just enough:* ``sp.Gumbel.fit([4, 5])``, ``sp.Gumbel.fit([5, 8], c=[0, 1])``, ``sp.Gumbel.fit([5, 10, 20, 40], c=[1, -1, 1, -1])``
-  - *Just short:* ``sp.Gumbel.fit([5, 5])``, ``sp.Gumbel.fit([5, 3], c=[0, 1])``, ``sp.Gumbel.fit([10, 20], c=[-1, 1])``, ``sp.Gumbel.fit([[0, 1], [3, 3]], c=[2, 1])``, ``sp.Gumbel.fit([[1, 3], [3, 5]], c=[2, 2])``
+  - *Just short:* ``sp.Gumbel.fit([5, 5])``, ``sp.Gumbel.fit([5, 3], c=[0, 1])``, ``sp.Gumbel.fit([10, 20], c=[-1, 1])``, ``sp.Gumbel.fit([[1, 3], [3, 5]], c=[2, 2])``
 
 - **LogNormal, Normal** (Without windows, any censoring)
 
@@ -1284,20 +1284,44 @@ Parametric regression
      - Is the fit in hand it?
      - In the code and the guide
    * - ``WeibullPH``
-     - Any censoring
+     - Any censoring, with a failure at a known age or between two
      - Likelihood
-     - Exact condition, *proven*: :doc:`Theorem 1 </proofs/regressions>`, :doc:`Theorem 3 </proofs/regressions>`
-     - One, for data that are fitted, *proven*: :doc:`Theorem 2 </proofs/regressions>`, :doc:`Theorem 3 </proofs/regressions>`
-     - Yes, from any start, or, with every unit looked at once, from one better than every flat law, *worked out, not checked by Lean*: :doc:`Theorem 4 </proofs/regressions>`, :doc:`Theorem 2 </proofs/weibull_direct_regressions>`
-     - At the fit, *worked out, not checked by Lean*: :doc:`Theorem 5 </proofs/regressions>`, :doc:`Theorem 3 </proofs/weibull_direct_regressions>`
+     - Exact condition, *proven*: :doc:`Theorem 1 </proofs/regressions>`
+     - One, for data that are fitted, *proven*: :doc:`Theorem 2 </proofs/regressions>`
+     - Yes, from any start, *worked out, not checked by Lean*: :doc:`Theorem 4 </proofs/regressions>`, :doc:`Theorem 2 </proofs/weibull_direct_regressions>`
+     - At the fit, *proven*: :doc:`Theorem 3 </proofs/weibull_direct_regressions>`
      - ``univariate/regression/_direct_weibull.py``, ``univariate/regression/_no_maximum.py``, ``univariate/regression/_fit_skeleton.py``, :doc:`Parametric Estimation`
-   * - ``WeibullAFT``, ``ExponentialPH``, ``ExponentialAFT``, ``GumbelPH``, ``PH(Geometric)``
+   * - ``WeibullAFT``
+     - Any censoring, with a failure at a known age or between two
+     - Likelihood
+     - Exact condition, *worked out, not checked by Lean*: :doc:`Theorem 1 </proofs/regressions>`
+     - One, for data that are fitted, *worked out, not checked by Lean*: :doc:`Theorem 2 </proofs/regressions>`, :doc:`Theorem 1 </proofs/weibull_direct_regressions>`
+     - Yes, from any start, *worked out, not checked by Lean*: :doc:`Theorem 4 </proofs/regressions>`, :doc:`Theorem 2 </proofs/weibull_direct_regressions>`
+     - At the fit, *proven*: :doc:`Theorem 3 </proofs/weibull_direct_regressions>`
+     - ``univariate/regression/_direct_weibull.py``, ``univariate/regression/_no_maximum.py``, ``univariate/regression/_fit_skeleton.py``, :doc:`Parametric Estimation`
+   * - ``WeibullPH``
+     - Units found failed or still running only
+     - Likelihood
+     - Exact condition, *proven*: :doc:`Theorem 3 </proofs/regressions>`
+     - One, for data that are fitted, *proven*: :doc:`Theorem 3 </proofs/regressions>`
+     - Yes, from any start better than every flat law, *worked out, not checked by Lean*: :doc:`Theorem 4 </proofs/regressions>`
+     - At the fit, *worked out, not checked by Lean*: :doc:`Theorem 5 </proofs/regressions>`
+     - ``univariate/regression/_direct_weibull.py``, ``univariate/regression/_no_maximum.py``, ``univariate/regression/_fit_skeleton.py``, :doc:`Parametric Estimation`
+   * - ``WeibullAFT``
+     - Units found failed or still running only
+     - Likelihood
+     - Exact condition, *worked out, not checked by Lean*: :doc:`Theorem 3 </proofs/regressions>`
+     - One, for data that are fitted, *worked out, not checked by Lean*: :doc:`Theorem 3 </proofs/regressions>`
+     - Yes, from any start better than every flat law, *worked out, not checked by Lean*: :doc:`Theorem 4 </proofs/regressions>`
+     - At the fit, *worked out, not checked by Lean*: :doc:`Theorem 5 </proofs/regressions>`
+     - ``univariate/regression/_direct_weibull.py``, ``univariate/regression/_no_maximum.py``, ``univariate/regression/_fit_skeleton.py``, :doc:`Parametric Estimation`
+   * - ``ExponentialPH``, ``ExponentialAFT``, ``GumbelPH``, ``PH(Geometric)``
      - Any censoring
      - Likelihood
      - Exact condition, *worked out, not checked by Lean*: :doc:`Theorem 1 </proofs/regressions>`, :doc:`Theorem 3 </proofs/regressions>`, :doc:`Theorem 6 </proofs/regressions>`
      - One, for data that are fitted, *worked out, not checked by Lean*: :doc:`Theorem 2 </proofs/regressions>`, :doc:`Theorem 3 </proofs/regressions>`, :doc:`Theorem 6 </proofs/regressions>`
-     - Yes, from any start, or, with every unit looked at once, from one better than every flat law, *worked out, not checked by Lean*: :doc:`Theorem 4 </proofs/regressions>`, :doc:`Theorem 6 </proofs/regressions>`, :doc:`Theorem 2 </proofs/weibull_direct_regressions>`
-     - At the fit, *worked out, not checked by Lean*: :doc:`Theorem 5 </proofs/regressions>`, :doc:`Theorem 3 </proofs/weibull_direct_regressions>`
+     - Yes, from any start, or, with every unit looked at once, from one better than every flat law, *worked out, not checked by Lean*: :doc:`Theorem 4 </proofs/regressions>`, :doc:`Theorem 6 </proofs/regressions>`
+     - At the fit, *worked out, not checked by Lean*: :doc:`Theorem 5 </proofs/regressions>`
      - ``univariate/regression/_direct_weibull.py``, ``univariate/regression/_no_maximum.py``, ``univariate/regression/_fit_skeleton.py``, :doc:`Parametric Estimation`
    * - ``ExponentialPH``, ``ExponentialAFT``, ``PH(Geometric)``
      - Failures and right censored rows with left truncation
@@ -1726,17 +1750,35 @@ Parametric regression
 
 *What the data need for a best answer to exist*
 
-- **WeibullPH** (Any censoring)
+- **WeibullPH** (Any censoring, with a failure at a known age or between two)
 
-  - *Exactly when:* (*proven*: :doc:`Theorem 1 </proofs/regressions>`, :doc:`Theorem 3 </proofs/regressions>`) There is no direction in which the coefficients and the baseline can be moved for ever, from any values, that never makes a row less likely and makes one likelier. Two cases to look for: a group in which nobody failed, whose coefficient runs off, and failures whose ages the covariates explain exactly, such as one failure age in each group. Where every unit was looked at once, those found failed must also be older, for their covariates, than those still running.
+  - *Exactly when:* (*proven*: :doc:`Theorem 1 </proofs/regressions>`) There is no direction in which the coefficients and the baseline can be moved for ever, from any values, that never makes a row less likely and makes one likelier. Two cases to look for: a group in which nobody failed, whose coefficient runs off, and failures whose ages the covariates explain exactly, such as one failure age in each group.
   - *Just enough:* ``sp.WeibullPH.fit([4, 7, 9], Z=[[0], [0], [1]])``
   - *Just short:* ``sp.WeibullPH.fit([4, 7, 9], Z=[[0], [0], [1]], c=[0, 0, 1])``, ``sp.WeibullPH.fit([4, 9], Z=[[0], [1]])``
 
-- **WeibullAFT, ExponentialPH, ExponentialAFT, GumbelPH, PH(Geometric)** (Any censoring)
+- **WeibullAFT** (Any censoring, with a failure at a known age or between two)
+
+  - *Exactly when:* (*worked out, not checked by Lean*: :doc:`Theorem 1 </proofs/regressions>`) There is no direction in which the coefficients and the baseline can be moved for ever, from any values, that never makes a row less likely and makes one likelier. Two cases to look for: a group in which nobody failed, whose coefficient runs off, and failures whose ages the covariates explain exactly, such as one failure age in each group.
+  - *Just enough:* ``sp.WeibullAFT.fit([4, 7, 9], Z=[[0], [0], [1]])``
+  - *Just short:* ``sp.WeibullAFT.fit([4, 7, 9], Z=[[0], [0], [1]], c=[0, 0, 1])``, ``sp.WeibullAFT.fit([4, 9], Z=[[0], [1]])``
+
+- **WeibullPH** (Units found failed or still running only)
+
+  - *Exactly when:* (*proven*: :doc:`Theorem 3 </proofs/regressions>`) There is no direction in which the coefficients and the baseline can be moved for ever, from any values, that never makes a row less likely and makes one likelier; and the units found failed are older, for their covariates, than those still running: the likelihood has to rise from the best law in which the age does not matter.
+  - *Just enough:* ``sp.WeibullPH.fit([4, 7, 9, 12, 15, 20], c=[1, -1, 1, -1, 1, -1], n=[5, 3, 3, 4, 2, 6], Z=[0, 0, 1, 1, 0, 1])``
+  - *Just short:* ``sp.WeibullPH.fit([4, 7, 9, 12], c=[-1, 1, -1, 1], Z=[0, 0, 1, 1])``
+
+- **WeibullAFT** (Units found failed or still running only)
+
+  - *Exactly when:* (*worked out, not checked by Lean*: :doc:`Theorem 3 </proofs/regressions>`) There is no direction in which the coefficients and the baseline can be moved for ever, from any values, that never makes a row less likely and makes one likelier; and the units found failed are older, for their covariates, than those still running: the likelihood has to rise from the best law in which the age does not matter.
+  - *Just enough:* ``sp.WeibullAFT.fit([4, 7, 9, 12, 15, 20], c=[1, -1, 1, -1, 1, -1], n=[5, 3, 3, 4, 2, 6], Z=[0, 0, 1, 1, 0, 1])``
+  - *Just short:* ``sp.WeibullAFT.fit([4, 7, 9, 12], c=[-1, 1, -1, 1], Z=[0, 0, 1, 1])``
+
+- **ExponentialPH, ExponentialAFT, GumbelPH, PH(Geometric)** (Any censoring)
 
   - *Exactly when:* (*worked out, not checked by Lean*: :doc:`Theorem 1 </proofs/regressions>`, :doc:`Theorem 3 </proofs/regressions>`, :doc:`Theorem 6 </proofs/regressions>`) There is no direction in which the coefficients and the baseline can be moved for ever, from any values, that never makes a row less likely and makes one likelier. Two cases to look for: a group in which nobody failed, whose coefficient runs off; and, but for an Exponential, failures whose ages the covariates explain exactly, such as one failure age in each group. Where every unit was looked at once, those found failed must also be older, for their covariates, than those still running.
-  - *Just enough:* ``sp.WeibullAFT.fit([4, 7, 9], Z=[[0], [0], [1]])``, ``sp.ExponentialPH.fit([4, 9], Z=[[0], [1]])``
-  - *Just short:* ``sp.WeibullAFT.fit([4, 7, 9], Z=[[0], [0], [1]], c=[0, 0, 1])``, ``sp.WeibullAFT.fit([4, 9], Z=[[0], [1]])``, ``sp.ExponentialPH.fit([4, 9], Z=[[0], [1]], c=[0, 1])``
+  - *Just enough:* ``sp.GumbelPH.fit([4, 7, 9], Z=[[0], [0], [1]])``, ``sp.ExponentialPH.fit([4, 9], Z=[[0], [1]])``
+  - *Just short:* ``sp.GumbelPH.fit([4, 7, 9], Z=[[0], [0], [1]], c=[0, 0, 1])``, ``sp.GumbelPH.fit([4, 9], Z=[[0], [1]])``, ``sp.ExponentialPH.fit([4, 9], Z=[[0], [1]], c=[0, 1])``
 
 - **ExponentialPH, ExponentialAFT, PH(Geometric)** (Failures and right censored rows with left truncation)
 
@@ -1981,9 +2023,22 @@ Parametric regression
 
 *What Lean has checked*
 
-- **WeibullPH** (Any censoring)
+- **WeibullPH** (Any censoring, with a failure at a known age or between two)
 
-  - *Is there a best answer?* ``ph_best_iff_no_windows``, ``ph_best_iff_only_censored``
+  - *Is there a best answer?* ``ph_best_iff_no_windows``
+  - *How many peaks?* ``ph_one_top_no_windows``, ``ph_top_is_best_no_windows``
+  - *Does a climb with halved steps reach it?* In part only. Lean has that Newton's steps with halving go to it, from any start (``weibull_regression_newton``), and not that every climb does.
+  - *Is the fit in hand it?* ``weibull_regression_look``
+
+- **WeibullAFT** (Any censoring, with a failure at a known age or between two)
+
+  - *How many peaks?* In part only. Lean has that there is one best answer at most (``weibull_aft_none_or_many``), and not that there is no lower peak beside it.
+  - *Does a climb with halved steps reach it?* In part only. Lean has that Newton's steps with halving go to it, from any start (``weibull_aft_newton``), and not that every climb does.
+  - *Is the fit in hand it?* ``weibull_aft_look``
+
+- **WeibullPH** (Units found failed or still running only)
+
+  - *Is there a best answer?* ``ph_best_iff_only_censored``
   - *How many peaks?* ``ph_one_top_no_windows``, ``ph_top_is_best_no_windows``
 
 - **WeibullPH** (Failures and right censored rows, with left truncation)

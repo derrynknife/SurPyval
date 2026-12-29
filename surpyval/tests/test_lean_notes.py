@@ -79,13 +79,24 @@ def test_what_was_changed_after_it_was_read_is_told(script, monkeypatch):
 
 def test_the_entries_are_python(script):
     found, _ = _note(script, "Read: READY at abc1234\n")
-    text = script.block({"proofs/area": found})
+    text = script.block({"proofs/area": [found]})
     made = eval(
         f"{{\n{text}}}", {"_in_lean": lambda by, but="": (by.split(), but)}
     )
     assert made["proofs/area"]["Lemma A1"] == ((["helper"], "the Gumbel"),)
     assert made["proofs/area"]["Theorem 1"] == ((["one_best"], ""),)
     assert max(map(len, text.splitlines())) < 80
+
+
+def test_a_page_can_have_a_note_for_a_part(script):
+    path = script.LEAN / "notes" / "area_far_ends.md"
+    path.write_text(NOTE.format(ready="Read: READY at abc1234\n"))
+    assert script.page_of(path).name == "area.rst"
+    found, told = script.read(path)
+    assert set(found) == {"Theorem 1", "Theorem 2", "Lemma A1"} and not told
+    text = script.block({"proofs/area": [found, found]})
+    made = eval(f"{{\n{text}}}", {"_in_lean": lambda by, but="": by})
+    assert made["proofs/area"]["Theorem 1"] == ("one_best", "one_best")
 
 
 def test_the_list_is_in_step_with_the_notes():
