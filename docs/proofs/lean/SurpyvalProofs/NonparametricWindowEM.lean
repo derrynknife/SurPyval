@@ -44,6 +44,23 @@ lemma eventually_of_cluster (hK : IsCompact K) (hx : ∀ t, x t ∈ K) {P : X �
   obtain ⟨t, h3, h4⟩ := h2.exists
   exact h3 h4
 
+/-- If a continuous function has its values in the closed set `F` at every place that the sequence comes back to, its values along the
+sequence come back to numbers of `F` only. -/
+lemma cluster_value (hK : IsCompact K) (hx : ∀ t, x t ∈ K) {g : X → ℝ} (hg : ∀ y ∈ K, ContinuousAt g y) {F : Set ℝ} (hF : IsClosed F)
+    (h : ∀ y ∈ K, MapClusterPt y atTop x → g y ∈ F) {c : ℝ} (hc : MapClusterPt c atTop fun t => g (x t)) : c ∈ F := by
+  by_contra hno
+  obtain ⟨d, hd, hball⟩ := Metric.isOpen_iff.1 hF.isOpen_compl c hno
+  have h1 := eventually_of_cluster hK hx (P := fun z => g z ∉ Metric.ball c (d / 2)) fun y hy hyc => by
+    filter_upwards [hg y hy (Metric.ball_mem_nhds _ (half_pos hd))] with z hz hz'
+    refine hball ?_ (h y hy hyc)
+    have hz : dist (g z) (g y) < d / 2 := hz
+    have hz' : dist (g z) c < d / 2 := hz'
+    rw [Metric.mem_ball]
+    calc dist (g y) c ≤ dist (g y) (g z) + dist (g z) c := dist_triangle _ _ _
+      _ < d := by rw [dist_comm (g y)]; linarith
+  obtain ⟨t, h2, h3⟩ := ((hc.frequently (Metric.ball_mem_nhds c (half_pos hd))).and_eventually h1).exists
+  exact h3 h2
+
 /-- If a continuous function has the value `c` at every place that the sequence comes back to, it goes to `c`. -/
 lemma tendsto_of_cluster (hK : IsCompact K) (hx : ∀ t, x t ∈ K) {g : X → ℝ} {c : ℝ} (hg : ∀ y ∈ K, ContinuousAt g y)
     (h : ∀ y ∈ K, MapClusterPt y atTop x → g y = c) : Tendsto (fun t => g (x t)) atTop (𝓝 c) := by
@@ -300,6 +317,13 @@ lemma continuousAt_step [Nonempty ι] (hn : ∀ i, 0 < n i) (hS : ∀ i, 0 < mas
     continuousAt_const.div (continuous_massOf (W i)).continuousAt (hW i).ne'
   exact (continuous_apply k).continuousAt.mul (continuousAt_const.add ((continuousAt_slope hS hW k).div hM (size_pos hn hW).ne'))
 
+lemma level_of_fixed [Nonempty ι] (hn : ∀ i, 0 < n i) (hW : ∀ i, 0 < massOf p (W i)) (h : windowStep S W n p = p) (k : κ) : p k * pieceSlope S W n p k = 0 := by
+  have h1 := congrFun h k
+  have M := (size_pos hn hW).ne'
+  have : p k * (pieceSlope S W n p k / size W n p) = 0 := by unfold windowStep at h1; linarith
+  rw [← mul_div_assoc, div_eq_zero_iff] at this
+  exact this.resolve_right M
+
 /-- What all masses of the EM have in common, from the first on: they stay in a compact set on which every support has mass, no
 piece loses all of its mass, the likelihood rises to a limit, and every place that they come back to is left as it is by a step. -/
 structure Path (S W : ι → Set κ) (n : ι → ℝ) (x : ℕ → κ → ℝ) (K : Set (κ → ℝ)) (L : ℝ) : Prop where
@@ -355,6 +379,176 @@ lemma exists_path [Nonempty ι] (hSW : ∀ i, S i ⊆ W i) (hS : ∀ i, (S i).No
     simp only [hx]
   exact cluster_of_tendsto lim' h2
 
+/-- **Theorem 17** where every support is one piece: every place that the masses come back to is a best answer. -/
+lemma cluster_best_exact [Nonempty ι] (hSW : ∀ i, S i ⊆ W i) (hcov : ∀ k, ∃ i, k ∈ S i) (hn : ∀ i, 0 < n i) (h1 : ∀ i, ∃ k, S i = {k})
+    {x : ℕ → κ → ℝ} {K : Set (κ → ℝ)} {L : ℝ} (h : Path S W n x K L) (hp : p ∈ K) (hc : MapClusterPt p atTop x) : PieceBest S W n p := by
+  choose y hy using h1
+  have e : S = NonparametricExactPeaks.at_ y := funext hy
+  have pos : ∀ k, 0 < p k := fun k => by
+    obtain ⟨i, hi⟩ := hcov k
+    have := h.support p hp i
+    rw [hy i] at hi this
+    rw [massOf_singleton] at this; rw [show k = y i from hi]; exact this
+  have hW : ∀ i, 0 < massOf p (W i) := fun i => (h.support p hp i).trans_le (massOf_mono (h.masses p hp).1 (hSW i))
+  have level := level_of_fixed hn hW (h.fixed p hp hc)
+  subst e
+  exact NonparametricExactPeaks.exact_flat_best (fun i => hSW i rfl) (fun k => let ⟨i, hi⟩ := hcov k; ⟨i, (show k = y i from hi).symm⟩) hn pos
+    fun k => (mul_eq_zero.1 (level k)).resolve_left (pos k).ne'
+
+section OneSide
+
+open NonparametricOneSided
+
+variable [LinearOrder κ]
+
+open Classical in
+/-- The slope in the steps of the hazard: what the odds add to at `k`, less the count of those who outlived it. -/
+noncomputable def hazardSlope (S W : ι → Set κ) (n : ι → ℝ) (k : κ) (p : κ → ℝ) : ℝ := ∑ i, (if k ∈ S i then n i * odds S p i else 0) - outlived S W n k
+
+lemma continuousAt_hazardSlope (hS : ∀ i, 0 < massOf p (S i)) (k : κ) : ContinuousAt (hazardSlope S W n k) p := by
+  classical
+  refine ContinuousAt.sub (tendsto_finsetSum _ fun i _ => ?_) continuousAt_const
+  split_ifs
+  · exact continuousAt_const.mul ((continuous_massOf _).continuousAt.div (continuous_massOf _).continuousAt (hS i).ne')
+  · exact tendsto_const_nhds
+
+/-- **Theorem 17** where the windows are open on one side: every place that the masses come back to is a best answer. -/
+lemma cluster_best_late [Nonempty ι] (hl : LateRows S W n) {x : ℕ → κ → ℝ} (hx : ∀ t, x (t + 1) = windowStep S W n (x t))
+    {K : Set (κ → ℝ)} {L : ℝ} (h : Path S W n x K L) (hp : p ∈ K) (hc : MapClusterPt p atTop x) : PieceBest S W n p := by
+  classical
+  have hn := hl.weight
+  have hWin : ∀ q ∈ K, ∀ i, 0 < massOf q (W i) := fun q hq i => (h.support q hq i).trans_le (massOf_mono (h.masses q hq).1 (hl.sub i))
+  have level : ∀ q ∈ K, MapClusterPt q atTop x → ∀ k, q k * pieceSlope S W n q k = 0 := fun q hq hc =>
+    level_of_fixed hn (hWin q hq) (h.fixed q hq hc)
+  have balance : ∀ q ∈ K, MapClusterPt q atTop x → ∀ k, hazardSlope S W n k q = pieceSlope S W n q k * massOf q {j | k < j} := fun q hq hc k =>
+    odds_balance hl (h.support q hq) (hWin q hq) (level q hq hc) k
+  -- at all these places the slope in the hazard is the same
+  have same : ∀ k, ∀ q ∈ K, MapClusterPt q atTop x → hazardSlope S W n k q = hazardSlope S W n k p := fun k q hq hqc => by
+    -- it depends on the pieces with mass only, of which there are finitely many sets
+    let F : Set ℝ := hazardSlope S W n k '' {q | q ∈ K ∧ MapClusterPt q atTop x}
+    have hF : F.Finite := by
+      have : ∀ q r, q ∈ K → MapClusterPt q atTop x → r ∈ K → MapClusterPt r atTop x → {k | 0 < q k} = {k | 0 < r k} → hazardSlope S W n k q = hazardSlope S W n k r := by
+        intro q r hq hqc hr hrc hJ
+        have ho := one_sided_same_odds hl (h.masses r hr).1 (h.support r hr) (level r hr hrc) (h.masses q hq).1 (h.support q hq)
+          (fun k hk => by have : k ∈ {k | 0 < q k} := hk; rwa [hJ] at this) (by rw [h.value q hq hqc, h.value r hr hrc])
+        unfold hazardSlope; simp only [ho]
+      let f : Set κ → ℝ := fun J => if hJ : ∃ q, (q ∈ K ∧ MapClusterPt q atTop x) ∧ {k | 0 < q k} = J then hazardSlope S W n k hJ.choose else 0
+      refine (Set.finite_range f).subset ?_
+      rintro _ ⟨q, ⟨hq, hqc⟩, rfl⟩
+      have hJ : ∃ r, (r ∈ K ∧ MapClusterPt r atTop x) ∧ {k | 0 < r k} = {k | 0 < q k} := ⟨q, ⟨hq, hqc⟩, rfl⟩
+      refine ⟨{k | 0 < q k}, ?_⟩
+      simp only [f]
+      rw [dite_eq_left hJ]
+      exact this _ _ hJ.choose_spec.1.1 hJ.choose_spec.1.2 hq hqc hJ.choose_spec.2
+    have cont : ∀ q ∈ K, ContinuousAt (hazardSlope S W n k) q := fun q hq => continuousAt_hazardSlope (h.support q hq) k
+    -- its steps go to 0
+    have steps : Tendsto (fun t => hazardSlope S W n k (x (t + 1)) - hazardSlope S W n k (x t)) atTop (𝓝 0) := by
+      have := tendsto_of_cluster h.compact h.mem (g := fun q => hazardSlope S W n k (windowStep S W n q) - hazardSlope S W n k q) (c := 0)
+        (fun q hq => ?_) fun q hq hqc => by rw [h.fixed q hq hqc, sub_self]
+      · simpa only [hx] using this
+      · have c1 := continuousAt_step hn (h.support q hq) (hWin q hq)
+        have pos : ∀ i, 0 < massOf (windowStep S W n q) (S i) := fun i => by
+          obtain ⟨j, hj, hj0⟩ := (massOf_pos (h.masses q hq).1).1 (h.support q hq i)
+          exact (massOf_pos (windowStep_nonneg hn (h.masses q hq).1 (hWin q hq))).2
+            ⟨j, hj, windowStep_pos hn (h.masses q hq).1 (h.support q hq) (hWin q hq) ⟨i, hj⟩ hj0⟩
+        exact (ContinuousAt.comp (f := windowStep S W n) (continuousAt_hazardSlope pos k) c1).sub (cont q hq)
+    exact one_cluster steps hF (fun c hcc => cluster_value h.compact h.mem cont hF.isClosed (fun q hq hqc => ⟨q, ⟨hq, hqc⟩, rfl⟩) hcc)
+      (hqc.continuousAt_comp (cont q hq)) (hc.continuousAt_comp (cont p hp))
+  -- so it is nowhere above 0
+  have noneg : ∀ k, hazardSlope S W n k p ≤ 0 := fun k => by
+    by_contra hpos
+    have hpos := not_le.1 hpos
+    have dpos : ∀ q ∈ K, MapClusterPt q atTop x → 0 < pieceSlope S W n q k := fun q hq hqc => by
+      have h1 := balance q hq hqc k
+      rw [same k q hq hqc] at h1
+      exact pos_of_mul_pos_left (h1 ▸ hpos) (massOf_nonneg (h.masses q hq).1 _)
+    -- the mass of `k` goes to 0
+    have zero : Tendsto (fun t => x t k) atTop (𝓝 0) := tendsto_of_cluster h.compact h.mem (g := fun q => q k)
+      (fun q _ => (continuous_apply k).continuousAt) fun q hq hqc => (mul_eq_zero.1 (level q hq hqc k)).resolve_right (dpos q hq hqc).ne'
+    -- but it rises from some step on
+    have up : ∀ᶠ t in atTop, 0 < pieceSlope S W n (x t) k := eventually_of_cluster h.compact h.mem (P := fun q => 0 < pieceSlope S W n q k)
+      fun q hq hqc => (continuousAt_slope (h.support q hq) (hWin q hq) k).eventually (lt_mem_nhds (dpos q hq hqc))
+    obtain ⟨T, hT⟩ := eventually_atTop.1 up
+    have rise : ∀ m, x T k ≤ x (T + m) k := fun m => by
+      induction m with
+      | zero => exact le_rfl
+      | succ m ih =>
+        refine ih.trans ?_
+        rw [← add_assoc, hx]
+        have M := size_pos hn (hWin _ (h.mem (T + m)))
+        have := hT (T + m) (Nat.le_add_right T m)
+        exact le_mul_of_one_le_right (h.pos _ k).le (by linarith [div_pos this M])
+    have : x T k ≤ 0 := ge_of_tendsto zero (eventually_atTop.2 ⟨T, fun t ht => by have := rise (t - T); rwa [Nat.add_sub_cancel' ht] at this⟩)
+    exact absurd (h.pos T k) (not_lt.2 this)
+  -- and then no slope in a mass is above 0
+  have hpm := h.masses p hp
+  have lev := level p hp hc
+  refine one_sided_flat_best hl hpm.1 (h.support p hp) fun k => ?_
+  rcases (massOf_nonneg hpm.1 {j | k < j}).eq_or_lt with h0 | h0
+  · -- no mass after `k`: compare with the last piece with mass
+    obtain ⟨i0⟩ := ‹Nonempty ι›
+    obtain ⟨m, hm, hmax⟩ := (Finset.univ.filter fun j => 0 < p j).exists_max_image id (by
+      obtain ⟨j, -, hj⟩ := (massOf_pos hpm.1).1 (h.support p hp i0); exact ⟨j, Finset.mem_filter.2 ⟨Finset.mem_univ j, hj⟩⟩)
+    have hm0 : 0 < p m := (Finset.mem_filter.1 hm).2
+    have hmk : m ≤ k := not_lt.1 fun hkm => by
+      have := le_massOf hpm.1 (show m ∈ {j | k < j} from hkm); linarith
+    have dm : pieceSlope S W n p m = 0 := (mul_eq_zero.1 (lev m)).resolve_left hm0.ne'
+    rw [← dm]
+    unfold pieceSlope
+    refine sub_le_sub (Finset.sum_le_sum fun i _ => ?_) (Finset.sum_le_sum fun i _ => ?_)
+    · have t0 : 0 ≤ n i / massOf p (S i) := (div_pos (hn i) (h.support p hp i)).le
+      by_cases hk : k ∈ S i
+      · obtain ⟨j, hj, hj0⟩ := (massOf_pos hpm.1).1 (h.support p hp i)
+        have hjm : j ≤ m := hmax j (Finset.mem_filter.2 ⟨Finset.mem_univ j, hj0⟩)
+        rw [ite_eq_left hk, ite_eq_left ((hl.run i).out hj hk ⟨hjm, hmk⟩)]
+      · rw [ite_eq_right hk]; split_ifs; exacts [t0, le_rfl]
+    · have t0 : 0 ≤ n i / massOf p (W i) := (div_pos (hn i) (hWin p hp i)).le
+      by_cases hk : m ∈ W i
+      · rw [ite_eq_left hk, ite_eq_left (hl.open_end i hmk hk)]
+      · rw [ite_eq_right hk]; split_ifs; exacts [t0, le_rfl]
+  · have := noneg k
+    rw [balance p hp hc k] at this
+    exact nonpos_of_mul_nonpos_left this h0
+
+end OneSide
+
+lemma converges_of_steps [Nonempty ι] [LinearOrder κ] (hSW : ∀ i, S i ⊆ W i) (hS : ∀ i, (S i).Nonempty) (hcov : ∀ k, ∃ i, k ∈ S i) (hn : ∀ i, 0 < n i)
+    (hA : ∀ A : Set κ, A.Nonempty → ClosedSet S W A → ∀ i, (W i ∩ A).Nonempty)
+    (hside : ((∀ i, (S i).OrdConnected) ∧ ((∀ i, IsUpperSet (W i)) ∨ ∀ i, IsLowerSet (W i))) ∨ ∀ i, ∃ k, S i = {k})
+    {x : ℕ → κ → ℝ} (hx : ∀ t, x (t + 1) = windowStep S W n (x t)) (hp0 : IsMasses (x 0)) (h0 : ∀ k, 0 < x 0 k) :
+    (Monotone fun t => pieceLik S W n (x t)) ∧ ∃ p, PieceBest S W n p ∧ Tendsto (fun t => pieceLik S W n (x t)) atTop (𝓝 (pieceLik S W n p)) ∧
+        ∀ q, MapClusterPt q atTop x → IsMasses q ∧ PieceBest S W n q := by
+  obtain ⟨K, L, h⟩ := exists_path hSW hS hcov hn hA hx hp0 h0
+  have best : ∀ q ∈ K, MapClusterPt q atTop x → PieceBest S W n q := fun q hq hqc => by
+    rcases hside with ⟨hrun, hup | hlow⟩ | hone
+    · exact cluster_best_late ⟨hSW, hS, hrun, hup, hn⟩ hx h hq hqc
+    · exact cluster_best_late (κ := κᵒᵈ) ⟨hSW, hS, fun i => (hrun i).dual, fun i => (hlow i).toDual, hn⟩ hx h hq hqc
+    · exact cluster_best_exact hSW hcov hn hone h hq hqc
+  have all : ∀ q, MapClusterPt q atTop x → q ∈ K := fun q hqc => by
+    by_contra hq
+    obtain ⟨t, ht⟩ := (hqc.frequently (h.compact.isClosed.isOpen_compl.mem_nhds hq)).exists
+    exact ht (h.mem t)
+  obtain ⟨p, hp, hpc⟩ := h.compact.exists_mapClusterPt (f := atTop) (u := x) (by rw [le_principal_iff, mem_map]; exact univ_mem' h.mem)
+  refine ⟨monotone_nat_of_le_succ fun t => ?_, p, best p hp hpc, by rw [h.value p hp hpc]; exact h.limit, fun q hqc => ⟨h.masses q (all q hqc), best q (all q hqc) hqc⟩⟩
+  rw [hx]; exact (window_em_never_falls hSW hcov hn (h.masses _ (h.mem t)) (h.support _ (h.mem t))).1
+
+/-- **Theorem 17** of nonparametric.rst. Let every closed set of pieces that is not empty meet every window (the condition of
+Theorem 9), and let every window be open on the same side, or every support be one piece. From masses that are all above 0 the
+steps of the EM with truncation raise the likelihood, or leave it, at each step; it goes to its highest value; and every place that
+the masses come back to is a best answer. (Every piece is in some support, as the page has them. For windows that all start at
+the first piece take the order of the pieces the other way round.) -/
+theorem window_em_converges [Nonempty ι] [LinearOrder κ] (hSW : ∀ i, S i ⊆ W i) (hS : ∀ i, (S i).Nonempty) (hcov : ∀ k, ∃ i, k ∈ S i) (hn : ∀ i, 0 < n i)
+    (hA : ∀ A : Set κ, A.Nonempty → ClosedSet S W A → ∀ i, (W i ∩ A).Nonempty)
+    (hside : ((∀ i, (S i).OrdConnected) ∧ ((∀ i, IsUpperSet (W i)) ∨ ∀ i, IsLowerSet (W i))) ∨ ∀ i, ∃ k, S i = {k})
+    (hp0 : IsMasses p0) (h0 : ∀ k, 0 < p0 k) :
+    (Monotone fun t => pieceLik S W n ((windowStep S W n)^[t] p0)) ∧
+      ∃ p, PieceBest S W n p ∧ Tendsto (fun t => pieceLik S W n ((windowStep S W n)^[t] p0)) atTop (𝓝 (pieceLik S W n p)) ∧
+        ∀ q, MapClusterPt q atTop (fun t => (windowStep S W n)^[t] p0) → IsMasses q ∧ PieceBest S W n q :=
+  converges_of_steps (x := fun t => (windowStep S W n)^[t] p0) hSW hS hcov hn hA hside (fun _ => Function.iterate_succ_apply' _ _ _) hp0 h0
+
 end All
+
+#print axioms window_em_never_falls
+#print axioms window_em_converges
 
 end Surpyval.NonparametricWindowEM
