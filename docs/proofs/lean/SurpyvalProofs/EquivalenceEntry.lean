@@ -411,39 +411,42 @@ lemma within_row {R : Row} (hR : R.Legal) {e : Option (ℝ × ℝ)} (he : ∀ l,
           rwa [h7] at h6
   | _ => exact hrow ▸ plain (.inl (by rw [hrow]; simp))
 
+/-- No parameters give every row the chance 1, if some unit is known to have failed. -/
+lemma lik_lt_one {W : Watched ι} (hW : W.Legal) (hf : ∃ i, KnownFailed (W.data.row i)) (hn : ∀ i r, W.data.row i ≠ .failedAt r) {t0 a0 b0 : ℝ} (ht0 : t0 ∈ Ico (0 : ℝ) 1) (hb0 : 0 < b0) : W.lik K (age t0) a0 b0 < 1 := by
+  have each := fun i => given_le_one (K := K) (a := a0) (hW.data.rows i) (hn i) (hW.entry i) ⟨ht0.1, ht0.2.le⟩ hb0
+  obtain ⟨j, hj⟩ := hf
+  classical
+  rw [Watched.lik, ← Finset.mul_prod_erase _ _ (Finset.mem_univ j)]
+  have h1 : given K (age t0) a0 b0 (W.entry j) (W.data.row j) ^ W.data.n j < 1 := rpow_lt_one (each j).1 ((each j).2.2 hj) (hW.data.weights j)
+  have h2 : ∏ i ∈ Finset.univ.erase j, given K (age t0) a0 b0 (W.entry i) (W.data.row i) ^ W.data.n i ≤ 1 :=
+    Finset.prod_le_one₀ (fun i _ => rpow_nonneg (each i).1 _) fun i _ => rpow_le_one (each i).1 (each i).2.1 (hW.data.weights i).le
+  have h3 : 0 ≤ ∏ i ∈ Finset.univ.erase j, given K (age t0) a0 b0 (W.entry i) (W.data.row i) ^ W.data.n i := Finset.prod_nonneg fun i _ => rpow_nonneg (each i).1 _
+  have h4 : 0 ≤ given K (age t0) a0 b0 (W.entry j) (W.data.row j) ^ W.data.n j := rpow_nonneg (each j).1 _
+  nlinarith
+
+/-- An age inside every range at one share below 1 is so at a share between the ends. -/
+lemma within_near {W : Watched ι} {t T : ℝ} (ht : t ∈ Ico (0 : ℝ) 1) (hs : ∀ i, Within t T (W.data.row i)) : ∃ u ∈ Ioo (0 : ℝ) 1, ∀ i, Within u T (W.data.row i) := by
+  have near : ∀ i, ∀ᶠ u in 𝓝 t, Within u T (W.data.row i) := fun i => by
+    have hi := hs i
+    cases hrow : W.data.row i with
+    | failedAt r => rw [hrow] at hi; exact hi.elim
+    | running r => rw [hrow] at hi; exact (cont_age_at r).continuousAt.eventually (gt_mem_nhds hi)
+    | failedBy r => rw [hrow] at hi; exact (cont_age_at r).continuousAt.eventually (lt_mem_nhds hi)
+    | failedBetween l r =>
+      rw [hrow] at hi
+      exact ((cont_age_at l).continuousAt.eventually (gt_mem_nhds hi.1)).and ((cont_age_at r).continuousAt.eventually (lt_mem_nhds hi.2))
+  have right : ∀ᶠ u in 𝓝[>] t, u ∈ Ioo (0 : ℝ) 1 := by
+    filter_upwards [Ioo_mem_nhdsGT ht.2] with u hu using ⟨ht.1.trans_lt hu.1, hu.2⟩
+  obtain ⟨u, h1, h2⟩ := (right.and ((eventually_all.2 near).filter_mono nhdsWithin_le_nhds)).exists
+  exact ⟨u, h1, h2⟩
+
 /-- **Proposition 1** of equivalence_ageing.rst, its second statement: with no failure at a known age, but some unit known to have failed, there is no best answer if at some `k` (a share below 1) one age is inside every range, at no end of it. Late entry or not. (The page does not name the unit
 known to have failed. Without one a clock that stood still can give every row the chance 1.) -/
 theorem no_failure_no_best {W : Watched ι} (hW : W.Legal) (hf : ∃ i, KnownFailed (W.data.row i)) {t T : ℝ} (ht : t ∈ Ico (0 : ℝ) 1) (hT : 0 < T) (hs : ∀ i, Within t T (W.data.row i)) :
     ¬∃ t₀ ∈ Ico (0 : ℝ) 1, ∃ a₀ b₀, 0 < b₀ ∧ ∀ t' ∈ Ico (0 : ℝ) 1, ∀ a b, 0 < b → W.lik K (age t') a b ≤ W.lik K (age t₀) a₀ b₀ := by
   rintro ⟨t0, ht0, a0, b0, hb0, hmax⟩
-  have hn : ∀ i r, W.data.row i ≠ .failedAt r := fun i r h => by have := hs i; rw [h] at this; exact this
-  -- the best one is below 1
-  have hlt : W.lik K (age t0) a0 b0 < 1 := by
-    have each := fun i => given_le_one (K := K) (a := a0) (hW.data.rows i) (hn i) (hW.entry i) ⟨ht0.1, ht0.2.le⟩ hb0
-    obtain ⟨j, hj⟩ := hf
-    classical
-    rw [Watched.lik, ← Finset.mul_prod_erase _ _ (Finset.mem_univ j)]
-    have h1 : given K (age t0) a0 b0 (W.entry j) (W.data.row j) ^ W.data.n j < 1 := rpow_lt_one (each j).1 ((each j).2.2 hj) (hW.data.weights j)
-    have h2 : ∏ i ∈ Finset.univ.erase j, given K (age t0) a0 b0 (W.entry i) (W.data.row i) ^ W.data.n i ≤ 1 :=
-      Finset.prod_le_one₀ (fun i _ => rpow_nonneg (each i).1 _) fun i _ => rpow_le_one (each i).1 (each i).2.1 (hW.data.weights i).le
-    have h3 : 0 ≤ ∏ i ∈ Finset.univ.erase j, given K (age t0) a0 b0 (W.entry i) (W.data.row i) ^ W.data.n i := Finset.prod_nonneg fun i _ => rpow_nonneg (each i).1 _
-    have h4 : 0 ≤ given K (age t0) a0 b0 (W.entry j) (W.data.row j) ^ W.data.n j := rpow_nonneg (each j).1 _
-    nlinarith
-  -- a share between the ends at which `T` is still inside every range
-  obtain ⟨u, hu, hall⟩ : ∃ u ∈ Ioo (0 : ℝ) 1, ∀ i, Within u T (W.data.row i) := by
-    have near : ∀ i, ∀ᶠ u in 𝓝 t, Within u T (W.data.row i) := fun i => by
-      have hi := hs i
-      cases hrow : W.data.row i with
-      | failedAt r => exact absurd hrow (hn i r)
-      | running r => rw [hrow] at hi; exact (cont_age_at r).continuousAt.eventually (gt_mem_nhds hi)
-      | failedBy r => rw [hrow] at hi; exact (cont_age_at r).continuousAt.eventually (lt_mem_nhds hi)
-      | failedBetween l r =>
-        rw [hrow] at hi
-        exact ((cont_age_at l).continuousAt.eventually (gt_mem_nhds hi.1)).and ((cont_age_at r).continuousAt.eventually (lt_mem_nhds hi.2))
-    have right : ∀ᶠ u in 𝓝[>] t, u ∈ Ioo (0 : ℝ) 1 := by
-      filter_upwards [Ioo_mem_nhdsGT ht.2] with u hu using ⟨ht.1.trans_lt hu.1, hu.2⟩
-    obtain ⟨u, h1, h2⟩ := (right.and ((eventually_all.2 near).filter_mono nhdsWithin_le_nhds)).exists
-    exact ⟨u, h1, h2⟩
+  have hlt := lik_lt_one (K := K) hW hf (fun i r h => by have := hs i; rw [h] at this; exact this) ht0 hb0 (a0 := a0)
+  obtain ⟨u, hu, hall⟩ := within_near ht hs
   choose g g1 g2 using fun i => within_row (K := K) (hW.data.rows i) (hW.entry i) hu hT (hall i)
   have lim : Tendsto (fun b => ∏ i, g i b ^ W.data.n i) atTop (𝓝 1) := by
     have := tendsto_finsetProd Finset.univ fun i _ => (g1 i).rpow_const (p := W.data.n i) (.inr (hW.data.weights i).le)
