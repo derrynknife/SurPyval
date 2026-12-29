@@ -101,17 +101,28 @@ FAR = 1e8
 #: taken for one that came to rest (a JointFrailty whose ``terminal_scale``
 #: ended there had a lower end of 0.0098 for its ``terminal_shape``, with no
 #: warning, where the profile is under the critical value all the way to 0).
+#: A parameter whose best value is 0 (a repair's ``rho``, a frailty variance)
+#: comes to the bottom too, and is at rest there: the likelihood at 0 itself
+#: tells the two apart (``LikelihoodRatioSearches._lr_at_rest``).
 LOWEST = 1e-300
 
 
-def is_far(theta: npt_like, theta_hat: npt_like) -> bool:
+def is_far(
+    theta: npt_like,
+    theta_hat: npt_like,
+    at_rest: Callable[[int], bool] | None = None,
+) -> bool:
     """Whether a root at ``theta`` (every parameter) is far from the
-    estimate ``theta_hat`` (``FAR``)."""
-    for t, h in zip(np.asarray(theta, float), np.asarray(theta_hat, float)):
+    estimate ``theta_hat`` (``FAR``). ``at_rest`` says of a parameter at the
+    bottom of the doubles (``LOWEST``), by its place, whether it is there
+    because its best value is 0: it is not far then."""
+    pairs = zip(np.asarray(theta, float), np.asarray(theta_hat, float))
+    for j, (t, h) in enumerate(pairs):
         if not np.isfinite(t):
             return True
         if t != 0.0 and abs(t) < LOWEST:
-            return True
+            if at_rest is None or not at_rest(j):
+                return True
         scale = max(abs(h), 1.0)
         if abs(t) > FAR * scale:
             return True
@@ -228,15 +239,17 @@ def check_root(
     coords: Sequence[Any],
     crit: float,
     resolved: float,
+    at_rest: Callable[[int], bool] | None = None,
 ) -> tuple[bool, float]:
     """Whether a walk's root at ``theta`` stands: ``(kept, deviance)``,
     the deviance at 50 digits (``deviance_at``; ``nan`` where not
-    checked). A root that is not far (``is_far``) is kept unchecked. A
+    checked). A root that is not far (``is_far``, with its ``at_rest``) is
+    kept unchecked. A
     far root of a family with no likelihood at 50 digits (``neg_ll``
     ``None``) is not kept: it lies beyond where the doubles resolve the
     parameters, and nothing shows it is a crossing (the maintainer's
     "only where proven"; the coordinator for the parent, 11 Dec 2026)."""
-    if not is_far(theta, theta_hat):
+    if not is_far(theta, theta_hat, at_rest):
         return True, float("nan")
     if neg_ll is None:
         return False, float("nan")

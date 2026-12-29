@@ -102,6 +102,12 @@ def test_a_root_at_the_bottom_of_the_doubles_is_far():
     for high in (lowest, np.nextafter(lowest, 1.0)):
         assert not precision.is_far([2.0, high, 0.0], hat)
         assert not precision.is_far([2.0, 0.5, -high], hat)
+    # (one that rests there because its best value is 0 is not far, and says
+    # nothing of the others)
+    at_rest = [2.0, 0.5, tiny]
+    assert not precision.is_far(at_rest, hat, lambda j: j == 2)
+    assert precision.is_far([2.0, tiny, tiny], hat, lambda j: j == 2)
+    assert precision.is_far([3e8, 0.5, tiny], hat, lambda j: j == 2)
 
 
 @needs_mpmath

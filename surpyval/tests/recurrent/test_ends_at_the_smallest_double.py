@@ -1,10 +1,12 @@
-"""A likelihood-ratio search of a joint frailty model that ends at the bottom
-of the doubles."""
+"""Likelihood-ratio searches in which a parameter comes to the bottom of the
+doubles: on its way to a limit, or at rest because its best value is 0."""
+
+import warnings
 
 import numpy as np
 import pytest
 
-from surpyval.recurrent import JointFrailty
+from surpyval.recurrent import ARA, JointFrailty
 
 # Twelve units watched from an age on: their entry, their events, and the end
 # of their watch with whether that is the terminal event
@@ -51,3 +53,25 @@ def test_an_end_reached_with_a_scale_at_the_smallest_double_is_open():
             "terminal_shape", method="lr", bound="lower", alpha_ci=0.025
         )
     np.testing.assert_array_equal(lower, [0.0])
+
+
+def test_an_end_with_the_repair_at_rest_at_0_stands():
+    # The best rho at this end is 0, which it may be: the search held it at
+    # the smallest double, and the end was taken for one that is not there.
+    first = [8.40, 10.59, 21.40, 24.09, 28.33, 31.37, 33.98, 40.95, 71.92]
+    second = [1.18, 9.31, 11.62, 23.13, 37.66, 41.76, 58.09, 71.80, 76.29]
+    x = [*first, 77.87, *second, 77.91]
+    model = ARA.fit(x, [0] * 10 + [1] * 10, c=([0] * 9 + [1]) * 2, m=2)
+    with warnings.catch_warnings(record=True) as said:
+        warnings.simplefilter("always")
+        upper = model.param_cb(
+            "alpha", method="lr", bound="upper", alpha_ci=0.005
+        )[0]
+    assert not [w for w in said if "could be shown" in str(w.message)]
+    # the deviance there, with rho at 0, is the critical value
+    least = min(
+        model._neg_ll(np.array([0.0, upper, beta]))
+        for beta in np.linspace(1.2, 1.4, 2001)
+    )
+    fit = model._neg_ll(np.array(model._mle_values(), dtype=float))
+    assert 2 * (least - fit) == pytest.approx(6.634897, abs=1e-5)
