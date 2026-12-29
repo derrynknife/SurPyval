@@ -31,21 +31,21 @@ def FirstAbove (l : List ℝ) : Prop := ∃ x ∈ (l.filter fun x => !decide (x 
 def FirstBelow (l : List ℝ) : Prop := ∃ x ∈ (l.filter fun x => !decide (x = 0)).head?, x < 0
 
 /-- The slope of `ℓ(b, a)` in `a`, equation (slope): `V - Σ c m / (m + E)`. -/
-noncomputable def slope (W : WholeForm ι) (b a : ℝ) : ℝ := W.V - ∑ y ∈ W.A, W.c y * (exp a / (exp a + exp (b * y)))
+noncomputable def slopeA (W : WholeForm ι) (b a : ℝ) : ℝ := W.V - ∑ y ∈ W.A, W.c y * (exp a / (exp a + exp (b * y)))
 
 lemma hasDeriv_soft (t : ℝ) : HasDerivAt soft (exp t / (1 + exp t)) t := ((hasDerivAt_exp t).const_add 1).log (by positivity)
 
 lemma continuous_soft : Continuous soft := continuous_iff_continuousAt.mpr fun t => (hasDeriv_soft t).continuousAt
 
 /-- It is the slope. -/
-lemma hasDeriv_val (W : WholeForm ι) (b a : ℝ) : HasDerivAt (fun a => W.val b a) (slope W b a) a := by
+lemma hasDeriv_val (W : WholeForm ι) (b a : ℝ) : HasDerivAt (fun a => W.val b a) (slopeA W b a) a := by
   have h1 : ∀ y ∈ W.A, HasDerivAt (fun a => W.c y * soft (a - b * y)) (W.c y * (exp a / (exp a + exp (b * y)))) a := fun y _ => by
     have h := ((hasDeriv_soft (a - b * y)).comp a ((hasDerivAt_id a).sub_const (b * y))).const_mul (W.c y)
     refine h.congr_deriv ?_
     rw [exp_sub]; field_simp; ring
   have h2 := ((((hasDerivAt_id a).const_mul W.V).const_add (W.N * log b + ∑ i, W.m i * logGap (b * W.d i) - ∑ i, W.w i * logGap (b * W.e i))).sub_const (b * W.V1)).sub (HasDerivAt.fun_sum h1)
   refine h2.congr_deriv ?_
-  simp [slope]
+  simp [slopeA]
 
 /-- The pairs of the numbers with their places, 0 for `V` and `e^(b y)` for the age `y`. -/
 noncomputable def pairs (W : WholeForm ι) (b : ℝ) : List (ℝ × ℝ) := (W.V, 0) :: (W.A.sort (· ≤ ·)).map fun y => (-W.c y, exp (b * y))
@@ -90,21 +90,21 @@ lemma poleSum_filter (L : List (ℝ × ℝ)) (k : ℕ) (m : ℝ) : poleSum (L.fi
       rw [ih]
 
 /-- **Equation (slope)**: the slope is `m h(m)`, `m = e^a`. -/
-lemma slope_eq (W : WholeForm ι) (b a : ℝ) : slope W b a = exp a * poleSum (live W b) 1 (exp a) := by
+lemma slope_eq (W : WholeForm ι) (b a : ℝ) : slopeA W b a = exp a * poleSum (live W b) 1 (exp a) := by
   have hs : ∀ f : ℝ → ℝ, ((W.A.sort (· ≤ ·)).map f).sum = ∑ y ∈ W.A, f y := fun f => by
     rw [Finset.sum_eq_multiset_sum, ← Finset.sort_eq (s := W.A) (· ≤ ·), Multiset.map_coe, Multiset.sum_coe]
   rw [live, poleSum_filter, pairs, poleSum, List.map_cons, List.sum_cons, List.map_map, hs]
   have := (exp_pos a).ne'
-  simp only [Function.comp_def, pow_one, slope, add_zero, mul_add, Finset.mul_sum]
+  simp only [Function.comp_def, pow_one, slopeA, add_zero, mul_add, Finset.mul_sum]
   rw [mul_div_cancel₀ _ this, sub_eq_add_neg, ← Finset.sum_neg_distrib]
   congr 1
   exact Finset.sum_congr rfl fun y _ => by ring
 
 /-- With all numbers 0 the slope is 0 everywhere. -/
-lemma slope_zero {W : WholeForm ι} (h : ∀ x ∈ numbers W, x = 0) (b a : ℝ) : slope W b a = 0 := by
+lemma slope_zero {W : WholeForm ι} (h : ∀ x ∈ numbers W, x = 0) (b a : ℝ) : slopeA W b a = 0 := by
   have h1 : W.V = 0 := h _ (by simp [numbers])
   have h2 : ∀ y ∈ W.A, W.c y = 0 := fun y hy => neg_eq_zero.mp (h _ (List.mem_cons_of_mem _ (List.mem_map.mpr ⟨y, (Finset.mem_sort _).mpr hy, rfl⟩)))
-  rw [slope, h1, Finset.sum_eq_zero fun y hy => by rw [h2 y hy, zero_mul], sub_zero]
+  rw [slopeA, h1, Finset.sum_eq_zero fun y hy => by rw [h2 y hy, zero_mul], sub_zero]
 
 lemma live_ne {W : WholeForm ι} (h : ¬ ∀ x ∈ numbers W, x = 0) (b : ℝ) : live W b ≠ [] := by
   intro e
@@ -117,7 +117,7 @@ lemma live_ne {W : WholeForm ι} (h : ¬ ∀ x ∈ numbers W, x = 0) (b : ℝ) :
   simp [tops] at this
 
 /-- The zeros of the slope, any finite set of them. -/
-lemma card_zeros {W : WholeForm ι} {b : ℝ} (hb : 0 < b) (h : ¬ ∀ x ∈ numbers W, x = 0) (T : Finset ℝ) (hT : ∀ a ∈ T, slope W b a = 0) : T.card ≤ (numbers W).signVariations := by
+lemma card_zeros {W : WholeForm ι} {b : ℝ} (hb : 0 < b) (h : ¬ ∀ x ∈ numbers W, x = 0) (T : Finset ℝ) (hT : ∀ a ∈ T, slopeA W b a = 0) : T.card ≤ (numbers W).signVariations := by
   classical
   have h1 := logisticPeaks_zeros (live_ne h b) (live_rising W hb) (live_zero W b) le_rfl (T.image exp) (by
     intro t ht
@@ -246,7 +246,7 @@ lemma no_best {f f' u g : ℝ → ℝ} (hf : ∀ a, HasDerivAt f (f' a) a) (e : 
 
 /-- With one change of sign there is a `c > 0` with `(m + c) h(m)` strictly falling, or rising, as the first of the numbers is above 0 or below. -/
 lemma turned_slope {W : WholeForm ι} {b : ℝ} (hb : 0 < b) (hS : (numbers W).signVariations = 1) :
-    ∃ c, 0 < c ∧ (∀ a, slope W b a = exp a / (exp a + c) * ((exp a + c) * poleSum (live W b) 1 (exp a))) ∧ Continuous (fun a => (exp a + c) * poleSum (live W b) 1 (exp a)) ∧
+    ∃ c, 0 < c ∧ (∀ a, slopeA W b a = exp a / (exp a + c) * ((exp a + c) * poleSum (live W b) 1 (exp a))) ∧ Continuous (fun a => (exp a + c) * poleSum (live W b) 1 (exp a)) ∧
       (FirstAbove (numbers W) → StrictAnti fun a => (exp a + c) * poleSum (live W b) 1 (exp a)) ∧ (FirstBelow (numbers W) → StrictMono fun a => (exp a + c) * poleSum (live W b) 1 (exp a)) := by
   have hq := slope_eq W b
   have hr := live_rising W hb
@@ -292,14 +292,14 @@ lemma turned_slope {W : WholeForm ι} {b : ℝ} (hb : 0 < b) (hS : (numbers W).s
 
 variable {D : ι → AgeRow}
 
-lemma hasDeriv_ageLik (hD : ∀ i, (D i).Legal) {b : ℝ} (hb : 0 < b) (a : ℝ) : HasDerivAt (ageLik D b) (slope (wholeOf D) b a) a := by
+lemma hasDeriv_ageLik (hD : ∀ i, (D i).Legal) {b : ℝ} (hb : 0 < b) (a : ℝ) : HasDerivAt (ageLik D b) (slopeA (wholeOf D) b a) a := by
   have : ageLik D b = fun a => (wholeOf D).val b a := funext fun a => ageLik_eq hD hb a
   rw [this]; exact hasDeriv_val _ b a
 
 /-- **Theorem 1 (a)** of logistic_peaks.rst, the zeros. Let `S` be the changes of sign in `V, -c_1, …, -c_J`, numbers that are 0 left out. At every `b > 0` the log-likelihood has a slope in `a`; if the numbers are not all 0, it is 0 at no more than `S` values of `a`, and otherwise it is 0 at every `a`. -/
 theorem logisticPeaks_slope_zeros (hD : ∀ i, (D i).Legal) {b : ℝ} (hb : 0 < b) :
-    (∀ a, HasDerivAt (ageLik D b) (slope (wholeOf D) b a) a) ∧
-      (if ∀ x ∈ numbers (wholeOf D), x = 0 then ∀ a, slope (wholeOf D) b a = 0 else {a | slope (wholeOf D) b a = 0}.encard ≤ (numbers (wholeOf D)).signVariations) := by
+    (∀ a, HasDerivAt (ageLik D b) (slopeA (wholeOf D) b a) a) ∧
+      (if ∀ x ∈ numbers (wholeOf D), x = 0 then ∀ a, slopeA (wholeOf D) b a = 0 else {a | slopeA (wholeOf D) b a = 0}.encard ≤ (numbers (wholeOf D)).signVariations) := by
   refine ⟨hasDeriv_ageLik hD hb, ?_⟩
   split_ifs with h
   · exact slope_zero h b
@@ -325,10 +325,10 @@ theorem logisticPeaks_best_count (hD : ∀ i, (D i).Legal) {b : ℝ} (hb : 0 < b
 /-- If the numbers are not all 0, a point that no `a` near it is above is a best `a`: every other one near it is below. -/
 theorem logisticPeaks_best_of_localMax (hD : ∀ i, (D i).Legal) {b : ℝ} (hb : 0 < b) (h : ¬ ∀ x ∈ numbers (wholeOf D), x = 0) {a : ℝ} (hm : IsLocalMax (ageLik D b) a) : BestA (ageLik D b) a := by
   have hf := hasDeriv_ageLik hD hb
-  have hfin : {a | slope (wholeOf D) b a = 0}.Finite := by
+  have hfin : {a | slopeA (wholeOf D) b a = 0}.Finite := by
     refine finite_of_encard_le_coe (k := (numbers (wholeOf D)).signVariations) ?_
     exact encard_le_of_finset fun T hT => card_zeros hb h T hT
-  have h1 : ∀ᶠ y in 𝓝 a, y ∉ {a | slope (wholeOf D) b a = 0} \ {a} := (hfin.subset sdiff_subset).isClosed.isOpen_compl.mem_nhds (by simp)
+  have h1 : ∀ᶠ y in 𝓝 a, y ∉ {a | slopeA (wholeOf D) b a = 0} \ {a} := (hfin.subset sdiff_subset).isClosed.isOpen_compl.mem_nhds (by simp)
   obtain ⟨δ, hδ, hball⟩ := Metric.eventually_nhds_iff_ball.mp (h1.and hm)
   refine ⟨trivial, ?_⟩
   filter_upwards [Metric.ball_mem_nhds a hδ] with y hy _ hne
@@ -404,7 +404,7 @@ theorem logisticPeaks_no_peak (hD : ∀ i, (D i).Legal) (hS : (numbers (wholeOf 
   exact ⟨h, fun q hq => h q.1 hq.1.1 q.2 (best_of_peak hq)⟩
 
 /-- **Theorem 3 (a)** of logistic_peaks.rst. At a peak of the log-likelihood the slope in `a` is 0. -/
-theorem logisticPeaks_peak_slope (hD : ∀ i, (D i).Legal) {b a : ℝ} (h : IsPeakOf (fun q : ℝ × ℝ => ageLik D q.1 q.2) (Ioi 0 ×ˢ univ) (b, a)) : slope (wholeOf D) b a = 0 :=
+theorem logisticPeaks_peak_slope (hD : ∀ i, (D i).Legal) {b a : ℝ} (h : IsPeakOf (fun q : ℝ × ℝ => ageLik D q.1 q.2) (Ioi 0 ×ˢ univ) (b, a)) : slopeA (wholeOf D) b a = 0 :=
   (best_of_peak h).isMax.hasDerivAt_eq_zero (hasDeriv_ageLik hD h.1.1 a)
 
 end Surpyval.LogisticPeaksOneShape
