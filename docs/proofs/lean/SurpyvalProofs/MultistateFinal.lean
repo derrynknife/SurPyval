@@ -541,7 +541,15 @@ theorem visits_final_unseen_zero {may : S → S → Prop} (hmay : ∀ a b, b ≠
   rw [h2]
   exact mul_lt_mul_of_pos_right hlt (Finset.prod_pos fun c _ => hfac c)
 
+/-- **Theorem 5** of multistate.rst, the clause on states in which no gap starts: any allowed rates out of such a state are as good, so that they are 0 in some
+best rates, and not in all. -/
+theorem visits_final_free {may : S → S → Prop} (hmay : ∀ a b, b ≠ a → may a b → Final may b) {g : ρ → Gap S} {n : ρ → ℝ} {q q' : S → S → ℝ}
+    (hb : IsBest may g n q) (hq' : Allowed may q') (h : ∀ a, (∃ i, (g i).start = a) → q' a = q a) : IsBest may g n q' := by
+  refine ⟨hq', fun p hp => (hb.2 p hp).trans (le_of_eq ?_)⟩
+  exact Finset.prod_congr rfl fun i _ => by rw [lik_eq_row hmay hb.1, lik_eq_row hmay hq', h _ ⟨i, rfl⟩]
+
 end Surpyval.MultistateVisits
 
 #print axioms Surpyval.MultistateVisits.visits_final_best_iff
 #print axioms Surpyval.MultistateVisits.visits_final_unseen_zero
+#print axioms Surpyval.MultistateVisits.visits_final_free

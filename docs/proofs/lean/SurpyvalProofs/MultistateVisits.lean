@@ -264,8 +264,27 @@ theorem hidden_states_every_peak_twice {ρ : Type*} [Fintype ρ] {m : ρ → ℕ
   rw [hl v, ← hl w]
   exact hw (hV w hwV)
 
+/-- **Theorem 24** of multistate.rst for a strict peak: every other place near it is lower. It has a twin of the same kind. -/
+theorem hidden_states_every_strict_peak_twice {ρ : Type*} [Fintype ρ] {m : ρ → ℕ} (look : ∀ i, Fin (m i + 1) → Look R) (n : ρ → ℝ)
+    (r o : S) {V : Set (Numbers S R)} (hV : ∀ v ∈ V, v.renamed (Equiv.swap r o) ∈ V) {v : Numbers S R}
+    (h : v ∈ V ∧ ∀ᶠ w in 𝓝 v, w ∈ V → w ≠ v → lik look n w < lik look n v) :
+    v.renamed (Equiv.swap r o) ∈ V ∧ ∀ᶠ w in 𝓝 (v.renamed (Equiv.swap r o)), w ∈ V → w ≠ v.renamed (Equiv.swap r o) →
+      lik look n w < lik look n (v.renamed (Equiv.swap r o)) := by
+  have hl : ∀ v : Numbers S R, lik look n (v.renamed (Equiv.swap r o)) = lik look n v := fun v =>
+    Finset.prod_congr rfl fun i _ => congrArg (· ^ n i) (hidden_states_renamed v.model (Equiv.swap r o) (look i))
+  have hinv : ∀ v : Numbers S R, (v.renamed (Equiv.swap r o)).renamed (Equiv.swap r o) = v := fun v => by simp [Numbers.renamed]
+  have hc : Continuous fun v : Numbers S R => v.renamed (Equiv.swap r o) := by unfold Numbers.renamed; fun_prop
+  have h1 : Tendsto (fun w : Numbers S R => w.renamed (Equiv.swap r o)) (𝓝 (v.renamed (Equiv.swap r o))) (𝓝 v) := by
+    have := hc.tendsto (v.renamed (Equiv.swap r o))
+    rwa [hinv] at this
+  refine ⟨hV v h.1, ?_⟩
+  filter_upwards [h1.eventually h.2] with w hw hwV hne
+  rw [hl v, ← hl w]
+  exact hw (hV w hwV) fun he => hne (by rw [← he, hinv])
+
 end Surpyval.MultistateVisits
 
 #print axioms Surpyval.MultistateVisits.visits_shares_ceiling
 #print axioms Surpyval.MultistateVisits.hidden_states_renamed
 #print axioms Surpyval.MultistateVisits.hidden_states_every_peak_twice
+#print axioms Surpyval.MultistateVisits.hidden_states_every_strict_peak_twice
