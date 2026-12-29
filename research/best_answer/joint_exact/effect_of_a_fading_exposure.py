@@ -1,5 +1,5 @@
-"""The profile of the effect of a fading exposure, the effect held and all
-else free, from four starts: does it cross where the bound by Newton is?"""
+"""The profile of the effect of a fading exposure at the values given, all else free,
+from four starts: does it come back into the region further out?"""
 
 import warnings, time, numpy as np, surpyval as sp
 from scipy.optimize import minimize
@@ -31,76 +31,102 @@ jb = int(s.shape[0])
 ja = int(s.scale[0])
 own = [k for k in range(s.w_hat.size) if k != i]
 print("beta coord", jb, s.w_hat[jb], "level", s.w_hat[ja], flush=True)
+import sys
 
 
 def prof(e, w0):
+    # u: w, but the level as level + log beta, and log beta; scaled
     def w_of(u):
         w = np.empty(s.w_hat.size)
         w[i] = e
-        w[own] = u * sc[own]
+        w[own] = u * sc2[own]
+        w[jb] = np.exp(u[own.index(jb)])
+        w[ja] -= np.log(w[jb])
         return w
 
     def fg(u):
-        z = Wi @ (w_of(u) - s.w_hat)
+        w = w_of(u)
+        z = Wi @ (w - s.w_hat)
         v = s.F(z)
         if not np.isfinite(v):
-            return 1e4, np.zeros(u.size)
-        # slope(z) is dF/dz = W' dF/dw
-        return v, (np.linalg.solve(s.W.T, s.slope(z)))[own] * sc[own]
+            return 1e6, np.zeros(u.size)
+        g = np.linalg.solve(s.W.T, s.slope(z))
+        h = g * sc2
+        h[jb] = g[jb] * w[jb] - g[ja]
+        return v, h[own]
 
-    lo = [(1e-3 / sc[k], None) if k == jb else (None, None) for k in own]
+    u0 = w0.copy()
+    u0[ja] += np.log(w0[jb])
+    u0 = u0 / sc2
+    u0[jb] = np.log(w0[jb])
+    u0 = u0[own]
+    b = [(-14, 2) if k == jb else (None, None) for k in own]
     o = minimize(
         fg,
-        w0[own] / sc[own],
+        u0,
         jac=True,
         method="L-BFGS-B",
-        bounds=lo,
-        options=dict(maxiter=150, ftol=1e-11, gtol=1e-5, maxls=40),
+        bounds=b,
+        options=dict(maxiter=120, ftol=1e-9, maxls=30),
     )
-    return o.fun, w_of(o.x), o.message
+    return o.fun, w_of(o.x)
 
 
-best = s.w_hat.copy()
-for e in [
-    0.0079,
-    0.009,
-    0.0100,
-    0.0105,
-    0.0110,
-    0.01106,
-    0.01108,
-    0.0112,
-    0.0115,
-    0.012,
-    0.013,
-    0.015,
-    0.018,
-    0.022,
-    0.03,
-]:
+sc2 = sc.copy()
+sc2[ja] = 0.3
+# the place the limit has, and the fit's
+far = np.array(
+    [
+        3.3106,
+        2.1373e-3,
+        1.1878e-1,
+        -2.3527e-4,
+        1.0693,
+        5.5332e-4,
+        7.4505e-4,
+        -0.17991,
+    ]
+)
+
+
+def from_far(e):
+    w = np.empty(s.w_hat.size)
+    w[:8] = far
+    w[jb] = 1e-5
+    w[10] = e * 65.987
+    w[i] = e
+    w[ja] = -e * 666.48 + np.log(e * 0.5 * 400) - np.log(1e-5)
+    return w
+
+
+prev = s.w_hat.copy()
+for e in map(float, sys.argv[1:]):
+    f = e / prev[i]
+    a = prev.copy()
+    a[:4] /= f
+    b = prev.copy()
+    b[ja] *= f
+    b[10] *= f
     out = []
-    for beta in (None, 0.05, 0.4, 1.5):
-        w0 = best.copy()
-        if beta:
-            w0[jb] = beta
+    for name, w0 in (
+        ("before", prev),
+        ("lower marker", a),
+        ("lower level", b),
+        ("the limit's", from_far(e)),
+    ):
+        t0 = time.time()
         try:
-            out.append(prof(e, w0))
+            v, w = prof(e, w0.copy())
+            out.append((v, name, w))
         except Exception as ex:
-            print(e, beta, repr(ex))
-            continue
+            print("  ", e, name, repr(ex)[:80])
     out.sort(key=lambda q: q[0])
-    best = out[0][1]
+    prev = out[0][2]
     print(
         e,
-        "F",
-        [round(o[0], 5) for o in out],
-        "inside",
-        out[0][0] <= c,
-        "beta",
-        round(best[jb], 4),
-        "level",
-        round(best[ja], 3),
+        [(o[1], round(o[0], 3)) for o in out],
+        "beta %.2g" % prev[jb],
         "w",
-        np.round(best, 4),
+        np.array2string(prev, precision=4, max_line_width=250),
         flush=True,
     )

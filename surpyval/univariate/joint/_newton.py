@@ -100,6 +100,10 @@ _ELSEWHERE, _OTHER_STEPS, _SAME = 3, 10, 0.2
 #: of these the steps are taken from all the places around that are beyond the
 #: estimate. (With 25 items and more it was below 1.4.)
 _LONG, _TOO_LONG = 1.25, 1.5
+#: An end this far aside of straight out from the estimate, in lengths of the
+#: region's, is one the steps turned away to: there the profile is looked at
+#: this share of the way beyond the end, by so many steps from each start.
+_TURNED, _BEYOND, _LOOKS = 0.2, 0.02, 12
 
 
 class NotFound(Exception):
@@ -511,6 +515,36 @@ class _Place:
                 self.m = self.least_squares()
         return False
 
+    def dips(self, goal: float, value: float, c: float, known: Array) -> bool:
+        """Whether steps downhill in ``F`` with ``P`` held at ``goal`` come to
+        a place in ``{F < c}`` with ``P`` above ``value``, before they come to
+        the end ``known`` or to rest."""
+        size = np.sqrt(2 * c)
+        for _ in range(_LOOKS):
+            now = self.P(self.z)
+            if self.f < (1 - 1e-3) * c and now > value + 0.5 * (goal - value):
+                return True
+            if float(np.linalg.norm(self.z - known)) < 0.5 * _SAME * size:
+                return False
+            T = _across(self.gP)
+            v, V = np.linalg.eigh(T.T @ (self.BF - self.m * self.BP) @ T)
+            down = -T @ (V @ ((V.T @ (T.T @ self.gF)) / np.maximum(v, 0.2)))
+            step = down + (goal - now) * self.gP / (self.gP @ self.gP)
+            long = float(np.linalg.norm(step))
+            if not long > 1e-3 * size:
+                return False
+            step *= min(1.0, 0.5 * size / long)
+            for _ in range(5):
+                f = self.space.F(self.z + step)
+                if np.isfinite(f):
+                    break
+                step *= 0.4
+            else:
+                return False
+            self.to(self.z + step, f)
+            self.m = self.least_squares()
+        return False
+
     def value(self, c: float) -> float:
         """``P`` at the end nearest by, from what is left of the equations and
         the second slopes."""
@@ -582,7 +616,30 @@ def end(space: Space, P: Aim, crit: float) -> tuple[float, Array]:
     if not value > before:
         raise NotFound("the function does not rise on the way out")
     _none_further(space, P, at, value, c_last)
+    _no_other_branch(space, P, at, value, c_last)
     return value, at.z
+
+
+def _no_other_branch(
+    space: Space, P: Aim, at: _Place, value: float, c: float
+) -> None:
+    """Refuse the end ``at``, of the ``value``, where the profile just beyond
+    it is still in the region ``{F <= c}``, on another branch: then it is not
+    the first crossing. Looked for downhill from straight out from the
+    estimate, and from the other side of that, where the end is aside of it."""
+    nowhere = np.zeros(at.z.size)
+    out = P.slope(nowhere)
+    out = out / np.linalg.norm(out)
+    ahead = (at.z @ out) * out
+    aside = at.z - ahead
+    if float(np.linalg.norm(aside)) <= _TURNED * np.sqrt(2 * c):
+        return
+    goal = value + _BEYOND * (value - P(nowhere))
+    for z in (ahead, ahead - aside):
+        if np.isfinite(space.F(z)) and _Place(space, P, z).dips(
+            goal, value, c, at.z
+        ):
+            raise NotFound("the profile goes on on another branch")
 
 
 def _none_further(
