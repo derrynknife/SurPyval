@@ -1341,27 +1341,9 @@ def _search(
     the search there, as does the first rung stopping on its way there
     (``_Judge.corner``, #622); the offset is then the parameter named.
     """
-    if len(init) == 0:
-        # Every parameter is fixed; there is nothing to optimise, and
-        # the answer is exact
-        res = OptimizeResult(
-            x=init,
-            success=True,
-            fun=fun(init, *args),
-            message="",
-        )
-        return _Search(res, "all parameters fixed", True)
-
-    if _is_plain(model) and is_beside(_space(model)[0](init), _ONE_FIT.get()):
-        res = OptimizeResult(
-            x=np.asarray(init, dtype=float),
-            success=True,
-            fun=float(fun(init, *args)),
-            message="",
-        )
-        return _Search(
-            res, "beside a limit law", False, runaway=(2,), by_limit=True
-        )
+    there = _with_nothing_to_search(model, fun, init, args)
+    if there is not None:
+        return there
 
     jac, hess = derivatives
     by_name = {None: None, "jac": jac, "hess": hess}
@@ -1477,22 +1459,12 @@ def _search(
         # offset is the parameter that runs off. This was only asked at
         # the end of the ladder, whose rest took 1,000 to 3,000
         # evaluations to reach the same verdict (#627).
-        if judge.runs_to_limit(best_result.x):
-            runaway, by_limit = (0,), True
-            break
-        # Or towards one that a family with a shape besides tends to there
-        off = (
-            runs_to_a_law(
-                model.dist,
-                model.surv_data,
-                float(best_result.fun),
-                _ONE_FIT.get(),
-            )
-            if _is_plain(model)
-            else ()
-        )
-        if off:
-            runaway, by_limit = off, True
+        # (Or towards one that a family with a shape besides tends to in
+        # windows.)
+        off = (0,) if judge.runs_to_limit(best_result.x) else ()
+        runaway = off or _off_to_a_law(model, best_result)
+        if runaway:
+            by_limit = True
             break
         # Or towards a law that the family tends to on truncated data
         # (``_beside_a_limit`` then says so). Data that are refused but
@@ -1551,6 +1523,48 @@ def _search(
 #: How far, as a share of its scale, Newton's method may move a parameter
 #: from where a search stopped for the search to have been at the top.
 _AT_THE_TOP = 1e-3
+
+
+def _off_to_a_law(model: "Parametric", res: Any) -> tuple[int, ...]:
+    """The parameters running off where a search that stopped short, at
+    ``res``, is on its way to a law that the family tends to in windows
+    (``windowed_generalized_gamma``)."""
+    if not _is_plain(model):
+        return ()
+    data, reached = model.surv_data, float(res.fun)
+    return runs_to_a_law(model.dist, data, reached, _ONE_FIT.get())
+
+
+def _with_nothing_to_search(
+    model: "Parametric",
+    fun: Callable[..., Any],
+    init: npt.NDArray,
+    args: tuple,
+) -> _Search | None:
+    """The end of a search that ends where it begins: with every parameter
+    fixed, or beside a law that the family tends to in windows; ``None`` of
+    any other."""
+    if len(init) == 0:
+        # Every parameter is fixed; there is nothing to optimise, and
+        # the answer is exact
+        res = OptimizeResult(
+            x=init,
+            success=True,
+            fun=fun(init, *args),
+            message="",
+        )
+        return _Search(res, "all parameters fixed", True)
+    if not _is_plain(model):
+        return None
+    if not is_beside(_space(model)[0](init), _ONE_FIT.get()):
+        return None
+    at = np.asarray(init, dtype=float)
+    res = OptimizeResult(
+        x=at, success=True, fun=float(fun(at, *args)), message=""
+    )
+    return _Search(
+        res, "beside a limit law", False, runaway=(2,), by_limit=True
+    )
 
 
 def _verified_beside(

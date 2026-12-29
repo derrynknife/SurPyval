@@ -22,6 +22,10 @@ window and is a limit of these:
 - ``a`` at 0, ``p`` held: ``exp(-b e^(p v))``, failures equally likely at every
   log age but for a soft end, of windows that are closed on the other side.
 
+In a window without an end on the side where such a law has no end to its
+integral, the failures are all out there: a unit still running has a chance of
+1, and one that failed none.
+
 (A law that gathers the failures at ages of the data has a likelihood of 0
 where the failures at known ages differ.) A fit that is no more likely than
 the best of these is not the maximum. They are found by a grid and a search
@@ -38,6 +42,7 @@ from scipy.optimize import minimize, minimize_scalar
 from scipy.special import exp1
 
 from surpyval.utils.aliases import is_own
+from surpyval.utils.no_maximum import estimates_only_active
 
 from ._truncated_maximum import Rows, truncated_rows
 from .ordinary_peak import is_ordinary_peak
@@ -48,6 +53,9 @@ _FEW_ROWS = 500
 #: fitter calls equal.
 _NEXT_TO = 1e-7
 
+#: The logs of how steep a soft end may be, in the ages' stretch: beyond them
+#: it is a cut or a power, and not told from one.
+_ENDS = (-2.5, 14.0)
 #: The shapes that a look goes through on each side of 0, how far out what it
 #: ends at is believed, and the corners of the triangle that it starts from.
 _SHAPES = (0.3, 0.6, 1.0, 1.5, 2.0, 2.5, 3.0, 4.0, 5.5, 8.0, 12.0, 20.0)
@@ -211,6 +219,13 @@ def _worth(
         # (nothing of the law is in the window, whose units then fail at the
         # end of it that is the nearer to the law: not told apart here)
         terms = np.where(np.isfinite(window), seen - window, -np.inf)
+        # A window without an end, on the side where the law has no end to its
+        # integral: all of its failures are out there
+        terms = np.where(
+            np.isposinf(window),
+            np.where(np.isposinf(seen), 0.0, -np.inf),
+            terms,
+        )
         value = float(np.sum(rows.n * terms))
     return value if np.isfinite(value) else -np.inf
 
@@ -282,11 +297,9 @@ def _power_law(rows: Rows, wide: float) -> Law:
 
 
 def _soft_law(rows: Rows, wide: float) -> Law | None:
-    """The best ``exp(-b e^(-|p| v))``, with an end below; ``None`` where a
-    window has no end above."""
-    if not np.all(np.isfinite(rows.tr)):
-        return None
-    # (on the mirror image, whose windows have an end below)
+    """The best ``exp(-b e^(-|p| v))``, with an end below; ``None`` where the
+    data have none."""
+    # (on the mirror image)
     turned = _mirrored(rows)
 
     def value(data: Rows, steep: float, at: float) -> float:
@@ -310,8 +323,7 @@ def _soft_law(rows: Rows, wide: float) -> Law | None:
         return None
 
     def lost(at: npt.NDArray) -> float:
-        # (steeper than this it is a cut, and not told from one)
-        p = min(float(at[0]), 14.0)
+        p = float(np.clip(at[0], *_ENDS))
         found = value(turned, float(np.exp(p)) / wide, float(at[1]))
         return -found if np.isfinite(found) else 1e300
 
@@ -321,7 +333,7 @@ def _soft_law(rows: Rows, wide: float) -> Law | None:
         method="Nelder-Mead",
         options={"xatol": 1e-7, "fatol": 1e-9, "maxfev": 400},
     )
-    steep = float(np.exp(min(float(end.x[0]), 14.0))) / wide
+    steep = float(np.exp(np.clip(end.x[0], *_ENDS))) / wide
     return Law(-float(end.fun), "soft", 1, -float(end.x[1]), 0.0, steep)
 
 
@@ -414,8 +426,14 @@ def look(dist: Any, data: Any) -> Seen:
     ages = np.log(np.asarray(data.x_o, dtype=float))
     wide = float(np.ptp(ages))
 
+    furthest = np.log(_FAR * wide)
+
     def lost(z: npt.NDArray, Q: float) -> float:
-        at = (z[0], float(np.exp(min(z[1], 50.0))), Q)
+        # (further out than this the windows' chances have lost their digits,
+        # and what is left can look more likely than any member)
+        if not (z[1] < furthest and abs(Q) < _FAR):
+            return 1e300
+        at = (z[0], float(np.exp(z[1])), Q)
         found = _value(dist, data, at)
         return -found if np.isfinite(found) else 1e300
 
@@ -458,9 +476,8 @@ def look(dist: Any, data: Any) -> Seen:
             method="Nelder-Mead",
             options={"xatol": 1e-7, "fatol": 1e-10, "maxfev": 300},
         )
-        place = np.array([end.x[0], np.exp(end.x[1]), end.x[2]])
-        # (as far out as this the windows' chances have lost their digits)
-        if place[1] < _FAR * wide and abs(place[2]) < _FAR:
+        if end.fun < 1e300:
+            place = np.array([end.x[0], np.exp(end.x[1]), end.x[2]])
             ends.append((-float(end.fun), place))
     if not ends:
         return Seen(-np.inf, np.array([*along[0.0].x, 0.0]), [])
@@ -474,10 +491,13 @@ def runs_to_a_law(
     """The positions of the parameters that run off, where a search of
     truncated ``data`` stopped, unverified and at ``neg_ll``, no higher than
     the best law, and no member seen is higher than that; none elsewhere.
-    ``memo`` is kept across the starts of one fit."""
+    ``memo`` is kept across the starts of one fit. (A bootstrap's refit, which
+    starts at the fit, is not looked further for.)"""
     law = _kept(memo, "windowed_law", best_law, dist, data)
     if law is None or law.above(-neg_ll):
         return ()
+    if estimates_only_active():
+        return (2,)
     seen = _kept(memo, "seen", look, dist, data)
     return () if law.above(seen.log_likelihood) else (2,)
 
@@ -493,7 +513,10 @@ def start_above(
     law = _kept(memo, "windowed_law", best_law, dist, data)
     if law is None:
         return None
-    seen = _kept(memo, "seen", look, dist, data)
+    if estimates_only_active():
+        seen = Seen(-np.inf, np.zeros(3), [])
+    else:
+        seen = _kept(memo, "seen", look, dist, data)
     value, member = seen.log_likelihood, seen.member
     if not law.above(value):
         for end, place in seen.ends:

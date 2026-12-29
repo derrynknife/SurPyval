@@ -63,6 +63,9 @@ SAMPLES = {
     "entered at 2": dict(x=X, c=C, tl=2.0),
     "both": dict(x=X, c=C, tl=2.0, tr=30.0),
     "left and right": dict(x=X, c=[0, 0, -1, 0, 1, 0, 0, -1], tl=2.0, tr=30.0),
+    "some without an end": dict(
+        x=X, c=C, tl=2.0, tr=[30, 30, np.inf, 30, np.inf, 30, 30, np.inf]
+    ),
     "each its own": dict(
         x=X, c=C, tl=[1, 2, 3, 4, 5, 6, 1, 2], tr=[25, 26, 27, 28] * 2
     ),
@@ -92,17 +95,18 @@ def test_each_law_is_worth_what_its_integrals_say(sample, make, side):
     turned = rows if side > 0 else W._mirrored(rows)
     law = make(turned, 1.5)
     if law is None or not np.isfinite(law.log_likelihood):
-        # (its open end is not closed by every window)
+        # (a failure in a window that does not close its open end)
         assert not np.isfinite([turned.tl, turned.tr]).all()
         return
     law = law._replace(side=side, at=side * law.at, power=side * law.power)
     f = _density(law)
 
     def mass(low, high):
-        low, high = max(low, -60.0), min(high, 60.0)
+        low, high = max(low, -900.0), min(high, 900.0)
         soft = law.steep or 1.0
         near = [law.at + by / soft for by in (-30, -8, -2, 0, 2, 8, 30)]
-        breaks = [p for p in near if low < p < high]
+        near += [-60.0, -5.0, 5.0, 60.0]
+        breaks = [p for p in sorted(near) if low < p < high]
         edges = [low, *breaks, high]
         return sum(
             quad(f, a, b, epsabs=0, epsrel=1e-10, limit=400)[0]
@@ -111,6 +115,12 @@ def test_each_law_is_worth_what_its_integrals_say(sample, make, side):
 
     value = 0.0
     for k in range(len(rows.n)):
+        # (all the mass is out where neither the window nor the law ends)
+        up = f(200.0) > 0 and f(200.0) >= f(150.0) and np.isinf(rows.tr[k])
+        down = f(-200.0) > 0 and f(-200.0) >= f(-150.0)
+        if up or (down and np.isinf(rows.tl[k])):
+            assert not rows.exact[k]
+            continue
         seen = (
             f(rows.start[k])
             if rows.exact[k]
@@ -139,6 +149,22 @@ def test_members_come_as_near_to_each_law_as_any(sample, make, side):
     beside = W.member_beside(surv.GeneralizedGamma, data, law)
     value = W._value(surv.GeneralizedGamma, data, beside)
     assert value == pytest.approx(law.log_likelihood, abs=1e-5)
+
+
+def test_a_member_whose_digits_are_lost_is_not_taken():
+    # At sigma = 4e14 a member's likelihood came out as +16.09, where it is
+    # -29.87 by its integrals; the best law has -27.0562
+    x = [6.671, 10.421, 6.061, 10.841, 7.171, 6.331, 9.381, 9.271]
+    n = [3, 2, 3, 2, 1, 3, 3, 1]
+    tl, tr = 5.602468991605928, 10.979889204458466
+    data = SurpyvalData(x, n=n, tl=tl, tr=tr)
+    law = W.best_law(surv.GeneralizedGamma, data)
+    assert law.log_likelihood == pytest.approx(-27.0562, abs=1e-4)
+    seen = W.look(surv.GeneralizedGamma, data)
+    assert seen.log_likelihood < law.log_likelihood
+    with pytest.warns(UserWarning, match="inside the windows"):
+        model = surv.GeneralizedGamma.fit(x, n=n, tl=tl, tr=tr)
+    assert -model.neg_ll() == pytest.approx(law.log_likelihood, abs=1e-6)
 
 
 def test_no_member_of_a_wide_look_is_above_the_best_law():
