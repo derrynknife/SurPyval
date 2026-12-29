@@ -251,8 +251,134 @@ lemma small_near {C : Cell} (h : C.Ok) {δ M : ℝ} (hδ : C.Small δ) (hδ1 : �
   have : |q.1 - p.1| ≤ δ := abs_le.mpr ⟨by linarith [hp.2.1, hq.1], by linarith [hp.1, hq.2.1]⟩
   linarith
 
+/-! ## What is lost on a box, for any number of parts and a box of any size -/
+
+section
+variable {κ : Type*} [Fintype κ]
+
+/-- `loss_on_box` without a limit for the size: on the bounded set the bound is above `ℓ` by no more than some number, so for the larger boxes a larger `K` does. -/
+theorem loss_any_size (hc : ∀ i, 0 ≤ c i) (fd : ι → Bool) (y : ι → ℝ) {β β₁ Z : ℝ} (hβ : 0 < β) : ∃ K, 0 < K ∧ ∀ δ, 0 ≤ δ → ∀ (w w' : κ → ℝ) (θ θ' : κ → ℝ × ℝ) (p : ι → κ → ℝ × ℝ),
+    Weights w → Weights w' → (∀ k, |w k - w' k| ≤ δ) → (∀ k, (β ≤ (θ k).1 ∧ (θ k).1 ≤ β₁) ∧ β ≤ (θ' k).1 ∧ (θ' k).1 ≤ β₁) → (∀ i k, β ≤ (p i k).1 ∧ (p i k).1 ≤ β₁) →
+    (∀ i k, |(θ k).1 * y i - (θ k).2| ≤ Z ∧ |(θ' k).1 * y i - (θ' k).2| ≤ Z ∧ |(p i k).1 * y i - (p i k).2| ≤ Z) →
+    (∀ k, |(θ k).1 - (θ' k).1| ≤ δ ∧ |(θ k).2 - (θ' k).2| ≤ δ) → (∀ i k, |(θ k).1 - (p i k).1| ≤ δ ∧ |(θ k).2 - (p i k).2| ≤ δ) →
+    let μ := fun i => ∑ k, w' k * exp (hh (fd i) (y i) (θ' k))
+    ∑ i, c i * log (μ i) - ∑ i, c i + ∑ k, w k * ∑ i, c i / μ i * exp (plane (fd i) (y i) (p i k) (θ k)) ≤ mixH c w (fun i k => hh (fd i) (y i) (θ k)) + K * δ ^ 2 := by
+  obtain ⟨K, K0, hK⟩ := loss_on_box (κ := κ) (β₁ := β₁) (Z := Z) hc fd y hβ
+  choose C C0 hC using fun i => weibull_smooth (Z := Z) (fd i) (y i) hβ
+  set S := |log β| + |log β₁| + Z + exp Z
+  -- the furthest that two places of the set can be apart, row by row
+  set far := fun i => |β₁| * (|y i| + 1) + 2 * |Z| with hfar
+  set B := ∑ i, c i * (2 * S + exp (2 * S + C i * far i ^ 2)) with hB
+  refine ⟨K + |B| * K ^ 2, by positivity, fun δ δ0 w w' θ θ' p hw hw' dw hb hbp hz dθ dp => ?_⟩
+  intro μ
+  have sq : 0 ≤ |B| * K ^ 2 * δ ^ 2 := by positivity
+  by_cases hs : K * δ ≤ 1
+  · have := hK δ δ0 hs w w' θ θ' p hw hw' dw (fun k => ⟨(hb k).1.1, (hb k).2⟩) (fun i k => (hbp i k).1) hz dθ dp
+    simp only [plane_is]
+    linarith
+  push Not at hs
+  have size (i : ι) (k : κ) := weibull_size (fd i) (y i) hβ (hb k).1.1 (hb k).1.2 (hz i k).1
+  have size' (i : ι) (k : κ) := weibull_size (fd i) (y i) hβ (hb k).2.1 (hb k).2.2 (hz i k).2.1
+  -- a mixture of numbers between `e^(-S)` and `e^S` is between them
+  have mix {v : κ → ℝ} (hv : Weights v) {g : κ → ℝ} (hg : ∀ k, |g k| ≤ S) : exp (-S) ≤ ∑ k, v k * exp (g k) ∧ ∑ k, v k * exp (g k) ≤ exp S := by
+    constructor
+    · calc exp (-S) = ∑ k, v k * exp (-S) := by rw [← Finset.sum_mul, hv.2, one_mul]
+        _ ≤ _ := Finset.sum_le_sum fun k _ => mul_le_mul_of_nonneg_left (exp_le_exp.mpr (abs_le.mp (hg k)).1) (hv.1 k)
+    · calc _ ≤ ∑ k, v k * exp S := Finset.sum_le_sum fun k _ => mul_le_mul_of_nonneg_left (exp_le_exp.mpr (abs_le.mp (hg k)).2) (hv.1 k)
+        _ = exp S := by rw [← Finset.sum_mul, hv.2, one_mul]
+  have up (i : ι) (k : κ) : plane (fd i) (y i) (p i k) (θ k) ≤ S + C i * far i ^ 2 := by
+    obtain ⟨p1, p2⟩ := hbp i k
+    obtain ⟨⟨t1, t2⟩, -⟩ := hb k
+    have db : |(θ k).1 - (p i k).1| ≤ |β₁| := by have := le_abs_self β₁; exact abs_le.mpr ⟨by linarith, by linarith⟩
+    have z1 := (hz i k).1.trans (le_abs_self Z)
+    have z2 := (hz i k).2.2.trans (le_abs_self Z)
+    have Yn := abs_nonneg (y i)
+    have e : (θ k).2 - (p i k).2 = ((θ k).1 - (p i k).1) * y i - ((θ k).1 * y i - (θ k).2) + ((p i k).1 * y i - (p i k).2) := by ring
+    have dc : |(θ k).2 - (p i k).2| ≤ far i := by
+      rw [e]
+      refine (abs_add_le _ _).trans ((add_le_add_left (abs_sub _ _) _).trans ?_)
+      rw [abs_mul]
+      have := mul_le_mul_of_nonneg_right db Yn
+      have := abs_nonneg β₁
+      simp only [hfar]; linarith
+    have db' : |(θ k).1 - (p i k).1| ≤ far i := by
+      have := mul_nonneg (abs_nonneg β₁) Yn
+      have := abs_nonneg Z
+      simp only [hfar]; linarith
+    have := (hC i _ _ p1 t1 (hz i k).2.2 (hz i k).1 (far i) db' dc).2
+    rw [plane_is]
+    linarith [(abs_le.mp (size i k)).2]
+  -- so the bound is above `ℓ` by at most `B`
+  have key : ∑ i, c i * log (μ i) - ∑ i, c i + ∑ k, w k * ∑ i, c i / μ i * exp (plane (fd i) (y i) (p i k) (θ k)) ≤ mixH c w (fun i k => hh (fd i) (y i) (θ k)) + B := by
+    have e : ∑ k, w k * ∑ i, c i / μ i * exp (plane (fd i) (y i) (p i k) (θ k)) = ∑ i, c i * ((∑ k, w k * exp (plane (fd i) (y i) (p i k) (θ k))) / μ i) := by
+      simp only [Finset.mul_sum, Finset.sum_div]
+      rw [Finset.sum_comm]
+      exact Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun k _ => by ring
+    rw [e, mixH, hB, ← Finset.sum_sub_distrib, ← Finset.sum_add_distrib, ← Finset.sum_add_distrib]
+    refine Finset.sum_le_sum fun i _ => ?_
+    obtain ⟨m1, m2⟩ := mix hw' (size' i)
+    obtain ⟨f1, -⟩ := mix hw (size i)
+    have m0 : 0 < μ i := (exp_pos _).trans_le m1
+    have l1 : log (μ i) ≤ S := by rw [← log_exp S]; exact log_le_log m0 m2
+    have l2 : -S ≤ log (∑ k, w k * exp (hh (fd i) (y i) (θ k))) := by rw [← log_exp (-S)]; exact log_le_log (exp_pos _) f1
+    have q : (∑ k, w k * exp (plane (fd i) (y i) (p i k) (θ k))) / μ i ≤ exp (2 * S + C i * far i ^ 2) := by
+      rw [div_le_iff₀ m0]
+      calc _ ≤ ∑ k, w k * exp (S + C i * far i ^ 2) := Finset.sum_le_sum fun k _ => mul_le_mul_of_nonneg_left (exp_le_exp.mpr (up i k)) (hw.1 k)
+        _ = exp (2 * S + C i * far i ^ 2) * exp (-S) := by rw [← Finset.sum_mul, hw.2, one_mul, ← exp_add]; congr 1; ring
+        _ ≤ _ := mul_le_mul_of_nonneg_left m1 (exp_pos _).le
+    have : log (μ i) - 1 + (∑ k, w k * exp (plane (fd i) (y i) (p i k) (θ k))) / μ i ≤ log (∑ k, w k * exp (hh (fd i) (y i) (θ k))) + (2 * S + exp (2 * S + C i * far i ^ 2)) := by linarith
+    have := mul_le_mul_of_nonneg_left this (hc i)
+    linarith
+  have one : 1 ≤ (K * δ) ^ 2 := one_le_pow₀ hs.le
+  have b1 : B ≤ |B| * (K * δ) ^ 2 := (le_abs_self B).trans (le_mul_of_one_le_right (abs_nonneg B) one)
+  have : 0 ≤ K * δ ^ 2 := by positivity
+  linarith
+
+/-- Bound (b) of Theorem 5 for any number of parts: `B k` their boxes, `V` the corners of the weights' polygon, `p i k` the places where the planes touch, `μ` any numbers. -/
+noncomputable def boundAll (fd : ι → Bool) (y c μ : ι → ℝ) (p : ι → κ → ℝ × ℝ) (B : κ → Box) (V : Finset (κ → ℝ)) (hV : V.Nonempty) : ℝ :=
+  ∑ i, c i * log (μ i) - ∑ i, c i + V.sup' hV fun v => ∑ k, v k * Finset.univ.sup' Finset.univ_nonempty fun s : Bool × Bool => ∑ i, c i / μ i * exp (plane (fd i) (y i) (p i k) ((B k).corner s))
+
+/-- **What is lost on a box** of mixture_highest_peak.rst, whole: any number of Weibulls, failures and running units, a box of any size `δ` inside the bounded set `β ≤ b ≤ β₁`, `|b y_i - c| ≤ Z`. `K` depends on the set and the data alone. The planes touch at places of the box and `μ` is the mixture's own value at any one place of it, weight
+included. Then bound (b) is above `ℓ` on the box, and at most `ℓ + K δ²` at some place of it, a corner of each part's box and of the polygon; so it is at most the highest `ℓ` on the box plus `K δ²`. -/
+theorem loss_whole (hc : ∀ i, 0 ≤ c i) (fd : ι → Bool) (y : ι → ℝ) {β β₁ Z : ℝ} (hβ : 0 < β) : ∃ K, 0 < K ∧ ∀ δ, 0 ≤ δ → ∀ (B : κ → Box) (V : Finset (κ → ℝ)) (hV : V.Nonempty) (w' : κ → ℝ) (θ' : κ → ℝ × ℝ) (p : ι → κ → ℝ × ℝ),
+    (∀ k, Legal (B k)) → (∀ v ∈ V, Weights v) → w' ∈ convexHull ℝ (V : Set (κ → ℝ)) → (∀ k, (B k).Has (θ' k)) → (∀ i k, (B k).Has (p i k)) →
+    (∀ k u, (B k).Has u → β ≤ u.1 ∧ u.1 ≤ β₁ ∧ ∀ i, |u.1 * y i - u.2| ≤ Z) → (∀ v ∈ V, ∀ k, |v k - w' k| ≤ δ) → (∀ k u u', (B k).Has u → (B k).Has u' → |u.1 - u'.1| ≤ δ ∧ |u.2 - u'.2| ≤ δ) →
+    let μ := fun i => ∑ k, w' k * exp (hh (fd i) (y i) (θ' k))
+    (∀ w ∈ convexHull ℝ (V : Set (κ → ℝ)), ∀ θ : κ → ℝ × ℝ, (∀ k, (B k).Has (θ k)) → mixH c w (fun i k => hh (fd i) (y i) (θ k)) ≤ boundAll fd y c μ p B V hV) ∧
+      ∃ w ∈ V, ∃ θ : κ → ℝ × ℝ, (∀ k, (B k).Has (θ k)) ∧ boundAll fd y c μ p B V hV ≤ mixH c w (fun i k => hh (fd i) (y i) (θ k)) + K * δ ^ 2 := by
+  obtain ⟨K, K0, hK⟩ := loss_any_size (κ := κ) (β₁ := β₁) (Z := Z) hc fd y hβ
+  refine ⟨K, K0, fun δ δ0 B V hV w' θ' p hB hVw hw' hθ' hp hset dV dB => ?_⟩
+  intro μ
+  have conv : Convex ℝ {w : κ → ℝ | Weights w} := by
+    intro a ha b hb s t hs ht hst
+    refine ⟨fun k => add_nonneg (mul_nonneg hs (ha.1 k)) (mul_nonneg ht (hb.1 k)), ?_⟩
+    simp only [Pi.add_apply, Pi.smul_apply, smul_eq_mul]
+    rw [Finset.sum_add_distrib, ← Finset.mul_sum, ← Finset.mul_sum, ha.2, hb.2]; linarith
+  have hull {w : κ → ℝ} (hw : w ∈ convexHull ℝ (V : Set (κ → ℝ))) : Weights w := convexHull_min (fun v hv => hVw v hv) conv hw
+  have μ0 (i : ι) : 0 < μ i := mix_pos (hull hw') _
+  constructor
+  · intro w hw θ hθ
+    exact box_height_polygon (h := fun i (_ : κ) θ => hh (fd i) (y i) θ) (T := fun i k => plane (fd i) (y i) (p i k)) (V := (V : Set (κ → ℝ))) hc μ0 (fun i k θ hθ => plane_above _ _ ((hB k).1.trans_le (hp i k).1) hθ) (fun k => (hB k).1)
+      (fun k s => Finset.le_sup' (fun s : Bool × Bool => ∑ i, c i / μ i * exp (plane (fd i) (y i) (p i k) ((B k).corner s))) (Finset.mem_univ s))
+      (fun v hv => Finset.le_sup' (fun v => ∑ k, v k * Finset.univ.sup' Finset.univ_nonempty fun s : Bool × Bool => ∑ i, c i / μ i * exp (plane (fd i) (y i) (p i k) ((B k).corner s))) hv) (hull hw) hw hθ
+  · obtain ⟨v, hv, ev⟩ := Finset.exists_mem_eq_sup' hV fun v => ∑ k, v k * Finset.univ.sup' Finset.univ_nonempty fun s : Bool × Bool => ∑ i, c i / μ i * exp (plane (fd i) (y i) (p i k) ((B k).corner s))
+    choose s _ es using fun k => Finset.exists_mem_eq_sup' Finset.univ_nonempty fun s : Bool × Bool => ∑ i, c i / μ i * exp (plane (fd i) (y i) (p i k) ((B k).corner s))
+    have hs (k : κ) := corner_in (hB k) (s k)
+    refine ⟨v, hv, fun k => (B k).corner (s k), hs, ?_⟩
+    have key := hK δ δ0 v w' (fun k => (B k).corner (s k)) θ' p (hVw v hv) (hull hw') (dV v hv) (fun k => ⟨⟨(hset k _ (hs k)).1, (hset k _ (hs k)).2.1⟩, (hset k _ (hθ' k)).1, (hset k _ (hθ' k)).2.1⟩)
+      (fun i k => ⟨(hset k _ (hp i k)).1, (hset k _ (hp i k)).2.1⟩) (fun i k => ⟨(hset k _ (hs k)).2.2 i, (hset k _ (hθ' k)).2.2 i, (hset k _ (hp i k)).2.2 i⟩) (fun k => dB k _ _ (hs k) (hθ' k)) fun i k => dB k _ _ (hs k) (hp i k)
+    have e : boundAll fd y c μ p B V hV = ∑ i, c i * log (μ i) - ∑ i, c i + ∑ k, v k * ∑ i, c i / μ i * exp (plane (fd i) (y i) (p i k) ((B k).corner (s k))) := by
+      unfold boundAll
+      rw [ev]
+      congr 1
+      exact Finset.sum_congr rfl fun k _ => by rw [es k]
+    rw [e]; exact key
+
+end
+
 end Surpyval.MixtureHighestPeakCells
 
 #print axioms Surpyval.MixtureHighestPeakCells.below_bound
 #print axioms Surpyval.MixtureHighestPeakCells.bound_near
 #print axioms Surpyval.MixtureHighestPeakCells.small_near
+#print axioms Surpyval.MixtureHighestPeakCells.loss_whole

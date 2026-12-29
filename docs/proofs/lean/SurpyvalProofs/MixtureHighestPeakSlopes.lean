@@ -219,6 +219,14 @@ lemma three_cont (hx : x ∈ Room) (d : Place) : ContinuousAt (fun p : Place × 
     (terms_cont (fun i => (P i).1.1) (fun i => (P i).2.1.1) (fun i => (P i).2.2.1.1) (fun i => (P i).2.2.2) v1 w v0).1,
     (terms_cont (fun i => (P i).1.2) (fun i => (P i).2.1.2) (fun i => (P i).2.2.1.2) (fun i => (P i).2.2.2) v1 w' v0).1⟩
 
+/-- "As a weight goes to 0 while the other part stays inside, the likelihood goes to that of one Weibull": so in the end it is at most as near as one likes above the best one's. -/
+theorem weight_to_zero {θ₁ θ₂ : ℝ × ℝ} (h1 : 0 < θ₁.1) (h2 : 0 < θ₂.1) : Tendsto (fun w : ℝ => lik2 fd y c (w, θ₁, θ₂)) (𝓝 0) (𝓝 (lik1 fd y c θ₂)) := by
+  have e : lik2 fd y c (0, θ₁, θ₂) = lik1 fd y c θ₂ := by simp [lik2, lik1]
+  have r : ((0, θ₁, θ₂) : Place) ∈ Room := ⟨le_rfl, zero_le_one, h1, h2⟩
+  have f : ContinuousAt (fun w : ℝ => ((w, θ₁, θ₂) : Place)) 0 := by fun_prop
+  rw [← e]
+  exact (ContinuousAt.comp (g := lik2 fd y c) (f := fun w : ℝ => ((w, θ₁, θ₂) : Place)) (x := (0 : ℝ)) (lik_cont r) f).tendsto
+
 lemma second_cont (hx : x ∈ Room) (e : Fin 3 × Place) : ContinuousAt (fun p : Place × (Fin 3 × Place) => secondS fd y c p.1 p.2) (x, e) := by
   obtain ⟨j, d⟩ := e
   obtain ⟨a0, a1, a2⟩ := three_cont (fd := fd) (y := y) (c := c) hx d
@@ -283,3 +291,4 @@ end Surpyval.MixtureHighestPeakSlopes
 #print axioms Surpyval.MixtureHighestPeakSlopes.second_cont
 #print axioms Surpyval.MixtureHighestPeakSlopes.first_cont
 #print axioms Surpyval.MixtureHighestPeakSlopes.second_scale
+#print axioms Surpyval.MixtureHighestPeakSlopes.weight_to_zero
