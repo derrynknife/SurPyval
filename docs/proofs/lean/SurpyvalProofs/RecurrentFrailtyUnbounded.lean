@@ -161,11 +161,11 @@ lemma lognormal_pays : Pays lognormalLaw fun b => b ^ 2 := by
 
 /-! ## Theorem 3 -/
 
-variable {κ ι γ F : Type*} [Fintype κ] [Fintype ι] [Fintype γ] [Fintype F] [DecidableEq γ]
-  (d : Watch κ ι γ F)
+variable {E ι γ F : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E] [FiniteDimensional ℝ E]
+  [Fintype ι] [Fintype γ] [Fintype F] [DecidableEq γ] (d : Watch E ι γ F)
 
 /-- Every event is at the last `v` that was watched in its own cluster. -/
-def AtEnd (d : Watch κ ι γ F) : Prop := ∀ f i, d.group i = d.group (d.at f) → d.hi i ≤ d.v f
+def AtEnd (d : Watch E ι γ F) : Prop := ∀ f i, d.group i = d.group (d.at f) → d.hi i ≤ d.v f
 
 lemma psi_zero_le {μ : Measure ℝ} (hμ : IsFrailty μ) {H : ℝ} (hH : 0 ≤ H) : psi μ 0 H ≤ 0 := by
   simpa [chi] using FrailtyEnd.chi_zero_le hμ hH
@@ -179,20 +179,23 @@ lemma sum_count (y : γ → ℝ) : ∑ f, y (d.group (d.at f)) = ∑ g, d.count 
   rw [Finset.sum_congr rfl (g := fun _ => y g) fun f hf => by rw [(Finset.mem_filter.1 hf).2]]
   simp [Watch.count]
 
-/-- The point of slope `b` that is level at `v₀`. -/
-def steep (κ : Type*) (v₀ b : ℝ) : Param κ := (-(b * v₀), b, 0)
+/-- There is a point with the slope `b` in every window, which is level at `v₀`: so it is where all
+windows are of one process with a level and a slope, or of several such types. -/
+def Steep (d : Watch E ι γ F) : Prop :=
+  ∀ v₀ b : ℝ, ∃ φ : E, ∀ i, d.slope i φ = b ∧ d.level i φ = -(b * v₀)
 
-lemma lin_steep (v₀ b v : ℝ) (z : κ → ℝ) : lin (steep κ v₀ b) v z = b * (v - v₀) := by
-  simp [lin, steep]; ring
+lemma lin_steep {v₀ b : ℝ} {φ : E} (h : ∀ i, d.slope i φ = b ∧ d.level i φ = -(b * v₀)) (i : ι) (v : ℝ) :
+    d.lin φ i v = b * (v - v₀) := by
+  rw [Watch.lin, (h i).1, (h i).2]; ring
 
-lemma piece_steep {v₀ b x : ℝ} (hb : 0 < b) (i : ι) (hx : d.hi i ≤ v₀ + x) :
-    d.piece (steep κ v₀ b) i ≤ exp (b * x) / b := by
+lemma piece_steep {v₀ b x : ℝ} {φ : E} (h : ∀ i, d.slope i φ = b ∧ d.level i φ = -(b * v₀)) (hb : 0 < b) (i : ι) (hx : d.hi i ≤ v₀ + x) :
+    d.piece φ i ≤ exp (b * x) / b := by
   have hsub : d.stretch i ⊆ Iic (d.hi i) := by
-    rcases h : d.lo i with _ | p
-    · rw [stretch_none d h]
-    · rw [stretch_some d h]; exact Ioc_subset_Iic_self
-  have he : (fun v => exp (lin (steep κ v₀ b) v (d.z i))) = fun v => exp (-(b * v₀)) * exp (b * v) := by
-    ext v; rw [lin_steep, ← exp_add]; ring_nf
+    rcases hl : d.lo i with _ | p
+    · rw [stretch_none d hl]
+    · rw [stretch_some d hl]; exact Ioc_subset_Iic_self
+  have he : (fun v => exp (d.lin φ i v)) = fun v => exp (-(b * v₀)) * exp (b * v) := by
+    ext v; rw [lin_steep d h, ← exp_add]; ring_nf
   unfold Watch.piece
   rw [he]
   refine (setIntegral_mono_set ((integrableOn_exp_mul_Iic hb _).const_mul _)
@@ -201,7 +204,7 @@ lemma piece_steep {v₀ b x : ℝ} (hb : 0 < b) (i : ι) (hx : d.hi i ≤ v₀ +
   gcongr
   nlinarith
 
-theorem unbounded_of_pays (he : AtEnd d) (h2 : ∃ g, 2 ≤ d.count g) {law : ℝ → Measure ℝ} {T : ℝ → ℝ}
+theorem unbounded_of_pays (hst : Steep d) (he : AtEnd d) (h2 : ∃ g, 2 ≤ d.count g) {law : ℝ → Measure ℝ} {T : ℝ → ℝ}
     (hF : ∀ θ, 0 ≤ θ → IsFrailty (law θ)) (hT : ∀ b, 1 ≤ b → 0 ≤ T b) (hp : Pays law T) (M : ℝ) :
     ∃ φ ∈ d.range, ∃ θ, 0 ≤ θ ∧ M < d.logLik φ (law θ) := by
   set B := ∑ i, |d.hi i| with hB
@@ -236,17 +239,18 @@ theorem unbounded_of_pays (he : AtEnd d) (h2 : ∃ g, 2 ≤ d.count g) {law : �
       rw [log_exp]; linarith [le_max_right 0 (M + ∑ g, C g)]⟩
   have hb0 : 0 < b := by linarith
   have hlb := log_nonneg hb1
-  have hr : steep κ v₀ b ∈ d.range := fun _ => hb0
-  refine ⟨steep κ v₀ b, hr, T b, hT b hb1, ?_⟩
+  obtain ⟨φ, hφ⟩ := hst v₀ b
+  have hr : φ ∈ d.range := fun i _ => by rw [(hφ i).1]; exact hb0
+  refine ⟨φ, hr, T b, hT b hb1, ?_⟩
   have hμ := hF (T b) (hT b hb1)
-  have hev : d.events (steep κ v₀ b) = ∑ g, d.count g * (b * x g) := by
+  have hev : d.events φ = ∑ g, d.count g * (b * x g) := by
     rw [← sum_count d fun g => b * x g]
     refine Finset.sum_congr rfl fun f _ => ?_
-    rw [lin_steep, hxf _ f rfl]; ring
-  have harea : ∀ g, d.area (steep κ v₀ b) g ≤ N * exp (b * x g) / b := by
+    rw [lin_steep d hφ, hxf _ f rfl]; ring
+  have harea : ∀ g, d.area φ g ≤ N * exp (b * x g) / b := by
     intro g
-    calc d.area (steep κ v₀ b) g ≤ ∑ i with d.group i = g, exp (b * x g) / b :=
-          Finset.sum_le_sum fun i hi => piece_steep d hb0 i (hxi g i (by simpa using hi))
+    calc d.area φ g ≤ ∑ i with d.group i = g, exp (b * x g) / b :=
+          Finset.sum_le_sum fun i hi => piece_steep d hφ hb0 i (hxi g i (by simpa using hi))
       _ = (Finset.univ.filter fun i => d.group i = g).card * (exp (b * x g) / b) := by simp
       _ ≤ N * (exp (b * x g) / b) := by
           gcongr
@@ -255,12 +259,12 @@ theorem unbounded_of_pays (he : AtEnd d) (h2 : ∃ g, 2 ≤ d.count g) {law : �
           rw [hN]; linarith
       _ = _ := by ring
   have hpsi : ∀ g, psi (law (T b)) (d.count g) (N * exp (b * x g) / b) ≤
-      psi (law (T b)) (d.count g) (d.area (steep κ v₀ b) g) := by
+      psi (law (T b)) (d.count g) (d.area φ g) := by
     intro g
     rcases area_pos_or d g with h | ⟨h0, h⟩
     · exact FrailtyNone.psi_mono hμ _ (h _ hr) (harea g)
     · rw [h, h0, psi_zero_zero hμ]; exact psi_zero_le hμ (by positivity)
-  have hsum : ∑ g, (((d.count g - 1 : ℕ) : ℝ) * log b - C g) ≤ d.logLik (steep κ v₀ b) (law (T b)) := by
+  have hsum : ∑ g, (((d.count g - 1 : ℕ) : ℝ) * log b - C g) ≤ d.logLik φ (law (T b)) := by
     unfold Watch.logLik
     rw [hev, ← Finset.sum_add_distrib]
     exact Finset.sum_le_sum fun g _ => (hC g b hb1).trans (by linarith [hpsi g])
@@ -273,17 +277,34 @@ theorem unbounded_of_pays (he : AtEnd d) (h2 : ∃ g, 2 ≤ d.count g) {law : �
     nlinarith
   linarith
 
+section shared
+
+variable {κ : Type*} [Fintype κ] {power : Prop} {z : ι → κ → ℝ} {lo : ι → Option ℝ} {hi : ι → ℝ}
+  {group : ι → γ} {«at» : F → ι} {v : F → ℝ} {h₁ : ¬ power → ∀ i, lo i ≠ none}
+  {h₂ : ∀ i, ∀ p, lo i = some p → p < hi i}
+  {h₃ : ∀ f, v f ≤ hi («at» f) ∧ ∀ p, lo («at» f) = some p → p < v f}
+
+lemma shared_steep : Steep (shared power z lo hi group «at» v h₁ h₂ h₃) :=
+  fun v₀ b => ⟨(-(b * v₀), b, 0), fun i => by simp [shared]⟩
+
 /-- **Theorem 3, gamma**, of recurrent_frailty.rst. If every event is at the last `v` watched in its
 own cluster and some cluster has two events or more, the likelihood has no upper bound. -/
-theorem recurrent_gamma_unbounded (he : AtEnd d) (h2 : ∃ g, 2 ≤ d.count g) (M : ℝ) :
-    ∃ φ ∈ d.range, ∃ θ, 0 ≤ θ ∧ M < d.logLik φ (gammaLaw θ) :=
-  unbounded_of_pays d he h2 (fun _ h => gammaLaw_isFrailty h) (fun b hb => by linarith) gamma_pays M
+theorem recurrent_gamma_unbounded (he : AtEnd (shared power z lo hi group «at» v h₁ h₂ h₃))
+    (h2 : ∃ g, 2 ≤ (shared power z lo hi group «at» v h₁ h₂ h₃).count g) (M : ℝ) :
+    ∃ φ ∈ (shared power z lo hi group «at» v h₁ h₂ h₃).range, ∃ θ, 0 ≤ θ ∧
+      M < (shared power z lo hi group «at» v h₁ h₂ h₃).logLik φ (gammaLaw θ) :=
+  unbounded_of_pays _ shared_steep he h2 (fun _ h => gammaLaw_isFrailty h) (fun b hb => by linarith)
+    gamma_pays M
 
 /-- **Theorem 3, log-normal**, of recurrent_frailty.rst. The same for a log-normal frailty. -/
-theorem recurrent_lognormal_unbounded (he : AtEnd d) (h2 : ∃ g, 2 ≤ d.count g) (M : ℝ) :
-    ∃ φ ∈ d.range, ∃ θ, 0 ≤ θ ∧ M < d.logLik φ (lognormalLaw θ) :=
-  unbounded_of_pays d he h2 (fun θ _ => lognormalLaw_isFrailty θ) (fun b _ => by positivity)
+theorem recurrent_lognormal_unbounded (he : AtEnd (shared power z lo hi group «at» v h₁ h₂ h₃))
+    (h2 : ∃ g, 2 ≤ (shared power z lo hi group «at» v h₁ h₂ h₃).count g) (M : ℝ) :
+    ∃ φ ∈ (shared power z lo hi group «at» v h₁ h₂ h₃).range, ∃ θ, 0 ≤ θ ∧
+      M < (shared power z lo hi group «at» v h₁ h₂ h₃).logLik φ (lognormalLaw θ) :=
+  unbounded_of_pays _ shared_steep he h2 (fun θ _ => lognormalLaw_isFrailty θ) (fun b _ => by positivity)
     lognormal_pays M
+
+end shared
 
 end Surpyval.RecurrentFrailtyUnbounded
 
