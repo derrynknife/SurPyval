@@ -26,3 +26,18 @@ print(said, end.value, float(r.exact(end.th)), end.critical)
 
 The deviance is measured from the highest likelihood found, the limits of the
 family included, as SurPyval measures it.
+
+## Where not to trust it
+
+On truncated data a law can run off towards an exponential one that the level
+allows, and a side then has no end. The referee loses its digits on the way and
+names an end that is not there. In two sets of random samples (268 in all) it
+did so 45 times, listed in `open_ends.json` with their data: spreads from 94 of
+the data's ranges up, a location (and the quantile that goes with it) 87 ranges
+away, and survivals from 2e-12 down to 1e-251. Worked out in 150 digits, the
+deviance is below the level at each of these ends and at 10, 1e3 and 1e6 times
+further out.
+
+So where a bound is given as open and the referee has an end that far out, work
+the deviance out in many digits, at its end and beyond, before believing it. It
+can also miss a narrow second valley of a profile.
