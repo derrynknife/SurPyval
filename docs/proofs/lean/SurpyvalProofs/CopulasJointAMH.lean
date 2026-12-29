@@ -60,9 +60,9 @@ lemma giv_ends {t u : ℝ} (ht : t ∈ Icc (-1 : ℝ) 1) (hu : u ∈ Ioo (0 : �
   norm_num at h0 h1
   linarith
 
-lemma amh_le_one {t : ℝ} (ht : t ∈ Icc (-1 : ℝ) 1) (L : Law) {s q : Score} (hs : s.Legal) (hq : q.Legal)
-    (h : ¬SeenBoth s q) : CopulasAMH.like t (toSide L s) (toSide L q) ≤ 1 := by
-  have hs' := toSide_legal L hs
+lemma kinds_le_one {t : ℝ} (ht : t ∈ Icc (-1 : ℝ) 1) (K L : Law) {s q : Score} (hs : s.Legal) (hq : q.Legal)
+    (h : ¬SeenBoth s q) : CopulasAMH.like t (toSide K s) (toSide L q) ≤ 1 := by
+  have hs' := toSide_legal K hs
   have hq' := toSide_legal L hq
   cases s with
   | «at» u => cases q with
@@ -80,6 +80,9 @@ lemma amh_le_one {t : ℝ} (ht : t ∈ Icc (-1 : ℝ) 1) (L : Law) {s q : Score}
       have := (Fe_mem L d).2
       simp only [toSide, CopulasAMH.like, cop]
       linarith
+
+lemma amh_le_one {t : ℝ} (ht : t ∈ Icc (-1 : ℝ) 1) (L : Law) {s q : Score} (hs : s.Legal) (hq : q.Legal)
+    (h : ¬SeenBoth s q) : CopulasAMH.like t (toSide L s) (toSide L q) ≤ 1 := kinds_le_one ht L L hs hq h
 
 section Moving
 
