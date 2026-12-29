@@ -8,7 +8,7 @@ For **Theorem 18** of `docs/proofs/truncated.rst`. `z = place θ y`, `z' = place
 
 * `saunders_far_range`, `saunders_far_known`: at the distance `D` in `z` from the later of `c` and the window's start; `ratio_at_ends`: `z' / D` is highest at an end of a stretch of `c`; `place_scale`: `z` and `z'` grow as `u`;
 * `saunders_mode_known`, `saunders_end_known`: a failure that `c` may be at, and one at the end of its window;
-* `saunders_corner_range`, `saunders_corner_known`: next to `u = v = 0`.
+* `saunders_corner_range`, `saunders_corner_known`: next to `u = v = 0`, in a shut window; `saunders_corner_open`: in one with an open side.
 -/
 
 open Real Set Filter Topology
@@ -227,6 +227,42 @@ theorem saunders_corner_known (hθ : θ ∈ Quadrant) {l p r w : ℝ} (hlr : l <
   simp only [saundersSeen, saundersChance, saundersUpTo_coe] at a' b' ⊢
   linarith
 
+/-- **Next to the corner, a window with an open side**: its chance is a half, to within what `w` allows, `Φ(-w)` at the least. So an exact failure has at most `log z' + log φ(0) - log Φ(-w)`, a range from `p` to `q` the same with its length in `z`; and where the window has
+neither start nor end, a unit still running, or only found failed, at most `log Φ(w)`. (In a window with one open side those two have at most 0, as any range.) -/
+theorem saunders_corner_open (hθ : θ ∈ Quadrant) {w : ℝ} {l r : EReal} (hlr : l < r) (hopen : l = ⊥ ∨ r = ⊤) (hl : ∀ y : ℝ, l = y → |place θ y| ≤ w) (hr : ∀ y : ℝ, r = y → |place θ y| ≤ w) :
+    (∀ p : ℝ, log (saundersSeen θ (.at p)) - log (saundersChance θ l r) ≤ log (placeSlope θ p) + log (normal.f 0) - log (normal.F (-w))) ∧
+      (∀ p q : ℝ, p < q → log (saundersChance θ p q) - log (saundersChance θ l r) ≤ log (place θ q - place θ p) + log (normal.f 0) - log (normal.F (-w))) ∧
+        ∀ p : ℝ, |place θ p| ≤ w → log (saundersChance θ p ⊤) - log (saundersChance θ ⊥ ⊤) ≤ log (normal.F w) ∧ log (saundersChance θ ⊥ p) - log (saundersChance θ ⊥ ⊤) ≤ log (normal.F w) := by
+  have f := normal.pos 0
+  have flip : ∀ z : ℝ, 1 - normal.F z = normal.F (-z) := fun z => by have := (normal_neg z).1; linarith
+  have big : normal.F (-w) ≤ saundersChance θ l r := by
+    have w := normal.F_lt_one (-w)
+    unfold saundersChance
+    rcases hopen with rfl | rfl
+    · induction r with
+      | bot => exact absurd hlr (lt_irrefl _)
+      | top => simp only [saundersUpTo_top, saundersUpTo_bot]; linarith
+      | coe r => simp only [saundersUpTo_coe, saundersUpTo_bot, sub_zero]; exact normal.mono.monotone (abs_le.mp (hr r rfl)).1
+    · induction l with
+      | bot => simp only [saundersUpTo_top, saundersUpTo_bot]; linarith
+      | top => exact absurd hlr (lt_irrefl _)
+      | coe l => simp only [saundersUpTo_top, saundersUpTo_coe]; rw [flip]; exact normal.mono.monotone (neg_le_neg (abs_le.mp (hl l rfl)).2)
+  have lb := log_le_log (normal.F_pos _) big
+  have top : ∀ z : ℝ, normal.f z ≤ normal.f 0 := fun z => by have := dens_below (x := 0) (y := z) (K := 0) (by nlinarith [sq_nonneg z]); simpa using this
+  refine ⟨fun p => ?_, fun p q hpq => ?_, fun p hp => ?_⟩
+  · have s := placeSlope_pos hθ p
+    have := log_le_log (mul_pos (normal.pos (place θ p)) s) (mul_le_mul_of_nonneg_right (top _) s.le)
+    rw [log_mul f.ne' s.ne'] at this
+    simp only [saundersSeen]; linarith
+  · have d := place_mono hθ hpq
+    have := log_le_log (saunders_chance_pos hθ (EReal.coe_lt_coe_iff.mpr hpq)) (chance_length_le d fun t _ => top t)
+    rw [log_mul (sub_pos.mpr d).ne' f.ne'] at this; linarith
+  · have one : saundersChance θ ⊥ ⊤ = 1 := by simp [saundersChance]
+    rw [one, log_one, sub_zero, sub_zero]
+    refine ⟨log_le_log (saunders_chance_pos hθ (EReal.coe_lt_top p)) ?_, log_le_log (saunders_chance_pos hθ (EReal.bot_lt_coe p)) ?_⟩ <;> unfold saundersChance
+    · simp only [saundersUpTo_top, saundersUpTo_coe]; rw [flip]; exact normal.mono.monotone (by linarith [(abs_le.mp hp).1])
+    · simp only [saundersUpTo_coe, saundersUpTo_bot, sub_zero]; exact normal.mono.monotone (abs_le.mp hp).2
+
 end Surpyval.TruncatedSaundersCeilings
 
 #print axioms Surpyval.TruncatedSaundersCeilings.saunders_far_range
@@ -236,3 +272,4 @@ end Surpyval.TruncatedSaundersCeilings
 #print axioms Surpyval.TruncatedSaundersCeilings.saunders_end_known
 #print axioms Surpyval.TruncatedSaundersCeilings.saunders_corner_range
 #print axioms Surpyval.TruncatedSaundersCeilings.saunders_corner_known
+#print axioms Surpyval.TruncatedSaundersCeilings.saunders_corner_open

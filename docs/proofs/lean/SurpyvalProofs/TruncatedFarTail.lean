@@ -43,6 +43,12 @@ theorem no_start_running {a b Z p n : ℝ} {r : EReal} (hn : 0 ≤ n) (ha : 0 < 
   refine this.trans ?_
   rw [le_div_iff₀ FZ]; nlinarith [L.F_lt_one Z]
 
+/-- It failed between `p` and `q`: no more than if it was still running after `p`. -/
+theorem no_start_between {a b Z p q n : ℝ} {r : EReal} (hn : 0 ≤ n) (ha : 0 < a) (hb : Z ≤ b) (hp : 0 ≤ p) (hpq : p < q) (hr : (q : EReal) ≤ r) : L.add a b ⟨.within p q, ⊥, r, n⟩ ≤ n * log ((1 - L.F Z) / L.F Z) := by
+  have hpq' := EReal.coe_lt_coe_iff.mpr hpq
+  refine le_trans (mul_le_mul_of_nonneg_left (sub_le_sub_right ?_ _) hn) (no_start_running hn ha hb hp (hpq'.trans_le hr))
+  exact log_le_log (L.chance_pos ha b hpq') (L.chance_mono ha b le_rfl hr)
+
 /-- It failed at the known time `y`. -/
 theorem no_start_known (h : Tame L) {a A b Z y n : ℝ} {r : EReal} (hn : 0 ≤ n) (ha : 0 < a) (hA : a ≤ A) (hZ : 0 ≤ Z) (hb : Z ≤ b) (hy : 0 ≤ y) (hr : (y : EReal) ≤ r) : L.add a b ⟨.at y, ⊥, r, n⟩ ≤ n * log (A * L.f Z / L.F Z) := by
   have w := L.chance_pos ha b (show (⊥ : EReal) < r from (EReal.bot_lt_coe y).trans_le hr)
@@ -316,6 +322,7 @@ theorem touch_falls {a a' s c : ℝ} {l r : EReal} (ha : a ≤ a') (hl : l ≤ c
 end Surpyval.TruncatedFarTail
 
 #print axioms Surpyval.TruncatedFarTail.no_start_running
+#print axioms Surpyval.TruncatedFarTail.no_start_between
 #print axioms Surpyval.TruncatedFarTail.no_start_known
 #print axioms Surpyval.TruncatedFarTail.tail_range
 #print axioms Surpyval.TruncatedFarTail.tail_known_normal

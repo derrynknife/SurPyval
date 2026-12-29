@@ -1576,7 +1576,7 @@ law:
    other two a unit still running has :math:`\log P(E) / P(F)` equal to
    :math:`\log (1 - \Phi)` at one age less that at another, whose derivatives are
    bounded as in chart 1. A row whose window has no start adds at most the log of
-   :math:`(1 - \Phi(Z)) / \Phi(Z)` if it was running, of :math:`\max \, a
+   :math:`(1 - \Phi(Z)) / \Phi(Z)` if it was running or failed between two ages, of :math:`\max \, a
    \varphi(Z) / \Phi(Z)` if it failed at a known time, and 0 if found failed.
 3. *The lower tail*, :math:`a + b \le -Z`: the mirror image.
 
@@ -1686,7 +1686,10 @@ slope of a row is :math:`E[g_1 | E] - E[g_1 | F]`, and its derivative along a st
     F] , \tag{4}
 
 each covariance being at most a quarter of the product of the two ranges of values.
-(For the normal both covariances have one sign, and the larger is taken.)
+(For the normal both covariances have one sign, and the larger is taken.) In a window
+without a start or an end the rows of the other laws are made of logs of
+:math:`\Phi` and :math:`1 - \Phi` at single ages, whose slopes move by their second
+derivatives, bounded as in the charts.
 
 *Rounding.* Each row's value and slopes come with a count of the last digits that
 they can be off by, from the sizes of the terms they are sums of. That count times
@@ -2060,8 +2063,11 @@ of :math:`c`, highest at an end of any stretch of :math:`c`. One that :math:`c` 
 most as :math:`2 \log u`, while :math:`D` grows as :math:`u`. *Next to the corner*
 :math:`u = v = 0`, where :math:`\log P` has no tangent, :math:`|z| \le w` at every age for a small
 :math:`w`, the density of :math:`z` is within a factor :math:`e^{-w^2 / 2}` of its highest, and
-each row is bounded by a ratio of lengths in :math:`z`, again of two linear functions of
-:math:`c`.
+each row in a window with two ends is bounded by a ratio of lengths in :math:`z`, again of two
+linear functions of :math:`c`. A window with an open side has a chance of at least
+:math:`\Phi(-w)`. So an exact failure there has at most :math:`\log (z' \varphi(0) /
+\Phi(-w))`, a range with two ends the same with its length in :math:`z` for :math:`z'`, and
+without a window a unit still running or only found failed at most :math:`\log \Phi(w)`.
 
 **Gompertz.** For :math:`a > 0` it is a Gumbel with windows that start at 0 or later, and
 Theorem 12 applies. For :math:`a \le 0` the boxes are in :math:`(h, a)`, with :math:`\psi = \log h
