@@ -117,13 +117,13 @@ variable {ι : Type*} [Fintype ι] {p : ℕ}
 noncomputable def failures (n : ι → ℝ) (x : ι → Fin p → ℝ) (y : ι → ℝ → ℝ) (C : ℝ → ℝ) (al a : ℝ) (gam : Fin p → ℝ) (q : ℝ) : ℝ :=
   ∑ i, n i * (al * (a + gam ⬝ᵥ x i + y i q) - exp (a + gam ⬝ᵥ x i + y i q) - log (Gamma al)) + C q
 
-/-- **Theorem 11** of equivalence_ageing.rst, its variant for a Gamma, failures alone: for any `e i > 0` with `Σ n e = N` and `Σ n e x = Σ n x` no parameters are above `N G(S(q) / N) + C(q)`, `S = Σ n (e - 1) y - Σ n e log e`, where `S(q) > 0`. -/
-theorem equivalence_one_ceiling_gamma [Nonempty ι] {n e : ι → ℝ} (hn : ∀ i, 0 < n i) (he : ∀ i, 0 < e i) {x : ι → Fin p → ℝ} (h1 : ∑ i, n i * e i = ∑ i, n i) (h2 : ∀ j, ∑ i, n i * e i * x i j = ∑ i, n i * x i j)
+/-- One line in the shape, whatever the sign of `S`. -/
+lemma one_line_gamma [Nonempty ι] {n e : ι → ℝ} (hn : ∀ i, 0 < n i) (he : ∀ i, 0 < e i) {x : ι → Fin p → ℝ} (h1 : ∑ i, n i * e i = ∑ i, n i) (h2 : ∀ j, ∑ i, n i * e i * x i j = ∑ i, n i * x i j)
     {y : ι → ℝ → ℝ} {C : ℝ → ℝ} {al a : ℝ} (hal : 0 < al) (gam : Fin p → ℝ) (q : ℝ) :
     let N := ∑ i, n i
     let S := ∑ i, n i * (e i - 1) * y i q - ∑ i, n i * e i * log (e i)
-    0 < S → failures n x y C al a gam q ≤ N * topOf (S / N) + C q := by
-  intro N S hS
+    failures n x y C al a gam q ≤ N * rise al - al * S + C q := by
+  intro N S
   have hN : 0 < N := Finset.sum_pos (fun i _ => hn i) Finset.univ_nonempty
   have row : ∀ i, al * (a + gam ⬝ᵥ x i + y i q) - exp (a + gam ⬝ᵥ x i + y i q) - log (Gamma al) ≤
       al * (a + gam ⬝ᵥ x i + y i q) - al * e i * (1 + (a + gam ⬝ᵥ x i + y i q) - log (al * e i)) - log (Gamma al) := fun i => by
@@ -150,9 +150,18 @@ theorem equivalence_one_ceiling_gamma [Nonempty ι] {n e : ι → ℝ} (hn : ∀
     rw [Finset.sum_sub_distrib, Finset.sum_add_distrib, Finset.sum_add_distrib, Finset.sum_sub_distrib, Finset.sum_sub_distrib]
     simp only [← Finset.mul_sum]
     rw [ha, hg, h1]; simp only [rise, N, S]; ring
-  have h5 : failures n x y C al a gam q ≤ N * rise al - al * S + C q := by
-    rw [failures, ← total]
-    exact add_le_add_left (Finset.sum_le_sum fun i _ => mul_le_mul_of_nonneg_left (row i) (hn i).le) _
+  rw [failures, ← total]
+  exact add_le_add_left (Finset.sum_le_sum fun i _ => mul_le_mul_of_nonneg_left (row i) (hn i).le) _
+
+/-- **Theorem 11** of equivalence_ageing.rst, its variant for a Gamma, failures alone: for any `e i > 0` with `Σ n e = N` and `Σ n e x = Σ n x` no parameters are above `N G(S(q) / N) + C(q)`, `S = Σ n (e - 1) y - Σ n e log e`, where `S(q) > 0`. -/
+theorem equivalence_one_ceiling_gamma [Nonempty ι] {n e : ι → ℝ} (hn : ∀ i, 0 < n i) (he : ∀ i, 0 < e i) {x : ι → Fin p → ℝ} (h1 : ∑ i, n i * e i = ∑ i, n i) (h2 : ∀ j, ∑ i, n i * e i * x i j = ∑ i, n i * x i j)
+    {y : ι → ℝ → ℝ} {C : ℝ → ℝ} {al a : ℝ} (hal : 0 < al) (gam : Fin p → ℝ) (q : ℝ) :
+    let N := ∑ i, n i
+    let S := ∑ i, n i * (e i - 1) * y i q - ∑ i, n i * e i * log (e i)
+    0 < S → failures n x y C al a gam q ≤ N * topOf (S / N) + C q := by
+  intro N S hS
+  have hN : 0 < N := Finset.sum_pos (fun i _ => hn i) Finset.univ_nonempty
+  have h5 : failures n x y C al a gam q ≤ N * rise al - al * S + C q := one_line_gamma (y := y) (C := C) hn he h1 h2 hal (a := a) gam q
   refine h5.trans (add_le_add_left ?_ _)
   have h6 := mul_le_mul_of_nonneg_left (le_topOf (div_pos hS hN) hal) hN.le
   calc _ = N * (rise al - al * (S / N)) := by field_simp
