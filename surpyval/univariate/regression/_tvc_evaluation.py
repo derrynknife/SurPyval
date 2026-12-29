@@ -13,10 +13,10 @@ from __future__ import annotations
 import warnings
 from typing import TYPE_CHECKING, Any
 
-import autograd.numpy as np
 import numpy as _np
 import numpy.typing as npt
 
+import surpyval.utils.boxed_numpy as np
 from surpyval.utils.aliases import canonical_name
 from surpyval.utils.errors import NotAvailable
 from surpyval.utils.shapes import keeps_query_shape

@@ -70,11 +70,11 @@ parameter at a value is, where it is a linear equation in them.
 from collections.abc import Callable
 from typing import Any, NamedTuple
 
-import autograd.numpy as np
 import numpy as onp
 import numpy.typing as npt
 from autograd import hessian, jacobian, value_and_grad
 
+import surpyval.utils.boxed_numpy as np
 from surpyval.utils.aliases import has_functions_set
 from surpyval.utils.linalg import finite_lstsq, finite_svd
 from surpyval.utils.maximum_proof import Proof, prove

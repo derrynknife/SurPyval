@@ -552,9 +552,9 @@ v0.37 (unreleased)
   ``PromotionTimeCure``, proportional hazards and accelerated failure time regressions, on
   failures and units still running (units found failed as well without covariates), and for
   regressions with late entry. With an offset or a limited share, bounds on units that
-  entered late take about two thirds of the time. Bounds on intervals, right-truncated data
-  and frailty models take the time they took, as do samples of more than 10,000 units
-  (#2521).
+  entered late take about two thirds of the time. Bounds on intervals, on right-truncated
+  data and of regressions with a frailty take the time they took, as do samples of more than
+  10,000 units (#2521).
 - **Likelihood-ratio bounds of a GeneralizedF take less time.** For 30 units, 8 of them
   still running, the 95% bound on ``sf`` at one time took 9.9 minutes and takes 7.4, and the
   one on ``mu`` took 4.8 and takes 4.0, with the same ends (#2520).
@@ -562,14 +562,24 @@ v0.37 (unreleased)
   Exponential, a Rayleigh, a Weibull or a Gompertz baseline: about a fifth of it over 336
   bounds of random samples, with ends the same to a millionth of the interval's width
   (#2521).
-- **Likelihood-ratio bounds of joint models and of repair processes take less time**, and no
-  bound changes. ``cb`` of a joint model looks 5 to 7 times less often at the function that
-  it bounds: one bound on a cumulative incidence takes 36 s where it took 86 s. Bounds on a
-  repair model's next failure take about half the time: 44 of them on 12 samples took 340 s
-  for 673 s (#2521).
+- **Likelihood-ratio bounds of joint models take much less time.** They are found by
+  Newton's method: ``param_cb`` is about 10 to 15 times faster (35 s became 3.4 s on one
+  fit), ``cb`` and ``quantile_cb`` 2 to 3 times. Where the method cannot vouch for an end
+  (some small samples, high levels, and fits by the Laplace approximation) the search of
+  before is used. With a fading exposure (``weight=``) every likelihood is faster too, and a
+  bound that took 450 to 670 s takes 8 to 26 s. Two kinds of end that were wrong are right:
+  the upper bound on a fading exposure's effect could come out infinite, and the lower bound
+  on a correlation could stop short of -1 where the data leave it open (#2525).
+- **Likelihood-ratio bounds on a repair model's next failure take about half the time**, and
+  no bound changes: 44 of them on 12 samples took 340 s for 673 s (#2521).
 - **Likelihood-ratio bounds of a copula fitted with its margins take less time**
   (``how="MLE"``), about a fifth of it where units entered late: the bound on the dependence
   took 7.0 s for 8.9 s, the median of 20 fits, with the same ends (#2521).
+- **Likelihood-ratio bounds of a CompetingRisksFrailty whose groups all entered late**
+  (``entry_selects="groups"``) take about two thirds of the time with Exponential and
+  Weibull baselines, with the same ends: 168 of them on 12 fits took 730 s and take 470 s.
+  An infinite end that the likelihood is shown to have there no longer comes with a warning
+  (#2521).
 - **CoxFrailty is faster, with the same answers to the last bit:** beside 0.36, on 40 and
   200 lives, a likelihood-ratio bound takes 0.4 to 0.9 of the time and a bootstrap bound
   0.6 to 1.3; a fit takes 0.6 to 1.0 on 200 to 1,000 lives, but can take up to four times as
@@ -578,6 +588,10 @@ v0.37 (unreleased)
   going forward (``occupancy``, ``transition_probabilities``, ``length_of_stay`` and their
   credible intervals): the equations of its draws are solved together. The numbers do not
   change, but for rounding (#2520).
+- **Predictions of a Bayesian regression are several times faster** (``fit_bayes``), and so
+  are those of competing risks made of them, at up to about a thousand times and for most
+  distributions: the draws of the posterior are worked out together. The numbers are the
+  same (#2521).
 - **Bayesian fits of** ``ParametricPanelMultiState`` **and of its regression take less
   time** on that clock, on small panels a third to two thirds of what they took: the
   likelihoods of the posterior's draws are found together. With some hundreds of units there
@@ -592,7 +606,7 @@ v0.37 (unreleased)
 - **Likelihood-ratio bounds of the discrete growth models are faster:** those of a
   ``ModifiedGompertzGrowth`` take about 0.7 of the time, with the same answers to the last
   bit (#2520).
-- **The likelihood-ratio bounds of** ``induced_cb`` **reach their ends, in about half the
+- **The likelihood-ratio bounds of** ``induced_cb`` **reach their ends, most of them in less
   time.** Where the readings were few or their noise small, some stopped just short (by up
   to 0.0001 on the normal scale, with no warning), and a few were ``nan`` or far off, with a
   warning. The ones that were ``nan`` on the samples tried are now numbers (#2521).
@@ -606,8 +620,13 @@ v0.37 (unreleased)
   makes their bounds faster: 0.2 s for 1.3 s and 1 s for 76 s in two examples. The numbers
   agree to nine digits (#2521).
 - **Likelihood-ratio bounds of the frailty models of recurrent events are faster**: about
-  twice with a nested frailty, and three to seven times for a ``CauseSpecificFrailty``. The
-  bounds do not change, but for rounding (#2521).
+  twice with a nested or a log-normal frailty and for a ``JointFrailty``, and three to seven
+  times for a ``CauseSpecificFrailty``. A few bounds of a ``JointFrailty`` move outwards, by
+  up to 4e-5 of their size, towards the true end; the others do not change, but for
+  rounding (#2521).
+- **A likelihood-ratio bound whose search ends at the smallest number the computer holds is
+  open, with a warning.** It could be a finite number with none: the lower bound of a
+  ``JointFrailty``'s ``terminal_shape`` was 0.0095 on twelve units, where it is 0 (#2521).
 - **A Gompertz can have two peaks, and a fit that stopped on the lower one goes on to the
   higher**, where a best fit is known to exist. ``Gompertz.fit([0.8, 0.98, 1.09, 1.28, 1.96,
   5.64], c=[0, -1, 1, 1, 1, -1], n=[1, 37, 3, 30, 57, 14])`` gave a shape of -0.094 and a
@@ -1330,20 +1349,20 @@ v0.37 (unreleased)
   they are finite. With a Weibull, Gamma or (in the regression) Exponential F0 they now end
   where the likelihood does; this needs mpmath (``pip install surpyval[precision]``). With
   the other F0s a bound can still be given as open, with a warning.
-- **Likelihood-ratio bounds of the package's distributions no longer depend on the unit of time (#2535).**
-  Touched are samples whose ages are all below 1, and of those the distributions on the whole
-  line (``Normal``, ``Logistic``, ``Gumbel``, ``GumbelLEV``), those whose ends are fitted
-  (``Beta4``) and any with an offset: ``quantile_cb``, ``mean_cb``, ``mrl_cb``, ``rmst_cb``,
-  ``param_cb`` and ``cb`` with ``method="lr"``. On ages of about 0.001 and smaller they could
-  be too narrow, by a lot for a ``Beta4`` or an offset: on 32 ages in a unit of 1e-6 an 80%
-  bound on a ``Beta4``'s median was 5.280 to 5.591, and is 5.105 to 5.864 as in other units. A
-  bound on ``mu`` could come out infinite, with a warning. Bounds on a density or a hazard are
-  touched for every distribution; that of a ``Rayleigh`` could be too narrow. **Do not rely on
-  those of 0.36** on ages that small: ``model.rescale_time(1e-6)`` gives the model in the
-  larger unit, whose bounds are right there too. Where any age is 1 or more nothing changes.
-  Regressions on the whole line (``NormalAFT``, ``LogisticAFT``, ``LogisticPO``), and a
-  distribution of your own, still have the fault: give their ages in a unit that makes them
-  larger than 1.
+- **Likelihood-ratio bounds of the package's distributions no longer depend on the unit of
+  time (#2535).** Touched are samples whose ages are all below 1, and of those the
+  distributions on the whole line (``Normal``, ``Logistic``, ``Gumbel``, ``GumbelLEV``),
+  those whose ends are fitted (``Beta4``) and any with an offset: ``quantile_cb``,
+  ``mean_cb``, ``mrl_cb``, ``rmst_cb``, ``param_cb`` and ``cb`` with ``method="lr"``. On
+  ages of about 0.001 and smaller they could be too narrow, by a lot for a ``Beta4`` or an
+  offset: on 32 ages in a unit of 1e-6 an 80% bound on a ``Beta4``'s median was 5.280 to
+  5.591, and is 5.105 to 5.864 as in other units. A bound on ``mu`` could come out infinite,
+  with a warning. Bounds on a density or a hazard are touched for every distribution; that
+  of a ``Rayleigh`` could be too narrow. **Do not rely on those of 0.36** on ages that
+  small: ``model.rescale_time(1e-6)`` gives the model in the larger unit, whose bounds are
+  right there too. Where any age is 1 or more nothing changes. Regressions on the whole line
+  (``NormalAFT``, ``LogisticAFT``, ``LogisticPO``), and a distribution of your own, still
+  have the fault: give their ages in a unit that makes them larger than 1.
 - A likelihood-ratio bound of a truncated fit with three or more free parameters, or of a
   ``PromotionTime`` model, could be given as having no end (0 or infinity) where the
   profile crosses the limit further out. It is now found.

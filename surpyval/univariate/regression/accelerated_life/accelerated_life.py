@@ -1,5 +1,4 @@
-import autograd.numpy as np
-
+import surpyval.utils.boxed_numpy as np
 from surpyval.univariate.parametric.parametric_fitter import (
     OptimisedFitMixin,
 )

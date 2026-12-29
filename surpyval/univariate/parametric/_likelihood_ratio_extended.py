@@ -33,15 +33,14 @@ import warnings
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from copy import copy
-from types import FunctionType
 from typing import Any, cast
 
-import autograd.numpy as np
 import numpy as onp
 import numpy.typing as npt
 from scipy.optimize import brentq, minimize, minimize_scalar
 from scipy.special import lambertw, ndtr
 
+import surpyval.utils.boxed_numpy as np
 from surpyval._likelihood_ratio.check import warn_unsettled
 from surpyval._likelihood_ratio.search import LR_RESOLVED as _LR_RESOLVED
 from surpyval._likelihood_ratio.search import LR_UNREACHABLE as _LR_UNREACHABLE
@@ -282,28 +281,6 @@ _LR_TAIL_LOST = 1e-4
 _LR_TAIL_BELOW = 0.01
 
 
-def untraced_function(fn: Any, made: dict[int, Any]) -> Any:
-    """The formula ``fn`` as it runs on inputs that autograd is not
-    tracing (``parametric_fitter._plain_numpy_clone``), with the package's
-    helpers it calls taken so too: each is the same code with autograd's
-    primitives unwrapped, so the values are the same to the bit. ``made``
-    holds those done, by the function."""
-    from .parametric_fitter import _plain_numpy_clone
-
-    if id(fn) not in made:
-        made[id(fn)] = clone = _plain_numpy_clone(fn)
-        names = clone.__globals__
-        for key in fn.__code__.co_names:
-            helper = names.get(key)
-            if (
-                isinstance(helper, FunctionType)
-                and helper.__module__.startswith("surpyval.")
-                and helper.__closure__ is None
-            ):
-                names[key] = untraced_function(helper, made)
-    return made[id(fn)]
-
-
 class _QuickLikelihood:
     """The log-likelihood of exact, right- and left-censored times under
     an offset or a limited failure population (or both), seen from the
@@ -353,7 +330,9 @@ class _QuickLikelihood:
         if inside is None:
             return own
         if getattr(inside, "_untraced_plain", False):
-            return untraced_function(inside.__wrapped__, {})
+            from .parametric_fitter import untraced
+
+            return untraced(inside.__wrapped__)
         return inside
 
     @classmethod
@@ -1968,13 +1947,24 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
         )
         return hi - far if far > 0 else None
 
+    def _lr_said_times(self, t: npt.NDArray) -> list[float]:
+        """``LikelihoodRatioSearches._lr_said_times``, in the unit of the
+        model that was asked (``LikelihoodRatioMixin._lr_unit``)."""
+        return super()._lr_said_times(t * self.model._lr_unit())
+
     def _lr_side_warnings(
         self, name: str, idx: int, crit: float, direction: Any, value: float
     ) -> None:
         """``LikelihoodRatioSearches._lr_side_warnings``, whose check of the
         side searches as at its level (``_at_level``)."""
-        with self._at_level(crit):
-            super()._lr_side_warnings(name, idx, crit, direction, value)
+        from ._likelihood_ratio import said_in_the_callers_unit
+
+        key = self._lr_key(idx, crit, direction)
+        with (
+            self._at_level(crit),
+            said_in_the_callers_unit(self, name, key, value) as said,
+        ):
+            super()._lr_side_warnings(name, idx, crit, direction, said)
         self._warn_side_by_corner(name, idx, crit, direction, value)
 
     def _warn_side_by_corner(
@@ -3600,7 +3590,7 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
         j = self._gamma_idx
         if j is None or not self._lr_unbounded_fit():
             return
-        hi = float(self._bounds[j][1])
+        hi = float(self._bounds[j][1]) * self.model._lr_unit()
         theta = onp.asarray(self.params, dtype=float)
         with np.errstate(all="ignore"):
             origin = onp.ravel(
@@ -3874,9 +3864,8 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
             rows[small, k] = onp.where(further, b, a)
             moved = moved or bool(further.any())
         if short:
-            warn_unsettled(
-                f"at t = {sorted(short)}", *asked, self._lr_instead()
-            )
+            times = sorted(self._lr_said_times(onp.array(list(short))))
+            warn_unsettled(f"at t = {times}", *asked, self._lr_instead())
         return ends if moved else out
 
     def _summary_with_whole_share(

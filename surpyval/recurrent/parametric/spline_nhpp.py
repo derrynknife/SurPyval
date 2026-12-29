@@ -53,13 +53,13 @@ import warnings
 from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any
 
-import autograd.numpy as np
 import numpy as onp
 import numpy.typing as npt
 from autograd import hessian, value_and_grad
 from autograd.tracer import getval
 from scipy.special import gammaincc, gammaln
 
+import surpyval.utils.boxed_numpy as np
 from surpyval.recurrent.parametric._no_best_fit import (
     LIMIT_MARGIN,
     power_law_edge,

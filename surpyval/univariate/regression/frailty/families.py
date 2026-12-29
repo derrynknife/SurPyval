@@ -36,7 +36,6 @@ transform of the frailty, which is the marginal survival
 from collections.abc import Callable
 from typing import Any
 
-import autograd.numpy as anp
 import numpy as np
 import numpy.typing as npt
 from autograd.scipy.special import logsumexp as _ad_logsumexp
@@ -44,6 +43,7 @@ from autograd.tracer import Box, getval
 from scipy.integrate import quad
 from scipy.special import exp1, gammaln, logsumexp, roots_hermite, wrightomega
 
+import surpyval.utils.boxed_numpy as anp
 from surpyval._bootstrap import keep_last
 from surpyval.utils.validation import check_option
 

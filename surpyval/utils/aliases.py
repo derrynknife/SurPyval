@@ -19,7 +19,7 @@ Examples
 """
 
 from functools import lru_cache
-from typing import Any
+from typing import Any, cast
 
 __all__ = [
     "DISTRIBUTION_ALIASES",
@@ -111,7 +111,7 @@ def has_functions_set(dist: Any) -> bool:
     own = getattr(dist, "__dict__", None)
     if not own:
         return False
-    replaced = own.keys() & _functions_of(type(dist))
+    replaced = own.keys() & _functions_of(cast(Any, type(dist)))
     return any(not _is_the_class_s(dist, k, own[k]) for k in replaced)
 
 

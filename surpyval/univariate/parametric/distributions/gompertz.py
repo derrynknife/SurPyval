@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from typing import Any, Callable
 
-import autograd.numpy as np
 import numpy as onp
 import numpy.typing as npt
 from autograd.extend import defvjp, primitive
@@ -10,6 +9,7 @@ from autograd.tracer import getval, isbox
 from scipy.optimize import minimize_scalar
 from scipy.special import exp1
 
+import surpyval.utils.boxed_numpy as np
 from surpyval.univariate.parametric._since_entry import (
     ALIVE,
     AS_IT_WAS,

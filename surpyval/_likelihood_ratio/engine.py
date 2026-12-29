@@ -18,7 +18,6 @@ import warnings
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
-import autograd.numpy as np
 import numpy as onp
 import numpy.typing as npt
 from scipy.optimize import (
@@ -28,6 +27,7 @@ from scipy.optimize import (
 )
 from scipy.special import expit
 
+import surpyval.utils.boxed_numpy as np
 from surpyval._likelihood_ratio.ahead import SlopesAtOnce
 from surpyval._likelihood_ratio.check import (
     bound_as_asked,
@@ -51,6 +51,7 @@ from surpyval._likelihood_ratio.search import (
     _LR_MEMO_SIZE,
     _LR_NOISE,
     _LR_RESOLVED,
+    _LR_SAME,
     _LR_UNREACHABLE,
     LikelihoodProblem,
     LimitFit,
@@ -1346,7 +1347,8 @@ class LikelihoodRatioSearches:
                 "parameter's space: the walk read a crossing of the "
                 f"critical value {crit:.4g} at {name} = {at:.6g}, where a "
                 "parameter is far from its estimate (more than 1e8 times "
-                "its scale, or a denormal) and double precision may have "
+                "its scale, or at the smallest double) and double "
+                "precision may have "
                 f"lost the profile. {found}The bound is open: the edge of "
                 f"the space, {value}, is returned for it. {instead}",
                 RuntimeWarning,
@@ -1896,6 +1898,24 @@ class LikelihoodRatioSearches:
             return str(dist_names[j])
         return f"parameter {j}"
 
+    def _lr_at_rest(self, theta: npt.NDArray, j: int) -> bool:
+        """Whether parameter ``j``, at the bottom of the doubles at ``theta``
+        (``precision.LOWEST``), is there because its best value is 0: the
+        likelihood with it at 0 is a number, and the same but for rounding.
+        One on its way to a limit past the doubles (a scale) has none at 0,
+        or another."""
+        at_zero = onp.array(theta, dtype=float)
+        at_zero[j] = 0.0
+        try:
+            with onp.errstate(all="ignore"):
+                here = float(self._lr_neg_ll(onp.asarray(theta, dtype=float)))
+                there = float(self._lr_neg_ll(at_zero))
+        except (ArithmeticError, ValueError):
+            return False
+        if not (onp.isfinite(here) and onp.isfinite(there)):
+            return False
+        return 2.0 * abs(there - here) <= _LR_SAME * max(1.0, abs(here))
+
     def _lr_far_at(
         self, idx: int, coord: _LRCoord, path: _LRPath, w: float
     ) -> tuple[str, float, str]:
@@ -1917,12 +1937,18 @@ class LikelihoodRatioSearches:
                 coords[j].from_u(v) for j, v in zip(free, path.u[k])
             ]
         for j in [idx, *free]:
-            if precision.is_far([theta[j]], [hat[j]]):
+            if precision.is_far(
+                [theta[j]],
+                [hat[j]],
+                lambda _, j=j: self._lr_at_rest(theta, j),  # type: ignore
+            ):
                 t = float(theta[j])
                 if not np.isfinite(t):
                     why = "not a finite double"
                 elif t != 0.0 and abs(t) < np.finfo(float).tiny:
                     why = "a denormal, below the smallest normal double"
+                elif t != 0.0 and abs(t) < precision.LOWEST:
+                    why = "at the smallest normal double"
                 else:
                     why = "more than 1e8 times its estimate's scale"
                 return self._lr_param_name(j), t, why
@@ -1938,7 +1964,8 @@ class LikelihoodRatioSearches:
         """Whether a point ``w`` of the walk on parameter ``idx``
         (``coord``) is far (``precision.is_far``: a parameter there, the
         walked one or a nuisance at the path's point nearest it, more than
-        1e8 times its estimate's scale, or a denormal), for a model with
+        1e8 times its estimate's scale, or at the bottom of the doubles),
+        for a model with
         no likelihood at 50 digits; ``None`` for a model with one. Beyond
         such a point a crossing could not be shown, nor checked, so the
         walk stops there and the side search does not look beyond it
@@ -1968,7 +1995,9 @@ class LikelihoodRatioSearches:
                 theta[free] = [
                     coords[j].from_u(v) for j, v in zip(free, path.u[k])
                 ]
-            return precision.is_far(theta, hat)
+            return precision.is_far(
+                theta, hat, lambda j: self._lr_at_rest(theta, j)
+            )
 
         return far
 
@@ -2174,6 +2203,7 @@ class LikelihoodRatioSearches:
             coords,
             crit,
             _LR_RESOLVED,
+            lambda j: self._lr_at_rest(theta, j),
         )
         if kept:
             return "root", w
@@ -2415,6 +2445,11 @@ class LikelihoodRatioSearches:
         except Exception:
             return None
 
+    def _lr_said_times(self, t: npt.NDArray) -> list[float]:
+        """The times ``t`` as a warning names them: these, where the
+        searches have no other unit than the one who asked."""
+        return [float(v) for v in t]
+
     @staticmethod
     def _lr_still_unsettled(
         found: Any,
@@ -2538,7 +2573,7 @@ class LikelihoodRatioSearches:
         if at:
             t = np.atleast_1d(t).astype(float)
             warn_unsettled(
-                f"at t = {sorted({float(t[i]) for i in at})}",
+                f"at t = {sorted(set(self._lr_said_times(t[at])))}",
                 asked_alpha,
                 asked,
                 self._lr_instead(),
@@ -2652,7 +2687,7 @@ class LikelihoodRatioSearches:
         if unsettled is not None:
             unsettled += [(i, sign * s) for i, s in unsettled_at]
         if failed:
-            at = sorted({float(t[i]) for i in failed})
+            at = sorted(set(self._lr_said_times(t[failed])))
             warnings.warn(
                 f"{NOT_FOUND}t = {at} (the constrained optimiser "
                 "failed from every start); nan is returned there. "

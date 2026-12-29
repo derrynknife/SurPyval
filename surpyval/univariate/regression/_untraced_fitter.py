@@ -5,7 +5,7 @@ in every argument of every operation; their distributions look at every call
 for missing times, times outside the support and text. A likelihood-ratio
 search takes thousands of likelihoods of the same times at plain numbers, and
 some two thirds of each went on that. Here the same code runs without
-(``parametric_fitter._plain_numpy_clone``): the same operations in the same
+(``parametric_fitter.untraced``): the same operations in the same
 order, so the same likelihood to the bit
 (``tests/univariate/regression/test_untraced_fitter.py``).
 
@@ -23,11 +23,11 @@ from typing import Any
 import numpy as np
 from autograd.tracer import isbox
 
-from surpyval.univariate.parametric._likelihood_ratio_extended import (
-    untraced_function,
-)
 from surpyval.univariate.parametric.parametric_fitter import (
     OUTSIDE_SUPPORT,
+)
+from surpyval.univariate.parametric.parametric_fitter import (
+    untraced as untraced_function,
 )
 from surpyval.utils.aliases import SAME_VALUES, is_own
 

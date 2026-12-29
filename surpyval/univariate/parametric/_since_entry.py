@@ -20,12 +20,12 @@ from collections.abc import Callable
 from types import SimpleNamespace
 from typing import Any, NamedTuple
 
-import autograd.numpy as np
 import numpy as onp
 import numpy.typing as npt
 from autograd import elementwise_grad
 from autograd.tracer import getval, isbox
 
+import surpyval.utils.boxed_numpy as np
 from surpyval.utils.share_window import FEW_DIGITS
 
 #: The size of the sum of the windows' logs from which their rows are looked

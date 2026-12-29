@@ -1,12 +1,12 @@
 import warnings
 from typing import Any
 
-import autograd.numpy as np
 import numpy as onp
 import numpy.typing as npt
 from scipy.optimize import minimize_scalar
 from scipy.special import gammaln
 
+import surpyval.utils.boxed_numpy as np
 from surpyval.recurrent.parametric.counting_process import Boxable
 from surpyval.utils.event_history_data import (
     EventHistoryData,

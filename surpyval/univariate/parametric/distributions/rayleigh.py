@@ -2,12 +2,12 @@ from __future__ import annotations
 
 from typing import Any
 
-import autograd.numpy as np
 import numpy.typing as npt
 from numpy import euler_gamma
 from scipy.special import gamma as gamma_func
 from scipy.special import gammaln
 
+import surpyval.utils.boxed_numpy as np
 from surpyval.univariate.nonparametric import plotting_positions
 from surpyval.univariate.parametric.parametric_fitter import (
     Boxable,

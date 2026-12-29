@@ -1,10 +1,10 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
-from numpy.typing import ArrayLike
+from numpy.typing import ArrayLike, NDArray
 
 
 class Distribution(ABC):
@@ -53,7 +53,8 @@ class Distribution(ABC):
         # Cumulative hazard derived from the survival function. Models
         # with a closed-form cumulative hazard override this. 0.0 - log,
         # not -log: where sf is 1, -log(1) is -0.0 (#746).
-        return 0.0 - np.log(self.sf(x, *args, **kwargs))
+        sf = cast(NDArray, self.sf(x, *args, **kwargs))
+        return 0.0 - np.log(sf)
 
 
 class ParametricDistribution(Distribution):
