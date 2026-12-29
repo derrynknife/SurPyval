@@ -108,7 +108,7 @@ reasons for every entry are given there.
      - all
      - any, per observation
      - offset, ``fixed``, ``lfp``, ``zi``, Wald and likelihood-ratio bounds
-     - the Uniform with censored values
+     - bounds of a Uniform with censored values
    * - MPS
      - maximise the geometric mean of the CDF spacings
      - right and left (no interval)
@@ -809,15 +809,13 @@ it:
   (not :math:`N - 1`).
 - **LogNormal**: the Normal solution applied to :math:`\ln x`.
 - **Uniform**: :math:`\hat{a} = \min(x)` and :math:`\hat{b} = \max(x)`, for
-  exactly observed data (truncated or not). Censored values are refused: the
-  estimates then sit on the edge of the data, where the likelihood says nothing
-  usable of their uncertainty. Use ``how='MPS'``, or ``how='MSE'`` where a row
-  is an interval.
+  exactly observed data (truncated or not).
 
 A request for an offset, a limited failure population, zero inflation or any
 fixed parameter adds structure that these formulas do not solve, so such fits
 always go to the optimiser. A closed-form fit reports ``optimizer`` as
-``'closed-form'``:
+``'closed-form'`` (so does a Uniform on failures with an end fixed, with weights
+or with a limited share, whose free ends are still the first and the last):
 
 .. jupyter-execute::
 
@@ -836,6 +834,29 @@ always go to the optimiser. A closed-form fit reports ``optimizer`` as
 
     assert np.isclose(model.params[0], 3 / np.sum(x - np.array(tl)))
     assert model.optimizer == "closed-form"
+
+**A Uniform with censored rows** is solved for too, in any mix of censoring and
+truncation, and reports ``optimizer`` as ``'direct'``. Failures at 3, 5 and 9
+and a unit still running at 12 give :math:`a = 3`, and the :math:`b` at which
+:math:`\ln(b - 12) - 4 \ln(b - 3)` is highest:
+
+.. jupyter-execute::
+
+    import surpyval as surv
+
+    model = surv.Uniform.fit([3, 5, 9, 12], c=[0, 0, 0, 1])
+    print(model.params, model.maximum)
+
+No start and no search is involved: whole regions of :math:`(a, b)` are ruled
+out until what is left is the best answer, which is then ``"verified"``
+(:doc:`proofs/uniform_any`). With truncation there can be more than one
+separate best place, and ``model.solution.optima`` has them. Some data have no
+best answer (the likelihood rises as the Uniform grows ever wider, say), and
+some have many equally good ones; both are refused, saying which. Only the
+estimates are known of such a fit. Its likelihood has corners at the best ends,
+where none of the usual limits holds, so it has no standard errors and no bounds
+of any kind. A mixture or a regression with a Uniform inside takes no censored
+rows.
 
 .. _numerical-mle:
 

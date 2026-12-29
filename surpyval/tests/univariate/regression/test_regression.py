@@ -30,7 +30,9 @@ from surpyval import (
 from surpyval.datasets import load_lung, load_rossi_static, load_tires_data
 from surpyval.tests._helpers import (
     KS_BAND_20000,
+    but_scipys_own,
     ks_distance,
+    warnings_are_errors,
     weibull_ph_data,
 )
 from surpyval.univariate.regression import (
@@ -362,7 +364,7 @@ def test_po_hopeless_init_falls_back_to_default_start():
     with pytest.warns(UserWarning, match="is -1.6e.12 at the supplied") as w:
         po = PO(Weibull).fit(x=x, Z=Z, c=c, init=init)
     # The warning points at the caller, through the shared fit function.
-    assert [r.filename for r in w] == [__file__]
+    assert [r.filename for r in but_scipys_own(w)] == [__file__]
     default = PO(Weibull).fit(x=x, Z=Z, c=c)
     # (once the init came back unchanged, with neg_ll() == inf)
     assert not np.allclose(po.params, init)
@@ -452,8 +454,7 @@ def test_nm_tnc_ladder_is_polished_to_the_maximum():
         "logistic_po": LogisticPO,
         "weibull_po": PO(Weibull),
     }
-    with warnings.catch_warnings():
-        warnings.simplefilter("error")
+    with warnings_are_errors():
         for key, fitter in fitters.items():
             model = fitter.fit(x=x, Z=Z, c=c)
             assert model.neg_ll() == pytest.approx(expected[key], abs=1e-3)

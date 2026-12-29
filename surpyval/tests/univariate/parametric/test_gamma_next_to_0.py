@@ -7,6 +7,7 @@ import warnings
 import numpy as np
 import pytest
 from autograd import grad, hessian
+from scipy import special
 
 import surpyval as sp
 from surpyval.utils.surpyval_data import SurpyvalData
@@ -193,3 +194,22 @@ def test_an_accelerated_life_too(kind):
                 want = float(mp.log1p(-_failed(mp, shape, y)))
                 got = -sp.GammaAFT.Hf(np.array([1e-300]), z[None], *params)
                 np.testing.assert_allclose(got, want, rtol=1e-11)
+
+
+@pytest.mark.parametrize(
+    "log_shape", [-690.0, -691.5, -709.7, -709.79, -735.0]
+)
+def test_a_shape_next_to_0(log_shape):
+    """``Gamma(alpha)`` is ``1 / alpha`` there, and ``S`` is ``alpha E_1(y)``.
+    From 5.6e-309 down the density and ``F`` were 0, and the odds model made
+    of them had a likelihood that no data can have (#2532)."""
+    x, shape, rate = np.array([0.3, 2.0, 9.0]), np.exp(log_shape), 0.7
+    tail = np.log(shape) + np.log(special.exp1(rate * x))
+    # (a shape below 2.2e-308 has fewer digits)
+    rtol = {"rtol": 1e-12}
+    np.testing.assert_allclose(sp.Gamma.log_sf(x, shape, rate), tail, **rtol)
+    density = np.log(shape) - np.log(x) - rate * x
+    np.testing.assert_allclose(
+        sp.Gamma.log_df(x, shape, rate), density, **rtol
+    )
+    assert np.all(np.abs(sp.Gamma.log_ff(x, shape, rate)) < 1e-298)
