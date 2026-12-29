@@ -21,7 +21,7 @@ variable {p : ℕ} {ι : Type*} [Fintype ι] {D : ι → SeenRow p} {θ : Fin (p
 
 /-- With a failure at a known age, or between two, `F` is high near `b = 0`. -/
 lemma fallOf_wall (hD : ∀ i, (D i).Legal) (hE : ∃ i, (D i).Ended) : (fallOf D).Wall := by
-  intro R c
+  intro _ R c
   classical
   obtain ⟨i, hi⟩ := hE
   -- a row adds at least this much for one unit
@@ -290,7 +290,7 @@ theorem normal_verified_far {D' : ι → SeenRow p} (hD : ∀ i, (D i).Legal) (h
   obtain ⟨θs, hs⟩ : ∃ θs, (fallOf D).Lowest θs := by
     by_cases hE : ∃ i, (D i).Ended
     · obtain ⟨R, hR⟩ := hS'.bounded_sublevel low ((fallOf D).G θ)
-      obtain ⟨δ, hδ, near⟩ := fallOf_wall hD hE R ((fallOf D).G θ)
+      obtain ⟨δ, hδ, near⟩ := fallOf_wall hD hE trivial R ((fallOf D).G θ)
       have ev : ∀ θ, (fallOf D).v ⬝ᵥ θ = θ 0 := fun θ => by simp [fallOf]
       let Q : Set (Fin (p + 2) → ℝ) := Metric.closedBall 0 R ∩ {θ | δ ≤ θ 0}
       have hQ : IsCompact Q := (isCompact_closedBall _ _).inter_right (isClosed_le continuous_const (continuous_apply 0))

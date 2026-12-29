@@ -1,9 +1,9 @@
 import Mathlib
 
 /-!
-# Newton's steps, halved, for a convex function on a half space
+# Newton's steps, halved, for a convex function on a half space, or everywhere
 
-What Theorem 2 of `docs/proofs/normal_direct.rst` says of the steps, for any function `G` of finitely many numbers that is smooth and strictly convex where `b = v'θ > 0`. That minus the log-likelihood of the page is
+What Theorem 2 of `docs/proofs/normal_direct.rst` says of the steps, for any function `G` of finitely many numbers that is smooth and strictly convex where `b = v'θ > 0` (or everywhere, without an `edge`). That minus the log-likelihood of the page is
 one is in `NormalDirectRows.lean`.
 
 A `Fall` has the function `G`, its slope `g`, the matrix `H` of its second slopes and the vector `v`; `Fall.Smooth` says that they are that.
@@ -21,9 +21,11 @@ structure Fall (m : Type*) where
   g : (m → ℝ) → m → ℝ
   H : (m → ℝ) → Matrix m m ℝ
   v : m → ℝ
+  /-- whether there is an edge, at `b = 0` -/
+  edge : Prop := True
 
-/-- Where it is asked for: `b > 0`. -/
-def Fall.Dom (S : Fall m) : Set (m → ℝ) := {θ | 0 < S.v ⬝ᵥ θ}
+/-- Where it is asked for: `b > 0`, if there is an edge. -/
+def Fall.Dom (S : Fall m) : Set (m → ℝ) := {θ | S.edge → 0 < S.v ⬝ᵥ θ}
 
 /-- `g` is the slope of `G` and `H` that of `g`, along every line; both are smooth; and `H` is positive definite. -/
 structure Fall.Smooth (S : Fall m) : Prop where
@@ -49,12 +51,17 @@ lemma dot_le (v θ : m → ℝ) : |v ⬝ᵥ θ| ≤ (∑ i, |v i|) * ‖θ‖ :=
   rw [abs_mul]
   exact mul_le_mul_of_nonneg_left (norm_le_pi_norm θ i) (abs_nonneg _)
 
-lemma Fall.isOpen_dom : IsOpen S.Dom := isOpen_lt continuous_const (continuous_dot _)
+lemma Fall.isOpen_dom : IsOpen S.Dom := by
+  by_cases hE : S.edge
+  · have : S.Dom = {θ | 0 < S.v ⬝ᵥ θ} := by ext θ; exact ⟨fun h => h hE, fun h _ => h⟩
+    rw [this]; exact isOpen_lt continuous_const (continuous_dot _)
+  · have : S.Dom = univ := eq_univ_of_forall fun _ h => absurd h hE
+    rw [this]; exact isOpen_univ
 
-lemma Fall.convex_dom : Convex ℝ S.Dom := fun x hx y hy a b ha hb hab => by
+lemma Fall.convex_dom : Convex ℝ S.Dom := fun x hx y hy a b ha hb hab hE => by
   show 0 < S.v ⬝ᵥ (a • x + b • y)
-  have h1 : 0 < S.v ⬝ᵥ x := hx
-  have h2 : 0 < S.v ⬝ᵥ y := hy
+  have h1 : 0 < S.v ⬝ᵥ x := hx hE
+  have h2 : 0 < S.v ⬝ᵥ y := hy hE
   rw [dotProduct_add, dotProduct_smul, dotProduct_smul, smul_eq_mul, smul_eq_mul]
   rcases ha.eq_or_lt with rfl | ha
   · rw [zero_add] at hab; rw [hab]; linarith
@@ -150,7 +157,8 @@ lemma Fall.Smooth.lowest_of_flat (hS : S.Smooth) (hθ : θ ∈ S.Dom) (h0 : S.g 
 
 /-- If there is a lowest point they are bounded. -/
 theorem Fall.Smooth.bounded_sublevel (hS : S.Smooth) {θs : m → ℝ} (hs : S.Lowest θs) (c : ℝ) : ∃ R, ∀ θ ∈ S.Dom, S.G θ ≤ c → ‖θ‖ ≤ R := by
-  have : Nontrivial (m → ℝ) := ⟨θs, 0, fun e => by have := hs.1; rw [e] at this; simp [Fall.Dom] at this⟩
+  rcases subsingleton_or_nontrivial (m → ℝ) with hsub | hnon
+  · exact ⟨0, fun θ _ _ => by rw [Subsingleton.elim θ 0, norm_zero]⟩
   obtain ⟨ρ, hρ, hball⟩ := Metric.nhds_basis_closedBall.mem_iff.1 (S.isOpen_dom.mem_nhds hs.1)
   have hne : (Metric.sphere θs ρ).Nonempty := NormedSpace.sphere_nonempty.2 hρ.le
   obtain ⟨q, hq, hmin⟩ := (isCompact_sphere θs ρ).exists_isMinOn hne (hS.cG.mono (Metric.sphere_subset_closedBall.trans hball))
@@ -185,21 +193,32 @@ theorem Fall.Smooth.bounded_sublevel (hS : S.Smooth) {θs : m → ℝ} (hs : S.L
         _ = _ := by rw [hsd]; field_simp
     linarith
 
-/-- `G` is high near `b = 0`, on any bounded set. -/
-def Fall.Wall (S : Fall m) : Prop := ∀ R c, ∃ δ > 0, ∀ θ ∈ S.Dom, ‖θ‖ ≤ R → S.G θ ≤ c → δ ≤ S.v ⬝ᵥ θ
-
-/-- With a lowest point and high near `b = 0`, they are closed and bounded. -/
-theorem Fall.Smooth.fall_compact (hS : S.Smooth) (hw : S.Wall) {θs : m → ℝ} (hs : S.Lowest θs) (c : ℝ) : IsCompact {θ | θ ∈ S.Dom ∧ S.G θ ≤ c} := by
-  obtain ⟨R, hR⟩ := hS.bounded_sublevel hs c
-  obtain ⟨δ, hδ, low⟩ := hw R c
-  let Q : Set (m → ℝ) := Metric.closedBall 0 R ∩ {θ | δ ≤ S.v ⬝ᵥ θ}
-  have hQ : IsCompact Q := (isCompact_closedBall _ _).inter_right (isClosed_le continuous_const (continuous_dot _))
-  have hQD : Q ⊆ S.Dom := fun θ hθ => hδ.trans_le hθ.2
+/-- What are no higher than `c` are closed and bounded, if they are no further out than `R` and `b` is at least `δ` there. -/
+lemma fall_compact_of (hS : S.Smooth) {R δ c : ℝ} (hR : ∀ θ ∈ S.Dom, S.G θ ≤ c → ‖θ‖ ≤ R) (hδ : 0 < δ) (low : ∀ θ ∈ S.Dom, ‖θ‖ ≤ R → S.G θ ≤ c → S.edge → δ ≤ S.v ⬝ᵥ θ) :
+    IsCompact {θ | θ ∈ S.Dom ∧ S.G θ ≤ c} := by
+  let Q : Set (m → ℝ) := Metric.closedBall 0 R ∩ {θ | S.edge → δ ≤ S.v ⬝ᵥ θ}
+  have hQ : IsCompact Q := (isCompact_closedBall _ _).inter_right (by
+    by_cases hE : S.edge
+    · simp only [hE, true_imp_iff]; exact isClosed_le continuous_const (continuous_dot _)
+    · simp only [hE, false_imp_iff]; exact isClosed_univ)
+  have hQD : Q ⊆ S.Dom := fun θ hθ hE => hδ.trans_le (hθ.2 hE)
   have e : {θ | θ ∈ S.Dom ∧ S.G θ ≤ c} = Q ∩ S.G ⁻¹' Iic c := by
     ext θ
     exact ⟨fun h' => ⟨⟨mem_closedBall_zero_iff.2 (hR θ h'.1 h'.2), low θ h'.1 (hR θ h'.1 h'.2) h'.2⟩, h'.2⟩, fun h' => ⟨hQD h'.1, h'.2⟩⟩
   rw [e]
   exact hQ.of_isClosed_subset ((hS.cG.mono hQD).preimage_isClosed_of_isClosed hQ.isClosed isClosed_Iic) inter_subset_left
+
+/-- `G` is high near `b = 0`, on any bounded set. -/
+def Fall.Wall (S : Fall m) : Prop := S.edge → ∀ R c, ∃ δ > 0, ∀ θ ∈ S.Dom, ‖θ‖ ≤ R → S.G θ ≤ c → δ ≤ S.v ⬝ᵥ θ
+
+/-- With a lowest point and high near `b = 0`, they are closed and bounded. -/
+theorem Fall.Smooth.fall_compact (hS : S.Smooth) (hw : S.Wall) {θs : m → ℝ} (hs : S.Lowest θs) (c : ℝ) : IsCompact {θ | θ ∈ S.Dom ∧ S.G θ ≤ c} := by
+  obtain ⟨R, hR⟩ := hS.bounded_sublevel hs c
+  obtain ⟨δ, hδ, low⟩ : ∃ δ > 0, ∀ θ ∈ S.Dom, ‖θ‖ ≤ R → S.G θ ≤ c → S.edge → δ ≤ S.v ⬝ᵥ θ := by
+    by_cases hE : S.edge
+    · obtain ⟨δ, hδ, low⟩ := hw hE R c; exact ⟨δ, hδ, fun θ a b c _ => low θ a b c⟩
+    · exact ⟨1, one_pos, fun _ _ _ _ h => absurd h hE⟩
+  exact fall_compact_of hS hR hδ low
 
 /-! ## The steps -/
 
@@ -214,9 +233,9 @@ noncomputable def Fall.dir (S : Fall m) (θ : m → ℝ) : m → ℝ := -((S.H �
 noncomputable def Fall.dec2 (S : Fall m) (θ : m → ℝ) : ℝ := S.g θ ⬝ᵥ ((S.H θ)⁻¹ *ᵥ S.g θ)
 
 open Classical in
-/-- The first length to try: 1; or, if the whole step brings `b` to 0 or below, 0.9 of what would bring it to 0. -/
+/-- The first length to try: 1; or, if there is an edge and the whole step brings `b` to 0 or below, 0.9 of what would bring it to 0. -/
 noncomputable def Fall.firstLen (S : Fall m) (θ : m → ℝ) : ℝ :=
-  if S.v ⬝ᵥ (θ + S.dir θ) ≤ 0 then 0.9 * (S.v ⬝ᵥ θ / -(S.v ⬝ᵥ S.dir θ)) else 1
+  if S.edge ∧ S.v ⬝ᵥ (θ + S.dir θ) ≤ 0 then 0.9 * (S.v ⬝ᵥ θ / -(S.v ⬝ᵥ S.dir θ)) else 1
 
 /-- `G` falls by at least `s λ² / 10`. -/
 def Fall.Enough (S : Fall m) (θ : m → ℝ) (s : ℝ) : Prop := S.G (θ + s • S.dir θ) ≤ S.G θ - s * S.dec2 θ / 10
@@ -307,17 +326,16 @@ lemma Fall.Smooth.short_steps (hS : S.Smooth) (hθ : θ ∈ S.Dom) (h0 : 0 < S.d
   unfold Fall.Enough; nlinarith
 
 lemma Fall.firstLen_spec (hθ : θ ∈ S.Dom) : 0 < S.firstLen θ ∧ ∀ s, 0 ≤ s → s ≤ S.firstLen θ → θ + s • S.dir θ ∈ S.Dom := by
-  have hb : 0 < S.v ⬝ᵥ θ := hθ
-  by_cases hc : S.v ⬝ᵥ (θ + S.dir θ) ≤ 0
+  by_cases hc : S.edge ∧ S.v ⬝ᵥ (θ + S.dir θ) ≤ 0
   · have e : S.firstLen θ = 0.9 * (S.v ⬝ᵥ θ / -(S.v ⬝ᵥ S.dir θ)) := ite_eq_left hc
-    have hneg : 0 < -(S.v ⬝ᵥ S.dir θ) := by rw [dotProduct_add] at hc; linarith
-    refine ⟨by rw [e]; positivity, fun s h0 hs => ?_⟩
-    show 0 < S.v ⬝ᵥ (θ + s • S.dir θ)
+    have hb := hθ hc.1
+    have hneg : 0 < -(S.v ⬝ᵥ S.dir θ) := by have := hc.2; rw [dotProduct_add] at this; linarith
+    refine ⟨by rw [e]; positivity, fun s h0 hs _ => ?_⟩
     rw [dot_line]
     rw [e, ← mul_div_assoc, le_div_iff₀ hneg] at hs
     linarith
   · have e : S.firstLen θ = 1 := ite_eq_right hc
-    exact ⟨by rw [e]; exact one_pos, fun s h0 hs => S.line_mem hθ (not_le.1 hc) h0 (e ▸ hs)⟩
+    exact ⟨by rw [e]; exact one_pos, fun s h0 hs => S.line_mem hθ (fun hE => not_le.1 fun h' => hc ⟨hE, h'⟩) h0 (e ▸ hs)⟩
 
 /-- The halving ends, from any first length that is allowed. -/
 theorem Fall.Smooth.fall_halving_ends (hS : S.Smooth) (hθ : θ ∈ S.Dom) {r0 : ℝ} (h1 : 0 < r0) : ∃ i : ℕ, S.Enough θ (r0 / 2 ^ i) := by
@@ -358,21 +376,23 @@ lemma Fall.Smooth.newton_spec (hS : S.Smooth) (hθ : θ ∈ S.Dom) :
 
 /-- Around any place the first length is not short. -/
 lemma Fall.Smooth.firstLen_ge (hS : S.Smooth) (hθ : θ ∈ S.Dom) : ∃ f > 0, ∀ᶠ x in 𝓝 θ, f ≤ S.firstLen x := by
-  have cd := hS.continuousAt_dir hθ
-  have cv : ContinuousAt (fun x => S.v ⬝ᵥ x) θ := (continuous_dot _).continuousAt
-  have cvd : ContinuousAt (fun x => |S.v ⬝ᵥ S.dir x|) θ := (ContinuousAt.comp (f := S.dir) (continuous_dot S.v).continuousAt cd).abs
-  let A := |S.v ⬝ᵥ S.dir θ| + 1
-  have hA : 0 < A := by positivity
-  have hb : 0 < S.v ⬝ᵥ θ := hθ
-  refine ⟨min 1 (0.9 * (S.v ⬝ᵥ θ / 2 / A)), lt_min one_pos (by positivity), ?_⟩
-  filter_upwards [cv.eventually (lt_mem_nhds (half_lt_self hb)), cvd.eventually (gt_mem_nhds (lt_add_one _))] with x h1 h2
-  by_cases hc : S.v ⬝ᵥ (x + S.dir x) ≤ 0
-  · have e : S.firstLen x = 0.9 * (S.v ⬝ᵥ x / -(S.v ⬝ᵥ S.dir x)) := ite_eq_left hc
-    have hneg : 0 < -(S.v ⬝ᵥ S.dir x) := by rw [dotProduct_add] at hc; linarith [half_pos hb]
-    rw [e]
-    refine (min_le_right _ _).trans (mul_le_mul_of_nonneg_left ?_ (by norm_num))
-    exact div_le_div₀ ((half_pos hb).trans h1).le h1.le hneg ((neg_le_abs _).trans h2.le)
-  · rw [show S.firstLen x = 1 from ite_eq_right hc]; exact min_le_left _ _
+  by_cases hE : S.edge
+  · have cd := hS.continuousAt_dir hθ
+    have cv : ContinuousAt (fun x => S.v ⬝ᵥ x) θ := (continuous_dot _).continuousAt
+    have cvd : ContinuousAt (fun x => |S.v ⬝ᵥ S.dir x|) θ := (ContinuousAt.comp (f := S.dir) (continuous_dot S.v).continuousAt cd).abs
+    let A := |S.v ⬝ᵥ S.dir θ| + 1
+    have hA : 0 < A := by positivity
+    have hb := hθ hE
+    refine ⟨min 1 (0.9 * (S.v ⬝ᵥ θ / 2 / A)), lt_min one_pos (by positivity), ?_⟩
+    filter_upwards [cv.eventually (lt_mem_nhds (half_lt_self hb)), cvd.eventually (gt_mem_nhds (lt_add_one _))] with x h1 h2
+    by_cases hc : S.edge ∧ S.v ⬝ᵥ (x + S.dir x) ≤ 0
+    · have e : S.firstLen x = 0.9 * (S.v ⬝ᵥ x / -(S.v ⬝ᵥ S.dir x)) := ite_eq_left hc
+      have hneg : 0 < -(S.v ⬝ᵥ S.dir x) := by have := hc.2; rw [dotProduct_add] at this; linarith [half_pos hb]
+      rw [e]
+      refine (min_le_right _ _).trans (mul_le_mul_of_nonneg_left ?_ (by norm_num))
+      exact div_le_div₀ ((half_pos hb).trans h1).le h1.le hneg ((neg_le_abs _).trans h2.le)
+    · rw [show S.firstLen x = 1 from ite_eq_right hc]; exact min_le_left _ _
+  · exact ⟨1, one_pos, Eventually.of_forall fun x => (show S.firstLen x = 1 from ite_eq_right fun h => hE h.1).ge⟩
 
 /-- Around a place that is not the lowest every step brings `G` down by some fixed amount. -/
 lemma Fall.Smooth.newton_falls (hS : S.Smooth) (hθ : θ ∈ S.Dom) (h0 : 0 < S.dec2 θ) : ∃ d > 0, ∀ᶠ x in 𝓝 θ, S.G (S.newton x) ≤ S.G x - d := by
@@ -393,8 +413,8 @@ lemma Fall.Smooth.newton_falls (hS : S.Smooth) (hθ : θ ∈ S.Dom) (h0 : 0 < S.
   have : c * (S.dec2 θ / 2) ≤ S.stepLen x * S.dec2 x := mul_le_mul len h2.le (half_pos h0).le p.le
   linarith
 
-/-- Any places that follow each other by a step go to the lowest point. -/
-theorem Fall.Smooth.fall_newton_seq (hS : S.Smooth) (hw : S.Wall) {θs : m → ℝ} (hs : S.Lowest θs) {x : ℕ → m → ℝ} (h0 : x 0 ∈ S.Dom) (hx : ∀ i, x (i + 1) = S.newton (x i)) :
+/-- Any places that follow each other by a step go to the lowest point, if those no higher than the first are closed and bounded. -/
+theorem Fall.Smooth.fall_newton_from (hS : S.Smooth) {θs : m → ℝ} (hs : S.Lowest θs) {x : ℕ → m → ℝ} (h0 : x 0 ∈ S.Dom) (hx : ∀ i, x (i + 1) = S.newton (x i)) (hK : IsCompact {θ | θ ∈ S.Dom ∧ S.G θ ≤ S.G (x 0)}) :
     (∀ i, x i ∈ S.Dom) ∧ Tendsto x atTop (𝓝 θs) := by
   have mem : ∀ i, x i ∈ S.Dom := fun i => by
     induction i with
@@ -409,7 +429,6 @@ theorem Fall.Smooth.fall_newton_seq (hS : S.Smooth) (hw : S.Wall) {θs : m → �
   have anti : Antitone fun i => S.G (x i) := antitone_nat_of_succ_le step
   have bdd : BddBelow (range fun i => S.G (x i)) := ⟨S.G θs, by rintro _ ⟨i, rfl⟩; exact hs.2 _ (mem i)⟩
   have hl := tendsto_atTop_ciInf anti bdd
-  have hK := hS.fall_compact hw hs (S.G (x 0))
   have inK : ∀ i, x i ∈ {θ | θ ∈ S.Dom ∧ S.G θ ≤ S.G (x 0)} := fun i => ⟨mem i, anti (Nat.zero_le i)⟩
   refine hK.tendsto_nhds_of_unique_mapClusterPt (Eventually.of_forall inK) fun y hy hc => ?_
   have flat : S.dec2 y = 0 := by
@@ -426,6 +445,11 @@ theorem Fall.Smooth.fall_newton_seq (hS : S.Smooth) (hw : S.Wall) {θs : m → �
     have h1 : S.G (S.newton (x i)) ≤ S.G (x i) - d := h1
     linarith
   exact hS.one_lowest (hS.lowest_of_flat hy.1 (hS.flat_of_dec2 hy.1 flat)) hs
+
+/-- Any places that follow each other by a step go to the lowest point. -/
+theorem Fall.Smooth.fall_newton_seq (hS : S.Smooth) (hw : S.Wall) {θs : m → ℝ} (hs : S.Lowest θs) {x : ℕ → m → ℝ} (h0 : x 0 ∈ S.Dom) (hx : ∀ i, x (i + 1) = S.newton (x i)) :
+    (∀ i, x i ∈ S.Dom) ∧ Tendsto x atTop (𝓝 θs) :=
+  hS.fall_newton_from hs h0 hx (hS.fall_compact hw hs _)
 
 end Steps
 
