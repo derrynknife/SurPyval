@@ -607,9 +607,10 @@ v0.37 (unreleased)
   ``ModifiedGompertzGrowth`` take about 0.7 of the time, with the same answers to the last
   bit (#2520).
 - **The likelihood-ratio bounds of** ``induced_cb`` **reach their ends, most of them in less
-  time.** Where the readings were few or their noise small, some stopped just short (by up
-  to 0.0001 on the normal scale, with no warning), and a few were ``nan`` or far off, with a
-  warning. The ones that were ``nan`` on the samples tried are now numbers (#2521).
+  time.** Where the readings were few or their noise very small, some stopped short with no
+  warning, by up to 0.6 on the normal scale on the samples tried, and some were ``nan`` or
+  far off, with a warning. Those that were ``nan`` on the samples tried are now numbers. A
+  question with very quiet readings can take longer than before, up to some 20 s (#2521).
 - **Several bounds on one multi-state model are quicker.** The Wald bounds of
   ``ParametricMultiState`` and ``ParametricMultiStateRegression`` on other states, at other
   levels or sides, and the bootstrap bounds of ``MultiStateProportionalHazards`` with the
