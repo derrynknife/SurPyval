@@ -346,6 +346,23 @@ What was tried and found: [`notes/logistic_solved.md`](notes/logistic_solved.md)
 | Theorem 3 | Newton's steps go to the best answer from any start with `b > 0`. | all four kinds | `logisticPO_newton`, `loglogisticPO_newton` | `LogisticSolvedOdds.lean` | The last sentence: that whole steps are taken from some step on, and how fast the distances then fall |
 | Theorem 4 | One look says that there is one best answer, how far below its the likelihood is, and how far off it is. | all four kinds | `logisticPO_verified`, `loglogisticPO_verified` | `LogisticSolvedOdds.lean` |  |
 
+### nonparametric_g
+
+What was tried and found: [`notes/nonparametric_g.md`](notes/nonparametric_g.md).
+
+| Of the page | In one sentence | Data | Lean theorem | File | What is left out |
+| --- | --- | --- | --- | --- | --- |
+| Theorem 22 | The best answers are a bounded set, not empty, exactly when no direction puts every unit that had counted an event level with or ahead of all inspected then or later; with one, no best answer is alone; and there is none if a unit without an event is behind all that had one. | Any units, each with its own inspections, counts and covariates; both likelihoods (`how`). | `slopes_bounded_iff`, `slopes_ray_of_ahead`, `slopes_none_of_behind` | `NonparametricSlopesExist.lean` |  |
+| Theorem 23 | Between two answers the likelihood is at least the weighted geometric mean of theirs; every peak is a best answer; the log of the highest likelihood at given coefficients is concave in them. | The same. | `slopes_log_concave`, `slopes_better_near`, `slopes_peak_best`, `slopes_highest_concave` | `NonparametricSlopesPeaks.lean` |  |
+| Theorem 24 | The slope from a mean function that is `ε` short differs from a true slope by at most `√(2 ε Q) + 2/3 ε V`. | The same. | `slopes_slope_error` | `NonparametricSlopesError.lean` |  |
+| Theorem 25 | From slopes at the fit and around it, each with an error: a best answer exists, none is much above the fit, and the best coefficients are near. | The same. | `slopes_fit_in_hand` | `NonparametricSlopesInHand.lean` |  |
+| Theorem 26 (i) | With late entry a best answer is the only one exactly when the arrows lead from every end to every other. | Any censored rows whose windows run to the last piece, with any weights above 0. | `late_only_iff` | `NonparametricLateOnly.lean` |  |
+| Theorem 26 (ii) | Two kinds of pieces have a slope below 0 at every best answer. | Any supports in any windows. | `late_slope_neg_of_window`, `late_slope_neg_of_better` | `NonparametricLateOnly.lean` |  |
+| Theorem 26 (iii) | The same supports and windows have one best answer with one count and many with another. | The page's three kinds of rows. | `late_counts_decide_one`, `late_counts_decide_many` | `NonparametricLateOnly.lean` |  |
+| Theorem 29 | The ceiling of a box. | Any rows, in all the pieces or in one of finitely many windows. | `boxes_ceiling`, `boxes_tops_zero`, `boxes_tops_ceiling` | `NonparametricBoxes.lean` |  |
+| Theorem 30 | Near the fit nothing is higher than it by more than the greatest slope. | The same. | `boxes_near_fit` | `NonparametricBoxes.lean` |  |
+| Theorem 31 | (i) no masses are above the greatest ceiling; (ii) there is a best answer; (iii) the least a row's ratio can be. | The same. | `boxes_all`, `boxes_best`, `boxes_ratio` | `NonparametricBoxes.lean` |  |
+
 ### weibull_direct_regressions
 
 What was tried and found: [`notes/weibull_direct_regressions.md`](notes/weibull_direct_regressions.md).
