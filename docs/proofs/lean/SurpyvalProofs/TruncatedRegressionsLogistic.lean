@@ -254,6 +254,14 @@ theorem log_ceiling (b : E →L[ℝ] ℝ) {b0 : ℝ} (h0 : 0 < b0) :
 /-- A linear function is its own ceiling. -/
 theorem linear_ceiling (z : E →L[ℝ] ℝ) : IsCeiling c M z (fun j => z (c.P j)) fun k => z (c.D k) := fun w w' _ _ => by simp [Cell.at]
 
+/-- What is at most a number and a linear function has that for a ceiling. -/
+lemma line_ceiling {g : E → ℝ} (L : E →L[ℝ] ℝ) (a : ℝ) (h : ∀ θ ∈ c.set, θ ∈ M → g θ ≤ a + L θ) : IsCeiling c M g (fun j => a + L (c.P j)) fun k => L (c.D k) := by
+  intro w w' hw hM
+  refine (h _ ⟨w, w', hw, rfl⟩ hM).trans (le_of_eq ?_)
+  have e : L (c.at w w') = ∑ j, w j * L (c.P j) + ∑ k, w' k * L (c.D k) := by simp [Cell.at]
+  have e1 : ∑ j, w j * (a + L (c.P j)) = a + ∑ j, w j * L (c.P j) := by simp only [mul_add, Finset.sum_add_distrib, ← Finset.sum_mul, hw.one, one_mul]
+  rw [e, e1]; ring
+
 end ceilings
 
 end Surpyval.TruncatedRegressions
