@@ -210,7 +210,7 @@ places :math:`b` near :math:`\beta_0`; away from it :math:`N (k(b) - k(\beta_0))
 Where the best shape is
 -----------------------
 
-**Theorem 3.** *Go on halving after the stop. (a) At any time every shape with* :math:`\ell^* = L` *is in a piece that is left, or beyond an end whose ceiling is not below H. Let the ends be moved until these are below H, which happens if* :math:`L` *is above the limits of the likelihood at both ends. Then the largest distance from a point of the pieces that are left to the nearest best shape tends to 0. If there is one best shape, the stretch from the first piece left to the last holds it, and its length tends to 0. That is so for a top that is level to a higher order as well.*
+**Theorem 3.** *Go on halving after the stop, with the ceilings of Lemma 1. (a) At any time every shape with* :math:`\ell^* = L` *is in a piece that is left, or beyond an end whose ceiling is not below H. Let the ends be moved until these are below H, which happens if* :math:`L` *is above the limits of the likelihood at both ends. Then the largest distance from a point of the pieces that are left to the nearest best shape tends to 0. If there is one best shape, the stretch from the first piece left to the last holds it, and its length tends to 0. That is so for a top that is level to a higher order as well.*
 
 *(b) Let the best shapes be* :math:`b_1, \dots, b_J`, *each with* :math:`\ell^{*\prime\prime}(b_j) < 0` *and a best rate above 0. After finitely many rounds the pieces left lie in J stretches that do not meet, each of the third kind of the counting page's Theorem 18 (c), with one peak and no other point of slope 0. On such a stretch let* :math:`\ell^{*\prime\prime} \le - c < 0`. *Then for every b of it*
 
@@ -226,6 +226,9 @@ Where the best shape is
 The two inequalities are the mean value theorem, and Taylor's from :math:`b`. The stretch that holds :math:`b_j` is at least halved in every second step, so its ends come together there.
 
 (c) Each has a value between a lower and an upper bound by (b), and the two ranges have a point in common however far one goes. :math:`\blacksquare`
+
+*With the ceilings of the package* the theorem holds where :math:`L > B^\infty`. That of Lemma 3 is never below :math:`B^\infty`, so if the highest value *is* the best limit, a piece at which the best rate is 0 has a ceiling of at least H however short it is, and is never dropped. The method stops then all the same, by Theorem 1, with :math:`H = B^\infty`. The package names no best shape in that
+case, as no member is shown to be as high as the limit.
 
 So *two numbers are given with each best shape*: how far off it can be, and how much higher the likelihood can be. Where (b) does not hold, a top that is level to the second order, or one at which the best rate is 0, the first is the length of the stretch of (a).
 
