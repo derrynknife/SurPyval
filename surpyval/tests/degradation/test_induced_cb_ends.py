@@ -171,3 +171,24 @@ def test_one_question_has_one_answer(monkeypatch):
     said = iter(answers)
     monkeypatch.setattr(induced, "profile_bounds", lambda *_, **__: next(said))
     assert ask("ff") == both
+
+
+def test_a_climb_is_not_held_by_a_singular_sigma():
+    # Eleven units read twice, Sigma singular at the fit. From the fit alone
+    # the climb stayed among the singular ones: z was -2.76796, or the right
+    # one by the luck of the rounding.
+    y = [27.2385, 289.2689, 40.1915, 209.718, 41.8471, 400.452, 44.5652]
+    y += [238.4313, 43.3248, 384.8048, 23.4444, 139.41, 44.0403, 172.3959]
+    y += [32.3672, 369.3687, -11.3732, 64.2637, 47.0337, 316.3129, 37.0049]
+    y += [90.6297]
+    x, i = np.tile([100.0, 1000.0], 11), np.repeat(np.arange(11), 2)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = DegradationAnalysis.fit(
+            x, y, i, threshold=1.4 * np.quantile(y, 0.95)
+        )
+        upper = np.ravel(model.induced_cb(700.0, on="ff"))[1]
+    fit = InducedFit.of(model)
+    assert fit.on_boundary()
+    # (by a likelihood written apart, from 60 places)
+    assert norm.ppf(upper) == pytest.approx(-2.758926, abs=1e-6)
