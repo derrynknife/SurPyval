@@ -421,6 +421,17 @@ What was tried and found: [`notes/normal_direct.md`](notes/normal_direct.md).
 | Theorem 3 | One look with `u = λ Λ ≤ 1/2` shows that there is one best answer, how far below it the log-likelihood is at the most, and how far off it is. | any rows, weights, no truncation | `normal_verified`, `lognormal_verified` | `NormalDirectVerified` |  |
 | Corollary 1 | The same with some ranges taken as still running at the first age or failed by the second: there is a best answer, and none is higher than by `g + δ`. | any rows, weights, no truncation | `normal_verified_far`, `lognormal_verified_far` | `NormalDirectVerified` |  |
 
+### normal_direct_any
+
+What was tried and found: [`notes/normal_direct_any.md`](notes/normal_direct_any.md).
+
+| Of the page | In one sentence | Data | Lean theorem | File | What is left out |
+| --- | --- | --- | --- | --- | --- |
+| The unknowns | Minus the log-likelihood is `F(k, h)`, `k = 1/σ²`, `h = μ/σ²`; the slopes of `A` along a direction are the mean, the variance and the third central moment of `T`; the variance is above 0, so `F` is strictly convex. | failures in any windows, weights | `normal_win_eq`, `window_slopes` with `var_eq` and `cum_central`, `window_var_pos`, `winFall_smooth`; one best answer at most: `normal_win_one_best`, `lognormal_win_one_best` | `NormalDirectAnyRows`, `NormalDirectAnyWindow` |  |
+| Lemma 1 | For a law with a log-concave density on an interval and a polynomial `T` of degree 2 at most, `E abs(T)³ ≤ 1620 (E T²)^(3/2)`. | - | `third_from_second` | `NormalDirectAnyMoment`, `NormalDirectAnyLaw` |  |
+| Theorem 1 | One look with `u = λ Λ ≤ 1/2` and `t* √((H⁻¹)_kk) < k` shows that there is one best answer, how far below it the log-likelihood is at the most, and how far off it is. | failures in any windows, weights | `normal_win_verified`, `lognormal_win_verified` | `NormalDirectAnyRows` |  |
+| Theorem 2 | If there is a best answer the climb goes to it from any start with `k > 0`; the lower end is found in finitely many tenths; from some step on whole steps are taken, and each distance is at most a constant times the square of the one before. | failures in any windows, weights, that have a best answer | `normal_win_climb`, `normal_win_lower_end`, `lognormal_win_climb` | `NormalDirectAnyClimb` |  |
+
 ### weibull_direct_regressions
 
 What was tried and found: [`notes/weibull_direct_regressions.md`](notes/weibull_direct_regressions.md).

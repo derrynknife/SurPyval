@@ -135,3 +135,9 @@ import SurpyvalProofs.NonparametricLeaveOut
 import SurpyvalProofs.NonparametricOneSided
 import SurpyvalProofs.NonparametricSlopes
 import SurpyvalProofs.NonparametricWindowEM
+import SurpyvalProofs.NormalDirectAnyClimb
+import SurpyvalProofs.NormalDirectAnyLaw
+import SurpyvalProofs.NormalDirectAnyMoment
+import SurpyvalProofs.NormalDirectAnyRows
+import SurpyvalProofs.NormalDirectAnySteps
+import SurpyvalProofs.NormalDirectAnyWindow
