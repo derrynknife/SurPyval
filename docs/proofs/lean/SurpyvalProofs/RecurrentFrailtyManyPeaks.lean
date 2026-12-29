@@ -21,11 +21,27 @@ set_option linter.unusedSectionVars false
 
 namespace Surpyval.RecurrentFrailtyManyPeaks
 
-/-- `K` peaks or more at variances above 0: `K` points, no two the same, each with a neighbourhood in which
-nothing is higher. -/
-def ManyPeaks {X : Type*} [TopologicalSpace X] (K : ℕ) (S : Set X) (L : X → ℝ → ℝ) : Prop :=
-  ∃ p : Fin K → X × ℝ, Function.Injective p ∧ ∀ i, (p i).1 ∈ S ∧ 0 < (p i).2 ∧
-    ∀ᶠ x in 𝓝 (p i), L x.1 x.2 ≤ L (p i).1 (p i).2
+/-- `K` peaks or more at variances above 0: `K` ranges of the variance, one after the other, each with a point inside
+that nothing in its range is above, whatever the other parameters in `S`, while everything at both ends of the range
+is lower. -/
+def ManyPeaks {X : Type*} (K : ℕ) (S : Set X) (L : X → ℝ → ℝ) : Prop :=
+  ∃ (p : Fin K → X × ℝ) (α β : Fin K → ℝ), (∀ i j, i < j → β i < α j) ∧ ∀ i, (p i).1 ∈ S ∧ 0 < α i ∧
+    (p i).2 ∈ Ioo (α i) (β i) ∧ (∀ x ∈ S, ∀ θ ∈ Icc (α i) (β i), L x θ ≤ L (p i).1 (p i).2) ∧
+    ∀ x ∈ S, L x (α i) < L (p i).1 (p i).2 ∧ L x (β i) < L (p i).1 (p i).2
+
+/-- So they are `K` different local maxima. -/
+lemma ManyPeaks.local {X : Type*} [TopologicalSpace X] {K : ℕ} {S : Set X} (hS : IsOpen S) {L : X → ℝ → ℝ} (h : ManyPeaks K S L) :
+    ∃ p : Fin K → X × ℝ, Function.Injective p ∧ ∀ i, (p i).1 ∈ S ∧ 0 < (p i).2 ∧ IsLocalMax (fun x : X × ℝ => L x.1 x.2) (p i) := by
+  obtain ⟨p, α, β, h1, h2⟩ := h
+  have mono : ∀ i j, i < j → (p i).2 < (p j).2 := fun i j hij => ((h2 i).2.2.1.2.trans (h1 i j hij)).trans (h2 j).2.2.1.1
+  refine ⟨p, fun i j hij => ?_, fun i => ⟨(h2 i).1, (h2 i).2.1.trans (h2 i).2.2.1.1, ?_⟩⟩
+  · have h : (p i).2 = (p j).2 := congrArg Prod.snd hij
+    rcases lt_trichotomy i j with h' | h' | h'
+    · exact absurd h (mono i j h').ne
+    · exact h'
+    · exact absurd h (mono j i h').ne'
+  · filter_upwards [prod_mem_nhds (hS.mem_nhds (h2 i).1) (Ioo_mem_nhds (h2 i).2.2.1.1 (h2 i).2.2.1.2)] with x hx
+    exact (h2 i).2.2.2.1 _ hx.1 _ ⟨hx.2.1.le, hx.2.2.le⟩
 
 /-! ## The peaks of the counts -/
 
@@ -87,13 +103,14 @@ lemma counts_far [Nonempty γ] (hk : Kind law) (hT : ∀ g, 0 < T g) (hD : ∀ g
 lemma counts_inside [Nonempty γ] (hk : Kind law) (hT : ∀ g, 0 < T g) (hD : ∀ g, 0 < D g) {α β c : ℝ}
     (h0 : 0 < α) (h1 : α < c) (h2 : c < β) (hα : ∀ l, counts law T D l α < counts law T D 0 c)
     (hβ : ∀ l, counts law T D l β < counts law T D 0 c) :
-    ∃ l₁ θ₁, α < θ₁ ∧ θ₁ < β ∧ ∀ l, ∀ θ ∈ Icc α β, counts law T D l θ ≤ counts law T D l₁ θ₁ := by
+    ∃ l₁ θ₁, α < θ₁ ∧ θ₁ < β ∧ (∀ l, ∀ θ ∈ Icc α β, counts law T D l θ ≤ counts law T D l₁ θ₁) ∧
+      counts law T D 0 c ≤ counts law T D l₁ θ₁ := by
   obtain ⟨H, hH, hfar⟩ := counts_far (D := D) hk hT hD β (counts law T D 0 c)
   have hcin : (0, c) ∈ Icc (-H) H ×ˢ Icc α β := ⟨⟨by linarith, hH.le⟩, h1.le, h2.le⟩
   obtain ⟨p, hp, hmax⟩ := (isCompact_Icc.prod isCompact_Icc : IsCompact (Icc (-H) H ×ˢ Icc α β)).exists_isMaxOn ⟨_, hcin⟩
     ((counts_continuousOn (D := D) hk hT).mono fun p hp => ⟨trivial, h0.le.trans hp.2.1⟩)
   have h3 : counts law T D 0 c ≤ counts law T D p.1 p.2 := isMaxOn_iff.1 hmax (0, c) hcin
-  refine ⟨p.1, p.2, lt_of_le_of_ne hp.2.1 fun h => ?_, lt_of_le_of_ne hp.2.2 fun h => ?_, fun l θ hθ => ?_⟩
+  refine ⟨p.1, p.2, lt_of_le_of_ne hp.2.1 fun h => ?_, lt_of_le_of_ne hp.2.2 fun h => ?_, fun l θ hθ => ?_, h3⟩
   · rw [← h] at h3; exact absurd (hα _) (not_lt.2 h3)
   · rw [h] at h3; exact absurd (hβ _) (not_lt.2 h3)
   · by_cases hl : |l| ≤ H
@@ -102,12 +119,12 @@ lemma counts_inside [Nonempty γ] (hk : Kind law) (hT : ∀ g, 0 < T g) (hD : �
 
 end counts
 
-lemma no_peaks {X : Type*} [TopologicalSpace X] {S : Set X} {L : X → ℝ → ℝ} : ManyPeaks 0 S L :=
-  ⟨fun i => i.elim0, fun i => i.elim0, fun i => i.elim0⟩
+lemma no_peaks {X : Type*} {S : Set X} {L : X → ℝ → ℝ} : ManyPeaks 0 S L :=
+  ⟨fun i => i.elim0, fun i => i.elim0, fun i => i.elim0, fun i => i.elim0, fun i => i.elim0⟩
 
 /-- A likelihood that is one of the ages, which any level goes with at its highest, times one of the counts, has
 the peaks of the counts. -/
-lemma peaks_of_split {X : Type*} [TopologicalSpace X] {S : Set X} (hS : IsOpen S) {law : ℝ → Measure ℝ} (hk : Kind law)
+lemma peaks_of_split {X : Type*} {S : Set X} {law : ℝ → Measure ℝ} (hk : Kind law)
     {K : ℕ} {T D : Pairs K → ℕ} {α β c : Fin K → ℝ} (hT : ∀ g, 0 < T g) (hD : ∀ g, 0 < D g)
     (h1 : ∀ i, 0 < α i ∧ α i < c i ∧ c i < β i) (h2 : ∀ i j, i < j → β i < α j)
     (h3 : ∀ i l, counts law T D l (α i) < counts law T D 0 (c i) ∧ counts law T D l (β i) < counts law T D 0 (c i))
@@ -116,22 +133,20 @@ lemma peaks_of_split {X : Type*} [TopologicalSpace X] {S : Set X} (hS : IsOpen S
   rcases Nat.eq_zero_or_pos K with rfl | hK
   · exact no_peaks
   have : Nonempty (Pairs K) := ⟨(⟨0, hK⟩, true)⟩
-  choose l θ t1 t2 t3 using fun i => counts_inside hk hT hD (h1 i).1 (h1 i).2.1 (h1 i).2.2 (fun l => (h3 i l).1) fun l => (h3 i l).2
+  choose l θ t1 t2 t3 t4 using fun i => counts_inside hk hT hD (h1 i).1 (h1 i).2.1 (h1 i).2.2 (fun l => (h3 i l).1) fun l => (h3 i l).2
   choose x hx hxl hxa using hlev
-  have mono : ∀ i j, i < j → θ i < θ j := fun i j hij => ((t2 i).trans (h2 i j hij)).trans (t1 j)
-  refine ⟨fun i => (x (l i), θ i), fun i j hij => ?_, fun i => ⟨hx _, (h1 i).1.trans (t1 i), ?_⟩⟩
-  · have h : θ i = θ j := congrArg Prod.snd hij
-    rcases lt_trichotomy i j with h' | h' | h'
-    · exact absurd h (mono i j h').ne
-    · exact h'
-    · exact absurd h (mono j i h').ne'
-  · have e1 : ∀ᶠ p : X × ℝ in 𝓝 (x (l i), θ i), p.1 ∈ S := continuousAt_fst.eventually (hS.mem_nhds (hx _))
-    have e2 : ∀ᶠ p : X × ℝ in 𝓝 (x (l i), θ i), p.2 ∈ Ioo (α i) (β i) :=
-      continuousAt_snd.eventually (Ioo_mem_nhds (t1 i) (t2 i))
-    filter_upwards [e1, e2] with p p1 p2
-    show L p.1 p.2 ≤ L (x (l i)) (θ i)
-    rw [hL _ p1 _ ((h1 i).1.trans p2.1), hL _ (hx _) _ ((h1 i).1.trans (t1 i)), hxl]
-    exact add_le_add (hxa _ _ p1) (t3 i _ _ ⟨p2.1.le, p2.2.le⟩)
+  have at_peak : ∀ i, L (x (l i)) (θ i) = ages (x (l i)) + counts law T D (l i) (θ i) := fun i => by
+    rw [hL _ (hx _) _ ((h1 i).1.trans (t1 i)), hxl]
+  refine ⟨fun i => (x (l i), θ i), α, β, h2, fun i => ⟨hx _, (h1 i).1, ⟨t1 i, t2 i⟩, fun x' hx' θ' hθ' => ?_, fun x' hx' => ⟨?_, ?_⟩⟩⟩
+  · show L x' θ' ≤ L (x (l i)) (θ i)
+    rw [at_peak, hL _ hx' _ ((h1 i).1.trans_le hθ'.1)]
+    exact add_le_add (hxa _ _ hx') (t3 i _ _ hθ')
+  · show L x' (α i) < L (x (l i)) (θ i)
+    rw [at_peak, hL _ hx' _ (h1 i).1]
+    exact add_lt_add_of_le_of_lt (hxa _ _ hx') ((h3 i _).1.trans_le (t4 i))
+  · show L x' (β i) < L (x (l i)) (θ i)
+    rw [at_peak, hL _ hx' _ (((h1 i).1.trans (h1 i).2.1).trans (h1 i).2.2)]
+    exact add_lt_add_of_le_of_lt (hxa _ _ hx') ((h3 i _).2.trans_le (t4 i))
 
 /-! ## The processes -/
 
@@ -271,7 +286,7 @@ theorem recurrent_many_peaks_process (K : ℕ) (power : Prop) [Decidable power] 
       · rw [val, log_exp]
       · rw [val, log_exp]; simp
   obtain ⟨A, hA1, hA2⟩ := key
-  refine peaks_of_split (range_isOpen _) (three_kinds law hlaw) hT hD h1 h2 h3
+  refine peaks_of_split (three_kinds law hlaw) hT hD h1 h2 h3
     (ages := fun φ => (∑ g, (D g : ℝ)) * (φ.1 + φ.2.1 * spot power - log (common power φ)))
     (lev := fun φ => log (common power φ)) (fun φ hφ θ _ => alike_logLik (hA1 φ hφ).1 θ) fun l => ?_
   obtain ⟨φ, hφ, e1, e2⟩ := hA2 l
@@ -321,7 +336,7 @@ theorem recurrent_many_peaks_cox (K : ℕ) : ∀ law ∈ ({gammaLaw, lognormalLa
     congr 2; exact sigma_card g
   have hcount : ∀ g, d.count g = D g := fun g => sigma_card g
   have hNs : ∑ g, (D g : ℝ) = N := by rw [hN, Fintype.card_sigma]; push_cast; simp
-  refine peaks_of_split isOpen_univ (three_kinds law hlaw) hT hD h1 h2 h3
+  refine peaks_of_split (three_kinds law hlaw) hT hD h1 h2 h3
     (ages := fun φ => ∑ k, (φ (.inl k) - log (tot φ))) (lev := fun φ => log (tot φ)) (fun φ _ θ _ => ?_) fun l => ?_
   · have e : ∑ f, d.lin φ (d.row f) (d.jump f) = ∑ k, φ (.inl k) := by simp only [hlin]; rfl
     unfold CoxData.logLik
@@ -349,7 +364,7 @@ end jumps
 theorem recurrent_many_peaks_rates (K : ℕ) : ∃ T D : Pairs K → ℕ, (∀ g, 0 < T g) ∧
     ManyPeaks K (Ioi 0) (rateLik D fun g => (T g : ℝ)) := by
   obtain ⟨T, D, α, β, c, hT, hD, h1, h2, h3⟩ := many_counts_three K gammaLaw (by simp)
-  refine ⟨T, D, hT, peaks_of_split isOpen_Ioi (three_kinds _ (by simp)) hT hD h1 h2 h3 (ages := fun _ => 0) (lev := log)
+  refine ⟨T, D, hT, peaks_of_split (three_kinds _ (by simp)) hT hD h1 h2 h3 (ages := fun _ => 0) (lev := log)
     (fun m hm θ _ => ?_) fun l => ⟨exp l, exp_pos l, log_exp l, fun _ _ => le_rfl⟩⟩
   have hm : 0 < m := hm
   rw [zero_add]

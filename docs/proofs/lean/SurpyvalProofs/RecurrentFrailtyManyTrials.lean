@@ -195,8 +195,9 @@ lemma turned_continuousOn {γ : Type*} [Fintype γ] (D T : γ → ℕ) {R : ℕ}
 lemma one_stays {γ : Type*} [Fintype γ] [Nonempty γ] {T D : γ → ℕ} (hT : ∀ g, 0 < T g) (hD : ∀ g, 0 < D g) {α β c : ℝ}
     (h0 : 0 < α) (h1 : α < c) (h2 : c < β) (hα : ∀ l, counts gammaLaw T D l α < counts gammaLaw T D 0 c)
     (hβ : ∀ l, counts gammaLaw T D l β < counts gammaLaw T D 0 c) :
-    ∀ᶠ R : ℕ in atTop, ∃ m t : ℝ, 0 < m ∧ m < R ∧ α < t ∧ t < β ∧
-      ∀ᶠ p : ℝ × ℝ in 𝓝 (m, t), turned D T R p.1 p.2 ≤ turned D T R m t := by
+    ∃ m₁ m₂ : ℝ, 0 < m₁ ∧ ∀ᶠ R : ℕ in atTop, m₂ < R ∧ ∃ m t : ℝ, (m, t) ∈ Ioo m₁ m₂ ×ˢ Ioo α β ∧
+      (∀ p ∈ Icc m₁ m₂ ×ˢ Icc α β, turned D T R p.1 p.2 ≤ turned D T R m t) ∧
+      ∀ p ∈ (Icc m₁ m₂ ×ˢ Icc α β) \ (Ioo m₁ m₂ ×ˢ Ioo α β), turned D T R p.1 p.2 < turned D T R m t := by
   have hk := three_kinds gammaLaw (by simp)
   obtain ⟨H, hH, hfar⟩ := counts_far (D := D) hk hT hD β (counts gammaLaw T D 0 c - 1)
   have hcont := counts_continuousOn (D := D) hk hT
@@ -220,6 +221,7 @@ lemma one_stays {γ : Type*} [Fintype γ] [Nonempty γ] {T D : γ → ℕ} (hT :
   have ev1 : ∀ᶠ R : ℕ in atTop, B / R < δ / 2 :=
     (tendsto_natCast_atTop_atTop.const_div_atTop B).eventually (gt_mem_nhds (by positivity))
   have ev2 : ∀ᶠ R : ℕ in atTop, 2 * exp H ≤ (R : ℝ) := tendsto_natCast_atTop_atTop.eventually_ge_atTop _
+  refine ⟨exp (-H), exp H, exp_pos _, ?_⟩
   filter_upwards [ev1, ev2, eventually_ge_atTop (∑ g, D g), eventually_gt_atTop 0] with R r1 r2 r3 r4
   have hR' : (0 : ℝ) < R := by exact_mod_cast r4
   -- the two likelihoods are near each other
@@ -242,81 +244,110 @@ lemma one_stays {γ : Type*} [Fintype γ] [Nonempty γ] {T D : γ → ℕ} (hT :
     ⟨(exp_pos _).trans_le hp.1.1, by have := hp.1.2; have := exp_pos H; linarith, h0.le.trans hp.2.1⟩
   obtain ⟨p, hp, hmax⟩ := (isCompact_Icc.prod isCompact_Icc : IsCompact box).exists_isMaxOn ⟨_, hin⟩
     ((turned_continuousOn D T r4).mono hsub)
-  obtain ⟨m, t⟩ := p
-  have hm : 0 < m := (exp_pos _).trans_le hp.1.1
-  have ht : 0 < t := h0.trans_le hp.2.1
-  have top : counts gammaLaw T D 0 c - δ < counts gammaLaw T D (log m) t := by
+  -- everything on the edge of the box is lower than the place inside
+  have edge : ∀ q ∈ box \ (Ioo (exp (-H)) (exp H) ×ˢ Ioo α β), turned D T R q.1 q.2 < turned D T R 1 c := by
+    rintro ⟨m, t⟩ ⟨hq, hq'⟩
+    have hm : 0 < m := (exp_pos _).trans_le hq.1.1
+    have ht : 0 < t := h0.trans_le hq.2.1
     have a1 := (abs_lt.1 (near 1 c one_pos (one_le_exp hH.le) (h0.trans h1) h2.le)).1
-    have a2 := (abs_lt.1 (near m t hm hp.1.2 ht hp.2.2)).2
-    have a3 : turned D T R 1 c ≤ turned D T R m t := isMaxOn_iff.1 hmax (1, c) hin
+    have a2 := (abs_lt.1 (near m t hm hq.1.2 ht hq.2.2)).2
     rw [log_one] at a1
-    linarith
-  have hlm : log m ∈ Icc (-H) H := ⟨(le_log_iff_exp_le hm).2 hp.1.1, (log_le_iff_le_exp hm).2 hp.1.2⟩
-  have b1 : exp (-H) < m := lt_of_le_of_ne hp.1.1 fun h => by
-    have h3 : log m = -H := by rw [← h, log_exp]
-    have := hfar (log m) (by rw [h3, abs_neg, abs_of_pos hH]) t ⟨ht.le, hp.2.2⟩
-    linarith
-  have b2 : m < exp H := lt_of_le_of_ne hp.1.2 fun h => by
-    have h3 : log m = H := by rw [h, log_exp]
-    have := hfar (log m) (by rw [h3, abs_of_pos hH]) t ⟨ht.le, hp.2.2⟩
-    linarith
-  have b3 : α < t := lt_of_le_of_ne hp.2.1 fun h => by
-    have := hg1 _ hlm; rw [h] at this; linarith
-  have b4 : t < β := lt_of_le_of_ne hp.2.2 fun h => by
-    have := hg2 _ hlm; rw [← h] at this; linarith
-  refine ⟨m, t, hm, (hsub hp).2.1, b3, b4, ?_⟩
-  have : box ∈ 𝓝 (m, t) := prod_mem_nhds (Icc_mem_nhds b1 b2) (Icc_mem_nhds b3 b4)
-  filter_upwards [this] with p hp' using isMaxOn_iff.1 hmax p hp'
+    have hlm : log m ∈ Icc (-H) H := ⟨(le_log_iff_exp_le hm).2 hq.1.1, (log_le_iff_le_exp hm).2 hq.1.2⟩
+    suffices h5 : counts gammaLaw T D (log m) t ≤ counts gammaLaw T D 0 c - δ by
+      show turned D T R m t < _
+      linarith
+    by_cases b1 : exp (-H) = m
+    · have h3 : log m = -H := by rw [← b1, log_exp]
+      have := hfar (log m) (by rw [h3, abs_neg, abs_of_pos hH]) t ⟨ht.le, hq.2.2⟩
+      linarith
+    by_cases b2 : m = exp H
+    · have h3 : log m = H := by rw [b2, log_exp]
+      have := hfar (log m) (by rw [h3, abs_of_pos hH]) t ⟨ht.le, hq.2.2⟩
+      linarith
+    by_cases b3 : α = t
+    · have := hg1 _ hlm; rw [b3] at this; linarith
+    by_cases b4 : t = β
+    · have := hg2 _ hlm; rw [← b4] at this; linarith
+    exact absurd ⟨⟨lt_of_le_of_ne hq.1.1 b1, lt_of_le_of_ne hq.1.2 b2⟩, lt_of_le_of_ne hq.2.1 b3, lt_of_le_of_ne hq.2.2 b4⟩ hq'
+  have a3 : turned D T R 1 c ≤ turned D T R p.1 p.2 := isMaxOn_iff.1 hmax (1, c) hin
+  refine ⟨by have := exp_pos H; linarith, p.1, p.2, ?_, fun q hq => isMaxOn_iff.1 hmax q hq, fun q hq => (edge q hq).trans_le a3⟩
+  by_contra h
+  exact absurd (edge p ⟨hp, h⟩) (not_lt.2 a3)
+
+/-- `K` peaks or more at variances above 0, as hills apart from each other: `K` compact sets of points of the model, no two with a
+point in common, each a neighbourhood of a point that nothing in the set is above, while everything on its edge is
+lower. -/
+def ManyHills (K : ℕ) (S : Set ℝ) (L : ℝ → ℝ → ℝ) : Prop :=
+  ∃ (p : Fin K → ℝ × ℝ) (U : Fin K → Set (ℝ × ℝ)), Pairwise (fun i j => Disjoint (U i) (U j)) ∧ ∀ i, IsCompact (U i) ∧
+    U i ⊆ S ×ˢ Ioi 0 ∧ U i ∈ 𝓝 (p i) ∧ (∀ q ∈ U i, L q.1 q.2 ≤ L (p i).1 (p i).2) ∧
+    ∀ q ∈ frontier (U i), L q.1 q.2 < L (p i).1 (p i).2
 
 /-- **Theorem 26, `pooled_rate`** for probabilities, of recurrent_frailty.rst. -/
 theorem recurrent_many_peaks_probabilities (K : ℕ) : ∃ x N : Pairs K → ℕ, (∀ g, x g ≤ N g) ∧ (∀ g, 0 < N g) ∧
-    ManyPeaks K (Ioo (0 : ℝ) 1) (lik x N) := by
+    ManyHills K (Ioo (0 : ℝ) 1) (lik x N) := by
   obtain ⟨T, D, α, β, c, hT, hD, h1, h2, h3⟩ := many_counts_three K gammaLaw (by simp)
   rcases Nat.eq_zero_or_pos K with rfl | hK
-  · exact ⟨fun _ => 0, fun _ => 1, fun _ => zero_le_one, fun _ => one_pos, no_peaks⟩
+  · exact ⟨fun _ => 0, fun _ => 1, fun _ => zero_le_one, fun _ => one_pos, fun i => i.elim0, fun i => i.elim0, fun i => i.elim0, fun i => i.elim0⟩
   have : Nonempty (Pairs K) := ⟨(⟨0, hK⟩, true)⟩
-  have ev : ∀ᶠ R : ℕ in atTop, ∀ i, ∃ m t : ℝ, 0 < m ∧ m < R ∧ α i < t ∧ t < β i ∧
-      ∀ᶠ p : ℝ × ℝ in 𝓝 (m, t), turned D T R p.1 p.2 ≤ turned D T R m t := eventually_all.2 fun i =>
+  choose m₁ m₂ hm₁ hstay using fun i =>
     one_stays hT hD (h1 i).1 (h1 i).2.1 (h1 i).2.2 (fun l => (h3 i l).1) fun l => (h3 i l).2
-  obtain ⟨R, ⟨hR, hR0⟩, hRD⟩ := ((ev.and (eventually_gt_atTop 0)).and (eventually_ge_atTop (∑ g, D g))).exists
+  obtain ⟨R, ⟨hR, hR0⟩, hRD⟩ := (((eventually_all.2 hstay).and (eventually_gt_atTop 0)).and (eventually_ge_atTop (∑ g, D g))).exists
   have hR' : (0 : ℝ) < R := by exact_mod_cast hR0
-  choose m t m0 mR t1 t2 hpk using hR
-  have ht0 : ∀ i, 0 < t i := fun i => (h1 i).1.trans (t1 i)
-  refine ⟨D, fun g => R * T g, fun g => ?_, fun g => Nat.mul_pos hR0 (hT g), fun i => (m i / R, m i * t i / R), ?_,
-    fun i => ⟨⟨by have := m0 i; positivity, (div_lt_one hR').2 (mR i)⟩, by have := m0 i; have := ht0 i; positivity, ?_⟩⟩
+  choose hmR m t hin htop hedge using hR
+  -- to `m` and `t`, and back
+  obtain ⟨fwd, hto⟩ : ∃ fwd : ℝ × ℝ → ℝ × ℝ, fwd = fun p : ℝ × ℝ => (R * p.1, p.2 / p.1) := ⟨_, rfl⟩
+  obtain ⟨back, hback⟩ : ∃ back : ℝ × ℝ → ℝ × ℝ, back = fun p : ℝ × ℝ => (p.1 / R, p.1 * p.2 / R) := ⟨_, rfl⟩
+  have tb : ∀ q : ℝ × ℝ, 0 < q.1 → fwd (back q) = q := fun q hq => by
+    rw [hto, hback]; ext <;> simp only <;> field_simp
+  have bt : ∀ q : ℝ × ℝ, 0 < q.1 → back (fwd q) = q := fun q hq => by
+    rw [hto, hback]; ext <;> simp only <;> field_simp
+  have b0 : ∀ q : ℝ × ℝ, 0 < q.1 → 0 < (back q).1 := fun q hq => by rw [hback]; exact div_pos hq hR'
+  have cto : ∀ q : ℝ × ℝ, 0 < q.1 → ContinuousAt fwd q := fun q hq => by
+    rw [hto]; exact (continuousAt_const.mul continuousAt_fst).prodMk (continuousAt_snd.div continuousAt_fst hq.ne')
+  have cback : Continuous back := by rw [hback]; fun_prop
+  have val : ∀ q : ℝ × ℝ, 0 < q.1 → turned D T R q.1 q.2 = lik D (fun g => R * T g) (back q).1 (back q).2 := fun q hq => by
+    rw [hback]; rfl
+  obtain ⟨box, hbox⟩ : ∃ box : Fin K → Set (ℝ × ℝ), box = fun i => Icc (m₁ i) (m₂ i) ×ˢ Icc (α i) (β i) := ⟨_, rfl⟩
+  have hpos : ∀ i, ∀ q ∈ box i, 0 < q.1 ∧ q.1 < R ∧ q.2 ∈ Icc (α i) (β i) := fun i q hq => by
+    rw [hbox] at hq; exact ⟨(hm₁ i).trans_le hq.1.1, hq.1.2.trans_lt (hmR i), hq.2⟩
+  have hinb : ∀ i, (m i, t i) ∈ box i := fun i => by
+    rw [hbox]; exact ⟨⟨(hin i).1.1.le, (hin i).1.2.le⟩, (hin i).2.1.le, (hin i).2.2.le⟩
+  have hnhds : ∀ i, ∀ q ∈ Ioo (m₁ i) (m₂ i) ×ˢ Ioo (α i) (β i), back '' box i ∈ 𝓝 (back q) := fun i q hq => by
+    have q0 : 0 < q.1 := (hm₁ i).trans hq.1.1
+    have h4 : box i ∈ 𝓝 (fwd (back q)) := by
+      rw [tb q q0, hbox]
+      exact prod_mem_nhds (Icc_mem_nhds hq.1.1 hq.1.2) (Icc_mem_nhds hq.2.1 hq.2.2)
+    filter_upwards [(cto _ (b0 q q0)).eventually h4, continuousAt_fst.eventually (lt_mem_nhds (b0 q q0))] with r r1 r2
+    exact ⟨fwd r, r1, bt r r2⟩
+  have hcomp : ∀ i, IsCompact (back '' box i) := fun i => by
+    rw [hbox]; exact (isCompact_Icc.prod isCompact_Icc).image cback
+  refine ⟨D, fun g => R * T g, fun g => ?_, fun g => Nat.mul_pos hR0 (hT g), fun i => back (m i, t i), fun i => back '' box i,
+    fun i j hij => ?_, fun i => ⟨hcomp i, ?_, hnhds i _ (hin i), ?_, fun r hr => ?_⟩⟩
   · calc D g ≤ ∑ g, D g := Finset.single_le_sum (fun g _ => Nat.zero_le (D g)) (Finset.mem_univ g)
       _ ≤ R := hRD
       _ ≤ R * T g := Nat.le_mul_of_pos_right R (hT g)
-  · intro i j hij
-    have e1 : m i / R = m j / R := congrArg Prod.fst hij
-    have e2 : m i * t i / R = m j * t j / R := congrArg Prod.snd hij
-    have e3 : m i = m j := by field_simp at e1; exact e1
-    have e4 : t i = t j := by
-      rw [e3] at e2
-      have := (m0 j).ne'
-      field_simp at e2; exact e2
-    have mono : ∀ i j, i < j → t i < t j := fun i j hij => ((t2 i).trans (h2 i j hij)).trans (t1 j)
-    rcases lt_trichotomy i j with h' | h' | h'
-    · exact absurd e4 (mono i j h').ne
-    · exact h'
-    · exact absurd e4 (mono j i h').ne'
-  · -- back from `m` and `t`
-    have hm := m0 i
-    set back : ℝ × ℝ → ℝ × ℝ := fun p => (R * p.1, p.2 / p.1) with hback
-    have hb0 : back (m i / R, m i * t i / R) = (m i, t i) := by
-      simp only [hback]; ext <;> field_simp
-    have hbc : ContinuousAt back (m i / R, m i * t i / R) :=
-      (continuousAt_const.mul continuousAt_fst).prodMk (continuousAt_snd.div continuousAt_fst (by positivity))
-    have h4 := hbc.eventually (show ∀ᶠ p in 𝓝 (back (m i / R, m i * t i / R)), turned D T R p.1 p.2 ≤ turned D T R (m i) (t i) by
-      rw [hb0]; exact hpk i)
-    have h5 : ∀ᶠ p : ℝ × ℝ in 𝓝 (m i / R, m i * t i / R), 0 < p.1 := continuousAt_fst.eventually (lt_mem_nhds (by positivity))
-    filter_upwards [h4, h5] with p p1 p2
-    have e : ∀ μ θ : ℝ, 0 < μ → turned D T R (R * μ) (θ / μ) = lik D (fun g => R * T g) μ θ := fun μ θ hμ => by
-      unfold turned
-      rw [mul_div_cancel_left₀ _ hR'.ne', show R * μ * (θ / μ) / R = θ by field_simp]
-    have p1 : turned D T R (R * p.1) (p.2 / p.1) ≤ turned D T R (m i) (t i) := p1
-    rw [e _ _ p2] at p1
-    exact p1
+  · show Disjoint (back '' box i) (back '' box j)
+    rw [Set.disjoint_left]
+    rintro _ ⟨q, hq, rfl⟩ ⟨q', hq', e⟩
+    have q1 := hpos i q hq
+    have q2 := hpos j q' hq'
+    have e' : q' = q := by rw [← tb q' q2.1, e, tb q q1.1]
+    rw [e'] at q2
+    rcases lt_or_gt_of_ne hij with h' | h'
+    · have := h2 i j h'; linarith [q1.2.2.2, q2.2.2.1]
+    · have := h2 j i h'; linarith [q2.2.2.2, q1.2.2.1]
+  · rintro _ ⟨q, hq, rfl⟩
+    obtain ⟨q1, q2, q3⟩ := hpos i q hq
+    have q4 : 0 < q.2 := (h1 i).1.trans_le q3.1
+    rw [hback]
+    exact ⟨⟨by simp only; positivity, (div_lt_one hR').2 q2⟩, by simp only [mem_Ioi]; positivity⟩
+  · rintro _ ⟨q, hq, rfl⟩
+    rw [← val q (hpos i q hq).1, ← val _ (hpos i _ (hinb i)).1]
+    exact htop i q (by rw [hbox] at hq; exact hq)
+  · rw [(hcomp i).isClosed.frontier_eq] at hr
+    obtain ⟨⟨q, hq, rfl⟩, hr⟩ := hr
+    rw [← val q (hpos i q hq).1, ← val _ (hpos i _ (hinb i)).1]
+    exact hedge i q ⟨by rw [hbox] at hq; exact hq, fun h => hr (mem_interior_iff_mem_nhds.2 (hnhds i q h))⟩
 
 end Surpyval.RecurrentFrailtyManyTrials
 

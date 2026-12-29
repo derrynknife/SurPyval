@@ -243,7 +243,11 @@ the recurrent events with the covariate `y g`, whose coefficient `τ` is not 0. 
 `∑ (n_g - μ_g) ^ 2 > ∑ μ_g`, some point of the model is above `B`. -/
 theorem recurrent_joint_above (hy : ∃ g g', D.y g ≠ D.y g') {a₁ b₁ τ : ℝ} (h : BestWithEnd D a₁ b₁ τ) (hτ : τ ≠ 0)
     (hs : ∑ g, expected D a₁ b₁ τ g < ∑ g, (D.num g - expected D a₁ b₁ τ g) ^ 2) :
-    ∃ p ∈ Wide, limitB D a₁ b₁ τ < value D p := by
+    ∃ a b θ α k c, 0 < b ∧ 0 ≤ θ ∧ 0 < k ∧ limitB D a₁ b₁ τ < D.lik a b θ α k c := by
+  suffices h0 : ∃ p ∈ Wide, limitB D a₁ b₁ τ < value D p by
+    obtain ⟨p, hp, hlt⟩ := h0
+    obtain ⟨a, b, θ, α, k, c, j1, j2, j3, j4⟩ := value_near D hp (sub_pos.2 hlt)
+    exact ⟨a, b, θ, α, k, c, j1, j2, j3, by linarith⟩
   have : Nonempty γ := ⟨hy.choose⟩
   obtain ⟨hs0, hS⟩ := dev_pos hy
   obtain ⟨s1, s2⟩ := scores D h

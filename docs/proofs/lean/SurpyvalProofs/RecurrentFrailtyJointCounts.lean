@@ -328,8 +328,9 @@ theorem recurrent_joint_best (he : ∃ f, D.v f < D.y (D.at f)) (hn : ∀ x, ¬ 
     ∃ a b θ α k c, JointBest D a b θ α k c := by
   have : Nonempty γ := ⟨hy.choose⟩
   obtain ⟨p, hp, hmax⟩ := value_highest D he hn hy
-  obtain ⟨p₁, hp₁, h1⟩ := recurrent_joint_above D hy h hτ hs
-  have hS : limitB D a₁ b₁ τ < value D p := h1.trans_le (hmax p₁ hp₁)
+  obtain ⟨a', b', θ', α', k', c', j1, -, j3, j4⟩ := recurrent_joint_above D hy h hτ hs
+  obtain ⟨p₁, hp₁, j5⟩ := lik_eq_value D a' b' θ' α' c' j1 j3
+  have hS : limitB D a₁ b₁ τ < value D p := (j5 ▸ j4).trans_le (hmax p₁ hp₁)
   obtain ⟨a, b, σ, ρ, q, c⟩ := p
   obtain ⟨hb, hq, hqρ⟩ := hp
   have hb : 0 < b := hb
