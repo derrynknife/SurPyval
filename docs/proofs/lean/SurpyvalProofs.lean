@@ -603,3 +603,6 @@ import SurpyvalProofs.TruncatedGompKnown
 import SurpyvalProofs.TruncatedGompLimits
 import SurpyvalProofs.TruncatedGompRows
 import SurpyvalProofs.TruncatedGompertz
+import SurpyvalProofs.AdditiveMoreBaselines
+import SurpyvalProofs.AdditiveMoreNoLimit
+import SurpyvalProofs.AdditivePeaked
