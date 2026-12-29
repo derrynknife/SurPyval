@@ -45,12 +45,9 @@ Theorem 5 is not shown as on the page either. The page differentiates integrals 
 that is little above `h_QQ - h_Qt² / h_tt` there is taken off, times `(Q - Q₀)² / 2`, what is left is jointly concave next to `Q₀`, and Fact 1
 and Jensen's inequality give the bend at the best ends there. Then `R` runs off.
 
-Theorem 9 is not shown as on the page. The page takes second derivatives at the best point (with Lemma 4); in Lean two members are joined by a
-path along which the place `z` of each age solves `z'' = -2 z' / μ + p (z - z₀) / μ²`. Along it every log density bends no more than the
-theorem says, at every age, so the term with the slope that the page has to average away never appears, and Fact 1 (with other weights,
-`prekopa_weights`) gives the ranges. The inequality `c² / V + p (z - z₀) f' ≤ 1`, of which the page shows a part by a computation in doubles for
-`log μ ≤ 160`, comes down to nine stretches of `s = v - v₀`, on each of which a polynomial in `v₀ - 1` and `s` is a sum of squares and of
-products that are not below 0. The page now has this proof.
+Theorem 9 is shown as the page now has it. The inequality `c² / V + p (z - z₀) f' ≤ 1` is `expoweibull_second_core`; its polynomials, one for each of
+nine stretches of `s = v - v₀`, are `cell0` to `cell8` in `LargerFamiliesExpoCells`; the paths are `path_concave`; the ranges are `prekopa_weights`, Fact 1
+with other weights; and `step` joins two members.
 
 For other pages: `concave_of_next` (`LargerFamiliesLocal`), a function of one variable that is strictly concave next to every point of an interval is
 concave; `concave_of_middles` (`LargerFamiliesMiddle`), the same from the middles of short stretches; and `families_range_bend`, how the log of an
