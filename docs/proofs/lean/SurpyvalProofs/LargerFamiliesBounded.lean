@@ -187,16 +187,20 @@ lemma logLik_le_of_row (hg : ∀ y, 0 < g y) (hi : Integrable g) {rows : List Ro
 
 variable {M : Set (ℝ → ℝ)}
 
-/-- The members at least as likely as `L` have a highest density between two positive numbers, at a bounded place. -/
-theorem bounded (hc : LogConcaveLaws M) (hM : Laws M) {rows : List Row} (h : ∀ row ∈ rows, row.Legal)
-    (hno : ¬∃ t, ∀ row ∈ rows, t ∈ row.known.range) (hnear : ∃ row ∈ rows, Near row.known) (L : ℝ) :
-    ∃ m K T : ℝ, 0 < m ∧ 2 ≤ K ∧ ∀ g ∈ M, L ≤ logLik rows g → ∃ t, Peaked g t ∧ m ≤ g t ∧ g t ≤ K ∧ |t| ≤ T := by
+/-- What `bounded` finds: a highest density between two positive numbers, at a bounded place, for the members at least as likely as `L`. -/
+def Bounds (M : Set (ℝ → ℝ)) (rows : List Row) (L : ℝ) : Prop :=
+  ∃ m K T : ℝ, 0 < m ∧ 2 ≤ K ∧ ∀ g ∈ M, L ≤ logLik rows g → ∃ t, Peaked g t ∧ m ≤ g t ∧ g t ≤ K ∧ |t| ≤ T
+
+lemma total_nonneg {rows : List Row} (h : ∀ row ∈ rows, row.Legal) : 0 ≤ total rows :=
+  List.sum_nonneg fun x hx => by obtain ⟨r, hr', rfl⟩ := List.mem_map.1 hx; exact (h r hr').1.le
+
+/-- The highest density of the members at least as likely as `L` is bounded. -/
+lemma high_bound (hM : Laws M) {rows : List Row} (h : ∀ row ∈ rows, row.Legal)
+    (hno : ¬∃ t, ∀ row ∈ rows, t ∈ row.known.range) (L : ℝ) :
+    ∃ K, 2 ≤ K ∧ ∀ g ∈ M, L ≤ logLik rows g → ∀ t, Peaked g t → g t ≤ K := by
   obtain ⟨i, hi, j, hj, l, r, hrl, hli, hrj⟩ := two_apart hno
-  have hN : 0 ≤ total rows :=
-    List.sum_nonneg fun x hx => by obtain ⟨r, hr', rfl⟩ := List.mem_map.1 hx; exact (h r hr').1.le
+  have hN := total_nonneg h
   set N := total rows
-  have peak : ∀ g ∈ M, ∃ t, Peaked g t := fun g hg => by
-    obtain ⟨ψ, law, -⟩ := hc g hg; exact exists_peak law (hM.integrable g hg) (hM.one g hg)
   set d := l - r with hd
   have hd0 : 0 < d := by linarith
   have hni := (h i hi).1
@@ -248,6 +252,79 @@ theorem bounded (hc : LogConcaveLaws M) (hM : Laws M) {rows : List Row} (h : ∀
       have c := mul_le_mul_of_nonneg_right hq1 (show 0 ≤ d / 4 * x by positivity)
       nlinarith
     nlinarith
+  exact ⟨K, hK2, high⟩
+
+/-- Where a row's chance is that of a range that ends somewhere, and another's that of one that begins somewhere, the place is bounded
+too. -/
+lemma bounds_of_low (hc : LogConcaveLaws M) (hM : Laws M) {rows : List Row} (h : ∀ row ∈ rows, row.Legal)
+    (hno : ¬∃ t, ∀ row ∈ rows, t ∈ row.known.range) {L : ℝ} {m : ℝ} (hm0 : 0 < m)
+    (low : ∀ g ∈ M, L ≤ logLik rows g → ∀ t, Peaked g t → m ≤ g t)
+    (hbegin : ∃ q ∈ rows, ∃ y, q.known.range ⊆ Ici y) (hend : ∃ q ∈ rows, ∃ y, q.known.range ⊆ Iic y) : Bounds M rows L := by
+  obtain ⟨K, hK2, high⟩ := high_bound hM h hno L
+  have hN := total_nonneg h
+  set N := total rows
+  have peak : ∀ g ∈ M, ∃ t, Peaked g t := fun g hg => by
+    obtain ⟨ψ, law, -⟩ := hc g hg; exact exists_peak law (hM.integrable g hg) (hM.one g hg)
+  have hlogK : 0 ≤ log K := log_nonneg (by linarith)
+  -- one row that is `D` away is too much
+  have far : ∀ q ∈ rows, ∃ D, 0 < D ∧ ∀ g ∈ M, L ≤ logLik rows g → ∀ t, Peaked g t →
+      (q.known.range ⊆ Ici (t + D) ∨ q.known.range ⊆ Iic (t - D)) → False := by
+    intro q hq
+    have hqw := (h q hq).1
+    set D := max (2 / m + 1) (2 / m * ((N * log K + q.n * log K - L) / q.n + 1)) with hDdef
+    have hDp : 0 < D := lt_of_lt_of_le (by positivity) (le_max_left _ _)
+    refine ⟨D, hDp, fun g hg hL t ht hside => ?_⟩
+    have hKt := high g hg hL t ht
+    have hmt := low g hg hL t ht
+    have hD1 : 2 / g t < D := by
+      have : 2 / g t ≤ 2 / m := div_le_div_of_nonneg_left (by norm_num) hm0 hmt
+      exact lt_of_le_of_lt this (lt_of_lt_of_le (by linarith) (le_max_left _ _))
+    have hD0 : 0 < D := lt_trans (div_pos two_pos (ht.pos t)) hD1
+    have e0 := lik_far ht hD1 hside
+    have hp := lik_pos (hM.pos g hg) (hM.integrable g hg) (h q hq)
+    have hmax : max (g t) 2 ≤ K := max_le hKt hK2
+    have e1 : log (q.known.lik g) ≤ log K - D * g t / 2 := by
+      have : q.known.lik g ≤ K * exp (-(D * g t / 2)) := e0.trans (mul_le_mul_of_nonneg_right hmax (exp_pos _).le)
+      refine (log_le_log hp this).trans (le_of_eq ?_)
+      rw [log_mul (by linarith) (exp_pos _).ne', log_exp]; ring
+    have all : ∀ row ∈ rows, row.known.lik g ≤ K := fun row _ => (lik_le ht _).trans (max_le hKt (by linarith))
+    have e2 := logLik_le_of_row (hM.pos g hg) (hM.integrable g hg) h (by linarith : 1 ≤ K) all hq
+    have e3 : (N * log K + q.n * log K - L) / q.n + 1 ≤ D * g t / 2 := by
+      have a : 2 / m * ((N * log K + q.n * log K - L) / q.n + 1) ≤ D := le_max_right _ _
+      have b : (N * log K + q.n * log K - L) / q.n + 1 ≤ D * m / 2 := by
+        have := mul_le_mul_of_nonneg_right a (show 0 ≤ m / 2 by positivity)
+        calc _ = 2 / m * ((N * log K + q.n * log K - L) / q.n + 1) * (m / 2) := by field_simp
+          _ ≤ D * (m / 2) := this
+          _ = _ := by ring
+      have c := mul_le_mul_of_nonneg_left hmt hD0.le
+      linarith
+    have e4 : q.n * log (q.known.lik g) ≤ q.n * (log K - ((N * log K + q.n * log K - L) / q.n + 1)) :=
+      mul_le_mul_of_nonneg_left (by linarith) hqw.le
+    have e5 : q.n * (log K - ((N * log K + q.n * log K - L) / q.n + 1)) = L - N * log K - q.n := by field_simp; ring
+    linarith
+  obtain ⟨q1, hq1, y0, hy0⟩ := hbegin
+  obtain ⟨q2, hq2, y1, hy1⟩ := hend
+  obtain ⟨D1, hD1, no1⟩ := far q1 hq1
+  obtain ⟨D2, hD2, no2⟩ := far q2 hq2
+  refine ⟨m, K, |y0| + |y1| + D1 + D2, hm0, hK2, fun g hg hL => ?_⟩
+  obtain ⟨t, ht⟩ := peak g hg
+  refine ⟨t, ht, low g hg hL t ht, high g hg hL t ht, ?_⟩
+  by_contra! hT
+  have a0 := neg_abs_le y0; have a1 := le_abs_self y1
+  have b0 := abs_nonneg y0; have b1 := abs_nonneg y1
+  rcases lt_or_ge t 0 with h' | h'
+  · rw [abs_of_neg h'] at hT
+    exact no1 g hg hL t ht (Or.inl fun y hy' => by have : y0 ≤ y := hy0 hy'; show t + D1 ≤ y; linarith)
+  · rw [abs_of_nonneg h'] at hT
+    exact no2 g hg hL t ht (Or.inr fun y hy' => by have : y ≤ y1 := hy1 hy'; show y ≤ t - D2; linarith)
+
+/-- With a failure at a known age or an interval the members at least as likely as `L` have a highest density between two positive numbers, at
+a bounded place. -/
+theorem bounded (hc : LogConcaveLaws M) (hM : Laws M) {rows : List Row} (h : ∀ row ∈ rows, row.Legal)
+    (hno : ¬∃ t, ∀ row ∈ rows, t ∈ row.known.range) (hnear : ∃ row ∈ rows, Near row.known) (L : ℝ) : Bounds M rows L := by
+  obtain ⟨K, hK2, high⟩ := high_bound hM h hno L
+  have hN := total_nonneg h
+  set N := total rows
   -- a low peak gives next to nothing to the failure or the interval
   obtain ⟨q, hq, hqn⟩ := hnear
   have hqw := (h q hq).1
@@ -277,7 +354,6 @@ theorem bounded (hc : LogConcaveLaws M) (hM : Laws M) {rows : List Row} (h : ∀
     have e3 := (exp_le_exp.2 e2).trans_eq (exp_log hp)
     rw [hm, div_le_iff₀ hw0]
     exact e3.trans (hw g t ht)
-  -- and one far away as well
   obtain ⟨y0, y1, hy⟩ : ∃ y0 y1 : ℝ, q.known.range ⊆ Icc y0 y1 := by
     obtain ⟨known, n⟩ := q
     match known with
@@ -285,47 +361,7 @@ theorem bounded (hc : LogConcaveLaws M) (hM : Laws M) {rows : List Row} (h : ∀
     | .running y => exact hqn.elim
     | .failedBy y => exact hqn.elim
     | .failedBetween a b => exact ⟨a, b, subset_rfl⟩
-  set D := max (2 / m + 1) (2 / m * ((N * log K + q.n * log K - L) / q.n + 1)) with hDdef
-  refine ⟨m, K, |y0| + |y1| + D, hm0, hK2, fun g hg hL => ?_⟩
-  obtain ⟨t, ht⟩ := peak g hg
-  have hKt := high g hg hL t ht
-  have hmt := low g hg hL t ht
-  refine ⟨t, ht, hmt, hKt, ?_⟩
-  by_contra! hT
-  have hD1 : 2 / g t < D := by
-    have : 2 / g t ≤ 2 / m := div_le_div_of_nonneg_left (by norm_num) hm0 hmt
-    exact lt_of_le_of_lt this (lt_of_lt_of_le (by linarith) (le_max_left _ _))
-  have hD0 : 0 < D := lt_trans (div_pos two_pos (ht.pos t)) hD1
-  have hside : q.known.range ⊆ Ici (t + D) ∨ q.known.range ⊆ Iic (t - D) := by
-    have a0 := neg_abs_le y0; have a1 := le_abs_self y1
-    have b0 := abs_nonneg y0; have b1 := abs_nonneg y1
-    rcases lt_or_ge t 0 with h' | h'
-    · rw [abs_of_neg h'] at hT
-      exact Or.inl fun y hy' => by have := (hy hy').1; show t + D ≤ y; linarith
-    · rw [abs_of_nonneg h'] at hT
-      exact Or.inr fun y hy' => by have := (hy hy').2; show y ≤ t - D; linarith
-  have e0 := lik_far ht hD1 hside
-  have hp := lik_pos (hM.pos g hg) (hM.integrable g hg) (h q hq)
-  have hmax : max (g t) 2 ≤ K := max_le hKt hK2
-  have e1 : log (q.known.lik g) ≤ log K - D * g t / 2 := by
-    have : q.known.lik g ≤ K * exp (-(D * g t / 2)) := e0.trans (mul_le_mul_of_nonneg_right hmax (exp_pos _).le)
-    refine (log_le_log hp this).trans (le_of_eq ?_)
-    rw [log_mul (by linarith) (exp_pos _).ne', log_exp]; ring
-  have all : ∀ row ∈ rows, row.known.lik g ≤ K := fun row _ => (lik_le ht _).trans (max_le hKt (by linarith))
-  have e2 := logLik_le_of_row (hM.pos g hg) (hM.integrable g hg) h (by linarith : 1 ≤ K) all hq
-  have e3 : (N * log K + q.n * log K - L) / q.n + 1 ≤ D * g t / 2 := by
-    have a : 2 / m * ((N * log K + q.n * log K - L) / q.n + 1) ≤ D := le_max_right _ _
-    have b : (N * log K + q.n * log K - L) / q.n + 1 ≤ D * m / 2 := by
-      have := mul_le_mul_of_nonneg_right a (show 0 ≤ m / 2 by positivity)
-      calc _ = 2 / m * ((N * log K + q.n * log K - L) / q.n + 1) * (m / 2) := by field_simp
-        _ ≤ D * (m / 2) := this
-        _ = _ := by ring
-    have c := mul_le_mul_of_nonneg_left hmt hD0.le
-    linarith
-  have e4 : q.n * log (q.known.lik g) ≤ q.n * (log K - ((N * log K + q.n * log K - L) / q.n + 1)) :=
-    mul_le_mul_of_nonneg_left (by linarith) hqw.le
-  have e5 : q.n * (log K - ((N * log K + q.n * log K - L) / q.n + 1)) = L - N * log K - q.n := by field_simp; ring
-  linarith
+  exact bounds_of_low hc hM h hno hm0 low ⟨q, hq, y0, fun z hz => (hy hz).1⟩ ⟨q, hq, y1, fun z hz => (hy hz).2⟩
 
 end Surpyval.LargerFamiliesBounded
 

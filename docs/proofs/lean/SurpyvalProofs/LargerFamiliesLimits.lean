@@ -350,19 +350,18 @@ lemma tight {m T : ℝ} (hm : 0 < m) {S : Set (ProbabilityMeasure ℝ)}
   linarith
 
 /-- The least upper bound of the log-likelihood is not above that of a law, a member or a limit law. -/
-theorem exists_limit (hc : LogConcaveLaws M) (hM : Laws M) (hne : M.Nonempty) {rows : List Row} (h : ∀ row ∈ rows, row.Legal)
-    (hno : ¬∃ t, ∀ row ∈ rows, t ∈ row.known.range) (hnear : ∃ row ∈ rows, Near row.known) :
+theorem exists_limit_of (hM : Laws M) {rows : List Row} (h : ∀ row ∈ rows, row.Legal) (hrows : ∃ row, row ∈ rows)
+    {g0 : ℝ → ℝ} (hg0 : g0 ∈ M) (hbd : Bounds M rows (logLik rows g0)) :
     ∃ μ : ProbabilityMeasure ℝ, ((∃ g ∈ M, (μ : Measure ℝ) = lawOf g) ∨ IsLimitLaw hM μ) ∧
       Possible rows μ ∧ ∀ f ∈ M, logLik rows f ≤ limLogLik rows μ := by
-  obtain ⟨g0, hg0⟩ := hne
   set L0 := logLik rows g0 with hL0
-  obtain ⟨m, K, T, hm, hK2, hb⟩ := bounded hc hM h hno hnear L0
+  obtain ⟨m, K, T, hm, hK2, hb⟩ := hbd
   have hlogK : 0 ≤ log K := log_nonneg (by linarith)
   -- the least upper bound
   have liks : ∀ g ∈ M, L0 ≤ logLik rows g → ∀ row ∈ rows, row.known.lik g ≤ K := fun g hg hL row _ => by
     obtain ⟨t, hp, -, hgt, -⟩ := hb g hg hL
     exact (lik_le hp _).trans (max_le hgt (by linarith))
-  obtain ⟨q0, hq0, -⟩ := hnear
+  obtain ⟨q0, hq0⟩ := hrows
   have above : BddAbove (logLik rows '' M) := by
     refine ⟨max L0 (total rows * log K + q0.n * log K), ?_⟩
     rintro _ ⟨g, hg, rfl⟩
@@ -451,6 +450,14 @@ theorem exists_limit (hc : LogConcaveLaws M) (hM : Laws M) (hne : M.Nonempty) {r
     rw [e, h1] at hs
     have h2 : K * (y + 1 / (4 * K) - (y - 1 / (4 * K))) = 1 / 2 := by field_simp; ring
     rw [h2] at hs; norm_num at hs
+
+theorem exists_limit (hc : LogConcaveLaws M) (hM : Laws M) (hne : M.Nonempty) {rows : List Row} (h : ∀ row ∈ rows, row.Legal)
+    (hno : ¬∃ t, ∀ row ∈ rows, t ∈ row.known.range) (hnear : ∃ row ∈ rows, Near row.known) :
+    ∃ μ : ProbabilityMeasure ℝ, ((∃ g ∈ M, (μ : Measure ℝ) = lawOf g) ∨ IsLimitLaw hM μ) ∧
+      Possible rows μ ∧ ∀ f ∈ M, logLik rows f ≤ limLogLik rows μ := by
+  obtain ⟨g0, hg0⟩ := hne
+  obtain ⟨q, hq, -⟩ := id hnear
+  exact exists_limit_of hM h ⟨q, hq⟩ hg0 (bounded hc hM h hno hnear _)
 
 /-- **Theorem 1** of larger_families.rst. Let no age explain every row, and let some row be a failure at a known age or an interval. Let `B`
 be no lower than the log-likelihood of any limit law under which the data are possible, a density that jumps counted at its higher side, and let members come as near
