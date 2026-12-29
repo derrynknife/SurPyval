@@ -75,43 +75,7 @@ lemma members_ends (hy : StrictMono y) : ∀ v ∈ closure (members K y), v ∈ 
       refine ⟨K.F (-a'), ⟨(K.F_pos _).le, (F_lt_one K _).le⟩, ?_⟩
       rw [lv, ← z]; simp
     · left; exact ⟨a', b', z, lv⟩
-  · right
-    have edge : ∀ i, v i ∉ Ioo (0:ℝ) 1 → v i = 0 ∨ v i = 1 := fun i h => by
-      rcases (in01 i).1.eq_or_lt with a | a
-      · exact Or.inl a.symm
-      · rcases (in01 i).2.eq_or_lt with b | b
-        · exact Or.inr b
-        · exact absurd ⟨a, b⟩ h
-    by_cases one : ∃ j, v j ∈ Ioo (0:ℝ) 1
-    · obtain ⟨j, hj⟩ := one
-      right
-      refine ⟨j, v j, in01 j, funext fun i => ?_⟩
-      rcases lt_trichotomy i j with h | h | h
-      · rw [step_before h]
-        rcases edge i fun hi => two ⟨i, j, h, hi, hj⟩ with a | a
-        · exact a
-        · have := mono h.le; linarith [hj.2]
-      · subst h; rw [step_at]
-      · rw [step_after h]
-        rcases edge i fun hi => two ⟨j, i, h, hj, hi⟩ with a | a
-        · have := mono h.le; linarith [hj.1]
-        · exact a
-    · push Not at one
-      by_cases z : ∃ j, v j = 0
-      · right
-        have fin : (Finset.univ.filter fun j => v j = 0).Nonempty := by obtain ⟨j, hj⟩ := z; exact ⟨j, by simp [hj]⟩
-        set j := (Finset.univ.filter fun j => v j = 0).max' fin with hj
-        have j0 : v j = 0 := (Finset.mem_filter.1 (Finset.max'_mem _ fin)).2
-        refine ⟨j, 0, ⟨le_rfl, zero_le_one⟩, funext fun i => ?_⟩
-        rcases lt_trichotomy i j with h | h | h
-        · rw [step_before h]; exact le_antisymm (j0 ▸ mono h.le) (in01 i).1
-        · rw [h, step_at, j0]
-        · rw [step_after h]
-          refine (edge i (one i)).resolve_left fun a => ?_
-          exact absurd (Finset.le_max' _ i (by simp [a])) h.not_ge
-      · left
-        push Not at z
-        exact ⟨1, ⟨zero_le_one, le_rfl⟩, funext fun i => (edge i (one i)).resolve_left (z i)⟩
+  · exact Or.inr (flat_or_step in01 mono two)
 
 /-- The member with the chance of `z` at the age `y j`, as `b` rises: the chances elsewhere go to 0 and to 1. -/
 lemma turning (hy : StrictMono y) (j : Fin n) (z : ℝ) {i : Fin n} (h : i ≠ j) : Tendsto (fun b => K.F (b * y i - (b * y j - z))) atTop (𝓝 (step j (K.F z) i)) := by

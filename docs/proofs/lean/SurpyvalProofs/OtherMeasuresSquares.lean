@@ -48,6 +48,46 @@ lemma step_at (j : Fin n) (q : ℝ) : step j q j = q := by simp [step]
 lemma step_before {i j : Fin n} (h : i < j) (q : ℝ) : step j q i = 0 := by simp [step, h]
 lemma step_after {i j : Fin n} (h : j < i) (q : ℝ) : step j q i = 1 := by simp [step, h.not_gt, h.ne']
 
+/-- Chances that do not fall, of which no two are strictly between 0 and 1, are those of a flat law or a step. -/
+lemma flat_or_step {v : Fin n → ℝ} (in01 : ∀ i, v i ∈ Icc (0:ℝ) 1) (mono : Monotone v) (two : ¬∃ i j, i < j ∧ v i ∈ Ioo (0:ℝ) 1 ∧ v j ∈ Ioo (0:ℝ) 1) :
+    (∃ c ∈ Icc (0:ℝ) 1, v = fun _ => c) ∨ ∃ j, ∃ q ∈ Icc (0:ℝ) 1, v = step j q := by
+  have edge : ∀ i, v i ∉ Ioo (0:ℝ) 1 → v i = 0 ∨ v i = 1 := fun i h => by
+    rcases (in01 i).1.eq_or_lt with a | a
+    · exact Or.inl a.symm
+    · rcases (in01 i).2.eq_or_lt with b | b
+      · exact Or.inr b
+      · exact absurd ⟨a, b⟩ h
+  by_cases one : ∃ j, v j ∈ Ioo (0:ℝ) 1
+  · obtain ⟨j, hj⟩ := one
+    right
+    refine ⟨j, v j, in01 j, funext fun i => ?_⟩
+    rcases lt_trichotomy i j with h | h | h
+    · rw [step_before h]
+      rcases edge i fun hi => two ⟨i, j, h, hi, hj⟩ with a | a
+      · exact a
+      · have := mono h.le; linarith [hj.2]
+    · subst h; rw [step_at]
+    · rw [step_after h]
+      rcases edge i fun hi => two ⟨j, i, h, hj, hi⟩ with a | a
+      · have := mono h.le; linarith [hj.1]
+      · exact a
+  · push Not at one
+    by_cases z : ∃ j, v j = 0
+    · right
+      have fin : (Finset.univ.filter fun j => v j = 0).Nonempty := by obtain ⟨j, hj⟩ := z; exact ⟨j, by simp [hj]⟩
+      set j := (Finset.univ.filter fun j => v j = 0).max' fin with hj
+      have j0 : v j = 0 := (Finset.mem_filter.1 (Finset.max'_mem _ fin)).2
+      refine ⟨j, 0, ⟨le_rfl, zero_le_one⟩, funext fun i => ?_⟩
+      rcases lt_trichotomy i j with h | h | h
+      · rw [step_before h]; exact le_antisymm (j0 ▸ mono h.le) (in01 i).1
+      · rw [h, step_at, j0]
+      · rw [step_after h]
+        refine (edge i (one i)).resolve_left fun a => ?_
+        exact absurd (Finset.le_max' _ i (by simp [a])) h.not_ge
+    · left
+      push Not at z
+      exact ⟨1, ⟨zero_le_one, le_rfl⟩, funext fun i => (edge i (one i)).resolve_left (z i)⟩
+
 lemma flat_in (hM : Spans M) {c : ℝ} (hc : c ∈ Icc (0:ℝ) 1) : (fun _ => c) ∈ closure M := by
   have inner : ∀ c ∈ Ioo (0:ℝ) 1, (fun _ : Fin n => c) ∈ closure M := fun c hc => by
     obtain ⟨path, d, -, hp, p0, hd⟩ := hM.near_flat c hc
