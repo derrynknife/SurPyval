@@ -20,6 +20,9 @@ noncomputable def mass (a q : ℝ) (e s : ℕ) : ℕ∞ → ℝ
   | ⊤ => ∑' y, wm a q e (s + y)
   | (b : ℕ) => ∑ y ∈ Finset.Icc s b, wm a q e y
 
+lemma mass_top (a q : ℝ) (e s : ℕ) : mass a q e s ⊤ = ∑' y, wm a q e (s + y) := rfl
+lemma mass_coe (a q : ℝ) (e s b : ℕ) : mass a q e s (b : ℕ∞) = ∑ y ∈ Finset.Icc s b, wm a q e y := rfl
+
 /-- The chance of what a row says, given its window. -/
 noncomputable def winShare (a q : ℝ) (r : Row) : ℝ := mass a q r.e r.s r.b / mass a q r.e r.e r.d
 
