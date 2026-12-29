@@ -18,11 +18,11 @@ open TruncatedDefinitions TruncatedTilt TruncatedMembers TruncatedTiltMembers Ge
 variable {T : Tilt} {θ : ℝ × ℝ}
 
 /-- The parameters of the members. -/
-def Inner : Set (ℝ × ℝ) := {θ | 0 < θ.1 ∧ 0 < θ.2}
+def Inside : Set (ℝ × ℝ) := {θ | 0 < θ.1 ∧ 0 < θ.2}
 
-lemma inner_corner (h : θ ∈ Inner) : θ ∈ Corner := ⟨h.1.le, h.2.le⟩
+lemma inner_corner (h : θ ∈ Inside) : θ ∈ Corner := ⟨h.1.le, h.2.le⟩
 
-lemma isOpen_inner : IsOpen Inner := show IsOpen (Ioi (0 : ℝ) ×ˢ Ioi (0 : ℝ)) from isOpen_Ioi.prod isOpen_Ioi
+lemma isOpen_inner : IsOpen Inside := show IsOpen (Ioi (0 : ℝ) ×ˢ Ioi (0 : ℝ)) from isOpen_Ioi.prod isOpen_Ioi
 
 lemma finite_join {p q r : EReal} (h1 : θ ∈ T.Finite p q) (h2 : θ ∈ T.Finite q r) : θ ∈ T.Finite p r := by
   have e : (stretch p r : Set ℝ) ≤ᵐ[volume] (stretch p q ∪ stretch q r : Set ℝ) := by
@@ -32,7 +32,7 @@ lemma finite_join {p q r : EReal} (h1 : θ ∈ T.Finite p q) (h2 : θ ∈ T.Fini
     · exact .inr ⟨h', h.2⟩
   exact (IntegrableOn.union h1 h2).mono_set_ae e
 
-lemma whole (h : Shape T) (hθ : θ ∈ Inner) (p q : EReal) : θ ∈ T.Finite p q :=
+lemma whole (h : Shape T) (hθ : θ ∈ Inside) (p q : EReal) : θ ∈ T.Finite p q :=
   finite_mono (finite_join (h.finiteL θ hθ.1 hθ.2.le 0) (h.finiteR θ hθ.1.le hθ.2 0)) bot_le le_top
 
 lemma mass_self (θ : ℝ × ℝ) (p : EReal) : T.mass θ p p = 0 := by
@@ -40,7 +40,7 @@ lemma mass_self (θ : ℝ × ℝ) (p : EReal) : T.mass θ p p = 0 := by
   unfold Tilt.mass; rw [this]; simp
 
 /-- The member with the parameters `θ`. -/
-noncomputable def _root_.Surpyval.TruncatedTiltMembers.Shape.member (h : Shape T) (θ : Inner) : Member where
+noncomputable def _root_.Surpyval.TruncatedTiltMembers.Shape.member (h : Shape T) (θ : Inside) : Member where
   upTo e := T.mass θ ⊥ e / T.mass θ ⊥ ⊤
   dens y := exp (T.psi θ y) / T.mass θ ⊥ ⊤
   bot := by rw [mass_self, zero_div]
@@ -56,18 +56,18 @@ section
 variable (h : Shape T)
 
 include h in
-lemma total_pos (θ : Inner) : 0 < T.mass θ ⊥ ⊤ := mass_pos bot_lt_top (whole h θ.2 _ _)
+lemma total_pos (θ : Inside) : 0 < T.mass θ ⊥ ⊤ := mass_pos bot_lt_top (whole h θ.2 _ _)
 
-lemma member_chance (θ : Inner) {p q : EReal} (hpq : p ≤ q) : (h.member θ).chance p q = T.mass θ p q / T.mass θ ⊥ ⊤ := by
+lemma member_chance (θ : Inside) {p q : EReal} (hpq : p ≤ q) : (h.member θ).chance p q = T.mass θ p q / T.mass θ ⊥ ⊤ := by
   have := mass_split (T := T) (θ := θ) bot_le hpq (whole h θ.2 ⊥ q)
   simp only [Member.chance, Shape.member]
   rw [← sub_div]; congr 1; linarith
 
-lemma member_over (θ : Inner) (p : EReal) : 1 - (h.member θ).upTo p = T.mass θ p ⊤ / T.mass θ ⊥ ⊤ := by
+lemma member_over (θ : Inside) (p : EReal) : 1 - (h.member θ).upTo p = T.mass θ p ⊤ / T.mass θ ⊥ ⊤ := by
   rw [← member_chance h θ le_top, Member.chance, (h.member θ).top]
 
 /-- The log-likelihood is that of `TruncatedTilt.lean`. -/
-lemma member_add (θ : Inner) {row : LineRow} (hr : row.Legal) : (h.member θ).add row = T.add θ row := by
+lemma member_add (θ : Inside) {row : LineRow} (hr : row.Legal) : (h.member θ).add row = T.add θ row := by
   have t := total_pos h θ
   have hF := hr.fair
   have w := mass_pos hF.window (whole h θ.2 row.l row.r)
@@ -83,11 +83,11 @@ lemma member_add (θ : Inner) {row : LineRow} (hr : row.Legal) : (h.member θ).a
     simp only [Member.seen, Tilt.seen]
     rw [member_chance h θ hpq.le, log_div (mass_pos hpq (whole h θ.2 p q)).ne' t.ne']; ring
 
-lemma member_lik {ι : Type*} [Fintype ι] {D : ι → LineRow} (hD : ∀ i, (D i).Legal) (θ : Inner) : (h.member θ).lik D = T.lik D θ :=
+lemma member_lik {ι : Type*} [Fintype ι] {D : ι → LineRow} (hD : ∀ i, (D i).Legal) (θ : Inside) : (h.member θ).lik D = T.lik D θ :=
   Finset.sum_congr rfl fun i _ => member_add h θ (hD i)
 
 /-- Each member has a density whose log is concave. -/
-lemma member_logConcave (θ : Inner) : LogConcaveLaw (fun y => (h.member θ).upTo (y : ℝ)) (h.member θ).dens (h.slope θ) := by
+lemma member_logConcave (θ : Inside) : LogConcaveLaw (fun y => (h.member θ).upTo (y : ℝ)) (h.member θ).dens (h.slope θ) := by
   have t := total_pos h θ
   have hi : Integrable (fun y => exp (T.psi θ y)) := by
     have := whole h θ.2 ⊥ ⊤
@@ -188,7 +188,7 @@ lemma cont_whole (h0 : θ₀ ∈ Corner) (hu : 0 < θ₀.1) (hv : 0 < θ₀.2 �
     linarith [(abs_le.mp h1).1]
 
 /-- As `u` goes to 0 the integral before any time grows without end. -/
-lemma mass_left_infinite (h0 : θ₀ ∈ Corner) (hu : θ₀.1 = 0) (r : ℝ) : Tendsto (fun θ => T.mass θ ⊥ r) (𝓝[Inner] θ₀) atTop := by
+lemma mass_left_infinite (h0 : θ₀ ∈ Corner) (hu : θ₀.1 = 0) (r : ℝ) : Tendsto (fun θ => T.mass θ ⊥ r) (𝓝[Inside] θ₀) atTop := by
   refine tendsto_atTop.mpr fun K => ?_
   set k := exp (T.psi θ₀ r) with hk
   have k0 : 0 < k := exp_pos _
@@ -217,7 +217,7 @@ lemma mass_left_infinite (h0 : θ₀ ∈ Corner) (hu : θ₀.1 = 0) (r : ℝ) : 
   exact h1.le.trans (mass_mono bot_le le_rfl (whole h h2 _ _))
 
 /-- As `v` goes to 0, where `w` is level, the integral after any time grows without end. -/
-lemma mass_right_infinite (h0 : θ₀ ∈ Corner) (hv : θ₀.2 = 0) (hw : h.w' = 0) (l : ℝ) : Tendsto (fun θ => T.mass θ l ⊤) (𝓝[Inner] θ₀) atTop := by
+lemma mass_right_infinite (h0 : θ₀ ∈ Corner) (hv : θ₀.2 = 0) (hw : h.w' = 0) (l : ℝ) : Tendsto (fun θ => T.mass θ l ⊤) (𝓝[Inside] θ₀) atTop := by
   refine tendsto_atTop.mpr fun K => ?_
   set k := exp (T.psi θ₀ l) with hk
   have k0 : 0 < k := exp_pos _
@@ -252,7 +252,7 @@ section
 variable (h : Shape T)
 
 /-- Where the share before `t` stays between two numbers, steep members rise ever faster before it. -/
-lemma rises_before {α : Type*} {u : Filter α} {θ : α → Inner} (hW : Tendsto (fun k => (θ k : ℝ × ℝ).1 + (θ k : ℝ × ℝ).2) u atTop) {t z : ℝ} (hz : z < 1)
+lemma rises_before {α : Type*} {u : Filter α} {θ : α → Inside} (hW : Tendsto (fun k => (θ k : ℝ × ℝ).1 + (θ k : ℝ × ℝ).2) u atTop) {t z : ℝ} (hz : z < 1)
     (hU : ∀ᶠ k in u, (h.member (θ k)).upTo t ≤ z) {x : ℝ} (hx : x < t) : Tendsto (fun k => h.slope (θ k) x) u atTop := by
   obtain ⟨κ, hκ, hs⟩ := h.steep_somewhere (show x < (x + t) / 2 by linarith)
   have grow : Tendsto (fun k => κ * ((θ k : ℝ × ℝ).1 + (θ k : ℝ × ℝ).2) - |h.w'|) u atTop := tendsto_atTop_add_const_right _ _ (hW.const_mul_atTop hκ)
@@ -268,7 +268,7 @@ lemma rises_before {α : Type*} {u : Filter α} {θ : α → Inner} (hW : Tendst
   simp only [Function.comp_apply] at h2
   linarith
 
-lemma falls_after {α : Type*} {u : Filter α} {θ : α → Inner} (hW : Tendsto (fun k => (θ k : ℝ × ℝ).1 + (θ k : ℝ × ℝ).2) u atTop) {t z : ℝ} (hz : 0 < z)
+lemma falls_after {α : Type*} {u : Filter α} {θ : α → Inside} (hW : Tendsto (fun k => (θ k : ℝ × ℝ).1 + (θ k : ℝ × ℝ).2) u atTop) {t z : ℝ} (hz : 0 < z)
     (hU : ∀ᶠ k in u, z ≤ (h.member (θ k)).upTo t) {x : ℝ} (hx : t < x) : Tendsto (fun k => h.slope (θ k) x) u atBot := by
   obtain ⟨κ, hκ, hs⟩ := h.steep_somewhere (show (x + t) / 2 < x by linarith)
   have grow : Tendsto (fun k => κ * ((θ k : ℝ × ℝ).1 + (θ k : ℝ × ℝ).2) - |h.w'|) u atTop := tendsto_atTop_add_const_right _ _ (hW.const_mul_atTop hκ)
@@ -284,28 +284,28 @@ lemma falls_after {α : Type*} {u : Filter α} {θ : α → Inner} (hW : Tendsto
   linarith
 
 /-- The share before `t` is continuous in the parameters. -/
-lemma share_cont (t : ℝ) : Continuous fun θ : Inner => (h.member θ).upTo t := by
+lemma share_cont (t : ℝ) : Continuous fun θ : Inside => (h.member θ).upTo t := by
   refine continuous_iff_continuousAt.mpr fun θ => ?_
-  have in' : Tendsto (fun θ : Inner => (θ : ℝ × ℝ)) (𝓝 θ) (𝓝[Corner] (θ : ℝ × ℝ)) :=
+  have in' : Tendsto (fun θ : Inside => (θ : ℝ × ℝ)) (𝓝 θ) (𝓝[Corner] (θ : ℝ × ℝ)) :=
     tendsto_nhdsWithin_iff.mpr ⟨continuous_subtype_val.continuousAt, .of_forall fun θ => inner_corner θ.2⟩
   have c1 := (cont_left h (inner_corner θ.2) θ.2.1 t).tendsto.comp in'
   have c2 := (cont_whole h (inner_corner θ.2) θ.2.1 (.inl θ.2.2)).tendsto.comp in'
   exact c1.div c2 (total_pos h θ).ne'
 
 /-- Members as steep as one likes with a given share before `t`. -/
-lemma exists_share (t : ℝ) {z : ℝ} (h0 : 0 < z) (h1 : z < 1) (K : ℝ) : ∃ θ : Inner, K < (θ : ℝ × ℝ).1 + (θ : ℝ × ℝ).2 ∧ (h.member θ).upTo t = z := by
+lemma exists_share (t : ℝ) {z : ℝ} (h0 : 0 < z) (h1 : z < 1) (K : ℝ) : ∃ θ : Inside, K < (θ : ℝ × ℝ).1 + (θ : ℝ × ℝ).2 ∧ (h.member θ).upTo t = z := by
   -- a connected set
-  have conv : Convex ℝ (Inner ∩ {θ : ℝ × ℝ | K < θ.1 + θ.2}) := by
+  have conv : Convex ℝ (Inside ∩ {θ : ℝ × ℝ | K < θ.1 + θ.2}) := by
     refine Convex.inter ?_ ?_
     · exact (convex_Ioi (0 : ℝ)).prod (convex_Ioi (0 : ℝ)) |> fun c => by
-        have : Inner = Ioi (0 : ℝ) ×ˢ Ioi (0 : ℝ) := rfl
+        have : Inside = Ioi (0 : ℝ) ×ˢ Ioi (0 : ℝ) := rfl
         rw [this]; exact c
     · exact (convex_Ioi K).is_linear_preimage (f := fun θ : ℝ × ℝ => θ.1 + θ.2) ⟨fun x y => by simp only [Prod.fst_add, Prod.snd_add]; ring, fun c x => by simp only [Prod.smul_fst, Prod.smul_snd, smul_eq_mul]; ring⟩
   have small : ∀ e : ℝ, 0 < e → ∃ R : ℝ, 0 ≤ R ∧ exp (-(R * 1)) < e := fun e he => by
     obtain ⟨R, hR, hR0⟩ := ((tendsto_exp_neg_atTop_nhds_zero.eventually (gt_mem_nhds he)).and (eventually_ge_atTop 0)).exists
     exact ⟨R, hR0, by rwa [mul_one]⟩
   -- with `u` large the law is after `t`
-  obtain ⟨θa, ka, ha⟩ : ∃ θ : Inner, K < (θ : ℝ × ℝ).1 + (θ : ℝ × ℝ).2 ∧ (h.member θ).upTo t < z := by
+  obtain ⟨θa, ka, ha⟩ : ∃ θ : Inside, K < (θ : ℝ × ℝ).1 + (θ : ℝ × ℝ).2 ∧ (h.member θ).upTo t < z := by
     obtain ⟨R, hR, hRz⟩ := small z h0
     have p := h.posA (t + 1)
     obtain ⟨u, hu1, hu2, hu3⟩ := ((eventually_gt_atTop (0 : ℝ)).and ((eventually_gt_atTop K).and ((tendsto_id.atTop_mul_const p).eventually_ge_atTop (R + h.C' (t + 1) - h.w')))).exists
@@ -315,7 +315,7 @@ lemma exists_share (t : ℝ) {z : ℝ} (h0 : 0 < z) (h1 : z < 1) (K : ℝ) : ∃
     simp only [Shape.member]
     rw [div_lt_iff₀ (total_pos h ⟨(u, 1), hu1, one_pos⟩)]
     exact this.trans_lt (mul_lt_mul_of_pos_right hRz (total_pos h ⟨(u, 1), hu1, one_pos⟩))
-  obtain ⟨θb, kb, hb⟩ : ∃ θ : Inner, K < (θ : ℝ × ℝ).1 + (θ : ℝ × ℝ).2 ∧ z < (h.member θ).upTo t := by
+  obtain ⟨θb, kb, hb⟩ : ∃ θ : Inside, K < (θ : ℝ × ℝ).1 + (θ : ℝ × ℝ).2 ∧ z < (h.member θ).upTo t := by
     obtain ⟨R, hR, hRz⟩ := small (1 - z) (sub_pos.mpr h1)
     have p := h.posC (t - 1)
     obtain ⟨v, hu1, hu2, hu3⟩ := ((eventually_gt_atTop (0 : ℝ)).and ((eventually_gt_atTop K).and ((tendsto_id.atTop_mul_const p).eventually_ge_atTop (R + h.A' (t - 1) + h.w')))).exists
@@ -328,9 +328,9 @@ lemma exists_share (t : ℝ) {z : ℝ} (h0 : 0 < z) (h1 : z < 1) (K : ℝ) : ∃
       exact this.trans_lt (mul_lt_mul_of_pos_right hRz (total_pos h ⟨(1, v), one_pos, hu1⟩))
     linarith
   -- and between them
-  let S : Set Inner := {θ | K < (θ : ℝ × ℝ).1 + (θ : ℝ × ℝ).2}
+  let S : Set Inside := {θ | K < (θ : ℝ × ℝ).1 + (θ : ℝ × ℝ).2}
   have hS : IsPreconnected S := by
-    have : ((↑) : Inner → ℝ × ℝ) '' S = Inner ∩ {θ : ℝ × ℝ | K < θ.1 + θ.2} := by
+    have : ((↑) : Inside → ℝ × ℝ) '' S = Inside ∩ {θ : ℝ × ℝ | K < θ.1 + θ.2} := by
       ext x; constructor
       · rintro ⟨θ, hθ, rfl⟩; exact ⟨θ.2, hθ⟩
       · rintro ⟨h1, h2⟩; exact ⟨⟨x, h1⟩, h2, rfl⟩

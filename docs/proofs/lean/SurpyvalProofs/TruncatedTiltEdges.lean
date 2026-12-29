@@ -34,12 +34,12 @@ def RiseAllowed (D : ι → LineRow) : Prop := ∀ i, (D i).r = ⊤ → (D i).st
 /-! ## Single rows -/
 
 section
-variable {α : Type*} {u : Filter α} {θ : α → Inner} {θ₀ : ℝ × ℝ}
+variable {α : Type*} {u : Filter α} {θ : α → Inside} {θ₀ : ℝ × ℝ}
 
-lemma to_corner (h : Tendsto (fun k => (θ k : ℝ × ℝ)) u (𝓝[Inner] θ₀)) : Tendsto (fun k => (θ k : ℝ × ℝ)) u (𝓝[Corner] θ₀) :=
+lemma to_corner (h : Tendsto (fun k => (θ k : ℝ × ℝ)) u (𝓝[Inside] θ₀)) : Tendsto (fun k => (θ k : ℝ × ℝ)) u (𝓝[Corner] θ₀) :=
   h.mono_right (nhdsWithin_mono _ fun _ => inner_corner)
 
-lemma _root_.Surpyval.TruncatedLimitsRight.Fair.seenPos {row : LineRow} (hF : Fair row) (h : Shape T) (θ : Inner) : 0 < T.seen θ row.seen := by
+lemma _root_.Surpyval.TruncatedLimitsRight.Fair.seenPos {row : LineRow} (hF : Fair row) (h : Shape T) (θ : Inside) : 0 < T.seen θ row.seen := by
   cases e : row.seen with
   | «at» y => exact exp_pos _
   | within p q => exact mass_pos (hF.range p q e) (whole h θ.2 p q)
@@ -53,19 +53,19 @@ lemma tilt_atBot (h : Shape T) {row : LineRow} (hF : Fair row) (ht : Tendsto (fu
   simp only [Function.comp_apply, Tilt.add]
   rw [log_div (hF.seenPos h _).ne' (w k).ne']
 
-lemma psi_tends (hθ : Tendsto (fun k => (θ k : ℝ × ℝ)) u (𝓝[Inner] θ₀)) (y : ℝ) : Tendsto (fun k => exp (T.psi (θ k) y)) u (𝓝 (exp (T.psi θ₀ y))) := by
+lemma psi_tends (hθ : Tendsto (fun k => (θ k : ℝ × ℝ)) u (𝓝[Inside] θ₀)) (y : ℝ) : Tendsto (fun k => exp (T.psi (θ k) y)) u (𝓝 (exp (T.psi θ₀ y))) := by
   have : Continuous fun θ : ℝ × ℝ => exp (T.psi θ y) := by unfold Tilt.psi; fun_prop
   exact (this.tendsto θ₀).comp (hθ.mono_right nhdsWithin_le_nhds)
 
 /-- A range adds at most 0. -/
-lemma tilt_add_le (h : Shape T) {row : LineRow} (hF : Fair row) (hk : ∀ y, row.seen ≠ .at y) (θ : Inner) : T.add θ row ≤ 0 := by
+lemma tilt_add_le (h : Shape T) {row : LineRow} (hF : Fair row) (hk : ∀ y, row.seen ≠ .at y) (θ : Inside) : T.add θ row ≤ 0 := by
   obtain ⟨seen, l, r, n⟩ := row
   cases seen with
   | «at» y => exact absurd rfl (hk y)
   | within p q => exact mul_nonpos_of_nonneg_of_nonpos hF.weight.le (sub_nonpos.mpr (log_le_log (mass_pos (hF.range p q rfl) (whole h θ.2 p q)) (mass_mono hF.first hF.last (whole h θ.2 l r))))
 
 /-- Where the integral over the window converges, so does what the row adds. -/
-lemma tilt_add_tends (h : Shape T) (hθ : Tendsto (fun k => (θ k : ℝ × ℝ)) u (𝓝[Inner] θ₀)) {row : LineRow} (hF : Fair row)
+lemma tilt_add_tends (h : Shape T) (hθ : Tendsto (fun k => (θ k : ℝ × ℝ)) u (𝓝[Inside] θ₀)) {row : LineRow} (hF : Fair row)
     (hm : ∀ p q : EReal, row.l ≤ p → q ≤ row.r → p < q → Tendsto (fun k => T.mass (θ k) p q) u (𝓝 (T.mass θ₀ p q)) ∧ θ₀ ∈ T.Finite p q) :
     Tendsto (fun k => T.add (θ k) row) u (𝓝 (T.add θ₀ row)) := by
   obtain ⟨w1, w2⟩ := hm row.l row.r le_rfl le_rfl hF.window
@@ -80,7 +80,7 @@ lemma tilt_add_tends (h : Shape T) (hθ : Tendsto (fun k => (θ k : ℝ × ℝ))
   exact ((s.1.log s.2.ne').sub (w1.log (mass_pos hF.window w2).ne')).const_mul _
 
 /-- Which integrals converge next to the edge `u = 0`: those from a finite start. -/
-lemma mass_tends_right (h : Shape T) (h0 : θ₀ ∈ Corner) (hv : 0 < θ₀.2 ∨ h.w' < 0) (hθ : Tendsto (fun k => (θ k : ℝ × ℝ)) u (𝓝[Inner] θ₀)) {p q : EReal} (hp : p ≠ ⊥) (hpq : p < q) :
+lemma mass_tends_right (h : Shape T) (h0 : θ₀ ∈ Corner) (hv : 0 < θ₀.2 ∨ h.w' < 0) (hθ : Tendsto (fun k => (θ k : ℝ × ℝ)) u (𝓝[Inside] θ₀)) {p q : EReal} (hp : p ≠ ⊥) (hpq : p < q) :
     Tendsto (fun k => T.mass (θ k) p q) u (𝓝 (T.mass θ₀ p q)) ∧ θ₀ ∈ T.Finite p q := by
   induction p with
   | bot => exact absurd rfl hp
@@ -97,7 +97,7 @@ lemma mass_tends_right (h : Shape T) (h0 : θ₀ ∈ Corner) (hv : 0 < θ₀.2 �
     | coe q => exact (cont_real h h0 p q).tendsto.comp (to_corner hθ)
 
 /-- A window without a start has ever more, and what is from a finite start on stays: next to `u = 0`. -/
-lemma fall_lost (h : Shape T) (h0 : θ₀ ∈ Corner) (hu : θ₀.1 = 0) (hv : 0 < θ₀.2 ∨ h.w' < 0) (hθ : Tendsto (fun k => (θ k : ℝ × ℝ)) u (𝓝[Inner] θ₀)) {row : LineRow} (hF : Fair row)
+lemma fall_lost (h : Shape T) (h0 : θ₀ ∈ Corner) (hu : θ₀.1 = 0) (hv : 0 < θ₀.2 ∨ h.w' < 0) (hθ : Tendsto (fun k => (θ k : ℝ × ℝ)) u (𝓝[Inside] θ₀)) {row : LineRow} (hF : Fair row)
     (hl : row.l = ⊥) (hs : row.starts ≠ ⊥) : Tendsto (fun k => T.add (θ k) row) u atBot := by
   refine tilt_atBot h hF ?_
   have w : Tendsto (fun k => T.mass (θ k) row.l row.r) u atTop := by
@@ -112,7 +112,7 @@ lemma fall_lost (h : Shape T) (h0 : θ₀ ∈ Corner) (hu : θ₀.1 = 0) (hv : 0
     exact (mass_tends_right h h0 hv hθ this (hF.range p q e)).1.div_atTop w
 
 /-- A failure with no start at all, in a window without one, adds nothing in the end: next to `u = 0`. -/
-lemma fall_whole (h : Shape T) (h0 : θ₀ ∈ Corner) (hu : θ₀.1 = 0) (hv : 0 < θ₀.2 ∨ h.w' < 0) (hθ : Tendsto (fun k => (θ k : ℝ × ℝ)) u (𝓝[Inner] θ₀)) {row : LineRow} (hF : Fair row)
+lemma fall_whole (h : Shape T) (h0 : θ₀ ∈ Corner) (hu : θ₀.1 = 0) (hv : 0 < θ₀.2 ∨ h.w' < 0) (hθ : Tendsto (fun k => (θ k : ℝ × ℝ)) u (𝓝[Inside] θ₀)) {row : LineRow} (hF : Fair row)
     (hl : row.l = ⊥) (hs : row.starts = ⊥) : Tendsto (fun k => T.add (θ k) row) u (𝓝 0) := by
   obtain ⟨seen, l, r, n⟩ := row
   obtain rfl : l = ⊥ := hl
@@ -142,7 +142,7 @@ lemma fall_whole (h : Shape T) (h0 : θ₀ ∈ Corner) (hu : θ₀.1 = 0) (hv : 
 /-! ## Next to the edge `u = 0` -/
 
 /-- Members next to the edge `u = 0` end no higher than that edge. -/
-lemma fall_ceiling [u.NeBot] (h : Shape T) (hF : ∀ i, Fair (D i)) (h0 : θ₀ ∈ Corner) (hu : θ₀.1 = 0) (hv : 0 < θ₀.2 ∨ h.w' < 0) (hθ : Tendsto (fun k => (θ k : ℝ × ℝ)) u (𝓝[Inner] θ₀)) {M : ℝ}
+lemma fall_ceiling [u.NeBot] (h : Shape T) (hF : ∀ i, Fair (D i)) (h0 : θ₀ ∈ Corner) (hu : θ₀.1 = 0) (hv : 0 < θ₀.2 ∨ h.w' < 0) (hθ : Tendsto (fun k => (θ k : ℝ × ℝ)) u (𝓝[Inside] θ₀)) {M : ℝ}
     (hM : ∀ᶠ k in u, M ≤ T.lik D (θ k)) : FallAllowed D ∧ M ≤ fallEdge T D θ₀.2 := by
   classical
   have e0 : θ₀ = (0, θ₀.2) := Prod.ext hu rfl
@@ -157,7 +157,7 @@ lemma fall_ceiling [u.NeBot] (h : Shape T) (hF : ∀ i, Fair (D i)) (h0 : θ₀ 
   exact ⟨fun i hl => by_contra fun hs => none_lost key hM i (fall_lost h h0 hu hv hθ (hF i) hl hs), sum_under key hM⟩
 
 /-- And come near to it, where it is not ruled out. -/
-lemma fall_near (h : Shape T) (hF : ∀ i, Fair (D i)) (h0 : θ₀ ∈ Corner) (hu : θ₀.1 = 0) (hv : 0 < θ₀.2 ∨ h.w' < 0) (hθ : Tendsto (fun k => (θ k : ℝ × ℝ)) u (𝓝[Inner] θ₀)) (hA : FallAllowed D) :
+lemma fall_near (h : Shape T) (hF : ∀ i, Fair (D i)) (h0 : θ₀ ∈ Corner) (hu : θ₀.1 = 0) (hv : 0 < θ₀.2 ∨ h.w' < 0) (hθ : Tendsto (fun k => (θ k : ℝ × ℝ)) u (𝓝[Inside] θ₀)) (hA : FallAllowed D) :
     Tendsto (fun k => T.lik D (θ k)) u (𝓝 (fallEdge T D θ₀.2)) := by
   classical
   have e0 : θ₀ = (0, θ₀.2) := Prod.ext hu rfl
@@ -209,18 +209,18 @@ lemma riseAllowed_flip : FallAllowed (mirror D) ↔ RiseAllowed D := by
   exact imp_congr (by simp [LineRow.flip]) Iff.rfl
 
 /-- The point with the parameters changed over. -/
-def swapIn (θ : Inner) : Inner := ⟨(θ : ℝ × ℝ).swap, θ.2.2, θ.2.1⟩
+def swapIn (θ : Inside) : Inside := ⟨(θ : ℝ × ℝ).swap, θ.2.2, θ.2.1⟩
 
-lemma swap_tends (hθ : Tendsto (fun k => (θ k : ℝ × ℝ)) u (𝓝[Inner] θ₀)) : Tendsto (fun k => (swapIn (θ k) : ℝ × ℝ)) u (𝓝[Inner] θ₀.swap) :=
+lemma swap_tends (hθ : Tendsto (fun k => (θ k : ℝ × ℝ)) u (𝓝[Inside] θ₀)) : Tendsto (fun k => (swapIn (θ k) : ℝ × ℝ)) u (𝓝[Inside] θ₀.swap) :=
   tendsto_nhdsWithin_iff.mpr ⟨(continuous_swap.tendsto θ₀).comp (hθ.mono_right nhdsWithin_le_nhds), .of_forall fun k => (swapIn (θ k)).2⟩
 
-lemma rise_ceiling [u.NeBot] (h : Shape T) (hw : h.w' = 0) (hF : ∀ i, Fair (D i)) (h0 : θ₀ ∈ Corner) (hu : 0 < θ₀.1) (hv : θ₀.2 = 0) (hθ : Tendsto (fun k => (θ k : ℝ × ℝ)) u (𝓝[Inner] θ₀)) {M : ℝ}
+lemma rise_ceiling [u.NeBot] (h : Shape T) (hw : h.w' = 0) (hF : ∀ i, Fair (D i)) (h0 : θ₀ ∈ Corner) (hu : 0 < θ₀.1) (hv : θ₀.2 = 0) (hθ : Tendsto (fun k => (θ k : ℝ × ℝ)) u (𝓝[Inside] θ₀)) {M : ℝ}
     (hM : ∀ᶠ k in u, M ≤ T.lik D (θ k)) : RiseAllowed D ∧ M ≤ riseEdge T D θ₀.1 := by
   obtain ⟨h1, h2⟩ := fall_ceiling (D := mirror D) (h.flip hw) (fun i => (hF i).flip) (swap_corner h0) hv (.inl hu) (swap_tends hθ) (hM.mono fun k hk => by
     have := tilt_lik_flip (D := D) T (θ k); rwa [← this] at hk)
   exact ⟨riseAllowed_flip.mp h1, by rwa [Prod.snd_swap, riseEdge_flip] at h2⟩
 
-lemma rise_near (h : Shape T) (hw : h.w' = 0) (hF : ∀ i, Fair (D i)) (h0 : θ₀ ∈ Corner) (hu : 0 < θ₀.1) (hv : θ₀.2 = 0) (hθ : Tendsto (fun k => (θ k : ℝ × ℝ)) u (𝓝[Inner] θ₀)) (hA : RiseAllowed D) :
+lemma rise_near (h : Shape T) (hw : h.w' = 0) (hF : ∀ i, Fair (D i)) (h0 : θ₀ ∈ Corner) (hu : 0 < θ₀.1) (hv : θ₀.2 = 0) (hθ : Tendsto (fun k => (θ k : ℝ × ℝ)) u (𝓝[Inside] θ₀)) (hA : RiseAllowed D) :
     Tendsto (fun k => T.lik D (θ k)) u (𝓝 (riseEdge T D θ₀.1)) := by
   have := fall_near (D := mirror D) (h.flip hw) (fun i => (hF i).flip) (swap_corner h0) hv (.inl hu) (swap_tends hθ) (riseAllowed_flip.mpr hA)
   rw [Prod.snd_swap, riseEdge_flip] at this
@@ -229,7 +229,7 @@ lemma rise_near (h : Shape T) (hw : h.w' = 0) (hF : ∀ i, Fair (D i)) (h0 : θ�
 /-! ## Next to `v = 0` where `w` falls -/
 
 /-- With `u > 0`, and `v > 0` or `w` falling, every integral converges. -/
-lemma mass_tends_whole (h : Shape T) (h0 : θ₀ ∈ Corner) (hu : 0 < θ₀.1) (hv : 0 < θ₀.2 ∨ h.w' < 0) (hθ : Tendsto (fun k => (θ k : ℝ × ℝ)) u (𝓝[Inner] θ₀)) {p q : EReal} (hpq : p < q) :
+lemma mass_tends_whole (h : Shape T) (h0 : θ₀ ∈ Corner) (hu : 0 < θ₀.1) (hv : 0 < θ₀.2 ∨ h.w' < 0) (hθ : Tendsto (fun k => (θ k : ℝ × ℝ)) u (𝓝[Inside] θ₀)) {p q : EReal} (hpq : p < q) :
     Tendsto (fun k => T.mass (θ k) p q) u (𝓝 (T.mass θ₀ p q)) ∧ θ₀ ∈ T.Finite p q := by
   by_cases hp : p = ⊥
   · subst hp
@@ -244,7 +244,7 @@ lemma mass_tends_whole (h : Shape T) (h0 : θ₀ ∈ Corner) (hu : 0 < θ₀.1) 
       · exact h.finiteR' hw θ₀ h0.1 h0.2 0
   · exact mass_tends_right h h0 hv hθ hp hpq
 
-lemma proper_tends (h : Shape T) (hF : ∀ i, Fair (D i)) (h0 : θ₀ ∈ Corner) (hu : 0 < θ₀.1) (hv : 0 < θ₀.2 ∨ h.w' < 0) (hθ : Tendsto (fun k => (θ k : ℝ × ℝ)) u (𝓝[Inner] θ₀)) :
+lemma proper_tends (h : Shape T) (hF : ∀ i, Fair (D i)) (h0 : θ₀ ∈ Corner) (hu : 0 < θ₀.1) (hv : 0 < θ₀.2 ∨ h.w' < 0) (hθ : Tendsto (fun k => (θ k : ℝ × ℝ)) u (𝓝[Inside] θ₀)) :
     Tendsto (fun k => T.lik D (θ k)) u (𝓝 (T.lik D θ₀)) :=
   tendsto_finsetSum _ fun i _ => tilt_add_tends h hθ (hF i) fun _ _ _ _ hpq => mass_tends_whole h h0 hu hv hθ hpq
 

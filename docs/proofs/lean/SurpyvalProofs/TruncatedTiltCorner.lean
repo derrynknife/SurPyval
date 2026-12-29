@@ -16,7 +16,7 @@ open TruncatedDefinitions TruncatedTilt TruncatedMembers TruncatedTiltMembers Tr
 variable {T : Tilt} {ι : Type*} [Fintype ι] {D : ι → LineRow}
 
 section
-variable {α : Type*} {u : Filter α} {θ : α → Inner}
+variable {α : Type*} {u : Filter α} {θ : α → Inside}
 
 lemma zero_corner : ((0, 0) : ℝ × ℝ) ∈ Corner := ⟨le_rfl, le_rfl⟩
 
@@ -27,7 +27,7 @@ lemma mass_zero (h : Shape T) (hw : h.w' = 0) {p q : ℝ} (hpq : p ≤ q) : T.ma
   simp only [psi_zero h hw, exp_zero]
   rw [setIntegral_const, volume_real_Icc_of_le hpq]; simp
 
-variable (h : Shape T) (hw : h.w' = 0) (hθ : Tendsto (fun k => (θ k : ℝ × ℝ)) u (𝓝[Inner] (0, 0)))
+variable (h : Shape T) (hw : h.w' = 0) (hθ : Tendsto (fun k => (θ k : ℝ × ℝ)) u (𝓝[Inside] (0, 0)))
 
 include h hw hθ
 
@@ -99,7 +99,7 @@ lemma corner_lost {row : LineRow} (hF : Fair row) (ho : row.l = ⊥ ∨ row.r = 
 omit hw hθ in
 open Classical in
 /-- What the units without a window add, by the share before the time 0. -/
-noncomputable def openShare (h : Shape T) (row : LineRow) (θ : Inner) : ℝ :=
+noncomputable def openShare (h : Shape T) (row : LineRow) (θ : Inside) : ℝ :=
   (if row.l = ⊥ ∧ row.r = ⊤ ∧ row.starts = ⊥ then row.n else 0) * log ((h.member θ).upTo (0 : ℝ)) + (if row.l = ⊥ ∧ row.r = ⊤ ∧ row.stops = ⊤ then row.n else 0) * log (1 - (h.member θ).upTo (0 : ℝ))
 
 omit hθ in
@@ -209,7 +209,7 @@ lemma corner_row {row : LineRow} (hF : Fair row) (hs : row.Says) (hk : row.start
             exact (corner_real h hw hθ (EReal.coe_le_coe_iff.mp hlp.le)).div_atTop w
 
 omit hw hθ in
-lemma sum_openShare (θ : Inner) : ∑ i, openShare h (D i) θ = foundWeight D * log ((h.member θ).upTo (0 : ℝ)) + runWeight D * log (1 - (h.member θ).upTo (0 : ℝ)) := by
+lemma sum_openShare (θ : Inside) : ∑ i, openShare h (D i) θ = foundWeight D * log ((h.member θ).upTo (0 : ℝ)) + runWeight D * log (1 - (h.member θ).upTo (0 : ℝ)) := by
   simp only [openShare, Finset.sum_add_distrib, ← Finset.sum_mul, foundWeight, runWeight]
 
 /-- **Next to the corner** members end no higher than the flat law. -/
@@ -256,25 +256,25 @@ end
 
 /-- Next to the corner there are members with any share before 0. -/
 lemma exists_share_small (h : Shape T) (hw : h.w' = 0) {z : ℝ} (h0 : 0 < z) (h1 : z < 1) {e : ℝ} (he : 0 < e) :
-    ∃ θ : Inner, (θ : ℝ × ℝ).1 < e ∧ (θ : ℝ × ℝ).2 < e ∧ (h.member θ).upTo (0 : ℝ) = z := by
-  let S : Set Inner := {θ | (θ : ℝ × ℝ).1 < e ∧ (θ : ℝ × ℝ).2 < e}
+    ∃ θ : Inside, (θ : ℝ × ℝ).1 < e ∧ (θ : ℝ × ℝ).2 < e ∧ (h.member θ).upTo (0 : ℝ) = z := by
+  let S : Set Inside := {θ | (θ : ℝ × ℝ).1 < e ∧ (θ : ℝ × ℝ).2 < e}
   have hS : IsPreconnected S := by
-    have : ((↑) : Inner → ℝ × ℝ) '' S = Ioo 0 e ×ˢ Ioo 0 e := by
+    have : ((↑) : Inside → ℝ × ℝ) '' S = Ioo 0 e ×ˢ Ioo 0 e := by
       ext x; constructor
       · rintro ⟨θ, hθ, rfl⟩; exact ⟨⟨θ.2.1, hθ.1⟩, ⟨θ.2.2, hθ.2⟩⟩
       · rintro ⟨h1, h2⟩; exact ⟨⟨x, h1.1, h2.1⟩, ⟨h1.2, h2.2⟩, rfl⟩
     rw [← Topology.IsInducing.subtypeVal.isPreconnected_image, this]; exact ((convex_Ioo 0 e).prod (convex_Ioo 0 e)).isPreconnected
   have tiny : ∀ᶠ x : ℝ in 𝓝[>] 0, 0 < x ∧ x < e := (eventually_mem_nhdsWithin).and (nhdsWithin_le_nhds (gt_mem_nhds he))
   -- `v` held, `u` to 0: all is before 0
-  obtain ⟨θb, kb, hb⟩ : ∃ θ : Inner, θ ∈ S ∧ z < (h.member θ).upTo (0 : ℝ) := by
+  obtain ⟨θb, kb, hb⟩ : ∃ θ : Inside, θ ∈ S ∧ z < (h.member θ).upTo (0 : ℝ) := by
     have c0 : ((0, e / 2) : ℝ × ℝ) ∈ Corner := ⟨le_rfl, by simp only; linarith⟩
-    have way : Tendsto (fun x : ℝ => ((x, e / 2) : ℝ × ℝ)) (𝓝[>] 0) (𝓝[Inner] (0, e / 2)) := tendsto_nhdsWithin_iff.mpr
+    have way : Tendsto (fun x : ℝ => ((x, e / 2) : ℝ × ℝ)) (𝓝[>] 0) (𝓝[Inside] (0, e / 2)) := tendsto_nhdsWithin_iff.mpr
       ⟨((continuous_id.prodMk continuous_const).tendsto (0 : ℝ)).mono_left nhdsWithin_le_nhds, tiny.mono fun x hx => ⟨hx.1, by simp only; linarith⟩⟩
     have a1 := (mass_left_infinite h c0 rfl 0).comp way
     have a2 := ((cont_right h c0 (.inl (by simp only; linarith)) 0).tendsto.comp (way.mono_right (nhdsWithin_mono _ fun _ => inner_corner)))
     have a3 := a2.div_atTop a1
     obtain ⟨x, hx, hx'⟩ := (tiny.and (a3.eventually (gt_mem_nhds (div_pos (sub_pos.mpr h1) h0)))).exists
-    let θ : Inner := ⟨(x, e / 2), hx.1, by simp only; linarith⟩
+    let θ : Inside := ⟨(x, e / 2), hx.1, by simp only; linarith⟩
     refine ⟨θ, ⟨hx.2, by simp only [θ]; linarith⟩, ?_⟩
     have m1 := mass_pos (EReal.bot_lt_coe 0) (whole h θ.2 ⊥ (0 : ℝ))
     have m := mass_split (T := T) (θ := θ) (q := ((0 : ℝ) : EReal)) bot_le le_top (whole h θ.2 ⊥ ⊤)
@@ -284,15 +284,15 @@ lemma exists_share_small (h : Shape T) (hw : h.w' = 0) {z : ℝ} (h0 : 0 < z) (h
     rw [lt_div_iff₀ (total_pos h θ), ← m]
     change T.mass (x, e / 2) ((0 : ℝ) : EReal) ⊤ * z < (1 - z) * T.mass (x, e / 2) ⊥ ((0 : ℝ) : EReal) at hx'
     linarith
-  obtain ⟨θa, ka, ha⟩ : ∃ θ : Inner, θ ∈ S ∧ (h.member θ).upTo (0 : ℝ) < z := by
+  obtain ⟨θa, ka, ha⟩ : ∃ θ : Inside, θ ∈ S ∧ (h.member θ).upTo (0 : ℝ) < z := by
     have c0 : ((e / 2, 0) : ℝ × ℝ) ∈ Corner := ⟨by simp only; linarith, le_rfl⟩
-    have way : Tendsto (fun x : ℝ => ((e / 2, x) : ℝ × ℝ)) (𝓝[>] 0) (𝓝[Inner] (e / 2, 0)) := tendsto_nhdsWithin_iff.mpr
+    have way : Tendsto (fun x : ℝ => ((e / 2, x) : ℝ × ℝ)) (𝓝[>] 0) (𝓝[Inside] (e / 2, 0)) := tendsto_nhdsWithin_iff.mpr
       ⟨((continuous_const.prodMk continuous_id).tendsto (0 : ℝ)).mono_left nhdsWithin_le_nhds, tiny.mono fun x hx => ⟨by simp only; linarith, hx.1⟩⟩
     have a1 := (mass_right_infinite h c0 rfl hw 0).comp way
     have a2 := ((cont_left h c0 (by simp only; linarith) 0).tendsto.comp (way.mono_right (nhdsWithin_mono _ fun _ => inner_corner)))
     have a3 := a2.div_atTop a1
     obtain ⟨x, hx, hx'⟩ := (tiny.and (a3.eventually (gt_mem_nhds (div_pos h0 (sub_pos.mpr h1))))).exists
-    let θ : Inner := ⟨(e / 2, x), by simp only; linarith, hx.1⟩
+    let θ : Inside := ⟨(e / 2, x), by simp only; linarith, hx.1⟩
     refine ⟨θ, ⟨by simp only [θ]; linarith, hx.2⟩, ?_⟩
     have m1 := mass_pos (EReal.coe_lt_top 0) (whole h θ.2 (0 : ℝ) ⊤)
     have m := mass_split (T := T) (θ := θ) (q := ((0 : ℝ) : EReal)) bot_le le_top (whole h θ.2 ⊥ ⊤)
@@ -307,12 +307,12 @@ lemma exists_share_small (h : Shape T) (hw : h.w' = 0) {z : ℝ} (h0 : 0 < z) (h
 
 /-- **Next to the corner** there are members as near to the flat law's value as one likes. -/
 lemma corner_near (h : Shape T) (hw : h.w' = 0) (hF : ∀ i, Fair (D i)) (hS : ∀ i, (D i).Says) (hA : FlatAllowed D) {y : ℝ} (hy : y < flatValue D) :
-    ∃ θ : ℕ → Inner, Tendsto (fun k => (θ k : ℝ × ℝ)) atTop (𝓝[Inner] (0, 0)) ∧ ∀ᶠ k in atTop, y < T.lik D (θ k) := by
+    ∃ θ : ℕ → Inside, Tendsto (fun k => (θ k : ℝ × ℝ)) atTop (𝓝[Inside] (0, 0)) ∧ ∀ᶠ k in atTop, y < T.lik D (θ k) := by
   have at_z : ∀ z, 0 < z → z < 1 → y < ∑ i, flatAdd (D i) + (foundWeight D * log z + runWeight D * log (1 - z)) →
-      ∃ θ : ℕ → Inner, Tendsto (fun k => (θ k : ℝ × ℝ)) atTop (𝓝[Inner] (0, 0)) ∧ ∀ᶠ k in atTop, y < T.lik D (θ k) := fun z h0 h1 hyz => by
+      ∃ θ : ℕ → Inside, Tendsto (fun k => (θ k : ℝ × ℝ)) atTop (𝓝[Inside] (0, 0)) ∧ ∀ᶠ k in atTop, y < T.lik D (θ k) := fun z h0 h1 hyz => by
     choose θ a1 a2 a3 using fun k : ℕ => exists_share_small h hw h0 h1 (e := 1 / ((k : ℝ) + 1)) (by positivity)
     have lim : Tendsto (fun k : ℕ => 1 / ((k : ℝ) + 1)) atTop (𝓝 0) := tendsto_one_div_add_atTop_nhds_zero_nat
-    have hθ : Tendsto (fun k => (θ k : ℝ × ℝ)) atTop (𝓝[Inner] (0, 0)) := by
+    have hθ : Tendsto (fun k => (θ k : ℝ × ℝ)) atTop (𝓝[Inside] (0, 0)) := by
       refine tendsto_nhdsWithin_iff.mpr ⟨Prod.tendsto_iff _ _ |>.mpr ⟨?_, ?_⟩, .of_forall fun k => (θ k).2⟩
       · exact squeeze_zero (fun k => (θ k).2.1.le) (fun k => (a1 k).le) lim
       · exact squeeze_zero (fun k => (θ k).2.2.le) (fun k => (a2 k).le) lim
