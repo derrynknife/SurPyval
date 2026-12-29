@@ -31,13 +31,13 @@ inductive Known (ι : Type*) where
   | leftUnknown (w : ℝ)
 
 /-- A row: the time `T` stayed, what is known then, and the weight `n`. -/
-structure Row (ι : Type*) where
+structure CauseRow (ι : Type*) where
   T : ℝ
   known : Known ι
   n : ℝ
 
 /-- Times are not below 0, weights and windows above 0. -/
-def Row.Legal (r : Row ι) : Prop :=
+def CauseRow.Legal (r : CauseRow ι) : Prop :=
   0 ≤ r.T ∧ 0 < r.n ∧
     match r.known with
     | .still => True
@@ -46,7 +46,7 @@ def Row.Legal (r : Row ι) : Prop :=
     | .leftUnknown w => 0 < w
 
 /-- The chance of what a row says (a density, where a time is known). -/
-noncomputable def Row.chance (r : Row ι) (hazard : ι → ℝ) : ℝ :=
+noncomputable def CauseRow.chance (r : CauseRow ι) (hazard : ι → ℝ) : ℝ :=
   match r.known with
   | .still => exp (-((∑ j, hazard j) * r.T))
   | .left k => hazard k * exp (-((∑ j, hazard j) * r.T))
@@ -54,25 +54,25 @@ noncomputable def Row.chance (r : Row ι) (hazard : ι → ℝ) : ℝ :=
   | .leftUnknown w => exp (-((∑ j, hazard j) * r.T)) * (1 - exp (-((∑ j, hazard j) * w)))
 
 /-- The log-likelihood. -/
-noncomputable def logLik (row : ρ → Row ι) (hazard : ι → ℝ) : ℝ := ∑ i, (row i).n * log ((row i).chance hazard)
+noncomputable def logLik (row : ρ → CauseRow ι) (hazard : ι → ℝ) : ℝ := ∑ i, (row i).n * log ((row i).chance hazard)
 
 /-- The cause that a row knows. -/
-def Row.cause (r : Row ι) : Option ι :=
+def CauseRow.cause (r : CauseRow ι) : Option ι :=
   match r.known with
   | .left j => some j
   | .leftWithin j _ => some j
   | _ => none
 
 /-- The best hazards: no others are more likely. -/
-def IsBest (row : ρ → Row ι) (hazard : ι → ℝ) : Prop :=
+def IsBest (row : ρ → CauseRow ι) (hazard : ι → ℝ) : Prop :=
   (∀ k, 0 < hazard k) ∧ ∀ other : ι → ℝ, (∀ k, 0 < other k) → logLik row other ≤ logLik row hazard
 
 open Classical in
 /-- `D_k`: the weight of the rows that are known to have left by `k`. -/
-noncomputable def leftWeight (row : ρ → Row ι) (k : ι) : ℝ := ∑ i, if (row i).cause = some k then (row i).n else 0
+noncomputable def leftWeight (row : ρ → CauseRow ι) (k : ι) : ℝ := ∑ i, if (row i).cause = some k then (row i).n else 0
 
 /-- What a row adds that depends on the total hazard alone. -/
-noncomputable def Row.part (r : Row ι) (L : ℝ) : ℝ :=
+noncomputable def CauseRow.part (r : CauseRow ι) (L : ℝ) : ℝ :=
   match r.known with
   | .still => -(L * r.T)
   | .left _ => log L - L * r.T
@@ -80,7 +80,7 @@ noncomputable def Row.part (r : Row ι) (L : ℝ) : ℝ :=
   | .leftUnknown w => log (1 - exp (-(L * w))) - L * r.T
 
 /-- The page's `g(Λ)`: a sum over known times, one over windows, and `-Λ ∑ n T`. -/
-noncomputable def ofTotal (row : ρ → Row ι) (L : ℝ) : ℝ := ∑ i, (row i).n * (row i).part L
+noncomputable def ofTotal (row : ρ → CauseRow ι) (L : ℝ) : ℝ := ∑ i, (row i).n * (row i).part L
 
 /-! ## The two parts of the log-likelihood -/
 
@@ -103,7 +103,7 @@ lemma sum_cause (c : Option ι) (f : ι → ℝ) : (∑ k, if c = some k then f 
   cases c <;> simp
 
 open Classical in
-lemma Row.log_chance [Nonempty ι] {r : Row ι} (hr : r.Legal) {hazard : ι → ℝ} (h : ∀ k, 0 < hazard k) :
+lemma CauseRow.log_chance [Nonempty ι] {r : CauseRow ι} (hr : r.Legal) {hazard : ι → ℝ} (h : ∀ k, 0 < hazard k) :
     log (r.chance hazard)
       = (∑ k, if r.cause = some k then log (hazard k / ∑ j, hazard j) else 0) + r.part (∑ j, hazard j) := by
   have hL := total_hazard_pos h
@@ -111,30 +111,30 @@ lemma Row.log_chance [Nonempty ι] {r : Row ι} (hr : r.Legal) {hazard : ι → 
   obtain ⟨T, known, n⟩ := r
   obtain ⟨hT, hn, hk⟩ := hr
   cases known with
-  | still => simp [Row.chance, Row.cause, Row.part]
+  | still => simp [CauseRow.chance, CauseRow.cause, CauseRow.part]
   | left k =>
-    simp only [Row.chance, Row.cause, Row.part, Option.elim]
+    simp only [CauseRow.chance, CauseRow.cause, CauseRow.part, Option.elim]
     rw [log_mul (h k).ne' (exp_pos _).ne', log_exp, log_div (h k).ne' hL.ne']
     ring
   | leftWithin k w =>
     have hw : 0 < w := hk
-    simp only [Row.chance, Row.cause, Row.part, Option.elim]
+    simp only [CauseRow.chance, CauseRow.cause, CauseRow.part, Option.elim]
     rw [within_eq hL, log_mul (div_pos (h k) hL).ne' (mul_pos (exp_pos _) (one_sub_exp_pos hL hw)).ne',
       log_mul (exp_pos _).ne' (one_sub_exp_pos hL hw).ne', log_exp]
     ring
   | leftUnknown w =>
     have hw : 0 < w := hk
-    simp only [Row.chance, Row.cause, Row.part, Option.elim]
+    simp only [CauseRow.chance, CauseRow.cause, CauseRow.part, Option.elim]
     rw [log_mul (exp_pos _).ne' (one_sub_exp_pos hL hw).ne', log_exp]
     ring
 
 /-- The log-likelihood is a function of the shares and one of the total. -/
-lemma logLik_eq [Nonempty ι] {row : ρ → Row ι} (hr : ∀ i, (row i).Legal) {hazard : ι → ℝ} (h : ∀ k, 0 < hazard k) :
+lemma logLik_eq [Nonempty ι] {row : ρ → CauseRow ι} (hr : ∀ i, (row i).Legal) {hazard : ι → ℝ} (h : ∀ k, 0 < hazard k) :
     logLik row hazard
       = ∑ k, leftWeight row k * log (hazard k / ∑ j, hazard j) + ofTotal row (∑ j, hazard j) := by
   classical
   simp only [logLik, ofTotal, leftWeight]
-  rw [Finset.sum_congr rfl fun i _ => by rw [Row.log_chance (hr i) h, mul_add], Finset.sum_add_distrib]
+  rw [Finset.sum_congr rfl fun i _ => by rw [CauseRow.log_chance (hr i) h, mul_add], Finset.sum_add_distrib]
   congr 1
   simp_rw [Finset.mul_sum, Finset.sum_mul]
   rw [Finset.sum_comm]
@@ -159,7 +159,7 @@ lemma concave_log_window {w : ℝ} (hw : 0 < w) :
   refine lt_of_le_of_lt h2 (log_lt_log (add_pos (mul_pos ha hx') (mul_pos hb hy')) ?_)
   linear_combination h1 + hab
 
-lemma Row.part_concave (r : Row ι) (hr : r.Legal) : ConcaveOn ℝ (Ioi 0) r.part := by
+lemma CauseRow.part_concave (r : CauseRow ι) (hr : r.Legal) : ConcaveOn ℝ (Ioi 0) r.part := by
   have hl : ConcaveOn ℝ (Ioi (0 : ℝ)) fun L => -(L * r.T) :=
     ⟨convex_Ioi 0, fun x _ y _ a b _ _ _ => by simp only [smul_eq_mul]; apply le_of_eq; ring⟩
   obtain ⟨T, known, n⟩ := r
@@ -168,15 +168,15 @@ lemma Row.part_concave (r : Row ι) (hr : r.Legal) : ConcaveOn ℝ (Ioi 0) r.par
   | still => exact hl
   | left k =>
     refine (strictConcaveOn_log_Ioi.concaveOn.add hl).congr fun L _ => ?_
-    simp [Row.part, sub_eq_add_neg]
+    simp [CauseRow.part, sub_eq_add_neg]
   | leftWithin k w =>
     refine ((concave_log_window hk).concaveOn.add hl).congr fun L _ => ?_
-    simp [Row.part, sub_eq_add_neg]
+    simp [CauseRow.part, sub_eq_add_neg]
   | leftUnknown w =>
     refine ((concave_log_window hk).concaveOn.add hl).congr fun L _ => ?_
-    simp [Row.part, sub_eq_add_neg]
+    simp [CauseRow.part, sub_eq_add_neg]
 
-lemma Row.part_strict (r : Row ι) (hr : r.Legal) (h : r.known ≠ .still) : StrictConcaveOn ℝ (Ioi 0) r.part := by
+lemma CauseRow.part_strict (r : CauseRow ι) (hr : r.Legal) (h : r.known ≠ .still) : StrictConcaveOn ℝ (Ioi 0) r.part := by
   have hl : ConcaveOn ℝ (Ioi (0 : ℝ)) fun L => -(L * r.T) :=
     ⟨convex_Ioi 0, fun x _ y _ a b _ _ _ => by simp only [smul_eq_mul]; apply le_of_eq; ring⟩
   obtain ⟨T, known, n⟩ := r
@@ -185,16 +185,16 @@ lemma Row.part_strict (r : Row ι) (hr : r.Legal) (h : r.known ≠ .still) : Str
   | still => exact absurd rfl h
   | left k =>
     refine (strictConcaveOn_log_Ioi.add_concaveOn hl).congr fun L _ => ?_
-    simp [Row.part, sub_eq_add_neg]
+    simp [CauseRow.part, sub_eq_add_neg]
   | leftWithin k w =>
     refine ((concave_log_window hk).add_concaveOn hl).congr fun L _ => ?_
-    simp [Row.part, sub_eq_add_neg]
+    simp [CauseRow.part, sub_eq_add_neg]
   | leftUnknown w =>
     refine ((concave_log_window hk).add_concaveOn hl).congr fun L _ => ?_
-    simp [Row.part, sub_eq_add_neg]
+    simp [CauseRow.part, sub_eq_add_neg]
 
 /-- `g` is strictly concave where some unit left. -/
-lemma ofTotal_strict {row : ρ → Row ι} (hr : ∀ i, (row i).Legal) (h : ∃ i, (row i).known ≠ .still) :
+lemma ofTotal_strict {row : ρ → CauseRow ι} (hr : ∀ i, (row i).Legal) (h : ∃ i, (row i).known ≠ .still) :
     StrictConcaveOn ℝ (Ioi 0) (ofTotal row) := by
   obtain ⟨i₀, hi₀⟩ := h
   refine ⟨convex_Ioi 0, fun x hx y hy hxy a b ha hb hab => ?_⟩
@@ -207,7 +207,7 @@ lemma ofTotal_strict {row : ρ → Row ι} (hr : ∀ i, (row i).Legal) (h : ∃ 
     simp only [smul_eq_mul] at this
     nlinarith [mul_lt_mul_of_pos_left this (hr i₀).2.1]
 
-lemma Row.part_diff (r : Row ι) (hr : r.Legal) {L : ℝ} (hL : 0 < L) : DifferentiableAt ℝ r.part L := by
+lemma CauseRow.part_diff (r : CauseRow ι) (hr : r.Legal) {L : ℝ} (hL : 0 < L) : DifferentiableAt ℝ r.part L := by
   have hw : ∀ w : ℝ, 0 < w → DifferentiableAt ℝ (fun L : ℝ => log (1 - exp (-(L * w)))) L := fun w hw =>
     DifferentiableAt.log (by fun_prop) (one_sub_exp_pos hL hw).ne'
   have hl : DifferentiableAt ℝ (fun L : ℝ => L * r.T) L := by fun_prop
@@ -219,25 +219,25 @@ lemma Row.part_diff (r : Row ι) (hr : r.Legal) {L : ℝ} (hL : 0 < L) : Differe
   | leftWithin k w => exact (hw w hk).sub hl
   | leftUnknown w => exact (hw w hk).sub hl
 
-lemma ofTotal_diff {row : ρ → Row ι} (hr : ∀ i, (row i).Legal) {L : ℝ} (hL : 0 < L) :
+lemma ofTotal_diff {row : ρ → CauseRow ι} (hr : ∀ i, (row i).Legal) {L : ℝ} (hL : 0 < L) :
     DifferentiableAt ℝ (ofTotal row) L :=
   DifferentiableAt.fun_sum fun i _ => ((row i).part_diff (hr i) hL).const_mul _
 
 /-- Up to a total of 1 no row's part is above 0. -/
-lemma Row.part_nonpos (r : Row ι) (hr : r.Legal) {L : ℝ} (hL : 0 < L) (h1 : L ≤ 1) : r.part L ≤ 0 := by
+lemma CauseRow.part_nonpos (r : CauseRow ι) (hr : r.Legal) {L : ℝ} (hL : 0 < L) (h1 : L ≤ 1) : r.part L ≤ 0 := by
   obtain ⟨T, known, n⟩ := r
   obtain ⟨hT, hn, hk⟩ := hr
   have hLT : 0 ≤ L * T := mul_nonneg hL.le hT
   have hw : ∀ w : ℝ, 0 < w → log (1 - exp (-(L * w))) ≤ 0 := fun w hw =>
     log_nonpos (one_sub_exp_pos hL hw).le (by linarith [exp_pos (-(L * w))])
   cases known with
-  | still => simpa [Row.part] using hLT
-  | left k => simp only [Row.part]; linarith [log_nonpos hL.le h1]
-  | leftWithin k w => simp only [Row.part]; linarith [hw w hk]
-  | leftUnknown w => simp only [Row.part]; linarith [hw w hk]
+  | still => simpa [CauseRow.part] using hLT
+  | left k => simp only [CauseRow.part]; linarith [log_nonpos hL.le h1]
+  | leftWithin k w => simp only [CauseRow.part]; linarith [hw w hk]
+  | leftUnknown w => simp only [CauseRow.part]; linarith [hw w hk]
 
 /-- From a total of 1 on each part is at most `log L - L T`. -/
-lemma Row.part_le (r : Row ι) (hr : r.Legal) {L : ℝ} (h1 : 1 ≤ L) : r.part L ≤ log L - L * r.T := by
+lemma CauseRow.part_le (r : CauseRow ι) (hr : r.Legal) {L : ℝ} (h1 : 1 ≤ L) : r.part L ≤ log L - L * r.T := by
   have hL : 0 < L := by linarith
   obtain ⟨T, known, n⟩ := r
   obtain ⟨hT, hn, hk⟩ := hr
@@ -245,13 +245,13 @@ lemma Row.part_le (r : Row ι) (hr : r.Legal) {L : ℝ} (h1 : 1 ≤ L) : r.part 
   have hw : ∀ w : ℝ, 0 < w → log (1 - exp (-(L * w))) ≤ 0 := fun w hw =>
     log_nonpos (one_sub_exp_pos hL hw).le (by linarith [exp_pos (-(L * w))])
   cases known with
-  | still => simp only [Row.part]; linarith
+  | still => simp only [CauseRow.part]; linarith
   | left k => exact le_rfl
-  | leftWithin k w => simp only [Row.part]; linarith [hw w hk]
-  | leftUnknown w => simp only [Row.part]; linarith [hw w hk]
+  | leftWithin k w => simp only [CauseRow.part]; linarith [hw w hk]
+  | leftUnknown w => simp only [CauseRow.part]; linarith [hw w hk]
 
 /-- The part of a unit that left goes to `-∞` with the total. -/
-lemma Row.part_atBot (r : Row ι) (hr : r.Legal) (h : r.known ≠ .still) : Tendsto r.part (𝓝[>] 0) atBot := by
+lemma CauseRow.part_atBot (r : CauseRow ι) (hr : r.Legal) (h : r.known ≠ .still) : Tendsto r.part (𝓝[>] 0) atBot := by
   have hl : Tendsto (fun L : ℝ => -(L * r.T)) (𝓝[>] 0) (𝓝 0) := by
     have : Continuous fun L : ℝ => -(L * r.T) := by fun_prop
     simpa using (this.tendsto 0).mono_left nhdsWithin_le_nhds
@@ -266,15 +266,15 @@ lemma Row.part_atBot (r : Row ι) (hr : r.Legal) (h : r.known ≠ .still) : Tend
   | still => exact absurd rfl h
   | left k =>
     refine (tendsto_log_nhdsGT_zero.atBot_add hl).congr fun L => ?_
-    simp [Row.part, sub_eq_add_neg]
+    simp [CauseRow.part, sub_eq_add_neg]
   | leftWithin k w =>
     refine ((hw w hk).atBot_add hl).congr fun L => ?_
-    simp [Row.part, sub_eq_add_neg]
+    simp [CauseRow.part, sub_eq_add_neg]
   | leftUnknown w =>
     refine ((hw w hk).atBot_add hl).congr fun L => ?_
-    simp [Row.part, sub_eq_add_neg]
+    simp [CauseRow.part, sub_eq_add_neg]
 
-lemma ofTotal_zero {row : ρ → Row ι} (hr : ∀ i, (row i).Legal) (h : ∃ i, (row i).known ≠ .still) :
+lemma ofTotal_zero {row : ρ → CauseRow ι} (hr : ∀ i, (row i).Legal) (h : ∃ i, (row i).known ≠ .still) :
     Tendsto (ofTotal row) (𝓝[>] 0) atBot := by
   obtain ⟨i₀, hi₀⟩ := h
   refine tendsto_atBot_mono' _ ?_ (((row i₀).part_atBot (hr i₀) hi₀).const_mul_atBot (hr i₀).2.1)
@@ -286,7 +286,7 @@ lemma ofTotal_zero {row : ρ → Row ι} (hr : ∀ i, (row i).Legal) (h : ∃ i,
     mul_nonpos_of_nonneg_of_nonpos (hr i).2.1.le ((row i).part_nonpos (hr i) hL h1.le)
   linarith
 
-lemma ofTotal_top {row : ρ → Row ι} (hr : ∀ i, (row i).Legal) (h : 0 < ∑ i, (row i).n * (row i).T) :
+lemma ofTotal_top {row : ρ → CauseRow ι} (hr : ∀ i, (row i).Legal) (h : 0 < ∑ i, (row i).n * (row i).T) :
     Tendsto (ofTotal row) atTop atBot := by
   set S := ∑ i, (row i).n * (row i).T
   set N := ∑ i, (row i).n
@@ -349,7 +349,7 @@ lemma shares_sum [Nonempty ι] {hazard : ι → ℝ} (h : ∀ k, 0 < hazard k) :
     ∑ k, hazard k / ∑ j, hazard j = 1 := by
   rw [← Finset.sum_div, div_self (total_hazard_pos h).ne']
 
-lemma leftWeight_pos {row : ρ → Row ι} (hr : ∀ i, (row i).Legal) (hD : ∀ k, ∃ i, (row i).cause = some k) (k : ι) :
+lemma leftWeight_pos {row : ρ → CauseRow ι} (hr : ∀ i, (row i).Legal) (hD : ∀ k, ∃ i, (row i).cause = some k) (k : ι) :
     0 < leftWeight row k := by
   classical
   obtain ⟨i, hi⟩ := hD k
@@ -360,7 +360,7 @@ lemma leftWeight_pos {row : ρ → Row ι} (hr : ∀ i, (row i).Legal) (hD : ∀
   · rw [ite_eq_left hi]; exact (hr i).2.1
 
 /-- No hazards are more likely than those with the shares `D_k / D` and a highest total. -/
-lemma logLik_le [Nonempty ι] {row : ρ → Row ι} (hr : ∀ i, (row i).Legal) (hD : ∀ k, ∃ i, (row i).cause = some k)
+lemma logLik_le [Nonempty ι] {row : ρ → CauseRow ι} (hr : ∀ i, (row i).Legal) (hD : ∀ k, ∃ i, (row i).cause = some k)
     {M : ℝ} (hM : ∀ L, 0 < L → ofTotal row L ≤ M) {hazard : ι → ℝ} (h : ∀ k, 0 < hazard k) :
     logLik row hazard ≤ ∑ k, leftWeight row k * log (leftWeight row k / ∑ j, leftWeight row j) + M := by
   rw [logLik_eq hr h]
@@ -368,7 +368,7 @@ lemma logLik_le [Nonempty ι] {row : ρ → Row ι} (hr : ∀ i, (row i).Legal) 
     (shares_sum h)).1 (hM _ (total_hazard_pos h))
 
 /-- The hazards with a given total and the shares `D_k / D` have those. -/
-lemma logLik_at [Nonempty ι] {row : ρ → Row ι} (hr : ∀ i, (row i).Legal) (hD : ∀ k, ∃ i, (row i).cause = some k)
+lemma logLik_at [Nonempty ι] {row : ρ → CauseRow ι} (hr : ∀ i, (row i).Legal) (hD : ∀ k, ∃ i, (row i).cause = some k)
     {L : ℝ} (hL : 0 < L) :
     logLik row (fun k => L * (leftWeight row k / ∑ j, leftWeight row j))
       = ∑ k, leftWeight row k * log (leftWeight row k / ∑ j, leftWeight row j) + ofTotal row L := by
@@ -382,13 +382,13 @@ lemma logLik_at [Nonempty ι] {row : ρ → Row ι} (hr : ∀ i, (row i).Legal) 
 
 /-- **Theorem 1** of multistate.rst, when there is a best answer: every cause has a unit known to have left by it. There are best
 hazards exactly if some unit is known to have stayed for some time, `∑ n T > 0`. -/
-theorem causes_best_iff [Nonempty ι] {row : ρ → Row ι} (hr : ∀ i, (row i).Legal)
+theorem causes_best_iff [Nonempty ι] {row : ρ → CauseRow ι} (hr : ∀ i, (row i).Legal)
     (hD : ∀ k, ∃ i, (row i).cause = some k) :
     (∃ hazard, IsBest row hazard) ↔ 0 < ∑ i, (row i).n * (row i).T := by
   have hw := leftWeight_pos hr hD
   have hsome : ∃ i, (row i).known ≠ .still := by
     obtain ⟨i, hi⟩ := hD (Classical.arbitrary ι)
-    exact ⟨i, fun h => by simp [Row.cause, h] at hi⟩
+    exact ⟨i, fun h => by simp [CauseRow.cause, h] at hi⟩
   constructor
   · rintro ⟨hazard, h, hbest⟩
     by_contra hS
@@ -416,7 +416,7 @@ theorem causes_best_iff [Nonempty ι] {row : ρ → Row ι} (hr : ∀ i, (row i)
         have hlog : log L < log (2 * L) := log_lt_log hL (by linarith)
         generalize row i = r at hTi hk
         obtain ⟨T, known, n⟩ := r
-        cases known <;> simp only [Row.part] at * <;> subst hTi <;> simp
+        cases known <;> simp only [CauseRow.part] at * <;> subst hTi <;> simp
         · exact ⟨hlog.le, hlog⟩
         · exact ⟨(hwin _ hk).le, hwin _ hk⟩
         · exact ⟨(hwin _ hk).le, hwin _ hk⟩
@@ -433,7 +433,7 @@ theorem causes_best_iff [Nonempty ι] {row : ρ → Row ι} (hr : ∀ i, (row i)
     exact logLik_le hr hD hmax ho
 
 /-- The log-likelihood has a slope in every direction. -/
-lemma logLik_diff [Nonempty ι] {row : ρ → Row ι} (hr : ∀ i, (row i).Legal) {hazard : ι → ℝ} (h : ∀ k, 0 < hazard k) :
+lemma logLik_diff [Nonempty ι] {row : ρ → CauseRow ι} (hr : ∀ i, (row i).Legal) {hazard : ι → ℝ} (h : ∀ k, 0 < hazard k) :
     DifferentiableAt ℝ (logLik row) hazard := by
   have hL := total_hazard_pos h
   have hnear : ∀ᶠ g : ι → ℝ in 𝓝 hazard, ∀ k, 0 < g k :=
@@ -450,14 +450,14 @@ lemma logLik_diff [Nonempty ι] {row : ρ → Row ι} (hr : ∀ i, (row i).Legal
 
 /-- **Theorem 1** of multistate.rst, one point of zero slope. Where some unit is known to have stayed for some time there is one point,
 the best answer, at which the slope of the log-likelihood is zero in every hazard. -/
-theorem causes_one_zero_slope [Nonempty ι] {row : ρ → Row ι} (hr : ∀ i, (row i).Legal)
+theorem causes_one_zero_slope [Nonempty ι] {row : ρ → CauseRow ι} (hr : ∀ i, (row i).Legal)
     (hD : ∀ k, ∃ i, (row i).cause = some k) (hS : 0 < ∑ i, (row i).n * (row i).T) :
     ∃ best, IsBest row best ∧ HasFDerivAt (logLik row) (0 : (ι → ℝ) →L[ℝ] ℝ) best ∧
       ∀ hazard, (∀ k, 0 < hazard k) → HasFDerivAt (logLik row) (0 : (ι → ℝ) →L[ℝ] ℝ) hazard → hazard = best := by
   obtain ⟨best, hb⟩ := (causes_best_iff hr hD).mpr hS
   have hsome : ∃ i, (row i).known ≠ .still := by
     obtain ⟨i, hi⟩ := hD (Classical.arbitrary ι)
-    exact ⟨i, fun h => by simp [Row.cause, h] at hi⟩
+    exact ⟨i, fun h => by simp [CauseRow.cause, h] at hi⟩
   have hslope : HasFDerivAt (logLik row) (0 : (ι → ℝ) →L[ℝ] ℝ) best := by
     have hd := (logLik_diff hr hb.1).hasFDerivAt
     have hmax : IsLocalMax (logLik row) best := by
@@ -558,7 +558,7 @@ theorem causes_one_zero_slope [Nonempty ι] {row : ρ → Row ι} (hr : ∀ i, (
 
 /-- **Theorem 2** of multistate.rst. At the hazards `hazard` of a fit let `r_k = π_k D / D_k - 1`. With `M` at least the highest value of `g`,
 the log-likelihood is nowhere higher than at the fit by more than `∑ D_k (r_k - log (1 + r_k)) + M - g(Λ)`. -/
-theorem causes_ceiling [Nonempty ι] {row : ρ → Row ι} (hr : ∀ i, (row i).Legal) (hD : ∀ k, ∃ i, (row i).cause = some k)
+theorem causes_ceiling [Nonempty ι] {row : ρ → CauseRow ι} (hr : ∀ i, (row i).Legal) (hD : ∀ k, ∃ i, (row i).cause = some k)
     {M : ℝ} (hM : ∀ L, 0 < L → ofTotal row L ≤ M) {hazard : ι → ℝ} (h : ∀ k, 0 < hazard k)
     {other : ι → ℝ} (ho : ∀ k, 0 < other k) :
     logLik row other ≤ logLik row hazard
