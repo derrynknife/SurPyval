@@ -47,15 +47,17 @@ from __future__ import annotations
 
 import copy
 import warnings
+from collections.abc import Callable
 from dataclasses import dataclass
 from functools import partial
 from types import SimpleNamespace
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, NamedTuple
 
 import numpy as np
 import numpy.typing as npt
 from autograd import grad
-from scipy.special import ndtri
+from scipy.optimize import brentq
+from scipy.special import expit, ndtri
 from scipy.stats import chi2, norm
 
 import surpyval.utils.boxed_numpy as anp
@@ -205,6 +207,7 @@ from .._assembly import (
 )
 from ..labels import label_from_native, label_mask, ordered_labels
 from ..parametric._bounds import lr_curve
+from ._growing_groups import Growth, ways_to_grow
 from ._no_maximum import WORDS, refuse_separated_cause
 from ._shared_frailty_bounds import SharedFrailtyLifeBoundsMixin
 from ._shared_frailty_engine import Curves, Given, Likelihood, Population
@@ -213,13 +216,16 @@ from ._shared_frailty_engine import Curves, Given, Likelihood, Population
 #: the last the likelihood is its limit to the floats' accuracy.
 _RAISED = (1.0, 3.0, 8.0, 40.0)
 
-#: The frailty variances that the search for that limit starts from besides
-#: the fit's.
-_THETAS = (0.05, 1.0, 20.0)
+#: The frailty variances that a search for the likelihood's limit, of hazards
+#: without bound, starts from besides the fit's.
+_THETAS = (1.0, 0.05, 20.0)
 
-#: How little the log-likelihood changes, where hazards that are all as large
-#: as that grow on, by the same factor.
-_LEVEL = 1e-6
+#: The log odds of a cause's share past which it is 0 or 1.
+_FAR_ODDS = 60.0
+
+#: The most ways for the hazards of some groups to grow whose limits are
+#: searched for, for a bound at one row of covariates.
+_MOST_LIMITS = 30
 
 #: How far below the fit, in deviance, the likelihood's limit is to be for
 #: the walks to be told of it.
@@ -227,6 +233,17 @@ _SHOWN_BELOW = 1e-3
 
 if TYPE_CHECKING:
     import pandas as pd
+
+
+class _Open(NamedTuple):
+    """Where a likelihood region has no end (``_open_at``): ``is_open``;
+    where that it has one is not shown, ``unsure``; and the least deviance
+    of the hazards of any size in it."""
+
+    is_open: npt.NDArray
+    unsure: npt.NDArray
+    deviance: float
+
 
 _CB_ON = ("cif", "sf", "ff", "Hf", "R", "F")
 _METHODS = ("wald", "lr", "bootstrap", "bca")
@@ -578,7 +595,8 @@ class CompetingRisksFrailty(
     _KEPT = (
         "_region",
         "_limit",
-        "_limit_is_level",
+        "_limits_kept",
+        "_ways_kept",
         "_refit_bounds",
         "_aic",
         "_bic",
@@ -957,6 +975,10 @@ class CompetingRisksFrailty(
             late entry in every group, hazards of any size can be inside
             its region at a high level; the cumulative hazard then has no
             upper bound, and the incidence none (``nan``), with a warning.
+            They can be those of some of the groups alone, where these
+            entered late and a covariate is the same for all of a group: the
+            cumulative hazard has no upper bound at their covariates then,
+            with a warning, and the incidence has bounds.
             ``"bootstrap"`` and ``"bca"`` are the
             percentile and BCa intervals of the cluster bootstrap: the
             groups drawn with replacement, each with all its rows. A
@@ -1039,12 +1061,39 @@ class CompetingRisksFrailty(
                 )
                 return float(np.ravel(out)[0])
 
-            curve = lr_curve
-            if self._region_is_open(alpha_ci, bound):
-                curve = self._open_lr_curve
-            return restore(
-                curve(self, region, on, est, value_at, alpha_ci, bound)
-            )
+            out = np.empty((t.size, 2) if bound == "two-sided" else t.size)
+            ends = self._open_at(rows, alpha_ci, bound)
+            if ends.unsure.any():
+                self._warn_unsure_region()
+            alike = ends.deviance == self._limit_deviance()
+            for state in (False, True):
+                some = np.flatnonzero(ends.is_open == state)
+                if not some.size:
+                    continue
+                curve: Any = lr_curve
+                if state and on == "cif" and not alike:
+                    curve = self._beside_the_shares(rows[some], event)
+                elif state:
+                    curve = self._open_lr_curve
+                    self._warn_open_region(
+                        ends.deviance,
+                        (
+                            "The bounds on the incidence are nan."
+                            if on == "cif"
+                            else "The failure probability has no upper bound "
+                            "short of 1."
+                        ),
+                    )
+                out[some] = curve(
+                    self,
+                    region,
+                    on,
+                    est[some],
+                    lambda m, j, some=some: value_at(m, some[j]),
+                    alpha_ci,
+                    bound,
+                )
+            return restore(out)
         if method != "wald":
 
             def of_refit(fit: _Refit) -> npt.NDArray:
@@ -1252,12 +1301,9 @@ class CompetingRisksFrailty(
         (``_lr_walk``): there the profile is level, and further out no double
         holds the hazards. None where the likelihood does not level off, or
         levels off at the fit's own height, nor where the limit is that of a
-        larger family than the model (``Likelihood.scaled``) or of hazards
-        that grow in some of the groups alone, which a baseline's scale need
-        not take part in."""
+        larger family than the model (``Likelihood.scaled``)."""
         lik, deviance = self._data("Likelihood-ratio"), self._limit_deviance()
-        known = lik.scaled and self.__dict__.get("_limit_is_level", False)
-        known = known and not self._held()
+        known = lik.scaled and not self._held()
         if not (known and _SHOWN_BELOW < deviance < np.inf):
             return {}
         assert self._neg_ll is not None
@@ -1277,61 +1323,386 @@ class CompetingRisksFrailty(
         model's own: a region that it shows closed is closed to such hazards,
         and one that it leaves open need not be open. Hazards that grow in
         some of the groups alone, with a covariate that is the same in all of
-        a group, are taken where a search comes to them, and not looked for
-        by themselves."""
+        a group, are :meth:`_limit_on`'s."""
         lik = self._data("Likelihood-ratio")
         if not lik.levels_off:
             return np.inf
         kept = self.__dict__.get("_limit")
         if kept is None:
-            positive = lik.positive()
-            at = self.params[~np.isnan(self.params)]
-            fit = np.where(positive, np.log(np.maximum(at, 1e-3)), at)
-
-            def neg_ll(u: Any, raised: float) -> Any:
-                xp = AUTOGRAD_OPS.np
-                v = xp.array(
-                    [
-                        xp.exp(u[j]) if pos else u[j]
-                        for j, pos in enumerate(positive)
-                    ]
-                )
-                return lik.neg_ll(v, AUTOGRAD_OPS, raised)
-
-            least, level = np.inf, False
-            with np.errstate(all="ignore"), ignoring_warnings():
-                # (theta is the last. Next to 0 the search can stay where it
-                # starts, far above the least. Not where the limit is a
-                # larger family's: a lower one of these says less of the
-                # model)
-                others = _THETAS if lik.scaled else ()
-                for theta, steps in (
-                    (fit[-1], _RAISED),
-                    *((np.log(theta), _RAISED[-1:]) for theta in others),
-                ):
-                    u = np.r_[fit[:-1], theta]
-                    for raised in steps:
-                        res = optimise_ph(
-                            lambda v, r=raised: neg_ll(v, r), u, quiet=True
-                        )
-                        u = np.asarray(res.x, dtype=float)
-                    if res.fun < least:
-                        least = float(res.fun)
-                        higher = float(neg_ll(u, 1.5 * _RAISED[-1]))
-                        level = abs(higher - least) < _LEVEL
-            assert self._neg_ll is not None
-            kept = 2 * (least - self._neg_ll)
+            every = np.ones((len(lik.parts), lik.x.size))
+            kept = self._least_grown(every) if lik.scaled else self._raised()
             self.__dict__["_limit"] = kept
-            self.__dict__["_limit_is_level"] = level
         return kept
 
-    def _region_is_open(self, alpha_ci: float, bound: str) -> bool:
-        """Whether the likelihood region at this level holds hazards of
-        any size (:meth:`_limit_deviance`)."""
+    def _on_search_scale(self) -> tuple[npt.NDArray, npt.NDArray]:
+        """Which of the fit's parameters are positive, and the fit with the
+        logs of these."""
+        positive = self._data("Likelihood-ratio").positive()
+        at = self.params[~np.isnan(self.params)]
+        return positive, np.where(positive, np.log(np.maximum(at, 1e-3)), at)
+
+    def _raised(self) -> float:
+        """The deviance of hazards raised by ``e^40``, from the fit by steps
+        (``_RAISED``), for the baselines that no parameter scales. (Not
+        looked for from other places: a lower one, of a larger family, says
+        less of the model.)"""
+        lik = self._data("Likelihood-ratio")
+        positive, u = self._on_search_scale()
+        with np.errstate(all="ignore"), ignoring_warnings():
+            for raised in _RAISED:
+                res = optimise_ph(
+                    lambda v, r=raised: lik.neg_ll(
+                        _natural(positive, v), AUTOGRAD_OPS, r
+                    ),
+                    u,
+                    quiet=True,
+                )
+                u = np.asarray(res.x, dtype=float)
+        assert self._neg_ll is not None
+        return 2 * (float(res.fun) - self._neg_ll)
+
+    def _least_grown(
+        self, rate: npt.NDArray, left_out: npt.NDArray | None = None
+    ) -> float:
+        """The least deviance of hazards that grow without bound, each
+        cause's and row's at its ``rate``, without the groups ``left_out``
+        (``Likelihood.neg_ll_grown``)."""
+        _, fit = self._on_search_scale()
+        # (theta is the last. Next to 0 the search can stay where it starts,
+        # far above the least)
+        starts = [
+            np.r_[fit[:-1], theta] for theta in (fit[-1], *np.log(_THETAS))
+        ]
+        return self._least_from(starts, rate, left_out)[0]
+
+    def _least_from(
+        self,
+        starts: list[npt.NDArray],
+        rate: npt.NDArray,
+        left_out: npt.NDArray | None = None,
+        tied: Callable[[Any], Any] | None = None,
+    ) -> tuple[float, npt.NDArray]:
+        """:meth:`_least_grown` from the ``starts``, two that agree being
+        enough, and where it is, on the search's scale; over the parameters
+        that ``tied`` makes of those searched, if it is given."""
+        lik = self._data("Likelihood-ratio")
+        none = np.zeros(lik.n_groups, dtype=bool)
+        left_out = none if left_out is None else left_out
+        positive = lik.positive()
+
+        def neg_ll(u: Any) -> Any:
+            v = _natural(positive, u if tied is None else tied(u))
+            return lik.neg_ll_grown(v, AUTOGRAD_OPS, rate, left_out)
+
+        assert self._neg_ll is not None
+        least, place = np.inf, starts[0]
+        with np.errstate(all="ignore"), ignoring_warnings():
+            for u in starts:
+                res = optimise_ph(neg_ll, u, quiet=True)
+                agree = abs(res.fun - least) < 1e-6
+                if res.fun < least:
+                    least, place = float(res.fun), np.asarray(res.x)
+                if agree:
+                    break
+        if tied is not None:
+            place = np.array(tied(place), dtype=float)
+        return 2 * (least - self._neg_ll), place
+
+    def _ways(self) -> tuple[list[Growth], bool]:
+        """``ways_to_grow``, kept."""
+        kept = self.__dict__.get("_ways_kept")
+        if kept is None:
+            kept = ways_to_grow(self._data("Likelihood-ratio"))
+            self.__dict__["_ways_kept"] = kept
+        return kept
+
+    def _limit_on(self, j: int, then: int | None = None) -> float:
+        """The deviance that the hazards tend to on way ``j`` (:meth:`_ways`),
+        or on that and way ``then`` after it."""
+        kept = self.__dict__.setdefault("_limits_kept", {})
+        if (j, then) not in kept:
+            ways, _ = self._ways()
+            way = ways[j] if then is None else ways[j].then(ways[then])
+            rows = self._data("Likelihood-ratio").Z
+            kept[j, then] = self._least_grown(way.at(rows))
+        return kept[j, then]
+
+    def _least_beside(self, j: int, z: npt.NDArray) -> float:
+        """A bound below on the deviance of every way that has way ``j`` in
+        it and hazards at the covariates ``z`` that grow: without the groups
+        that have no failure, but for those whose units all have ``z``, where
+        the causes grow alike on every way: theirs grow by one factor."""
+        lik = self._data("Likelihood-ratio")
+        left_out = lik.D == 0
+        at_z = [way.at(z[None, :]) for way in self._ways()[0]]
+        if all(np.ptp(rates) < 1e-7 for rates in at_z):
+            others = (lik.x > 0) & np.any(lik.Z != z, axis=1)
+            left_out &= np.bincount(lik.inv, others, lik.n_groups) > 0
+        rate = self._ways()[0][j].at(lik.Z)
+        if not np.any(left_out[lik.inv[(rate != 0).any(axis=0)]]):
+            return self._limit_on(j)
+        kept = self.__dict__.setdefault("_limits_kept", {})
+        key = (j, left_out.tobytes())
+        if key not in kept:
+            kept[key] = self._least_grown(rate, left_out)
+        return kept[key]
+
+    def _open_at(
+        self, rows: npt.NDArray, alpha_ci: float, bound: str
+    ) -> _Open:
+        """At which of the covariate ``rows`` the likelihood region at this
+        level holds hazards of any size: of all the groups
+        (:meth:`_limit_deviance`), or of some of them (:meth:`_ways`) and of
+        a unit with those covariates."""
         sides = 1 if bound == "two-sided" else 2
+        no = np.zeros(len(rows), dtype=bool)
         if sides * alpha_ci >= 1:
-            return False
-        return self._limit_deviance() <= chi2.ppf(1 - sides * alpha_ci, 1)
+            return _Open(no, no, np.inf)
+        crit = chi2.ppf(1 - sides * alpha_ci, 1)
+        if self._limit_deviance() <= crit:
+            return _Open(~no, no, self._limit_deviance())
+        if not self._data("Likelihood-ratio").scaled:
+            # (the ways' limits would be a larger family's)
+            return _Open(no, no, np.inf)
+        ways, every = self._ways()
+        if not every:
+            return _Open(no, ~no, np.nan)
+        points, of = np.unique(rows, axis=0, return_inverse=True)
+        found = [self._open_there(z, crit) for z in points]
+        is_open = np.array([d <= crit for d in found])[np.ravel(of)]
+        unsure = np.array([np.isnan(d) for d in found])[np.ravel(of)]
+        return _Open(is_open, unsure, float(np.nanmin([*found, np.inf])))
+
+    def _open_there(self, z: npt.NDArray, crit: float) -> float:
+        """The deviance, no more than ``crit``, that hazards without bound
+        tend to at the covariates ``z``, the first that is found; ``inf``
+        where there is none, and ``nan`` where that is not shown: no more
+        than ``_MOST_LIMITS`` ways are searched."""
+        ways, _ = self._ways()
+
+        def grows(way: Growth) -> bool:
+            return bool((way.at(z[None, :]) > 0).any())
+
+        grow = [j for j, way in enumerate(ways) if grows(way)]
+        # (first what shows that there is none)
+        near = [
+            j for j in grow[:_MOST_LIMITS] if self._least_beside(j, z) <= crit
+        ]
+        if not near and len(grow) <= _MOST_LIMITS:
+            return np.inf
+        for j in near:
+            if self._limit_on(j) <= crit:
+                return self._limit_on(j)
+        if len(grow) + len(ways) > _MOST_LIMITS:
+            return np.nan
+        # The limit can be on one way and then on another, which a search
+        # from the fit need not come to; and a group with no failure can fall
+        # on the first, where it grows on the second alone
+        alone = [self._limit_on(k) for k in range(len(ways))]
+        for k in np.argsort(alone)[:3].tolist():
+            for j in near:
+                way = ways[k].then(ways[j])
+                if alone[k] > crit or not grows(way):
+                    continue
+                if self._limit_on(k, j) <= crit:
+                    return self._limit_on(k, j)
+        return np.nan
+
+    def _beside_the_shares(self, rows: npt.NDArray, event: Any) -> Any:
+        """``lr_curve`` for the incidence of ``event`` where the region
+        holds hazards of any size of some of the groups alone: the wider of
+        what the search finds and of the incidence there
+        (:meth:`_share_ends`)."""
+
+        def curve(
+            model: Any,
+            region: Any,
+            on: str,
+            est: npt.NDArray,
+            value_at: Any,
+            alpha_ci: float,
+            bound: str,
+        ) -> npt.NDArray:
+            two = bound == "two-sided"
+            out = np.array(
+                lr_curve(model, region, on, est, value_at, alpha_ci, bound)
+            )
+            crit = float(chi2.ppf(1 - (1 if two else 2) * alpha_ci, 1))
+            k = list(self.causes).index(event)
+            known = True
+            for z in np.unique(rows, axis=0):
+                # (an incidence of 0, at age 0 or a frailty of 0, is that)
+                at = np.all(rows == z, axis=1) & (est > 0)
+                ends = self._share_ends(z, k, crit)
+                if ends is None:
+                    known = False
+                    continue
+                if two or bound == "lower":
+                    low = out[at, 0] if two else out[at]
+                    out[(at, 0) if two else at] = np.fmin(low, ends[0])
+                if two or bound == "upper":
+                    high = out[at, 1] if two else out[at]
+                    out[(at, 1) if two else at] = np.fmax(high, ends[1])
+            self._warn_open_region(
+                self._open_at(rows, alpha_ci, bound).deviance,
+                (
+                    "The bounds on the incidence take that in."
+                    if known
+                    else "The bounds on the incidence are those that the "
+                    "search found, and can be too narrow."
+                ),
+            )
+            return out
+
+        return curve
+
+    def _share_ends(
+        self, z: npt.NDArray, k: int, crit: float
+    ) -> tuple[float, float] | None:
+        """The least and the greatest share of cause ``k`` among the failures
+        at the covariates ``z``, over the hazards without bound there of some
+        of the groups (:meth:`_ways`) whose deviance is no more than
+        ``crit``: a unit there fails at once, and its incidence at any age is
+        that share. ``None`` where it is not worked out."""
+        ways, _ = self._ways()
+        lik, at = self._data("Likelihood-ratio"), z[None, :]
+        shapes = [len(part.dist.parameter_names) > 1 for part in lik.parts]
+        ends: list[tuple[float, float] | None] = []
+        for j, way in enumerate(ways):
+            rates = way.at(at)[:, 0]
+            if not rates.max() > 0 or self._limit_on(j) > crit:
+                continue
+            rate = way.at(lik.Z)
+            if rates[k] <= 0:
+                ends.append((0.0, 0.0))
+            elif not any(shapes):
+                ends.append(self._share_of_rates(z, k, crit, rate, rates))
+            elif sum(shapes) >= len(shapes) - 1:
+                ends.append(self._share_of_shapes(k, crit, rate, rates))
+            else:
+                return None
+        known = [pair for pair in ends if pair is not None]
+        if len(known) < max(len(ends), 1):
+            return None
+        return min(low for low, _ in known), max(high for _, high in known)
+
+    def _share_of_rates(
+        self,
+        z: npt.NDArray,
+        k: int,
+        crit: float,
+        rate: npt.NDArray,
+        rates: npt.NDArray,
+    ) -> tuple[float, float]:
+        """:meth:`_share_ends` on one way, of Exponential causes: those whose
+        hazard at ``z`` grows fastest share the failures as their hazards
+        there do. By the profile of the log odds of cause ``k``, its rate
+        worked out from them."""
+        lik = self._data("Likelihood-ratio")
+        fastest = np.flatnonzero(rates > rates.max() - 1e-7).tolist()
+        if fastest == [k]:
+            return 1.0, 1.0
+        if k not in fastest:
+            return 0.0, 0.0
+        xp = AUTOGRAD_OPS.np
+
+        def log_hazard_at(u: Any, j: int) -> Any:
+            part = lik.parts[j]
+            return u[part.base.start] + xp.dot(z[part.kept], u[part.coef])
+
+        def odds(u: Any) -> Any:
+            others = [log_hazard_at(u, j) for j in fastest if j != k]
+            return log_hazard_at(u, k) - xp.log(
+                xp.sum(xp.exp(xp.array(others)))
+            )
+
+        own = np.arange(lik.size) == lik.parts[k].base.start
+        _, fit = self._on_search_scale()
+        _, best = self._least_from(
+            [np.r_[fit[:-1], theta] for theta in (fit[-1], *np.log(_THETAS))],
+            rate,
+        )
+        middle = float(odds(best))
+
+        def side(direction: float) -> float:
+            place = best
+
+            def above(psi: float) -> float:
+                nonlocal place
+                deviance, place = self._least_from(
+                    [place], rate, tied=lambda u: u + own * (psi - odds(u))
+                )
+                return deviance - crit
+
+            inside, step = middle, 1.0
+            while above(middle + direction * step) < 0:
+                inside, step = middle + direction * step, 2 * step
+                if step > _FAR_ODDS:
+                    return direction * np.inf
+            ends = sorted((inside, middle + direction * step))
+            if above(inside) >= 0:
+                return inside
+            return float(brentq(above, *ends, xtol=1e-7))
+
+        return float(expit(side(-1.0))), float(expit(side(1.0)))
+
+    def _share_of_shapes(
+        self,
+        k: int,
+        crit: float,
+        rate: npt.NDArray,
+        rates: npt.NDArray,
+    ) -> tuple[float, float] | None:
+        """:meth:`_share_ends` on one way, where no two causes are
+        Exponentials (docs/proofs/frailty.rst, Theorem 24): the age of
+        the failure goes to 0, and there the cause with the largest rate
+        for its shape, ``rate / beta``, has all of them. So the share is 0
+        or 1, and either is an end where the parameters that make it so are
+        within the level; where both are, the way from one to the other is
+        too. ``None`` where more than one other cause is before it."""
+        lik = self._data("Likelihood-ratio")
+        shape = [
+            part.base.start + 1 if len(part.dist.parameter_names) > 1 else None
+            for part in lik.parts
+        ]
+        _, fit = self._on_search_scale()
+        starts = [
+            np.r_[fit[:-1], theta] for theta in (fit[-1], *np.log(_THETAS))
+        ]
+        _, best = self._least_from(starts, rate)
+
+        def pace(u: Any, j: int) -> Any:
+            at = shape[j]
+            return np.log(rates[j]) - (0.0 if at is None else u[at])
+
+        others = [j for j in range(len(rates)) if j != k and rates[j] > 0]
+        first = [pace(best, k) > pace(best, j) for j in others]
+        low, high = float(all(first)), float(all(first))
+        if len(first) - sum(first) > 1:
+            return None
+        for j, ahead in zip(others, first):
+            if low == 0 and high == 1:
+                break
+            if ahead and not all(first):
+                continue
+            # The least with the two at one pace: cause k's place is then on
+            # either side of it
+            place = shape[k] if shape[k] is not None else shape[j]
+            other = j if place == shape[k] else k
+            own = np.arange(lik.size) == place
+            to = np.log(rates[k if place == shape[k] else j])
+
+            def level_with(
+                u: Any, own: Any = own, to: Any = to, at: Any = (place, other)
+            ) -> Any:
+                return u + own * (to - pace(u, at[1]) - u[at[0]])
+
+            deviance, there = self._least_from([best], rate, tied=level_with)
+            if deviance <= crit:
+                if any(pace(there, k) < pace(there, i) - 1e-9 for i in others):
+                    return None
+                low, high = 0.0, 1.0
+        return low, high
 
     def _open_lr_curve(
         self,
@@ -1347,11 +1718,6 @@ class CompetingRisksFrailty(
         cumulative hazard has no upper bound, its lower one is searched
         for, and an incidence, whose extreme is somewhere on the way to
         that limit or in it, has none (``nan``)."""
-        self._warn_open_region(
-            "The bounds on the incidence are nan."
-            if on == "cif"
-            else "The failure probability has no upper bound short of 1."
-        )
         certain = (est == 0) | (est == (1.0 if on == "cif" else np.inf))
         two = bound == "two-sided"
         # (the side of ``on`` the hazards' limit is on, and its value)

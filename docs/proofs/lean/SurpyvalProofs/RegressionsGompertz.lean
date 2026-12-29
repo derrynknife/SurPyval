@@ -455,13 +455,17 @@ noncomputable def sigmaChange : Change {η : Fin (p + 1) → ℝ | 0 < η 0} uni
 
 /-- **`ExponentialPH` and `ExponentialAFT` with late entry**, in their own parameters. -/
 theorem exponential_entry_best_iff [Nonempty ι] (hD : ∀ i, (D i).Legal) (hR : EntryRanked D) :
-    (∃ η, IsSummit (fun η : Fin (p + 1) → ℝ => exponentialEntryLik D (η 0) (vecTail η)) {η | 0 < η 0} η) ↔ ¬ ∃ h, ClockWayOut D h :=
-  (exists_top_iff (c := 0) rateChange fun η hη => by rw [sub_zero]; exact exponential_clock hη _).trans (clock_best_iff clocks_rise.1 hD hR).1
+    ((∃ η, IsSummit (fun η : Fin (p + 1) → ℝ => exponentialEntryLik D (η 0) (vecTail η)) {η | 0 < η 0} η) ↔ ¬ ∃ h, ClockWayOut D h) ∧
+      ∀ η η', IsSummit (fun η : Fin (p + 1) → ℝ => exponentialEntryLik D (η 0) (vecTail η)) {η | 0 < η 0} η → IsSummit (fun η : Fin (p + 1) → ℝ => exponentialEntryLik D (η 0) (vecTail η)) {η | 0 < η 0} η' → η = η' := by
+  have e : ∀ η ∈ {η : Fin (p + 1) → ℝ | 0 < η 0}, exponentialEntryLik D (η 0) (vecTail η) = clockLik (fun u => u) D (rateChange.ψ η) - 0 := fun η hη => by rw [sub_zero]; exact exponential_clock hη _
+  exact ⟨(exists_top_iff rateChange e).trans (clock_best_iff clocks_rise.1 hD hR).1, fun _ _ h h' => one_top rateChange (clock_strictConcave clocks_rise.1 hD hR) e h h'⟩
 
 /-- **`PH(Rayleigh)` with late entry**, in its own parameters. -/
 theorem rayleigh_entry_best_iff [Nonempty ι] (hD : ∀ i, (D i).Legal) (hR : EntryRanked D) :
-    (∃ η, IsSummit (fun η : Fin (p + 1) → ℝ => rayleighEntryLik D (η 0) (vecTail η)) {η | 0 < η 0} η) ↔ ¬ ∃ h, ClockWayOut D h :=
-  (exists_top_iff sigmaChange fun η hη => rayleigh_clock hD hη _).trans (clock_best_iff clocks_rise.2 hD hR).1
+    ((∃ η, IsSummit (fun η : Fin (p + 1) → ℝ => rayleighEntryLik D (η 0) (vecTail η)) {η | 0 < η 0} η) ↔ ¬ ∃ h, ClockWayOut D h) ∧
+      ∀ η η', IsSummit (fun η : Fin (p + 1) → ℝ => rayleighEntryLik D (η 0) (vecTail η)) {η | 0 < η 0} η → IsSummit (fun η : Fin (p + 1) → ℝ => rayleighEntryLik D (η 0) (vecTail η)) {η | 0 < η 0} η' → η = η' := by
+  have e : ∀ η ∈ {η : Fin (p + 1) → ℝ | 0 < η 0}, rayleighEntryLik D (η 0) (vecTail η) = clockLik (fun u => u ^ 2) D (sigmaChange.ψ η) - ∑ i, (D i).n * (if (D i).failed then -log (2 * (D i).t) else 0) := fun η hη => rayleigh_clock hD hη _
+  exact ⟨(exists_top_iff sigmaChange e).trans (clock_best_iff clocks_rise.2 hD hR).1, fun _ _ h h' => one_top sigmaChange (clock_strictConcave clocks_rise.2 hD hR) e h h'⟩
 
 end Surpyval.RegressionsGompertz
 

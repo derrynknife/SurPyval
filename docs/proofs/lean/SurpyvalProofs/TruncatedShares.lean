@@ -253,6 +253,22 @@ theorem zeros_exists_iff (h : Apart D) (hW : 0 < startedWeight D) :
       simp only [Shares.w]; linarith
     exact ⟨a, b, _, (zeros_best_iff h hW ha best).mpr ⟨hb, rfl⟩⟩
 
+/-- **Theorem 19, its last words, first.** Zeros, and no other unit that was watched from the start: no member is the highest, as a larger share of zeros is always better. -/
+theorem zeros_all_failed (h : Apart D) (hZ : 0 < zeroWeight D) (hW : startedWeight D = 0) : ¬ ∃ a b s, IsBestS L D true false a b s := by
+  rintro ⟨a, b, s, ha, hs, hb⟩
+  have e : s = ⟨s.w0, 0⟩ := by have := hs.fixedi rfl; cases s; simp_all
+  have h0 : 0 < s.w0 := hs.zeros ((zeroWeight_pos_iff h.legal).2.mp hZ)
+  have h1 : s.w0 < 1 := by have := hs.rest; rw [e] at this; simp only [Shares.w] at this; linarith
+  have A : Allowed D true false ⟨(1 + s.w0) / 2, 0⟩ := ⟨by simp only; linarith, le_rfl, by simp only [Shares.w]; linarith, by simp, fun _ => rfl, fun _ => by simp only; linarith⟩
+  have := hb a b _ ha A
+  rw [e, zeros_split h ha h1, zeros_split h ha (by linarith), hW] at this
+  have := mul_lt_mul_of_pos_left (log_lt_log h0 (show s.w0 < (1 + s.w0) / 2 by linarith)) hZ
+  linarith
+
+/-- **Theorem 19, its last words, second.** No unit at all watched from the start, so no zeros either: the share is in no row, and every share is as good as any other. -/
+theorem zeros_no_matter (h : Apart D) (hZ : zeroWeight D = 0) (hW : startedWeight D = 0) {a b f0 : ℝ} (ha : 0 < a) (h1 : f0 < 1) : likS L D a b ⟨f0, 0⟩ = likAbove L D a b := by
+  rw [zeros_split h ha h1, hZ, hW]; ring
+
 end Zeros
 
 /-- **A limited share where every window has an upper limit:** it cancels, so every share is as good as any other. -/
@@ -294,3 +310,5 @@ end Surpyval.TruncatedShares
 #print axioms Surpyval.TruncatedShares.zeros_best_iff
 #print axioms Surpyval.TruncatedShares.zeros_exists_iff
 #print axioms Surpyval.TruncatedShares.limited_cancels
+#print axioms Surpyval.TruncatedShares.zeros_all_failed
+#print axioms Surpyval.TruncatedShares.zeros_no_matter

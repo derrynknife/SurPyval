@@ -381,6 +381,32 @@ def test_regression_occupancy_bound_is_where_the_deviance_is_crit():
         assert 2 * (res.fun - nll_hat) == pytest.approx(CRIT, abs=1e-3)
 
 
+def test_regression_length_of_stay_is_its_groups_lambert_w_bound():
+    # An exponential proportional-hazards death rate with one 0/1 covariate
+    # is a rate of its own for each group: at z = 1 the profile is that of
+    # the group's rate alone, d log(r) - r T, whose ends are Lambert's W, and
+    # the length of stay (1 - exp(-r t)) / r falls with the rate.
+    from surpyval import ExponentialPH
+    from surpyval.multistate import ParametricMultiStateRegression
+
+    z = np.repeat([0.0, 1.0], X2.size)
+    x = np.concatenate([X2, 0.6 * X2])
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = ParametricMultiStateRegression.fit(
+            x, z[:, None], np.concatenate([E2, E2]), ["alive"] * x.size,
+            transitions=TWO, model=ExponentialPH,
+        )  # fmt: skip
+    d, T = float(np.sum(E2 != None)), 0.6 * float(X2.sum())  # noqa: E711
+    arg = -np.exp(-1.0 - CRIT / (2.0 * d))
+    r = np.array([-lambertw(arg, 0).real, -lambertw(arg, -1).real])
+    rates = d / T * r
+    t = 4.0
+    los = -np.expm1(-rates * t) / rates
+    got = model.length_of_stay_cb(t, [1.0], "alive", method="lr")
+    np.testing.assert_allclose(np.ravel(got), los[::-1], rtol=1e-6)
+
+
 # -- the BCa interval of the bootstrap --------------------------------------
 def _jackknife_by_hand(x, e, state, tl, ids, value):
     """``value`` of the model refitted with each subject left out in turn

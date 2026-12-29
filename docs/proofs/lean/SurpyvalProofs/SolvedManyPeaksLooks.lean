@@ -33,7 +33,7 @@ structure SecondOrder (f : ℝ → ℝ) (U : ℝ → ℝ → ℝ) (a B h₀ C L 
 
 /-- One round in which no end is moved: looks, pieces dropped, the others halved. -/
 def Halves (f : ℝ → ℝ) (U : ℝ → ℝ → ℝ) (s t : State) : Prop :=
-  ∃ H', Looked f s H' ∧ H' = t.H ∧ t.lo = s.lo ∧ t.hi = s.hi ∧ t.pieces = (kept U s H').flatMap halves
+  ∃ H', (∀ p ∈ s.pieces, f (mid p) ≤ H') ∧ H' = t.H ∧ t.lo = s.lo ∧ t.hi = s.hi ∧ t.pieces = (kept U s H').flatMap halves
 
 /-- A round of the method in which no end is moved is one of these. -/
 lemma goes_halves {f : ℝ → ℝ} {U : ℝ → ℝ → ℝ} {E₀ E₁ : ℝ → EReal} {ε : ℝ} {s t : State} (h : Goes f U E₀ E₁ ε s t)
@@ -44,7 +44,7 @@ lemma goes_halves {f : ℝ → ℝ} {U : ℝ → ℝ → ℝ} {E₀ E₁ : ℝ �
   change E₀ s.lo ≤ ((H' + ε : ℝ) : EReal) at h₀
   change E₁ s.hi ≤ ((H' + ε : ℝ) : EReal) at h₁
   constructor
-  · exact ⟨H', h, rfl, by simp [-EReal.coe_add, next, not_lt.mpr h₀], by simp [-EReal.coe_add, next, not_lt.mpr h₁],
+  · exact ⟨H', h.seen, rfl, by simp [-EReal.coe_add, next, not_lt.mpr h₀], by simp [-EReal.coe_add, next, not_lt.mpr h₁],
       by simp [-EReal.coe_add, next, not_lt.mpr h₀, not_lt.mpr h₁]⟩
   · by_contra hno
     push Not at hno
@@ -167,7 +167,7 @@ lemma Rounds.seen (h : Rounds f U a B L s K) (hs : SecondOrder f U a B h₀ C L 
     exact pow_le_pow_left₀ (abs_nonneg _) near 2
   have := mul_le_mul_of_nonneg_left hsq (by linarith : 0 ≤ C / 2)
   rw [← eH]
-  linarith [hl.seen p hp]
+  linarith [hl p hp]
 
 /-- **(*)** in the proof: a piece left has a shape at which the curve is within `3 C h ^ 2 / 2` of the highest value. -/
 lemma Rounds.left_high (h : Rounds f U a B L s K) (hs : SecondOrder f U a B h₀ C L b₀) (hC : 0 ≤ C) {k : ℕ} (hk : k < K)

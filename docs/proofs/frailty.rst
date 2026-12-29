@@ -609,6 +609,120 @@ parameters the best at a smaller :math:`\kappa` are better, and as :math:`\kappa
 The data ask for more spread than a frailty can leave among groups that were all still
 running at one age.
 
+**Hazards of some groups alone.** Let there be several causes :math:`k`, the gamma,
+entry by groups, and baselines :math:`e^{a_k} \Lambda_k(t)`, :math:`\Lambda_k` with a
+shape of its own or none. The hazard of cause :math:`k` for a unit with covariates
+:math:`z` is in proportion to :math:`e^{a_k + z \cdot \beta_k}`. A *way* is a vector
+:math:`w = (a_k, d_k)_k \ne 0`, and on it the parameters go from :math:`\phi` to
+:math:`\phi + s w`, :math:`s \to \infty`. The log hazard of cause :math:`k` at
+:math:`z` *grows* at the rate :math:`r_k(z) = a_k + d_k \cdot z`. Let :math:`G_g` be
+the largest rate of a cause and a unit of group :math:`g`, and :math:`H'_g` and
+:math:`A'_g` the sums :math:`H_g` and :math:`A_g` at :math:`\phi` over those causes and
+units alone whose rate is :math:`G_g`.
+
+**Theorem 23.** *(a) Let every failure of each group have the rate* :math:`G_g`, *let*
+:math:`G_g \ge 0` *in each group with a failure, and* :math:`A'_g > 0` *where*
+:math:`G_g > 0`. *Then the log-likelihood tends to a number*
+:math:`\ell_w(\phi, \theta)`: *a group with* :math:`G_g > 0` *adds*
+
+.. math::
+
+    \sum_f \log h_f - D \log (\theta H'_g) - \frac{1}{\theta} \log \frac{H'_g}{A'_g} +
+    \sum_{j < D} \log (1 + j \theta) ,
+
+*one with* :math:`G_g = 0` *what it adds in the model with* :math:`H'_g` *and*
+:math:`A'_g` *for* :math:`H_g` *and* :math:`A_g`, *and one with* :math:`G_g < 0`
+*nothing. Otherwise the log-likelihood tends to* :math:`-\infty`.
+
+*(b) The ways that meet the conditions of (a) in the groups with a failure, those on*
+:math:`A'_g` *left out, and have* :math:`G_g \le 0` *in each group with neither a failure
+nor a late entry, are a closed convex cone given by linear equations and
+inequalities. Each is a sum, with weights above 0, of its rays: of the extreme rays of
+its part across the lines that it holds, and of vectors of a basis of these lines and
+their negatives. And if the way meets the condition on* :math:`A'_g` *in the groups with a
+failure, so does each of these rays.*
+
+*(c) Let such a* :math:`w` *be a sum with the ray* :math:`\rho` *in it. Let*
+:math:`\bar\ell_\rho` *be* :math:`\ell_\rho` *without the groups that have no failure.
+Then* :math:`\sup \ell_w \le \sup \bar\ell_\rho`. *If* :math:`r_k(z) > 0` *on*
+:math:`w` *for some* :math:`k`, *then so it is on some ray in it. If on every ray all
+causes have one rate at* :math:`z`, *a group with no failure whose units all have the
+covariates* :math:`z` *may be kept in* :math:`\bar\ell_\rho`, *for such* :math:`w` *and*
+:math:`\rho`.
+
+So let :math:`c` be the log-likelihood at the edge of a likelihood region. If
+:math:`\sup \ell_\rho > c` on a ray whose hazards at :math:`z` grow, and whose groups with no
+failure meet (a) too, the region holds hazards at :math:`z` of any size, and an upper
+bound on them has no end. If :math:`\sup \bar\ell_\rho < c` on every ray whose hazards at
+:math:`z` grow, it holds none on any way. Without groups that have no failure the
+two are the same number, and one or the other is the case.
+
+*Proof.* (a) A group adds :math:`\sum_f \log h_f + \sum_{j < D} \log(1 + j \theta) - (D +
+1/\theta) \log(1 + \theta H_g) + (1/\theta) \log(1 + \theta A_g)`. Along the way :math:`H_g =
+e^{s G_g} (H'_g + o(1))`, and :math:`A_g = e^{s G_g} (A'_g + o(1))`; the failures add
+:math:`s \sum_f r_f` more, at most :math:`s D G_g`. Let :math:`G_g > 0`. If :math:`A'_g > 0`
+and every :math:`r_f = G_g`, the terms in :math:`s` are :math:`s D G_g - (D + 1/\theta) s G_g
++ s G_g / \theta = 0`, and what is left tends to the number above. If some :math:`r_f <
+G_g` or :math:`A'_g = 0`, then :math:`\log(1 + \theta A_g) \le s G_g + O(1)` with less than
+that in the second case, and the terms fall without end. If :math:`G_g = 0`, the
+hazards with a rate below 0 go to 0, and the sum tends to the number said, but to
+:math:`-\infty` if a failure has a rate below 0. If :math:`G_g < 0`, :math:`H_g` and
+:math:`A_g` go to 0 and the failures, if any, to :math:`-\infty`. No group's term tends to
+:math:`+\infty`, so one that tends to :math:`-\infty` takes the sum there.
+
+(b) For a group with a failure :math:`f` the conditions say :math:`r_f = r_{f'}` for its
+other failures, :math:`r_f \ge r` for every cause and unit of it, and :math:`r_f \ge 0`,
+with equality if it has no late entry; for a group with neither, :math:`r \le 0`. All
+are linear in :math:`w`. A closed convex cone that such conditions give is its lines and
+its part across them, which holds no line and is made by its extreme rays (Minkowski
+and Weyl). Let :math:`w = \sum_i \lambda_i \rho_i`,
+:math:`\lambda_i > 0`, and let in a group with a failure the rate of a late entry, of some
+cause, be :math:`r_f` on :math:`w`. On each :math:`\rho_i` it is at most :math:`r_f`, so it is
+equal on each.
+
+(c) Leave out the groups with no failure: each has a likelihood of at most 1, so
+:math:`\ell_w \le \bar\ell_w`. In the others the rate of a unit and a cause is
+:math:`G_g` on :math:`w` if and only if it is on every :math:`\rho_i`, as in (b), and
+:math:`G_g(w) = \sum_i \lambda_i G_g(\rho_i)`. So first along :math:`\rho`, then along
+:math:`w' = w - \lambda \rho`, with :math:`\lambda` its weight, the same terms are left as along
+:math:`w`:
+
+.. math::
+
+    \bar\ell_w(\phi, \theta) = \lim_{s \to \infty} \bar\ell_\rho(\phi + s w', \theta) \le
+    \sup \bar\ell_\rho .
+
+(In a group with :math:`G_g(\rho) = 0` that is (a) for the way :math:`w'`; in one with
+:math:`G_g(\rho) > 0` the number of (a) for :math:`\rho` has its powers of :math:`e^s` cancel, as
+there.) :math:`r_k(z)` is linear in :math:`w`, so with a sum above 0 it is above 0 on some
+ray. Last, let all units of a group with no failure have the covariates :math:`z`, and
+the causes one rate there. Then every hazard in it has the same rate, above 0, on
+:math:`w` and on :math:`\rho`. So it adds :math:`-(1/\theta) \log (H_g / A_g)`, the sums over
+all of it, on both; and along :math:`w'` its hazards change by one factor, which leaves
+that as it is. :math:`\blacksquare`
+
+**Theorem 24.** *(The incidence there.) Let the hazard of some cause at* :math:`z` *grow
+on a way* :math:`w`, *and let the cumulative hazards of the baselines be in proportion to*
+:math:`t^{b_k}`, :math:`b_k = 1` *for an Exponential. Let* :math:`J` *be the causes with
+the largest* :math:`r_j(z) / b_j`. *As* :math:`s \to \infty` *the chance to have failed by
+any age* :math:`t > 0` *tends to 1, and the incidence at* :math:`t` *of a cause outside*
+:math:`J` *to 0. That of a cause in* :math:`J` *tends to 1 if it is alone there, and to its
+hazard at* :math:`z` *over the sum of those of* :math:`J` *if these have one shape.*
+
+*Proof.* Let :math:`v` be that largest number, above 0. Given the frailty :math:`u`, the
+cumulative hazard of cause :math:`j` at the age :math:`e^{-s v} y` is :math:`u \, e^{s (r_j -
+b_j v)}` times what it is at :math:`y` for :math:`\phi`. For the causes in :math:`J` that
+does not depend on :math:`s`, and for the others it goes to 0. So on the scale of
+:math:`y` the age and the cause of the failure have a law in the limit, that of the causes
+of :math:`J` alone, in which every unit fails; and :math:`t` is at :math:`y = e^{s v} t \to
+\infty`. The share of a cause in it is 1 if it is alone. With one shape the hazards of
+:math:`J` are in one proportion at every age, and the share is that of its own. Neither
+depends on :math:`u`, so the average over :math:`u` is the same. :math:`\blacksquare`
+
+So the extremes of the incidence over a likelihood region that holds
+hazards on :math:`w` include those of this share over the :math:`\phi` and :math:`\theta`
+with :math:`\ell_w(\phi, \theta) > c`.
+
 **What this says of each model.**
 
 .. list-table::
