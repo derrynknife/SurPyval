@@ -32,7 +32,7 @@ from ._fit_skeleton import LogLinearPhi
 from ._likelihood import _window_forms
 from ._log_age import _FAR
 from .accelerated_failure_time.aft_fitter import AFTFitter
-from .distributional import _links
+from .distributional._links import move
 from .distributional.fitter import DistributionalFitter
 from .distributional.mixture_cure import CuredDistribution, MixtureCureFitter
 from .distributional.promotion_time import (
@@ -40,8 +40,8 @@ from .distributional.promotion_time import (
     PromotionTimeDistribution,
 )
 from .proportional_hazards.proportional_hazards_fitter import (
-    _LARGE_BASELINE,
-    _SMALL_BASELINE,
+    LARGE_BASELINE,
+    SMALL_BASELINE,
     ProportionalHazardsFitter,
 )
 from .proportional_odds.proportional_odds_fitter import (
@@ -263,7 +263,7 @@ def _proportional(fitter: Any) -> _Terms:
         phi = _multipliers(Z, thetas, k)
         known &= _within(phi, _TINY, np.inf)
         for values in base:
-            known &= _within(values, _SMALL_BASELINE, _LARGE_BASELINE)
+            known &= _within(values, SMALL_BASELINE, LARGE_BASELINE)
         H = phi * base[0]
         if not exact:
             return -H, known
@@ -418,7 +418,7 @@ def _at_rows(
         start += m
         # (each row summed alone, as ``fixed_order_dot``)
         shift = (np.ascontiguousarray(Z[:, cols]) * coefs).sum(axis=-1)
-        own.append(_links.move(name, base, fitter.signs[i] * shift))
+        own.append(move(name, base, fitter.signs[i] * shift))
     return own
 
 

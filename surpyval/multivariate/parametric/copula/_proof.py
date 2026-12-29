@@ -138,15 +138,19 @@ def _kind(a: int, b: int) -> tuple[str, bool]:
 def _by_its_numbers(d: dict) -> npt.NDArray:
     """Which rows of the series ``d`` have the likelihood that its numbers
     ``u`` give: not one with a window or an interval that holds next to none
-    of the margin, nor one whose value is cut off next to 0 or 1, which are
-    taken from the margin's logs (``_small_windows``)."""
+    of the margin, nor one whose value, or an end of whose interval, is cut
+    off next to 0 or 1: those are taken from the margin's logs
+    (``_small_windows``)."""
     if "windows" not in d:
         return np.ones(np.shape(d["c"]), dtype=bool)
     from ._small_windows import small_parts
 
     interval, window = small_parts(d)
-    cut = (d["u"] <= _U_CLIP) | (d["u"] >= 1.0 - _U_CLIP)
-    return ~(interval | window | (d["small"] & cut & (d["c"] != 2)))
+    ranged = d["c"] == 2
+    low = np.where(ranged, d["ulo"], d["u"])
+    high = np.where(ranged, d["uhi"], d["u"])
+    cut = (low <= _U_CLIP) | (high >= 1.0 - _U_CLIP)
+    return ~(interval | window | (d["small"] & cut))
 
 
 def rows_of(

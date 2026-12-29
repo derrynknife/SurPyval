@@ -70,7 +70,7 @@ def refuse_a_search(
         "which its own window opens or closes; and an ExpoWeibull and a "
         "GeneralizedGamma to data without truncation (`tl`, `tr`) or weights "
         "that differ. It serves other fits only where they are worked out "
-        "without it.)"
+        "without it, as a Uniform with no option is on any data.)"
     )
 
 

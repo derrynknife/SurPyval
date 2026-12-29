@@ -60,6 +60,7 @@ not a likelihood maximisation are excluded with the reason
 ``exclude``).
 """
 
+import functools
 import warnings
 from collections.abc import Callable
 from typing import Any, NamedTuple
@@ -74,6 +75,7 @@ import surpyval as sp
 from surpyval.tests.conformance import leaks
 from surpyval.tests.conformance.far import check_far, reached
 from surpyval.tests.conformance.registry import (
+    CASE_BY_NAME,
     CASES,
     REGRESSION,
     reg_data,
@@ -124,6 +126,7 @@ NOT_DIFFERENTIABLE = {
         "the maximum is on the sample's extremes, the support's ends, "
         "where the likelihood is not differentiable"
     ),
+    "Uniform[censored]": "the first age is that of the first failure",
     "Binomial": "the number of trials is an integer parameter",
     "JelinskiMoranda": (
         "the number of faults is a whole number: the fit is the best of "
@@ -260,10 +263,18 @@ def _params(key, where=None, slow=False):
     return out
 
 
+@functools.cache
+def _own_fit(name):
+    """The fit of a case to its own data, and what it said: made once for the
+    tests that read it."""
+    case = CASE_BY_NAME[name]
+    return _said(lambda: case.fit(case.data()))
+
+
 @pytest.mark.parametrize("case", _params("maximum"))
 def test_a_fit_says_what_it_reached(case):
     data = case.data()
-    model, said = _said(lambda: case.fit(data))
+    model, said = _own_fit(case.name)
     _check(case, model, said, data)
     if reached(case):
         # (here, as the fit is made: #1993)
@@ -382,7 +393,7 @@ def test_612_a_large_scale_covariate_fit_reaches_the_maximum(case):
     scaled = {**data, case.covariates: Z * LARGE_SCALE}
     model, said = _said(lambda: case.fit(scaled))
     _check(case, model, said, scaled)
-    reference, _ = _said(lambda: case.fit(data))
+    reference, _ = _own_fit(case.name)
     if reference.maximum not in AT_A_MAXIMUM:
         return
     assert model.maximum == reference.maximum, said

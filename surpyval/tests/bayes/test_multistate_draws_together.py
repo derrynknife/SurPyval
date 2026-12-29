@@ -125,6 +125,28 @@ def test_the_others_are_asked_one_by_one(model):
     assert _draws.Together([[model()]], np.zeros(0), None).read == [None]
 
 
+@pytest.mark.parametrize("last", [-744.0, -760.0])
+def test_a_draw_next_to_one_that_is_far_off(last):
+    """The first draw's scale is past where a law of the logarithm is used,
+    which would leave the second, whose covariates' factor is 0 or almost 0
+    in a double, without its own."""
+    fit = _regression("AFT", "Weibull")
+    draws = [
+        [fit.with_params(np.array(p))]
+        for p in ([1e305, 1.5, 0.1, 0.0], [1e-299, 0.01, last, 0.0])
+    ] + [[fit]]
+    z = np.array([1.0, 0.0])
+    together = _draws.Together(draws, z, _own)
+    np.testing.assert_array_equal(together.far, [True, True, False])
+    for rate in (False, True):
+        with np.errstate(all="ignore"):
+            each = [np.ravel(_own(m, TIMES[1:], z, rate)) for [m] in draws]
+        assert np.all(each[1] > 0)
+        np.testing.assert_allclose(
+            together(TIMES[1:], rate)[:, :, 0], np.array(each), rtol=1e-12
+        )
+
+
 # -- the predictions ----------------------------------------------------------
 def _spells(n=120, seed=4):
     rng = np.random.default_rng(seed)

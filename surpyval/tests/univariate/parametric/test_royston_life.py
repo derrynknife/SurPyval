@@ -2,7 +2,6 @@
 (``_royston_life``): its closed forms, the adaptive integral it stands in
 front of, and what is left to that one."""
 
-import mpmath as mp
 import numpy as np
 import pytest
 
@@ -13,6 +12,8 @@ from surpyval.univariate.parametric._royston_life import (
     _past,
     life_left,
 )
+
+mp = pytest.importorskip("mpmath")
 
 KNOTS = np.log([2.0, 5.0, 9.0, 16.0])
 

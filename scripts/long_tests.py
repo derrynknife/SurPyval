@@ -61,7 +61,7 @@ NEVER_SKIP = (
     _PARAMETRIC + "test_mixture_model.py"
     "::test_with_params_keeps_dist_and_m_and_reads_the_covariance_order",
     _REGRESSION + "test_exact_information.py"
-    "::test_frailty_variance_at_its_limit_falls_back[GammaFrailty]",
+    "::test_frailty_variance_at_its_limit_is_held[GammaFrailty]",
     _REGRESSION + "test_exact_information.py"
     "::test_standard_errors_match_the_numerical_ones[NormalAH]",
     _REGRESSION + "test_mixture_cure.py"
@@ -70,7 +70,7 @@ NEVER_SKIP = (
     _REGRESSION + "test_no_maximum.py"
     "::test_a_runaway_has_its_profile_read[WeibullPH]",
     _REGRESSION + "test_no_maximum.py"
-    "::test_cox_warns_on_monotone_likelihood",
+    "::test_cox_refuses_a_monotone_likelihood",
     _REGRESSION + "test_penalised.py::test_counts_equal_repetition",
     _REGRESSION + "test_penalised.py"
     "::test_stratified_penalty_scale_is_over_every_stratum",

@@ -447,6 +447,24 @@ def _bisect(slope, steps=45):
     return (lo + hi) / 2
 
 
+def _share(m, gone):
+    """The share ``p`` at which ``m / p`` is the sum of ``f / (1 - p f)`` over
+    the chances ``gone`` to have failed, or 1 where that is less there: by
+    hand for one or two of them."""
+    if m and len(gone) == 1:
+        p = m / ((m + 1) * gone[0])
+    elif m and len(gone) == 2:
+        # (the lower root of (m + 2) f g p^2 - (m + 1) (f + g) p + m)
+        f, g = gone
+        half = (m + 1) * (f + g) / 2
+        # (half^2 - m (m + 2) f g, whose terms do not cancel)
+        rest = half**2 / (m + 1) ** 2 + m * (m + 2) * ((f - g) / 2) ** 2
+        p = m / (half + np.sqrt(rest))
+    else:
+        return _bisect(lambda p: m / p - sum(f / (1 - p * f) for f in gone))
+    return np.minimum(p, 1.0)
+
+
 def _best_share(family, rows, a, b):
     """A limited failure population's log-likelihood at the best p."""
     failed = [row for row in rows if row[0] != "r"]
@@ -458,8 +476,8 @@ def _best_share(family, rows, a, b):
     total = location_scale(family, failed, a, b)
     if not gone:
         return total
+    p = _share(len(failed), gone)
     m = len(failed)
-    p = _bisect(lambda p: m / p - sum(f / (1 - p * f) for f in gone))
     return total + m * np.log(p) + sum(np.log1p(-p * f) for f in gone)
 
 

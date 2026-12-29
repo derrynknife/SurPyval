@@ -42,7 +42,7 @@ MANY_AT_ONCE = frozenset(
 #: formula can take another way for every time and parameter it is given as
 #: soon as one is there (``_stable._squares``), or have a derived exponent
 #: that rounds to a whole number (a Weibull's ``beta - 1``).
-_LEAST, _MOST = 1e-12, 1e100
+_LEAST, _MOST = 1e-12, 1e75
 
 
 def unguarded(dist: Any, name: str) -> Callable[..., Any]:
@@ -85,9 +85,9 @@ def _alone(
         # number they are given together has converged
         alone = alone | (params[0] >= LARGE_SHAPE)
         if hazard:
-            from .distributions.gamma import _FRACTION_FROM
+            from .distributions.gamma import FRACTION_FROM
 
-            alone = alone | (params[1] * x > _FRACTION_FROM)
+            alone = alone | (params[1] * x > FRACTION_FROM)
     if dist.name == "BirnbaumSaunders" and hazard:
         # (the square of a single number is a power)
         alone = alone | True

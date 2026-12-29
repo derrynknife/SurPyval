@@ -150,9 +150,18 @@ def test_parametric_bounds_report_resamples_with_no_maximum():
     assert np.all(np.isfinite(cb))
 
 
+def _one_by_one(monkeypatch):
+    """Every refit is a fit of its own, which a test can put another for:
+    not those of a Weibull worked out together."""
+    from surpyval.univariate.parametric import _bootstrap
+
+    monkeypatch.setattr(_bootstrap, "_solved_together", lambda *_: None)
+
+
 def test_parametric_refits_refused_for_no_maximum_are_counted_apart(
     monkeypatch,
 ):
+    _one_by_one(monkeypatch)
     model = sp.Weibull.fit([3.1, 4.7, 5.2, 6.9, 8.4, 9.0, 11.3, 12.8])
     fit = sp.Weibull.fit
     calls = {"n": 0}
@@ -181,6 +190,7 @@ def test_parametric_kept_refit_with_no_maximum_is_reported_and_kept(
 ):
     # One refit labelled "no finite maximum" (1 of 50, under 2%): the
     # bounds are those of the same refits unlabelled, and it is reported.
+    _one_by_one(monkeypatch)
     x = [3.1, 4.7, 5.2, 6.9, 8.4, 9.0, 11.3, 12.8]
     plain = sp.Weibull.fit(x)
     before, msgs = _caught(
@@ -582,6 +592,8 @@ def test_a_bound_with_most_refits_missing_a_parameter_is_refused(monkeypatch):
     # what to use. Under half, they are
     # left out of its bound alone, and counted in the one warning.
     from surpyval.univariate.parametric import _bootstrap as pb
+
+    _one_by_one(monkeypatch)
 
     x = [3.1, 4.7, 5.2, 6.9, 8.4, 9.0, 11.3, 12.8]
     real = pb._at_limits
