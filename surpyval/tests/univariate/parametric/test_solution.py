@@ -161,7 +161,9 @@ def test_one_peak_and_how_that_is_known(name, data, how, theorem):
     assert model.solution.n_optima == 1
     assert not theorem or is_read(theorem)
     # (a search is never called a proof)
-    assert ("proven" in str(count)) == (how != "at least")
+    known = "checked by Lean)" in str(count)
+    assert known == (how != "at least")
+    assert ("proven" in str(count)) == count.by_lean
 
 
 @pytest.mark.parametrize(
@@ -368,7 +370,7 @@ def test_the_print(three):
     lines = str(three.solution).splitlines()
     assert lines[1:3] == [
         "  Status             : verified",
-        "  Best answer exists : yes, proven",
+        "  Best answer exists : yes, worked out",
     ]
     assert lines[-2].endswith("there can be more: count_optima() counts them")
     assert lines[-1] == (
@@ -380,11 +382,11 @@ def test_the_print(three):
     assert "ended at none" in str(ran_off.solution)
 
 
-def test_that_there_is_a_best_is_called_proven_only_when_read(monkeypatch):
+def test_that_there_is_a_best_is_called_proven_only_by_lean(monkeypatch):
     solution = sp.Weibull.fit(X).solution
     assert "Best answer exists : yes, proven" in str(solution)
-    monkeypatch.setattr(maximum_check, "is_read", lambda text: False)
-    assert "Best answer exists : yes, written, not read yet" in str(solution)
+    monkeypatch.setattr(maximum_check, "is_by_lean", lambda *a: False)
+    assert "Best answer exists : yes, worked out" in str(solution)
 
 
 @pytest.mark.parametrize(
@@ -406,7 +408,9 @@ def test_a_fit_by_another_measure_says_how_it_was_found(name, how, status):
     lines = str(said).splitlines()
     assert lines[0] == f"Solution of a fit by {how}"
     assert lines[1] == f"  Status             : {status}"
-    assert lines[2] == "  Best answer exists : yes, proven"
+    # (Lean has the line of a probability plot)
+    known = "proven" if how == "MPP" else "worked out"
+    assert lines[2] == f"  Best answer exists : yes, {known}"
     found = "1, and no more by a theorem" if one else "not known"
     assert lines[-1] == f"  Optima             : {found}"
     assert (said.count_optima().how == "exactly") == one

@@ -5,6 +5,7 @@ import copy
 import dataclasses
 import inspect
 import json
+import re
 import pickle
 import warnings
 
@@ -323,7 +324,7 @@ def test_a_proven_peak_of_a_likelihood_with_no_highest_point(plugged):
     text = repr(answer)
     assert "at a peak, within 0.0001 standard errors, argued: the" in text
     assert f"The highest      : {region}\n" in text
-    assert "A best one exists: no, argued: the proof is not" in text
+    assert "A best one exists: no, argued: the reasoning is not" in text
     assert "a slope that points in; the likelihood has no highest" in text
 
 
@@ -338,7 +339,9 @@ def test_estimating_equations_have_a_root(plugged):
     model = _equations(plugged, True, MaximumCheck.root("solved", 0.0))
     answer = model.maximum_check()
     assert (answer.status, answer.maximum_exists) == ("root", True)
-    assert "A root exists    : yes, argued: the proof is not" in repr(answer)
+    assert "A root exists    : yes, argued: the reasoning is not" in repr(
+        answer
+    )
     ANSWERS["check"] = MaximumCheck.not_a_root("it jumps past 0")
     assert model.maximum_check().status == "not a root"
     ANSWERS["check"] = MaximumCheck.proven(1e-9)
@@ -652,13 +655,65 @@ def test_a_proven_fit_names_its_theorem(fit, theorem):
         by = PAGE if by_the_rows else "proofs/truncated: "
         # (with zeros split off, that there is one is not written out)
         zeros = "; " in theorem
-        there_is = "argued:" if zeros else f"proven ({by}The"
-        assert f", proven\nA best one exists: yes, {there_is}" in text
+        there_is = "argued:" if zeros else rf"(proven|worked out) \({by}The"
+        known = r", (proven \(|worked out \(not )checked by Lean\)\n"
+        assert re.search(f"{known}A best one exists: yes, {there_is}", text)
+        assert answer.known_by in ("proven", "worked out")
         assert f"Theorem          : {answer.theorem}\n" in text
         assert ("argued" in text) is zeros
     else:
-        said = "argued: the proof is not written out yet\n"
+        said = "argued: the reasoning is not written out yet\n"
         assert text.count(said) == 2 and "proven" not in text
+        assert answer.known_by == "argued"
+
+
+#: Fits, and how it is known that they are the best, and that there is one
+KNOWN_BY = [
+    (lambda: sp.Weibull.fit(X), "proven", "proven"),
+    (lambda: sp.Weibull.fit(X, tl=1, tr=30), "proven", "worked out"),
+    # (with late entry Lean has how far off the shape is, and no likelihood)
+    (lambda: sp.Weibull.fit(X, tl=1), "worked out", "proven"),
+    (lambda: sp.LogLogistic.fit(X), "proven", "proven"),
+    (lambda: sp.Gumbel.fit(X), "worked out", "worked out"),
+    (lambda: sp.Normal.fit(X), "worked out", "worked out"),
+    (lambda: sp.Gamma.fit(X), "worked out", "worked out"),
+    (lambda: sp.DiscreteWeibull.fit(X), "worked out", "worked out"),
+    (lambda: sp.Exponential.fit(X), "argued", "argued"),
+    (lambda: sp.KaplanMeier.fit(X), "proven", "proven"),
+    (lambda: sp.Weibull.fit(X, how="MPP"), "proven", "proven"),
+    (
+        lambda: sp.AFT(sp.LogLogistic).fit(X, Z=[0, 1, 0, 1, 1]),
+        *("proven", "worked out"),
+    ),
+    (
+        lambda: sp.LogisticPO.fit(X, Z=[0, 1, 0, 1, 1]),
+        *("worked out", "worked out"),
+    ),
+]
+
+
+@pytest.mark.parametrize("fit, best, there_is", KNOWN_BY)
+def test_only_what_lean_has_checked_is_called_proven(fit, best, there_is):
+    answer = fit().maximum_check()
+    assert (answer.status, answer.known_by) == ("proven", best)
+    text = repr(answer)
+    assert f"A best one exists: yes, {there_is}" in text
+    lean = {"proven": "(checked by", "worked out": "(not checked by"}
+    assert best == "argued" or f", {best} {lean[best]} Lean)" in text
+
+
+def test_a_saved_check_does_not_say_what_lean_has():
+    """It is looked up again, so that a new proof is said of an old model."""
+    model = sp.Weibull.fit(X, how="MPS")
+    saved = json.loads(model.to_json())["maximum_check"]
+    assert not {"_by_lean", "known_by"} & set(saved)
+    assert sp.from_dict(model.to_dict()).maximum_check().known_by
+
+
+def test_what_has_no_grounds_says_none():
+    assert MaximumCheck.not_known("no data").known_by == ""
+    assert MaximumCheck.beaten([1.0], 0.1, "a search").known_by == ""
+    assert MaximumCheck.beaten(None, 0.1, "a limit").known_by == "argued"
 
 
 ADDITIVE = "proofs/additive_distributional: Theorem"
@@ -758,22 +813,28 @@ def test_a_saved_model_does_not_deny_its_theorem():
 def test_a_best_one_has_a_theorem_of_its_own(plugged, monkeypatch):
     """That the fit is at a peak does not say that there is a highest one,
     nor the other way round; and saving keeps the two apart."""
-    monkeypatch.setattr(theorems, "READ", {"a: Theorem 1", "b: Theorem 2"})
+    by_lean = {"fit": {}, "exists": {"b: Theorem 2": ()}, "count": {}}
+    monkeypatch.setattr(theorems, "_BY_LEAN", by_lean)
+    monkeypatch.setitem(by_lean, "fit", {"a: Theorem 1": ()})
     peak = dataclasses.replace(MaximumCheck.peak(1e-4), theorem="a: Theorem 1")
     plugged((True, "closed"), peak)
     text = repr(not_proven().maximum_check())
-    assert "standard errors, proven\nA best one exists: yes, argued" in text
+    # (of a peak Lean has nothing)
+    said = "standard errors, worked out (not checked by Lean)\n"
+    assert f"{said}A best one exists: yes, argued" in text
     plugged((True, "closed", "b: Theorem 2"), peak)
     text = repr(not_proven().maximum_check())
-    assert "A best one exists: yes, proven (b: Theorem 2)" in text
+    assert "yes, proven (b: Theorem 2, checked by Lean)" in text
     plugged((True, "closed", "b: Theorem 2"), None)
     answer = not_proven().maximum_check()
     assert (answer.status, answer.theorem) == ("exists", "b: Theorem 2")
-    assert "there is a best answer, proven; whether" in repr(answer)
+    assert "a best answer, worked out (not checked by Lean); whether" in repr(
+        answer
+    )
     for by, said in (
         ("", "argued"),
-        (None, "proven"),
-        ("b: Theorem 2", "proven (b: Theorem 2)"),
+        (None, "worked out (not checked by Lean)"),
+        ("b: Theorem 2", "proven (b: Theorem 2, checked by Lean)"),
     ):
         model = sp.Weibull.fit(X, how="MPS")
         model._proof = dataclasses.replace(
@@ -812,12 +873,12 @@ def test_a_slow_proof_names_its_theorem_and_keeps_it(plugged):
     assert again.maximum_check().theorem == "proofs/gamma: Theorem 3"
 
 
-def test_a_theorem_that_nobody_has_read_proves_nothing_yet(plugged):
+def test_a_theorem_that_lean_has_not_checked_proves_nothing(plugged):
     peak = dataclasses.replace(MaximumCheck.peak(1e-4), theorem="a: Theorem 1")
     plugged((True, "closed", "b: Theorem 2"), peak)
     text = repr(not_proven().maximum_check())
     assert "proven" not in text
-    assert text.count("written, not read yet") == 2
+    assert text.count("not checked by Lean)") == 2
 
 
 Z = [[0], [1], [0], [1], [1], [0]]
@@ -1049,7 +1110,7 @@ def test_the_list_of_those_read_is_spelled_out():
 def test_a_proof_by_a_quoted_theorem_says_so(plugged):
     plugged((True, "closed", "proofs/copulas: Theorem 3"), None)
     text = repr(not_proven().maximum_check())
-    assert "there is a best answer, proven, given a quoted theorem" in text
+    assert "worked out (not checked by Lean), given a quoted theorem" in text
 
 
 @pytest.mark.filterwarnings("ignore::UserWarning")

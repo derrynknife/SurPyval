@@ -284,4 +284,4 @@ def test_the_life_of_an_accelerated_life_model_has_no_row_of_its_own():
 def test_one_that_is_proven_by_its_count_is_said_to_be_there():
     model = sp.ExponentialPH.fit(X, Z)
     assert model.solution.count_optima().how == "exactly"
-    assert "Best answer exists : yes, proven" in str(model.solution)
+    assert "Best answer exists : yes, worked out" in str(model.solution)

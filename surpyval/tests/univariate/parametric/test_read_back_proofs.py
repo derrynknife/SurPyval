@@ -132,7 +132,7 @@ def test_an_older_dictionary_does_not_say_that_there_is_a_proof():
     assert "argued" in str(sp.from_dict(saved).maximum_check())
     del saved["found"]
     old = sp.from_dict(saved)
-    said = "does not say by what proof, or whether one is written"
+    said = "does not say how that is known"
     assert said in str(old.maximum_check()) and said in str(old.solution)
 
 

@@ -61,7 +61,7 @@ saved with the model.
 
 import math
 from collections.abc import Callable, Iterator
-from dataclasses import dataclass, fields, replace
+from dataclasses import dataclass, field, fields, replace
 from importlib import import_module
 from numbers import Real
 from typing import Any, NamedTuple
@@ -71,7 +71,7 @@ import numpy as np
 from surpyval.utils.aliases import is_own
 from surpyval.utils.errors import NotAvailable
 from surpyval.utils.no_maximum import STOPPED_SHORT
-from surpyval.utils.theorems import is_quoting, is_read
+from surpyval.utils.theorems import is_by_lean, is_quoting
 
 #: What a fit can optimise, or solve, with the words for it.
 MEASURES = {
@@ -568,21 +568,29 @@ _NOT_LOOKED_UP = (_NO_DATA, _NOT_SAID)
 QUOTED = "a quoted theorem not yet compared with its source"
 
 
-def _grounds(theorem: str) -> str:
-    """How a claim is known, in words: *proven* only by a theorem."""
+def known_by(theorem: str, by_lean: bool) -> str:
+    """How a claim is known that rests on ``theorem``: ``"proven"`` only
+    where Lean has checked the whole of it (``by_lean``)."""
+    if by_lean:
+        return "proven"
+    return "worked out" if theorem else "argued"
+
+
+def _grounds(theorem: str, by_lean: bool, place: str = "") -> str:
+    """The same in words, with the theorem where it is named here
+    (``place``)."""
     if theorem == _NO_DATA:
         return "as was found when it was fitted"
     if theorem == _NOT_SAID:
         # (nor is it known whether there was one to name)
-        return (
-            "though the saved model does not say by what proof, or whether "
-            "one is written"
-        )
+        return "though the saved model does not say how that is known"
     if theorem:
-        if not is_read(theorem):
-            return "written, not read yet"
-        return "proven" + (f", given {QUOTED}" if is_quoting(theorem) else "")
-    return "argued: the proof is not written out yet"
+        checked = "checked" if by_lean else "not checked"
+        said = [place] if place else []
+        said = ", ".join([*said, f"{checked} by Lean"])
+        words = f"{known_by(theorem, by_lean)} ({said})"
+        return words + (f", given {QUOTED}" if is_quoting(theorem) else "")
+    return "argued: the reasoning is not written out yet"
 
 
 #: In place of the better parameters of an answer that was read back
@@ -603,8 +611,9 @@ class MaximumCheck:
     ----------
     status : str
         - ``"proven"``: no parameter values are better than the fit's by
-          more than ``gap``. By a written theorem where ``theorem`` names
-          one, else by an argument. Where ``region`` says which values were
+          more than ``gap``. (The name is older than the rule that only what
+          Lean has checked is called proven: ``known_by`` says how it is
+          known.) Where ``region`` says which values were
           compared (a regression by spacings), it is of those.
         - ``"peak"``: a peak, better than everything about it, is shown to
           be within ``distance`` of the fit. It is not said to be the best,
@@ -681,6 +690,37 @@ class MaximumCheck:
     region: str = ""
     theorem: str = ""
     exists_theorem: "str | None" = None
+    #: Whether Lean has checked the answer, and whether there is a best, for
+    #: the model that was asked (not saved: ``theorems.is_by_lean`` tells)
+    _by_lean: "tuple[bool, bool]" = field(
+        default=(False, False), compare=False
+    )
+
+    @property
+    def known_by(self) -> str:
+        """How the answer is known: ``"proven"`` where `Lean
+        <https://lean-lang.org>`__, a program that accepts a proof only if
+        nothing is missing, has checked the whole of the mathematics;
+        ``"worked out"`` where that is written out in the documentation
+        (``theorem``), and Lean has not checked it; ``"argued"`` where it is
+        not written out; and ``""`` where nothing is known, or the answer is
+        parameters that can be tried.
+
+        Examples
+        --------
+        >>> import surpyval as surv
+        >>> x = [4, 7, 9, 12, 15]
+        >>> surv.Weibull.fit(x).maximum_check().known_by
+        'proven'
+        >>> surv.Gumbel.fit(x).maximum_check().known_by
+        'worked out'
+        """
+        tried = self.status == "beaten" and self.params is not None
+        if self.status == "not known" or tried:
+            return ""
+        if self.theorem in _NOT_LOOKED_UP:
+            return ""
+        return known_by(self.theorem, self._by_lean[0])
 
     @classmethod
     def proven(
@@ -804,7 +844,7 @@ class MaximumCheck:
             answer += f", within {self.distance:.3g} standard errors"
         if unnamed or self.status not in ("beaten", "not known"):
             # (better parameters that are named can be tried)
-            answer += f", {_grounds(self.theorem)}"
+            answer += f", {_grounds(self.theorem, self._by_lean[0])}"
         if unnamed:
             answer += "; they are not named"
         if self.status == "exists" and _STOPPED_SHORT in self.why:
@@ -816,9 +856,8 @@ class MaximumCheck:
         if self.maximum_exists is not None:
             of_both = self.exists_theorem is None
             by = self.theorem if of_both else str(self.exists_theorem)
-            there_is += f", {_grounds(by)}"
-            if by not in ("", *_NOT_LOOKED_UP, self.theorem):
-                there_is += f" ({by})"
+            place = "" if by in (*_NOT_LOOKED_UP, self.theorem) else by
+            there_is += f", {_grounds(by, self._by_lean[1], place)}"
         equations = self.measure == "estimating equations"
         a_best = "A root exists    " if equations else "A best one exists"
         lines = [
@@ -1276,8 +1315,8 @@ def asked(model: Any, measure: "str | None" = None) -> Existence:
 
 def existence_in_words(model: Any) -> str:
     """Whether there is a best value, and how that is known, from the quick
-    proofs: ``"yes, proven"`` only by a written theorem that somebody has read
-    (:func:`_grounds`).
+    checks: ``"yes, proven"`` only where Lean has checked it
+    (:func:`known_by`).
 
     Examples
     --------
@@ -1292,8 +1331,45 @@ def existence_in_words(model: Any) -> str:
     theorem = _with_theorem(model, measure, known).theorem
     if not theorem and _of_an_older_version(model):
         theorem = _NOT_SAID
-    grounds = _grounds(theorem).split(":")[0]
-    return f"{'yes' if known.exists else 'no'}, {grounds}"
+    said = "yes" if known.exists else "no"
+    if theorem in _NOT_LOOKED_UP:
+        return f"{said}, {_grounds(theorem, False)}"
+    by_lean = is_by_lean("exists", theorem, law_of(model))
+    return f"{said}, {known_by(theorem, by_lean)}"
+
+
+#: The laws of a regression as :mod:`surpyval.utils.theorems` names them
+_KINDS = {
+    "Accelerated Failure Time": "AFT",
+    "Proportional Hazard": "PH",
+    "Proportional Odds": "PO",
+    "Additive Hazard": "AH",
+}
+
+
+def law_of(model: Any) -> str:
+    """The name of the law of ``model``: ``"Weibull"``, or
+    ``"AFT(LogLogistic)"`` of a regression; ``""`` for any other model.
+
+    Examples
+    --------
+    >>> import surpyval as surv
+    >>> from surpyval.utils.maximum_check import law_of
+    >>> law_of(surv.Weibull.fit([4, 7, 9, 12, 15]))
+    'Weibull'
+    """
+    if _fitted_apart(model):
+        return ""
+    for attribute in ("dist", "distribution"):
+        name = getattr(getattr(model, attribute, None), "canonical_name", None)
+        if isinstance(name, str):
+            break
+    else:
+        return ""
+    if not hasattr(model, "reg_model"):
+        return name
+    kind = _KINDS.get(str(getattr(model, "kind", "")), "a regression")
+    return f"{kind}({name})"
 
 
 def maximum_check(model: Any) -> MaximumCheck:
@@ -1365,7 +1441,15 @@ def maximum_check(model: Any) -> MaximumCheck:
         short or model.maximum == "no finite maximum"
     ):
         answer = replace(answer, why=_both(_STOPPED_SHORT, answer.why))
-    return replace(_older(answer, model), measure=measure)
+    answer = replace(_older(answer, model), measure=measure)
+    law, by = law_of(model), answer.exists_theorem
+    checked = (
+        answer.status == "proven"
+        and not answer.region
+        and is_by_lean("fit", answer.theorem, law),
+        is_by_lean("exists", answer.theorem if by is None else by, law),
+    )
+    return replace(answer, _by_lean=checked)
 
 
 def _with_theorem(model: Any, measure: str, known: Existence) -> Existence:
@@ -1684,7 +1768,7 @@ def existence_entry(model: Any) -> dict:
             for field in fields(proof)
             if (value := getattr(proof, field.name)) is not None
             and (value != "" or field.name == "exists_theorem")
-            and field.name not in ("params", "measure")
+            and field.name not in ("params", "measure", "_by_lean")
         }
         if proof.params is not None:
             out["maximum_check"]["params"] = _NOT_KEPT

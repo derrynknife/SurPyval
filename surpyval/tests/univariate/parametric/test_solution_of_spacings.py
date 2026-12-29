@@ -217,5 +217,5 @@ def test_a_proven_fit_in_a_window_names_what_says_that_one_exists(law):
     check = model.maximum_check()
     assert check.status == "proven" and check.maximum_exists
     assert check.exists_theorem.startswith(f"{PAGE}: Theorem 6; proofs/")
-    assert "Best answer exists : yes, proven" in str(model.solution)
+    assert "Best answer exists : yes, worked out" in str(model.solution)
     assert "argued" not in str(check)

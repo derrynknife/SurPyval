@@ -20,13 +20,16 @@ from surpyval.utils.maximum_check import (
     MEASURES,
     STATUSES,
     MaximumCheck,
+    _grounds,
     changed,
     existence_in_words,
+    known_by,
+    law_of,
     measure_of,
     same_parameters,
 )
 from surpyval.utils.no_maximum import PASSED_CHECKS
-from surpyval.utils.theorems import is_read
+from surpyval.utils.theorems import is_by_lean, is_read
 
 if TYPE_CHECKING:
     import pandas as pd
@@ -55,7 +58,8 @@ class OptimaCount(NamedTuple):
     """How many optima there are, and how sure that is.
 
     ``number`` is the number, or ``None``. ``how`` is ``"exactly"`` or ``"at
-    most"``, which are proven, by the ``theorem`` named; ``"at least"``, for
+    most"``, by the ``theorem`` named (``by_lean`` says whether `Lean
+    <https://lean-lang.org>`__ has checked it); ``"at least"``, for
     those that a search found; or ``"not known"``. ``why`` says it in words.
 
     Examples
@@ -64,14 +68,16 @@ class OptimaCount(NamedTuple):
     >>> count = surv.Weibull.fit([4, 7, 9, 12, 15]).solution.count_optima()
     >>> count.number, count.how
     (1, 'exactly')
-    >>> print(count)
-    exactly 1, proven (Proofs That a Fit Has a Solution: Theorems 1, 2 and 3)
+    >>> print(count)  # doctest: +NORMALIZE_WHITESPACE
+    exactly 1, proven (Proofs That a Fit Has a Solution: Theorems 1, 2 and 3,
+    checked by Lean)
     """
 
     number: "int | None"
     how: str
     why: str = ""
     theorem: str = ""
+    by_lean: bool = False
 
     def __str__(self) -> str:
         if self.number is None:
@@ -79,7 +85,8 @@ class OptimaCount(NamedTuple):
         if self.how == "at least":
             more = ", not known whether more" if self.number == 1 else ""
             return f"at least {self.number} found{more}"
-        return f"{self.how} {self.number}, proven ({self.theorem})"
+        grounds = _grounds(self.theorem, self.by_lean, self.theorem)
+        return f"{self.how} {self.number}, {grounds}"
 
 
 #: The states of a fit that ended at no optimum of its likelihood
@@ -93,7 +100,8 @@ _CHANGED = "the parameters were changed after the fit"
 
 
 def _is_proven(count: "OptimaCount | None") -> bool:
-    """Whether ``count`` rests on a theorem that somebody has read."""
+    """Whether ``count`` rests on a written theorem (that somebody has
+    read)."""
     return count is not None and (
         count.how in ("exactly", "at most") and is_read(count.theorem)
     )
@@ -172,12 +180,16 @@ class HasOptima:
     def _optima_in_words(self) -> str:
         """The number, for a print."""
         known = self._remembered()
+        if known is not None:
+            by_lean = is_by_lean("count", known.theorem, law_of(self))
+            grounds = known_by(known.theorem, by_lean)
         if self._fit_at_none and known is not None:
-            return f"{known.how} {known.number}, proven; the fit is at none"
+            said = f"{known.how} {known.number}, {grounds}"
+            return f"{said}; the fit is at none"
         if self._one_optimum_by() or (known is not None and known.number == 1):
             return "1, and no more by a theorem"
         if known is not None:
-            return f"{known.how} {known.number}, proven"
+            return f"{known.how} {known.number}, {grounds}"
         return f"{self._n_optima} found, and there can be more"
 
     def _optima_to_save(self, again: bool = False) -> dict:
@@ -418,6 +430,10 @@ side.
         looked = getattr(self._model, "_n_optima", None) is not None
         if count.number is None and at_one and not looked:
             return OptimaCount(1, "at least", f"the fit's own: {count.why}")
+        if count.theorem:
+            law = law_of(self._model)
+            by_lean = is_by_lean("count", count.theorem, law)
+            return count._replace(by_lean=by_lean)
         return count
 
     def count_optima(self) -> OptimaCount:
@@ -613,7 +629,8 @@ side.
             exists = existence_in_words(self._model)
             if exists == "yes, argued" and self._is_there_one():
                 # (the theorem of the count says that too)
-                exists = "yes, proven"
+                count = self._counted("_known_optima")
+                exists = f"yes, {known_by(count.theorem, count.by_lean)}"
             lines.append(f"  Best answer exists : {exists}")
         if self.gap is not None:
             # (what every proof is within, but for the weights of a fit)

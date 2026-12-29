@@ -225,7 +225,9 @@ def test_a_count_is_exact_only_once_its_theorems_are_read(monkeypatch):
     monkeypatch.setattr(table, "is_read", lambda text: True)
     count = model.solution.count_optima()
     assert (count.number, count.how) == (3, "exactly")
-    assert str(count).startswith("exactly 3, proven (proofs/counting_peaks")
+    assert str(count).startswith(
+        "exactly 3, worked out (proofs/counting_peaks"
+    )
 
 
 def test_too_much_work_is_said(monkeypatch):
@@ -256,7 +258,8 @@ def test_an_exponential_is_known_to_have_one_once_that_is_read(monkeypatch):
     assert solution.count_optima().how == "at most"
     monkeypatch.setattr(table, "is_read", lambda t: t == new or was(t))
     assert str(solution.count_optima()) == (
-        "exactly 1, proven (proofs/counting_peaks: Theorems 2 and 19)"
+        "exactly 1, worked out (proofs/counting_peaks: Theorems 2 and 19, "
+        "not checked by Lean)"
     )
 
 
@@ -353,7 +356,9 @@ def test_a_count_that_was_made_is_remembered_and_saved(monkeypatch):
     back = type(model).from_dict(model.to_dict())
     days = model.rescale_time(24.0)
     for one in (model, back, days):
-        assert "Optima             : exactly 3, proven" in str(one.solution)
+        assert "Optima             : exactly 3, worked out" in str(
+            one.solution
+        )
         again = one.solution.count_optima()
         assert again[:2] == count[:2] and again.theorem == count.theorem
         assert one.solution.n_optima == 3
@@ -472,7 +477,7 @@ def test_a_fit_that_ended_at_no_peak_is_none_of_the_optima():
             (peak,) = said.optima
             np.testing.assert_allclose(peak.params, best.params, rtol=1e-4)
             assert peak.below_best == 0.0
-            assert "exactly 1, proven; the fit is at none" in str(said)
+            assert "exactly 1, worked out; the fit is at none" in str(said)
         found = model.solution.compare(at=9)
         assert list(found.columns) == [1]
         known = best.solution.compare(at=9)["fit"].astype(float)

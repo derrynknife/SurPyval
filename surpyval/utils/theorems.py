@@ -542,6 +542,52 @@ LEAN = {
     for name, found in theorems.items()
 }
 
+#: The claims that a model makes of its own fit which Lean has checked whole:
+#: that the fit is the best (``"fit"``), whether there is a best answer
+#: (``"exists"``) and how many optima there are (``"count"``), each by the
+#: theorem that the model names, with the laws that this is so for (none:
+#: every one that the theorem is about). Read beside ``LEAN``: a theorem can
+#: be in Lean and say less than the claim. With late entry, say, Lean has how
+#: far off a shape can be, and not how much likelihood that is.
+_BY_LEAN: "dict[str, dict[str, tuple[str, ...]]]" = {
+    "fit": {
+        "proofs/weibull_one_way: Theorem 4": ("Weibull",),
+        "proofs/logistic_solved: Theorem 4": (
+            *("Logistic", "LogLogistic", "AFT(LogLogistic)"),
+        ),
+        "proofs/counting_peaks: Theorem 10a": ("Weibull",),
+        "proofs/counting_peaks: Theorem 10b": ("Weibull",),
+        "proofs/counting_peaks: Theorem 11": ("Weibull",),
+        "proofs/nonparametric: Theorem 3": (),
+        "proofs/nonparametric: Theorem 6": (),
+        "proofs/nonparametric: Theorem 7": (),
+        "proofs/nonparametric: Theorem 19": (),
+        "proofs/other_measures: Theorem 1": (),
+    },
+    "exists": {
+        f"{_FIRST}: Theorem 2": ("Weibull", "Logistic", "LogLogistic"),
+        f"{_FIRST}: Theorem 3": ("Weibull", "Logistic", "LogLogistic"),
+        "proofs/truncated: Theorem 7": ("Weibull", "LogNormal"),
+        "proofs/truncated: Theorem 7a": ("Logistic", "LogLogistic"),
+        "proofs/nonparametric: Theorem 1": (),
+        "proofs/nonparametric: Theorem 6": (),
+        "proofs/nonparametric: Theorem 7": (),
+        "proofs/nonparametric: Theorem 10": (),
+        "proofs/nonparametric: Theorem 11": (),
+        "proofs/nonparametric: Theorem 18": (),
+        "proofs/nonparametric: Theorem 27": (),
+        "proofs/other_measures: Theorem 1": (),
+        "proofs/other_measures: Theorem 2": (),
+    },
+    "count": {
+        f"{_FIRST}: Theorem 1": ("Weibull", "Logistic", "LogLogistic"),
+        f"{_FIRST}: Theorem 2": ("Weibull", "Logistic", "LogLogistic"),
+        f"{_FIRST}: Theorem 3": ("Weibull", "Logistic", "LogLogistic"),
+        "proofs/truncated: Theorem 7": ("Weibull",),
+        "proofs/truncated: Theorem 7a": ("Logistic", "LogLogistic"),
+    },
+}
+
 #: Those that rest on a theorem quoted from elsewhere that nobody has compared
 #: with its source
 QUOTING = frozenset(
@@ -617,6 +663,28 @@ def is_read(text: str) -> bool:
     except ValueError:
         return False
     return bool(named) and named <= READ
+
+
+def is_by_lean(claim: str, text: str, law: str) -> bool:
+    """Whether Lean has checked the whole of a ``claim`` (``"fit"``,
+    ``"exists"`` or ``"count"``) that a model of ``law`` makes by the
+    theorems that ``text`` names.
+
+    Examples
+    --------
+    >>> from surpyval.utils.theorems import is_by_lean
+    >>> text = "proofs/weibull_one_way: Theorem 4"
+    >>> is_by_lean("fit", text, "Weibull"), is_by_lean("fit", text, "Gumbel")
+    (True, False)
+    """
+    try:
+        named = theorems_in(text)
+    except ValueError:
+        return False
+    of = _BY_LEAN[claim]
+    return bool(named) and all(
+        name in of and (not of[name] or law in of[name]) for name in named
+    )
 
 
 def is_quoting(text: str) -> bool:
