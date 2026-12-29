@@ -49,7 +49,7 @@ theorem Dial.all_zero (h : Dial f G I e fwd back d) (hr : PlainRows rows) (hne :
 
 theorem Dial.none (h : Dial f G I e fwd back d) (hr : PlainRows rows) (hne : rows ≠ []) (hs : ∀ r ∈ rows, ¬r.Ends) :
     ¬∃ x, Highest (fun x => lik rows (G x)) (insert e I) x := by
-  refine none_of_limit (l := atTop) (F := fwd) ?_ (Eventually.of_forall fun t => Or.inr (h.maps t)) ?_
+  refine none_of_limit (k := atTop) (F := fwd) ?_ (Eventually.of_forall fun t => Or.inr (h.maps t)) ?_
   · rintro x (rfl | hx)
     · obtain ⟨r, m⟩ := List.exists_mem_of_ne_nil _ hne
       have hb : r.b = ⊤ := by simpa [Row.Ends] using hs r m

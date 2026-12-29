@@ -91,7 +91,7 @@ theorem lik_tendsto (hr : PlainRows rows) {F : X → ℕ → ℝ} (h : ∀ y, Te
   exact gen rows fun _ h => h
 
 /-- If every member is below 1 and the likelihood tends to 1 along members, none is best. -/
-lemma none_of_limit [l.NeBot] {U : Set X} {L : X → ℝ} {F : X → X} (h1 : ∀ x ∈ U, L x < 1) (hF : ∀ᶠ x in l, F x ∈ U) (h : Tendsto (fun x => L (F x)) l (𝓝 1)) :
+lemma none_of_limit {Y : Type*} {k : Filter Y} [k.NeBot] {U : Set X} {L : X → ℝ} {F : Y → X} (h1 : ∀ x ∈ U, L x < 1) (hF : ∀ᶠ x in k, F x ∈ U) (h : Tendsto (fun x => L (F x)) k (𝓝 1)) :
     ¬∃ x, Highest L U x := by
   rintro ⟨x, hx, hm⟩
   obtain ⟨y, hy, hU⟩ := ((h.eventually (lt_mem_nhds (h1 x hx))).and hF).exists
