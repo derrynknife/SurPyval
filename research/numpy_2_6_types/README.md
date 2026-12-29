@@ -1,9 +1,31 @@
 # What mypy says of the package with NumPy 2.6.0's types
 
-mypy 2.4.1, NumPy 2.6.0, SciPy 1.18.1, Python 3.13, on commit 8b643c29c:
-**619 errors at 111 places in 37 files, in 88 minutes.** With NumPy 2.5.5 the package is
-clean, in about 4 minutes. The errors are of types; no wrong number is known
-behind one, but few of the places have been read.
+**Don't mend from the list below: most of it, and perhaps all, comes from the
+setting it was made with, and not from NumPy.** Without the setting, the 761
+modules that import one another went through with no error (commit 29b6e58ac,
+one process, about 33 minutes with the small modules before them).
+
+Without the setting no run has ended (mypy 2.4.1, NumPy 2.6.0, SciPy 1.18.1,
+Python 3.13):
+
+- With the tests: it stood still after those modules, stopped after 50 minutes.
+- Without the tests (commit 07fc61873, four workers): stopped by the system after
+  86 minutes, as one worker had taken 10 GB. Until then 2 errors, both harmless:
+  `multivariate/parametric/copula/_proof_nd.py` 403 and 411, a `float` given to a
+  name that is a `float64`.
+
+So at least one expression in the package itself still never ends. It is not
+known which. Checked one by one, against the package with its function bodies
+left out, none of 125 modules outside the ring did (multivariate, multistate, ml,
+metrics, test_planning, pymc, torch, forecasting), nor any file of
+`surpyval/tests`. The slowest there: `forecasting.py` 160 s (lines 2235, 1265,
+2433) and `elliptical_nd.py` 113 s (lines 629, 1250).
+
+With NumPy 2.5.5 the package and its tests are clean, in 4 to 6.5 minutes.
+
+The list: with the setting, on commit 8b643c29c, 619 errors at 111 places in 37
+files, in 88 minutes. The setting also hides errors: of eight wrong types
+planted, mypy found 3 with it and 6 without.
 
 ## The setting it was run with
 
@@ -20,8 +42,9 @@ follow_imports_for_stubs = true
 ```
 
 The second reads NumPy's overloads of its ufuncs as untyped, which is about what
-2.5's types gave. Some of the errors below may come from it and not from NumPy:
-no run without it has ended.
+2.5's types gave. Where the result of a
+ufunc is untyped, a parameter that gets it falls back to its own wide type: this
+makes most of the errors below.
 
 ## Why it takes so long
 
