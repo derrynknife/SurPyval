@@ -330,7 +330,7 @@ def known_class(obj: Any) -> str:
 
 #: What :func:`law_unchanged` has found of the objects of the package's own
 #: classes. It is forgotten when anything of the object is set (``ALaw``).
-_FOUND: "WeakKeyDictionary[Any, bool]" = WeakKeyDictionary()
+_FOUND: "WeakKeyDictionary[Any, tuple[int, bool]]" = WeakKeyDictionary()
 
 
 def law_unchanged(obj: Any) -> bool:
@@ -357,10 +357,13 @@ def law_unchanged(obj: Any) -> bool:
     (True, False)
     """
     if _ours(type(obj)) and isinstance(obj, ALaw):
+        # (with how much the object holds: a name can be written into
+        # ``vars(obj)`` too)
+        held = len(vars(obj))
         found = _FOUND.get(obj)
-        if found is None:
-            found = _FOUND[obj] = _is_unchanged(obj)
-        return found
+        if found is None or found[0] != held:
+            found = _FOUND[obj] = held, _is_unchanged(obj)
+        return found[1]
     return _is_unchanged(obj)
 
 
