@@ -2437,6 +2437,13 @@ class LikelihoodRatioMixin:
             self._warn_may_be_short(
                 out[asked], f"on {on}", alpha_ci, bound, most
             )
+            if asked.any() and region_of(self._lr_searches()) is not None:
+                ages = np.ravel(np.asarray(t, dtype=float))[asked]
+                with np.errstate(all="ignore"):
+                    here = np.ravel(getattr(self, on)(ages))
+                self._warn_no_bound(
+                    out[asked], here, f"on {on}", alpha_ci, bound
+                )
         return out
 
     def _summary_cb_lr(
@@ -2468,7 +2475,51 @@ class LikelihoodRatioMixin:
             )
         out = self._ends_at_an_edge(out, bound)
         self._warn_may_be_short(out, f"on {what}", alpha_ci, bound)
+        if region_of(self._lr_searches()) is not None:
+            with np.errstate(all="ignore"):
+                here = np.array([float(f(self.params)) for f in fns])
+            self._warn_no_bound(out, here, f"on {what}", alpha_ci, bound)
         return out
+
+    def _warn_no_bound(
+        self,
+        out: Any,
+        here: npt.NDArray,
+        where: str,
+        alpha_ci: float,
+        bound: str,
+    ) -> None:
+        """Warn of a bound that cannot be one, whatever way it came: with the
+        estimate ``here`` outside of it, an upper end of 0 for a function that
+        is above 0, or a lower one of infinity. For the location and scale
+        families on data truncated on one side, whose region can run out to
+        where doubles do not reach."""
+        ends = np.asarray(out, dtype=float).reshape(len(here), -1)
+        nowhere = np.full(len(here), np.nan)
+        lower = ends[:, 0] if bound != "upper" else nowhere
+        upper = ends[:, -1] if bound != "lower" else nowhere
+        level, _ = signed_side(alpha_ci, bound)
+        room = _SAME_END * np.abs(np.where(np.isfinite(here), here, 0.0))
+        with np.errstate(all="ignore"):
+            wrong = (lower == np.inf) | (upper == -np.inf)
+            if where not in ("on qf", "on mean"):
+                wrong |= upper == 0
+            if level == alpha_ci or bound == "two-sided":
+                # (not of a one-sided bound past one half: it is on the
+                # estimate's other side)
+                wrong |= (lower > here + room) | (upper < here - room)
+        if not wrong.any():
+            return
+        warnings.warn(
+            f"The likelihood-ratio bound {where}{side_text(alpha_ci, bound)} "
+            f"for {int(wrong.sum())} of {len(here)} value(s) cannot be right: "
+            "it leaves out the estimate, or its upper end is 0 or its lower "
+            "one infinite. The region that the data allow runs further out "
+            "there than its search could follow. Do not use it: "
+            "method='bootstrap' gives a bound in its place.",
+            RuntimeWarning,
+            stacklevel=caller_stacklevel(),
+        )
 
     def _lr_up_to_a_gap(
         self, out: Any, name: str, alpha_ci: float, bound: str

@@ -773,3 +773,24 @@ def test_a_mean_that_goes_to_0_in_a_far_corner():
         low, high = np.ravel(model.mean_cb(method="lr", alpha_ci=0.3))
     assert low < 1e-300
     assert high == np.inf
+
+
+@pytest.mark.parametrize(
+    "where, out",
+    [
+        ("on hf", [[0.0, 0.0]]),
+        ("on hf", [[2.0, 3.0]]),
+        ("on qf", [[0.1, 0.5]]),
+        ("on mean", [[np.inf, np.inf]]),
+    ],
+)
+def test_a_bound_that_cannot_be_one_says_so(where, out):
+    """Whatever way it came: the net below the searches."""
+    model = sp.GumbelLEV.fit(LATE)
+    with pytest.warns(RuntimeWarning, match="cannot be right"):
+        model._warn_no_bound(out, np.array([1.0]), where, 0.05, "two-sided")
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        model._warn_no_bound(
+            [[0.5, 2.0]], np.array([1.0]), where, 0.05, "two-sided"
+        )
