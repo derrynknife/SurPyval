@@ -42,8 +42,8 @@ same event time.
 
 **Not a theorem of the page, and not in Lean:** the text on Fleming-Harrington's terms, on ties, on the restricted mean and the log-rank test, the limit 1/2, and the simulations.
 
-**Found on the page.**
-- Theorem 3 says that `g = 0` from the first *event time* on at which `A` has no inverse. `A` can have no inverse at times before that at which nobody fails (the last unit of a group is
-  withdrawn, and the next failure comes later). There `g` is not defined by the page, and `dB* = b ds` does not hold. It should read: `g = 0` also wherever `A` has no inverse, and
-  `dB* = b ds` at the times up to there at which it has one. The Lean theorems are about this. Nothing in the package rests on it.
-- Theorem 5 (a) needs no "with somebody at risk until then": where nobody is at risk both curves stay as they are.
+**Found on the page, and put right there.**
+- Theorem 3 said that `g = 0` from the first *event time* on at which `A` has no inverse. `A` can have no inverse at times before that at which nobody fails (the last unit of a group is
+  withdrawn, and the next failure comes later). There `g` was not defined, and `dB* = b ds` does not hold. It now says that `g = 0` also wherever `A` has no inverse, and that
+  `dB* = b ds` at the times up to there at which it has one, which is what the Lean theorems are about. Nothing in the package rests on it.
+- Theorem 5 (a) asked for somebody at risk up to `t`. It needs no such condition: where nobody is at risk both curves stay as they are.

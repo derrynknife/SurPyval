@@ -131,8 +131,10 @@ where :math:`\tilde\psi` is :math:`\psi` made of the failures that are not set a
 **Theorem 3.** (Its mean.) *Let* :math:`B^*(t) = \int_0^t \sum_i g_i \lambda_i\, ds`, *with*
 :math:`g_i = 0` *for a unit that is not at risk, and let* :math:`g` *be bounded up to*
 :math:`t`. *(Where the model holds for every unit and* :math:`P = 0`, :math:`dB^* = b\, ds`.)
-*In both let* :math:`g = 0` *from the first event time on at which* :math:`A` *has no
-inverse, where the fit stops, so that* :math:`dB^* = b\, ds` *up to there alone. Then*
+*In both let* :math:`g = 0` *wherever* :math:`A` *has no inverse, and from the first event time
+on at which it has none, where the fit stops. So* :math:`dB^* = b\, ds` *at the times up to
+there at which* :math:`A` *has an inverse. (It can lose it before, when the last unit of a group
+is withdrawn and nobody fails for a while.) Then*
 
 .. math::
 
@@ -262,7 +264,8 @@ that, with :math:`\kappa = \sum_{i \ne j} w_i^2 / (r - w_j)^2`, which is at most
 :math:`r > 0`, with the hazards :math:`\lambda_i` bounded, and :math:`S^* = e^{-\Lambda^*}`. (It
 is the survival itself if all units have one hazard.)
 
-**Theorem 5.** *(a) Up to a time with somebody at risk until then,*
+**Theorem 5.** *(a) At any time* :math:`t` *(where nobody is at risk, both curves stay as they
+are),*
 
 .. math::
 
