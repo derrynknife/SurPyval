@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from surpyval.utils.own_law import settled
 from surpyval.utils.ways_out import public_name
 
 
@@ -34,6 +35,7 @@ def require_distribution(
     ValueError: Frailty takes a distribution (Weibull, LogNormal, ...); \
 got WeibullPH, which fits another model. Use Frailty(Weibull).
     """
+    settled(given)
     from surpyval.univariate.parametric.parametric_fitter import (
         ParametricFitter,
     )

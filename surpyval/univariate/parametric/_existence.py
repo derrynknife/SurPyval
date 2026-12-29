@@ -16,6 +16,7 @@ import numpy as np
 
 from surpyval.utils.maximum_check import Existence, MaximumCheck
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
+from surpyval.utils.own_law import known_class
 from surpyval.utils.silent_rows import telling
 from surpyval.utils.theorems import is_read
 from surpyval.utils.weights import mean_weight
@@ -103,7 +104,7 @@ def mixture_exists(model: Any) -> Existence:
     """
     data = getattr(model, "data", None)
     if data is not None and mixture_has_no_ceiling(model.dist, data, model.m):
-        named = type(model.dist).__name__ in _POSITION_SPREAD
+        named = known_class(model.dist) in _POSITION_SPREAD
         named = named and kinds_of_data(data, (-np.inf, np.inf)).isdisjoint(
             {"entry", "end"}
         )
@@ -172,7 +173,7 @@ def one_sample_exists(model: Any) -> Existence:
     if offset and offset_has_no_ceiling(dist, data, fixed, zi):
         # (whatever the search reached)
         return Existence(False, _NO_CEILING, _theorem_of_offset(model, data))
-    if type(dist).__name__ == "Hypoexponential_" and dist.k > 3:
+    if known_class(dist) == "Hypoexponential_" and dist.k > 3:
         # (the best with one stage fewer is not itself proven to be that)
         return Existence(None)
     answer = read_data(dist, data, offset, lfp, zi, fixed, hr)
@@ -229,7 +230,7 @@ def _on_its_page(model: Any) -> bool:
     """Whether the theorems about the plain fit of a Gamma, Beta, Gompertz or
     InverseGaussian cover ``model``, but for windows."""
     options = model.offset or model.lfp or model.zi or model.hr != 1
-    if type(model.dist).__name__ not in _CEILINGS or options:
+    if known_class(model.dist) not in _CEILINGS or options:
         return False
     if model._user_fixed_idx() or model.data is None:
         return False
@@ -261,7 +262,7 @@ def _count_theorem(model: Any) -> str:
     value, for data without windows and a fit with no option; ``""`` for
     another model. (That of the BetaGeometric is not read yet.)"""
     dist = model.dist
-    name = type(dist).__name__
+    name = known_class(dist)
     plain = not (model.offset or model.lfp or model.zi or model.hr != 1)
     if not plain or model._user_fixed_idx() or model.data is None:
         return ""
@@ -289,7 +290,7 @@ def _theorem_of_rows(model: Any, exists: bool) -> str:
         return counts
     if _on_the_page(model):
         return f"{_PROOFS_PAGE}: Theorems 2 and 3"
-    name = type(model.dist).__name__
+    name = known_class(model.dist)
     if name in _LARGER and _without_options(model):
         return theorem_of(model, exists)
     if _on_its_page(model):
@@ -327,7 +328,7 @@ def _theorem_of_offset(model: Any, data: Any) -> str:
     others = model.lfp or model.zi or model.hr != 1
     if not model.offset or others or model._user_fixed_idx():
         return ""
-    name = type(model.dist).__name__
+    name = known_class(model.dist)
     kinds = kinds_of_data(data, (-np.inf, np.inf))
     if name in ("Weibull_", "LogNormal_", "LogLogistic_", "Gamma_"):
         number = 5 if kinds.isdisjoint({"entry", "end"}) else 0
@@ -349,7 +350,7 @@ def _on_the_page(model: Any) -> bool:
     """Whether the theorems of the first page of proofs cover ``model``: the
     families that are a location and a scale, on data without windows and
     with no option."""
-    name = type(model.dist).__name__
+    name = known_class(model.dist)
     plain = not (model.offset or model.lfp or model.zi or model.hr != 1)
     if name not in (*_POSITION_SPREAD, "DiscreteWeibull_") or not plain:
         return False
@@ -373,7 +374,7 @@ _SOLVED_GOMPERTZ = (
 
 
 def _solved_by(dist: Any) -> str:
-    return _SOLVED_GOMPERTZ if type(dist).__name__ == "Gompertz_" else _SOLVED
+    return _SOLVED_GOMPERTZ if known_class(dist) == "Gompertz_" else _SOLVED
 
 
 def _on_one_curve(model: Any) -> str:
@@ -388,7 +389,7 @@ def _on_one_curve(model: Any) -> str:
         return "proofs/logistic_peaks: Theorems 4, 5, 6, 7 and 8"
     if curve_of(model.dist, model.surv_data) is None:
         return ""
-    name = type(model.dist).__name__
+    name = known_class(model.dist)
     if name == "Gompertz_":
         return f"{_CURVE_PAGE}: Theorems 10a, 10b, 11 and 12"
     if name in ("Weibull_", "Gumbel_", "GumbelLEV_"):
@@ -521,12 +522,12 @@ def _solved_directly(model: Any) -> str:
     dist, data = model.dist, model.surv_data
     if dist.name == "Uniform":
         return direct_uniform.theorem_of(model)
-    gompertz = type(dist).__name__ == "Gompertz_"
-    if type(dist).__name__ in _LARGER:
+    gompertz = known_class(dist) == "Gompertz_"
+    if known_class(dist) in _LARGER:
         # (one that was solved for: ``_solved_shapes``)
-        number = 11 if type(dist).__name__ == "ExpoWeibull_" else 6
+        number = 11 if known_class(dist) == "ExpoWeibull_" else 6
         return f"proofs/larger_families: Theorem {number}"
-    if type(dist).__name__ in solved_peaks.FAMILIES and not model.zi:
+    if known_class(dist) in solved_peaks.FAMILIES and not model.zi:
         if not solved_directly(dist, telling(data, dist)):
             return _solved_by(dist)
     # (start-stop rows that cancel are no late entry)
@@ -535,14 +536,14 @@ def _solved_directly(model: Any) -> str:
         and joined_rows(dist, data) is None
     )
     split = f"; {_DIRECT_PAGE}: Theorem 7" if model.zi else ""
-    if type(dist).__name__ in ("Normal_", "LogNormal_"):
+    if known_class(dist) in ("Normal_", "LogNormal_"):
         if late and np.any(data.c != 0):
             # (one peak at most: ``fitters.one_peak`` has the proof)
             return ""
         if late:
             return f"{_WINDOWS_PAGE}: Theorem 1{split}"
         return f"{_NORMAL_PAGE}: Theorem 3{split}"
-    if type(dist).__name__ in ("Logistic_", "LogLogistic_"):
+    if known_class(dist) in ("Logistic_", "LogLogistic_"):
         return f"{_LOGISTIC_PAGE}: Theorem 4{split}"
     if gompertz or late:
         numbers = ["2", "6"] if gompertz else ["1", "2"]
@@ -551,7 +552,7 @@ def _solved_directly(model: Any) -> str:
             numbers.append("7")
         first, last = ", ".join(numbers[:-1]), numbers[-1]
         return f"{_DIRECT_PAGE}: Theorems {first} and {last}"
-    if type(dist).__name__ == "Gamma_":
+    if known_class(dist) == "Gamma_":
         number = 1 if np.all(np.asarray(data.c) == 0) else 3
         return f"{_GAMMA_PAGE}: Theorem {number}"
     return f"{_ONE_WAY_PAGE}: Theorem 4{split}"
@@ -590,11 +591,11 @@ def theorem_of_fit(model: Any) -> str:
         data = model.surv_data
         planes = coordinates(model.dist, data, {}) is not None
         if not (planes or np.any(np.isfinite(data.tr_unique))):
-            return f"{_FAMILY_PAGE}: {_CEILINGS[type(model.dist).__name__]}"
+            return f"{_FAMILY_PAGE}: {_CEILINGS[known_class(model.dist)]}"
         # (elsewhere tangent planes serve, or a window ends: a ceiling on the
         # one curve of the peaks can still be made)
     if not _on_the_page(model):
-        if type(model.dist).__name__ in ("Poisson_", "Geometric_"):
+        if known_class(model.dist) in ("Poisson_", "Geometric_"):
             theorem = _count_theorem(model)
             if theorem and model.maximum_gap != 0:
                 theorem += f"; {_PROOFS_PAGE}: Theorems 5 and 6"

@@ -193,3 +193,60 @@ def solve_bracketed(
         )
         active = a[~done]
     return root
+
+
+def solve_increasing(
+    g: Callable, size: int, lo: float = 0.0, hi: float = np.inf
+) -> npt.NDArray:
+    """The roots in ``(lo, hi)`` of ``size`` increasing functions, ``g(x,
+    sel)`` as for :func:`solve_bracketed`: ``lo`` where one is above 0 all
+    the way down, ``hi`` where it is below 0 all the way up. The brackets are
+    doubled out from a finite ``lo`` (and halved in towards it), or from -1
+    and 1.
+
+    >>> import numpy as np
+    >>> target = np.array([1e-6, 4.0, 1e12])
+    >>> solve_increasing(lambda x, sel: x**2 - target[sel], 3)
+    array([1.e-03, 2.e+00, 1.e+06])
+    """
+
+    def value(x: npt.NDArray, sel: npt.NDArray) -> npt.NDArray:
+        with np.errstate(all="ignore"):
+            found = np.asarray(g(x, sel), dtype=float)
+        return np.nan_to_num(found, nan=1e300, posinf=1e300, neginf=-1e300)
+
+    every = np.arange(size)
+
+    def moved(at: Callable, step: float, short: bool) -> npt.NDArray:
+        # the first width, 1 times a power of ``step``, at which the
+        # function has changed its sign
+        width, left = np.ones(size), every
+        while left.size:
+            below = value(at(width[left]), left) < 0
+            left = left[below if short else ~below]
+            left = left[(width[left] > 1e-300) & (width[left] < 1e300)]
+            width[left] *= step
+        return at(width)
+
+    if np.isfinite(lo) and np.isfinite(hi):
+        low, high = np.full(size, lo), np.full(size, hi)
+    elif np.isfinite(lo):
+        high = moved(lambda w: lo + w, 2.0, True)
+        low = moved(lambda w: lo + w, 0.5, False)
+    elif np.isfinite(hi):
+        low = moved(lambda w: hi - w, 2.0, False)
+        high = moved(lambda w: hi - w, 0.5, True)
+    else:
+        high = moved(lambda w: w, 2.0, True)
+        low = moved(lambda w: -w, 2.0, False)
+    at_low, at_high = value(low, every), value(high, every)
+    out = np.where(at_low >= 0, lo, hi)
+    sel = np.flatnonzero((at_low < 0) & (at_high >= 0))
+    out[sel] = solve_bracketed(
+        lambda x, k: value(x, sel[k]),
+        low[sel],
+        high[sel],
+        at_low[sel],
+        at_high[sel],
+    )
+    return out

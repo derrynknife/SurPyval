@@ -40,6 +40,7 @@ from surpyval.univariate.parametric.fitters._truncated_maximum import (
     truncated_rows,
 )
 from surpyval.utils.aliases import is_own
+from surpyval.utils.own_law import known_class
 
 Array = npt.NDArray
 
@@ -128,7 +129,7 @@ def ages_of(dist: Any, data: Any, whole: bool = False) -> "Ages | None":
     A start far before the ages is left out (``_FAR_START``), which changes
     nothing from ``least_b`` on; with ``whole`` none is, as for a proof, which
     is of every ``b`` and allows for the rounding."""
-    name = type(dist).__name__
+    name = known_class(dist)
     if not is_own(dist) or name not in FAMILIES:
         return None
     rows = truncated_rows(dist, data)

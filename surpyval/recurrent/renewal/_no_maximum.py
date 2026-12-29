@@ -58,7 +58,7 @@ import numpy.typing as npt
 
 from surpyval.recurrent.renewal.fit_mixin import shows_repair
 from surpyval.recurrent.renewal.renewal_model import event_positions
-from surpyval.utils.aliases import canonical_name
+from surpyval.utils.aliases import canonical_name, is_own
 from surpyval.utils.no_maximum import NoFiniteMaximumError
 from surpyval.utils.no_maximum_proof import (
     Model,
@@ -101,11 +101,7 @@ def life_of(dist: Any) -> str:
     """The canonical name of a life of the package, which the theorems go by;
     ``""`` for any other, whatever it is called (a ``CustomDistribution`` can
     be named "Weibull")."""
-    from surpyval.univariate import parametric
-
-    name = str(canonical_name(dist))
-    own = getattr(parametric, name, None)
-    return name if own is not None and type(dist) is type(own) else ""
+    return (canonical_name(dist) or "") if is_own(dist) else ""
 
 
 class RunOff(NamedTuple):

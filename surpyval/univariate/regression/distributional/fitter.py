@@ -54,7 +54,7 @@ from surpyval.univariate.regression._penalty_argument import (
     penalised_entry,
     penalty_argument,
 )
-from surpyval.utils.aliases import canonical_name
+from surpyval.utils.aliases import canonical_name, family_name, is_own
 from surpyval.utils.covariates import coefficient_floor
 from surpyval.utils.linalg import finite_svd, fixed_order_dot
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
@@ -197,7 +197,8 @@ def _check_distribution(distribution: Any) -> None:
             "LogNormal, Gamma, ...); got {!r}. For a fitted model, pass its "
             "distribution (model.dist).".format(distribution)
         )
-    if canonical_name(distribution) not in SUPPORTED:
+    # (a law of the user's own is searched by its own functions, #2360)
+    if family_name(distribution) not in SUPPORTED or distribution.discrete:
         raise ValueError(
             "Distributional regression is not available for the {} "
             "distribution: it takes a continuous distribution whose support "
@@ -283,7 +284,9 @@ class DistributionalFitter(
         are the parameters and coefficients (of ``names``) not searched."""
         dist = getattr(self.dist, "latency", self.dist)
         # (the lives are not in order of a generalised family's Q)
-        effect = set(_links.EFFECT.get(canonical_name(dist) or "", {})) - {"Q"}
+        # (nor is it known of a law of the user's own)
+        known = canonical_name(dist) if is_own(dist) else ""
+        effect = set(_links.EFFECT.get(known or "", {})) - {"Q"}
         Z = onp.asarray(data.Z, dtype=float)
         counted = onp.asarray(data._likelihood_counts(), dtype=float) > 0
         start = 0
@@ -546,7 +549,7 @@ class DistributionalFitter(
         SurPyval's AFT models; +1 otherwise (a rate, or a shape or spread
         with no direction of its own). See :func:`._links.sign`."""
         return tuple(
-            _links.sign(canonical_name(self.dist), name)
+            _links.sign(family_name(self.dist), name)
             for name in self.parameter_names
         )
 
@@ -2746,8 +2749,13 @@ def Distributional(
     ----------
     distribution : ParametricFitter
         The distribution: Weibull, Gamma, LogNormal, LogLogistic,
-        Exponential, Rayleigh, Normal, Gumbel, GumbelLEV, Logistic, Beta
-        or ExpoWeibull.
+        Exponential, Rayleigh, Normal, Gumbel, GumbelLEV, Logistic, Beta,
+        ExpoWeibull, GeneralizedGamma, GeneralizedF, Gompertz,
+        InverseGaussian or BirnbaumSaunders; or one of your own built on one
+        of them (a subclass), whose own functions are then used. The sign of
+        its coefficients is that of the one it is built on: a positive one on
+        a scale lowers it, which is a shorter life only where a smaller scale
+        is one in your distribution too.
     covariates : dict, optional
         The default of :meth:`DistributionalFitter.fit`'s
         ``covariates``: each parameter's columns.

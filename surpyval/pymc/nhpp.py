@@ -28,6 +28,7 @@ import numpy as np
 from scipy.special import gammaln
 
 from surpyval.pymc._optional import pymc, pytensor_tensor
+from surpyval.utils.own_law import known_class
 
 #: The pieces of the likelihood, by kind: (the times' keys, the counts'
 #: key), as ``EventHistoryData.split_for_nhpp_likelihood`` names them.
@@ -43,7 +44,7 @@ _PIECES = {
 
 def is_power_law(dist: Any) -> bool:
     """Whether ``dist`` is the Crow-AMSAA (power-law) process."""
-    return type(dist).__name__ == "CrowAMSAA"
+    return known_class(dist) == "CrowAMSAA"
 
 
 def event_data(

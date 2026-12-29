@@ -28,10 +28,14 @@ def _told_apart(fit: Callable[..., Any]) -> Callable[..., Any]:
 
     @functools.wraps(fit)
     def wrapper(self: Any, *args: Any, **kwargs: Any) -> Any:
+        from surpyval.utils.aliases import is_own
         from surpyval.utils.maximum_check import by_a_users_fitter
 
-        return by_a_users_fitter(fit(self, *args, **kwargs))
+        model = fit(self, *args, **kwargs)
+        # (a law that they gave another name only is SurPyval's)
+        return model if is_own(self) else by_a_users_fitter(model)
 
+    vars(wrapper)["_told_apart"] = True
     return wrapper
 
 

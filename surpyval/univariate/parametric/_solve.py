@@ -13,6 +13,7 @@ from surpyval.utils.no_maximum import (
     maximum_warnings_quiet,
     quiet_maximum_warnings,
 )
+from surpyval.utils.own_law import known_class
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 from surpyval.utils.weights import mean_weight
 
@@ -106,8 +107,8 @@ def solved_fit(
             return None, None
         if any(options) or model.hr != 1 or fixed:
             refuse_a_search(dist, "MLE", None)
-        shaped = type(dist).__name__ in _solved_shapes.FAMILIES
-        if shaped or type(dist).__name__ in solved_peaks.FAMILIES:
+        shaped = known_class(dist) in _solved_shapes.FAMILIES
+        if shaped or known_class(dist) in solved_peaks.FAMILIES:
             for proof in (windows_prove_none, read_data):
                 answer = proof(dist, data)
                 if answer is not None and answer.refusal is not None:

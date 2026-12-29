@@ -234,6 +234,7 @@ from surpyval.utils.no_maximum import (
     one_time_refusal,
     touching_refusal,
 )
+from surpyval.utils.own_law import known_class
 
 from . import _edge_laws
 from .fitters.count_rows import continuous_law
@@ -856,7 +857,7 @@ def _bounded_on_one_side(dist: Any, rows: Ranges) -> Answer | None:
     else ``None``."""
     base = getattr(dist, "dist", dist)
     first = float(base.support[0]) + float(dist.discrete)
-    runs = _RUNS_EARLY.get(type(base).__name__, "")
+    runs = _RUNS_EARLY.get(known_class(base), "")
     if np.all(np.isneginf(rows.start)):
         what = (
             f"every observation allows a failure at {first:g}, the first "
@@ -969,7 +970,7 @@ def _promotion_time(dist: Any, rows: Ranges) -> Answer:
     )
     limit = LimitLaw(edge.log_likelihood, edge.what, advice)
     settled = edge.slope <= -ROUNDING
-    if settled and type(dist.latency).__name__ == "Weibull_":
+    if settled and known_class(dist.latency) == "Weibull_":
         # (another shape can have one all the same)
         settled = weibull_has_none(ages, failed, rows.weight)
     if not settled:
@@ -1000,7 +1001,7 @@ def _promotion_reader(dist: Any, surv_data: SurpyvalData) -> _Reader | None:
         return _promotion_time
     # An F0 that gathers at the one time at which every failure can be (those
     # still running may never fail) raises an exact one's density without end
-    if type(dist.latency).__name__ == "Rayleigh_":
+    if known_class(dist.latency) == "Rayleigh_":
         return None
     gathers = _one_time(
         dist,
@@ -1017,7 +1018,7 @@ def _count(parameter: str, dist: Any, rows: Ranges) -> Answer:
     if not np.all(np.isneginf(rows.start)):
         return _moves_only(dist, rows)
     first = float(dist.support[0]) + 1.0
-    end = _RUNS_EARLY[type(dist).__name__]
+    end = _RUNS_EARLY[known_class(dist)]
     side = "an upper" if first == 0 else "a lower"
     method = "exact" if first == 0 and np.all(rows.end == first) else "lr"
     return Answer(
@@ -1270,7 +1271,7 @@ def _limited_share_inspected(
         "provide exact failure times or narrower intervals, or fit without "
         "`lfp=True`",
     )
-    peaks = type(dist).__name__ in _GATHER_OR_FLATTEN
+    peaks = known_class(dist) in _GATHER_OR_FLATTEN
     if not step.unbeaten:
         return Answer(limit=limit, peak_stays=peaks)
     if step.ages < 3 and by < 1.0 and (step.ages == 1 or by < able < 1.0):
@@ -1703,7 +1704,7 @@ def spread_of_any_share(dist: Any) -> str:
     if base is not dist and not np.isposinf(base.support[1]):
         # (a Discretize of a Beta has the one value 1)
         return ""
-    return _ANY_SHARE.get(type(base).__name__, "")
+    return _ANY_SHARE.get(known_class(base), "")
 
 
 _READERS: dict[str, _Reader] = {
@@ -2045,7 +2046,7 @@ def _option_reader(
 ) -> _Reader | None:
     """How a fit of ``dist`` with one option is read, if it is."""
     behind = continuous_law(dist)
-    name = type(dist if behind is None else behind).__name__
+    name = known_class(dist if behind is None else behind)
     c, x = np.asarray(surv_data.c), np.asarray(surv_data.x, dtype=float)
     exact = c == 0
     first = x if x.ndim == 1 else x[:, 0]
@@ -2117,7 +2118,7 @@ def _option_reader(
 def position_is_fixed(dist: Any, fixed: dict[str, float] | None) -> bool:
     """Whether the position alone is fixed, where left censored rows
     alone, or right censored ones, can leave a maximum."""
-    name = type(continuous_law(dist) or dist).__name__
+    name = known_class(continuous_law(dist) or dist)
     family = _POSITION_SPREAD.get(name)
     position = "mu" if name == "InverseGaussian_" else None
     if family is not None:
@@ -2176,7 +2177,7 @@ def covered(
     if not is_own(dist):
         return None
     base = getattr(dist, "dist", dist)
-    name = type(base).__name__
+    name = known_class(base)
     low, high = base.support
     tl = np.asarray(surv_data.tl, dtype=float)
     tr = np.asarray(surv_data.tr, dtype=float)

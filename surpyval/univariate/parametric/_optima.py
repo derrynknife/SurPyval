@@ -22,6 +22,7 @@ from surpyval.utils.maximum_check import (
     only_own_laws,
 )
 from surpyval.utils.no_maximum import maximum_warnings_quiet
+from surpyval.utils.own_law import known_class
 from surpyval.utils.solution import HasOptima, OptimaCount
 from surpyval.utils.theorems import is_read, theorems_in
 from surpyval.utils.warnings import caller_stacklevel
@@ -92,7 +93,7 @@ def one_at_most(model: Any) -> str:
         # (the others are of its peaks)
         found = _of_spacings(model) or _of_moments(model)
         return found if is_read(found) else ""
-    name = type(model.dist).__name__
+    name = known_class(model.dist)
     model._ensure_surv_data()
     data = model.surv_data
     if model._is_solved_uniform():
@@ -116,7 +117,7 @@ def _of_spacings(model: Any) -> str:
     low, high = model.dist.support
     t = np.asarray(model.data["t"], dtype=float)
     windows = np.any(t[:, 0] > low) or np.any(t[:, 1] < high)
-    known = type(model.dist).__name__ in _BY_SPACINGS and not windows
+    known = known_class(model.dist) in _BY_SPACINGS and not windows
     return _SPACINGS if known and _settled_by_failures(model.data) else ""
 
 
@@ -130,7 +131,7 @@ _BY_MOMENTS = {
 def _of_moments(model: Any) -> str:
     """:func:`one_at_most` for a fit by moments that has those of the
     sample."""
-    theorem = _BY_MOMENTS.get(type(model.dist).__name__, "")
+    theorem = _BY_MOMENTS.get(known_class(model.dist), "")
     if not theorem or measure_of(model) != "MOM":
         return ""
     if not _is_plain(model) or model.data is None:
@@ -322,7 +323,7 @@ def can_be_counted(model: Any) -> bool:
         # (it would count the peaks of a likelihood)
         return False
     model._ensure_surv_data()
-    return type(model.dist).__name__ in FAMILIES
+    return known_class(model.dist) in FAMILIES
 
 
 def _add_those_missed(model: Any, missed: "list[npt.NDArray]") -> None:
@@ -405,7 +406,7 @@ def _one_rate_has_a_best(model: Any) -> bool:
     sum that is above 0 by more than rounding."""
     data, dist = model.surv_data, model.dist
     rows = rows_of(data, dist.support)
-    power = 1 if type(dist).__name__ == "Exponential_" else 2
+    power = 1 if known_class(dist) == "Exponential_" else 2
     p, q, l, r = (
         np.maximum(v, 0.0) ** power
         for v in (rows.start, rows.end, rows.tl, rows.tr)
@@ -440,7 +441,7 @@ def _late_entry_has_a_best(model: Any) -> bool:
         return False
     if np.any(np.isneginf(tl)):
         return True
-    if type(dist).__name__ == "Weibull_":
+    if known_class(dist) == "Weibull_":
         start, tl = np.log(start), np.log(tl)
     # (from an age among them, so that no digits are lost)
     start, tl = start - np.min(tl), tl - np.min(tl)

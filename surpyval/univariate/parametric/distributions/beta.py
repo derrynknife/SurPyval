@@ -100,7 +100,8 @@ class Beta_(OptimisedFitMixin, ParametricFitter):
     ) -> npt.NDArray:
         if (data.c == 0).all():
             x = np.repeat(data.x, data.n)
-            p = self._mom(x)
+            # (a start; the class's, as a changed law has no ``_mom``, #2360)
+            p = Beta_._mom(self, x)
         else:
             p = 1.0, 1.0
         return np.asarray(p, dtype=float)

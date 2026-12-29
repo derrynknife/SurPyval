@@ -323,8 +323,7 @@ def _problem(
     from ._change_point_region import _kind
 
     k = _POWER.get(_kind(base) or "")
-    ours = type(base).__module__.startswith("surpyval.recurrent.parametric.")
-    if not ours or k is None:
+    if k is None:
         return None
     watch = watch_of(data.split_for_nhpp_likelihood())
     if watch is None or watch.counts.size or watch.start.size != 1:

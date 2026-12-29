@@ -56,6 +56,7 @@ from surpyval.utils.frailty_proof import (
 from surpyval.utils.intensity_proof import process_of
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
 from surpyval.utils.no_maximum import PASSED_CHECKS
+from surpyval.utils.own_law import known_class
 
 _LAWS: dict = {
     "gamma": Gamma,
@@ -678,9 +679,7 @@ def cause_histories(
         return None
     lines: list = []
     for dist in dists:
-        constant = type(dist).__name__ == "HPP" and type(
-            dist
-        ).__module__.endswith("parametric.hpp")
+        constant = known_class(dist) == "HPP"
         line = None if constant else line_of(dist, last, span)
         if line is None and not constant:
             return None

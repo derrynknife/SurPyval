@@ -67,6 +67,7 @@ from surpyval._bootstrap import (
 )
 from surpyval._likelihood_ratio.check import bound_as_asked
 from surpyval.recurrent.parametric._no_best_fit import run_offs_kept
+from surpyval.utils.own_law import known_class
 from surpyval.utils.warnings import caller_stacklevel
 
 #: Why one system has no bootstrap bound, and what to use (D2).
@@ -128,7 +129,7 @@ def lr_region(
         # (not a regression's or a shared frailty's likelihood)
         if isinstance(model.dist, ChangePoint):
             make = partial(change_point_region, model)
-        elif type(model.dist) is type(InflectionS):
+        elif known_class(model.dist) == known_class(InflectionS):
             make = partial(inflection_region, model)
     region = make(
         lambda theta: float(neg_ll(theta)),

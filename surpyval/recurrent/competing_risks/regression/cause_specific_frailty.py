@@ -57,7 +57,10 @@ from surpyval.recurrent.parametric.spline_nhpp import refuse_spline
 from surpyval.recurrent.regression.proportional_intensity import (
     alias_covariates,
 )
-from surpyval.recurrent.serialisation import intensity_dist_by_name
+from surpyval.recurrent.serialisation import (
+    intensity_dist_by_name,
+    saved_dist,
+)
 from surpyval.recurrent.shared_frailty import (
     frailty_moments,
     frailty_quantiles,
@@ -2039,7 +2042,7 @@ class CauseSpecificFrailty(SerialisableMixin, LikelihoodInferenceMixin):
                 "model": _NAME,
                 "event_types": to_native(list(self.event_types)),
                 "baselines": [
-                    self.baselines[k].name for k in self.event_types
+                    saved_dist(self.baselines[k]) for k in self.event_types
                 ],
                 "params": np.asarray(self.params, dtype=float).tolist(),
                 "n_covariates": int(self.n_covariates),

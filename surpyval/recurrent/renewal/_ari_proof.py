@@ -67,6 +67,7 @@ from surpyval.utils import box_proof
 from surpyval.utils import enclosures as en
 from surpyval.utils.enclosures import Iv, Jet
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
+from surpyval.utils.own_law import known_class
 
 Array = npt.NDArray
 
@@ -79,9 +80,7 @@ _BOXES = 100_000
 
 def _kind(baseline: Any) -> str:
     """The class of one of the package's own processes, or ``""``."""
-    if type(baseline).__module__.startswith("surpyval.recurrent.parametric."):
-        return type(baseline).__name__
-    return ""
+    return known_class(baseline)
 
 
 def has_maximum(data: Any, baseline: Any) -> Answer:

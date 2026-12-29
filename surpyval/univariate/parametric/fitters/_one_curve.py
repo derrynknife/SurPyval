@@ -61,6 +61,7 @@ from surpyval.univariate.parametric.fitters._truncated_maximum import (
     truncated_rows,
 )
 from surpyval.utils.aliases import is_own
+from surpyval.utils.own_law import known_class
 
 Array = npt.NDArray
 
@@ -137,7 +138,7 @@ def curve_of(dist: Any, data: Any, far: float = _FAR_OFF) -> "Curve | None":
     """The curve of ``dist`` on truncated ``data``, or ``None`` where the
     family is not one of those here or the rows say nothing of ``b``. (``far``
     is that of ``_truncated_maximum._scaled``.)"""
-    name = type(dist).__name__
+    name = known_class(dist)
     if not is_own(dist) or name not in FAMILIES:
         return None
     rows = truncated_rows(dist, data)
@@ -832,7 +833,7 @@ def higher_limit(
 def the_highest(dist: Any, data: Any, kept: "dict | None") -> "Top | None":
     """The top of the highest of :func:`peaks_of`, found to more digits."""
     tops = peaks_of(dist, data, kept)
-    if tops and type(dist).__name__ in _logistic_peaks.FAMILIES:
+    if tops and known_class(dist) in _logistic_peaks.FAMILIES:
         return tops[0]
     curve = curve_of(dist, data) if tops else None
     if curve is None or len(curve.n) > _MANY:

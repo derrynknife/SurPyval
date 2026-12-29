@@ -36,7 +36,11 @@ from scipy.optimize import curve_fit, minimize_scalar
 
 import surpyval.utils.boxed_numpy as np
 from surpyval.recurrent.inference import check_alpha_ci
-from surpyval.recurrent.parametric.counting_process import Boxable
+from surpyval.recurrent.parametric.counting_process import (
+    Boxable,
+    exact_bounds_of,
+    law_name,
+)
 from surpyval.utils.event_history_data import refuses_unmodelled_data
 from surpyval.utils.model_data import event_data
 from surpyval.utils.no_bayes import refuses_fit_bayes
@@ -45,6 +49,7 @@ from surpyval.utils.no_maximum import (
     NoFiniteMaximumError,
     reached,
 )
+from surpyval.utils.own_law import known_class
 from surpyval.utils.removed_names import RemovedName
 from surpyval.utils.rng import as_generator
 from surpyval.utils.surpyval_data import refuses_surpyval_data_with
@@ -494,7 +499,7 @@ class EffortClock(_ClockFitter):
     def to_spec(self) -> dict:
         return {
             "kind": "EffortClock",
-            "base": self.base.name,
+            "base": law_name(self.base),
             "effort": self.effort.to_spec(),
         }
 
@@ -773,7 +778,11 @@ class ChangePoint(_ClockFitter):
         return np.where(u > tau, tau + (u - tau) / ratio, u)
 
     def to_spec(self) -> dict:
-        return {"kind": "ChangePoint", "base": self.base.name, "tau": self.tau}
+        return {
+            "kind": "ChangePoint",
+            "base": law_name(self.base),
+            "tau": self.tau,
+        }
 
     def from_params(self, params: ArrayLike, **kwargs: Any) -> Any:
         self._tau()
@@ -802,7 +811,7 @@ class ChangePoint(_ClockFitter):
         ``None`` for any other base model, and for counts in periods or
         right truncation, whose terms do not split at ``tau`` this way
         (they are searched)."""
-        if not isinstance(self.base, type(HPP)):
+        if exact_bounds_of(self.base) != "HPP":
             return None
         s = data.split_for_nhpp_likelihood()
         if any(
@@ -1078,7 +1087,7 @@ def _towards_the_limit(model: Any) -> list:
     a ``psi`` of 3,000 on one processor and of 1e11 on another, and the
     likelihood-ratio search finds nothing from the first."""
     params = onp.array(model.params, dtype=float)
-    if type(model.dist.base).__name__.rstrip("_") != "InflectionS" or not (
+    if known_class(model.dist.base).rstrip("_") != "InflectionS" or not (
         params[2] > _LARGE_PSI
     ):
         return []

@@ -61,6 +61,24 @@ def starting_point() -> Iterator[None]:
         _STARTING_POINT.reset(token)
 
 
+def _warn_of_the_parents_line(dist: Any) -> None:
+    """Say so where the line is that of the family which a law of the
+    user's own is built on (#2360)."""
+    if _STARTING_POINT.get() or not dist._of_the_parent(
+        "mpp", "mpp_y_transform", "mpp_inv_y_transform"
+    ):
+        return
+    warnings.warn(
+        f"{dist.name} changes the law of the distribution it is built on and "
+        "takes over its probability plot, so the line fitted is that "
+        "distribution's and the parameters are not a fit of "
+        f"{dist.name}. Give it its own mpp_y_transform and "
+        "mpp_inv_y_transform (and mpp, if the parent has one), or use "
+        "how='MLE'.",
+        stacklevel=caller_stacklevel(),
+    )
+
+
 def _refuse_too_few_points(
     dist: Any,
     plotted: npt.ArrayLike,
@@ -320,6 +338,7 @@ def mpp(model: "Parametric") -> dict[str, Any]:
 
     check_option("rr", rr, ("x", "y"))
     _refuse_a_level_plot(model)
+    _warn_of_the_parents_line(dist)
 
     if hasattr(dist, "mpp"):
         if offset:

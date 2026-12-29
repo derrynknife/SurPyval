@@ -43,6 +43,7 @@ from surpyval.utils.validation import (
 from surpyval.utils.wald_maximum import wald_needs_a_maximum
 from surpyval.utils.ways_out import names_its_missing_bounds
 
+from .counting_process import exact_bounds_of
 from .growth_answers import GrowthAnswersMixin
 from .next_failure_answers import NextFailureAnswersMixin
 from .release_time import ReleaseTimeMixin
@@ -63,7 +64,6 @@ _FITTED_BY = {
 _RATE_METHODS = ("wald", "exact")
 
 #: The ``dist.name`` of the models with exact bounds on their intensity.
-CROW = "Crow-AMSAA"
 HPP_NAME = "Homogeneous Poisson Process"
 
 
@@ -1017,7 +1017,7 @@ class ParametricRecurrenceModel(
         check_option("bound", bound, BOUNDS)
         check_alpha_ci(alpha_ci)
         warn_past_tested(alpha_ci, method)
-        if method == "exact" and self.dist.name == HPP_NAME:
+        if method == "exact" and exact_bounds_of(self.dist) == "HPP":
             x = np.atleast_1d(np.asarray(x, dtype=float))
             return self._hpp_exact_cb(
                 lambda rate: rate * np.ones_like(x), alpha_ci, bound, "iif_cb"
@@ -1157,7 +1157,7 @@ class ParametricRecurrenceModel(
         check_option("bound", bound, BOUNDS)
         check_alpha_ci(alpha_ci)
         warn_past_tested(alpha_ci, method)
-        if method == "exact" and self.dist.name == HPP_NAME:
+        if method == "exact" and exact_bounds_of(self.dist) == "HPP":
             x = np.atleast_1d(np.asarray(x, dtype=float))
             return self._hpp_exact_cb(
                 lambda rate: np.ones_like(x) / rate,
@@ -1187,10 +1187,10 @@ class ParametricRecurrenceModel(
         ``"wald"``, or ``"exact"`` for a ``CrowAMSAA`` model or an
         ``HPP``."""
         offered: tuple[str, ...] = ("wald",)
-        if self.dist.name == CROW:
+        if exact_bounds_of(self.dist) == "CrowAMSAA":
             offered = _RATE_METHODS
             refuse_crow(f"{self._bound_label}.{name}", method)
-        elif self.dist.name == HPP_NAME:
+        elif exact_bounds_of(self.dist) == "HPP":
             offered = _RATE_METHODS
         if canonical_bound_method(method, offered) != "exact":
             # (so that the method a refusal names is one this model has)
@@ -1491,7 +1491,8 @@ class ParametricRecurrenceModel(
     def _param_cb_methods(self) -> tuple[str, ...]:
         """The kinds of :meth:`param_cb`: an HPP's rate has its exact
         (chi-square) interval too."""
-        return _RATE_METHODS if self.dist.name == HPP_NAME else ("wald",)
+        hpp = exact_bounds_of(self.dist) == "HPP"
+        return _RATE_METHODS if hpp else ("wald",)
 
     def _exact_param_cb(
         self, name: str, alpha_ci: float, bound: str
@@ -1505,7 +1506,7 @@ class ParametricRecurrenceModel(
         """Whether ``method`` asks an HPP's ``name`` for its exact bound
         (any other model's ``"exact"`` is left to its own check)."""
         return (
-            self.dist.name == HPP_NAME
+            exact_bounds_of(self.dist) == "HPP"
             and canonical_bound_method(method, _RATE_METHODS) == "exact"
         )
 

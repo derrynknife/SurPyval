@@ -30,7 +30,9 @@ from surpyval.univariate.parametric.fitters.concave import (
     in_the_set,
     with_coefficients,
 )
+from surpyval.utils.aliases import is_own
 from surpyval.utils.maximum_proof import prove
+from surpyval.utils.own_law import family_of
 
 _WHERE = "surpyval.recurrent.parametric."
 #: By the module and the name of the class: a process of the user's own can
@@ -260,7 +262,10 @@ def process_of(dist: Any) -> "Coordinates | None":
     >>> process_of(CoxLewis) is None, process_of(HPP) is None
     (False, True)
     """
-    return _PROCESSES.get((type(dist).__module__, type(dist).__name__))
+    family = family_of(dist) if is_own(dist) else None
+    if family is None:
+        return None
+    return _PROCESSES.get((family.__module__, family.__name__))
 
 
 def _derivatives(

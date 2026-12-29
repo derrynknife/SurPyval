@@ -20,7 +20,7 @@ from surpyval.univariate.parametric.parametric_fitter import (
     Boxable,
     unboxed,
 )
-from surpyval.utils.aliases import canonical_name, is_own
+from surpyval.utils.aliases import canonical_name, is_own, name_of_the_family
 
 #: What a factor of the scaled age may be, up or down, before its logs are
 #: added in place of the factors: far inside the range of a double, so that
@@ -84,7 +84,9 @@ def name_of_ours(dist: Any) -> str:
     >>> name_of_ours(surv.Weibull), name_of_ours(Mine("Weibull"))
     ('Weibull', '')
     """
-    return (canonical_name(dist) or "") if is_own(dist) else ""
+    if not is_own(dist):
+        return ""
+    return name_of_the_family(dist) or canonical_name(dist) or ""
 
 
 def shown_name(dist: Any) -> str:

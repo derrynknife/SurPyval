@@ -50,6 +50,7 @@ from surpyval.univariate.parametric.fitters._truncated_maximum import (
 )
 from surpyval.utils.aliases import is_own
 from surpyval.utils.linalg import finite_lstsq, finite_svd
+from surpyval.utils.own_law import known_class
 
 from .kinds import (
     ACCELERATED_FAILURE_TIME,
@@ -322,7 +323,7 @@ def _frame(kind: str, dist: Any, data: Any) -> _Frame | None:
     if not is_own(dist) or getattr(dist, "discrete", False):
         # (a law of the user's can have any density under any name)
         return None
-    held = type(dist).__name__ == "Exponential_"
+    held = known_class(dist) == "Exponential_"
     behind = "Weibull_" if held else law_behind(dist)
     if not behind:
         return None
@@ -478,7 +479,7 @@ def all_rare(
     baseline's own. An exponential of the age is steeper by as much as the
     covariates stretch the age: with ``AFT`` each row's rate is its own, and
     the best is climbed to from the fit's ``params``."""
-    name = type(dist).__name__
+    name = known_class(dist)
     known = _RARE_LAWS.get(name) if is_own(dist) else None
     stretched = kind == ACCELERATED_FAILURE_TIME
     if known is None or (name in FAMILIES and not stretched):
@@ -694,7 +695,7 @@ def rarer_hazards(
     of itself: a unit's chance of a range is then the share that the range
     has of the hazard in its window. ``None`` as for :func:`all_rare`. (The
     law is not climbed to its best: the fit that ran off is close to it.)"""
-    runs = _ANY_SHARE.get(type(fitter.dist).__name__)
+    runs = _ANY_SHARE.get(known_class(fitter.dist))
     rows = truncated_rows(fitter.dist, data)
     if runs is None or rows is None or not is_own(fitter.dist):
         return None

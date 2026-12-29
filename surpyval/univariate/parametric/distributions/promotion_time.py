@@ -16,7 +16,9 @@ from surpyval.univariate.parametric.parametric_fitter import (
     ParametricFitter,
     log1mexp,
 )
+from surpyval.utils.aliases import canonical_name, family_name
 from surpyval.utils.no_maximum import warn_unverified
+from surpyval.utils.own_law import settled
 from surpyval.utils.surpyval_data import SurpyvalData
 from surpyval.utils.warnings import ignoring_warnings
 
@@ -67,7 +69,7 @@ class PromotionTimeFitter(OptimisedFitMixin, ParametricFitter):
     _LR_FAR_LOOKS = LR_FAR_LOOKS
 
     def __init__(self, distribution: ParametricFitter) -> None:
-        name = str(getattr(distribution, "canonical_name", None))
+        name = str(canonical_name(distribution))
         if name == "Exponential":
             raise ValueError(
                 "PromotionTime(Exponential) is the Gompertz distribution "
@@ -76,7 +78,8 @@ class PromotionTimeFitter(OptimisedFitMixin, ParametricFitter):
                 "lambda theta. Use Gompertz; its theta is -rate / shape and "
                 "the share that never fails exp(rate / shape)."
             )
-        if name not in _TAKES or not isinstance(
+        # (one of the user's own by its family: its functions are used)
+        if family_name(distribution) not in _TAKES or not isinstance(
             distribution, ParametricFitter
         ):
             raise ValueError(
@@ -86,6 +89,7 @@ class PromotionTimeFitter(OptimisedFitMixin, ParametricFitter):
         # F0. Not ``dist``, which elsewhere means the same law on whole
         # counts (Discretize), whose proofs would be taken for this one's
         self.latency: Any = distribution
+        settled(distribution)
         super().__init__(
             name="PromotionTime(" + distribution.name + ")",
             k=distribution.k + 1,
@@ -103,7 +107,7 @@ class PromotionTimeFitter(OptimisedFitMixin, ParametricFitter):
 
     @property
     def canonical_name(self) -> str:
-        return "PromotionTime(" + str(self.latency.canonical_name) + ")"
+        return "PromotionTime(" + str(canonical_name(self.latency)) + ")"
 
     # -- the start of a fit -------------------------------------------------
 

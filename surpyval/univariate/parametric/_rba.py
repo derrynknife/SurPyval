@@ -26,6 +26,7 @@ from typing import Any
 
 import numpy as np
 
+from surpyval.utils.aliases import canonical_name
 from surpyval.utils.validation import check_option
 
 #: The families with an adjustment, and the parameter it multiplies.
@@ -69,7 +70,7 @@ def rba(model: Any, basis: str = "median") -> Any:
     """``Parametric.rba``: the model with its shape or ``sigma``
     adjusted, built from parameters."""
     check_option("basis", basis, RBA_BASES)
-    family = model.dist.canonical_name
+    family = canonical_name(model.dist)
     name = RBA_PARAMETER.get(family)
     if name is None:
         raise ValueError(

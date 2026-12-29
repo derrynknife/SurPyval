@@ -55,6 +55,8 @@ def prior_family(prior: Any) -> tuple[str, tuple] | None:
         )
         if not plain:
             return None
+        if m.dist._own_law():
+            return None
         name = canonical_name(m.dist)
         p = tuple(float(v) for v in np.atleast_1d(m.params))
         hr = float(getattr(m, "hr", 1))
@@ -78,6 +80,8 @@ def applies(
     dist: Any, bound: Any, data: Any, offset: bool, lfp: bool, zi: bool
 ) -> str | None:
     """The conjugate case that applies, or None."""
+    if dist._own_law():
+        return None
     if offset or lfp or zi or bound.spec.joint:
         return None
     free = bound.free_names

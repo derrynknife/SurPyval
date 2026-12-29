@@ -32,6 +32,7 @@ from surpyval.recurrent.parametric._no_best_fit import (
     LIMIT_MARGIN,
     exact_history,
 )
+from surpyval.utils.aliases import is_own
 from surpyval.utils.linalg import finite_lstsq, finite_svd
 from surpyval.utils.no_maximum import warn_no_maximum
 
@@ -101,11 +102,7 @@ def _of_the_package(dist: Any) -> bool:
     """Whether ``dist`` (on an ``EffortClock``, its base) is a model of the
     package: a subclass of the user's own can have another law, of which the
     theorems say nothing."""
-    ours = "surpyval.recurrent.parametric."
-    return all(
-        type(each).__module__.startswith(ours)
-        for each in (dist, getattr(dist, "base", dist))
-    )
+    return is_own(dist)
 
 
 class _Places(NamedTuple):

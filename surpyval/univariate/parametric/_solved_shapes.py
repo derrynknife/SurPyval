@@ -21,6 +21,7 @@ from surpyval.univariate.parametric.fitters.solved_peaks import (
 )
 from surpyval.utils.aliases import is_own
 from surpyval.utils.maximum_proof import not_below_rounding
+from surpyval.utils.own_law import known_class
 
 Array = npt.NDArray
 
@@ -70,7 +71,7 @@ def _family(dist: Any) -> "_Family | None":
         _generalized_gamma_censored,
     )
 
-    name = type(dist).__name__
+    name = known_class(dist)
     if not is_own(dist):
         return None
     if name == "ExpoWeibull_":

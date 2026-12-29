@@ -15,10 +15,14 @@ an explicit name map here.
 def saved_dist(dist: Any) -> Any:
     """What a saved model holds of its intensity model ``dist``: its name,
     or for one with settings of its own (``SplineNHPP``'s knots) a dict of
-    them, which :func:`intensity_dist_by_name` reads."""
+    them, which :func:`intensity_dist_by_name` reads. A subclass of the
+    user's that changes the law is saved under the name of its class, so
+    that it is not read back as the model it is built on (#2360)."""
     if getattr(dist, "name", None) == "Spline NHPP":
         return dist.to_spec()
-    return dist.name
+    from surpyval.recurrent.parametric.counting_process import law_name
+
+    return law_name(dist)
 
 
 def intensity_dist_by_name(name: Any) -> Any:

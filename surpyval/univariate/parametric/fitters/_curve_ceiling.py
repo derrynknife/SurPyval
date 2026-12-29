@@ -65,6 +65,7 @@ from surpyval.utils.enclosures import (
     log1mexp,
     trusted,
 )
+from surpyval.utils.own_law import known_class
 
 Array = npt.NDArray
 
@@ -1151,7 +1152,7 @@ def is_there_a_best(
     >>> is_there_a_best(*fit, proof)
     True
     """
-    if type(dist).__name__ != "Gompertz_":
+    if known_class(dist) != "Gompertz_":
         limit = best_limit(dist, data)
         if limit is None or not limits_bound(dist, data):
             return False

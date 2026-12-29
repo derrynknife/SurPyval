@@ -49,6 +49,7 @@ from surpyval.utils.no_maximum import (
     one_time_refusal,
     touching_refusal,
 )
+from surpyval.utils.own_law import known_class
 
 #: The families of a location and a scale: the law of ``z``, whether they are
 #: on the log of the age, and whether the scale runs off with the location on
@@ -861,11 +862,11 @@ def _law_behind(dist: Any) -> str:
     distribution."""
     if not is_own(dist):
         return ""
-    name = type(dist).__name__
+    name = known_class(dist)
     if name == "DiscreteWeibull_":
         return "Weibull_"
     if name == "DiscretizedFitter":
-        name = type(dist.dist).__name__
+        name = known_class(dist.dist)
     return name if name in _FAMILIES else ""
 
 
@@ -893,7 +894,7 @@ def place_and_spread(dist: Any, params: npt.ArrayLike) -> tuple[float, float]:
     scale of :func:`log_likelihood_of`, from its ``params``."""
     first, second = (float(v) for v in np.asarray(params, dtype=float))
     with np.errstate(all="ignore"):
-        if type(dist).__name__ == "DiscreteWeibull_":
+        if known_class(dist) == "DiscreteWeibull_":
             return -float(np.log(-np.log(first))) / second, 1.0 / second
         if _law_behind(dist) in ("Weibull_", "LogLogistic_"):
             return float(np.log(first)), 1.0 / second
@@ -904,7 +905,7 @@ def params_at(dist: Any, place: float, spread: float) -> npt.NDArray:
     """The ``params`` of the member at ``place`` and ``spread``; a scale too
     small for a float is nan."""
     with np.errstate(all="ignore"):
-        if type(dist).__name__ == "DiscreteWeibull_":
+        if known_class(dist) == "DiscreteWeibull_":
             shape = 1.0 / spread
             return np.array([np.exp(-np.exp(-place * shape)), shape])
         if _law_behind(dist) in ("Weibull_", "LogLogistic_"):
@@ -1126,7 +1127,7 @@ def own_end_proves_none(
     as the share tends to 1, and an ``offset`` leaves the order of the ages
     as it is. A family with an offset that this does not know (a Weibull) can
     have no upper limit on any data, and its fits say so."""
-    name = type(dist).__name__
+    name = known_class(dist)
     ends = np.asarray(data.tr, dtype=float)
     if dist.discrete or not np.isfinite(ends).any() or not is_own(dist):
         return None
@@ -1392,7 +1393,7 @@ def windows_prove_none(dist: Any, data: Any, hr: float = 1.0) -> Answer | None:
         return Answer(refusal=refusal, level=True)
     behind = _law_behind(dist)
     if not behind:
-        if type(dist).__name__ in _GATHER:
+        if known_class(dist) in _GATHER:
             spread = spread_of_any_share(dist)
             if settled(rows) is False:
                 return Answer(refusal=_one_time_explains(dist, rows, spread))
@@ -1555,7 +1556,7 @@ def windows_decide(
     rows = truncated_rows(dist, data)
     if rows is None or not is_own(dist):
         return False
-    behind, name = _law_behind(dist), type(dist).__name__
+    behind, name = _law_behind(dist), known_class(dist)
     if behind and (lfp or zi):
         if lfp:
             rows = rows.where(np.isfinite(rows.end) | np.isfinite(rows.tr))
@@ -1604,7 +1605,7 @@ def _why_level(dist: Any, rows: Rows) -> str | None:
         and (rows.tr == window[1]).all()
     ):
         return None
-    if type(dist).__name__ == "BetaGeometric_" and np.isfinite(window[1]):
+    if known_class(dist) == "BetaGeometric_" and np.isfinite(window[1]):
         low = max(window[0], 0.0)
         even = (at - low) / (window[1] - low)
         if not _share_before(rows) > even + 1e-9:
@@ -1647,7 +1648,7 @@ def limit_to_beat(
     there is a maximum, only where :func:`limits_bound` holds."""
     if offset or lfp or zi or fixed:
         return None
-    if type(dist).__name__ == "Gompertz_" and is_own(dist):
+    if known_class(dist) == "Gompertz_" and is_own(dist):
         # (imported here: it imports this module)
         from .windowed_gompertz import limit_to_beat as of_gompertz
 
@@ -1743,7 +1744,7 @@ def runs_off(dist: Any, limit: Limit) -> tuple[int, ...]:
     to ``limit``."""
     if limit.kind == "one age":
         return (1,)
-    counts = type(dist).__name__ == "DiscreteWeibull_"
+    counts = known_class(dist) == "DiscreteWeibull_"
     if limit.kind == "flat":
         # (a DiscreteWeibull's q is its share of failures in the first step)
         return (1,) if counts else (0, 1)

@@ -68,6 +68,7 @@ from surpyval.univariate.parametric.fitters.windowed_gompertz import limit_of
 from surpyval.utils.aliases import is_own
 from surpyval.utils.enclosures import Iv, trusted
 from surpyval.utils.maximum_proof import not_below_rounding
+from surpyval.utils.own_law import known_class
 
 Array = npt.NDArray
 
@@ -140,12 +141,12 @@ def solvable(dist: Any, data: Any) -> "Curve | None":
     another family, one age alone, ages that differ in their last digits
     (:func:`ages_hidden`), or a failure at the very start of its own
     window (at its end, for a ``GumbelLEV``)."""
-    if not is_own(dist) or type(dist).__name__ not in FAMILIES:
+    if not is_own(dist) or known_class(dist) not in FAMILIES:
         return None
     rows = _rows(dist, data)
     if not len(rows.n) or not trusted():
         return None
-    curve = curve_from(type(dist).__name__, rows)
+    curve = curve_from(known_class(dist), rows)
     if curve is None or np.any(curve.exact & ~(curve.before > 0)):
         return None
     if _nearest(curve) < CLOSE:
@@ -158,7 +159,7 @@ def _rows(dist: Any, data: Any) -> Any:
     window starts at the age 0 or later."""
     rows = truncated_rows(dist, data)
     rows = rows_of(data, dist.support) if rows is None else rows
-    if type(dist).__name__ != _BOTH:
+    if known_class(dist) != _BOTH:
         return rows
     return rows._replace(
         tl=np.maximum(rows.tl, 0.0), start=np.maximum(rows.start, 0.0)
@@ -179,7 +180,7 @@ def ages_hidden(dist: Any, data: Any) -> bool:
     """Whether some ages are so close to each other, beside the last window
     end or age, that none of their digits are left."""
     rows = _rows(dist, data)
-    curve = curve_from(type(dist).__name__, rows) if len(rows.n) else None
+    curve = curve_from(known_class(dist), rows) if len(rows.n) else None
     return curve is not None and _nearest(curve) < CLOSE
 
 
@@ -449,7 +450,7 @@ class _Pieces:
 def _the_limit(dist: Any, data: Any) -> "Limit | None":
     """The best limit of the likelihood; ``None`` where none is known to be
     the best of them."""
-    if type(dist).__name__ == _BOTH:
+    if known_class(dist) == _BOTH:
         rows = _rows(dist, data)
         # (none is, if one age explains every row)
         return None if settled(rows) is False else limit_of(rows)

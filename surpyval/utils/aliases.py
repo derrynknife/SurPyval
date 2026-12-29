@@ -18,7 +18,11 @@ Examples
 ('Gauss', 'Normal')
 """
 
+from collections.abc import Collection
+from functools import lru_cache
 from typing import Any
+
+from .own_law import family_of, is_a_law, law_unchanged
 
 __all__ = [
     "DISTRIBUTION_ALIASES",
@@ -49,43 +53,129 @@ def canonical_name(dist: Any) -> Any:
     else its ``name`` (``None`` when it has none). A name that is an alias
     (``"Gauss"``, ``"Galton"``, matched without regard to case) gives the
     canonical name (``"Normal"``, ``"LogNormal"``), any other name itself.
+
+    What is known of a distribution is kept by this name. One whose functions
+    were changed after it was made still has the ``name`` of SurPyval's, and
+    gives ``"Weibull (changed)"``, as one of a class with changed functions
+    is named when it is made.
     """
     if not isinstance(dist, str):
         canon = getattr(dist, "canonical_name", None)
-        if isinstance(canon, str):
-            return canon
-        return getattr(dist, "name", None)
+        if not isinstance(canon, str):
+            return getattr(dist, "name", None)
+        family = _name_of(family_of(dist))
+        if family is not None and canon == family:
+            changed = getattr(dist, "_functions_changed", None)
+            if changed is not None and changed():
+                return f"{canon} (changed)"
+        return canon
     return _LOWER.get(dist.lower(), dist)
 
 
 def is_own(dist: Any) -> bool:
     """Whether ``dist`` is one of SurPyval's own distributions, or processes
-    of events, which are what its theorems are about. A user's subclass, or
-    custom distribution, can have any name, and any density under it. (Of a
-    distribution made of another, a ``Discretize`` or a ``PromotionTime``,
-    both have to be.)
+    of events, which are what its theorems are about. A user's subclass is
+    one as long as nothing of the law is changed, whatever its name
+    (``utils.own_law.law_unchanged``); one that changes a function, the
+    support or the range of a parameter is not, nor is a custom distribution.
+    (Of a distribution made of another, a ``Discretize`` or a
+    ``PromotionTime``, both have to be.)
 
     Examples
     --------
     >>> import surpyval as surv
     >>> from surpyval.utils.aliases import is_own
+    >>> class Same(type(surv.Weibull)):
+    ...     __module__ = "mine"
     >>> class Mine(type(surv.Weibull)):
     ...     __module__ = "mine"
-    >>> is_own(surv.Weibull), is_own(Mine("Weibull"))
-    (True, False)
+    ...     def Hf(self, x, *p):
+    ...         return super().Hf(x, *p) / 2
+    >>> is_own(surv.Weibull), is_own(Same("Weibull")), is_own(Mine("Mine"))
+    (True, True, False)
     """
     from surpyval.univariate.parametric.parametric import (
         is_custom_distribution,
     )
 
-    module = f"{type(dist).__module__}."
-    ours = module.startswith("surpyval.")
-    if not ours or module.startswith("surpyval.tests."):
+    if is_a_law(dist):
+        if not law_unchanged(dist):
+            return False
+    elif family_of(dist) is not type(dist):
         return False
-    within = (getattr(dist, "dist", None), getattr(dist, "latency", None))
+    within = [getattr(dist, "dist", None), getattr(dist, "latency", None)]
+    if is_a_law(dist):  # (a process in two pieces, or on another clock)
+        within.append(getattr(dist, "base", None))
     return not is_custom_distribution(dist) and all(
         is_own(inner) for inner in within if inner is not None
     )
+
+
+@lru_cache(maxsize=None)
+def _name_of(family: "type | None") -> "str | None":
+    import surpyval
+
+    for name, law in list(vars(surpyval).items()):
+        if type(law) is family and name not in DISTRIBUTION_ALIASES:
+            return name
+    return None
+
+
+def family_name(dist: Any) -> str:
+    """The canonical name of the family that ``dist`` is built on, changed or
+    not: what its parameters are called and mean, and nothing that is known
+    of its law. That of a law on no family is its own.
+
+    Examples
+    --------
+    >>> import surpyval as surv
+    >>> from surpyval.utils.aliases import canonical_name, family_name
+    >>> class Mine(type(surv.Weibull)):
+    ...     __module__ = "mine"
+    ...     def Hf(self, x, *p):
+    ...         return super().Hf(x, *p) / 2
+    >>> canonical_name(Mine("Mine")), family_name(Mine("Mine"))
+    ('Mine', 'Weibull')
+    """
+    return str(_name_of(family_of(dist)) or canonical_name(dist) or "")
+
+
+def name_of_the_family(dist: Any) -> "str | None":
+    """The canonical name of the distribution of SurPyval's that ``dist`` is
+    under a name of the user's; ``None`` where it is none, or a changed one.
+    What is known of the family is kept by that name."""
+    name = _name_of(family_of(dist))
+    if name is None or name == dist.name or not is_own(dist):
+        return None
+    return name
+
+
+def name_here(dist: Any, names: "Collection[str]") -> "str | None":
+    """The name by which the package has ``dist``, where that is one of
+    ``names`` and nothing of its law is changed; else ``None``. For a model
+    that is made of the package's own distribution of that name."""
+    import surpyval
+
+    if canonical_name(dist) not in names or not is_own(dist):
+        return None
+    if type(getattr(surpyval, dist.name, None)) is family_of(dist):
+        return str(dist.name)
+    return str(canonical_name(dist))
+
+
+def called(dist: Any) -> str:
+    """What a refusal calls ``dist``: its name, and that it is not the
+    package's where it has the name of one."""
+    name = str(getattr(dist, "name", None))
+    changed = "changed)" not in name and name_is_ours(name)
+    return f"{name} (changed)" if changed and not is_own(dist) else name
+
+
+def name_is_ours(name: str) -> bool:
+    """Whether the package has a distribution of that name."""
+    import surpyval
+
+    return is_a_law(getattr(surpyval, name, None))
 
 
 def ours_behind(dist: Any) -> Any:
@@ -101,6 +191,8 @@ def ours_behind(dist: Any) -> Any:
     >>> from surpyval.utils.aliases import ours_behind
     >>> class Mine(type(surv.Weibull)):
     ...     __module__ = "mine"
+    ...     def Hf(self, x, *p):
+    ...         return super().Hf(x, *p) / 2
     >>> ours_behind(Mine("Mine")) is surv.Weibull
     True
     """
@@ -115,7 +207,7 @@ def ours_behind(dist: Any) -> Any:
         inner = ours_behind(dist.dist)
         return None if inner is None else DiscretizedFitter(inner)
     for cls in type(dist).__mro__:
-        for law in vars(surpyval).values():
+        for law in list(vars(surpyval).values()):
             if type(law) is cls and is_own(law):
                 named = getattr(surpyval, str(canonical_name(law)), None)
                 return named if type(named) is cls else law
@@ -140,7 +232,7 @@ def own_name(dist: Any) -> str:
     """
     if dist is None or not is_own(dist):
         return ""
-    return str(getattr(dist, "name", ""))
+    return name_of_the_family(dist) or str(getattr(dist, "name", ""))
 
 
 def canonical_life_model_name(life_model: Any) -> Any:

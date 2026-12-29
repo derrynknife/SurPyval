@@ -63,8 +63,7 @@ def _one_shape(dist: Any) -> tuple[Any, str] | None:
 
     base = dist.base if type(dist) is EffortClock else dist
     kind = _kind(base)
-    ours = type(base).__module__.startswith("surpyval.recurrent.parametric.")
-    if not ours or (kind != "MusaOkumoto" and kind not in _TILTED):
+    if kind != "MusaOkumoto" and kind not in _TILTED:
         return None
     return base, kind
 
