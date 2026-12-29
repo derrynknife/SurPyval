@@ -42,7 +42,8 @@ def _theorems() -> Any:
     return module
 
 
-READ, QUOTING = _theorems().READ, _theorems().QUOTING
+_LISTS = _theorems()
+READ, QUOTING, LEAN = _LISTS.READ, _LISTS.QUOTING, _LISTS.LEAN
 
 MEASURES = {
     "likelihood": "Likelihood",
@@ -64,7 +65,7 @@ STATEMENTS = {
 
 
 #: How a claim can be known. The words come from :func:`_grounds` alone.
-GROUNDS = ("proven", "written, not read", "argued")
+GROUNDS = ("proven", "worked out, not checked by Lean", "argued")
 
 
 def _record() -> dict[str, Any]:
@@ -72,11 +73,18 @@ def _record() -> dict[str, Any]:
     if other := set(found) - {"row", "line"}:
         raise ValueError(
             f"{RECORD_PATH.name} has {sorted(other)} beside its rows and "
-            "lines. The theorems that somebody has read are in "
-            "surpyval/utils/theorems.py."
+            "lines. The theorems that somebody has read, or that Lean has "
+            "checked, are in surpyval/utils/theorems.py."
         )
+    for row in found.get("row", []):
+        for statement, names in row.get("lean", {}).items():
+            places = row.get("proofs", {}).get(statement)
+            _checked(places, names, row["models"])
     for line in found.get("line", []):
-        for window, kinds in line.get("proofs", {}).items():
+        for window, kinds in (
+            *line.get("proofs", {}).items(),
+            *line.get("lean", {}).items(),
+        ):
             by_cell = (
                 window in ("none", *WINDOWS)
                 and isinstance(kinds, dict)
@@ -97,12 +105,37 @@ def record() -> list[dict[str, Any]]:
     return _record()["row"]
 
 
-def _grounds(places: "list[str] | None") -> str:
-    """How a claim is known that rests on the theorems ``places``:
-    ``"proven"`` where somebody has read the proof of each."""
-    if not places:
-        return "argued"
-    return "proven" if set(places) <= READ else "written, not read"
+def _checked(places: "list[str] | None", names: list[str], of: str) -> None:
+    """Refuse the Lean theorems ``names`` for a claim that rests on
+    ``places`` where the list of what Lean has does not bear them out."""
+    known = {name for by in LEAN.values() for each in by for name in each.by}
+    if other := sorted(set(names) - known):
+        raise ValueError(
+            f"{of[:40]!r}: {other} are not in LEAN (surpyval/utils/"
+            "theorems.py). Add them there to the theorem that they check."
+        )
+    here = {
+        name
+        for place in places or ()
+        for each in LEAN.get(place, ())
+        for name in each.by
+    }
+    if not names or not set(names) <= here:
+        raise ValueError(
+            f"{of[:40]!r}: {sorted(set(names) - here)} are not what Lean has "
+            f"of {places}."
+        )
+
+
+def _grounds(
+    places: "list[str] | None", names: "list[str] | None" = None
+) -> str:
+    """How a claim is known that rests on the theorems ``places`` of the
+    documentation: ``"proven"`` where Lean has checked the whole of it, by
+    its theorems ``names``."""
+    if names:
+        return GROUNDS[0]
+    return GROUNDS[1] if places else GROUNDS[2]
 
 
 def _linked(places: list[str]) -> str:
@@ -111,20 +144,32 @@ def _linked(places: list[str]) -> str:
     return ", ".join(f":doc:`{name} </{page}>`" for page, _, name in split)
 
 
-def _said(places: "list[str] | None", mark: str = "") -> str:
+def _said(
+    places: "list[str] | None",
+    mark: str = "",
+    names: "list[str] | None" = None,
+) -> str:
     """The grounds in words, with the theorems."""
-    word = f"{mark}{_grounds(places)}{mark}"
+    word = f"{mark}{_grounds(places, names)}{mark}"
     if set(places or ()) & QUOTING:
         word += ", given a quoted theorem not yet compared with its source"
     return f"{word}: {_linked(places)}" if places else word
 
 
 def _filled(text: str) -> str:
-    """A text of the record with its theorems, ``[[page: Theorem 1]]``, in
-    words."""
-    return re.sub(
-        r"\[\[(.+?)\]\]", lambda found: _said(found[1].split("; ")), text
-    )
+    """A text of the record with its theorems, ``[[page: Theorem 1]]``, or
+    ``[[page: Theorem 1 | lean_name, other_name]]`` where Lean has checked
+    what is said, in words."""
+
+    def said(found: "re.Match[str]") -> str:
+        pages, _, checked = found[1].partition(" | ")
+        places = pages.split("; ")
+        names = checked.split(", ") if checked else []
+        if names:
+            _checked(places, names, text)
+        return _said(places, names=names)
+
+    return re.sub(r"\[\[(.+?)\]\]", said, text)
 
 
 def _where(places: list[str]) -> str:
@@ -175,16 +220,18 @@ def _needs(add: Any, rows: list[dict[str, Any]]) -> None:
     for row in known:
         add(f"- **{row['models'].replace('`', '')}** ({row['data']})")
         add("")
-        proofs = row.get("proofs", {})
-        of_none = proofs.get("none")
+        proofs, lean = row.get("proofs", {}), row.get("lean", {})
+        of_none, by_none = proofs.get("none"), lean.get("none")
         if of_none is None and "needs" not in row:
-            of_none = proofs.get("existence")
+            of_none, by_none = proofs.get("existence"), lean.get("existence")
         if "needs" in row:
-            said = _said(proofs.get("existence"), "*")
+            said = _said(proofs.get("existence"), "*", lean.get("existence"))
             add(f"  - *{NEEDS[row['needs_is']]}:* ({said}) {row['needs']}")
         if "none_where" in row:
-            said = _said(of_none, "*")
+            said = _said(of_none, "*", by_none)
             add(f"  - *There is none where:* ({said}) {row['none_where']}")
+        if "beside" in row:
+            add(f"  - *Beside* (*{GROUNDS[1]}*): {row['beside']}")
         if row.get("rounding") == "enclosed":
             add(
                 "  - *Rounding:* the numbers that the fit's ceiling rests on "
@@ -199,6 +246,27 @@ def _needs(add: Any, rows: list[dict[str, Any]]) -> None:
             if key in row:
                 fits = ", ".join(f"``{text}``" for text in row[key])
                 add(f"  - *{words}:* {fits}")
+        add("")
+
+
+def _in_lean(add: Any, rows: list[dict[str, Any]]) -> None:
+    """The Lean theorems behind each row, and what they have of a claim that
+    they do not have whole."""
+    known = [row for row in rows if {"lean", "lean_part"} & row.keys()]
+    if not known:
+        return
+    add("*What Lean has checked*")
+    add("")
+    titles = {**STATEMENTS, "none": "Which data have none?"}
+    for row in known:
+        add(f"- **{row['models'].replace('`', '')}** ({row['data']})")
+        add("")
+        for statement, title in titles.items():
+            if names := row.get("lean", {}).get(statement):
+                said = ", ".join(f"``{name}``" for name in names)
+                add(f"  - *{title}* {said}")
+            if part := row.get("lean_part", {}).get(statement):
+                add(f"  - *{title}* In part only. {part}")
         add("")
 
 
@@ -235,7 +303,10 @@ def _status(row: dict[str, Any], statement: str) -> str:
     """How the claim of a statement is known, or ``"open"``."""
     if not _claim(row, statement):
         return "open"
-    return _grounds(row.get("proofs", {}).get(statement))
+    return _grounds(
+        row.get("proofs", {}).get(statement),
+        row.get("lean", {}).get(statement),
+    )
 
 
 def _cell(row: dict[str, Any], statement: str) -> str:
@@ -245,7 +316,8 @@ def _cell(row: dict[str, Any], statement: str) -> str:
     if not claim:
         return "Open"
     places = row.get("proofs", {}).get(statement)
-    text = f"{claim}, {_said(places, '*')}"
+    names = row.get("lean", {}).get(statement)
+    text = f"{claim}, {_said(places, '*', names)}"
     if statement == "fit":
         notes = [row.get("on", "")]
         if "peak" in row and row["peak"] != "no":
@@ -263,8 +335,8 @@ def _totals(add: Any, rows: list[dict[str, Any]]) -> None:
             counts[_status(row, statement)] += len(row.get("cases", []))
         kinds = (*GROUNDS, "open")
         body.append([title, *(str(counts[kind]) for kind in kinds)])
-    header = ["", *(kind.capitalize() for kind in kinds)]
-    _table(add, header, body, [48, 13, 13, 13, 13])
+    header = ["", *(kind[0].upper() + kind[1:] for kind in kinds)]
+    _table(add, header, body, [40, 12, 24, 12, 12])
 
 
 def render() -> str:
@@ -322,21 +394,29 @@ def render() -> str:
     )
     add("")
     add(
-        "Each answer is *proven*; *written, not read*; *argued*; or *open*. "
-        "It is **proven** only by the written theorems that it names, whose "
-        "proofs can be read with pencil and paper, and have been, by somebody "
-        "who did not write them. Until then it is **written, not read**. It "
-        "is **argued** where the reasoning is in the "
+        "Each answer is *proven*; *worked out, not checked by Lean*; "
+        "*argued*; or *open*. It is **proven** only where the whole of it, "
+        "for all the data of the row, has been checked by `Lean "
+        "<https://lean-lang.org>`__, a program that accepts a proof only if "
+        "nothing is missing. The names of the Lean theorems are under each "
+        "table; they are in ``docs/proofs/lean`` of the source repository. "
+        "It is **worked out, not checked by Lean** where it rests on the "
+        "theorems that it names, which are written out with their proofs in "
+        "this documentation. These can be wrong. Where Lean has a part of "
+        "one, the part is named under the table. "
+        "It is **argued** where the reasoning is in the "
         "code's documentation or a chapter of the guide and has not been "
-        "written out so. A few proofs rest on a theorem quoted from "
-        "elsewhere that has not been compared with its source, and say so. "
-        "No number of samples makes any of them. *Open* is no "
+        "written out so. Some of what is worked out rests on a theorem "
+        "quoted from elsewhere that has not been compared with its source, "
+        "and says so. No number of samples makes any of them. *Open* is no "
         "sign of a fault in the fit. A known hazard ratio (``hr=``) is left "
-        "out of every row."
+        "out of every row. :doc:`What Is Proven` has the first kind on one "
+        "page."
     )
     add("")
     add(
-        "The theorems are about exact numbers, and a computer rounds. What a "
+        "The theorems, those of Lean too, are about exact numbers and not "
+        "about the program, and a computer rounds. What a "
         "fit is told by, its ceiling, leaves room for that, and how much is "
         "an estimate of the rounding and no bound on it, but where the text "
         "under a table says that the numbers are enclosed."
@@ -373,7 +453,9 @@ def render() -> str:
             ],
             [20, 12, 8, 12, 9, 9, 17, 13],
         )
-        _needs(add, [row for row in rows if row["section"] == section])
+        here = [row for row in rows if row["section"] == section]
+        _needs(add, here)
+        _in_lean(add, here)
     return "\n".join(lines).rstrip() + "\n"
 
 
@@ -431,31 +513,48 @@ TABLES: dict[str, tuple[str, list[str], list[int]]] = {
 }
 
 
-def _words(state: str, proofs: dict[str, list[str]], on: str = "") -> str:
+def _words(state: str, proofs: dict[str, Any], on: str = "") -> str:
     """A state in the words of the page, with the grounds of each claim."""
+
+    def grounds(claim: str) -> str:
+        names = proofs.get("lean", {}).get(claim)
+        if names:
+            _checked(proofs.get(claim), names, state)
+        return _said(proofs.get(claim), names=names)
+
     checked = {
         "tested": "Condition checked",
         "mostly tested": "Condition mostly checked",
     }
     if state == "none":
-        return f"No solution ({_said(proofs.get('existence'))})"
+        return f"No solution ({grounds('existence')})"
     if state in ("open", "not taken"):
         return state[0].upper() + state[1:]
     before, _, after = state.rpartition(", ")
     said = []
     if after != "proven" or before:
         condition = checked[before or after]
-        said.append(f"{condition} ({_said(proofs.get('existence'))})")
+        said.append(f"{condition} ({grounds('existence')})")
     if after == "proven":
-        said.append(
-            f"fit shown to be the best{on} ({_said(proofs.get('fit'))})"
-        )
+        said.append(f"fit shown to be the best{on} ({grounds('fit')})")
     text = "; ".join(said)
     return text[0].upper() + text[1:]
 
 
+def _of_cells(line: dict[str, Any], window: str) -> dict[str, dict[str, Any]]:
+    """The theorems of each cell of a line, with those of Lean."""
+    found = line.get("proofs", {}).get(window, {})
+    lean = line.get("lean", {}).get(window, {})
+    if not set(lean) <= set(found):
+        raise ValueError(f"{line['models'][:40]!r}: Lean's names alone")
+    return {
+        kind: {**claims, **({"lean": lean[kind]} if kind in lean else {})}
+        for kind, claims in found.items()
+    }
+
+
 def _over_kinds(
-    states: dict[str, str], proofs: dict[str, dict[str, list[str]]]
+    states: dict[str, str], proofs: dict[str, dict[str, Any]]
 ) -> str:
     """One cell for the four kinds of rows: what holds of all that the
     family takes, and the kinds on which the fit is settled besides."""
@@ -491,9 +590,9 @@ def solution_table(name: str) -> str:
     caption, header, widths = TABLES[name]
     body = []
     for line in (e for e in record["line"] if e["table"] == name):
-        notes, proofs = line.get("notes", {}), line.get("proofs", {})
+        notes = line.get("notes", {})
         if name == "without":
-            of = proofs.get("none", {})
+            of = _of_cells(line, "none")
             cells = [
                 _words(line["cells"]["none"][kind], of.get(kind, {}))
                 + (f" ({notes[kind]})" if kind in notes else "")
@@ -501,7 +600,7 @@ def solution_table(name: str) -> str:
             ]
         elif name == "with":
             cells = [
-                _over_kinds(line["cells"][w], proofs.get(w, {}))
+                _over_kinds(line["cells"][w], _of_cells(line, w))
                 for w in WINDOWS
             ]
         elif name == "checking":
