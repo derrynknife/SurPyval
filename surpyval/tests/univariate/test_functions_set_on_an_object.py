@@ -213,3 +213,35 @@ def test_no_fitter_of_the_package_sets_its_own():
     assert len(fitters) > 30
     for fitter in fitters:
         assert not has_functions_set(fitter), fitter
+
+
+@pytest.mark.parametrize("make", [_on_the_object, _as_a_subclass])
+@pytest.mark.parametrize("name", ["Exponential", "Normal", "LogNormal"])
+def test_a_closed_form_is_of_its_own_law(name, make):
+    """The fit was the package's own answer, for half of its hazard: with no
+    failure running, a log-likelihood 3.9 below the best."""
+    law, x = getattr(sp, name), np.arange(2.0, 14.0)
+    model = make(law).fit(x)
+    best = model.neg_ll()
+    for i in range(len(model.params)):
+        for step in (0.99, 1.01):
+            there = np.array(model.params)
+            there[i] *= step
+            other = make(law).from_params(there)
+            assert -np.sum(np.log(other.df(x))) > best
+    if name == "Exponential":
+        # (half the hazard of twice the rate)
+        rate = sp.Exponential.fit(x).params[0]
+        np.testing.assert_allclose(model.params[0], 2 * rate, rtol=1e-5)
+        with pytest.raises(ValueError, match="distribution of your own"):
+            model.param_cb("lambda", method="exact")
+
+
+def test_a_subclass_that_adds_nothing_to_the_law_keeps_the_closed_form():
+    class Renamed(type(sp.Exponential)):
+        pass
+
+    law = copy.copy(sp.Exponential)
+    law.__class__ = Renamed
+    model = law.fit(np.arange(2.0, 14.0))
+    assert model.optimizer == "closed-form"
