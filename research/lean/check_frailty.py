@@ -1,8 +1,8 @@
 """The definitions of the Lean files on shared frailty, tried against the
 package on random samples: ``mass``, ``Data.logLik`` and ``Cox.PL`` written
 out here as in ``FrailtyDefinitions.lean``, ``FrailtyModels.lean``,
-``FrailtyInspected.lean``, ``FrailtyCox.lean``, ``FrailtyCoxFit.lean`` and
-``FrailtyLate.lean``.
+``FrailtyInspected.lean``, ``FrailtyCox.lean``, ``FrailtyCoxFit.lean``,
+``FrailtyLate.lean`` and ``lap`` as in ``FrailtyLaplace.lean``.
 
     python3 research/lean/check_frailty.py
 """
@@ -11,6 +11,7 @@ import warnings
 
 import numpy as np
 from scipy.integrate import quad
+from scipy.optimize import minimize
 from scipy.special import gammaln
 
 import surpyval as sp
@@ -163,6 +164,40 @@ def cox(rng, ties):
     return a2 - a1, b2 - b1
 
 
+def partial_curve(x, c, z, g, beta, b, ties):
+    """``info``: minus the second derivative of ``Cox.PL`` in the effects."""
+    eta = np.exp(z @ beta + b[g])
+    out = np.zeros((b.size, b.size))
+    for t in np.unique(x[c == 0]):
+        risk, failed = x >= t, (x == t) & (c == 0)
+        for j in range(failed.sum()):
+            left = j / failed.sum() if ties == "efron" else 0.0
+            weight = np.where(risk, 1.0, 0.0) - left * failed
+            part = np.bincount(g, weights=weight * eta, minlength=b.size)
+            part = part / part.sum()
+            out += np.diag(part) - np.outer(part, part)
+    return out
+
+
+def laplace(rng, ties):
+    """The criterion with one random intercept: ``lap``, at the package's
+    best variance, the best effects found here."""
+    x, c, z, g = sample(rng)
+    x = np.ceil(x)
+    model = sp.CoxMixedEffects.fit(x, Z=z, c=c, groups=g, tie_method=ties)
+    variance = float(model.variance_components()["variance"].iloc[0])
+    k, p = g.max() + 1, z.shape[1]
+
+    def loss(q):
+        b = q[p:]
+        return -partial(x, c, z, g, q[:p], b, ties) + b @ b / 2 / variance
+
+    best = minimize(loss, np.zeros(p + k), method="BFGS", tol=1e-10)
+    curve = partial_curve(x, c, z, g, best.x[:p], best.x[p:], ties)
+    det = np.linalg.slogdet(np.eye(k) + variance * curve)[1]
+    return model.log_likelihood, -best.fun - det / 2, variance
+
+
 def late(rng, family, shaped):
     """The same with late entry by groups: ``Late.lateLik``."""
     x, c, z, g = sample(rng)
@@ -224,3 +259,14 @@ if __name__ == "__main__":
         for _ in range(3):
             theirs, ours = cox(rng, ties)
             print("cox", ties, theirs, ours, f"{theirs - ours:.1e}")
+    for ties in ("breslow", "efron"):
+        for _ in range(3):
+            theirs, ours, variance = laplace(rng, ties)
+            print(
+                "laplace",
+                ties,
+                round(variance, 3),
+                theirs,
+                ours,
+                f"{theirs - ours:.1e}",
+            )
