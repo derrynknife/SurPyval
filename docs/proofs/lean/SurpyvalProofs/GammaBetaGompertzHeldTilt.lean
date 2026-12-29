@@ -128,19 +128,27 @@ lemma point_concave (B : Base m s) (y c : ℝ) : AnalyticOnNhd ℝ (fun k => c +
 
 /-! ## The rows -/
 
-/-- A family whose law of `y(x)` has the density `e^{k y} m(y)` over its integral, for the ages `A`. -/
-structure Tilts (m : ℝ → ℝ) (s A : Set ℝ) (y c : ℝ → ℝ) (d S : ℝ → ℝ → ℝ) : Prop where
+/-- Cutting the law to `U` does not make its variance higher, and leaves something. -/
+structure Less (m : ℝ → ℝ) (U : Set ℝ) : Prop where
+  meas : MeasurableSet U
+  spread : ∀ k, 0 < k → GeneralSpread.spread (U.indicator (tilt m k)) ≤ GeneralSpread.spread (tilt m k)
+  mass : ∀ k, 0 < k → 0 < ∫ z in U, tilt m k z
+
+/-- A family whose law of `y(x)` has the density `e^{k y} m(y)` over its integral, for the ages `A`. The unit outlives `x` when `y` is in `T x`, which is what is above, or below, `y(x)`. -/
+structure Tilts (m : ℝ → ℝ) (s A : Set ℝ) (y c : ℝ → ℝ) (T : ℝ → Set ℝ) (d S : ℝ → ℝ → ℝ) : Prop where
   base : Base m s
   ne : s.Nonempty
   into : ∀ x ∈ A, y x ∈ s
-  up : ∀ x ∈ A, ∀ x' ∈ A, x < x' → y x < y x'
+  runs : ∀ x ∈ A, Less m (T x)
+  fails : ∀ x ∈ A, Less m (T x)ᶜ
+  between : ∀ x ∈ A, ∀ x' ∈ A, x < x' → T x' ⊆ T x ∧ Less m (T x \ T x')
   c0 : ∀ x ∈ A, 0 < c x
   start : ∀ k, 0 < k → S k 0 = 1
   gone : ∀ k, 0 < k → ∀ x ∉ A, 0 < x → S k x = 0
-  surv : ∀ k, 0 < k → ∀ x ∈ A, S k x = (∫ z in Ioi (y x), tilt m k z) / ∫ z, tilt m k z
+  surv : ∀ k, 0 < k → ∀ x ∈ A, S k x = (∫ z in T x, tilt m k z) / ∫ z, tilt m k z
   dens : ∀ k, 0 < k → ∀ x ∈ A, d k x = c x * (tilt m k (y x) / ∫ z, tilt m k z)
 
-variable {A : Set ℝ} {y c : ℝ → ℝ} {d S : ℝ → ℝ → ℝ}
+variable {A : Set ℝ} {y c : ℝ → ℝ} {T : ℝ → Set ℝ} {d S : ℝ → ℝ → ℝ}
 
 lemma mass_pos (B : Base m s) (hk : 0 < k) {T : Set ℝ} {p q : ℝ} (hpq : p < q) (hT : Ioo p q ⊆ T) (hs : Ioo p q ⊆ s) : 0 < ∫ z in T, tilt m k z := by
   have t0 : ∀ z, 0 ≤ tilt m k z := fun z => mul_nonneg (exp_pos _).le (B.nonneg z)
@@ -152,11 +160,35 @@ lemma near (B : Base m s) {z : ℝ} (hz : z ∈ s) : ∃ ε > 0, Ioo (z - ε) (z
   obtain ⟨ε, hε, n⟩ := Metric.isOpen_iff.1 B.isOpen z hz
   exact ⟨ε, hε, fun x hx => n (by rw [Metric.mem_ball, Real.dist_eq, abs_lt]; constructor <;> linarith [hx.1, hx.2])⟩
 
+lemma spread_ae (q : ℝ → ℝ) {U V : Set ℝ} (hU : MeasurableSet U) (hV : MeasurableSet V) (e : U =ᵐ[volume] V) : GeneralSpread.spread (U.indicator q) = GeneralSpread.spread (V.indicator q) := by
+  have k : ∀ g : ℝ → ℝ, ∫ x, g x * U.indicator q x = ∫ x, g x * V.indicator q x := fun g => by
+    have a : ∀ {W : Set ℝ}, MeasurableSet W → ∫ x, g x * W.indicator q x = ∫ x in W, g x * q x := fun hW => by
+      rw [← integral_indicator hW]; exact integral_congr_ae (Eventually.of_forall fun x => by simp only [indicator]; split_ifs <;> simp)
+    rw [a hU, a hV]; exact setIntegral_congr_set e
+  have k0 := k fun _ => 1
+  simp only [one_mul] at k0
+  unfold GeneralSpread.spread; rw [k (fun x => x ^ 2), k (fun x => x), k0]
+
+/-- What is above, below or between places inside is such a cut, with or without its ends. -/
+lemma less_cuts (B : Base m s) : (∀ p ∈ s, Less m (Ioi p) ∧ Less m (Iic p) ∧ Less m (Iio p) ∧ Less m (Ici p)) ∧ ∀ p ∈ s, ∀ q ∈ s, p < q → Less m (Ioc p q) ∧ Less m (Ico p q) := by
+  have cuts := fun k (hk : 0 < k) => cut_spread (tilt_good B hk)
+  have more : ∀ {U V : Set ℝ}, MeasurableSet V → V =ᵐ[volume] U → Less m U → Less m V := fun hV e h =>
+    ⟨hV, fun k hk => by rw [spread_ae _ hV h.meas e]; exact h.spread k hk, fun k hk => by rw [setIntegral_congr_set e]; exact h.mass k hk⟩
+  have a : ∀ p ∈ s, Less m (Ioi p) := fun p hp => by
+    obtain ⟨ε, he, n⟩ := near B hp
+    exact ⟨measurableSet_Ioi, fun k hk => (cuts k hk).2.1 p hp, fun k hk => mass_pos B hk (by linarith : p < p + ε) (fun z hz => hz.1) fun z hz => n ⟨by linarith [hz.1], hz.2⟩⟩
+  have b : ∀ p ∈ s, Less m (Iio p) := fun p hp => by
+    obtain ⟨ε, he, n⟩ := near B hp
+    exact ⟨measurableSet_Iio, fun k hk => (cuts k hk).1 p hp, fun k hk => mass_pos B hk (by linarith : p - ε < p) (fun z hz => hz.2) fun z hz => n ⟨hz.1, by linarith [hz.2]⟩⟩
+  have c : ∀ p ∈ s, ∀ q ∈ s, p < q → Less m (Ioo p q) := fun p hp q hq h =>
+    ⟨measurableSet_Ioo, fun k hk => by have := (cuts k hk).2.2 p hp q hq h; rwa [indicator_indicator, Ioi_inter_Iio] at this, fun k hk => mass_pos B hk h Subset.rfl fun z hz => B.conn.out hp hq ⟨hz.1.le, hz.2.le⟩⟩
+  exact ⟨fun p hp => ⟨a p hp, more measurableSet_Iic Iio_ae_eq_Iic.symm (b p hp), b p hp, more measurableSet_Ici Ioi_ae_eq_Ici.symm (a p hp)⟩,
+    fun p hp q hq h => ⟨more measurableSet_Ioc Ioo_ae_eq_Ioc.symm (c p hp q hq h), more measurableSet_Ico Ioo_ae_eq_Ico.symm (c p hp q hq h)⟩⟩
+
 /-- Each row's term is concave and analytic in the exponent. -/
-lemma tilts_row (F : Tilts m s A y c d S) (A0 : ∀ x ∈ A, 0 < x) {row : Row} (h : InAges A row) :
+lemma tilts_row (F : Tilts m s A y c T d S) (A0 : ∀ x ∈ A, 0 < x) {row : Row} (h : InAges A row) :
     AnalyticOnNhd ℝ (fun k => log (lawSeen (d k) (S k) row)) (Ioi 0) ∧ ConcaveOn ℝ (Ioi 0) fun k => log (lawSeen (d k) (S k) row) := by
   have B := F.base
-  have cuts := fun k (hk : 0 < k) => cut_spread (tilt_good B hk)
   obtain ⟨z₀, hz₀⟩ := F.ne
   obtain ⟨ε₀, e0, n0⟩ := near B hz₀
   have whole : ∀ k, 0 < k → 0 < ∫ z, tilt m k z := fun k hk => by
@@ -165,21 +197,15 @@ lemma tilts_row (F : Tilts m s A y c d S) (A0 : ∀ x ∈ A, 0 < x) {row : Row} 
   -- from a formula on `k > 0`
   have move : ∀ {f g : ℝ → ℝ}, (∀ k, 0 < k → f k = g k) → (AnalyticOnNhd ℝ f (Ioi 0) ∧ ConcaveOn ℝ (Ioi 0) f) → AnalyticOnNhd ℝ g (Ioi 0) ∧ ConcaveOn ℝ (Ioi 0) g := fun {f g} e h =>
     ⟨fun k hk => (h.1 k hk).congr (by filter_upwards [isOpen_Ioi.mem_nhds hk] with t ht using e t ht), h.2.congr fun k hk => e k hk⟩
-  have quot : ∀ {U : Set ℝ}, (∀ k, 0 < k → 0 < ∫ z in U, tilt m k z) → ∀ k, 0 < k → logMass m U k - logMass m univ k = log ((∫ z in U, tilt m k z) / ∫ z, tilt m k z) := fun hU k hk => by
-    unfold logMass; rw [setIntegral_univ, log_div (hU k hk).ne' (whole k hk).ne']
-  have split : ∀ k, 0 < k → ∀ x ∈ A, 1 - S k x = (∫ z in Iio (y x), tilt m k z) / ∫ z, tilt m k z := fun k hk x hx => by
-    have i := B.int k hk
-    have e := setIntegral_union (Iic_disjoint_Ioi (le_refl (y x))) measurableSet_Ioi i.integrableOn i.integrableOn
-    rw [Iic_union_Ioi, setIntegral_univ, integral_Iic_eq_integral_Iio] at e
-    rw [F.surv k hk x hx, eq_div_iff (whole k hk).ne', sub_mul, one_mul, div_mul_cancel₀ _ (whole k hk).ne', e]; ring
-  have runs : ∀ x ∈ A, AnalyticOnNhd ℝ (fun k => log (S k x)) (Ioi 0) ∧ ConcaveOn ℝ (Ioi 0) fun k => log (S k x) := fun x hx => by
-    obtain ⟨ε, he, n⟩ := near B (F.into x hx)
-    have p : ∀ k, 0 < k → 0 < ∫ z in Ioi (y x), tilt m k z := fun k hk => mass_pos B hk (by linarith : y x < y x + ε) (fun z hz => hz.1) fun z hz => n ⟨by linarith [hz.1], hz.2⟩
-    exact move (fun k hk => by rw [quot p k hk, F.surv k hk x hx]) (chance_concave B measurableSet_Ioi fun k hk => (cuts k hk).2.1 _ (F.into x hx))
-  have falls : ∀ x ∈ A, AnalyticOnNhd ℝ (fun k => log (1 - S k x)) (Ioi 0) ∧ ConcaveOn ℝ (Ioi 0) fun k => log (1 - S k x) := fun x hx => by
-    obtain ⟨ε, he, n⟩ := near B (F.into x hx)
-    have p : ∀ k, 0 < k → 0 < ∫ z in Iio (y x), tilt m k z := fun k hk => mass_pos B hk (by linarith : y x - ε < y x) (fun z hz => hz.2) fun z hz => n ⟨hz.1, by linarith [hz.2]⟩
-    exact move (fun k hk => by rw [quot p k hk, split k hk x hx]) (chance_concave B measurableSet_Iio fun k hk => (cuts k hk).1 _ (F.into x hx))
+  have quot : ∀ {U : Set ℝ}, Less m U → ∀ k, 0 < k → logMass m U k - logMass m univ k = log ((∫ z in U, tilt m k z) / ∫ z, tilt m k z) := fun hU k hk => by
+    unfold logMass; rw [setIntegral_univ, log_div (hU.mass k hk).ne' (whole k hk).ne']
+  have split : ∀ k, 0 < k → ∀ x ∈ A, 1 - S k x = (∫ z in (T x)ᶜ, tilt m k z) / ∫ z, tilt m k z := fun k hk x hx => by
+    have e := integral_add_compl (F.runs x hx).meas (B.int k hk)
+    rw [F.surv k hk x hx, eq_div_iff (whole k hk).ne', sub_mul, one_mul, div_mul_cancel₀ _ (whole k hk).ne', ← e]; ring
+  have runs : ∀ x ∈ A, AnalyticOnNhd ℝ (fun k => log (S k x)) (Ioi 0) ∧ ConcaveOn ℝ (Ioi 0) fun k => log (S k x) := fun x hx =>
+    move (fun k hk => by rw [quot (F.runs x hx) k hk, F.surv k hk x hx]) (chance_concave B (F.runs x hx).meas (F.runs x hx).spread)
+  have falls : ∀ x ∈ A, AnalyticOnNhd ℝ (fun k => log (1 - S k x)) (Ioi 0) ∧ ConcaveOn ℝ (Ioi 0) fun k => log (1 - S k x) := fun x hx =>
+    move (fun k hk => by rw [quot (F.fails x hx) k hk, split k hk x hx]) (chance_concave B (F.fails x hx).meas (F.fails x hx).spread)
   have level : AnalyticOnNhd ℝ (fun _ : ℝ => (0 : ℝ)) (Ioi 0) ∧ ConcaveOn ℝ (Ioi (0 : ℝ)) fun _ => (0 : ℝ) := ⟨analyticOnNhd_const, concaveOn_const 0 (convex_Ioi 0)⟩
   obtain ⟨seen, l, r, n⟩ := row
   obtain ⟨⟨⟨-, -, hl⟩, ⟨rfl, rfl⟩, -⟩, hs⟩ := h
@@ -207,21 +233,15 @@ lemma tilts_row (F : Tilts m s A y c d S) (A0 : ∀ x ∈ A, 0 < x) {row : Row} 
       · exact move (fun k hk => by change _ = log (S k 0 - S k b); rw [F.start k hk]) (falls b hb)
       · exact move (fun k hk => by change _ = log (S k 0 - S k b); rw [F.start k hk, F.gone k hk b hb b0, sub_zero, log_one]) level
     · by_cases hb : b ∈ A
-      · have lt := F.up a ha b hb hab
-        have p : ∀ k, 0 < k → 0 < ∫ z in Ioo (y a) (y b), tilt m k z := fun k hk => mass_pos B hk lt Subset.rfl fun z hz => B.conn.out (F.into a ha) (F.into b hb) ⟨hz.1.le, hz.2.le⟩
-        refine move (fun k hk => ?_) (chance_concave B measurableSet_Ioo (U := Ioo (y a) (y b)) fun k hk => ?_)
-        · rw [quot p k hk]
-          change _ = log (S k a - S k b)
-          have i := B.int k hk
-          have e := setIntegral_union (Ioc_disjoint_Ioi (le_refl (y b))) measurableSet_Ioi (i.integrableOn (s := Ioc (y a) (y b))) i.integrableOn
-          rw [Ioc_union_Ioi_eq_Ioi lt.le, integral_Ioc_eq_integral_Ioo] at e
-          rw [F.surv k hk a ha, F.surv k hk b hb, ← sub_div, e, add_sub_cancel_right]
-        · have := (cuts k hk).2.2 _ (F.into a ha) _ (F.into b hb) lt
-          rwa [indicator_indicator, Ioi_inter_Iio] at this
+      · obtain ⟨sub, less⟩ := F.between a ha b hb hab
+        refine move (fun k hk => ?_) (chance_concave B less.meas less.spread)
+        rw [quot less k hk]
+        change _ = log (S k a - S k b)
+        rw [F.surv k hk a ha, F.surv k hk b hb, ← sub_div, ← setIntegral_sdiff (F.runs b hb).meas (B.int k hk).integrableOn sub]
       · exact move (fun k hk => by change _ = log (S k a - S k b); rw [F.gone k hk b hb b0, sub_zero]) (runs a ha)
 
 /-- **For Theorem 7a** of gamma_beta_gompertz.rst: where the log-likelihood falls without limit as the exponent grows, an exponent at which its slope is zero is the best, and every other is lower. -/
-theorem tilts_one_peak (F : Tilts m s A y c d S) (A0 : ∀ x ∈ A, 0 < x) {rows : List Row} (h : ∀ row ∈ rows, InAges A row) (falls : Tendsto (fun k => lawLogLik (d k) (S k) rows) atTop atBot) {k : ℝ} (hk : 0 < k)
+theorem tilts_one_peak (F : Tilts m s A y c T d S) (A0 : ∀ x ∈ A, 0 < x) {rows : List Row} (h : ∀ row ∈ rows, InAges A row) (falls : Tendsto (fun k => lawLogLik (d k) (S k) rows) atTop atBot) {k : ℝ} (hk : 0 < k)
     (flat : HasDerivAt (fun k => lawLogLik (d k) (S k) rows) 0 k) {k' : ℝ} (hk' : 0 < k') (hne : k' ≠ k) : lawLogLik (d k') (S k') rows < lawLogLik (d k) (S k) rows := by
   have e : ∀ k, 0 < k → (rows.map fun row => row.n * log (lawSeen (d k) (S k) row)).sum = lawLogLik (d k) (S k) rows := fun k hk => (lawLogLik_whole (fun row hr => (h row hr).1) (F.start k hk)).symm
   have both : ∀ R : List Row, (∀ row ∈ R, InAges A row) → AnalyticOnNhd ℝ (fun k => (R.map fun row => row.n * log (lawSeen (d k) (S k) row)).sum) (Ioi 0) ∧ ConcaveOn ℝ (Ioi 0) fun k => (R.map fun row => row.n * log (lawSeen (d k) (S k) row)).sum := fun R => by
@@ -239,4 +259,110 @@ theorem tilts_one_peak (F : Tilts m s A y c d S) (A0 : ∀ x ∈ A, 0 < x) {rows
   have key := GeneralAnalytic.flat_one an' conc' falls hk flat hk' hne
   exact key
 
+/-! ## The Gamma with its rate held -/
+
+variable {rows : List Row}
+
+/-- What the change `x = e^u / r` does. -/
+lemma exp_change {f g : ℝ → ℝ} {r : ℝ} (hr : 0 < r) (e : ∀ u, exp u / r * f (exp u / r) = g u) (V : Set ℝ) (hV : MeasurableSet V) : (IntegrableOn f ((fun u => exp u / r) '' V) ↔ IntegrableOn g V) ∧ ∫ x in (fun u => exp u / r) '' V, f x = ∫ u in V, g u := by
+  have d : ∀ u ∈ V, HasDerivWithinAt (fun u => exp u / r) (exp u / r) V u := fun u _ => ((hasDerivAt_exp u).div_const r).hasDerivWithinAt
+  have inj : InjOn (fun u => exp u / r) V := fun u _ v _ h => exp_injective ((div_left_inj₀ hr.ne').1 h)
+  have k : ∀ u, |exp u / r| • f (exp u / r) = g u := fun u => by rw [abs_of_pos (by positivity), smul_eq_mul, e]
+  have a := integrableOn_image_iff_integrableOn_abs_deriv_smul hV d inj f
+  have b := integral_image_eq_integral_abs_deriv_smul hV d inj f
+  simp only [k] at a b
+  exact ⟨a, b⟩
+
+lemma image_above {r x : ℝ} (hr : 0 < r) (hx : 0 < x) : (fun u => exp u / r) '' Ioi (log (r * x)) = Ioi x := by
+  ext z; simp only [mem_image, mem_Ioi]; constructor
+  · rintro ⟨u, hu, rfl⟩
+    rw [log_lt_iff_lt_exp (by positivity)] at hu
+    rw [lt_div_iff₀ hr]; linarith
+  · intro hz
+    have z0 := hx.trans hz
+    exact ⟨log (r * z), log_lt_log (by positivity) (mul_lt_mul_of_pos_left hz hr), by rw [exp_log (by positivity)]; field_simp⟩
+
+lemma image_whole {r : ℝ} (hr : 0 < r) : (fun u => exp u / r) '' univ = Ioi 0 := by
+  ext z; simp only [image_univ, mem_range, mem_Ioi]; constructor
+  · rintro ⟨u, rfl⟩; positivity
+  · intro hz; exact ⟨log (r * z), by rw [exp_log (by positivity)]; field_simp⟩
+
+/-- `m` for the Gamma: `e^{-e^y}`. -/
+lemma gamma_base : Base (fun y => exp (-exp y)) univ where
+  isOpen := isOpen_univ
+  conn := ordConnected_univ
+  pos := fun x _ => exp_pos _
+  out := fun x hx => absurd (mem_univ x) hx
+  cont := by fun_prop
+  meas := by fun_prop
+  crossed := fun y e w hy hw => by
+    rw [← exp_add, ← exp_add]
+    refine exp_le_exp.2 ?_
+    have a : exp y ≤ exp e := exp_le_exp.2 hy
+    have b : exp (-w) ≤ 1 := exp_le_one_iff.2 (by linarith)
+    have e1 : exp (y - w) = exp y * exp (-w) := by rw [← exp_add]; rfl
+    have e2 : exp (e - w) = exp e * exp (-w) := by rw [← exp_add]; rfl
+    rw [e1, e2]; nlinarith
+  int := fun k hk => by
+    have h := (exp_change (f := gammaDens k 1) (g := fun u => tilt (fun y => exp (-exp y)) k u / Gamma k) one_pos (fun u => by
+      unfold gammaDens tilt; rw [div_one, one_rpow, one_mul, one_mul, ← exp_mul, show u * (k - 1) = k * u - u by ring, exp_sub]; field_simp) univ MeasurableSet.univ).1
+    rw [image_whole one_pos, integrableOn_univ] at h
+    have := (h.1 (integrable_gammaDens hk one_pos)).mul_const (Gamma k)
+    exact this.congr (Eventually.of_forall fun u => div_mul_cancel₀ _ (Gamma_pos_of_pos hk).ne')
+
+lemma gamma_change {k r : ℝ} (hr : 0 < r) (u : ℝ) : exp u / r * gammaDens k r (exp u / r) = tilt (fun y => exp (-exp y)) k u / Gamma k := by
+  unfold gammaDens tilt
+  have : (exp u / r) ^ (k - 1) = exp (k * u - u) / (r ^ k / r) := by
+    rw [div_rpow (exp_pos u).le hr.le, ← exp_mul, rpow_sub_one hr.ne', show u * (k - 1) = k * u - u by ring]
+  rw [this, exp_sub, mul_div_cancel₀ _ hr.ne']
+  have := rpow_pos_of_pos hr k
+  field_simp
+
+lemma gamma_tilts {r : ℝ} (hr : 0 < r) : Tilts (fun y => exp (-exp y)) univ (Ioi 0) (fun x => log (r * x)) (fun x => x⁻¹) (fun x => Ioi (log (r * x))) (fun k => gammaDens k r) (fun k => gammaSurv k r) := by
+  have cuts := less_cuts gamma_base
+  have whole : ∀ k, 0 < k → ∫ z, tilt (fun y => exp (-exp y)) k z = Gamma k := fun k hk => by
+    have h := (exp_change hr (gamma_change (k := k) hr) univ MeasurableSet.univ).2
+    rw [image_whole hr, setIntegral_univ, integral_div] at h
+    have t : ∫ x in Ioi 0, gammaDens k r x = 1 := gammaSurv_zero hk hr
+    rw [t, eq_div_iff (Gamma_pos_of_pos hk).ne'] at h; linarith
+  exact {
+    base := gamma_base
+    ne := univ_nonempty
+    into := fun x _ => mem_univ _
+    runs := fun x _ => (cuts.1 _ (mem_univ _)).1
+    fails := fun x _ => by rw [compl_Ioi]; exact (cuts.1 _ (mem_univ _)).2.1
+    between := fun x hx x' _ h => by
+      have hx : 0 < x := hx
+      have lt : log (r * x) < log (r * x') := log_lt_log (by positivity) (mul_lt_mul_of_pos_left h hr)
+      refine ⟨Ioi_subset_Ioi lt.le, ?_⟩
+      have e : Ioi (log (r * x)) \ Ioi (log (r * x')) = Ioc (log (r * x)) (log (r * x')) := by ext z; simp [not_lt]
+      rw [e]; exact (cuts.2 _ (mem_univ _) _ (mem_univ _) lt).1
+    c0 := fun x hx => inv_pos.2 hx
+    start := fun k hk => gammaSurv_zero hk hr
+    gone := fun k _ x hx h => absurd h hx
+    surv := fun k hk x hx => by
+      have h := (exp_change hr (gamma_change (k := k) hr) (Ioi (log (r * x))) measurableSet_Ioi).2
+      rw [image_above hr hx, integral_div] at h
+      rw [whole k hk]; exact h
+    dens := fun k hk x hx => by
+      have hx : 0 < x := hx
+      have h := gamma_change (k := k) hr (log (r * x))
+      rw [exp_log (by positivity), mul_div_cancel_left₀ _ hr.ne'] at h
+      rw [whole k hk, ← h]; field_simp }
+
+/-- **Theorem 7a** of gamma_beta_gompertz.rst for the Gamma with its rate held, any rows without late entry, some unit known to have failed (as where there is a best answer): a shape at which the slope of the log-likelihood is zero is the best, and every other is lower. -/
+theorem gamma_rate_held_one {r : ℝ} (hr : 0 < r) (h : ∀ row ∈ rows, row.Plain) (some : ∃ row ∈ rows, FailedIn (Ioi 0) row) {k : ℝ} (hk : 0 < k) (flat : HasDerivAt (fun k => gammaLogLik rows k r) 0 k) {k' : ℝ} (hk' : 0 < k') (hne : k' ≠ k) :
+    gammaLogLik rows k' r < gammaLogLik rows k r := by
+  refine tilts_one_peak (gamma_tilts hr) (fun x hx => hx) (inAges_all h) ?_ hk flat hk' hne
+  have F := gamma_rate_sweep hr
+  obtain ⟨B, hB, fB⟩ := some
+  have t := (sum_falls F (inAges_all h) ⟨B, hB, (row_term F (inAges_all h B hB)).2.2.2 fB⟩).comp (tendsto_neg_atTop_atBot.comp tendsto_log_atTop)
+  refine t.congr' ?_
+  filter_upwards [eventually_gt_atTop 0] with k hk
+  simp only [Function.comp, neg_neg, exp_log hk]
+  exact (lawLogLik_whole h (gammaSurv_zero hk hr)).symm
+
 end Surpyval.GammaBetaGompertzHeld
+
+#print axioms Surpyval.GammaBetaGompertzHeld.tilts_one_peak
+#print axioms Surpyval.GammaBetaGompertzHeld.gamma_rate_held_one
