@@ -5,7 +5,7 @@ import SurpyvalProofs.CountsTwoPeaks
 # The ceiling over two stages
 
 **Theorem 15c** of `docs/proofs/counts.rst`: `two_stages_ceiling`. The rates are `u (1 + c)` and `u (1 - c)`, and at a given `c` one `u` is best (Theorem 11). In `c` a unit still running does not bend down, and one that failed bends down by no more than
-`log (1 - c ^ 2)` does (`row_bends`). So Theorem 15 gives a ceiling on each range of `c`. Next to `c = 1` the law is an Exponential with a short stage before it, and no row is much likelier than under that Exponential (`next_to_one`).
+`log (1 - c ^ 2)` does (`row_bends`). So Theorem 15 gives a ceiling on each range of `c`. Next to `c = 1` the law is an Exponential with a short stage before it, and no row is much likelier than under that Exponential (`two_stages_next_to_one`).
 
 That the log of a sum or an integral of functions with convex logs is convex is had in this way: `f > 0` has a convex log exactly if every `e ^ (α x) f x` is convex (`Bends`), which sums and integrals keep.
 -/
@@ -270,7 +270,7 @@ lemma lik_share {F f F' f' : ℝ → ℝ} {m : ℝ} (hm : 0 < m) (hr : ∀ r ∈
     linarith
 
 /-- Next to `c = 1`: with `ε = (1 - c) / (1 + c)`, the ratio of the smaller rate to the larger, the log-likelihood is at most that of the Exponential with the smaller rate, and `- N log (1 - ε)`. -/
-theorem next_to_one (hr : ∀ r ∈ rows, r.Legal) {u c : ℝ} (hu : 0 < u) (h0 : 0 < c) (h1 : c < 1) :
+theorem two_stages_next_to_one (hr : ∀ r ∈ rows, r.Legal) {u c : ℝ} (hu : 0 < u) (h0 : 0 < c) (h1 : c < 1) :
     log (stageLik rows (pair u c)) ≤ log (stageLik rows fun _ : Fin 1 => u * (1 - c)) - allWeight rows * log (1 - (1 - c) / (1 + c)) := by
   set b := u * (1 - c) with hb
   set a := u * (1 + c) with ha
@@ -392,7 +392,7 @@ theorem two_stages_ceiling (hr : ∀ r ∈ rows, r.Legal) (hf : ∃ r ∈ rows, 
       · obtain ⟨R, m, hR⟩ := cover c c0 h
         exact (two_stages_range hr hf hn R.hK R.low R.high R.hA R.hB hR hu).trans (hc R m)
       · have c0' : 0 < c := lt_trans (by positivity) h
-        have far := next_to_one hr hu c0' c1
+        have far := two_stages_next_to_one hr hu c0' c1
         have b := h1 (fun _ : Fin 1 => u * (1 - c)) fun _ => mul_pos hu (by linarith)
         rw [div_lt_iff₀ (by linarith)] at h
         have q : 1 - ε ≤ 1 - (1 - c) / (1 + c) := by
@@ -413,5 +413,5 @@ theorem two_stages_ceiling (hr : ∀ r ∈ rows, r.Legal) (hf : ∃ r ∈ rows, 
 end Surpyval.CountsCeilingStages
 
 #print axioms Surpyval.CountsCeilingStages.two_stages_range
-#print axioms Surpyval.CountsCeilingStages.next_to_one
+#print axioms Surpyval.CountsCeilingStages.two_stages_next_to_one
 #print axioms Surpyval.CountsCeilingStages.two_stages_ceiling

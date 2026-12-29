@@ -5,7 +5,7 @@ import SurpyvalProofs.CountsCeilingStages
 # The ceiling over a BetaGeometric: how far the likelihood bends
 
 **Theorem 15b** of `docs/proofs/counts.rst`, parts (i) and (ii). The chance of a failure on one of several trials is the sum of those of each (`known_sum`). With `x` either `θ` or `φ = 1 / θ`, each chance to pass a trial, and to fail on it, is a quotient of two functions that are lines in `x`; what their logs bend
-is known (`line_dips`, `line_rises`), and what that makes of a row is `row_bend`. `bendTheta` and `bendPhi` are the page's two `K`. The theorem itself is in `CountsCeilingBetaBest.lean`.
+is known (`line_dips`, `line_rises`), and what that makes of a row is `betaGeo_row_bend`. `bendTheta` and `bendPhi` are the page's two `K`. The theorem itself is in `CountsCeilingBetaBest.lean`.
 -/
 
 open Real Set Filter Topology
@@ -147,7 +147,7 @@ lemma more_bend {f : ℝ → ℝ} {κ κ' : ℝ} (h : ConvexOn ℝ I fun x => f 
   refine (h.add ((((even_two (α := ℕ)).convexOn_pow (𝕜 := ℝ)).subset (subset_univ _) h.1).smul (show 0 ≤ (κ' - κ) / 2 by linarith))).congr fun c _ => ?_
   simp only [Pi.add_apply, smul_eq_mul]; ring
 
-theorem row_bend (C : Chart I ρ num den fail up dn fl) {r : Row} (hr : r.Legal) : ConvexOn ℝ I fun x => log (known (ρ x) r) + rowBend up dn fl r / 2 * x ^ 2 := by
+theorem betaGeo_row_bend (C : Chart I ρ num den fail up dn fl) {r : Row} (hr : r.Legal) : ConvexOn ℝ I fun x => log (known (ρ x) r) + rowBend up dn fl r / 2 * x ^ 2 := by
   by_cases hb : r.b = ⊤
   · refine ((sum_convex C.conv (Finset.Ico r.e r.s) C.num_bend).add (sum_convex C.conv (Finset.Ico r.e r.s) C.den_bend)).congr fun x hx => ?_
     simp only [Pi.add_apply]
@@ -185,11 +185,11 @@ theorem row_bend (C : Chart I ρ num den fail up dn fl) {r : Row} (hr : r.Legal)
 /-- What all rows can bend. -/
 noncomputable def allBend (rows : List Row) (up dn fl : ℕ → ℝ) : ℝ := (rows.map fun r => r.n * rowBend up dn fl r).sum
 
-theorem rows_bend (C : Chart I ρ num den fail up dn fl) (rows : List Row) (hr : ∀ r ∈ rows, r.Legal) : ConvexOn ℝ I fun x => (rows.map fun r => r.n * log (known (ρ x) r)).sum + allBend rows up dn fl / 2 * x ^ 2 := by
+theorem betaGeo_rows_bend (C : Chart I ρ num den fail up dn fl) (rows : List Row) (hr : ∀ r ∈ rows, r.Legal) : ConvexOn ℝ I fun x => (rows.map fun r => r.n * log (known (ρ x) r)).sum + allBend rows up dn fl / 2 * x ^ 2 := by
   induction rows with
   | nil => simpa [allBend] using convexOn_const (0:ℝ) C.conv
   | cons r k ih =>
-    refine (((row_bend C (hr r (by simp))).smul (hr r (by simp)).weight.le).add (ih fun q hq => hr q (by simp [hq]))).congr fun x _ => ?_
+    refine (((betaGeo_row_bend C (hr r (by simp))).smul (hr r (by simp)).weight.le).add (ih fun q hq => hr q (by simp [hq]))).congr fun x _ => ?_
     simp only [Pi.add_apply, smul_eq_mul, allBend, List.map_cons, List.sum_cons]; ring
 
 /-! ## The two charts -/
@@ -282,4 +282,4 @@ lemma chart_phi {pi lo φ₀ φ₁ : ℝ} (h0 : 0 < pi) (h1 : lo ≤ pi) (h2 : p
 
 end Surpyval.CountsCeilingBeta
 
-#print axioms Surpyval.CountsCeilingBeta.rows_bend
+#print axioms Surpyval.CountsCeilingBeta.betaGeo_rows_bend

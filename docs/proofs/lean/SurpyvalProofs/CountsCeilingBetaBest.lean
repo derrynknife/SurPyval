@@ -4,7 +4,7 @@ import SurpyvalProofs.CountsCeilingBeta
 # The ceiling over a BetaGeometric
 
 **Theorem 15b** of `docs/proofs/counts.rst`: `betaGeo_ceiling`. Ranges of `θ` from 0 to 1 and of `φ = 1 / θ` from `φ*` to 1 have the ceiling of Theorem 15 with the page's `K` (`CountsCeilingBeta.lean`); below `φ*` a unit fails on its first trial or hardly ever (`near_row`). The page's limits for the best `pi`
-are `best_below` and `best_above`; what the code works out next to `φ = 0` is `near_by_late` and `near_by_early`.
+are `betaGeo_best_below` and `betaGeo_best_above`; what the code works out next to `φ = 0` is `betaGeo_near_late` and `betaGeo_near_early`.
 -/
 
 open Real Set Filter Topology
@@ -120,7 +120,7 @@ lemma passedSum_anti (hr : Late rows) (m : Row → ℕ) {pi θ θ' : ℝ} (h1 : 
   exact div_le_div_of_nonneg_left zero_le_one (by linarith) (by linarith [mul_le_mul_of_nonneg_left h (Nat.cast_nonneg (α := ℝ) j)])
 
 /-- **Theorem 15b** of counts.rst, *the best* `pi`, from above. If `F / hi ≤ ∑ U_j / (1 - hi + j θ₁)`, no best `pi` at a `θ` up to `θ₁` is above `hi`. -/
-theorem best_below (hr : Late rows) {hi θ₁ : ℝ} (hh : hi ∈ Ioo (0:ℝ) 1) (h : goneWeight rows / hi ≤ passedSum rows Row.s hi θ₁) {θ pi : ℝ} (h0 : 0 ≤ θ) (h1 : θ ≤ θ₁) (hpi : BestPi rows θ pi) : pi ≤ hi := by
+theorem betaGeo_best_below (hr : Late rows) {hi θ₁ : ℝ} (hh : hi ∈ Ioo (0:ℝ) 1) (h : goneWeight rows / hi ≤ passedSum rows Row.s hi θ₁) {θ pi : ℝ} (h0 : 0 ≤ θ) (h1 : θ ≤ θ₁) (hpi : BestPi rows θ pi) : pi ≤ hi := by
   by_contra c
   rw [not_le] at c
   have a := all_ratio hr h0 hpi.1 hh (Or.inl ⟨c.le, rfl⟩)
@@ -130,7 +130,7 @@ theorem best_below (hr : Late rows) {hi θ₁ : ℝ} (hh : hi ∈ Ioo (0:ℝ) 1)
   linarith
 
 /-- The same from below, with the latest trials: if `∑ V_j / (1 - lo + j θ₀) ≤ F / lo`, no best `pi` at a `θ` from `θ₀` on is below `lo`. -/
-theorem best_above (hr : Late rows) {lo θ₀ : ℝ} (hl : lo ∈ Ioo (0:ℝ) 1) (h : passedSum rows lastTrial lo θ₀ ≤ goneWeight rows / lo) {θ pi : ℝ} (h0 : 0 ≤ θ₀) (h1 : θ₀ ≤ θ) (hpi : BestPi rows θ pi) : lo ≤ pi := by
+theorem betaGeo_best_above (hr : Late rows) {lo θ₀ : ℝ} (hl : lo ∈ Ioo (0:ℝ) 1) (h : passedSum rows lastTrial lo θ₀ ≤ goneWeight rows / lo) {θ pi : ℝ} (h0 : 0 ≤ θ₀) (h1 : θ₀ ≤ θ) (hpi : BestPi rows θ pi) : lo ≤ pi := by
   by_contra c
   rw [not_le] at c
   have a := all_ratio hr (h0.trans h1) hpi.1 hl (Or.inr ⟨c.le, rfl⟩)
@@ -191,18 +191,18 @@ structure PhiRange (rows : List Row) where
   hK : 0 ≤ K ∧ bendPhi rows lo φ₀ φ₁ ≤ K
 
 /-- **Theorem 15b** of counts.rst, (i): the ceiling on a range of `θ`. -/
-theorem theta_ceiling (hr : Late rows) (R : ThetaRange rows) {θ pi : ℝ} (h : 0 < θ) (hθ : θ ∈ Icc R.θ₀ R.θ₁) (hpi : BestPi rows θ pi) : logLik rows (betaGeo pi θ) ≤ ceiling R.K R.θ₀ R.θ₁ R.A R.B := by
+theorem betaGeo_theta_ceiling (hr : Late rows) (R : ThetaRange rows) {θ pi : ℝ} (h : 0 < θ) (hθ : θ ∈ Icc R.θ₀ R.θ₁) (hpi : BestPi rows θ pi) : logLik rows (betaGeo pi θ) ≤ ceiling R.K R.θ₀ R.θ₁ R.A R.B := by
   have C := chart_theta (θ₁ := R.θ₁) hpi.1.1 (R.best θ h hθ.1 hθ.2 pi hpi) R.hi_lt R.low
-  have k := more_bend (rows_bend C rows hr.legal) R.hK.2
+  have k := more_bend (betaGeo_rows_bend C rows hr.legal) R.hK.2
   have e : ∀ x ∈ Icc R.θ₀ R.θ₁, logLik rows (betaGeo pi x) = (rows.map fun r => r.n * log (known (passes pi x) r)).sum := fun x hx => logLik_known hr (R.low.trans hx.1) hpi.1
   have h01 := hθ.1.trans hθ.2
   refine under_ceiling (f := fun x => logLik rows (betaGeo pi x)) R.hK.1 (k.congr fun x hx => ?_) (R.hA pi hpi.1) (R.hB pi hpi.1) hθ
   simp only; rw [e x hx]
 
 /-- **Theorem 15b** of counts.rst, (ii): the ceiling on a range of `φ`. -/
-theorem phi_ceiling (hr : Late rows) (R : PhiRange rows) {φ pi : ℝ} (hφ : φ ∈ Icc R.φ₀ R.φ₁) (hpi : BestPi rows (1 / φ) pi) : logLik rows (betaGeo pi (1 / φ)) ≤ ceiling R.K R.φ₀ R.φ₁ R.A R.B := by
+theorem betaGeo_phi_ceiling (hr : Late rows) (R : PhiRange rows) {φ pi : ℝ} (hφ : φ ∈ Icc R.φ₀ R.φ₁) (hpi : BestPi rows (1 / φ) pi) : logLik rows (betaGeo pi (1 / φ)) ≤ ceiling R.K R.φ₀ R.φ₁ R.A R.B := by
   have C := chart_phi (φ₁ := R.φ₁) hpi.1.1 (R.best φ hφ.1 hφ.2 pi hpi) hpi.1.2 R.low
-  have k := more_bend (rows_bend C rows hr.legal) R.hK.2
+  have k := more_bend (betaGeo_rows_bend C rows hr.legal) R.hK.2
   have e : ∀ x ∈ Icc R.φ₀ R.φ₁, logLik rows (betaGeo pi (1 / x)) = (rows.map fun r => r.n * log (known (passes pi (1 / x)) r)).sum := fun x hx => logLik_known hr (one_div_pos.2 (R.low.trans_le hx.1)).le hpi.1
   refine under_ceiling (f := fun x => logLik rows (betaGeo pi (1 / x))) R.hK.1 (k.congr fun x hx => ?_) (R.hA pi hpi.1) (R.hB pi hpi.1) hφ
   simp only; rw [e x hx]
@@ -269,7 +269,7 @@ lemma near_all {ρ : ℕ → ℝ} {φ φ' : ℝ} (hr : ∀ r ∈ rows, r.Legal) 
   List.sum_le_sum fun r m => mul_le_mul_of_nonneg_left ((near_row h0 h1 h (hr r m) (hk r m)).trans (rowTop_mono hφ hle hw (hr r m))) (hr r m).weight.le
 
 /-- What the code works out where some row starts late and ends: only those rows, at one `φ`. -/
-theorem near_by_late (hr : ∀ r ∈ rows, r.Legal) {φ w : ℝ} : nearTop rows φ w ≤ (rows.map fun r => if r.b ≠ ⊤ ∧ 1 ≤ r.s then r.n * log (φ * harm r.s r.b.toNat) else 0).sum := by
+theorem betaGeo_near_late (hr : ∀ r ∈ rows, r.Legal) {φ w : ℝ} : nearTop rows φ w ≤ (rows.map fun r => if r.b ≠ ⊤ ∧ 1 ≤ r.s then r.n * log (φ * harm r.s r.b.toNat) else 0).sum := by
   refine List.sum_le_sum fun r m => ?_
   have n := (hr r m).weight
   split_ifs with h
@@ -284,7 +284,7 @@ noncomputable def ranOn (rows : List Row) : ℝ := (rows.map fun r => r.n * if r
 noncomputable def bestW (rows : List Row) (φ h : ℝ) : ℝ := min 1 ((1 + φ * h) * ranOn rows / (goneWeight rows + ranOn rows))
 
 /-- What the code works out where no row starts late and ends: with `h` no less than any `∑ 1 / j`, the highest value over `w` has a formula. -/
-theorem near_by_early (hr : ∀ r ∈ rows, r.Legal) (hn : ∀ r ∈ rows, r.b ≠ ⊤ → r.s = 0) (hf : ∃ r ∈ rows, r.b ≠ ⊤) (hp : ∃ r ∈ rows, r.e = 0 ∧ 1 ≤ r.s) {φ h w : ℝ} (hφ : 0 < φ) (hh : 0 ≤ h) (hw : ∀ r ∈ rows, r.b ≠ ⊤ → harm 1 r.b.toNat ≤ h) (w0 : 0 < w) (w1 : w < 1) :
+theorem betaGeo_near_early (hr : ∀ r ∈ rows, r.Legal) (hn : ∀ r ∈ rows, r.b ≠ ⊤ → r.s = 0) (hf : ∃ r ∈ rows, r.b ≠ ⊤) (hp : ∃ r ∈ rows, r.e = 0 ∧ 1 ≤ r.s) {φ h w : ℝ} (hφ : 0 < φ) (hh : 0 ≤ h) (hw : ∀ r ∈ rows, r.b ≠ ⊤ → harm 1 r.b.toNat ≤ h) (w0 : 0 < w) (w1 : w < 1) :
     nearTop rows φ w ≤ ranOn rows * log (bestW rows φ h) + goneWeight rows * log (1 + φ * h - bestW rows φ h) := by
   have step : nearTop rows φ w ≤ ranOn rows * log w + goneWeight rows * log (1 + φ * h - w) := by
     unfold nearTop ranOn goneWeight
@@ -418,12 +418,12 @@ theorem betaGeo_ceiling (hr : Late rows) (he : ∃ r ∈ rows, r.Ends) (hp : ∃
     refine step.trans ?_
     rcases le_total y.2 1 with c | c
     · obtain ⟨R, m, hR⟩ := coverA y.2 hy.2.2.le c
-      exact (theta_ceiling hr R hy.2.2 hR best).trans (hA R m)
+      exact (betaGeo_theta_ceiling hr R hy.2.2 hR best).trans (hA R m)
     · have f0 : 0 < 1 / y.2 := one_div_pos.2 hy.2.2
       have e : 1 / (1 / y.2) = y.2 := one_div_one_div _
       rcases le_total φs (1 / y.2) with d | d
       · obtain ⟨R, m, hR⟩ := coverB (1 / y.2) d (by rw [div_le_one hy.2.2]; exact c)
-        have := phi_ceiling hr R hR (pi := pi) (by rw [e]; exact best)
+        have := betaGeo_phi_ceiling hr R hR (pi := pi) (by rw [e]; exact best)
         rw [e] at this
         exact this.trans (hB R m)
       · -- next to `φ = 0`
@@ -441,8 +441,8 @@ theorem betaGeo_ceiling (hr : Late rows) (he : ∃ r ∈ rows, r.Ends) (hp : ∃
 
 end Surpyval.CountsCeilingBetaBest
 
-#print axioms Surpyval.CountsCeilingBetaBest.best_below
-#print axioms Surpyval.CountsCeilingBetaBest.best_above
-#print axioms Surpyval.CountsCeilingBetaBest.near_by_late
-#print axioms Surpyval.CountsCeilingBetaBest.near_by_early
+#print axioms Surpyval.CountsCeilingBetaBest.betaGeo_best_below
+#print axioms Surpyval.CountsCeilingBetaBest.betaGeo_best_above
+#print axioms Surpyval.CountsCeilingBetaBest.betaGeo_near_late
+#print axioms Surpyval.CountsCeilingBetaBest.betaGeo_near_early
 #print axioms Surpyval.CountsCeilingBetaBest.betaGeo_ceiling
