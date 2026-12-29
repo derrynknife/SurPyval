@@ -766,3 +766,6 @@ import SurpyvalProofs.WeibullAnyWhole
 import SurpyvalProofs.OffsetBoundsPairs
 import SurpyvalProofs.OffsetBoundsPast
 import SurpyvalProofs.OffsetBoundsRows
+import SurpyvalProofs.FailuresAlone
+import SurpyvalProofs.GumbelStop
+import SurpyvalProofs.UniformOneAgeWindows
