@@ -91,6 +91,14 @@ end Surpyval.GammaDirectLaw
 
 namespace Surpyval
 
+/-- The age that a row names (the later one of two). -/
+def Row.age (row : Row) : ℝ :=
+  match row.seen with
+  | .failedAt x => x
+  | .running x => x
+  | .failedBy x => x
+  | .failedBetween _ b => b
+
 /-- Watched from the start, and in the data whenever it fails: nothing is truncated. -/
 def Row.Whole (row : Row) : Prop := row.l = 0 ∧ row.r = ⊤
 

@@ -17,14 +17,6 @@ open Real Set Filter Topology
 
 namespace Surpyval
 
-/-- The age that a row names (the later one of two). -/
-def Row.age (row : Row) : ℝ :=
-  match row.seen with
-  | .failedAt x => x
-  | .running x => x
-  | .failedBy x => x
-  | .failedBetween _ b => b
-
 /-- The row is a failure at a known age above 0, with nothing truncated and a weight above 0. -/
 def Row.Failed (row : Row) : Prop := (∃ x, 0 < x ∧ row.seen = .failedAt x) ∧ row.Whole ∧ 0 < row.n
 
