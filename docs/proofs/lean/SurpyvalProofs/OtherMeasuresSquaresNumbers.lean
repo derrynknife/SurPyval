@@ -61,6 +61,30 @@ theorem scores_at_zero : normal.h1 0 = 0 ∧ logistic.h1 0 = 0 ∧ smallest.h1 0
   refine ⟨by simp [normal], ?_, by simp [smallest], by simp [smallest, Law.mirror]⟩
   simp only [logistic, exp_zero]; norm_num
 
+/-- `-h''` over a range is highest at an end, or at the place of the range nearest to 0: it is 1 for the Normal, twice the density for the Logistic, and `e ^ z` or `e ^ (-z)` for the two others. -/
+theorem bend_at_ends {K : Law} (hK : K = normal ∨ K = logistic ∨ K = smallest ∨ K = smallest.mirror) {l r z : ℝ} (hz : z ∈ Icc l r) : -K.h2 z ≤ max (max (-K.h2 l) (-K.h2 r)) (-K.h2 (max l (min 0 r))) := by
+  rcases hK with rfl | rfl | rfl | rfl
+  · exact (le_max_left _ _).trans (le_max_left _ _)
+  · refine le_max_of_le_right ?_
+    have := density_nearest_zero logistic scores_at_zero.2.1 hz
+    have e : ∀ w, -logistic.h2 w = 2 * logistic.phi w := fun w => by show -(-(2 * exp _)) = _; rw [neg_neg]; rfl
+    rw [e, e]; linarith
+  · refine le_max_of_le_left (le_max_of_le_right ?_)
+    show -(-exp z) ≤ -(-exp r)
+    rw [neg_neg, neg_neg]; exact exp_le_exp.2 hz.2
+  · refine le_max_of_le_left (le_max_of_le_left ?_)
+    show -(-exp (-z)) ≤ -(-exp (-l))
+    rw [neg_neg, neg_neg]; exact exp_le_exp.2 (neg_le_neg hz.1)
+
+/-- The number of the package for a range: with `g` the density at the place nearest to 0, `s` the larger size of the score at the ends and `t` the largest of `-h''` at the ends and at that place, `3 |φ φ'| + |φ''|` is at most `g (3 g s + s ^ 2 + t)` all over the range. -/
+theorem change_of_range {K : Law} (hK : K = normal ∨ K = logistic ∨ K = smallest ∨ K = smallest.mirror) {l r z : ℝ} (hz : z ∈ Icc l r) :
+    let g := K.phi (max l (min 0 r)); let s := max |K.h1 l| |K.h1 r|; let t := max (max (-K.h2 l) (-K.h2 r)) (-K.h2 (max l (min 0 r)))
+    change K z ≤ g * (3 * g * s + s ^ 2 + t) := by
+  have h0 : K.h1 0 = 0 := by
+    obtain ⟨a, b, c, d⟩ := scores_at_zero
+    rcases hK with rfl | rfl | rfl | rfl <;> assumption
+  exact change_over_range K (density_nearest_zero K h0 hz) (score_at_ends K hz) (bend_at_ends hK hz)
+
 /-! ## The highest values -/
 
 /-- For the Normal it is at most 0.61. -/
@@ -287,11 +311,22 @@ theorem corner {y₀ y₁ a b u₁ v₁ : ℝ} (h : y₀ < y₁) (hu : b * y₀ 
   refine ⟨a / b, ⟨(lt_div_iff₀ b0).2 (by linarith), (div_lt_iff₀ b0).2 (by linarith)⟩, (div_le_iff₀ d).2 k.le, fun y => ?_⟩
   field_simp
 
+/-- A cell of that corner: with `m` from `m₀` to `m₁` and `b` from `b₀` up, and to `b₁` where there is an end, `b (y - m)` is between the two numbers of the package, or beyond none where `b` has no end and `y` is on that side. -/
+theorem corner_cell {b b₀ m m₀ m₁ y : ℝ} (hb₀ : 0 ≤ b₀) (hb : b₀ ≤ b) (hm : m ∈ Icc m₀ m₁) :
+    (0 ≤ y - m₁ → b₀ * (y - m₁) ≤ b * (y - m)) ∧ (y - m₀ ≤ 0 → b * (y - m) ≤ b₀ * (y - m₀)) ∧
+      ∀ b₁, b ≤ b₁ → (y - m₁ < 0 → b₁ * (y - m₁) ≤ b * (y - m)) ∧ (0 < y - m₀ → b * (y - m) ≤ b₁ * (y - m₀)) := by
+  have b0 := hb₀.trans hb
+  have h1 : b * (y - m₁) ≤ b * (y - m) := mul_le_mul_of_nonneg_left (by linarith [hm.2]) b0
+  have h2 : b * (y - m) ≤ b * (y - m₀) := mul_le_mul_of_nonneg_left (by linarith [hm.1]) b0
+  refine ⟨fun h => (mul_le_mul_of_nonneg_right hb h).trans h1, fun h => h2.trans (mul_le_mul_of_nonpos_right hb h), fun b₁ hb₁ => ⟨fun h => (mul_le_mul_of_nonpos_right hb₁ h.le).trans h1, fun h => h2.trans (mul_le_mul_of_nonneg_right hb₁ h.le)⟩⟩
+
 end Surpyval.OtherMeasuresSquaresNumbers
 
 #print axioms Surpyval.OtherMeasuresSquaresNumbers.change_over_range
+#print axioms Surpyval.OtherMeasuresSquaresNumbers.change_of_range
 #print axioms Surpyval.OtherMeasuresSquaresNumbers.change_normal
 #print axioms Surpyval.OtherMeasuresSquaresNumbers.change_logistic
 #print axioms Surpyval.OtherMeasuresSquaresNumbers.change_smallest
 #print axioms Surpyval.OtherMeasuresSquaresNumbers.change_largest
 #print axioms Surpyval.OtherMeasuresSquaresNumbers.corner
+#print axioms Surpyval.OtherMeasuresSquaresNumbers.corner_cell

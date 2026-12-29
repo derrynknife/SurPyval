@@ -346,6 +346,15 @@ theorem rate_only_peak (h : ∀ u ∈ units, u.Legal .log) (hf : ∃ u ∈ units
   rw [(total_deriv h hl).deriv, ← GeneralBest.highest_iff_slope isOpen_Ioi hc (fun l hl => total_deriv h hl) hl]
   exact ⟨fun h1 => GeneralBest.highest_unique hc h1 h0, fun h1 => h1 ▸ h0⟩
 
+/-- **Theorem 8** of other_measures.rst, its last case: if every row is a unit still running at age 0, all rates are as good as each other. -/
+theorem rate_all_the_same (h : ∀ u ∈ units, u.Legal .log) (he : ∀ u ∈ units, u.Empty .log) {l l' : ℝ} (hl : 0 < l) (hl' : 0 < l') : total g units l = total g units l' := by
+  have z : ∀ l, 0 < l → total g units l = 0 := fun l hl => by
+    unfold total
+    rw [List.map_congr_left (g := fun _ => (0:ℝ)) fun u m => ?_]
+    · simp
+    · rw [value_eq (h u m) hl, formula, (he u m).2]; simp [g.zero]
+  rw [z l hl, z l' hl']
+
 /-- **Theorem 8** of other_measures.rst, for any rows. For the Exponential and the Rayleigh there is exactly one best answer exactly if some unit is known to have failed, exactly or by some age, and some unit to have lasted past an age above 0. -/
 theorem rate_one_best_iff (h : ∀ u ∈ units, u.Legal .log) : (∃! l, Highest (total g units) (Ioi 0) l) ↔ (∃ u ∈ units, Failed u) ∧ ∃ u ∈ units, Lasted u := by
   constructor
