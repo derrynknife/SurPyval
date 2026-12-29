@@ -43,12 +43,7 @@ lemma spread_between {k : ℝ} (hk : 0 < k) : 1 / 2 < spread k ∧ spread k < 1 
     filter_upwards [Ioo_mem_nhdsGT (show 0 < k / 2 by linarith)] with x hx
     exact (gamma_spread_falls (mem_Ioi.2 hx.1) (mem_Ioi.2 (by linarith)) hx.2).le
 
-lemma continuousOn_spread : ContinuousOn spread (Ioi 0) := by
-  have h : ContinuousOn (fun k => 1 / 2 + (spread k - 1 / 2)) (Ioi 0) := by
-    simp only [add_sub_cancel]
-    refine fun k hk => ContinuousAt.continuousWithinAt ?_
-    exact (continuousAt_spread hk)
-  simpa using h
+lemma continuousOn_spread : ContinuousOn spread (Ioi 0) := fun _ hk => (hasDerivAt_spread hk).continuousAt.continuousWithinAt
 
 /-- The page's `k*`. For `n / 2 < m < n` there is one shape with `s(k*) = m / n`; up to it `m ≤ n s(k)` and from it on `n s(k) ≤ m`. For `m ≤ n / 2` the first holds at every shape (`k* = ∞`), and for `m = n` the second (`k* = 0`). -/
 theorem turning_shape {n m : ℝ} (hn : 0 < n) :
@@ -157,7 +152,7 @@ theorem gamma_ceiling_split (h : ∀ d ∈ rows, d.1.Plain) :
   have hn := weight_nonneg h
   have joint : ConcaveOn ℝ {p : ℝ × E | 0 < p.1 ∧ rangeWeight rows ≤ allWeight rows * spread p.1} (fun p => covLogLik rows p.1 p.2) := by
     have hC : Convex ℝ {p : ℝ × E | 0 < p.1 ∧ rangeWeight rows ≤ allWeight rows * spread p.1} := (convex_before _ _ hn).linear_preimage (LinearMap.fst ℝ ℝ E)
-    have h1 := (conc.subset (fun p hp => hp.1) hC).add ((shapePart_concave (m := rangeWeight rows) hn).comp_linearMap (LinearMap.fst ℝ ℝ E))
+    have h1 := (conc.subset (show {p : ℝ × E | 0 < p.1 ∧ rangeWeight rows ≤ allWeight rows * spread p.1} ⊆ _ from fun p hp => hp.1) hC).add ((shapePart_concave (m := rangeWeight rows) hn).comp_linearMap (LinearMap.fst ℝ ℝ E))
     exact h1.congr fun p hp => (split p.1 p.2 hp.1).symm
   refine ⟨fun k u hk => ?_, ?_, joint, fun hb => ?_, bendPart_convex hn, bendPart_falls hn⟩
   · rw [split k u hk]; unfold restTilt bendPart; ring
@@ -245,8 +240,8 @@ theorem gamma_beyond_last (h : ∀ d ∈ rows, d.1.Plain) {k0 k1 hi1 lo0 : ℝ} 
 
 /-- **Theorem 7, case 1** of gamma_beta_gompertz.rst: a Gamma whose exact failures weigh at least as much as the other rows. Where the slope of the log-likelihood is zero in both parameters, every other Gamma has a lower one: there is no more than one such point, and it is the best answer. -/
 theorem gamma_one_flat {rows : List Row} (h : ∀ row ∈ rows, row.Plain) (hf : ∃ row ∈ rows, ∃ x, row.seen = .failedAt x) (hw : (rows.map fun row => row.n * range row).sum ≤ (rows.map fun row => row.n * (1 - range row)).sum) {k r : ℝ} (hk : 0 < k) (hr : 0 < r)
-    (flat : HasFDerivAt (fun p : ℝ × ℝ => gammaLogLik rows p.1 p.2) 0 (k, r)) {k' r' : ℝ} (hk' : 0 < k') (hr' : 0 < r') (hne : (k', r') ≠ (k, r)) : gammaLogLik rows k' r' < gammaLogLik rows k r := by
-  set data : List (Row × (ℝ →ₗ[ℝ] ℝ)) := rows.map fun row => (row, LinearMap.id) with hdata
+    (flat : HasFDerivAt (fun p : ℝ × ℝ => gammaLogLik rows p.1 p.2) (0 : ℝ × ℝ →L[ℝ] ℝ) (k, r)) {k' r' : ℝ} (hk' : 0 < k') (hr' : 0 < r') (hne : (k', r') ≠ (k, r)) : gammaLogLik rows k' r' < gammaLogLik rows k r := by
+  set data : List (Row × (ℝ →ₗ[ℝ] ℝ)) := rows.map fun row => (row, (LinearMap.id : ℝ →ₗ[ℝ] ℝ)) with hdata
   have hp : ∀ d ∈ data, d.1.Plain := fun d hd => by obtain ⟨row, hrow, rfl⟩ := List.mem_map.1 hd; exact h row hrow
   obtain ⟨split, -, -⟩ := gamma_split hp
   have hn := weight_nonneg hp
@@ -254,7 +249,9 @@ theorem gamma_one_flat {rows : List Row} (h : ∀ row ∈ rows, row.Plain) (hf :
   have eR : rangeWeight data = (rows.map fun row => row.n * range row).sum := by simp only [rangeWeight, hdata, List.map_map]; rfl
   have half : rangeWeight data ≤ allWeight data / 2 := by
     have e : (rows.map fun row => row.n * (1 - range row)).sum = allWeight data - rangeWeight data := by
-      rw [eW, eR, ← List.sum_map_sub]; refine congrArg List.sum (List.map_congr_left fun row _ => by ring)
+      have h1 := List.sum_map_add (l := rows) (f := fun row => row.n * (1 - range row)) (g := fun row => row.n * range row)
+      have h2 : (rows.map fun row => row.n * (1 - range row) + row.n * range row) = rows.map fun row => row.n := List.map_congr_left fun row _ => by ring
+      rw [h2] at h1; rw [eW, eR, h1]; ring
     rw [e, ← eR] at hw; linarith
   have npos : 0 < allWeight data := by
     obtain ⟨row, hrow, -⟩ := hf
@@ -286,7 +283,7 @@ theorem gamma_one_flat {rows : List Row} (h : ∀ row ∈ rows, row.Plain) (hf :
           have hx' : ∀ k v, rest row k v = expo k (k * log x + v) - log x := fun k v => by unfold rest; rw [hx]
           rw [hx', hx', hx', e1, e2, hk1]
           have h2 := (persp_convex hq0 hq0 (q.1 * log x + p.2) (q.1 * log x + q.2) ha hb).2 (fun hc => hu (by
-            have := (div_left_inj' hq0.ne').1 hc; linarith))
+            have := (div_left_inj₀ hq0.ne').1 hc; linarith))
           have e3 : a * q.1 + b * q.1 = q.1 := by rw [← add_mul, hab, one_mul]
           have e4 : a * (q.1 * log x + p.2) + b * (q.1 * log x + q.2) = q.1 * log x + (a * p.2 + b * q.2) := by linear_combination (q.1 * log x) * hab
           rw [e3, e4] at h2
@@ -302,12 +299,13 @@ theorem gamma_one_flat {rows : List Row} (h : ∀ row ∈ rows, row.Plain) (hf :
       linarith
     · have h2 := hKs.2 (mem_Ioi.2 hp0) (mem_Ioi.2 hq0) hk1 ha hb hab
       simp only [smul_eq_mul] at h2
-      have e1 : (a • p + b • q).1 = a * p.1 + b * q.1 := by simp
-      rw [e1]; linarith
+      have h3 : a * shapePart (allWeight data) (rangeWeight data) p.1 + b * shapePart (allWeight data) (rangeWeight data) q.1 < shapePart (allWeight data) (rangeWeight data) (a • p + b • q).1 := by
+        rw [show (a • p + b • q).1 = a * p.1 + b * q.1 by simp]; exact h2
+      linarith
   -- the flat point in `(k, u)`
   set u := k * log (r / k) with hu
   have back : k * exp (u / k) = r := rate_onto hk hr
-  have top : GeneralBest.Highest (fun p : ℝ × ℝ => covLogLik data p.1 p.2) {p : ℝ × ℝ | 0 < p.1} (k, u) := by
+  have top : Highest (fun p : ℝ × ℝ => covLogLik data p.1 p.2) {p : ℝ × ℝ | 0 < p.1} (k, u) := by
     refine GeneralBest.highest_of_flat strict.concaveOn hk fun y _ => ?_
     have h1 : HasDerivAt (fun t : ℝ => (k + t * (y.1 - k), (k + t * (y.1 - k)) * exp ((u + t * (y.2 - u)) / (k + t * (y.1 - k))))) ((y.1 - k), deriv (fun t : ℝ => (k + t * (y.1 - k)) * exp ((u + t * (y.2 - u)) / (k + t * (y.1 - k)))) 0) 0 := by
       have a1 : HasDerivAt (fun t : ℝ => k + t * (y.1 - k)) (y.1 - k) 0 := by simpa using ((hasDerivAt_id (0 : ℝ)).mul_const (y.1 - k)).const_add k
@@ -318,8 +316,7 @@ theorem gamma_one_flat {rows : List Row} (h : ∀ row ∈ rows, row.Plain) (hf :
       exact this.hasDerivAt
     have e0 : ((k + 0 * (y.1 - k), (k + 0 * (y.1 - k)) * exp ((u + 0 * (y.2 - u)) / (k + 0 * (y.1 - k)))) : ℝ × ℝ) = (k, r) := by simp only [zero_mul, add_zero, back]
     have h2 := HasFDerivAt.comp_hasDerivAt (0 : ℝ) (by rw [e0]; exact flat) h1
-    simp only [ContinuousLinearMap.zero_apply] at h2
-    refine h2.congr_of_eventuallyEq (Eventually.of_forall fun t => ?_)
+    refine (h2.congr_deriv (show _ = (0 : ℝ) from rfl)).congr_of_eventuallyEq (Eventually.of_forall fun t => ?_)
     simp [eL, Function.comp]
   have h1 := GeneralBest.highest_lt strict top (y := (k', k' * log (r' / k'))) hk' fun hc => hne (by
     have c1 : k' = k := congrArg Prod.fst hc
