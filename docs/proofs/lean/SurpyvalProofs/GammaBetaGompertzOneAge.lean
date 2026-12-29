@@ -62,6 +62,18 @@ lemma inAges_pos (F : Family s d S) (i : ι) {row : Row} (h : InAges s row) : 0 
   | failedBy x => exact sub_pos.2 (F.fall i 0 x (Or.inl rfl) hl.1)
   | failedBetween a b => exact sub_pos.2 (F.fall i a b hs hl.2.1)
 
+/-- With every age above 0 inside, any row without truncation is one of `s`. -/
+lemma inAges_all (h : ∀ row ∈ rows, row.Plain) : ∀ row ∈ rows, InAges (Ioi 0) row := fun row hr => by
+  have p := h row hr
+  refine ⟨p, ?_⟩
+  obtain ⟨seen, l, r, n⟩ := row
+  obtain ⟨⟨-, -, hl⟩, ⟨rfl, rfl⟩, hs⟩ := p
+  cases seen with
+  | failedAt x => exact hl.1
+  | running x => exact hs x rfl
+  | failedBy x => trivial
+  | failedBetween a b => exact (eq_or_lt_of_le hl.1).imp Eq.symm id
+
 /-- If `t` explains every row, and some row is not one-sided at `t`, every member of the family has a better one. -/
 theorem none_explained (F : Family s d S) (h : ∀ row ∈ rows, InAges s row) {t : ℝ} (ht : t ∈ s) (he : ∀ row ∈ rows, row.ExplainedBy t) (hn : ∃ row ∈ rows, ¬row.OneSidedAt s t) (i : ι) :
     ∃ j, lawLogLik (d i) (S i) rows < lawLogLik (d j) (S j) rows := by

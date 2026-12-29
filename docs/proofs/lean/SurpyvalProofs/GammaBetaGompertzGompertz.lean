@@ -102,17 +102,6 @@ lemma gompertz_family : Family (Ioi 0) (fun q : ℝ × {r : ℝ // 0 < r} => gom
 
 variable {rows : List Row}
 
-lemma inAges_all (h : ∀ row ∈ rows, row.Plain) : ∀ row ∈ rows, InAges (Ioi 0) row := fun row hr => by
-  have p := h row hr
-  refine ⟨p, ?_⟩
-  obtain ⟨seen, l, r, n⟩ := row
-  obtain ⟨⟨-, -, hl⟩, ⟨rfl, rfl⟩, hs⟩ := p
-  cases seen with
-  | failedAt x => exact hl.1
-  | running x => exact hs x rfl
-  | failedBy x => trivial
-  | failedBetween a b => exact (eq_or_lt_of_le hl.1).imp Eq.symm id
-
 /-- **Theorem 1** of gamma_beta_gompertz.rst for the Gompertz. If one age `t` explains every row, no Gompertz is the best: for each there is a higher one. (But for rows that are all one-sided at `t`: see the two theorems that follow.) -/
 theorem gompertz_none_explained (h : ∀ row ∈ rows, row.Plain) (ht : 0 < t) (he : ∀ row ∈ rows, row.ExplainedBy t) (hn : ∃ row ∈ rows, ¬row.OneSidedAt (Ioi 0) t) (b : ℝ) (hr : 0 < r) :
     ∃ b₁ r₁, 0 < r₁ ∧ lawLogLik (gompDens b r) (gompSurv b r) rows < lawLogLik (gompDens b₁ r₁) (gompSurv b₁ r₁) rows := by
