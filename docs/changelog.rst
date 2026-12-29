@@ -616,8 +616,15 @@ v0.37 (unreleased)
   makes their bounds faster: 0.2 s for 1.3 s and 1 s for 76 s in two examples. The numbers
   agree to nine digits (#2521).
 - **Likelihood-ratio bounds of the frailty models of recurrent events are faster**: about
+  twice with a nested or a log-normal frailty and for a ``JointFrailty``, and three to seven
+  times for a ``CauseSpecificFrailty``. A few bounds of a ``JointFrailty`` move outwards, by
+  up to 4e-5 of their size, towards the true end; the others do not change, but for
+  rounding (#2521).
   twice with a nested frailty, and three to seven times for a ``CauseSpecificFrailty``. The
   bounds do not change, but for rounding (#2521).
+- **A likelihood-ratio bound whose search ends at the smallest number the computer holds is
+  open, with a warning.** It could be a finite number with none: the lower bound of a
+  ``JointFrailty``'s ``terminal_shape`` was 0.0095 on twelve units, where it is 0 (#2521).
 - **A Gompertz can have two peaks, and a fit that stopped on the lower one goes on to the
   higher**, where a best fit is known to exist. ``Gompertz.fit([0.8, 0.98, 1.09, 1.28, 1.96,
   5.64], c=[0, -1, 1, 1, 1, -1], n=[1, 37, 3, 30, 57, 14])`` gave a shape of -0.094 and a
