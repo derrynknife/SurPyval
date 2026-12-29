@@ -3,6 +3,15 @@
 How Many Peaks a Likelihood Can Have
 ====================================
 
+.. What Lean has, written by scripts/proof_record.py: edit LEAN in
+   surpyval/utils/theorems.py
+
+**Not checked by Lean.** What this page shows is worked out here, and Lean has not
+checked it, also where this page calls it proven. :doc:`/What Is Proven` says what the
+difference is.
+
+.. (the end of what Lean has)
+
 *In plain words.* A search for the best fit climbs, and stops at a peak. If there are
 other peaks it may be the wrong one. For most models of SurPyval this page proves that
 there are only finitely many, and more: for a given number of rows there is one number that

@@ -3,6 +3,15 @@
 The Best Answer Where There Are Several Peaks
 =============================================
 
+.. What Lean has, written by scripts/proof_record.py: edit LEAN in
+   surpyval/utils/theorems.py
+
+**Not checked by Lean.** What this page shows is worked out here, and Lean has not
+checked it, also where this page calls it proven. :doc:`/What Is Proven` says what the
+difference is.
+
+.. (the end of what Lean has)
+
 *In plain words.* With units found failed, intervals and windows, the likelihood of a Weibull can have any number of peaks. A search that climbs from a start finds one of them. Here the best answer is solved for without a start: ``fit(..., solve=True)``. At each shape there is one best scale, so the likelihood is one curve over the shapes. The shapes are cut into pieces, and for each piece a number is worked out that the curve does not pass on it. A piece whose number is below a value already seen
 is dropped, the others are halved. It is proven that this ends for all data that have a best answer, but for those with an exact failure at the start of its own window (Theorem 1), how many looks it takes (Theorem 2), where the best shape is (Theorem 3), and when all peaks are found and not only the highest (Theorem 4).
 

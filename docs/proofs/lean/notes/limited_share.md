@@ -1,5 +1,7 @@
 # limited_share.rst in Lean
 
+Read: READY at dbac43ce9
+
 *A Limited Share That Can Fail* (`lfp=True`). Every lemma and theorem of the page is proven, with weights above 0. Theorem 8 is conditional, as on the page: it supposes something of the Gamma and the Beta without a limited share.
 A member has `0 < p ≤ 1`. The seven families of Theorems 1, 2 and 9 are those of `FirstPageMembers.lean` (Weibull, LogNormal, LogLogistic, Normal, Logistic, Gumbel, GumbelLEV), through the law of the line at `b y - a`.
 

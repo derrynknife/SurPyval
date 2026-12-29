@@ -3,6 +3,15 @@
 Growth Models With Covariates
 =============================
 
+.. What Lean has, written by scripts/proof_record.py: edit LEAN in
+   surpyval/utils/theorems.py
+
+**Not checked by Lean.** What this page shows is worked out here, and Lean has not
+checked it, also where this page calls it proven. :doc:`/What Is Proven` says what the
+difference is.
+
+.. (the end of what Lean has)
+
 This page is about ``ProportionalIntensityNHPP`` with a growth model as its
 baseline: when there is a best fit, and when the likelihood only rises towards a
 limit of the model. Without covariates that is the subject of the page *Proofs for

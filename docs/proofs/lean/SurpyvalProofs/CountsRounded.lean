@@ -1,4 +1,4 @@
-import SurpyvalProofs.CountsLaws
+import SurpyvalProofs.CountsPoissonGeometric
 import SurpyvalProofs.GeneralBest
 
 /-!
@@ -7,6 +7,7 @@ import SurpyvalProofs.GeneralBest
 **Theorems 13 and 14** of `docs/proofs/counts.rst`. The count is `⌈T⌉`, and the masses are by `y = ⌈T⌉ - 1`, the trials survived (`rounded`).
 
 * `rounded_share`, `rounded_lik`: Theorem 13. The chance of every row, windows too, is that of the range of `T` that it stands for (`span`).
+* `rounded_exponential`, `rounded_exponential_none`: `Discretize` of an Exponential.
 * `rounded_rayleigh_best_iff`, `rounded_rayleigh_one_best`: Theorem 14, for the Rayleigh with the scale `σ`. The proof is in `t = 1 / (2 σ ^ 2)`.
 -/
 
@@ -67,6 +68,28 @@ theorem rounded_share (P : Measure ℝ) [IsProbabilityMeasure P] (h0 : P (Iic 0)
 theorem rounded_lik (P : Measure ℝ) [IsProbabilityMeasure P] (h0 : P (Iic 0) = 0) (hr : ∀ r ∈ rows, r.Legal) : lik rows (rounded P) = rangeLik rows P := by
   unfold lik rangeLik
   rw [List.map_congr_left fun r m => by rw [rounded_share P h0 (hr r m)] ]
+
+/-! ## The Exponential -/
+
+/-- `Discretize` of an Exponential with the rate `l` is the Geometric with `p = 1 - exp (- l)`. -/
+theorem rounded_exponential (P : Measure ℝ) [IsProbabilityMeasure P] {l : ℝ} (hl : 0 < l) (h : ∀ x, 0 ≤ x → P.real (Iic x) = 1 - exp (-(l * x))) : rounded P = geometric (1 - exp (-l)) ∧ 1 - exp (-l) ∈ Ioo (0:ℝ) 1 := by
+  refine ⟨funext fun y => ?_, sub_pos.2 (exp_lt_one_iff.2 (neg_neg_of_pos hl)), sub_lt_self 1 (exp_pos _)⟩
+  have hy : (0:ℝ) ≤ y := Nat.cast_nonneg y
+  have e := measureReal_union (μ := P) (Iic_disjoint_Ioc (a := (y:ℝ)) (c := (y:ℝ) + 1) le_rfl) measurableSet_Ioc
+  rw [Iic_union_Ioc_eq_Iic (by linarith), h _ hy, h _ (by linarith)] at e
+  have e2 : exp (-(l * ((y:ℝ) + 1))) = exp (-l) ^ y * exp (-l) := by rw [← pow_succ, ← exp_nat_mul]; congr 1; push_cast; ring
+  have e3 : exp (-(l * (y:ℝ))) = exp (-l) ^ y := by rw [← exp_nat_mul]; congr 1; ring
+  rw [rounded, ceil_eq, geometric, sub_sub_cancel]
+  rw [e2, e3] at e; linarith
+
+/-- With no row that starts late there is no best rate: `p = 1` is no member. -/
+theorem rounded_exponential_none (hr : PlainRows rows) (hne : rows ≠ []) (hs : ∀ r ∈ rows, ¬r.StartsLate) : ¬∃ l, Highest (fun l => lik rows (geometric (1 - exp (-l)))) (Ioi 0) l := by
+  refine none_of_limit (k := atTop) (F := fun l : ℝ => l) (fun l hl => ?_) (eventually_gt_atTop 0) ?_
+  · have hl : 0 < l := hl
+    exact (CountsPoissonGeometric.geometric_all_zero hr hne hs).2 _ ⟨sub_pos.2 (exp_lt_one_iff.2 (neg_neg_of_pos hl)), sub_lt_self 1 (exp_pos _)⟩
+  · have h1 : Tendsto (fun l : ℝ => 1 - exp (-l)) atTop (𝓝 1) := by simpa using tendsto_exp_neg_atTop_nhds_zero.const_sub 1
+    have h2 := lik_tendsto hr (F := fun l : ℝ => geometric (1 - exp (-l))) (g := geometric 1) fun y => h1.mul ((h1.const_sub 1).pow y)
+    rwa [(CountsPoissonGeometric.geometric_all_zero hr hne hs).1] at h2
 
 /-! ## The Rayleigh -/
 
@@ -261,5 +284,7 @@ end Surpyval.CountsRounded
 
 #print axioms Surpyval.CountsRounded.rounded_share
 #print axioms Surpyval.CountsRounded.rounded_lik
+#print axioms Surpyval.CountsRounded.rounded_exponential
+#print axioms Surpyval.CountsRounded.rounded_exponential_none
 #print axioms Surpyval.CountsRounded.rounded_rayleigh_one_best
 #print axioms Surpyval.CountsRounded.rounded_rayleigh_best_iff

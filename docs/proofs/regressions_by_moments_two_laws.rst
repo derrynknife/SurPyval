@@ -3,6 +3,15 @@
 LogNormal and LogLogistic Regressions by Moments and by Spacings
 ================================================================
 
+.. What Lean has, written by scripts/proof_record.py: edit LEAN in
+   surpyval/utils/theorems.py
+
+**Not checked by Lean.** What this page shows is worked out here, and Lean has not
+checked it, also where this page calls it proven. :doc:`/What Is Proven` says what the
+difference is.
+
+.. (the end of what Lean has)
+
 *In plain words.*
 
 - **The LogLogistic by moments** has one answer, found directly: the coefficients of
@@ -208,7 +217,9 @@ functions of :math:`W` alone. So their products have the mean 0, and the informa
 :math:`\gamma` is by itself: :math:`b^2 E[h'(W)^2] \, C`, with :math:`h` the log of the
 density of :math:`W`. :math:`E[h'^2]` is 1 for the normal and :math:`\frac13` for the
 logistic. That the error is normal with one over the information is the classical result
-for such families.
+for such families. It is not only quoted: for the LogNormal the most likely coefficients
+are those of least squares, and for the LogLogistic the limit is proven in Lean (``TwoLawsLikelyLaw.lean``
+in ``docs/proofs/lean``), as is every other row of the table.
 
 *The logs below the means.* :math:`e^{\sigma^2} - 1 > \sigma^2`. The series of
 :math:`\tan(w) / w - 1` starts with :math:`w^2 / 3` and has only terms above 0, so

@@ -3,6 +3,24 @@
 Counting the Peaks of One Likelihood
 ====================================
 
+.. What Lean has, written by scripts/proof_record.py: edit LEAN in
+   surpyval/utils/theorems.py
+
+**Checked by Lean in part.** In Lean: Theorem 7. In Lean with limits: Theorem 1 (left
+out: (c), (d)); Theorem 8 (for ``Weibull``); Theorem 10a (for ``Weibull``; for
+``Gompertz``); Theorem 10b (for ``Weibull``; for ``Gompertz``); Theorem 11 (for
+``Weibull``, left out: that the rows have limits at the shape 0; for ``Gompertz``, left
+out: (a)); Theorem 12 (for ``Gompertz``); Theorem 13 (for ``Normal``, ``LogNormal``,
+left out: a regression, with more than one mean); Theorem 14 (for ``Normal``,
+``LogNormal``); Theorem 15 (for ``Normal``, ``LogNormal``, left out: that chords find
+the highest of the sum); Theorem 16 (for ``Weibull``); Theorem 17 (for ``Weibull``);
+Theorem 18 (for ``Weibull``, left out: a count that begins at the shape 0); Theorem 19
+(for ``Exponential``, ``Rayleigh``). Everything else is worked out here, and Lean has
+not checked it, also where this page calls it proven. :doc:`/What Is Proven` says what
+the difference is.
+
+.. (the end of what Lean has)
+
 *In plain words.* A likelihood with two parameters is a landscape, and a search can stop on the
 wrong hill. For some families the second parameter has one best value at each value of the first. Then
 the landscape has a ridge, the ridge is a curve in one number, and the hills of the landscape are the

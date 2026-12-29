@@ -248,67 +248,64 @@ theorem additive_no_limit (L : Law) {D : AddData ι p} (hD : D.Legal) {A : ℝ} 
 
 /-! ## The baseline gathers at an earlier failure, and some failures lose -/
 
-/-- **Theorem A2** of additive_distributional.rst, for a Weibull and a Gumbel. Let the late units be cancelled and `d` be as in Theorem A1. If the late failures,
-by weight, are at least as far after `A` (on the log of the age for a Weibull) as the failures before `A` to which `d` adds nothing are before it, and there is one
-of either, then the log-likelihood has no upper limit. -/
-theorem additive_no_limit_paired {L : Law} (hL : L = .weibull ∨ L = .gumbel) {D : AddData ι p} (hD : D.Legal) {A : ℝ} (hA : ∃ i, D.x i = A)
-    {u : ℝ → Fin p → ℝ} {d : Fin p → ℝ} (hm : Moves D A u d) {late lose : Finset ι} (hlate : ∀ i, i ∈ late ↔ i ∈ D.failed ∧ A < D.x i)
+/-- The proof of Theorem A2, for any path of baselines that gathers at `A` and whose hazard and cumulative hazard at each age are of the size `s e ^ (s δ)` and `e ^ (s δ)`. -/
+lemma no_limit_paired_path {B : ℝ → Base} {A : ℝ} {ok : ℝ → Prop} (hB : GathersAt atTop B A ok) {D : AddData ι p} (hD : D.Legal) {δ J : ι → ℝ} (hJ : ∀ i, 0 < J i)
+    (hhaz : ∀ i, ∀ᶠ s in atTop, s * exp (s * δ i) * J i ≤ (B s).haz (D.x i)) (hcum : ∀ i, ∃ C ≥ 0, ∀ᶠ s in atTop, (B s).cum (D.x i) ≤ C * exp (s * δ i))
+    {u : ℝ → Fin p → ℝ} {d : Fin p → ℝ} (hm : Moves D A u d) (hok : ∀ i, A < D.x i → ok (D.x i)) {late lose : Finset ι} (hlate : ∀ i, i ∈ late ↔ i ∈ D.failed ∧ A < D.x i)
     (hlose : ∀ i, i ∈ lose ↔ i ∈ D.failed ∧ D.x i < A ∧ ¬ 0 < d ⬝ᵥ D.z i) (hne : late.Nonempty ∨ lose.Nonempty)
-    (hsum : ∑ i ∈ lose, D.n i * (L.y A - L.y (D.x i)) ≤ ∑ i ∈ late, D.n i * (L.y (D.x i) - L.y A)) : NoUpperLimit D L := by
+    (hsum : ∑ i ∈ lose, D.n i * -δ i ≤ ∑ i ∈ late, D.n i * δ i) :
+    ∃ β : ℝ → Fin p → ℝ, (∀ᶠ s in atTop, D.Finite (B s) (β s)) ∧ Tendsto (fun s => D.logLik (B s) (β s)) atTop atTop := by
   classical
-  have hA0 : 0 < A := by obtain ⟨i, rfl⟩ := hA; exact hD.x_pos i
-  have hg : ∀ z, L.g z = exp z := by rcases hL with rfl | rfl <;> exact fun _ => rfl
-  have hG : ∀ z, L.G z = exp z := by rcases hL with rfl | rfl <;> exact fun _ => rfl
-  have hok : ∀ i, A < D.x i → L.Reaches A (D.x i) := by rcases hL with rfl | rfl <;> exact fun _ _ => trivial
-  obtain ⟨ε, he, β, haz_eq, cumok, cumb, hazok, hlate', early⟩ := path_facts (law_gathers L hA0) hD hm hok
-  have hazs : ∀ s i, (L.base (L.y A) s).haz (D.x i) = s * exp (s * (L.y (D.x i) - L.y A)) * L.J (D.x i) := fun s i => by simp only [Law.base, hg]
-  have cums : ∀ s i, (L.base (L.y A) s).cum (D.x i) = exp (s * (L.y (D.x i) - L.y A)) := fun s i => by simp only [Law.base, hG]
+  obtain ⟨ε, he, β, haz_eq, cumok, cumb, hazok, hlate', early⟩ := path_facts hB hD hm hok
   -- which failures gain with the log of `s`, and what a row gains or loses with `s`
   let q : ι → Prop := fun i => i ∈ late ∨ i ∈ lose
-  let a : ι → ℝ := fun i => if q i then L.y (D.x i) - L.y A else 0
+  let a : ι → ℝ := fun i => if q i then δ i else 0
   let b : ι → ℝ := fun i => if q i then 1 else 0
   have hdisj : Disjoint late lose := Finset.disjoint_left.2 fun i h1 h2 => by
     have := ((hlate i).1 h1).2; have := ((hlose i).1 h2).2.1; linarith
   have hq : ∀ i, q i ↔ i ∈ late ∪ lose := fun i => Finset.mem_union.symm
   -- a failure that gains
-  have gain : ∀ i, q i → ∃ c, ∀ᶠ s in atTop, s * a i + log s * b i - c ≤ log (D.haz (L.base (L.y A) s) (β s) i) ∧ 0 < D.haz (L.base (L.y A) s) (β s) i := by
+  have gain : ∀ i, q i → ∃ c, ∀ᶠ s in atTop, s * a i + log s * b i - c ≤ log (D.haz (B s) (β s) i) ∧ 0 < D.haz (B s) (β s) i := by
     intro i hi
     have hx := hD.x_pos i
-    have hJ := L.J_pos hx
     simp only [a, b, ite_eq_left hi, mul_one]
     rcases hi with h | h
     · have h1 := (hlate i).1 h
       have h0 := mul_nonneg he.le (hm.d_up i h1.2.ne')
-      refine ⟨-log (L.J (D.x i) / 2), ?_⟩
-      filter_upwards [eventually_gt_atTop 0, eventually_ge_atTop (2 / (D.x i * L.J (D.x i)))] with s hs hs2
-      rw [haz_eq, ite_eq_left h1.2, hazs, cums]
-      set e := exp (s * (L.y (D.x i) - L.y A)) with hE
+      obtain ⟨C, hC, h5⟩ := hcum i
+      refine ⟨-log (J i / 2), ?_⟩
+      filter_upwards [eventually_gt_atTop 0, eventually_ge_atTop (2 * C / (D.x i * J i)), hhaz i, h5] with s hs hs2 hs3 hs4
+      rw [haz_eq, ite_eq_left h1.2]
+      set e := exp (s * δ i) with hE
       have he0 : 0 < e := exp_pos _
-      have h2 : 1 / D.x i ≤ s * L.J (D.x i) / 2 := by
-        rw [div_le_iff₀ (by positivity)] at hs2
+      have h2 : C / D.x i ≤ s * J i / 2 := by
+        rw [div_le_iff₀ (mul_pos hx (hJ i))] at hs2
         rw [div_le_iff₀ hx]; linarith
-      have h3 : s * e * (L.J (D.x i) / 2) ≤ s * e * L.J (D.x i) + ε * (d ⬝ᵥ D.z i) - e / D.x i := by
-        have : e / D.x i ≤ e * (s * L.J (D.x i) / 2) := by
-          rw [div_eq_mul_one_div]; exact mul_le_mul_of_nonneg_left h2 he0.le
+      have h3 : s * e * (J i / 2) ≤ (B s).haz (D.x i) + ε * (d ⬝ᵥ D.z i) - (B s).cum (D.x i) / D.x i := by
+        have h6 : (B s).cum (D.x i) / D.x i ≤ e * (s * J i / 2) := by
+          have h7 := div_le_div_of_nonneg_right hs4 hx.le
+          have h8 := mul_le_mul_of_nonneg_left h2 he0.le
+          have h9 : C * e / D.x i = e * (C / D.x i) := by ring
+          linarith
         linarith
-      have h4 : 0 < s * e * (L.J (D.x i) / 2) := by positivity
+      have h4 : 0 < s * e * (J i / 2) := by have := hJ i; positivity
       refine ⟨?_, h4.trans_le h3⟩
       refine le_trans (le_of_eq ?_) (log_le_log h4 h3)
-      rw [log_mul (by positivity) (by positivity), log_mul hs.ne' he0.ne', hE, log_exp]; ring
+      rw [log_mul (by positivity) (by have := hJ i; positivity), log_mul hs.ne' he0.ne', hE, log_exp]; ring
     · have h1 := (hlose i).1 h
       have h0 : d ⬝ᵥ D.z i = 0 := le_antisymm (not_lt.1 h1.2.2) (hm.d_up i h1.2.1.ne)
-      refine ⟨-log (L.J (D.x i)), ?_⟩
-      filter_upwards [eventually_gt_atTop 0] with s hs
-      rw [haz_eq, ite_eq_right h1.2.1.not_gt, hazs, h0, mul_zero, add_zero, sub_zero]
-      have he0 := exp_pos (s * (L.y (D.x i) - L.y A))
-      refine ⟨?_, by positivity⟩
-      rw [log_mul (by positivity) hJ.ne', log_mul hs.ne' he0.ne', log_exp]
-      exact le_of_eq (by ring)
+      refine ⟨-log (J i), ?_⟩
+      filter_upwards [eventually_gt_atTop 0, hhaz i] with s hs hs3
+      rw [haz_eq, ite_eq_right h1.2.1.not_gt, h0, mul_zero, add_zero, sub_zero]
+      have he0 := exp_pos (s * δ i)
+      have h4 : 0 < s * exp (s * δ i) * J i := by have := hJ i; positivity
+      refine ⟨le_trans (le_of_eq ?_) (log_le_log h4 hs3), h4.trans_le hs3⟩
+      rw [log_mul (by positivity) (hJ i).ne', log_mul hs.ne' he0.ne', log_exp]; ring
   -- the other failures
-  have other : ∀ i ∈ D.failed, ¬ q i → ∃ c, ∀ᶠ s in atTop, s * a i + log s * b i - c ≤ log (D.haz (L.base (L.y A) s) (β s) i) ∧ 0 < D.haz (L.base (L.y A) s) (β s) i := by
+  have other : ∀ i ∈ D.failed, ¬ q i → ∃ c, ∀ᶠ s in atTop, s * a i + log s * b i - c ≤ log (D.haz (B s) (β s) i) ∧ 0 < D.haz (B s) (β s) i := by
     intro i hf hi
     simp only [a, b, ite_eq_right hi, mul_zero, add_zero, zero_sub]
-    obtain ⟨c, hc, h⟩ : ∃ c > 0, ∀ᶠ s in atTop, c ≤ D.haz (L.base (L.y A) s) (β s) i := by
+    obtain ⟨c, hc, h⟩ : ∃ c > 0, ∀ᶠ s in atTop, c ≤ D.haz (B s) (β s) i := by
       rcases lt_or_ge (D.x i) A with h | h
       · have h1 : 0 < d ⬝ᵥ D.z i := by
           by_contra h2; exact hi (Or.inr ((hlose i).2 ⟨hf, h, h2⟩))
@@ -316,10 +313,10 @@ theorem additive_no_limit_paired {L : Law} (hL : L = .weibull ∨ L = .gumbel) {
       · exact ⟨1, one_pos, (hlate' i h).eventually_ge_atTop 1⟩
     refine ⟨-log c, ?_⟩
     filter_upwards [h] with s hs using ⟨by rw [neg_neg]; exact log_le_log hc hs, hc.trans_le hs⟩
-  have fail : ∀ i ∈ D.failed, ∃ c, ∀ᶠ s in atTop, s * a i + log s * b i - c ≤ log (D.haz (L.base (L.y A) s) (β s) i) ∧ 0 < D.haz (L.base (L.y A) s) (β s) i :=
+  have fail : ∀ i ∈ D.failed, ∃ c, ∀ᶠ s in atTop, s * a i + log s * b i - c ≤ log (D.haz (B s) (β s) i) ∧ 0 < D.haz (B s) (β s) i :=
     fun i hf => (em (q i)).elim (gain i) (other i hf)
   -- every row
-  have rows : ∀ i, ∃ c, ∀ᶠ s in atTop, s * (D.n i * a i) + log s * (D.n i * b i) - c ≤ part D (L.base (L.y A) s) (β s) i := by
+  have rows : ∀ i, ∃ c, ∀ᶠ s in atTop, s * (D.n i * a i) + log s * (D.n i * b i) - c ≤ part D (B s) (β s) i := by
     intro i
     obtain ⟨c, h1⟩ := cumb i
     have hn := (hD.n_pos i).le
@@ -340,9 +337,9 @@ theorem additive_no_limit_paired {L : Law} (hL : L = .weibull ∨ L = .gumbel) {
       linarith
   choose c hc using rows
   have hsa : 0 ≤ ∑ i, D.n i * a i := by
-    have h1 : ∑ i, D.n i * a i = ∑ i ∈ late ∪ lose, D.n i * (L.y (D.x i) - L.y A) := by
+    have h1 : ∑ i, D.n i * a i = ∑ i ∈ late ∪ lose, D.n i * (δ i) := by
       simp only [a, hq, mul_ite, mul_zero, Finset.sum_ite_mem, Finset.univ_inter]
-    have h2 : ∑ i ∈ lose, D.n i * (L.y (D.x i) - L.y A) = -∑ i ∈ lose, D.n i * (L.y A - L.y (D.x i)) := by
+    have h2 : ∑ i ∈ lose, D.n i * δ i = -∑ i ∈ lose, D.n i * -δ i := by
       rw [← Finset.sum_neg_distrib]; exact Finset.sum_congr rfl fun i _ => by ring
     rw [h1, Finset.sum_union hdisj, h2]; linarith
   have hsb : 0 < ∑ i, D.n i * b i := by
@@ -352,17 +349,34 @@ theorem additive_no_limit_paired {L : Law} (hL : L = .weibull ∨ L = .gumbel) {
     refine Finset.sum_pos' (fun i _ => mul_nonneg (hD.n_pos i).le ?_) ⟨j, Finset.mem_univ j, ?_⟩
     · simp only [b]; split_ifs <;> norm_num
     · simp only [b, ite_eq_left hj, mul_one]; exact hD.n_pos j
-  intro M
   have h1 : Tendsto (fun s => log s * (∑ i, D.n i * b i) - ∑ i, c i) atTop atTop :=
     tendsto_atTop_add_const_right _ _ (tendsto_log_atTop.atTop_mul_const hsb)
-  obtain ⟨s, hs, hM, h2, h3, h4, h5⟩ := ((eventually_gt_atTop (0 : ℝ)).and ((h1.eventually_gt_atTop M).and ((eventually_all.2 hc).and
-    ((eventually_all.2 cumok).and ((eventually_all.2 hazok).and
-      ((Finset.eventually_all D.failed).2 fun i hi => (fail i hi).choose_spec.mono fun s h => h.2)))))).exists
-  refine ⟨_, s, β s, hs, ⟨fun i => ⟨h4 i, h3 i⟩, h5⟩, hM.trans_le ?_⟩
-  rw [logLik_parts]
-  refine le_trans ?_ (Finset.sum_le_sum fun i _ => h2 i)
-  rw [Finset.sum_sub_distrib, Finset.sum_add_distrib, ← Finset.mul_sum, ← Finset.mul_sum]
-  linarith [mul_nonneg hs.le hsa]
+  refine ⟨β, ?_, tendsto_atTop_mono' _ ?_ h1⟩
+  · filter_upwards [eventually_all.2 cumok, eventually_all.2 hazok, (Finset.eventually_all D.failed).2 fun i hi => (fail i hi).choose_spec.mono fun s h => h.2] with s h3 h4 h5
+    exact ⟨fun i => ⟨h4 i, h3 i⟩, h5⟩
+  · filter_upwards [eventually_ge_atTop 0, eventually_all.2 hc] with s hs h2
+    rw [logLik_parts]
+    refine le_trans ?_ (Finset.sum_le_sum fun i _ => h2 i)
+    rw [Finset.sum_sub_distrib, Finset.sum_add_distrib, ← Finset.mul_sum, ← Finset.mul_sum]
+    linarith [mul_nonneg hs hsa]
+
+/-- **Theorem A2** of additive_distributional.rst, for a Weibull and a Gumbel. Let the late units be cancelled and `d` be as in Theorem A1. If the late failures,
+by weight, are at least as far after `A` (on the log of the age for a Weibull) as the failures before `A` to which `d` adds nothing are before it, and there is one
+of either, then the log-likelihood has no upper limit. -/
+theorem additive_no_limit_paired {L : Law} (hL : L = .weibull ∨ L = .gumbel) {D : AddData ι p} (hD : D.Legal) {A : ℝ} (hA : ∃ i, D.x i = A)
+    {u : ℝ → Fin p → ℝ} {d : Fin p → ℝ} (hm : Moves D A u d) {late lose : Finset ι} (hlate : ∀ i, i ∈ late ↔ i ∈ D.failed ∧ A < D.x i)
+    (hlose : ∀ i, i ∈ lose ↔ i ∈ D.failed ∧ D.x i < A ∧ ¬ 0 < d ⬝ᵥ D.z i) (hne : late.Nonempty ∨ lose.Nonempty)
+    (hsum : ∑ i ∈ lose, D.n i * (L.y A - L.y (D.x i)) ≤ ∑ i ∈ late, D.n i * (L.y (D.x i) - L.y A)) : NoUpperLimit D L := by
+  have hA0 : 0 < A := by obtain ⟨i, rfl⟩ := hA; exact hD.x_pos i
+  have hg : ∀ z, L.g z = exp z := by rcases hL with rfl | rfl <;> exact fun _ => rfl
+  have hG : ∀ z, L.G z = exp z := by rcases hL with rfl | rfl <;> exact fun _ => rfl
+  have hok : ∀ i, A < D.x i → L.Reaches A (D.x i) := by rcases hL with rfl | rfl <;> exact fun _ _ => trivial
+  obtain ⟨β, h1, h2⟩ := no_limit_paired_path (law_gathers L hA0) hD (δ := fun i => L.y (D.x i) - L.y A) (J := fun i => L.J (D.x i)) (fun i => L.J_pos (hD.x_pos i))
+    (fun i => Eventually.of_forall fun s => by simp only [Law.base, hg]; exact le_rfl) (fun i => ⟨1, zero_le_one, Eventually.of_forall fun s => by simp only [Law.base, hG, one_mul]; exact le_rfl⟩)
+    hm hok hlate hlose hne (by simpa only [neg_sub] using hsum)
+  intro M
+  obtain ⟨s, hf, hM, hs⟩ := (h1.and ((h2.eventually_gt_atTop M).and (eventually_gt_atTop 0))).exists
+  exact ⟨_, s, β s, hs, hf, hM⟩
 
 end Surpyval.AdditiveNoLimit
 
