@@ -466,6 +466,24 @@ theorem weibull_regression_convex {rows : List (PHRow p)} (h : ∀ r ∈ rows, r
         exact inj (sub_eq_zero.1 ((smul_eq_zero.1 this).resolve_right hne))
       · exact (lowest_iff h hw (show 0 < (θ + s n • d) 0 from ok n)).1 (level _ (ok n))
 
+/-- **Theorem 1**, its last part for `WeibullAFT`: if the rows do not determine the unknowns there is no best answer, or there are infinitely many. -/
+theorem weibull_aft_none_or_many {rows : List (PHRow p)} (h : ∀ r ∈ rows, r.row.Legal) (hw : ∀ r ∈ rows, r.row.NoWindow) (hd : ¬RowsDetermine rows) :
+    (¬∃ a b g, IsAFTBest rows a b g) ∨ {q : ℝ × ℝ × (Fin p → ℝ) | IsAFTBest rows q.1 q.2.1 q.2.2}.Infinite := by
+  have back : ∀ {a b : ℝ} {g : Fin p → ℝ}, IsPHBest rows a b g → IsAFTBest rows a b (b⁻¹ • g) := fun {a b g} hb =>
+    (aftBest_iff hb.2.1).2 (by rw [smul_smul, mul_inv_cancel₀ hb.2.1.ne', one_smul]; exact hb)
+  rcases (weibull_regression_convex h hw).2.2 hd with hn | hi
+  · exact Or.inl fun ⟨a, b, g, hb⟩ => hn ⟨a, b, b • g, (aftBest_iff hb.2.1).1 hb⟩
+  · refine Or.inr ((hi.image (f := fun q : ℝ × ℝ × (Fin p → ℝ) => (q.1, q.2.1, q.2.1⁻¹ • q.2.2)) ?_).mono ?_)
+    · rintro ⟨a, b, g⟩ hq ⟨a', b', g'⟩ - e
+      simp only [Prod.mk.injEq] at e
+      obtain ⟨e1, e2, e3⟩ := e
+      subst e1; subst e2
+      have b0 : b ≠ 0 := (show IsPHBest rows a b g from hq).2.1.ne'
+      have := congrArg (fun x => b • x) e3
+      simp only [smul_smul, mul_inv_cancel₀ b0, one_smul] at this
+      rw [this]
+    · rintro _ ⟨⟨a, b, g⟩, hq, rfl⟩; exact back hq
+
 /-! ## Theorem 2 -/
 
 /-- One step of the fit on the unknowns `(b, a, g)`. -/
@@ -580,6 +598,7 @@ theorem weibull_aft_look {rows : List (PHRow p)} (h : ∀ r ∈ rows, r.row.Lega
 end Surpyval.WeibullRegressions
 
 #print axioms Surpyval.WeibullRegressions.weibull_regression_convex
+#print axioms Surpyval.WeibullRegressions.weibull_aft_none_or_many
 #print axioms Surpyval.WeibullRegressions.weibull_regression_steps_slopes
 #print axioms Surpyval.WeibullRegressions.weibull_regression_newton
 #print axioms Surpyval.WeibullRegressions.weibull_aft_newton

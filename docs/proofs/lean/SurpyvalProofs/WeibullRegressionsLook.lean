@@ -200,7 +200,7 @@ theorem Good.newton_squares (hB : B.Good) {θs : m → ℝ} (hs : B.Lowest θs) 
     unfold Enough; rw [one_smul]; linarith
   have first : B.firstLen x = 1 := ite_eq_right (not_le.2 hy)
   have hh : B.halvings x = 0 := by
-    have hex := hB.halving_ends hxD
+    have hex := hB.bowl_halving_ends hxD
     rw [halvings, dite_eq_left hex]
     exact (Nat.find_eq_zero hex).2 (by rw [pow_zero, div_one, first]; exact enough)
   have tk : B.taken x = 1 := by rw [taken, first, hh]; norm_num

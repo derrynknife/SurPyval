@@ -8,8 +8,8 @@ steps), `WeibullRegressionsLook.lean` (how the steps end, and one look), `Weibul
 |---|---|---|---|---|---|
 | Lemma 1 | The slopes of `q` are `-ε`, `ε (z + ε - 1) > 0`, and a third one between `-z` and 1 times the second. | | `weibull_regression_third_slope` | `WeibullRegressionsTerms.lean` | |
 | Lemma 2 | The second slope of a unit that failed between two ages has the three parts of the page, none below 0; it is 0 only where neither log hazard moves; `w` is concave. | | `weibull_regression_between_slopes` | `WeibullRegressionsTerms.lean` | |
-| Theorem 1 | Minus the log-likelihood is convex; strictly, with one best answer at most, if the rows determine the unknowns; and if not there is no best answer or there are infinitely many. | Any rows, weights, no window; `WeibullPH` and `WeibullAFT` | `weibull_regression_convex` | `WeibullRegressionsRows.lean` | |
-| Newton's steps | The slope and second slopes that the steps are made of are those of minus the log-likelihood; the halving ends. | The same | `weibull_regression_steps_slopes`, `Bowl.Good.halving_ends` | `WeibullRegressionsRows.lean`, `WeibullRegressionsBowl.lean` | |
+| Theorem 1 | Minus the log-likelihood is convex; strictly, with one best answer at most, if the rows determine the unknowns; and if not there is no best answer or there are infinitely many. | Any rows, weights, no window; `WeibullPH` and `WeibullAFT` | `weibull_regression_convex`, `weibull_aft_none_or_many` | `WeibullRegressionsRows.lean` | |
+| Newton's steps | The slope and second slopes that the steps are made of are those of minus the log-likelihood; the halving ends. | The same | `weibull_regression_steps_slopes`, `Bowl.Good.bowl_halving_ends` | `WeibullRegressionsRows.lean`, `WeibullRegressionsBowl.lean` | |
 | Theorem 2 | From any start with a shape above 0 the steps go to the best answer; from some step on the whole step is taken, and each distance is at most a constant times the square of the one before. | The same, rows that determine the unknowns, a best answer, a failure at a known age or between two ages above 0 | `weibull_regression_newton`, `weibull_aft_newton` | `WeibullRegressionsRows.lean` | |
 | Theorem 3, step (1) | No part of `H̄` falls faster than `e^(-Λ t)`. | The same rows | `Units.slow` | `WeibullRegressionsUnits.lean` | |
 | Theorem 3 | One look: there is exactly one best answer, the log-likelihood is short of it by at most the number of the page, and each unknown is within `t*` times the root of its entry in the diagonal of `H̄⁻¹`. | The same rows, a positive definite `H̄`, `u ≤ 1/2`, `t* ≤ T` | `weibull_regression_look`, `weibull_aft_look` | `WeibullRegressionsRows.lean` | |
@@ -27,6 +27,8 @@ steps), `WeibullRegressionsLook.lean` (how the steps end, and one look), `Weibul
   follows from a positive definite `H̄`.
 - `|θ* - θ|` with `|h| = √(h' H̄ h)` is `len (leastHess rows θ)`. The last sentence of the theorem, on standard errors, is the last line of the statement:
   with no unit that failed between two ages `H̄` is `H`.
+
+- The code takes its steps in other unknowns: the log ages about their middle and the covariates turned. Newton's steps with this halving are the same steps there.
 
 ## Tried against the package
 

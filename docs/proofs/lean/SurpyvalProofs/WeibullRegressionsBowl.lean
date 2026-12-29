@@ -211,7 +211,7 @@ noncomputable def firstLen (B : Bowl m) (θ : m → ℝ) : ℝ :=
 def Enough (B : Bowl m) (θ : m → ℝ) (s : ℝ) : Prop := B.G (θ + s • B.dir θ) ≤ B.G θ - s * B.dec2 θ / 10
 
 open Classical in
-/-- How often the length is halved: until `G` falls enough. (That this ends is `halving_ends`.) -/
+/-- How often the length is halved: until `G` falls enough. (That this ends is `bowl_halving_ends`.) -/
 noncomputable def halvings (B : Bowl m) (θ : m → ℝ) : ℕ := if h : ∃ i : ℕ, B.Enough θ (B.firstLen θ / 2 ^ i) then Nat.find h else 0
 
 /-- The length `s` that is taken. -/
@@ -315,7 +315,7 @@ lemma firstLen_spec (hθ : θ ∈ B.Dom) : 0 < B.firstLen θ ∧ ∀ s, 0 ≤ s 
     · nlinarith
 
 /-- The halving ends. -/
-theorem Good.halving_ends (hB : B.Good) (hθ : θ ∈ B.Dom) : ∃ i : ℕ, B.Enough θ (B.firstLen θ / 2 ^ i) := by
+theorem Good.bowl_halving_ends (hB : B.Good) (hθ : θ ∈ B.Dom) : ∃ i : ℕ, B.Enough θ (B.firstLen θ / 2 ^ i) := by
   rcases (hB.dec2_nonneg hθ).eq_or_lt with h0 | h0
   · refine ⟨0, ?_⟩
     have : B.dir θ = 0 := by rw [dir, hB.flat_of_dec2 hθ h0.symm]; simp
@@ -331,7 +331,7 @@ theorem Good.halving_ends (hB : B.Good) (hθ : θ ∈ B.Dom) : ∃ i : ℕ, B.En
 lemma Good.newton_spec (hB : B.Good) (hθ : θ ∈ B.Dom) :
     B.newton θ ∈ B.Dom ∧ 0 < B.taken θ ∧ B.G (B.newton θ) ≤ B.G θ - B.taken θ * B.dec2 θ / 10 := by
   classical
-  have hex := hB.halving_ends hθ
+  have hex := hB.bowl_halving_ends hθ
   have f0 := firstLen_spec hθ
   have p : 0 < B.taken θ := div_pos f0.1 (by positivity)
   refine ⟨f0.2 _ p.le (div_le_self f0.1.le (one_le_pow₀ one_le_two)), p, ?_⟩
@@ -366,7 +366,7 @@ lemma Good.newton_falls (hB : B.Good) (hθ : θ ∈ B.Dom) (h0 : 0 < B.dec2 θ) 
   filter_upwards [hev, hfirst, (hB.continuousAt_dec2 hθ).eventually (lt_mem_nhds (half_lt_self h0))] with x hx hfx h2
   obtain ⟨-, p, hfall⟩ := hB.newton_spec hx.1
   have len : c ≤ B.taken x := by
-    have hex := hB.halving_ends hx.1
+    have hex := hB.bowl_halving_ends hx.1
     have e : B.halvings x = Nat.find hex := by rw [halvings, dite_eq_left hex]
     rw [taken]
     rcases Nat.eq_zero_or_pos (B.halvings x) with h1 | h1
