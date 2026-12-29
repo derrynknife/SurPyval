@@ -103,3 +103,12 @@ import SurpyvalProofs.FirstPageLaw
 import SurpyvalProofs.FirstPageLooked
 import SurpyvalProofs.FirstPageMembers
 import SurpyvalProofs.FirstPageRows
+import SurpyvalProofs.TruncatedRegressionsCells
+import SurpyvalProofs.TruncatedRegressionsCover
+import SurpyvalProofs.TruncatedRegressionsLogistic
+import SurpyvalProofs.TruncatedRegressionsRows
+import SurpyvalProofs.WeibullRegressionsBowl
+import SurpyvalProofs.WeibullRegressionsLook
+import SurpyvalProofs.WeibullRegressionsRows
+import SurpyvalProofs.WeibullRegressionsTerms
+import SurpyvalProofs.WeibullRegressionsUnits

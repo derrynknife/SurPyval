@@ -97,13 +97,15 @@ def look(page, rows):
         for file in files:
             if file in file_there:
                 known |= names(file)
-        for theorem in re.findall(r"`([^`]+)`", row[3]):
+        for theorem in re.findall(r"`([\w.']+)`", row[3]):
             if theorem.rsplit(".", 1)[-1] not in known:
                 yield f"{page}: {row[0][:40]}: {theorem} is not in {files}"
 
 
 def page_of(note):
     """The page of a note, ``<page>.md`` or ``<page>_<part>.md``."""
+    if note.stem == "first_page":
+        return HERE.parents[1] / "Proofs That a Fit Has a Solution.rst"
     for name in (note.stem, note.stem.rsplit("_", 1)[0]):
         page = HERE.parent / f"{name}.rst"
         if page.exists():
