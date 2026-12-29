@@ -61,8 +61,7 @@ with the weights `1 - j / m` of Efron's ties; `rateLik` and `RecurrentFrailtyPoo
 | Theorem 24 | Counts that spread more than Poisson counts about their regression on the ages: some point is above `B`, and there is a best answer but for the case of the page | `Joint` | `recurrent_joint_above`, `recurrent_joint_best` | `RecurrentFrailtyJointBest`, `RecurrentFrailtyJointCounts` | the size of `L - B` next to `B` |
 | After Theorem 24 | `E[z given y]` is strictly monotone, and with partial sums of one sign, not all 0, the slope is not 0. So what the package asks for is enough | `Joint` | `recurrent_joint_slope`, `recurrent_joint_counts` | `RecurrentFrailtyJointCounts` | nothing |
 | Theorem 26 | For every `K` there are data without covariates with `K` peaks or more at variances above 0 | the processes (`power` or not) with three laws; a baseline of jumps; `pooled_rate` for rates and for probabilities | `recurrent_many_peaks_process`, `recurrent_many_peaks_cox`, `recurrent_many_peaks_rates`, `recurrent_many_peaks_probabilities` | `RecurrentFrailtyManyPeaks`, `RecurrentFrailtyManyTrials`, with `RecurrentFrailtyManyLimit` and `RecurrentFrailtyMany` | "uniformly": the limit is proved at each place, and concavity in the level does the rest |
-
-Not done yet: Theorem 27.
+| Theorem 27 | Given Khovanskii's theorem, the likelihood has at most `1 + 3 (n + 3) (n + 13)^(2 G + 2) 2^((G + 1)(2 G + 1))` peaks, for `G` different exposures and at most `n` events in a cluster | counts in exposures, gamma frailty (`rateLik`); with or without events | `recurrent_peaks_ceiling`; its steps `countChain_chain`, `slopes_plane`, `strict_peaks_in_the_plane`, `strict_of_peak` | `RecurrentFrailtyCeiling`, `RecurrentFrailtyChain`, with `RepairPfaff`, `RepairPfaffAges` and `RepairSard` | Khovanskii's theorem, which the page quotes: it is not proven, but a hypothesis with a name and its number (`KhovanskiiNumber`), for two equations in the plane. No code uses Theorem 27 |
 
 **Tried against the package.** The log-likelihoods of the Lean definitions, each with the mean over the frailty taken
 from the law itself by numerical integration, less those of the package, were the same constant at 4 or 5 points for
@@ -85,4 +84,6 @@ it is continuous: its highest value over all of them is reached (`value_highest`
 The package does not look at whether the coefficient of the covariate is 0, which Theorem 24 asks: with the partial sums
 it asks for, it is not (`recurrent_joint_counts`). The page proves Lemma 5 for one process and Theorem 14 "as for
 Theorem 2"; the Lean proof is one for both, and needs of each type only that some event of the same slope is before the
-end. Theorem 9 needs no slope of the integrated intensities, only that of the log-likelihood, and that is proved.
+end. For Theorem 27 the Lean proof
+needs no implicit function: with `u = m theta` the best level at a variance is `1 / theta = ratio u`, a formula, so the
+likelihood along the best levels is seen to be analytic (`along_analytic`). Theorem 9 needs no slope of the integrated intensities, only that of the log-likelihood, and that is proved.
