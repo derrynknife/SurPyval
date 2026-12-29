@@ -1426,6 +1426,8 @@ survival is :math:`e^{-H(k)}` with :math:`H(k) = e^a k^b`, :math:`b > 0`:
 
     \log \frac{1 - S(k)}{S(k)} = \beta^{\mathsf T} z + c(k) , \qquad c(k) = \log(e^{H(k)} - 1) .
 
+(SurPyval's coefficients are :math:`-\beta`: there a positive one makes a failure less likely.)
+
 **Theorem 30. One peak at each baseline.** *At a given* :math:`(a, b)` *the log-likelihood is concave in* :math:`\beta`, *for rows of any censoring without
 windows. It is strictly concave if the* :math:`z` *of the rows that say something span the space.*
 
