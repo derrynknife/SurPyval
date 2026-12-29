@@ -126,7 +126,7 @@ theorem invGauss_best_bounded (hs : d.Spans) (hn : ∀ v, ¬ d.Separates v) {K :
       d.logLik φ' (invGaussLaw θ') ≤ d.logLik φ (invGaussLaw θ) := by
   obtain ⟨Θ, hΘ⟩ := hK.bddAbove
   obtain ⟨C, c, hc, h⟩ := invGauss_tails Θ (Fintype.card F)
-  exact exists_best d hs hn hK hK0 (fun θ hθ => invGaussLaw_isFrailty (hKp θ hθ)) hc
+  exact frailty_exists_best d hs hn hK hK0 (fun θ hθ => invGaussLaw_isFrailty (hKp θ hθ)) hc
     (fun θ hθ => h θ ⟨hKp θ hθ, hΘ hθ⟩) fun D H hH => (invGauss_continuousOn D hH).mono hKp
 
 #print axioms invGauss_tails

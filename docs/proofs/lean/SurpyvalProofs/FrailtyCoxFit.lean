@@ -198,7 +198,7 @@ theorem cox_ceiling {ν₀ ν₁ ν₂ c P₁ P₂ : ℝ} (h₀ : 0 < ν₀) (h�
     (b₁ : ∀ β ω, coxP d β ω ν₁ ≤ P₁) (b₂ : ∀ β ω, coxP d β ω ν₂ ≤ P₂) {ν : ℝ} (hν : ν ∈ Icc ν₁ ν₂)
     (β : χ → ℝ) (ω : γ → ℝ) :
     coxC d ν + coxP d β ω ν ≤ max (P₁ + coxC d ν₀ + c * (ν₁ - ν₀)) (P₂ + coxC d ν₀ + c * (ν₂ - ν₀)) := by
-  refine ceiling (coxC_facts d).1 (p := coxP d β ω) ?_ h₀ (fun x hx => h₁.trans_le hx.1) hd (b₁ β ω) (b₂ β ω) hν
+  refine frailty_corollary (coxC_facts d).1 (p := coxP d β ω) ?_ h₀ (fun x hx => h₁.trans_le hx.1) hd (b₁ β ω) (b₂ β ω) hν
   refine ⟨convex_Icc _ _, fun x _ y _ a b _ _ hab => le_of_eq ?_⟩
   simp only [coxP, smul_eq_mul]; linear_combination (-(d.PL β ω)) * hab
 

@@ -327,7 +327,7 @@ theorem invGauss_best [Nonempty F] (he : IsLevel d e) (hs : d.Spans) (hn : ∀ v
   obtain ⟨φ₁, h₁, θ₁, t₁, b₁⟩ := invGauss_best_bounded d hs hn (isCompact_Icc (a := (0 : ℝ)) (b := 1))
     ⟨0, le_rfl, zero_le_one⟩ fun _ h => h.1
   obtain ⟨C, hC⟩ := far_tails (Fintype.card F)
-  obtain ⟨φ₂, h₂, ν₂, t₂, b₂⟩ := exists_best (law := farLaw) d hs hn (isCompact_Icc (a := (0 : ℝ)) (b := 1))
+  obtain ⟨φ₂, h₂, ν₂, t₂, b₂⟩ := frailty_exists_best (law := farLaw) d hs hn (isCompact_Icc (a := (0 : ℝ)) (b := 1))
     ⟨0, le_rfl, zero_le_one⟩ (fun κ h => farLaw_isFrailty h.1) (by norm_num) hC
     fun D H hH => (far_continuous D hH).continuousOn
   -- the second is not at the end

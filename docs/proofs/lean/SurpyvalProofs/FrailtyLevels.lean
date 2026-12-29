@@ -188,7 +188,7 @@ theorem gamma_ceiling (he : IsLevel d e) {ν₀ ν₁ ν₂ P₁ P₂ : ℝ} (h�
   -- the tangent is above `C` at `ν`; the rest is the general corollary with the tangent for `C`
   have t := le_tangent (gammaC_concave d) h₀ (gammaC_hasDerivAt d h₀) (show ν ∈ Ioi 0 from hν0)
   set c := ∑ g, ∑ k ∈ Finset.range (d.count g), 1 / (ν₀ + k)
-  have q := ceiling (C := fun ν => gammaC d ν₀ + c * (ν - ν₀)) (p := gammaP d φ') (S := univ) (ν₀ := ν₀) (c := c)
+  have q := frailty_corollary (C := fun ν => gammaC d ν₀ + c * (ν - ν₀)) (p := gammaP d φ') (S := univ) (ν₀ := ν₀) (c := c)
     (by
       refine ⟨convex_univ, fun x _ y _ a b _ _ hab => le_of_eq ?_⟩
       simp only [smul_eq_mul]; linear_combination (gammaC d ν₀ - c * ν₀) * hab)

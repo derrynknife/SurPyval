@@ -229,7 +229,7 @@ theorem stable_best_bounded (hs : d.Spans) (hn : ∀ v, ¬ d.Separates v) {law :
   obtain ⟨t₁, ht₁, hmax⟩ := hK.exists_isMaxOn hK0 hθ
   have hα₀ : 0 < 1 - θ t₁ := by linarith [(hKp t₁ ht₁).2]
   obtain ⟨C, hC⟩ := stable_tails hα₀ (Fintype.card F)
-  refine exists_best (law := fun t => law (θ t)) d hs hn hK hK0
+  refine frailty_exists_best (law := fun t => law (θ t)) d hs hn hK hK0
     (fun t ht => (hl _ (hKp t ht)).toIsFrailty) hα₀
     (fun t ht => hC (1 - θ t) ⟨by linarith [isMaxOn_iff.mp hmax t ht], by linarith [(hKp t ht).1]⟩ _
       (hl _ (hKp t ht))) fun D H hH => ?_

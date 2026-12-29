@@ -74,7 +74,7 @@ theorem lognormal_best_bounded (hs : d.Spans) (hn : ∀ v, ¬ d.Separates v) {K 
       d.logLik φ' (lognormalLaw θ') ≤ d.logLik φ (lognormalLaw θ) := by
   obtain ⟨Θ, hΘ⟩ := hK.bddAbove
   obtain ⟨C, c, hc, h⟩ := lognormal_tails Θ (Fintype.card F)
-  exact exists_best d hs hn hK hK0 (fun θ _ => lognormalLaw_isFrailty θ) hc
+  exact frailty_exists_best d hs hn hK hK0 (fun θ _ => lognormalLaw_isFrailty θ) hc
     (fun θ hθ => h θ ⟨hKp θ hθ, hΘ hθ⟩) fun D H hH => (lognormal_continuousOn D hH).mono hKp
 
 #print axioms lognormal_tails

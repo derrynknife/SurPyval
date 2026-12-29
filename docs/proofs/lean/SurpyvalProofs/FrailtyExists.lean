@@ -336,7 +336,7 @@ lemma logLik_continuousOn (hF : ∀ t ∈ K, IsFrailty (law t))
 group terms are continuous in the law: if no direction separates, the log-likelihood has a highest
 point over all parameters and the laws of `K`. (With a `K` of one law that is the highest point at
 one `θ`.) -/
-theorem exists_best (hs : d.Spans) (hn : ∀ v, ¬ d.Separates v) (hK : IsCompact K) (hK0 : K.Nonempty)
+theorem frailty_exists_best (hs : d.Spans) (hn : ∀ v, ¬ d.Separates v) (hK : IsCompact K) (hK0 : K.Nonempty)
     (hF : ∀ t ∈ K, IsFrailty (law t)) {C c : ℝ} (hc0 : 0 < c)
     (ht : ∀ t ∈ K, Tails (law t) (Fintype.card F) C c)
     (hc : ∀ D H, 0 < H → ContinuousOn (fun t => mass (law t) D H) K) :
@@ -370,6 +370,6 @@ theorem exists_best (hs : d.Spans) (hn : ∀ v, ¬ d.Separates v) (hK : IsCompac
     exact hb _ ((hQe _).mpr ⟨g1.trans (le_max_left _ _), fun k hk => (min_le_left _ _).trans (g2 k hk)⟩)
       _ ht'
 
-#print axioms exists_best
+#print axioms frailty_exists_best
 
 end Surpyval.FrailtyExists

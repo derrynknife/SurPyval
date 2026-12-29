@@ -215,7 +215,7 @@ theorem gamma_best_bounded (hs : d.Spans) (hn : ∀ v, ¬ d.Separates v) {K : Se
       d.logLik φ' (gammaLaw θ') ≤ d.logLik φ (gammaLaw θ) := by
   obtain ⟨Θ, hΘ⟩ := hK.bddAbove
   obtain ⟨C, c, hc, h⟩ := gamma_tails Θ (Fintype.card F)
-  exact exists_best d hs hn hK hK0 (fun θ hθ => gammaLaw_isFrailty (hKp θ hθ)) hc
+  exact frailty_exists_best d hs hn hK hK0 (fun θ hθ => gammaLaw_isFrailty (hKp θ hθ)) hc
     (fun θ hθ => h θ ⟨hKp θ hθ, hΘ hθ⟩) fun D H hH => (gamma_continuousOn D hH).mono hKp
 
 #print axioms gamma_tails
