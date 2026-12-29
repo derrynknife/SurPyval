@@ -134,10 +134,10 @@ theorem late_lost_late (hlate : AllLate rows) {b : ℝ} (hb : 0 < b) (hq : qLate
   unfold qLate; linarith
 
 /-- **The last steps with units watched from the start.** From a look with `q ≤ 1/4`, let each next place be Newton's, or Halley's in the log of the shape if `|b F| ≤ 1/2`. Then there is a best Weibull, the places go to its shape,
-`q ≤ 0.94 ^ n / 4` after `n` of them, and each look says how far off its place is. -/
+`q ≤ 0.94 ^ n / 4` after `n` of them and `q ≤ 0.6 ^ n / 8` after `12 + n`, and each look says how far off its place is. -/
 theorem late_last_steps_start (haM : al ≤ M) (hs : SomeFromStart rows) {T : ℕ → ℝ} (h0 : 0 < T 0) (hq : qStart rows al M (T 0) ≤ 1 / 4)
     (hT : ∀ i, T (i + 1) = newtonAt rows (T i) ∨ |T i * lateF rows (T i)| ≤ 1 / 2 ∧ T (i + 1) = factorAt rows (T i)) :
-    ∃ a r, IsBest rows a r ∧ Tendsto T atTop (𝓝 r) ∧ ∀ n, 0 < T n ∧ qStart rows al M (T n) ≤ 0.94 ^ n / 4 ∧
+    ∃ a r, IsBest rows a r ∧ Tendsto T atTop (𝓝 r) ∧ ∀ n, 0 < T n ∧ qStart rows al M (T n) ≤ 0.94 ^ n / 4 ∧ qStart rows al M (T (12 + n)) ≤ 0.6 ^ n / 8 ∧
       |r - T n| ≤ -log (1 - qStart rows al M (T n)) / (M - al + 6 / T n) := by
   have sb := late_slowBend_start h hf hw haM hs
   -- there is more than one age
@@ -163,20 +163,25 @@ theorem late_last_steps_start (haM : al ≤ M) (hs : SomeFromStart rows) {T : �
     · rw [e]; exact newton_step sb hi hqi
     · rw [e]
       have third := third_tail (fromStart_ne_zero h hf hs) fromStart_ne_top haM (watch_below hw) (watch_above hw) (watch_finite_on _ _) hi
-      refine halley_log_step sb hi hi ?_ ?_ hqi hx
-      · rwa [show M - al + 6 / T i - 3 / T i = M - al + 3 / T i by ring]
-      · have : T i * (M - al + 6 / T i) = T i * (M - al) + 6 := by field_simp
+      have a1 : |tiltThird (watchMeasure rows) (fun x => x) (T i)| ≤ (M - al + 6 / T i - 3 / T i) * tiltVar (watchMeasure rows) (fun x => x) (T i) := by
+        rwa [show M - al + 6 / T i - 3 / T i = M - al + 3 / T i by ring]
+      have a2 : 6 ≤ T i * (M - al + 6 / T i) := by
+        have : T i * (M - al + 6 / T i) = T i * (M - al) + 6 := by field_simp
         rw [this]; nlinarith
-  obtain ⟨r, hr0, hr, all, lim⟩ := last_steps sb h0 hq good ⟨M - al, hR, fun x hx => by
+      obtain ⟨k1, k2⟩ := halley_log_step sb hi hi a1 a2 hqi hx
+      exact ⟨k1, k2, fun near => halley_log_step_near sb hi hi a1 a2 near hx⟩
+  have low : ∃ K, 0 < K ∧ ∀ x ∈ Set.Ioi (0:ℝ), K ≤ M - al + 6 / x := ⟨M - al, hR, fun x hx => by
     have : 0 < 6 / x := div_pos (by norm_num) hx
-    linarith⟩ fun r hr r' hr' e e' => (lateF_mono h hf hd).injOn hr hr' (e.trans e'.symm)
+    linarith⟩
+  have one : ∀ r ∈ Set.Ioi (0:ℝ), ∀ r' ∈ Set.Ioi (0:ℝ), lateF rows r = 0 → lateF rows r' = 0 → r = r' := fun r hr r' hr' e e' => (lateF_mono h hf hd).injOn hr hr' (e.trans e'.symm)
+  obtain ⟨r, hr0, hr, all, lim⟩ := last_steps sb h0 hq good low one
   obtain ⟨a, ha⟩ := (late_shape_iff h hf hd r).mpr ⟨hr0, hr⟩
-  exact ⟨a, r, ha, lim, fun n => all n⟩
+  exact ⟨a, r, ha, lim, fun n => ⟨(all n).1, (all n).2.1, last_steps_fast sb h0 hq good low one n, (all n).2.2⟩⟩
 
 /-- **The last steps if all entered late**: Newton's, or Halley's in the shape itself. They go to the root `r`, whose sign says whether there is a best Weibull. -/
 theorem late_last_steps_late (hlate : AllLate rows) {T : ℕ → ℝ} (hq : qLate rows al M (T 0) ≤ 1 / 4)
     (hT : ∀ i, T (i + 1) = newtonAt rows (T i) ∨ T (i + 1) = stepAt rows (T i)) :
-    ∃ r, Tendsto T atTop (𝓝 r) ∧ (∀ s, (∃ a, IsBest rows a s) ↔ s = r ∧ 0 < r) ∧ ∀ n, qLate rows al M (T n) ≤ 0.94 ^ n / 4 ∧
+    ∃ r, Tendsto T atTop (𝓝 r) ∧ (∀ s, (∃ a, IsBest rows a s) ↔ s = r ∧ 0 < r) ∧ ∀ n, qLate rows al M (T n) ≤ 0.94 ^ n / 4 ∧ qLate rows al M (T (12 + n)) ≤ 0.6 ^ n / 8 ∧
       |r - T n| ≤ -log (1 - qLate rows al M (T n)) / (M - al) := by
   have sb := late_slowBend_late h hf hw hd hlate
   have mono : StrictMono (lateF rows) := strictMono_of_deriv_pos fun c => by rw [(sb.d0 c (mem_univ c)).deriv]; exact sb.pos c (mem_univ c)
@@ -187,10 +192,11 @@ theorem late_last_steps_late (hlate : AllLate rows) {T : ℕ → ℝ} (hq : qLat
       obtain ⟨-, k1, k2⟩ := halley_step sb hi (fun _ _ => rfl) hqi
       have n0 : 0 ≤ lookSize (lateF rows) (tiltVar (watchMeasure rows) fun x => x) (fun _ => M - al) (T i) :=
         div_nonneg (mul_nonneg (sb.kpos _ hi).le (abs_nonneg _)) (sb.pos _ hi).le
-      exact ⟨k1, k2.trans (by nlinarith)⟩
-  obtain ⟨r, -, hr, all, lim⟩ := last_steps sb (mem_univ _) hq good ⟨M - al, sb.kpos 0 (mem_univ 0), fun x _ => le_rfl⟩
-    fun r _ r' _ e e' => mono.injective (e.trans e'.symm)
-  refine ⟨r, lim, fun s => ?_, fun n => (all n).2⟩
+      exact ⟨k1, k2.trans (by nlinarith), fun _ => k2.trans (by nlinarith)⟩
+  have low : ∃ K, 0 < K ∧ ∀ x ∈ (Set.univ : Set ℝ), K ≤ M - al := ⟨M - al, sb.kpos 0 (mem_univ 0), fun x _ => le_rfl⟩
+  have one : ∀ r ∈ (Set.univ : Set ℝ), ∀ r' ∈ (Set.univ : Set ℝ), lateF rows r = 0 → lateF rows r' = 0 → r = r' := fun r _ r' _ e e' => mono.injective (e.trans e'.symm)
+  obtain ⟨r, -, hr, all, lim⟩ := last_steps sb (mem_univ _) hq good low one
+  refine ⟨r, lim, fun s => ?_, fun n => ⟨(all n).2.1, last_steps_fast sb (mem_univ _) hq good low one n, (all n).2.2⟩⟩
   rw [late_shape_iff h hf hd]
   constructor
   · rintro ⟨hs, hs0⟩

@@ -10,7 +10,7 @@ import SurpyvalProofs.LateHalleyNumbers
 * `halley_step`: Halley's step for `F` in `b` makes `q` at most `1.72 q²`, if `k` is a constant (all units late; a Gompertz).
 * `halley_log_step`: Halley's step for `log (1 + b F)` in the log of `b` makes `q` at most `0.94 q`, if `|b F| ≤ 1/2`.
 * `newton_step`: Newton's makes it at most `0.73 q²`, which is `SlowBend.step`.
-* `last_steps`: so steps of these kinds, in any order, go to the root, and after `n` of them `q ≤ 0.94 ^ n / 4`.
+* `last_steps`: so steps of these kinds, in any order, go to the root, and after `n` of them `q ≤ 0.94 ^ n / 4`; `last_steps_fast`: after `12 + n` of them `q ≤ 0.6 ^ n / 8`.
 -/
 
 open Real Set Filter Topology
@@ -216,10 +216,11 @@ lemma halley_log_number {q : ℝ} (h0 : 0 ≤ q) (h1 : q ≤ 1 / 4) {p : ℝ} (h
   have := mul_le_mul e1 (add_le_add (le_refl (0.364 * q)) e3) (by linarith [add_one_le_exp p]) (by norm_num)
   nlinarith
 
-/-- **Halley's step with units watched from the start**: for `log (1 + b F)` in the log of `b`, as `_factor` of `fitters/direct_shape.py` takes it. From `q ≤ 1/4` and `|b F| ≤ 1/2` the next `q` is at most `0.94 q`. -/
-theorem halley_log_step (b0 : 0 < b) (h3 : |F2 b| ≤ (k b - 3 / b) * F1 b) (h6 : 6 ≤ b * k b) (hq : lookSize F F1 k b ≤ 1 / 4) (hx : |b * F b| ≤ 1 / 2) :
+/-- What Halley's step for `log (1 + b F)` in the log of `b` leaves of `q`, by how far it goes. -/
+lemma halley_log_any (b0 : 0 < b) (h3 : |F2 b| ≤ (k b - 3 / b) * F1 b) (h6 : 6 ≤ b * k b) (hq : lookSize F F1 k b ≤ 1 / 4) (hx : |b * F b| ≤ 1 / 2) :
     b * exp (LateHalley.halleyLog (b * F b) (b ^ 2 * F1 b) (b ^ 3 * F2 b)) ∈ I ∧
-      lookSize F F1 k (b * exp (LateHalley.halleyLog (b * F b) (b ^ 2 * F1 b) (b ^ 3 * F2 b))) ≤ 0.94 * lookSize F F1 k b := by
+      ∃ p, 0 ≤ p ∧ p ≤ 1.364 * lookSize F F1 k b ∧ lookSize F F1 k (b * exp (LateHalley.halleyLog (b * F b) (b ^ 2 * F1 b) (b ^ 3 * F2 b))) * (1 - p / 6) ≤
+        exp p * (0.364 * lookSize F F1 k b + (exp p - 1 - p)) := by
   have p0 := h.pos b hb
   have hk := h.kpos b hb
   set q := lookSize F F1 k b with hqd
@@ -252,27 +253,58 @@ theorem halley_log_step (b0 : 0 < b) (h3 : |F2 b| ≤ (k b - 3 / b) * F1 b) (h6 
   have hp0 : 0 ≤ k b * |c - b| := mul_nonneg hk.le (abs_nonneg _)
   have hcn : |c - b| ≤ log 2 / k b := by rw [le_div_iff₀ hk]; linarith [log_two_gt_d9]
   obtain ⟨hcI, st⟩ := any_step h hb hcn
-  refine ⟨hcI, ?_⟩
-  have num := halley_log_number hq0 hq hp0 hp
-  set p := k b * |c - b|
-  have w : 0 < 1 - p / 6 := by linarith
-  refine le_of_mul_le_mul_right (st.trans (le_trans (mul_le_mul_of_nonneg_left (add_le_add ?_ le_rfl) (exp_pos p).le) num)) w
+  refine ⟨hcI, k b * |c - b|, hp0, hp, st.trans (mul_le_mul_of_nonneg_left (add_le_add ?_ le_rfl) (exp_pos _).le)⟩
   rw [div_le_iff₀ p0]
   have := mul_le_mul_of_nonneg_left r1 hk.le
   linarith [eF]
 
+/-- **Halley's step with units watched from the start**: for `log (1 + b F)` in the log of `b`, as `_factor` of `fitters/direct_shape.py` takes it. From `q ≤ 1/4` and `|b F| ≤ 1/2` the next `q` is at most `0.94 q`. -/
+theorem halley_log_step (b0 : 0 < b) (h3 : |F2 b| ≤ (k b - 3 / b) * F1 b) (h6 : 6 ≤ b * k b) (hq : lookSize F F1 k b ≤ 1 / 4) (hx : |b * F b| ≤ 1 / 2) :
+    b * exp (LateHalley.halleyLog (b * F b) (b ^ 2 * F1 b) (b ^ 3 * F2 b)) ∈ I ∧
+      lookSize F F1 k (b * exp (LateHalley.halleyLog (b * F b) (b ^ 2 * F1 b) (b ^ 3 * F2 b))) ≤ 0.94 * lookSize F F1 k b := by
+  obtain ⟨hc, p, p0, hp, st⟩ := halley_log_any h hb b0 h3 h6 hq hx
+  have hq0 : 0 ≤ lookSize F F1 k b := div_nonneg (mul_nonneg (h.kpos b hb).le (abs_nonneg _)) (h.pos b hb).le
+  exact ⟨hc, le_of_mul_le_mul_right (st.trans (halley_log_number hq0 hq p0 hp)) (by linarith)⟩
+
 omit h hb in
-/-- One of the last steps: `q` falls to 0.94 of itself at least, and all stays in `I`. -/
+lemma halley_log_number_near {q : ℝ} (h0 : 0 ≤ q) (h1 : q ≤ 1 / 8) {p : ℝ} (hp0 : 0 ≤ p) (hp : p ≤ 1.364 * q) :
+    exp p * (0.364 * q + (exp p - 1 - p)) ≤ 0.6 * q * (1 - p / 6) := by
+  have p2 : p ≤ 0.1705 := by linarith
+  have e1 : exp p ≤ 1.1859 := (exp_le_exp.mpr p2).trans (by dyadic_interval [prec := 60])
+  have e2 := (exp_short hp0 (by linarith)).2
+  have small : 1 / 2 + p / 6 + p ^ 2 / 24 + p ^ 3 / 100 ≤ 0.52976 := by
+    have a : p ^ 2 ≤ 0.1705 ^ 2 := pow_le_pow_left₀ hp0 p2 2
+    have a' : p ^ 3 ≤ 0.1705 ^ 3 := pow_le_pow_left₀ hp0 p2 3
+    norm_num at a a'; linarith
+  have pp : p ^ 2 ≤ 0.232563 * q := by nlinarith
+  have e3 : exp p - 1 - p ≤ 0.1233 * q := by
+    refine e2.trans ?_
+    have := mul_le_mul pp small (by positivity) (by positivity)
+    linarith
+  have := mul_le_mul e1 (add_le_add (le_refl (0.364 * q)) e3) (by linarith [add_one_le_exp p]) (by norm_num)
+  nlinarith
+
+/-- Nearer, from `q ≤ 1/8`, the same step leaves at most `0.6 q`. -/
+theorem halley_log_step_near (b0 : 0 < b) (h3 : |F2 b| ≤ (k b - 3 / b) * F1 b) (h6 : 6 ≤ b * k b) (hq : lookSize F F1 k b ≤ 1 / 8) (hx : |b * F b| ≤ 1 / 2) :
+    lookSize F F1 k (b * exp (LateHalley.halleyLog (b * F b) (b ^ 2 * F1 b) (b ^ 3 * F2 b))) ≤ 0.6 * lookSize F F1 k b := by
+  obtain ⟨-, p, p0, hp, st⟩ := halley_log_any h hb b0 h3 h6 (by linarith) hx
+  have hq0 : 0 ≤ lookSize F F1 k b := div_nonneg (mul_nonneg (h.kpos b hb).le (abs_nonneg _)) (h.pos b hb).le
+  exact le_of_mul_le_mul_right (st.trans (halley_log_number_near hq0 hq p0 hp)) (by linarith)
+
+omit h hb in
+/-- One of the last steps: `q` falls to 0.94 of itself at least, from `q ≤ 1/8` on to 0.6 of itself, and all stays in `I`. -/
 def Good (F F1 k : ℝ → ℝ) (I : Set ℝ) (T : ℕ → ℝ) (i : ℕ) : Prop :=
-  T i ∈ I → lookSize F F1 k (T i) ≤ 1 / 4 → T (i + 1) ∈ I ∧ lookSize F F1 k (T (i + 1)) ≤ 0.94 * lookSize F F1 k (T i)
+  T i ∈ I → lookSize F F1 k (T i) ≤ 1 / 4 → T (i + 1) ∈ I ∧ lookSize F F1 k (T (i + 1)) ≤ 0.94 * lookSize F F1 k (T i) ∧
+    (lookSize F F1 k (T i) ≤ 1 / 8 → lookSize F F1 k (T (i + 1)) ≤ 0.6 * lookSize F F1 k (T i))
 
 omit hb in
 /-- Newton's step is one of them. -/
 theorem newton_step (hb : b ∈ I) (hq : lookSize F F1 k b ≤ 1 / 4) :
-    b - F b / F1 b ∈ I ∧ lookSize F F1 k (b - F b / F1 b) ≤ 0.94 * lookSize F F1 k b := by
+    b - F b / F1 b ∈ I ∧ lookSize F F1 k (b - F b / F1 b) ≤ 0.94 * lookSize F F1 k b ∧
+      (lookSize F F1 k b ≤ 1 / 8 → lookSize F F1 k (b - F b / F1 b) ≤ 0.6 * lookSize F F1 k b) := by
   obtain ⟨h1, h2⟩ := h.step hb hq
   have : 0 ≤ lookSize F F1 k b := div_nonneg (mul_nonneg (h.kpos b hb).le (abs_nonneg _)) (h.pos b hb).le
-  exact ⟨h1, h2.trans (by nlinarith)⟩
+  exact ⟨h1, h2.trans (by nlinarith), fun _ => h2.trans (by nlinarith)⟩
 
 omit hb in
 /-- **The last steps**, of any of these kinds and in any order: `q ≤ 0.94 ^ n / 4` after `n` of them, each place says how far the root is, and they go to it. -/
@@ -285,7 +317,7 @@ theorem last_steps {T : ℕ → ℝ} (h0 : T 0 ∈ I) (hq : lookSize F F1 k (T 0
     | zero => exact ⟨h0, by simpa using hq⟩
     | succ n ih =>
       have p1 : (0.94 : ℝ) ^ n ≤ 1 := pow_le_one₀ (by norm_num) (by norm_num)
-      obtain ⟨k1, k2⟩ := hT n ih.1 (ih.2.trans (by linarith))
+      obtain ⟨k1, k2, -⟩ := hT n ih.1 (ih.2.trans (by linarith))
       refine ⟨k1, k2.trans ?_⟩
       rw [pow_succ]; linarith [ih.2]
   have small : ∀ n, lookSize F F1 k (T n) ≤ 1 / 2 := fun n => by
@@ -306,9 +338,23 @@ theorem last_steps {T : ℕ → ℝ} (h0 : T 0 ∈ I) (hq : lookSize F F1 k (T 0
   refine (far n).trans (div_le_div₀ (by positivity) ((neg_log_bound n0 (small n)).trans ?_) hK (hKk _ (all n).1))
   exact mul_le_mul_of_nonneg_left (all n).2 (by norm_num)
 
+omit hb in
+/-- After 12 of them `q ≤ 1/8`, and from there each leaves at most 0.6 of it: `q ≤ 0.6 ^ n / 8` after `12 + n`. -/
+theorem last_steps_fast {T : ℕ → ℝ} (h0 : T 0 ∈ I) (hq : lookSize F F1 k (T 0) ≤ 1 / 4) (hT : ∀ i, Good F F1 k I T i) (hk0 : ∃ K, 0 < K ∧ ∀ x ∈ I, K ≤ k x)
+    (hroot : ∀ r ∈ I, ∀ r' ∈ I, F r = 0 → F r' = 0 → r = r') (n : ℕ) : lookSize F F1 k (T (12 + n)) ≤ 0.6 ^ n / 8 := by
+  obtain ⟨_, -, -, all, -⟩ := last_steps h h0 hq hT hk0 hroot
+  induction n with
+  | zero => exact (all 12).2.1.trans (by norm_num)
+  | succ n ih =>
+    have p1 : (0.6 : ℝ) ^ n ≤ 1 := pow_le_one₀ (by norm_num) (by norm_num)
+    have := (hT (12 + n) (all _).1 (by linarith)).2.2 (by linarith)
+    rw [← add_assoc, pow_succ]; linarith
+
 end Surpyval.LateLast
 
 #print axioms Surpyval.LateLast.any_step
 #print axioms Surpyval.LateLast.halley_step
 #print axioms Surpyval.LateLast.halley_log_step
+#print axioms Surpyval.LateLast.halley_log_step_near
 #print axioms Surpyval.LateLast.last_steps
+#print axioms Surpyval.LateLast.last_steps_fast
