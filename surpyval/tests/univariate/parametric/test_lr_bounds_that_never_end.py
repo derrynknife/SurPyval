@@ -817,3 +817,21 @@ def test_an_estimate_that_has_run_off_past_the_digits():
                 / unit
             )
     np.testing.assert_allclose(found[0], found[1], rtol=1e-6)
+
+
+def test_a_hazard_where_the_deviance_jumps_far_out():
+    """The outline's search for a slice's end ran out of steps, and the bound
+    raised scipy's error; 0.36 answered. The right end is by a scan of the
+    region in 50 digits."""
+    first = [-0.18061611, -1.16956584, -1.14917198, -0.37521726]
+    second = [-30.1136212, -30.13650838, -31.68049852, -30.22504384]
+    third = [-330.05475513, -330.29831021, -330.23317648, -338.05943159]
+    model = sp.Gumbel.fit(
+        first + second + third,
+        c=[-1, 0, 0, 0, -1, 0, -1, 0, -1, 0, 0, 0],
+        tr=np.repeat([0.0, -30.0, -330.0], 4),
+    )
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        got = model.cb([-30.122776], on="hf", method="lr", alpha_ci=0.01)
+    np.testing.assert_allclose(np.ravel(got)[1], 1.56979e-4, rtol=1e-4)

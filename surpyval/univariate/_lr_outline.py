@@ -622,7 +622,11 @@ class RegionOutline:
                 far = limit
             f_far = f(far)
             if f_far > 0.0:
-                out = float(brentq(f, near, far, xtol=xtol, rtol=1e-12))
+                # (far out the deviance can jump, and the halving run out of
+                # steps: where it then is will do, as it is looked at next)
+                out = float(
+                    brentq(f, near, far, xtol=xtol, rtol=1e-12, disp=False)
+                )
                 # (on the inside)
                 for back in (0.0, 1.0, 4.0):
                     if f(out - sign * back * xtol) <= 0.0:
