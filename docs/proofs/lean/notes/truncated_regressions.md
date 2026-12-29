@@ -1,6 +1,6 @@
 # truncated_regressions.rst in Lean
 
-So far: Lemmas 1 to 16 and 19, Theorems 1 to 10 and 13, and Corollaries 1 to 3 and 13. So all that a "verified" rests on is here, and when there is a best answer by the rows. (What
+So far: Lemmas 1 to 19, Theorems 1 to 10 and 13, and Corollaries 1 to 3 and 13. So all that a "verified" rests on is here, and when there is a best answer by the rows. (What
 other files have of the later theorems for the Weibull is not in the table yet.) The theorems are in the namespace `Surpyval.TruncatedRegressions`,
 in files that begin `TruncatedRegressions`; the table gives the rest of each name. A cell is `Cell` (points `P`, directions `D`, as many as one likes), a plane is its
 values at the points and its slopes along the directions, and `IsCeiling c M g π π'` says that the plane is a ceiling of `g` on the part of the cell in `M`, a set
@@ -23,17 +23,20 @@ such as `b > 0`. What a row adds is `rowTerm`, made from the law's distribution 
 | The row, normal | It is the log of an integral of `e^-(q v²/2 + μ v)` over the range less that over the window. | Any row | `normal_row` | `NormalRows` | |
 | Lemma 10 | `I_AB` is convex and closed (strictly convex too), with its gradient and steepest slope; the ceilings of a range and a window. | | `logWhole_convex`, `logWhole_strict`, `logWhole_closed`, `logWhole_gradient`, `logWhole_steepest`, `normal_range_ceiling`, `normal_window_ceiling` | `Normal`, `OnePeak`, `NormalRows` | |
 | Lemma 11 | The normal hazard is convex, rises, and `h - z h' > 0`. | | `normal_hazard` | `NormalRows` | |
-| Lemma 12 | A unit that ran from `l` to `s`. | A window without an end; late entry or none | `ran_on`, `ran_on_ceiling`; `ran_on_start`, `ran_on_start_numbers` | `NormalHazard`, `Held` | |
+| Lemma 12 | A unit that ran from `l` to `s`. | A window without an end; late entry or none | `ran_on`, `ran_on_ceiling`; `ran_on_start`, `ran_on_start_numbers`, `ran_on_start_line` | `NormalHazard`, `Held` | |
 | Lemma 13 | A unit that failed between `s` and `e`. | A window without an end | `failed_between`, `capK_eq`, `capK_ceiling`, `capSlope_level`, `capK_steepest` | `NormalHazard` | For `s = -∞` that the slope used is the *steepest*; the ceiling, which is what a proof uses, holds there too. The bound by trapezoids where the two ends are close. |
 | Theorem 1 | Ceilings of the rows, times the weights, add up to one of the log-likelihood. | Any rows and weights above 0, each law on cells in its own coordinates | `likelihood_ceiling` (logistic, `(k, b)`), `small_likelihood_ceiling`, `normal_likelihood_ceiling`, `exponential_likelihood`, `coordinates_reach_all`, `le_of_ceiling` | `Rows`, `Held`, `Cells` | |
 | Theorem 2 | The cells cover the half-space, and a cut leaves nothing out. | Any number of coefficients; `b` free or held | `cells_cover`, `cells_cover_held`, `cut_points`, `cut_ways`, `cut_point_way` | `Cover` | |
 | Formula (1) | A square over an interval, with any `0 < ε < 1`. | | `square_between` | `Near` | |
 | Lemma 14 | Logistic: how far the second slope can move on the ellipsoid. | Any row | `ellipsoid_moves`, `ellipsoid_ends`, `zeta_bend`, `log_bend`, `varIn_falls` | `Near` | |
-| Lemma 15 | Smallest value: the same. | Any row | `hazard_bend`, `hazard_bend_bound`, `range_bend`, `hazard_within`, `range_bend_bound` | `NearLaws` | |
+| Lemma 15 | Smallest value: the same. | Any row with `b > 0`; and an Exponential, `b` held at 0, from a finite age | `hazard_bend`, `hazard_bend_bound`, `range_bend`, `hazard_within`, `range_bend_bound`; `exponential_bend` | `NearLaws`, `Held` | |
 | Lemma 16 | Normal: the same, as a covariance matrix. | Any row | `normal_bend`, `normal_bend_bound` | `NearLaws` | |
 | Theorem 3 | With every second slope below 0 the log-likelihood is strictly concave there, and a mix of tangents whose slopes cancel bounds it. | | `concave_next_to_fit`, `tangent_mix_bound` | `Cells` | That a matrix has no eigenvalue at or above 0 is written as: its form is below 0 in every direction. |
 | Theorem 4 | (1) A fit is short by at most the gap. (2) There is a best answer. | (1) any function, (2) any continuous one, on `b > 0` or on any set of parameters, such as all `k` with `b` held; the log-likelihoods are continuous | `verified_gap`, `verified_exists`; `verified_gap_any`, `verified_exists_any`; `likelihood_continuous`, `exponential_likelihood` | `Cells`, `Held` | |
 | Theorem 5 | There is none. | Any function, on the same sets | `no_highest_of_cells`; `no_highest_of_cells_any` | `Cells`, `Held` | |
+| Lemma 17 | The slopes of a row as sums of parts, and between which numbers each part is on a cell. | Any row, the three laws; ages at least 0 where the page asks it | `logistic_slopes`, `logistic_parts`; `smallest_slopes`, `smallest_parts`, `start_least`; `normal_slopes`, `normal_means_fall`, `means_finite`, `ran_on_slopes` | `Slopes` | |
+| Lemma 18 | The slopes far out, by groups. | Logistic and smallest value, as there | `logistic_tail_up`, `logistic_tail_down`, `oneLess_between`, `smallest_tail`, `smallest_slope_tail`, `slope_by_groups` | `Tails` | |
+| After Lemma 18 | The two criteria by which a slope is above 0 all over a cell, and the finitely many numbers that decide the second with one covariate. | | `above_by_one_group`, `above_by_sides`, `stretch_above`, `beyond_above` | `Tails` | |
 | Theorem 6 | (a) A rule that explains every row and an exact failure: no upper limit; a rule with room and no exact failure: as near to 0 as one likes. (b) A mix of the covariates that pushes no unit against its row: it rises for ever. No best answer. | Any rows and windows, the three laws | `no_limit_if_rule`, `none_if_rule_with_room`, `rises_along`, `none_if_one_way` | `None` | |
 | Lemma 19 | An exact failure adds at most `C + log(1 + b) + log(1 + abs(z_s))`. | The three laws | `exact_adds_at_most` | `Bounds` | |
 | Theorem 7 | Three things that are enough for a best answer. | Any rows and windows, the three laws | `best_of_three`, `level_compact` | `Enough` | |
@@ -53,6 +56,7 @@ such as `b > 0`. What a row adds is `rowTerm`, made from the law's distribution 
 - An Exponential is there twice, as on the page: with `v` the age and `b` held at 0 for the ceilings (`expTerm`), and with `v` the log age and `b` held at 1 for the theorems about the rows.
 - In Lemma 10 "the largest value on the ages" is the least upper bound over the ages between the two ends (`IsLUB`), the same number.
 - `normal_bend_bound` asks that the integrals of the upper matrix are finite, for the lower one too. Where they are not, the page's upper matrix says nothing.
+- In Lemma 17 the bounds of a slope are the sums of those of its parts; adding them up is left to the reader.
 - "Rule", "starts inside" and "ends inside" are `Agrees`, `StartsInside` and `EndsInside`: an exact failure always starts inside its window, and ends inside it unless it is at its end.
 - The three laws are one in Theorems 6 to 9: a law whose log density has a slope that falls strictly, is 0 at 0 (`Peaked`) and is at most `1 + abs(z)` (`Tame`). `small_tame`, `logis_tame` and
   `norm_tame` say that the three are such.
@@ -66,6 +70,8 @@ such as `b > 0`. What a row adds is `rowTerm`, made from the law's distribution 
 
 - What a row adds, as Lean has it, against `rows` of `Logistic`, `Hazard` and `Natural`: 300 numbers for each law, the same to 4e-15; and 400 rows of an Exponential, with `b = 0`, to 1e-15.
 - The planes of `ceilings` against the log-likelihood at random members of random cells, half of them with a direction: 10,680 places in 450 samples, none above its plane.
+- The slopes of the logistic law, as Lean has them, against `slopes`: 400 rows, the same to 4e-16. `slope_ranges` of the three laws at random places of random cells: 155,860 bounds, no
+  slope outside; and `tails` for the logistic and the smallest value's law, 4,380 numbers `c_g`, none outside.
 - The matrix of `above` against the second derivative at random places of the ellipsoid: 2,230 places, none above it.
 
 The way that `covering_proof.py` starts its cells and cuts them was read next to Theorem 2, and is the one that `cells_cover` and the three cuts have.

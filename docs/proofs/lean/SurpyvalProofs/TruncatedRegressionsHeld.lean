@@ -303,7 +303,7 @@ theorem ran_on_start {θ : ℝ × ℝ} (h : 0 < θ.2) {y s : ℝ} (hys : y ≤ s
     have : Function.support (fun v => hazN (z0 v) - z0 v * hazSlope (z0 v)) = univ := eq_univ_of_forall fun v => (hpos v).ne'
     rw [this, univ_inter, Real.volume_Iic]; exact ENNReal.zero_lt_top
 
-/-- **Lemma 12**: the numbers that the package takes, `z0(v) = (μ0 + q0 v) / √q0` of a normal law with `q0 > 0`, have finite integrals from the start. -/
+/-- **Lemma 12**: with the numbers `z0(v) = (μ0 + q0 v) / √q0` of a normal law with `q0 > 0` the three integrals are finite from the start. -/
 theorem ran_on_start_numbers {θ0 : ℝ × ℝ} (h0 : 0 < θ0.2) (y : ℝ) :
     let z0 := fun v : ℝ => (θ0.1 + θ0.2 * v) / √θ0.2
     Measurable z0 ∧ IntegrableOn (fun v => hazN (z0 v) - z0 v * hazSlope (z0 v)) (Iic y) ∧ IntegrableOn (fun v => hazSlope (z0 v)) (Iic y) ∧
@@ -371,6 +371,44 @@ theorem ran_on_start_numbers {θ0 : ℝ × ℝ} (h0 : 0 < θ0.2) (y : ℝ) :
   have := ih.sub ((i1.const_mul α).add (i2.const_mul β))
   refine this.congr (Eventually.of_forall fun v => ?_)
   simp only [Pi.sub_apply, Pi.add_apply]; rw [ez]; ring
+
+/-- **Lemma 12**: so they are with the numbers of any line that rises, `z0(v) = α + β v`, `β > 0`; the package takes such a line. -/
+theorem ran_on_start_line (α : ℝ) {β : ℝ} (hβ : 0 < β) (y : ℝ) :
+    Measurable (fun v : ℝ => α + β * v) ∧ IntegrableOn (fun v => hazN (α + β * v) - (α + β * v) * hazSlope (α + β * v)) (Iic y) ∧
+      IntegrableOn (fun v => hazSlope (α + β * v)) (Iic y) ∧ IntegrableOn (fun v => v * hazSlope (α + β * v)) (Iic y) := by
+  have e : ∀ v : ℝ, (α * β + β ^ 2 * v) / √(β ^ 2) = α + β * v := fun v => by rw [sqrt_sq hβ.le]; field_simp
+  have := ran_on_start_numbers (θ0 := (α * β, β ^ 2)) (pow_pos hβ 2) y
+  simpa only [e] using this
+
+/-! ## Lemma 15 for an Exponential -/
+
+/-- **Lemma 15** of truncated_regressions.rst with the shape held at 0, for an Exponential and a stretch from a finite age: the hazard is `e^μ (B - A)`. Along a direction that moves `μ` at the
+speed `a` it has the second slope `a²` times itself; `g(t)`, `t` its log, has `-f y a²`; and where `μ` is within `m` of that of the fit the hazard is between `e^(-m)` and `e^m` times the
+fit's. So minus the hazard bends up by at most `-e^(-m)` times what it does at the fit. -/
+theorem exponential_bend {A B : ℝ} (hAB : A < B) (μ a t : ℝ) :
+    (HasDerivAt (fun t : ℝ => hazOver (μ + t * a) 0 A B) (a * hazOver (μ + t * a) 0 A B) t ∧
+      HasDerivAt (fun t : ℝ => a * hazOver (μ + t * a) 0 A B) (a ^ 2 * hazOver (μ + t * a) 0 A B) t) ∧
+    (HasDerivAt (fun t : ℝ => -q (μ + t * a + J A B 0)) (a * eps (μ + t * a + J A B 0)) t ∧
+      HasDerivAt (fun t : ℝ => a * eps (μ + t * a + J A B 0)) (-(a ^ 2 * qBend (μ + t * a + J A B 0))) t) ∧
+    ∀ μh m : ℝ, |μ - μh| ≤ m → exp (-m) * hazOver μh 0 A B ≤ hazOver μ 0 A B ∧ hazOver μ 0 A B ≤ exp m * hazOver μh 0 A B ∧
+      -(a ^ 2 * hazOver μ 0 A B) ≤ -(exp (-m) * (a ^ 2 * hazOver μh 0 A B)) := by
+  have dl : ∀ c : ℝ, HasDerivAt (fun t : ℝ => μ + t * a + c) a t := fun c => by simpa using (((hasDerivAt_id t).mul_const a).const_add μ).add_const c
+  have w := sub_pos.2 hAB
+  have dh : HasDerivAt (fun t : ℝ => hazOver (μ + t * a) 0 A B) (a * hazOver (μ + t * a) 0 A B) t := by
+    simp only [hazOver_constant]
+    have := ((dl 0).exp).mul_const (B - A)
+    simp only [add_zero] at this
+    exact this.congr_deriv (by ring)
+  refine ⟨⟨dh, (dh.const_mul a).congr_deriv (by ring)⟩, ⟨?_, ?_⟩, fun μh m hm => ?_⟩
+  · exact (((hasDeriv_q _).comp t (dl _)).neg).congr_deriv (by ring)
+  · exact (((hasDeriv_eps _).comp t (dl _)).const_mul a).congr_deriv (by ring)
+  · obtain ⟨m1, m2⟩ := abs_le.1 hm
+    simp only [hazOver_constant]
+    have k1 : exp (-m) * (exp μh * (B - A)) ≤ exp μ * (B - A) := by
+      rw [← mul_assoc, ← exp_add]; exact mul_le_mul_of_nonneg_right (exp_le_exp.2 (by linarith)) w.le
+    refine ⟨k1, ?_, ?_⟩
+    · rw [← mul_assoc, ← exp_add]; exact mul_le_mul_of_nonneg_right (exp_le_exp.2 (by linarith)) w.le
+    · have := mul_le_mul_of_nonneg_left k1 (sq_nonneg a); linarith
 
 /-! ## Theorem 1 in each law's own coordinates -/
 
@@ -473,6 +511,8 @@ end rows
 #print axioms hazard_corner_ceiling_start
 #print axioms ran_on_start
 #print axioms ran_on_start_numbers
+#print axioms ran_on_start_line
+#print axioms exponential_bend
 #print axioms small_likelihood_ceiling
 #print axioms likelihood_continuous
 #print axioms exponential_likelihood
