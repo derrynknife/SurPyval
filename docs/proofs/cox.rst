@@ -41,7 +41,7 @@ What is proven
        additive covariates only divide the units into groups
      - exact (Theorem 4)
      - exact (Theorem 4)
-     - Theorem 7; the root's own check for ``CoxAalen``
+     - Theorem 7
    * - A case-cohort sample by ``prentice``, ``lin-ying``, ``barlow`` and
        ``borgan-ii``
      - exact (Theorem 4)
@@ -502,6 +502,10 @@ at most the variance times the range. So :math:`|q'''| \le \rho \, (-q'')`, whic
 it is the only one, as :math:`-q'' > 0` along every line through :math:`\hat\beta`, so
 that no direction is level. :math:`\blacksquare`
 
+The proof compares rows of one risk set only. So :math:`\rho` can be taken over the pairs of
+rows of one stratum. For ``CoxAalen``, where the additive covariates divide the units into
+groups, the code does this: it takes the covariates about the mean of each group.
+
 So the ceiling proves existence too, whatever was asked of the data before. The bound on
 the third moment is Bach's for the logistic likelihood, as the code says.
 
@@ -613,5 +617,5 @@ What is not proven
   more than rounding.
 - That the allowance for rounding in the ceiling covers every operation; and what
   :doc:`semiparametric` leaves open for the slopes with exact ties.
-- A ceiling for the penalised fits, and for ``CoxAalen``.
+- A ceiling for the penalised fits.
 - ``CoxAalen`` with other additive covariates, whose equations can have several roots.
