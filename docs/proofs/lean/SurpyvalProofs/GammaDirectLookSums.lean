@@ -175,19 +175,11 @@ lemma exp_near {x y : ℝ} (h : y ≤ 0.00025) : exp (x + y) ≤ 1.0003 * exp x 
   refine mul_le_mul_of_nonneg_right ?_ (exp_pos _).le
   exact exp_le_inv (by linarith) (by norm_num)
 
-/-- `R₁` by the sums is not below the true one by more than a share 0.001, where the mean of `Π` beyond the age is at most 700. -/
-lemma rOne_off {q S' P' Ha : ℝ} (hε : 0 ≤ ε) (hε1 : ε ≤ 2 / 10 ^ 6) (hS : |S' - chance q κ θ| ≤ ε * chance q κ θ) (hP : |P' - cut q (size κ θ) κ θ| ≤ 3 * ε * cut q (size κ θ) κ θ)
-    (hH : |Ha - cut q (heavy κ θ) κ θ| ≤ ε * cut q (heavy κ θ) κ θ) (m : mean q (size κ θ) κ θ ≤ 700) : rOne q κ θ ≤ 1.001 * (Ha / S' * exp (P' / S' / 100)) := by
-  have S : 0 < chance q κ θ := cut_pos q κ θ
-  have H0 : 0 ≤ cut q (heavy κ θ) κ θ := integral_nonneg fun τ => (mul_pos (heavy_pos _ _ _) (exp_pos _)).le
-  have p0 : 0 ≤ cut q (size κ θ) κ θ := integral_nonneg fun τ => (mul_pos (by linarith [size_one κ θ τ]) (exp_pos _)).le
-  unfold rOne
-  change cut q (heavy κ θ) κ θ / chance q κ θ * _ ≤ _
-  have em : mean q (size κ θ) κ θ = cut q (size κ θ) κ θ / chance q κ θ := rfl
-  set T := chance q κ θ
-  set H := cut q (heavy κ θ) κ θ
-  set E := mean q (size κ θ) κ θ with hE
-  have pE : cut q (size κ θ) κ θ = E * T := by rw [em]; field_simp
+/-- A number `H / T e^{P / (100 T)}` by its sums is not below the true one by more than a share 0.001, where `P / T` is at most 700. -/
+lemma ratio_off {T H P S' P' Ha : ℝ} (S : 0 < T) (H0 : 0 ≤ H) (p0 : 0 ≤ P) (hε : 0 ≤ ε) (hε1 : ε ≤ 2 / 10 ^ 6) (hS : |S' - T| ≤ ε * T) (hP : |P' - P| ≤ 3 * ε * P) (hH : |Ha - H| ≤ ε * H) (m : P / T ≤ 700) :
+    H / T * exp (P / T / 100) ≤ 1.001 * (Ha / S' * exp (P' / S' / 100)) := by
+  set E := P / T with hE
+  have pE : P = E * T := by rw [hE]; field_simp
   rw [pE] at hP p0
   have E0 : 0 ≤ E := nonneg_of_mul_nonneg_left p0 S
   have a1 := abs_le.1 hS
@@ -213,6 +205,19 @@ lemma rOne_off {q S' P' Ha : ℝ} (hε : 0 ≤ ε) (hε1 : ε ≤ 2 / 10 ^ 6) (h
   have q0 : 0 ≤ Ha / S' := div_nonneg (by linarith) S0.le
   calc _ ≤ 1.00001 * (Ha / S') * (1.0003 * exp (P' / S' / 100)) := mul_le_mul quot en (exp_pos _).le (by positivity)
     _ ≤ _ := by have := mul_nonneg q0 (exp_pos (P' / S' / 100)).le; linarith
+
+/-- So `R₁`. -/
+lemma rOne_off {q S' P' Ha : ℝ} (hε : 0 ≤ ε) (hε1 : ε ≤ 2 / 10 ^ 6) (hS : |S' - chance q κ θ| ≤ ε * chance q κ θ) (hP : |P' - cut q (size κ θ) κ θ| ≤ 3 * ε * cut q (size κ θ) κ θ)
+    (hH : |Ha - cut q (heavy κ θ) κ θ| ≤ ε * cut q (heavy κ θ) κ θ) (m : mean q (size κ θ) κ θ ≤ 700) : rOne q κ θ ≤ 1.001 * (Ha / S' * exp (P' / S' / 100)) :=
+  ratio_off (cut_pos q κ θ) (integral_nonneg fun τ => (mul_pos (heavy_pos _ _ _) (exp_pos _)).le) (integral_nonneg fun τ => (mul_pos (by linarith [size_one κ θ τ]) (exp_pos _)).le) hε hε1 hS hP hH m
+
+/-- And `R₀`: the sums for `h` and `Π` over the whole net, and that for 1 from 0 on. -/
+lemma rZero_off {S' P' Ha : ℝ} (hε : 0 ≤ ε) (hε1 : ε ≤ 2 / 10 ^ 6) (hS : |S' - chance θ κ θ| ≤ ε * chance θ κ θ) (hP : |P' - cutOn univ (size κ θ) κ θ| ≤ 3 * ε * cutOn univ (size κ θ) κ θ)
+    (hH : |Ha - cutOn univ (heavy κ θ) κ θ| ≤ ε * cutOn univ (heavy κ θ) κ θ) (m : cutOn univ (size κ θ) κ θ / chance θ κ θ ≤ 700) : rZero κ θ ≤ 1.001 * (Ha / S' * exp (P' / S' / 100)) := by
+  have S : 0 < chance θ κ θ := cut_pos θ κ θ
+  have := ratio_off S (integral_nonneg fun τ => (mul_pos (heavy_pos _ _ _) (exp_pos _)).le) (integral_nonneg fun τ => (mul_pos (by linarith [size_one κ θ τ]) (exp_pos _)).le) hε hε1 hS hP hH m
+  have e : cutOn univ (size κ θ) κ θ / (100 * chance θ κ θ) = cutOn univ (size κ θ) κ θ / chance θ κ θ / 100 := by field_simp
+  unfold rZero; rw [e]; exact this
 
 /-- And `R₂`, to `2 · 10⁻²⁰` besides, where the chance is at least 0.001. -/
 lemma rTwo_off {q S' Hb : ℝ} (hε : 0 ≤ ε) (hε1 : ε ≤ 2 / 10 ^ 6) (hS : |S' - chance q κ θ| ≤ ε * chance q κ θ) (hH : |Hb - cutOn (Iic q) (heavy κ θ) κ θ| ≤ ε * cutOn (Iic q) (heavy κ θ) κ θ + 1 / 10 ^ 20)
@@ -277,18 +282,15 @@ lemma rTwo_off {q S' Hb : ℝ} (hε : 0 ≤ ε) (hε1 : ε ≤ 2 / 10 ^ 6) (hS :
           have : k * (1 / 10 ^ 20) ≤ 1.6 * (1 / 10 ^ 20) := by gcongr
           linarith
 
-/-- **Corollary 2** of gamma_direct.rst, its last claim. The smaller of `R₁` and `R₂` is at most 1.001 times the smaller of the two by the sums, and `10⁻¹⁵` a unit besides (an age before the net has no sum, though its `R₂` is above 0). `P` is at most some 600 in a fit, so that the means of `Π` are below 700,
-and `R₁` by the sums far below `10³⁰`. -/
-theorem rowR_off {q S' P' Ha Hb : ℝ} (hε : 0 ≤ ε) (hε1 : ε ≤ 2 / 10 ^ 6) (hS : |S' - chance q κ θ| ≤ ε * chance q κ θ) (hP : |P' - cut q (size κ θ) κ θ| ≤ 3 * ε * cut q (size κ θ) κ θ)
-    (hH : |Ha - cut q (heavy κ θ) κ θ| ≤ ε * cut q (heavy κ θ) κ θ) (hB : |Hb - cutOn (Iic q) (heavy κ θ) κ θ| ≤ ε * cutOn (Iic q) (heavy κ θ) κ θ + 1 / 10 ^ 20) (m : mean q (size κ θ) κ θ ≤ 700)
-    (big : Ha / S' * exp (P' / S' / 100) ≤ 10 ^ 30) : min (rOne q κ θ) (rTwo q κ θ) ≤ 1.001 * (min (Ha / S' * exp (P' / S' / 100)) (exp (0.06 / S') / S' ^ 3 * Hb) + 1 / 10 ^ 15) := by
-  have r1 := rOne_off hε hε1 hS hP hH m
+/-- The smaller of any number `X` and `R₂`, from a sum `X'` for the first that is not too small by more than a share 0.001 and is at most `10³⁰`. -/
+lemma smaller_off {q S' Hb X X' : ℝ} (hε : 0 ≤ ε) (hε1 : ε ≤ 2 / 10 ^ 6) (hS : |S' - chance q κ θ| ≤ ε * chance q κ θ) (hB : |Hb - cutOn (Iic q) (heavy κ θ) κ θ| ≤ ε * cutOn (Iic q) (heavy κ θ) κ θ + 1 / 10 ^ 20)
+    (hX : X ≤ 1.001 * X') (big : X' ≤ 10 ^ 30) : min X (rTwo q κ θ) ≤ 1.001 * (min X' (exp (0.06 / S') / S' ^ 3 * Hb) + 1 / 10 ^ 15) := by
   rw [← min_add_add_right, mul_min_of_nonneg _ _ (by norm_num)]
-  refine le_min ((min_le_left _ _).trans (r1.trans (by linarith))) ?_
+  refine le_min ((min_le_left _ _).trans (hX.trans (by linarith))) ?_
   rcases le_total 0.001 (chance q κ θ) with c | c
   · exact (min_le_right _ _).trans ((rTwo_off hε hε1 hS hB c).trans (by linarith))
   · -- a chance as small as that: the second number is far above the first
-    refine (min_le_left _ _).trans (r1.trans (mul_le_mul_of_nonneg_left (big.trans ?_) (by norm_num)))
+    refine (min_le_left _ _).trans (hX.trans (mul_le_mul_of_nonneg_left (big.trans ?_) (by norm_num)))
     have S : 0 < chance q κ θ := cut_pos q κ θ
     have low : 1 - chance q κ θ ≤ cutOn (Iic q) (heavy κ θ) κ θ := by rw [← chance_before]; exact power_heavy _ (by norm_num) κ θ
     have a1 := abs_le.1 hS
@@ -313,8 +315,26 @@ theorem rowR_off {q S' P' Ha Hb : ℝ} (hε : 0 ≤ ε) (hε1 : ε ≤ 2 / 10 ^ 
     have : (10 : ℝ) ^ 31 * 2 * 0.9 ≤ exp (0.06 / S') / S' ^ 3 * Hb := mul_le_mul this hb (by norm_num) (by positivity)
     linarith
 
+/-- **Corollary 2** of gamma_direct.rst, its last claim. The smaller of `R₁` and `R₂` is at most 1.001 times the smaller of the two by the sums, and `10⁻¹⁵` a unit besides (an age before the net has no sum, though its `R₂` is above 0). `P` is at most some 600 in a fit, so that the means of `Π` are below 700,
+and `R₁` by the sums far below `10³⁰`. -/
+theorem rowR_off {q S' P' Ha Hb : ℝ} (hε : 0 ≤ ε) (hε1 : ε ≤ 2 / 10 ^ 6) (hS : |S' - chance q κ θ| ≤ ε * chance q κ θ) (hP : |P' - cut q (size κ θ) κ θ| ≤ 3 * ε * cut q (size κ θ) κ θ)
+    (hH : |Ha - cut q (heavy κ θ) κ θ| ≤ ε * cut q (heavy κ θ) κ θ) (hB : |Hb - cutOn (Iic q) (heavy κ θ) κ θ| ≤ ε * cutOn (Iic q) (heavy κ θ) κ θ + 1 / 10 ^ 20) (m : mean q (size κ θ) κ θ ≤ 700)
+    (big : Ha / S' * exp (P' / S' / 100) ≤ 10 ^ 30) : min (rOne q κ θ) (rTwo q κ θ) ≤ 1.001 * (min (Ha / S' * exp (P' / S' / 100)) (exp (0.06 / S') / S' ^ 3 * Hb) + 1 / 10 ^ 15) :=
+  smaller_off hε hε1 hS hB (rOne_off hε hε1 hS hP hH m) big
+
+/-- **Corollary 2** of gamma_direct.rst, its last claim for the number of Corollary 1 that stands for a group of units: with `R₀` and `R₁` by their sums, `r₀` and `r₁`, `rLast` is at most 1.001 times the same of them, and `10⁻¹⁵` besides. -/
+theorem rLast_off {q S' Hb r₀ r₁ : ℝ} (hε : 0 ≤ ε) (hε1 : ε ≤ 2 / 10 ^ 6) (hS : |S' - chance q κ θ| ≤ ε * chance q κ θ) (hB : |Hb - cutOn (Iic q) (heavy κ θ) κ θ| ≤ ε * cutOn (Iic q) (heavy κ θ) κ θ + 1 / 10 ^ 20)
+    (h0 : rZero κ θ ≤ 1.001 * r₀) (h1 : θ < q → rOne q κ θ ≤ 1.001 * r₁) (big : (if θ < q then max r₀ r₁ else r₀) ≤ 10 ^ 30) :
+    rLast q κ θ ≤ 1.001 * (min (if θ < q then max r₀ r₁ else r₀) (exp (0.06 / S') / S' ^ 3 * Hb) + 1 / 10 ^ 15) := by
+  unfold rLast; rw [min_comm]
+  refine smaller_off hε hε1 hS hB ?_ big
+  split_ifs with h
+  · rw [mul_max_of_nonneg _ _ (by norm_num)]; exact max_le_max h0 (h1 h)
+  · exact h0
+
 end Surpyval.GammaDirectLookSums
 
 #print axioms Surpyval.GammaDirectLookSums.half_by_sums
 #print axioms Surpyval.GammaDirectLookSums.gamma_one_look_sums
 #print axioms Surpyval.GammaDirectLookSums.rowR_off
+#print axioms Surpyval.GammaDirectLookSums.rLast_off
