@@ -1,5 +1,7 @@
 # normal_direct.rst
 
+Read: READY at f73e97b17
+
 | Of the page | In one sentence | Data | Lean theorem | File | What is left out |
 |---|---|---|---|---|---|
 | Lemma 1 | With `h = φ(v)/Φ(v)` and `m = v + h`: `m > 0`, `ψ' = -h`, `0 < ψ'' = h m < 1`, `0 < m' < 1`, and the slope of `log ψ''` is between `-m` and 0. | - | `normal_up_to` | `NormalDirectLaw` | |

@@ -1,5 +1,7 @@
 # normal_direct_any.rst
 
+Read: READY at 977b772c2
+
 | Of the page | In one sentence | Data | Lean theorem | File | What is left out |
 |---|---|---|---|---|---|
 | The unknowns | Minus the log-likelihood is `F(k, h)`, `k = 1/σ²`, `h = μ/σ²`; the slopes of `A` along a direction are the mean, the variance and the third central moment of `T`; the variance is above 0, so `F` is strictly convex. | failures in any windows, weights | `normal_win_eq`, `window_slopes` with `var_eq` and `cum_central`, `window_var_pos`, `winFall_smooth`; one best answer at most: `normal_win_one_best`, `lognormal_win_one_best` | `NormalDirectAnyRows`, `NormalDirectAnyWindow` | |
