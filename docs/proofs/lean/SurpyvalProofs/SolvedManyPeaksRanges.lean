@@ -104,8 +104,8 @@ lemma apart_says (hD : Apart rows) : ∃ row ∈ rows, row.Says := by
   obtain ⟨s, e, ⟨row, hr, hs⟩, -⟩ := hD
   exact ⟨row, hr, late_says hs⟩
 
-/-- With (D) the likelihood bends down in the rate, at every rate above 0. -/
-lemma bendSum_pos (h : ∀ row ∈ rows, row.Legal) (hD : Apart rows) {b k : ℝ} (hb : 0 < b) (hk : 0 < k) : 0 < bendSum rows b k := by
+/-- One row that ends before its window does is enough for the likelihood to bend down in the rate. -/
+lemma bendSum_pos_early (h : ∀ row ∈ rows, row.Legal) (hE : ∃ row ∈ rows, ∃ e, Row.EarlyAt e row) {b k : ℝ} (hb : 0 < b) (hk : 0 < k) : 0 < bendSum rows b k := by
   have share : ∀ (F : Row → ℝ) (c : ℝ), (sumRows rows fun row => F row / c) = sumRows rows F / c := fun F c => by
     unfold sumRows; simp only [div_eq_mul_inv]; rw [List.sum_map_mul_right]
   have d₁ : HasDerivAt (fun x => rateSum rows b (x * k) / x) (-bendSum rows b k) 1 := by
@@ -124,8 +124,13 @@ lemma bendSum_pos (h : ∀ row ∈ rows, row.Legal) (hD : Apart rows) {b k : ℝ
     simp only [Function.comp]
     rw [div_eq_iff hx.ne', show rateSum rows b (x * k) = _ from this.symm]; ring
   have e := d₁.unique d₂
-  have := inRate_bends_down h hD hb hk.le (mem_domain hb hk)
+  have := bends_down_early h hE hb hk.le (mem_domain hb hk)
   nlinarith [mul_pos hk hk]
+
+/-- With (D) the likelihood bends down in the rate, at every rate above 0. -/
+lemma bendSum_pos (h : ∀ row ∈ rows, row.Legal) (hD : Apart rows) {b k : ℝ} (hb : 0 < b) (hk : 0 < k) : 0 < bendSum rows b k := by
+  obtain ⟨-, e, -, ⟨row, hr, he⟩, -⟩ := hD
+  exact bendSum_pos_early h ⟨row, hr, e, he⟩ hb hk
 
 /-! ## The ranges -/
 

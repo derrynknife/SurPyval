@@ -157,7 +157,7 @@ fit = [
     "stop_bound",
     "logistic_verified",
     "loglogistic_verified",
-    "fit_gap",
+    "FirstPageCeiling.fit_gap",
     "family_gap",
 ]
 
@@ -211,7 +211,7 @@ fit = [
 existence = ["family_best_iff", "family_looked_iff"]
 peaks = ["family_only_peak"]
 climb = ["family_climb", "family_climb_looked"]
-fit = ["gumbel_stop_bound", "lev_stop_bound", "fit_gap", "family_gap"]
+fit = ["gumbel_stop_bound", "lev_stop_bound", "FirstPageCeiling.fit_gap", "family_gap"]
 
 [[row]]
 section = "One sample, by maximum likelihood"
@@ -274,7 +274,7 @@ fit = [
     "normal_verified_far",
     "lognormal_verified",
     "lognormal_verified_far",
-    "fit_gap",
+    "FirstPageCeiling.fit_gap",
     "family_gap",
 ]
 
@@ -1128,7 +1128,7 @@ fit = [
 existence = ["rounded_lik", "family_best_iff", "family_looked_iff"]
 peaks = ["rounded_lik", "family_only_peak"]
 climb = ["rounded_lik", "family_climb", "family_climb_looked"]
-fit = ["rounded_lik", "fit_gap", "family_gap"]
+fit = ["rounded_lik", "FirstPageCeiling.fit_gap", "family_gap"]
 
 [[row]]
 section = "One sample, by maximum likelihood"
@@ -1314,7 +1314,7 @@ existence = [
     "promotion_one_age",
 ]
 peaks = ["promotion_one_peak", "promotion_flat_best", "promotion_four_one_peak"]
-fit = ["promotion_concave", "fit_gap"]
+fit = ["promotion_concave", "FirstPageCeiling.fit_gap"]
 
 [row.lean_part]
 climb = "Lean has that there is one peak and one flat place (``promotion_flat_best``), and that a climb arrives from such a start where the likelihood has a limit at every end (``CountsEdges.climb_converges``), and not the two put together."
@@ -1750,7 +1750,7 @@ none = [
     "proofs/truncated: Theorem 9",
     "proofs/weibull_direct_late: Theorem 1",
 ]
-peaks = ["proofs/counting_peaks: Theorem 8"]
+peaks = ["proofs/counting_peaks: Theorem 8", "proofs/weibull_direct_late: Theorem 1"]
 fit = [
     "proofs/weibull_direct_late: Theorem 1",
     "proofs/weibull_direct_late: Theorem 2",
@@ -1774,9 +1774,10 @@ none = [
     "lev_best_iff",
     "no_upper_limit_at_ends",
 ]
+peaks = ["many_peaks_line", "gumbel_top_is_best"]
 
 [row.lean_part]
-fit = "Lean has it for failures and units still running that entered late, and for a GumbelLEV that turned round (``gumbel_look_start``, ``gumbel_look_late``, ``lev_is_gumbel``), and for the method of ``solve=True`` (``line_right_and_ends``), and not the other arguments."
+fit = "Lean has it for failures and units still running that entered late, and for a GumbelLEV that turned round (``gumbel_look_start``, ``gumbel_look_late``, ``lev_is_gumbel``), and for the method of ``solve=True`` (``line_right_and_ends``). For other rows it has the ceilings for a Weibull, which a Gumbel is on another scale of the ages, and not the other arguments."
 
 [[row]]
 section = "One sample, by maximum likelihood"
@@ -1818,7 +1819,11 @@ none = [
     "proofs/truncated: Theorem 4a",
     "proofs/truncated: Theorem 7",
 ]
-peaks = ["proofs/counting_peaks: Theorem 8"]
+peaks = [
+    "proofs/counting_peaks: Theorem 8",
+    "proofs/counting_peaks: Theorem 2",
+    "proofs/truncated: Theorem 7",
+]
 fit = [
     "proofs/normal_direct_any: Theorem 1",
     "proofs/counting_peaks: Theorem 13",
@@ -1838,6 +1843,7 @@ none = [
     "no_best_of_flat",
     "TruncatedBestLate.late_best_iff",
 ]
+peaks = ["many_peaks_line", "many_peaks_lognormal", "CountingPeaksKnown.known_strict", "forward_flat_best"]
 
 [row.lean_part]
 fit = "Lean has it for failures at known ages in any windows (``normal_win_verified``, ``lognormal_win_verified``). For other rows it has the ceilings (``normal_ceiling_over_strip``, ``normal_ceiling_from_worse_rows``, ``normal_ceiling_small_spreads``, ``normal_ceiling_large_spreads``), and not that together they leave no spread out, nor the other arguments."
@@ -1879,7 +1885,11 @@ none = [
     "proofs/truncated: Theorem 4a",
     "proofs/truncated: Theorem 7a",
 ]
-peaks = ["proofs/truncated: Theorem 10"]
+peaks = [
+    "proofs/truncated: Theorem 10",
+    "proofs/counting_peaks: Theorem 8",
+    "proofs/truncated: Theorem 7a",
+]
 fit = [
     "proofs/logistic_peaks: Theorem 4",
     "proofs/logistic_peaks: Theorem 5",
@@ -1901,9 +1911,14 @@ none = [
     "logistic_best_iff_page",
     "loglogistic_best_iff_page",
 ]
+peaks = [
+    "strips_logistic",
+    "strips_loglogistic",
+    "LogisticEntry.logistic_flat_best",
+    "loglogistic_flat_best",
+]
 
 [row.lean_part]
-peaks = "Lean has that there can be any number for a Logistic (``logistic_many_peaks``), and on those data one at most (``LogisticEntry.logistic_flat_best``, ``loglogistic_flat_best``). That a LogLogistic is a Logistic of the log ages is on paper."
 fit = "Lean has every ceiling, and that they are enough on parts that leave no member out (``logisticPeaks_ceiling``), and not that the parts of a fit leave none out."
 
 [[row]]
@@ -2133,7 +2148,7 @@ none = [
     "saunders_window_one_time",
     "saunders_window_touch",
 ]
-peaks = ["every_family_two_peaks", "inverse_known"]
+peaks = ["every_family_two_peaks", "TruncatedKnownOther.inverse_known"]
 
 [row.lean_part]
 fit = "Lean has that ceilings on parts that leave no member out are enough (``ceilings_prove_other_fits``), and not that those the package writes down are."
@@ -2184,7 +2199,7 @@ fit = [
 [row.lean]
 existence = ["limited_share_best_iff"]
 peaks = ["limited_share_only_peak", "limited_share_own_peak"]
-fit = ["limited_share_gap", "fit_gap"]
+fit = ["limited_share_gap", "FirstPageCeiling.fit_gap"]
 
 [[row]]
 section = "One sample, with an option"
@@ -2217,7 +2232,7 @@ fit = [
 [row.lean]
 existence = ["limited_share_one_exists", "limited_share_one_none"]
 peaks = ["limited_share_only_peak", "limited_share_own_peak"]
-fit = ["limited_share_gap", "fit_gap"]
+fit = ["limited_share_gap", "FirstPageCeiling.fit_gap"]
 
 [[row]]
 section = "One sample, with an option"
@@ -2366,7 +2381,7 @@ fit = [
 [row.lean]
 existence = ["limited_share_gamma_best", "limited_share_beta_best"]
 peaks = ["limited_share_only_peak", "limited_share_own_peak"]
-fit = ["limited_share_gap", "fit_gap"]
+fit = ["limited_share_gap", "FirstPageCeiling.fit_gap"]
 
 [[row]]
 section = "One sample, with an option"
@@ -2391,7 +2406,7 @@ fit = [
 
 [row.lean]
 peaks = ["limited_share_only_peak", "limited_share_own_peak"]
-fit = ["limited_share_gap", "fit_gap"]
+fit = ["limited_share_gap", "FirstPageCeiling.fit_gap"]
 
 [[row]]
 section = "One sample, with an option"
@@ -2444,7 +2459,7 @@ existence = [
 ]
 
 [row.lean_part]
-existence = "Lean has for a Gamma and a Beta that there is a best answer where some unit failed between two ages (``limited_share_gamma_exists``, ``limited_share_beta_exists``: both inside the support) and no one age explains every unit that failed. It has not this condition, which is exact, nor a Gompertz."
+existence = "Lean has for a Gamma and a Beta that there is a best answer where some unit failed between two ages (``limited_share_gamma_best``, ``limited_share_beta_best``: both inside the support) and no one age explains every unit that failed. It has not this condition, which is exact, nor a Gompertz."
 
 [[row]]
 section = "One sample, with an option"
@@ -3017,7 +3032,7 @@ fit = [
 existence = ["ph_best_iff_only_censored"]
 peaks = ["ph_one_top_no_windows", "ph_top_is_best_no_windows"]
 climb = ["model_climb"]
-fit = ["regression_ceiling", "line_concave", "fit_gap"]
+fit = ["regression_ceiling", "RegressionsBest.line_concave", "FirstPageCeiling.fit_gap"]
 
 [[row]]
 section = "Parametric regression"
@@ -3057,7 +3072,7 @@ fit = [
 existence = ["model_best_iff_looked"]
 peaks = ["model_flat_best"]
 climb = ["model_climb"]
-fit = ["regression_ceiling", "line_concave", "fit_gap"]
+fit = ["regression_ceiling", "RegressionsBest.line_concave", "FirstPageCeiling.fit_gap"]
 
 [[row]]
 section = "Parametric regression"
@@ -3113,7 +3128,7 @@ fit = [
 existence = ["model_best_iff", "model_best_iff_looked", "held_model_best_iff"]
 peaks = ["model_flat_best", "held_strictConcave", "held_model_climb"]
 climb = ["model_climb", "held_model_climb"]
-fit = ["regression_ceiling", "line_concave", "held_strictConcave", "fit_gap"]
+fit = ["regression_ceiling", "RegressionsBest.line_concave", "held_strictConcave", "FirstPageCeiling.fit_gap"]
 
 [[row]]
 section = "Parametric regression"
@@ -3411,7 +3426,7 @@ fit = [
 existence = ["model_best_iff", "model_best_iff_looked"]
 peaks = ["model_flat_best"]
 climb = ["model_climb"]
-fit = ["regression_ceiling", "line_concave", "fit_gap"]
+fit = ["regression_ceiling", "RegressionsBest.line_concave", "FirstPageCeiling.fit_gap"]
 
 [[row]]
 section = "Parametric regression"
@@ -3745,7 +3760,7 @@ fit = [
 existence = ["held_model_best_iff"]
 peaks = ["held_strictConcave", "held_model_climb"]
 climb = ["held_model_climb"]
-fit = ["regression_ceiling", "held_strictConcave", "fit_gap"]
+fit = ["regression_ceiling", "held_strictConcave", "FirstPageCeiling.fit_gap"]
 
 [[row]]
 section = "Parametric regression"
@@ -3781,7 +3796,7 @@ fit = [
 existence = ["gompertzPH_best_iff"]
 peaks = ["entry_strictConcave", "gompertzPH_climb"]
 climb = ["gompertzPH_climb"]
-fit = ["entry_strictConcave", "fit_gap"]
+fit = ["entry_strictConcave", "FirstPageCeiling.fit_gap"]
 
 [[row]]
 section = "Parametric regression"
@@ -3820,7 +3835,7 @@ fit = [
 existence = ["group_aft_best_iff"]
 peaks = ["scaled_strictConcave", "group_aft_climb"]
 climb = ["group_aft_climb"]
-fit = ["group_aft_ceiling", "scaled_strictConcave", "fit_gap"]
+fit = ["group_aft_ceiling", "scaled_strictConcave", "FirstPageCeiling.fit_gap"]
 
 [[row]]
 section = "Parametric regression"
@@ -4023,7 +4038,7 @@ fit = [
 existence = ["window_exponential_groups_iff"]
 none = ["window_exponential_groups_iff"]
 peaks = ["window_exponential_top"]
-fit = ["window_exponential_concave", "fit_gap"]
+fit = ["window_exponential_concave", "FirstPageCeiling.fit_gap"]
 
 [[row]]
 section = "Parametric regression"
@@ -6615,10 +6630,28 @@ existence = [
     "proofs/repair: Theorem 4",
     "proofs/repair: Theorem 5",
 ]
-fit = ["proofs/repair: Theorem 13", "proofs/general_prover: Theorem 5"]
+fit = [
+    "proofs/repair: Theorem 13",
+    "proofs/general_prover: Theorem 5",
+    "proofs/general_prover: Theorem 1",
+]
 
 [row.lean]
 existence = ["repair_ara_weibull", "repair_kijima_weibull", "repair_once_weibull"]
+fit = [
+    "repair_boxes",
+    "repair_boxes_age",
+    "outside_large_power",
+    "outside_large_cox",
+    "outside_small_power",
+    "outside_small_cox",
+    "outside_coefficient",
+    "outside_coefficient_below",
+    "outside_large_shape",
+    "outside_small_shape",
+    "ranges_hold_value",
+    "proven_states",
+]
 
 [[row]]
 section = "Recurrent events"
@@ -6640,7 +6673,26 @@ just_short = ["sp.ARI.fit([9, 9, 9, 7], i=[1, 1, 2, 3], c=[0, 0, 0, 1])"]
 
 [row.proofs]
 existence = ["proofs/repair: Theorem 12"]
-fit = ["proofs/repair: Theorem 13", "proofs/general_prover: Theorem 5"]
+fit = [
+    "proofs/repair: Theorem 13",
+    "proofs/general_prover: Theorem 5",
+    "proofs/general_prover: Theorem 1",
+]
+
+[row.lean]
+fit = [
+    "repair_boxes_ari",
+    "outside_large_power",
+    "outside_large_cox",
+    "outside_small_power",
+    "outside_small_cox",
+    "outside_coefficient",
+    "outside_coefficient_below",
+    "outside_large_shape",
+    "outside_small_shape",
+    "ranges_hold_value",
+    "proven_states",
+]
 
 [row.lean_part]
 existence = "Lean has it (``repair_ari``, ``repair_ari_constant``) but for a failure at the age 0 under a ``CoxLewis``."
@@ -6763,7 +6815,7 @@ fit = [
 [row.lean_part]
 existence = "Lean has it for Exponentials (``causes_covariates_best_iff``). That a Rayleigh is an Exponential of the squares of the ages is on paper."
 peaks = "Lean has it for Exponentials (``causes_covariates_concave``). That a Rayleigh is an Exponential of the squares of the ages is on paper."
-fit = "Lean has it for Exponentials (``causes_covariates_concave``, ``ceiling_of_slopes``, ``fit_gap``). That a Rayleigh is an Exponential of the squares of the ages is on paper."
+fit = "Lean has it for Exponentials (``causes_covariates_concave``, ``ceiling_of_slopes``, ``FirstPageCeiling.fit_gap``). That a Rayleigh is an Exponential of the squares of the ages is on paper."
 
 [[row]]
 section = "Competing risks and multi-state"
@@ -6888,7 +6940,7 @@ fit = [
 [row.lean]
 existence = ["reached_best_exists", "reached_only_best"]
 peaks = ["reached_concave", "reached_only_best"]
-fit = ["reached_concave", "ceiling_of_slopes", "fit_gap"]
+fit = ["reached_concave", "ceiling_of_slopes", "FirstPageCeiling.fit_gap"]
 
 [[row]]
 section = "Competing risks and multi-state"
@@ -7151,7 +7203,7 @@ fit = [
 [row.lean]
 existence = ["causes_covariates_best_iff", "visits_final_best_iff"]
 peaks = ["causes_covariates_concave"]
-fit = ["causes_covariates_concave", "ceiling_of_slopes", "fit_gap"]
+fit = ["causes_covariates_concave", "ceiling_of_slopes", "FirstPageCeiling.fit_gap"]
 
 [[row]]
 section = "Competing risks and multi-state"
@@ -7393,6 +7445,30 @@ peaks = ["proofs/copulas: Theorem 4"]
 climb = ["proofs/copulas: Theorem 4"]
 fit = ["proofs/copulas: Theorem 5"]
 
+[row.lean]
+existence = [
+    "clayton_best_iff",
+    "CopulasBest.gumbel_best_iff",
+    "joe_best_iff",
+    "frank_two_best_iff",
+    "gauss_best_iff",
+    "amh_best",
+]
+peaks = [
+    "four_c_clayton",
+    "four_c_gumbel",
+    "four_c_joe",
+    "four_c_frank",
+    "four_c_frank_two",
+    "four_c_gauss",
+    "four_c_amh",
+    "gauss_two_peaks",
+]
+
+[row.lean_part]
+climb = "Lean has a peak that is lower for a Clayton, a Gumbel, a Joe and a Frank from independence on (``four_c_clayton``, ``four_c_gumbel``, ``four_c_joe``, ``four_c_frank``), and for the others two answers that are equally good."
+fit = "Lean has that the most that is found so is a ceiling (``copulas_ceiling``), and what goes into it past the last cell; not the formulas of the second derivatives in the cells."
+
 [[row]]
 section = "Copulas and other multivariate models"
 models = "The Clayton, Gumbel, Frank and Joe copulas of more series"
@@ -7430,6 +7506,19 @@ peaks = ["proofs/copulas: Theorem 4"]
 climb = ["proofs/copulas: Theorem 4"]
 fit = ["proofs/copulas: Theorem 5"]
 
+[row.lean]
+existence = [
+    "clayton_best_iff",
+    "CopulasBest.gumbel_best_iff",
+    "joe_best_iff",
+    "frank_best_iff",
+]
+peaks = ["four_c_clayton", "four_c_gumbel", "four_c_joe", "four_c_frank"]
+climb = ["four_c_clayton", "four_c_gumbel", "four_c_joe", "four_c_frank"]
+
+[row.lean_part]
+fit = "Lean has that the most that is found so is a ceiling (``copulas_ceiling``), and what goes into it past the last cell; not the formulas of the second derivatives in the cells."
+
 [[row]]
 section = "Copulas and other multivariate models"
 models = "The Gaussian copula of more series"
@@ -7456,7 +7545,25 @@ climb = "no"
 
 [row.proofs]
 existence = ["proofs/copulas: Theorem 6"]
-fit = ["proofs/copulas: Theorem 7", "proofs/copulas: Theorem 8"]
+peaks = ["proofs/copulas: Theorem 6", "proofs/copulas: Theorem 7"]
+fit = ["proofs/copulas: Theorem 6", "proofs/copulas: Theorem 7", "proofs/copulas: Theorem 8"]
+
+[row.lean]
+existence = ["six"]
+peaks = ["CopulasSixPeaks.six_two_best", "seven_one"]
+fit = [
+    "six",
+    "fit_convex",
+    "seven_bowl",
+    "seven_one",
+    "eight",
+    "step_one",
+    "step_one_seen",
+    "step_one_none",
+    "step_two",
+    "step_two_any",
+    "step_three",
+]
 
 [[row]]
 section = "Copulas and other multivariate models"
@@ -7492,6 +7599,26 @@ existence = ["proofs/copulas: Theorem 1", "proofs/copulas: Theorem 2"]
 peaks = ["proofs/copulas: Theorem 4"]
 climb = ["proofs/copulas: Theorem 4"]
 
+[row.lean]
+existence = [
+    "clayton_best_iff",
+    "CopulasBest.gumbel_best_iff",
+    "joe_best_iff",
+    "frank_two_best_iff",
+    "gauss_best_iff",
+    "amh_best",
+]
+peaks = [
+    "four_c_clayton",
+    "four_c_gumbel",
+    "four_c_joe",
+    "four_c_frank",
+    "four_c_frank_two",
+    "four_c_gauss",
+    "four_c_amh",
+]
+climb = ["four_c_clayton", "four_c_gumbel", "four_c_joe", "four_c_frank"]
+
 [[row]]
 section = "Copulas and other multivariate models"
 models = "The Clayton, Gumbel, Joe and AMH copulas of two series, with margins of one kind of law (Weibull or Gumbel; Normal or LogNormal; Logistic or LogLogistic; GumbelLEV), and the Frank and Gaussian with the second or third"
@@ -7511,6 +7638,17 @@ examples = [
 
 [row.proofs]
 existence = ["proofs/copulas: Theorem 14"]
+
+[row.lean]
+existence = [
+    "fourteen_clayton",
+    "fourteen_gumbel",
+    "fourteen_joe",
+    "fourteen_amh",
+    "fourteen_frank",
+    "fourteen_gauss",
+    "fourteen_one_turned",
+]
 
 [[row]]
 section = "Copulas and other multivariate models"
@@ -7532,6 +7670,16 @@ peaks_on = "with the degrees of freedom held; not known with both free"
 [row.proofs]
 existence = ["proofs/copulas: Theorem 9", "proofs/copulas: Theorem 15"]
 
+[row.lean]
+existence = [
+    "student_unbounded",
+    "student_none",
+    "student_none_opposite",
+    "student_best",
+    "student_or_gauss",
+    "student_limit",
+]
+
 [[row]]
 section = "Copulas and other multivariate models"
 models = "``Vine``"
@@ -7551,6 +7699,18 @@ climb = "no"
 [row.proofs]
 peaks = ["proofs/copulas: Theorem 4"]
 climb = ["proofs/copulas: Theorem 4"]
+
+[row.lean]
+peaks = [
+    "four_c_clayton",
+    "four_c_gumbel",
+    "four_c_joe",
+    "four_c_frank",
+    "four_c_frank_two",
+    "four_c_gauss",
+    "four_c_amh",
+]
+climb = ["four_c_clayton", "four_c_gumbel", "four_c_joe", "four_c_frank"]
 
 [[row]]
 section = "Copulas and other multivariate models"
@@ -7850,7 +8010,7 @@ existence = [
 ]
 peaks = ["breaks_concave", "breaks_best_unique", "breaks_censored_unique"]
 climb = ["breaks_climb_arrives", "breaks_censored_climb_arrives"]
-fit = ["breaks_concave", "fit_gap"]
+fit = ["breaks_concave", "FirstPageCeiling.fit_gap"]
 
 [[row]]
 section = "Degradation and joint models"
@@ -8007,7 +8167,7 @@ fit = [
 
 [row.lean]
 peaks = ["spacings_newton"]
-fit = ["spacings_newton", "fit_gap"]
+fit = ["spacings_newton", "FirstPageCeiling.fit_gap"]
 
 [row.lean_part]
 existence = "Lean has it (``spacings_one_best``) but for the condition where all the failures are one unit, or there is none."
@@ -9076,10 +9236,10 @@ mixed = {existence = ["Proofs That a Fit Has a Solution: Theorem 2"], fit = ["pr
 inspected = {existence = ["Proofs That a Fit Has a Solution: Theorem 3"], fit = ["proofs/weibull_one_way: Theorem 4", "proofs/logistic_solved: Theorem 4", "Proofs That a Fit Has a Solution: Theorem 5", "Proofs That a Fit Has a Solution: Theorem 6"]}
 
 [line.lean.none]
-failures = {existence = ["family_best_iff"], fit = ["stop_bound", "logistic_verified", "loglogistic_verified", "fit_gap", "family_gap"]}
-running = {existence = ["family_best_iff"], fit = ["stop_bound", "logistic_verified", "loglogistic_verified", "fit_gap", "family_gap"]}
-mixed = {existence = ["family_best_iff"], fit = ["stop_bound", "logistic_verified", "loglogistic_verified", "fit_gap", "family_gap"]}
-inspected = {existence = ["family_looked_iff"], fit = ["stop_bound", "logistic_verified", "loglogistic_verified", "fit_gap", "family_gap"]}
+failures = {existence = ["family_best_iff"], fit = ["stop_bound", "logistic_verified", "loglogistic_verified", "FirstPageCeiling.fit_gap", "family_gap"]}
+running = {existence = ["family_best_iff"], fit = ["stop_bound", "logistic_verified", "loglogistic_verified", "FirstPageCeiling.fit_gap", "family_gap"]}
+mixed = {existence = ["family_best_iff"], fit = ["stop_bound", "logistic_verified", "loglogistic_verified", "FirstPageCeiling.fit_gap", "family_gap"]}
+inspected = {existence = ["family_looked_iff"], fit = ["stop_bound", "logistic_verified", "loglogistic_verified", "FirstPageCeiling.fit_gap", "family_gap"]}
 
 [[line]]
 table = "without"
@@ -9094,10 +9254,10 @@ mixed = {existence = ["Proofs That a Fit Has a Solution: Theorem 2"], fit = ["pr
 inspected = {existence = ["Proofs That a Fit Has a Solution: Theorem 3"], fit = ["Proofs That a Fit Has a Solution: Theorem 5", "Proofs That a Fit Has a Solution: Theorem 6"]}
 
 [line.lean.none]
-failures = {existence = ["family_best_iff"], fit = ["gumbel_stop_bound", "lev_stop_bound", "fit_gap", "family_gap"]}
-running = {existence = ["family_best_iff"], fit = ["gumbel_stop_bound", "lev_stop_bound", "fit_gap", "family_gap"]}
-mixed = {existence = ["family_best_iff"], fit = ["gumbel_stop_bound", "lev_stop_bound", "fit_gap", "family_gap"]}
-inspected = {existence = ["family_looked_iff"], fit = ["fit_gap", "family_gap"]}
+failures = {existence = ["family_best_iff"], fit = ["gumbel_stop_bound", "lev_stop_bound", "FirstPageCeiling.fit_gap", "family_gap"]}
+running = {existence = ["family_best_iff"], fit = ["gumbel_stop_bound", "lev_stop_bound", "FirstPageCeiling.fit_gap", "family_gap"]}
+mixed = {existence = ["family_best_iff"], fit = ["gumbel_stop_bound", "lev_stop_bound", "FirstPageCeiling.fit_gap", "family_gap"]}
+inspected = {existence = ["family_looked_iff"], fit = ["FirstPageCeiling.fit_gap", "family_gap"]}
 
 [[line]]
 table = "without"
@@ -9112,10 +9272,10 @@ mixed = {existence = ["Proofs That a Fit Has a Solution: Theorem 2"], fit = ["pr
 inspected = {existence = ["Proofs That a Fit Has a Solution: Theorem 3"], fit = ["proofs/normal_direct: Theorem 3", "proofs/normal_direct: Corollary 1", "Proofs That a Fit Has a Solution: Theorem 5", "Proofs That a Fit Has a Solution: Theorem 6"]}
 
 [line.lean.none]
-failures = {existence = ["family_best_iff"], fit = ["normal_failures_best", "lognormal_failures_best", "fit_gap", "family_gap"]}
-running = {existence = ["family_best_iff"], fit = ["normal_verified", "normal_verified_far", "lognormal_verified", "lognormal_verified_far", "fit_gap", "family_gap"]}
-mixed = {existence = ["family_best_iff"], fit = ["normal_verified", "normal_verified_far", "lognormal_verified", "lognormal_verified_far", "fit_gap", "family_gap"]}
-inspected = {existence = ["family_looked_iff"], fit = ["normal_verified", "normal_verified_far", "lognormal_verified", "lognormal_verified_far", "fit_gap", "family_gap"]}
+failures = {existence = ["family_best_iff"], fit = ["normal_failures_best", "lognormal_failures_best", "FirstPageCeiling.fit_gap", "family_gap"]}
+running = {existence = ["family_best_iff"], fit = ["normal_verified", "normal_verified_far", "lognormal_verified", "lognormal_verified_far", "FirstPageCeiling.fit_gap", "family_gap"]}
+mixed = {existence = ["family_best_iff"], fit = ["normal_verified", "normal_verified_far", "lognormal_verified", "lognormal_verified_far", "FirstPageCeiling.fit_gap", "family_gap"]}
+inspected = {existence = ["family_looked_iff"], fit = ["normal_verified", "normal_verified_far", "lognormal_verified", "lognormal_verified_far", "FirstPageCeiling.fit_gap", "family_gap"]}
 
 [[line]]
 table = "without"
@@ -9665,13 +9825,13 @@ state = "Condition checked, and a formula"
 table = "covariates"
 models = "``WeibullPH``"
 needs = "No such direction. Where every unit was looked at once, those found failed must also be older, for their covariates, than those still running. Where every unit entered late, the likelihood must rise from the best law whose hazard is constant in the log age. *Exact.*"
-state = "Condition checked ([[proofs/regressions: Theorem 1; proofs/regressions: Theorem 3 | ph_best_iff_no_windows, ph_best_iff_only_censored]]), and one best answer at most ([[proofs/regressions: Theorem 2 | ph_one_best_no_windows]]); fit shown to be the best with a failure at a known age or between two ([[proofs/weibull_direct_regressions: Theorem 3 | weibull_regression_look]]) and without one ([[proofs/regressions: Theorem 5; Proofs That a Fit Has a Solution: Theorem 6 | regression_ceiling, fit_gap]]): any censoring. Failures and running units with left truncation: condition checked ([[proofs/truncated_regressions: Theorem 11 | ph_best_iff_from_start, ph_best_iff_late]]), fit argued. Left truncation with any other rows: condition checked where a unit watched from the start failed at a known age ([[proofs/truncated_regressions: Corollary 4 | ph_best_iff_one_from_start]]), the fit only on request. Other truncation: open, or on request"
+state = "Condition checked ([[proofs/regressions: Theorem 1; proofs/regressions: Theorem 3 | ph_best_iff_no_windows, ph_best_iff_only_censored]]), and one best answer at most ([[proofs/regressions: Theorem 2 | ph_one_best_no_windows]]); fit shown to be the best with a failure at a known age or between two ([[proofs/weibull_direct_regressions: Theorem 3 | weibull_regression_look]]) and without one ([[proofs/regressions: Theorem 5; Proofs That a Fit Has a Solution: Theorem 6 | regression_ceiling, FirstPageCeiling.fit_gap]]): any censoring. Failures and running units with left truncation: condition checked ([[proofs/truncated_regressions: Theorem 11 | ph_best_iff_from_start, ph_best_iff_late]]), fit argued. Left truncation with any other rows: condition checked where a unit watched from the start failed at a known age ([[proofs/truncated_regressions: Corollary 4 | ph_best_iff_one_from_start]]), the fit only on request. Other truncation: open, or on request"
 
 [[line]]
 table = "covariates"
 models = "``WeibullAFT``, ``ExponentialPH``, ``ExponentialAFT``, ``GumbelPH``, ``PH(Geometric)``"
 needs = "No such direction. Where every unit was looked at once, those found failed must also be older, for their covariates, than those still running. Where every unit entered late, the likelihood must rise from the best law whose hazard is constant in the log age. *Exact.*"
-state = "Condition checked, fit shown to be the best ([[proofs/regressions: Theorem 1; proofs/regressions: Theorem 2; proofs/regressions: Theorem 3; proofs/regressions: Theorem 4; proofs/regressions: Theorem 5; proofs/regressions: Theorem 6; Proofs That a Fit Has a Solution: Theorem 6 | model_best_iff, model_best_iff_looked, held_model_best_iff, model_flat_best, model_climb, held_model_climb, regression_ceiling, fit_gap]]): any censoring. Failures and running units with left truncation: condition checked, fit argued. Left truncation with any other rows, for a Weibull and a Gumbel: condition checked where a unit watched from the start failed at a known age ([[proofs/truncated_regressions: Corollary 4]]), the fit only on request. Other truncation: open, or on request"
+state = "Condition checked, fit shown to be the best ([[proofs/regressions: Theorem 1; proofs/regressions: Theorem 2; proofs/regressions: Theorem 3; proofs/regressions: Theorem 4; proofs/regressions: Theorem 5; proofs/regressions: Theorem 6; Proofs That a Fit Has a Solution: Theorem 6 | model_best_iff, model_best_iff_looked, held_model_best_iff, model_flat_best, model_climb, held_model_climb, regression_ceiling, FirstPageCeiling.fit_gap]]): any censoring. Failures and running units with left truncation: condition checked, fit argued. Left truncation with any other rows, for a Weibull and a Gumbel: condition checked where a unit watched from the start failed at a known age ([[proofs/truncated_regressions: Corollary 4]]), the fit only on request. Other truncation: open, or on request"
 
 [[line]]
 table = "covariates"
@@ -9683,7 +9843,7 @@ state = "Condition checked, fit shown to be the best ([[proofs/logistic_solved: 
 table = "covariates"
 models = "``LogNormalAFT``, ``PH(DiscreteWeibull)``"
 needs = "As above. *Exact.*"
-state = "Condition checked, fit shown to be the best ([[proofs/regressions: Theorem 1; proofs/regressions: Theorem 2; proofs/regressions: Theorem 3; proofs/regressions: Theorem 4; proofs/regressions: Theorem 5; Proofs That a Fit Has a Solution: Theorem 6 | model_best_iff, model_best_iff_looked, model_flat_best, model_climb, regression_ceiling, fit_gap]]): any censoring. Truncation: open"
+state = "Condition checked, fit shown to be the best ([[proofs/regressions: Theorem 1; proofs/regressions: Theorem 2; proofs/regressions: Theorem 3; proofs/regressions: Theorem 4; proofs/regressions: Theorem 5; Proofs That a Fit Has a Solution: Theorem 6 | model_best_iff, model_best_iff_looked, model_flat_best, model_climb, regression_ceiling, FirstPageCeiling.fit_gap]]): any censoring. Truncation: open"
 
 [[line]]
 table = "covariates"
@@ -9713,13 +9873,13 @@ state = "Fit argued on failures only, and on any censoring with the shape ``fixe
 table = "covariates"
 models = "``PH(Rayleigh)``, ``AFT(Rayleigh)``, ``PO(LogLogistic)``; ``PH(Gompertz)``"
 needs = "As above. *Exact.*"
-state = "Condition checked, fit shown to be the best ([[proofs/regressions: Theorem 5; proofs/regressions: Theorem 6; proofs/regressions: Theorem 7; Proofs That a Fit Has a Solution: Theorem 6 | held_model_best_iff, held_strictConcave, gompertzPH_best_iff, entry_strictConcave, regression_ceiling, fit_gap]]): any censoring; for the Gompertz failures and running units. Else open"
+state = "Condition checked, fit shown to be the best ([[proofs/regressions: Theorem 5; proofs/regressions: Theorem 6; proofs/regressions: Theorem 7; Proofs That a Fit Has a Solution: Theorem 6 | held_model_best_iff, held_strictConcave, gompertzPH_best_iff, entry_strictConcave, regression_ceiling, FirstPageCeiling.fit_gap]]): any censoring; for the Gompertz failures and running units. Else open"
 
 [[line]]
 table = "covariates"
 models = "``NormalAFT``, ``LogisticAFT``, ``GumbelAFT``, ``AFT(GumbelLEV)``"
 needs = "With covariates that only name groups, and a failure in each: no age in each group, all above 0 or all below it, explains every row, and the age 0 explains no group. *Exact.*"
-state = "Condition checked, fit shown to be the best ([[proofs/regressions: Theorem 5; proofs/regressions: Theorem 8; Proofs That a Fit Has a Solution: Theorem 6 | group_aft_best_iff, group_aft_ceiling, fit_gap]]) for such covariates. With a measured covariate: open"
+state = "Condition checked, fit shown to be the best ([[proofs/regressions: Theorem 5; proofs/regressions: Theorem 8; Proofs That a Fit Has a Solution: Theorem 6 | group_aft_best_iff, group_aft_ceiling, FirstPageCeiling.fit_gap]]) for such covariates. With a measured covariate: open"
 
 [[line]]
 table = "covariates"
@@ -9743,7 +9903,7 @@ state = "Open (``RoystonParmar``, with or without covariates: argued where the f
 table = "covariates"
 models = "Additive hazards: ``ExponentialAH``, ``AH(Rayleigh)``"
 needs = "Without right truncation, enough: every unit was seen alive for a time, and a failure is among units whose covariates are 0 or cancel ([[proofs/additive_distributional: Theorem A13 | additive_exponential_none_iff, additive_rayleigh_best_if]]). Else not known in advance"
-state = "Fit, for most data: any censoring, with or without left truncation ([[proofs/additive_distributional: Theorem A14 | line_gap]]), and for ``ExponentialAH`` right truncation too ([[proofs/additive_distributional: Theorem A15; Proofs That a Fit Has a Solution: Theorem 6 | window_exponential_concave, fit_gap]])"
+state = "Fit, for most data: any censoring, with or without left truncation ([[proofs/additive_distributional: Theorem A14 | line_gap]]), and for ``ExponentialAH`` right truncation too ([[proofs/additive_distributional: Theorem A15; Proofs That a Fit Has a Solution: Theorem 6 | window_exponential_concave, FirstPageCeiling.fit_gap]])"
 
 [[line]]
 table = "covariates"
@@ -9910,43 +10070,43 @@ state = "Condition checked, fit argued"
 [[line]]
 table = "others"
 models = "Two-series copulas (Clayton, Gumbel, Frank, Joe, AMH, Gaussian), given the margins"
-needs = "One row that cannot have the same fitted probability in both series; for the Frank and the Gaussian also one whose two cannot add up to 1. The AMH needs nothing. Without such a row there is *none* where some row is seen in both series, but for rare ties ([[proofs/copulas: Theorem 1; proofs/copulas: Theorem 2]])."
-state = "Condition checked, fit for most data ([[proofs/copulas: Theorem 5]])"
+needs = "One row that cannot have the same fitted probability in both series; for the Frank and the Gaussian also one whose two cannot add up to 1. The AMH needs nothing. Without such a row there is *none* where some row is seen in both series, but for rare ties ([[proofs/copulas: Theorem 1; proofs/copulas: Theorem 2 | ruled_out, power_up, below_everywhere, gauss_none, amh_best]])."
+state = "Condition checked, fit for most data ([[proofs/copulas: Theorem 5 | copulas_ceiling]])"
 
 [[line]]
 table = "others"
 models = "Clayton, Gumbel, Frank and Joe copulas of more series, given the margins"
-needs = "One row that cannot have the same fitted probability in all its series. Without it there is *none* where some row is seen in two series or more, but for rare ties ([[proofs/copulas: Theorem 1]])."
-state = "Condition checked, fit for complete rows ([[proofs/copulas: Theorem 5]]); for most others with ``maximum_check()``"
+needs = "One row that cannot have the same fitted probability in all its series. Without it there is *none* where some row is seen in two series or more, but for rare ties ([[proofs/copulas: Theorem 1 | clayton_best_iff, CopulasBest.gumbel_best_iff, frank_best_iff, joe_best_iff]])."
+state = "Condition checked, fit for complete rows ([[proofs/copulas: Theorem 5 | copulas_ceiling]]); for most others with ``maximum_check()``"
 
 [[line]]
 table = "others"
 models = "Gaussian copula of more series, given the margins"
-needs = "As many complete rows as series, whose normal scores are not all in one plane through the origin. *Enough* ([[proofs/copulas: Theorem 6]])."
-state = "Fit where few rows are censored ([[proofs/copulas: Theorem 7; proofs/copulas: Theorem 8]])"
+needs = "As many complete rows as series, whose normal scores are not all in one plane through the origin. *Enough* ([[proofs/copulas: Theorem 6 | six]])."
+state = "Fit where few rows are censored ([[proofs/copulas: Theorem 7; proofs/copulas: Theorem 8 | seven_bowl, eight]])"
 
 [[line]]
 table = "others"
 models = "Student-t copula, given the margins"
-needs = "Of two series: *none* where the rows at one fitted probability in both outnumber all that rule it out ([[proofs/copulas: Theorem 9]]). Of more: not known"
+needs = "Of two series: *none* where the rows at one fitted probability in both outnumber all that rule it out ([[proofs/copulas: Theorem 9 | student_none]]). Of more: not known"
 state = "That case is refused; else open"
 
 [[line]]
 table = "others"
 models = "``CopulaRegression``, given the regressions"
-needs = "With one dependence for every row, as for the copulas of two series, each age at its row's covariates ([[proofs/copulas: Theorem 1]])."
+needs = "With one dependence for every row, as for the copulas of two series, each age at its row's covariates ([[proofs/copulas: Theorem 1 | clayton_best_iff, CopulasBest.gumbel_best_iff, frank_best_iff, joe_best_iff]])."
 state = "Condition checked, fit argued with ``maximum_check()``"
 
 [[line]]
 table = "others"
 models = "Margins and copula fitted together (``how='MLE'``)"
-needs = "Two series and margins of one kind: more than half of the rows seen in both series off any one line. *Enough* ([[proofs/copulas: Theorem 14]]). Else not known, and some data have *none*"
+needs = "Two series and margins of one kind: more than half of the rows seen in both series off any one line. *Enough* ([[proofs/copulas: Theorem 14 | fourteen_clayton, fourteen_gumbel, fourteen_joe, fourteen_amh, fourteen_frank, fourteen_gauss]]). Else not known, and some data have *none*"
 state = "Open, but for that condition"
 
 [[line]]
 table = "others"
 models = "Vines"
-needs = "Not known, but where every later tree is independence: there as for each pair ([[proofs/copulas: Theorem 10]])."
+needs = "Not known, but where every later tree is independence: there as for each pair ([[proofs/copulas: Theorem 10 | vine_best_iff]])."
 state = "Open, but for that case"
 
 [[line]]

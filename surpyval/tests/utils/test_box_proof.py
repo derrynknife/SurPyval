@@ -258,3 +258,80 @@ def test_a_term_with_no_derivatives():
     assert out.bend.hi[0, 0, 0] == np.inf
     found = bp.nowhere_above(terms, [-1.0], [2.0], 0.01)
     assert found.status == "proven"
+
+
+def test_a_power_of_a_negative_number_is_never_taken_for_known():
+    """``1 / (1 + e^((x - 1)^1))`` is highest at 1 among the ages from 1 on.
+    Below 1 it is not defined: the power has every value there. So nothing is
+    said to be the highest, and no box next to 1 is closed by its slope,
+    though the slope from 1 on is below 0."""
+
+    def bounded(p):
+        return en.exp(en.log_expit(-en.power(p[0] - 1.0, 1.0)))
+
+    def falls(p):
+        return en.exp(-en.power(p[0] - 1.0, 1.0))
+
+    from_1 = bp.evaluate(falls, np.array([[1.0]]), np.array([[2.0]]), 1)
+    assert from_1.slope.hi[0, 0] < 0
+    for terms in (bounded, falls):
+        for at, answers in ((1.0, {"unfinished"}), (1.1, {"higher"})):
+            found = bp.prove_maximum(
+                terms, [at], [0.0], [3.0], -np.inf, boxes=2000
+            )
+            assert found.status in answers
+            assert not (found.exists or found.only_one)
+
+
+def test_an_overlap_is_bounded_only_where_both_ranges_are():
+    """``e^log(x)`` and ``x + e^log(-x)`` are both ``max(x, 0)``, which has no
+    slope at 0, though the overlap of the ranges of their slopes would be 0
+    to 1."""
+
+    def one(p):
+        return en.exp(en.log(p[0]))
+
+    def other(p):
+        return p[0] + en.exp(en.log(-p[0]))
+
+    box = np.array([[-1.0]]), np.array([[1.0]])
+    first, second = (bp.evaluate(f, *box, 1).slope for f in (one, other))
+    assert first.hi[0, 0] == np.inf and second.lo[0, 0] == -np.inf
+    both = bp.evaluate(lambda p: en.intersect(one(p), other(p)), *box, 1)
+    assert both.slope.lo[0, 0] == -np.inf and both.slope.hi[0, 0] == np.inf
+
+
+def test_an_overlap_takes_the_one_way_that_is_bounded():
+    """``x`` as itself and as ``e^log(x)``, from 0: the second has no bound on
+    its slope there. Away from 0 it is the overlap."""
+
+    def both(p):
+        return en.intersect(en.exp(en.log(p[0])), p[0])
+
+    out = bp.evaluate(both, np.array([[0.0], [1.0]]), np.array([[2.0]] * 2), 2)
+    np.testing.assert_allclose(out.slope.lo[:, 0], 1.0, rtol=1e-14)
+    np.testing.assert_allclose(out.slope.hi[:, 0], 1.0, rtol=1e-14)
+    assert np.all(out.bend.lo[0] <= 0) and np.all(out.bend.hi[0] >= 0)
+    assert np.all(np.isfinite(out.bend.size))
+
+
+def test_slopes_that_cancel_are_not_taken_for_none():
+    """``x - x`` has the slope 0, but its range is a little wider: a range
+    that is 0 alone is that of a part that does not depend on ``x``."""
+    box = np.array([[-1.0]]), np.array([[1.0]])
+    slope = bp.evaluate(lambda p: p[0] - p[0], *box, 1).slope
+    assert slope.lo[0, 0] < 0 < slope.hi[0, 0] < 1e-300
+
+
+def test_a_power_of_what_has_no_end_says_nothing_of_its_slopes():
+    """``e^x`` runs over at 1,000."""
+    box = np.array([[0.0]]), np.array([[1000.0]])
+    out = bp.evaluate(lambda p: en.power(en.exp(p[0]), 0.5), *box, 1)
+    assert out.slope.lo[0, 0] == -np.inf and out.slope.hi[0, 0] == np.inf
+    assert out.value.lo[0] <= 1.0 and out.value.hi[0] == np.inf
+
+
+def test_a_power_below_0_says_nothing_of_its_slopes_from_0():
+    box = np.array([[0.0]]), np.array([[1.0]])
+    slope = bp.evaluate(lambda p: en.power(p[0], -1.0), *box, 1).slope
+    assert slope.lo[0, 0] == -np.inf and slope.hi[0, 0] == np.inf

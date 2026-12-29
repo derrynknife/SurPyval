@@ -6,9 +6,11 @@ The Highest Peak of a Mixture of Weibulls
 .. What Lean has, written by scripts/proof_record.py: edit LEAN in
    surpyval/utils/theorems.py
 
-**Not checked by Lean.** What this page shows is worked out here, and Lean has not
-checked it, also where this page calls it proven. :doc:`/What Is Proven` says what the
-difference is.
+**Checked by Lean in part.** In Lean: Theorems 2, 4, 5, 6 and 7; Lemma 1. In Lean with
+limits: Theorem 1 (left out: (b): the 3.55 of the text, which is computed); Theorem 3
+(left out: first sentence: that both cases happen, which is computed). Everything else
+is worked out here, and Lean has not checked it, also where this page calls it proven.
+:doc:`/What Is Proven` says what the difference is.
 
 .. (the end of what Lean has)
 

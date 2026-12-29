@@ -6,9 +6,16 @@ Proofs for the Copulas
 .. What Lean has, written by scripts/proof_record.py: edit LEAN in
    surpyval/utils/theorems.py
 
-**Not checked by Lean.** What this page shows is worked out here, and Lean has not
-checked it, also where this page calls it proven. :doc:`/What Is Proven` says what the
-difference is.
+**Checked by Lean in part.** In Lean: Theorems 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13,
+14 and 15; Lemmas 1, 2, 3, 4, 5, 6, 7, 8 and 9. In Lean with limits: Theorem 1 (left
+out: (b): ``zero_limit``: for ``S = 0`` the limit is the sum of the logs of the rows'
+own, by the weights; those are in ``lemma2_seen``, ``lemma2_none`` and ``ranges_limit``.
+For the Gaussian this sum is not a theorem; the paragraph on truncation: ``windows_up``,
+``windows_none``, ``windows_best``, ``gauss_windows_up`` in ``CopulasWindows.lean`` say
+it for one end, and ``gauss_windows_best``, ``frank_windows_best`` in
+``CopulasWindowsTwo.lean`` for the Gaussian and the Frank with their two ends).
+Everything else is worked out here, and Lean has not checked it, also where this page
+calls it proven. :doc:`/What Is Proven` says what the difference is.
 
 .. (the end of what Lean has)
 
@@ -688,13 +695,16 @@ The fit in hand, for one number
 \ell'(x) + K h^2 / 2`. :math:`\blacksquare`
 
 **Lemma 6.** *Let* :math:`P(\theta) = \int P_s(\theta) \, ds` *over a set that does not depend on*
-:math:`\theta`, *with* :math:`P_s > 0`. *Then* :math:`(\log P)''` *is at most the highest*
-:math:`(\log P_s)''` *plus a quarter of the square of the length of the range of* :math:`(\log
+:math:`\theta`, *with* :math:`P_s > 0`, *and let it be allowed to differentiate twice under the integral.
+Then* :math:`(\log P)''` *is at most the highest* :math:`(\log P_s)''` *plus a quarter of the square of the length of the range of* :math:`(\log
 P_s)'`.
 
 *Proof.* With the shares :math:`P_s / P` for a law of :math:`s`, :math:`(\log P)''` is the
 mean of :math:`(\log P_s)''` plus the variance of :math:`(\log P_s)'`. A
 variance is at most a quarter of the square of the range. :math:`\blacksquare`
+
+For the copulas here it is allowed: near each :math:`\theta`, :math:`P_s` and its first two
+derivatives are below functions of :math:`s` alone that can be integrated.
 
 **Lemma 7.** *For* :math:`\theta_1 < \theta_2` *in one of the four families of Lemma 1, with*
 :math:`\theta_1 \ge 0`,

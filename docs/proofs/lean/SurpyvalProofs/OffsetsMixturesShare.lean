@@ -41,7 +41,7 @@ theorem share_all_failed (hn : ∀ i, 0 < n i) (hall : ∀ i, dead i = true) (h1
 
 /-- **Theorem 18 (b)** of offsets_mixtures.rst: let `t` be the highest point of the life's own likelihood, on `T`. If the `n w` of the
 running units sum to more than the count of the failures, a share below 1 is better than 1 with any life: no best share is 1. -/
-theorem share_below_one {T : Set Θ} {t : Θ} (hF : ∀ i, 0 < F i t ∧ F i t < 1) (ht : Highest (shareLik n dead lf F 1) T t)
+theorem mixture_share_below_one {T : Set Θ} {t : Θ} (hF : ∀ i, 0 < F i t ∧ F i t < 1) (ht : Highest (shareLik n dead lf F 1) T t)
     (hw : deaths n dead < ∑ i, if dead i then 0 else n i * odds F t i) :
     ∃ p, 0 < p ∧ p < 1 ∧ ∀ θ ∈ T, shareLik n dead lf F 1 θ < shareLik n dead lf F p t := by
   have hd : HasDerivAt (fun p => shareLik n dead lf F p t) (deaths n dead - ∑ i, if dead i then 0 else n i * odds F t i) 1 := by
@@ -336,7 +336,7 @@ theorem upper_highest (H : Family D ψ c A By) (hn : ∀ i, 0 < n i) {pr : G →
 /-- **Theorem 18 (c)** of offsets_mixtures.rst, for any family of `Family`: let `t` be the highest point of the life's own likelihood.
 If in every group the `n w` of the running units sum to no more than the count of the failures, the best share is 1: `(t, 1)` is a
 highest point. -/
-theorem share_one_best (H : Family D ψ c A By) (hn : ∀ i, 0 < n i) {pr : G → V →ₗ[ℝ] ℝ × ℝ} {g : ι → G} {y : ι → ℝ} {T : Set V}
+theorem mixture_share_one_best (H : Family D ψ c A By) (hn : ∀ i, 0 < n i) {pr : G → V →ₗ[ℝ] ℝ × ℝ} {g : ι → G} {y : ι → ℝ} {T : Set V}
     (hT : Convex ℝ T) (hTD : ∀ v ∈ T, ∀ j, pr j v ∈ D) {t : V}
     (hg : ∀ j, groupW n (odds (chance By pr g y) t) dead g j ≤ groupR n dead g j)
     (ht : Highest (shareLik n dead (logDens ψ c A pr g y) (chance By pr g y) 1) T t) {p : ℝ} (hp : 0 < p) (hp1 : p ≤ 1) {v : V} (hv : v ∈ T) :
@@ -360,7 +360,7 @@ theorem share_one_best (H : Family D ψ c A By) (hn : ∀ i, 0 < n i) {pr : G �
 end Surpyval.OffsetsMixturesShare
 
 #print axioms Surpyval.OffsetsMixturesShare.share_all_failed
-#print axioms Surpyval.OffsetsMixturesShare.share_below_one
+#print axioms Surpyval.OffsetsMixturesShare.mixture_share_below_one
 #print axioms Surpyval.OffsetsMixturesShare.share_ceiling
 #print axioms Surpyval.OffsetsMixturesShare.upper_concave
-#print axioms Surpyval.OffsetsMixturesShare.share_one_best
+#print axioms Surpyval.OffsetsMixturesShare.mixture_share_one_best

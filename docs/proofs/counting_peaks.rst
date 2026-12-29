@@ -6,18 +6,18 @@ Counting the Peaks of One Likelihood
 .. What Lean has, written by scripts/proof_record.py: edit LEAN in
    surpyval/utils/theorems.py
 
-**Checked by Lean in part.** In Lean: Theorem 7. In Lean with limits: Theorem 1 (left
-out: (c), (d)); Theorem 8 (for ``Weibull``); Theorem 10a (for ``Weibull``; for
-``Gompertz``); Theorem 10b (for ``Weibull``; for ``Gompertz``); Theorem 11 (for
-``Weibull``, left out: that the rows have limits at the shape 0; for ``Gompertz``, left
-out: (a)); Theorem 12 (for ``Gompertz``); Theorem 13 (for ``Normal``, ``LogNormal``,
-left out: a regression, with more than one mean); Theorem 14 (for ``Normal``,
-``LogNormal``); Theorem 15 (for ``Normal``, ``LogNormal``, left out: that chords find
-the highest of the sum); Theorem 16 (for ``Weibull``); Theorem 17 (for ``Weibull``);
-Theorem 18 (for ``Weibull``, left out: a count that begins at the shape 0); Theorem 19
-(for ``Exponential``, ``Rayleigh``). Everything else is worked out here, and Lean has
-not checked it, also where this page calls it proven. :doc:`/What Is Proven` says what
-the difference is.
+**Checked by Lean in part.** In Lean: Theorems 1, 2, 3, 4, 7, 8, 9, 10, 10a, 10b, 11,
+12, 16, 17 and 19; Lemma 1. In Lean with limits: Theorem 13 (for ``Normal``,
+``LogNormal``, left out: a regression, with more than one mean; left out: a regression);
+Theorem 14 (for ``Normal``, ``LogNormal``; left out: that chords find the highest of the
+sum in 15); Theorem 15 (for ``Normal``, ``LogNormal``, left out: that chords find the
+highest of the sum; left out: that chords find the highest of the sum in 15); Theorem 18
+(for ``Weibull``, left out: a count that begins at the shape 0; left out: the arithmetic
+of the program); Theorem 5 (left out: the script's arithmetic, and so the counts in the
+table of examples); Theorem 6 (left out: the last remark there (Kronecker, Picard),
+which the page quotes). Everything else is worked out here, and Lean has not checked it,
+also where this page calls it proven. :doc:`/What Is Proven` says what the difference
+is.
 
 .. (the end of what Lean has)
 
@@ -609,7 +609,12 @@ By the inequality of Cauchy and Schwarz :math:`M_1^2 \le M M_2`, and as :math:`-
 
 .. math:: -1 + (M \log M)^2 \left( \frac{1}{m'(c)} - \frac{c}{M} \right) , \qquad M = m(-c) ,
 
-a function of :math:`c` alone (the bracket is above 0, as :math:`\chi < \psi`). It is below 0 for :math:`3 \le c \le 20` *by enclosures* (``more_examples.py``). Beyond, :math:`M \le 1 / c`, and the second term is at most :math:`1.1 \, c^2 e^{-c} \log^2 c < 10^{-4}`. Two zeros of
+a function of :math:`c` alone (the bracket is above 0, as :math:`\chi < \psi`). It is below 0 for :math:`c \ge 3`: with :math:`E = e^c`, :math:`M = 1/c - 1/(E - 1) \le 1/c < 1/e`, so :math:`- M \log M \le \log(c) / c`, and what is left is
+
+.. math:: \log^2(c) \; c \, (E - 1) (c E - E + 1) < (E - 1 - c) \left( (E - 1)^2 - c^2 E \right) .
+
+Put :math:`c = 3 + y`. Then :math:`\log c \le 1.0987 + y / 3` and :math:`E = 20.08 \, (1 + y + y^2/2 + y^3/6 + y^4/24) + t` with a :math:`t \ge 0`. With that bound for :math:`\log c` the right side less the left is a polynomial in :math:`y` and :math:`t`, and all its coefficients are above 0, as are those of the two
+factors on the right. (Enclosures in ``more_examples.py`` say the same for :math:`3 \le c \le 20`.) Two zeros of
 falling sign in a row are not possible, and :math:`g < 0` in the end (Theorem 4 (b)). :math:`\blacksquare`
 
 For :math:`c < 3` the bound is not enough, and :math:`g` can rise at a zero there. Whether two peaks are possible is **not known**.

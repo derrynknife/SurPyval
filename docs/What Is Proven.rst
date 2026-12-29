@@ -196,7 +196,8 @@ Checked by Lean, for any data of the kind named:
        can be
    * - Repairable systems: renewal and imperfect repair with a Weibull life
      - Failures and items still running
-     - Exactly which data have a best answer
+     - Exactly which data have a best answer; and that a fit which ``model.maximum_check()``
+       shows to be the best, by covering all the parameters with boxes, is so
    * - ``GammaProcess``, ``WienerProcess``, ``DestructiveDegradation``
      - With or without stresses
      - Which data have a best answer; and how much better any other can be (not with a
@@ -227,6 +228,13 @@ Checked by Lean, for any data of the kind named:
    * - LogNormal
      - Failures and units still running, entered late
      - Which data have a best answer
+   * - Copulas of two series; Clayton, Gumbel, Frank, Joe and Gaussian copulas of more
+     - Any censoring, given the fitted margins
+     - Exactly which data have a best answer (of a Gaussian of more than two series, what is
+       enough); that there can be more than one peak
+   * - Copulas of two series with margins of one kind, ``how="MLE"``
+     - Any censoring
+     - What is enough for a best answer
    * - ``KaplanMeier``
      - Failures and units still running, entered late or not
      - Which data have a best answer, and that the curve is then the most likely of all

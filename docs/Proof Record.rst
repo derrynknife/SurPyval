@@ -32,23 +32,23 @@ The models of the conformance suite, on the data that each is registered with. T
      - Argued
      - Open
    * - Is there a best answer?
-     - 142
-     - 54
+     - 159
+     - 37
      - 59
      - 46
    * - How many peaks?
-     - 102
-     - 31
-     - 18
+     - 119
+     - 16
+     - 16
      - 150
    * - Does a climb with halved steps reach it?
-     - 33
-     - 37
+     - 39
+     - 31
      - 15
      - 216
    * - Is the fit in hand it?
-     - 105
-     - 54
+     - 112
+     - 47
      - 78
      - 64
 
@@ -415,7 +415,7 @@ One sample, by maximum likelihood
      - With truncation, any censoring
      - Likelihood
      - Enough, *proven*: :doc:`Theorem 5 </proofs/truncated>`, :doc:`Theorem 9 </proofs/truncated>`
-     - No limit, on units found failed or still running, with windows shut at both ends among them. One at most: for the Gumbel, failures and units still running, with left truncation, *worked out, not checked by Lean*: :doc:`Theorem 8 </proofs/counting_peaks>`
+     - No limit, on units found failed or still running, with windows shut at both ends among them. One at most: for the Gumbel, failures and units still running, with left truncation, *proven*: :doc:`Theorem 8 </proofs/counting_peaks>`, :doc:`Theorem 1 </proofs/weibull_direct_late>`
      - Open
      - At the fit; on request: any, *worked out, not checked by Lean*: :doc:`Theorem 1 </proofs/weibull_direct_late>`, :doc:`Theorem 2 </proofs/weibull_direct_late>`, :doc:`Theorem 10a </proofs/counting_peaks>`, :doc:`Theorem 10b </proofs/counting_peaks>`, :doc:`Theorem 11 </proofs/counting_peaks>`, :doc:`Theorem 12 </proofs/truncated>`, :doc:`Theorem 1 </proofs/solved_many_peaks>` (failures and right censored rows, with left truncation (GumbelLEV: failures and left censored rows, with right truncation); any other rows in any windows, up to about 100 different rows (50 for a GumbelLEV), where the ceiling over all the other laws comes out below the fit; with ``solve=True`` any rows in any windows, up to about 10,000 different ones)
      - ``univariate/parametric/fitters/_curve_ceiling.py``, ``univariate/parametric/fitters/solved_peaks.py``, ``univariate/parametric/fitters/direct_shape.py``, ``univariate/parametric/fitters/_truncated_maximum.py``, ``univariate/parametric/fitters/one_peak.py``, ``univariate/parametric/fitters/windowed_proof.py``, ``univariate/parametric/fitters/concave.py``, :doc:`Parametric Estimation`
@@ -423,7 +423,7 @@ One sample, by maximum likelihood
      - With truncation, any censoring
      - Likelihood
      - Enough, *proven*: :doc:`Theorem 5 </proofs/truncated>`
-     - No limit, on units found failed or still running, with windows shut at both ends among them. One at most: for failures with any truncation, and for failures and units still running, with left truncation, *worked out, not checked by Lean*: :doc:`Theorem 8 </proofs/counting_peaks>`
+     - No limit, on units found failed or still running, with windows shut at both ends among them. One at most: for failures with any truncation, and for failures and units still running, with left truncation, *proven*: :doc:`Theorem 8 </proofs/counting_peaks>`, :doc:`Theorem 2 </proofs/counting_peaks>`, :doc:`Theorem 7 </proofs/truncated>`
      - Open
      - At the fit; on request: any, *worked out, not checked by Lean*: :doc:`Theorem 1 </proofs/normal_direct_any>`, :doc:`Theorem 13 </proofs/counting_peaks>`, :doc:`Theorem 14 </proofs/counting_peaks>`, :doc:`Theorem 15 </proofs/counting_peaks>`, :doc:`Theorem 12 </proofs/truncated>` (failures at known ages in any windows, and failures and units still running with late entries alone, nearly always; and any rows in any windows, up to about 100 different ranges and windows (failures at known ages that share a window count once), where the ceiling over all the other laws comes out below the fit)
      - ``univariate/parametric/fitters/direct_windows.py``, ``univariate/parametric/fitters/_normal_ceiling.py``, ``univariate/parametric/fitters/_curve_ceiling.py``, ``univariate/parametric/fitters/_truncated_maximum.py``, ``univariate/parametric/fitters/windowed_proof.py``, ``univariate/parametric/fitters/one_peak.py``, ``univariate/parametric/fitters/concave.py``, :doc:`Parametric Estimation`
@@ -431,7 +431,7 @@ One sample, by maximum likelihood
      - With truncation, any censoring
      - Likelihood
      - Enough, *proven*: :doc:`Theorem 5 </proofs/truncated>`
-     - No limit, on failures alone. One at most: for failures and units still running that all entered at one age, *worked out, not checked by Lean*: :doc:`Theorem 10 </proofs/truncated>`
+     - No limit, on failures alone. One at most: for failures and units still running that all entered at one age, *proven*: :doc:`Theorem 10 </proofs/truncated>`, :doc:`Theorem 8 </proofs/counting_peaks>`, :doc:`Theorem 7a </proofs/truncated>`
      - Open
      - At the fit; on request: any, *worked out, not checked by Lean*: :doc:`Theorem 4 </proofs/logistic_peaks>`, :doc:`Theorem 5 </proofs/logistic_peaks>`, :doc:`Theorem 6 </proofs/logistic_peaks>`, :doc:`Theorem 7 </proofs/logistic_peaks>`, :doc:`Theorem 8 </proofs/logistic_peaks>`, :doc:`Theorem 12 </proofs/truncated>` (any rows in any windows, up to about 1,000 different ages, where the ceiling over all the other laws comes out below the fit)
      - ``univariate/parametric/fitters/_logistic_ceiling.py``, ``univariate/parametric/fitters/_logistic_peaks.py``, ``univariate/parametric/fitters/_truncated_maximum.py``, ``univariate/parametric/fitters/windowed_proof.py``, :doc:`Parametric Estimation`
@@ -807,21 +807,21 @@ One sample, by maximum likelihood
   - *Is there a best answer?* ``family_best_iff``, ``family_looked_iff``
   - *How many peaks?* ``family_only_peak``
   - *Does a climb with halved steps reach it?* ``family_climb``, ``family_climb_looked``
-  - *Is the fit in hand it?* ``stop_bound``, ``logistic_verified``, ``loglogistic_verified``, ``fit_gap``, ``family_gap``
+  - *Is the fit in hand it?* ``stop_bound``, ``logistic_verified``, ``loglogistic_verified``, ``FirstPageCeiling.fit_gap``, ``family_gap``
 
 - **Gumbel, GumbelLEV** (Without windows, any censoring)
 
   - *Is there a best answer?* ``family_best_iff``, ``family_looked_iff``
   - *How many peaks?* ``family_only_peak``
   - *Does a climb with halved steps reach it?* ``family_climb``, ``family_climb_looked``
-  - *Is the fit in hand it?* ``gumbel_stop_bound``, ``lev_stop_bound``, ``fit_gap``, ``family_gap``
+  - *Is the fit in hand it?* ``gumbel_stop_bound``, ``lev_stop_bound``, ``FirstPageCeiling.fit_gap``, ``family_gap``
 
 - **LogNormal, Normal** (Without windows, any censoring)
 
   - *Is there a best answer?* ``family_best_iff``, ``family_looked_iff``
   - *How many peaks?* ``family_only_peak``
   - *Does a climb with halved steps reach it?* ``family_climb``, ``family_climb_looked``
-  - *Is the fit in hand it?* ``normal_failures_best``, ``lognormal_failures_best``, ``normal_verified``, ``normal_verified_far``, ``lognormal_verified``, ``lognormal_verified_far``, ``fit_gap``, ``family_gap``
+  - *Is the fit in hand it?* ``normal_failures_best``, ``lognormal_failures_best``, ``normal_verified``, ``normal_verified_far``, ``lognormal_verified``, ``lognormal_verified_far``, ``FirstPageCeiling.fit_gap``, ``family_gap``
 
 - **Exponential, Rayleigh** (Without windows, any censoring)
 
@@ -923,7 +923,7 @@ One sample, by maximum likelihood
   - *Is there a best answer?* ``rounded_lik``, ``family_best_iff``, ``family_looked_iff``
   - *How many peaks?* ``rounded_lik``, ``family_only_peak``
   - *Does a climb with halved steps reach it?* ``rounded_lik``, ``family_climb``, ``family_climb_looked``
-  - *Is the fit in hand it?* ``rounded_lik``, ``fit_gap``, ``family_gap``
+  - *Is the fit in hand it?* ``rounded_lik``, ``FirstPageCeiling.fit_gap``, ``family_gap``
 
 - **ExpoWeibull** (Without windows, any censoring)
 
@@ -939,7 +939,7 @@ One sample, by maximum likelihood
   - *Is there a best answer?* ``promotion_gamma_exists``, ``promotion_lognormal_exists``, ``promotion_rayleigh_exists``, ``promotion_inverse_gaussian_exists``, ``promotion_one_age``
   - *How many peaks?* ``promotion_one_peak``, ``promotion_flat_best``, ``promotion_four_one_peak``
   - *Does a climb with halved steps reach it?* In part only. Lean has that there is one peak and one flat place (``promotion_flat_best``), and that a climb arrives from such a start where the likelihood has a limit at every end (``CountsEdges.climb_converges``), and not the two put together.
-  - *Is the fit in hand it?* ``promotion_concave``, ``fit_gap``
+  - *Is the fit in hand it?* ``promotion_concave``, ``FirstPageCeiling.fit_gap``
 
 - **PromotionTime of a Weibull** (Failures and right censored rows)
 
@@ -988,19 +988,21 @@ One sample, by maximum likelihood
 - **Gumbel, GumbelLEV** (With truncation, any censoring)
 
   - *Is there a best answer?* ``families_four_things``, ``four_things_at_ends``
-  - *Is the fit in hand it?* In part only. Lean has it for failures and units still running that entered late, and for a GumbelLEV that turned round (``gumbel_look_start``, ``gumbel_look_late``, ``lev_is_gumbel``), and for the method of ``solve=True`` (``line_right_and_ends``), and not the other arguments.
+  - *How many peaks?* ``many_peaks_line``, ``gumbel_top_is_best``
+  - *Is the fit in hand it?* In part only. Lean has it for failures and units still running that entered late, and for a GumbelLEV that turned round (``gumbel_look_start``, ``gumbel_look_late``, ``lev_is_gumbel``), and for the method of ``solve=True`` (``line_right_and_ends``). For other rows it has the ceilings for a Weibull, which a Gumbel is on another scale of the ages, and not the other arguments.
   - *Which data have none?* ``families_no_best_of_one_time``, ``no_upper_limit``, ``near_zero_never_there``, ``families_touch``, ``touch_best_iff``, ``no_best_of_flat``, ``gumbel_exists_late``, ``lev_best_iff``, ``no_upper_limit_at_ends``
 
 - **LogNormal, Normal** (With truncation, any censoring)
 
   - *Is there a best answer?* ``families_four_things``
+  - *How many peaks?* ``many_peaks_line``, ``many_peaks_lognormal``, ``CountingPeaksKnown.known_strict``, ``forward_flat_best``
   - *Is the fit in hand it?* In part only. Lean has it for failures at known ages in any windows (``normal_win_verified``, ``lognormal_win_verified``). For other rows it has the ceilings (``normal_ceiling_over_strip``, ``normal_ceiling_from_worse_rows``, ``normal_ceiling_small_spreads``, ``normal_ceiling_large_spreads``), and not that together they leave no spread out, nor the other arguments.
   - *Which data have none?* ``families_no_best_of_one_time``, ``no_upper_limit``, ``near_zero_never_there``, ``families_touch``, ``touch_best_iff``, ``no_best_of_flat``, ``TruncatedBestLate.late_best_iff``
 
 - **LogLogistic, Logistic** (With truncation, any censoring)
 
   - *Is there a best answer?* ``families_four_things``
-  - *How many peaks?* In part only. Lean has that there can be any number for a Logistic (``logistic_many_peaks``), and on those data one at most (``LogisticEntry.logistic_flat_best``, ``loglogistic_flat_best``). That a LogLogistic is a Logistic of the log ages is on paper.
+  - *How many peaks?* ``strips_logistic``, ``strips_loglogistic``, ``LogisticEntry.logistic_flat_best``, ``loglogistic_flat_best``
   - *Is the fit in hand it?* In part only. Lean has every ceiling, and that they are enough on parts that leave no member out (``logisticPeaks_ceiling``), and not that the parts of a fit leave none out.
   - *Which data have none?* ``families_no_best_of_one_time``, ``no_upper_limit``, ``near_zero_never_there``, ``families_touch``, ``touch_best_iff``, ``no_best_of_flat``, ``logistic_best_iff_page``, ``loglogistic_best_iff_page``
 
@@ -1031,7 +1033,7 @@ One sample, by maximum likelihood
 
 - **BirnbaumSaunders, InverseGaussian** (With truncation)
 
-  - *How many peaks?* ``every_family_two_peaks``, ``inverse_known``
+  - *How many peaks?* ``every_family_two_peaks``, ``TruncatedKnownOther.inverse_known``
   - *Is the fit in hand it?* In part only. Lean has that ceilings on parts that leave no member out are enough (``ceilings_prove_other_fits``), and not that those the package writes down are.
   - *Which data have none?* ``inverse_one_time``, ``inverse_touch``, ``saunders_window_one_time``, ``saunders_window_touch``
 
@@ -1420,13 +1422,13 @@ One sample, with an option
 
   - *Is there a best answer?* ``limited_share_best_iff``
   - *How many peaks?* ``limited_share_only_peak``, ``limited_share_own_peak``
-  - *Is the fit in hand it?* ``limited_share_gap``, ``fit_gap``
+  - *Is the fit in hand it?* ``limited_share_gap``, ``FirstPageCeiling.fit_gap``
 
 - **With a limited share: Exponential, Rayleigh** (Failures at known ages and units still running, without windows)
 
   - *Is there a best answer?* ``limited_share_one_exists``, ``limited_share_one_none``
   - *How many peaks?* ``limited_share_only_peak``, ``limited_share_own_peak``
-  - *Is the fit in hand it?* ``limited_share_gap``, ``fit_gap``
+  - *Is the fit in hand it?* ``limited_share_gap``, ``FirstPageCeiling.fit_gap``
 
 - **With a limited share: Weibull, LogLogistic, Logistic, Gumbel, GumbelLEV; and the Normal and LogNormal with units found failed or intervals** (Any other censoring with a failure at a known age, without windows)
 
@@ -1450,12 +1452,12 @@ One sample, with an option
 
   - *Is there a best answer?* ``limited_share_gamma_best``, ``limited_share_beta_best``
   - *How many peaks?* ``limited_share_only_peak``, ``limited_share_own_peak``
-  - *Is the fit in hand it?* ``limited_share_gap``, ``fit_gap``
+  - *Is the fit in hand it?* ``limited_share_gap``, ``FirstPageCeiling.fit_gap``
 
 - **With a limited share: InverseGaussian** (Failures at known ages and units still running, without windows)
 
   - *How many peaks?* ``limited_share_only_peak``, ``limited_share_own_peak``
-  - *Is the fit in hand it?* ``limited_share_gap``, ``fit_gap``
+  - *Is the fit in hand it?* ``limited_share_gap``, ``FirstPageCeiling.fit_gap``
 
 - **With a limited share: Gompertz; and the Gamma and Beta with units found failed or intervals** (Any other mix with a failure at a known age, without windows)
 
@@ -1463,7 +1465,7 @@ One sample, with an option
 
 - **With a limited share: Gamma, Beta, Gompertz** (No failure at a known age, without windows)
 
-  - *Is there a best answer?* In part only. Lean has for a Gamma and a Beta that there is a best answer where some unit failed between two ages (``limited_share_gamma_exists``, ``limited_share_beta_exists``: both inside the support) and no one age explains every unit that failed. It has not this condition, which is exact, nor a Gompertz.
+  - *Is there a best answer?* In part only. Lean has for a Gamma and a Beta that there is a best answer where some unit failed between two ages (``limited_share_gamma_best``, ``limited_share_beta_best``: both inside the support) and no one age explains every unit that failed. It has not this condition, which is exact, nor a Gompertz.
 
 - **With an offset: Weibull, LogLogistic, LogNormal** (Without windows, any censoring)
 
@@ -2279,21 +2281,21 @@ Parametric regression
   - *Is there a best answer?* ``ph_best_iff_only_censored``
   - *How many peaks?* ``ph_one_top_no_windows``, ``ph_top_is_best_no_windows``
   - *Does a climb with halved steps reach it?* ``model_climb``
-  - *Is the fit in hand it?* ``regression_ceiling``, ``line_concave``, ``fit_gap``
+  - *Is the fit in hand it?* ``regression_ceiling``, ``RegressionsBest.line_concave``, ``FirstPageCeiling.fit_gap``
 
 - **WeibullAFT** (Units found failed or still running only)
 
   - *Is there a best answer?* ``model_best_iff_looked``
   - *How many peaks?* ``model_flat_best``
   - *Does a climb with halved steps reach it?* ``model_climb``
-  - *Is the fit in hand it?* ``regression_ceiling``, ``line_concave``, ``fit_gap``
+  - *Is the fit in hand it?* ``regression_ceiling``, ``RegressionsBest.line_concave``, ``FirstPageCeiling.fit_gap``
 
 - **ExponentialPH, ExponentialAFT, GumbelPH, PH(Geometric)** (Any censoring)
 
   - *Is there a best answer?* ``model_best_iff``, ``model_best_iff_looked``, ``held_model_best_iff``
   - *How many peaks?* ``model_flat_best``, ``held_strictConcave``, ``held_model_climb``
   - *Does a climb with halved steps reach it?* ``model_climb``, ``held_model_climb``
-  - *Is the fit in hand it?* ``regression_ceiling``, ``line_concave``, ``held_strictConcave``, ``fit_gap``
+  - *Is the fit in hand it?* ``regression_ceiling``, ``RegressionsBest.line_concave``, ``held_strictConcave``, ``FirstPageCeiling.fit_gap``
 
 - **WeibullPH** (Failures and right censored rows, with left truncation)
 
@@ -2331,7 +2333,7 @@ Parametric regression
   - *Is there a best answer?* ``model_best_iff``, ``model_best_iff_looked``
   - *How many peaks?* ``model_flat_best``
   - *Does a climb with halved steps reach it?* ``model_climb``
-  - *Is the fit in hand it?* ``regression_ceiling``, ``line_concave``, ``fit_gap``
+  - *Is the fit in hand it?* ``regression_ceiling``, ``RegressionsBest.line_concave``, ``FirstPageCeiling.fit_gap``
 
 - **WeibullPH, WeibullAFT, GumbelPH, LogNormalAFT, AFT(LogLogistic), LogisticPO, and AcceleratedLife of the same laws with a life model that is a sum** (With truncation, other than above)
 
@@ -2356,21 +2358,21 @@ Parametric regression
   - *Is there a best answer?* ``held_model_best_iff``
   - *How many peaks?* ``held_strictConcave``, ``held_model_climb``
   - *Does a climb with halved steps reach it?* ``held_model_climb``
-  - *Is the fit in hand it?* ``regression_ceiling``, ``held_strictConcave``, ``fit_gap``
+  - *Is the fit in hand it?* ``regression_ceiling``, ``held_strictConcave``, ``FirstPageCeiling.fit_gap``
 
 - **PH(Gompertz)** (Failures and right censored rows)
 
   - *Is there a best answer?* ``gompertzPH_best_iff``
   - *How many peaks?* ``entry_strictConcave``, ``gompertzPH_climb``
   - *Does a climb with halved steps reach it?* ``gompertzPH_climb``
-  - *Is the fit in hand it?* ``entry_strictConcave``, ``fit_gap``
+  - *Is the fit in hand it?* ``entry_strictConcave``, ``FirstPageCeiling.fit_gap``
 
 - **NormalAFT, LogisticAFT, GumbelAFT, AFT(GumbelLEV)** (Any censoring)
 
   - *Is there a best answer?* ``group_aft_best_iff``
   - *How many peaks?* ``scaled_strictConcave``, ``group_aft_climb``
   - *Does a climb with halved steps reach it?* ``group_aft_climb``
-  - *Is the fit in hand it?* ``group_aft_ceiling``, ``scaled_strictConcave``, ``fit_gap``
+  - *Is the fit in hand it?* ``group_aft_ceiling``, ``scaled_strictConcave``, ``FirstPageCeiling.fit_gap``
 
 - **WeibullPO, LogNormalPO, ExponentialPO, NormalPO, GumbelPO, PO(Rayleigh), PO(GumbelLEV)** (Any censoring, with a failure at a known age)
 
@@ -2399,7 +2401,7 @@ Parametric regression
 
   - *Is there a best answer?* ``window_exponential_groups_iff``
   - *How many peaks?* ``window_exponential_top``
-  - *Is the fit in hand it?* ``window_exponential_concave``, ``fit_gap``
+  - *Is the fit in hand it?* ``window_exponential_concave``, ``FirstPageCeiling.fit_gap``
   - *Which data have none?* ``window_exponential_groups_iff``
 
 - **The other parametric additive hazards models** (Any)
@@ -3450,7 +3452,7 @@ Recurrent events
      - Exact condition, *proven*: :doc:`Theorem 3 </proofs/repair>`, :doc:`Theorem 4 </proofs/repair>`, :doc:`Theorem 5 </proofs/repair>`
      - More than one, the most not known, *argued*
      - Open
-     - On request: one covariate that is a number, for most data, *worked out, not checked by Lean*: :doc:`Theorem 13 </proofs/repair>`, :doc:`Theorem 5 </proofs/general_prover>` (one covariate that is a number: on request)
+     - On request: one covariate that is a number, for most data, *proven*: :doc:`Theorem 13 </proofs/repair>`, :doc:`Theorem 5 </proofs/general_prover>`, :doc:`Theorem 1 </proofs/general_prover>` (one covariate that is a number: on request)
      - ``recurrent/renewal/_repair_boxes.py``, ``recurrent/renewal/_no_maximum.py``
    * - ``ARI``, ``ProportionalIntensityARI``
      - Any of its baselines
@@ -3458,7 +3460,7 @@ Recurrent events
      - Exact condition, *worked out, not checked by Lean*: :doc:`Theorem 12 </proofs/repair>`
      - More than one, the most not known, *argued*
      - Open
-     - On request: without covariates, with ones that name groups, or with one that is a number, *worked out, not checked by Lean*: :doc:`Theorem 13 </proofs/repair>`, :doc:`Theorem 5 </proofs/general_prover>`
+     - On request: without covariates, with ones that name groups, or with one that is a number, *proven*: :doc:`Theorem 13 </proofs/repair>`, :doc:`Theorem 5 </proofs/general_prover>`, :doc:`Theorem 1 </proofs/general_prover>`
      - ``recurrent/renewal/_ari_proof.py``
    * - ``GeneralizedOneRenewal``, ``GeneralizedRenewal``, ``ARA``, and with covariates
      - Any other life
@@ -3627,10 +3629,12 @@ Recurrent events
 - **ProportionalIntensityRenewal, ProportionalIntensityARA** (A Weibull life (with covariates that only name groups: as the row above))
 
   - *Is there a best answer?* ``repair_ara_weibull``, ``repair_kijima_weibull``, ``repair_once_weibull``
+  - *Is the fit in hand it?* ``repair_boxes``, ``repair_boxes_age``, ``outside_large_power``, ``outside_large_cox``, ``outside_small_power``, ``outside_small_cox``, ``outside_coefficient``, ``outside_coefficient_below``, ``outside_large_shape``, ``outside_small_shape``, ``ranges_hold_value``, ``proven_states``
 
 - **ARI, ProportionalIntensityARI** (Any of its baselines)
 
   - *Is there a best answer?* In part only. Lean has it (``repair_ari``, ``repair_ari_constant``) but for a failure at the age 0 under a ``CoxLewis``.
+  - *Is the fit in hand it?* ``repair_boxes_ari``, ``outside_large_power``, ``outside_large_cox``, ``outside_small_power``, ``outside_small_cox``, ``outside_coefficient``, ``outside_coefficient_below``, ``outside_large_shape``, ``outside_small_shape``, ``ranges_hold_value``, ``proven_states``
 
 Competing risks and multi-state
 -------------------------------
@@ -3917,7 +3921,7 @@ Competing risks and multi-state
 
   - *Is there a best answer?* In part only. Lean has it for Exponentials (``causes_covariates_best_iff``). That a Rayleigh is an Exponential of the squares of the ages is on paper.
   - *How many peaks?* In part only. Lean has it for Exponentials (``causes_covariates_concave``). That a Rayleigh is an Exponential of the squares of the ages is on paper.
-  - *Is the fit in hand it?* In part only. Lean has it for Exponentials (``causes_covariates_concave``, ``ceiling_of_slopes``, ``fit_gap``). That a Rayleigh is an Exponential of the squares of the ages is on paper.
+  - *Is the fit in hand it?* In part only. Lean has it for Exponentials (``causes_covariates_concave``, ``ceiling_of_slopes``, ``FirstPageCeiling.fit_gap``). That a Rayleigh is an Exponential of the squares of the ages is on paper.
 
 - **ParametricCompetingRisks** (Interval or left censored, two causes or more, a cause with a shape of its own)
 
@@ -3939,7 +3943,7 @@ Competing risks and multi-state
 
   - *Is there a best answer?* ``reached_best_exists``, ``reached_only_best``
   - *How many peaks?* ``reached_concave``, ``reached_only_best``
-  - *Is the fit in hand it?* ``reached_concave``, ``ceiling_of_slopes``, ``fit_gap``
+  - *Is the fit in hand it?* ``reached_concave``, ``ceiling_of_slopes``, ``FirstPageCeiling.fit_gap``
 
 - **ParametricMultiState, ParametricPanelMultiState** (Units that leave one state for good, by several ways with a shape each: moves known only to lie between two times, or visits)
 
@@ -3976,7 +3980,7 @@ Competing risks and multi-state
 
   - *Is there a best answer?* ``causes_covariates_best_iff``, ``visits_final_best_iff``
   - *How many peaks?* ``causes_covariates_concave``
-  - *Is the fit in hand it?* ``causes_covariates_concave``, ``ceiling_of_slopes``, ``fit_gap``
+  - *Is the fit in hand it?* ``causes_covariates_concave``, ``ceiling_of_slopes``, ``FirstPageCeiling.fit_gap``
 
 - **CompetingRisksProportionalHazards, FineGray, with strata, late entry and weights** (Any that they take)
 
@@ -4024,39 +4028,39 @@ Copulas and other multivariate models
    * - The Clayton, Gumbel, Frank, Joe, AMH, Gaussian and independence copulas of two series
      - ``how="IFM"``, given the fitted margins
      - Likelihood
-     - Exact condition, *worked out, not checked by Lean*: :doc:`Theorem 1 </proofs/copulas>`, :doc:`Theorem 2 </proofs/copulas>`
-     - More than one, the most not known, but for the independence copula, which has nothing to fit; at most two for the Gaussian with every row seen in both series, *worked out, not checked by Lean*: :doc:`Theorem 4 </proofs/copulas>`
+     - Exact condition, *proven*: :doc:`Theorem 1 </proofs/copulas>`, :doc:`Theorem 2 </proofs/copulas>`
+     - More than one, the most not known, but for the independence copula, which has nothing to fit; at most two for the Gaussian with every row seen in both series, *proven*: :doc:`Theorem 4 </proofs/copulas>`
      - No, *worked out, not checked by Lean*: :doc:`Theorem 4 </proofs/copulas>`
      - At the fit, *worked out, not checked by Lean*: :doc:`Theorem 5 </proofs/copulas>` (most data, where the fits of the margins are verified too)
      - :doc:`proofs/copulas`, ``multivariate/parametric/copula/_proof.py``, ``multivariate/parametric/copula/_powers.py``, ``multivariate/parametric/copula/_existence.py``, :doc:`Parametric Estimation`
    * - The Clayton, Gumbel, Frank and Joe copulas of more series
      - ``how="IFM"``, given the fitted margins
      - Likelihood
-     - Exact condition, *worked out, not checked by Lean*: :doc:`Theorem 1 </proofs/copulas>`
-     - More than one, the most not known, *worked out, not checked by Lean*: :doc:`Theorem 4 </proofs/copulas>`
-     - No, *worked out, not checked by Lean*: :doc:`Theorem 4 </proofs/copulas>`
+     - Exact condition, *proven*: :doc:`Theorem 1 </proofs/copulas>`
+     - More than one, the most not known, *proven*: :doc:`Theorem 4 </proofs/copulas>`
+     - No, *proven*: :doc:`Theorem 4 </proofs/copulas>`
      - At the fit, *worked out, not checked by Lean*: :doc:`Theorem 5 </proofs/copulas>` (up to some hundreds of rows, each seen or left censored in every series, where the fits of the margins are verified too; other data with ``maximum_check()``, most of them for three series)
      - :doc:`proofs/copulas`, ``multivariate/parametric/copula/_proof_nd.py``, ``multivariate/parametric/copula/_curvature_nd.py``
    * - The Gaussian copula of more series
      - ``how="IFM"``, given the fitted margins
      - Likelihood
-     - Enough, *worked out, not checked by Lean*: :doc:`Theorem 6 </proofs/copulas>`
-     - More than one, the most not known, and one best answer where the fit is verified, *argued*
+     - Enough, *proven*: :doc:`Theorem 6 </proofs/copulas>`
+     - More than one, the most not known, and one best answer where the fit is verified, *proven*: :doc:`Theorem 6 </proofs/copulas>`, :doc:`Theorem 7 </proofs/copulas>`
      - No, *argued*
-     - At the fit, *worked out, not checked by Lean*: :doc:`Theorem 7 </proofs/copulas>`, :doc:`Theorem 8 </proofs/copulas>` (every row seen in every series, or all but about one in twenty, without windows, where the fits of the margins are verified too)
+     - At the fit, *proven*: :doc:`Theorem 6 </proofs/copulas>`, :doc:`Theorem 7 </proofs/copulas>`, :doc:`Theorem 8 </proofs/copulas>` (every row seen in every series, or all but about one in twenty, without windows, where the fits of the margins are verified too)
      - :doc:`proofs/copulas`, ``multivariate/parametric/copula/_proof.py``, ``multivariate/parametric/copula/_proof_gaussian.py``
    * - ``CopulaRegression``
      - ``how="IFM"``, given the fitted regressions: one dependence for every row
      - Likelihood
-     - Exact condition, *worked out, not checked by Lean*: :doc:`Theorem 1 </proofs/copulas>`, :doc:`Theorem 2 </proofs/copulas>`
-     - More than one, the most not known, *worked out, not checked by Lean*: :doc:`Theorem 4 </proofs/copulas>`
-     - No, *worked out, not checked by Lean*: :doc:`Theorem 4 </proofs/copulas>`
+     - Exact condition, *proven*: :doc:`Theorem 1 </proofs/copulas>`, :doc:`Theorem 2 </proofs/copulas>`
+     - More than one, the most not known, *proven*: :doc:`Theorem 4 </proofs/copulas>`
+     - No, *proven*: :doc:`Theorem 4 </proofs/copulas>`
      - Open
      - :doc:`proofs/copulas`, ``multivariate/parametric/copula/_proof.py``, ``multivariate/parametric/copula/_existence.py``, ``multivariate/parametric/copula/_proof_dependence.py``
    * - The Clayton, Gumbel, Joe and AMH copulas of two series, with margins of one kind of law (Weibull or Gumbel; Normal or LogNormal; Logistic or LogLogistic; GumbelLEV), and the Frank and Gaussian with the second or third
      - ``how="MLE"``, margins and copula fitted together; any censoring
      - Likelihood
-     - Enough, *worked out, not checked by Lean*: :doc:`Theorem 14 </proofs/copulas>`
+     - Enough, *proven*: :doc:`Theorem 14 </proofs/copulas>`
      - Open
      - Open
      - Open
@@ -4064,7 +4068,7 @@ Copulas and other multivariate models
    * - The Student-t copula
      - ``how="IFM"``, given the fitted margins
      - Likelihood
-     - None on some data, *worked out, not checked by Lean*: :doc:`Theorem 9 </proofs/copulas>`, :doc:`Theorem 15 </proofs/copulas>`
+     - None on some data, *proven*: :doc:`Theorem 9 </proofs/copulas>`, :doc:`Theorem 15 </proofs/copulas>`
      - More than one, the most not known, with the degrees of freedom held; not known with both free, *argued*
      - Open
      - Open
@@ -4073,8 +4077,8 @@ Copulas and other multivariate models
      - ``how="IFM"``, given the fitted margins
      - Likelihood
      - Open
-     - More than one, the most not known, *worked out, not checked by Lean*: :doc:`Theorem 4 </proofs/copulas>`
-     - No, *worked out, not checked by Lean*: :doc:`Theorem 4 </proofs/copulas>`
+     - More than one, the most not known, *proven*: :doc:`Theorem 4 </proofs/copulas>`
+     - No, *proven*: :doc:`Theorem 4 </proofs/copulas>`
      - Open
      - :doc:`proofs/copulas`, ``multivariate/parametric/copula/_proof.py``
    * - ``CopulaRegression``, and the copulas that no row above has
@@ -4098,34 +4102,34 @@ Copulas and other multivariate models
 
 - **The Clayton, Gumbel, Frank, Joe, AMH, Gaussian and independence copulas of two series** (``how="IFM"``, given the fitted margins)
 
-  - *Exactly when:* (*worked out, not checked by Lean*: :doc:`Theorem 1 </proofs/copulas>`, :doc:`Theorem 2 </proofs/copulas>`) One row that perfect dependence rules out. Turn each age into its fitted probability: the two series may not agree, in every row, with being at one and the same probability. A row seen in both at two different probabilities is enough, and so is one seen at 0.9 in one series whose other is known to be below 0.5. The Frank and the Gaussian, which reach perfect opposites too, need also a row that rules out probabilities that add up to 1. A rotation turns the one into the other. The AMH and the independence copula need nothing.
+  - *Exactly when:* (*proven*: :doc:`Theorem 1 </proofs/copulas>`, :doc:`Theorem 2 </proofs/copulas>`) One row that perfect dependence rules out. Turn each age into its fitted probability: the two series may not agree, in every row, with being at one and the same probability. A row seen in both at two different probabilities is enough, and so is one seen at 0.9 in one series whose other is known to be below 0.5. The Frank and the Gaussian, which reach perfect opposites too, need also a row that rules out probabilities that add up to 1. A rotation turns the one into the other. The AMH and the independence copula need nothing.
   - *Just enough:* ``sp.multivariate.Clayton.fit([[1, 2, 3], [1, 3, 2]], margins=[sp.KaplanMeier] * 2)``, ``sp.multivariate.Gumbel.fit([[1, 2, 3], [1, 3, 2]], margins=[sp.KaplanMeier] * 2)``, ``sp.multivariate.Frank.fit([[1, 2, 3], [1, 3, 2]], margins=[sp.KaplanMeier] * 2)``
   - *Just short:* ``sp.multivariate.Clayton.fit([[1, 2, 3], [1, 2, 3]], margins=[sp.KaplanMeier] * 2)``, ``sp.multivariate.Gumbel.fit([[1, 2, 3], [1, 2, 3]], margins=[sp.KaplanMeier] * 2)``, ``sp.multivariate.Frank.fit([[1, 2, 3], [1, 2, 3]], margins=[sp.KaplanMeier] * 2)``
 
 - **The Clayton, Gumbel, Frank and Joe copulas of more series** (``how="IFM"``, given the fitted margins)
 
-  - *Exactly when:* (*worked out, not checked by Lean*: :doc:`Theorem 1 </proofs/copulas>`) One row that perfect dependence rules out: the series may not agree, in every row, with being all at one and the same fitted probability. A row seen in two series at two different probabilities is enough.
+  - *Exactly when:* (*proven*: :doc:`Theorem 1 </proofs/copulas>`) One row that perfect dependence rules out: the series may not agree, in every row, with being all at one and the same fitted probability. A row seen in two series at two different probabilities is enough.
   - *Just enough:* ``sp.multivariate.Clayton.fit([[1, 2, 3], [1, 2, 3], [1, 3, 2]], margins=[sp.KaplanMeier] * 3)``
   - *Just short:* ``sp.multivariate.Clayton.fit([[1, 2, 3], [1, 2, 3], [1, 2, 3]], margins=[sp.KaplanMeier] * 3)``
 
 - **The Gaussian copula of more series** (``how="IFM"``, given the fitted margins)
 
-  - *Enough:* (*worked out, not checked by Lean*: :doc:`Theorem 6 </proofs/copulas>`) As many rows seen in every series as there are series, whose normal scores do not all lie in one plane through the origin (with parametric margins, any that many different rows).
+  - *Enough:* (*proven*: :doc:`Theorem 6 </proofs/copulas>`) As many rows seen in every series as there are series, whose normal scores do not all lie in one plane through the origin (with parametric margins, any that many different rows).
 
 - **CopulaRegression** (``how="IFM"``, given the fitted regressions: one dependence for every row)
 
-  - *Exactly when:* (*worked out, not checked by Lean*: :doc:`Theorem 1 </proofs/copulas>`, :doc:`Theorem 2 </proofs/copulas>`) As for the copulas of two series, each age at its row's own covariates.
+  - *Exactly when:* (*proven*: :doc:`Theorem 1 </proofs/copulas>`, :doc:`Theorem 2 </proofs/copulas>`) As for the copulas of two series, each age at its row's own covariates.
   - *Just enough:* ``sp.multivariate.CopulaRegression.fit([[9, 8, 1, 8], [1, 2, 9, 2]], c=[[0, 0, 1, 0], [1, 1, 0, -1]], copula=sp.multivariate.Clayton, margins=[sp.Weibull] * 2, how='IFM')``
   - *Just short:* ``sp.multivariate.CopulaRegression.fit([[9, 8, 1, 2], [1, 2, 9, 8]], c=[[0, 0, 1, 1], [1, 1, 0, 0]], copula=sp.multivariate.Clayton, margins=[sp.Weibull] * 2, how='IFM')``
 
 - **The Clayton, Gumbel, Joe and AMH copulas of two series, with margins of one kind of law (Weibull or Gumbel; Normal or LogNormal; Logistic or LogLogistic; GumbelLEV), and the Frank and Gaussian with the second or third** (``how="MLE"``, margins and copula fitted together; any censoring)
 
-  - *Enough:* (*worked out, not checked by Lean*: :doc:`Theorem 14 </proofs/copulas>`) Of the rows seen in both series, more than half off any one line: plot them, on a log scale for the laws of a log life, and no line may hold half of them or more. Five rows, no three on a line, are enough; three rows never are.
+  - *Enough:* (*proven*: :doc:`Theorem 14 </proofs/copulas>`) Of the rows seen in both series, more than half off any one line: plot them, on a log scale for the laws of a log life, and no line may hold half of them or more. Five rows, no three on a line, are enough; three rows never are.
   - *There is none where:* (*argued*) Two rows, which margins can put at one probability in both series; and some data of three rows, as the log ages (0, 0), (1, 1) and (2, 2.05) with a Clayton and Weibull margins.
 
 - **The Student-t copula** (``how="IFM"``, given the fitted margins)
 
-  - *There is none where:* (*worked out, not checked by Lean*: :doc:`Theorem 9 </proofs/copulas>`, :doc:`Theorem 15 </proofs/copulas>`) Of two series, the rows at one fitted probability in both outnumber all that perfect dependence rules out; or every row is likeliest at perfect dependence. Refused.
+  - *There is none where:* (*proven*: :doc:`Theorem 9 </proofs/copulas>`, :doc:`Theorem 15 </proofs/copulas>`) Of two series, the rows at one fitted probability in both outnumber all that perfect dependence rules out; or every row is likeliest at perfect dependence. Refused.
 
 - **BivariateTurnbull** (Any that it takes)
 
@@ -4135,6 +4139,45 @@ Copulas and other multivariate models
   - *Just short:* 
 
 *What Lean has checked*
+
+- **The Clayton, Gumbel, Frank, Joe, AMH, Gaussian and independence copulas of two series** (``how="IFM"``, given the fitted margins)
+
+  - *Is there a best answer?* ``clayton_best_iff``, ``CopulasBest.gumbel_best_iff``, ``joe_best_iff``, ``frank_two_best_iff``, ``gauss_best_iff``, ``amh_best``
+  - *How many peaks?* ``four_c_clayton``, ``four_c_gumbel``, ``four_c_joe``, ``four_c_frank``, ``four_c_frank_two``, ``four_c_gauss``, ``four_c_amh``, ``gauss_two_peaks``
+  - *Does a climb with halved steps reach it?* In part only. Lean has a peak that is lower for a Clayton, a Gumbel, a Joe and a Frank from independence on (``four_c_clayton``, ``four_c_gumbel``, ``four_c_joe``, ``four_c_frank``), and for the others two answers that are equally good.
+  - *Is the fit in hand it?* In part only. Lean has that the most that is found so is a ceiling (``copulas_ceiling``), and what goes into it past the last cell; not the formulas of the second derivatives in the cells.
+
+- **The Clayton, Gumbel, Frank and Joe copulas of more series** (``how="IFM"``, given the fitted margins)
+
+  - *Is there a best answer?* ``clayton_best_iff``, ``CopulasBest.gumbel_best_iff``, ``joe_best_iff``, ``frank_best_iff``
+  - *How many peaks?* ``four_c_clayton``, ``four_c_gumbel``, ``four_c_joe``, ``four_c_frank``
+  - *Does a climb with halved steps reach it?* ``four_c_clayton``, ``four_c_gumbel``, ``four_c_joe``, ``four_c_frank``
+  - *Is the fit in hand it?* In part only. Lean has that the most that is found so is a ceiling (``copulas_ceiling``), and what goes into it past the last cell; not the formulas of the second derivatives in the cells.
+
+- **The Gaussian copula of more series** (``how="IFM"``, given the fitted margins)
+
+  - *Is there a best answer?* ``six``
+  - *How many peaks?* ``CopulasSixPeaks.six_two_best``, ``seven_one``
+  - *Is the fit in hand it?* ``six``, ``fit_convex``, ``seven_bowl``, ``seven_one``, ``eight``, ``step_one``, ``step_one_seen``, ``step_one_none``, ``step_two``, ``step_two_any``, ``step_three``
+
+- **CopulaRegression** (``how="IFM"``, given the fitted regressions: one dependence for every row)
+
+  - *Is there a best answer?* ``clayton_best_iff``, ``CopulasBest.gumbel_best_iff``, ``joe_best_iff``, ``frank_two_best_iff``, ``gauss_best_iff``, ``amh_best``
+  - *How many peaks?* ``four_c_clayton``, ``four_c_gumbel``, ``four_c_joe``, ``four_c_frank``, ``four_c_frank_two``, ``four_c_gauss``, ``four_c_amh``
+  - *Does a climb with halved steps reach it?* ``four_c_clayton``, ``four_c_gumbel``, ``four_c_joe``, ``four_c_frank``
+
+- **The Clayton, Gumbel, Joe and AMH copulas of two series, with margins of one kind of law (Weibull or Gumbel; Normal or LogNormal; Logistic or LogLogistic; GumbelLEV), and the Frank and Gaussian with the second or third** (``how="MLE"``, margins and copula fitted together; any censoring)
+
+  - *Is there a best answer?* ``fourteen_clayton``, ``fourteen_gumbel``, ``fourteen_joe``, ``fourteen_amh``, ``fourteen_frank``, ``fourteen_gauss``, ``fourteen_one_turned``
+
+- **The Student-t copula** (``how="IFM"``, given the fitted margins)
+
+  - *Is there a best answer?* ``student_unbounded``, ``student_none``, ``student_none_opposite``, ``student_best``, ``student_or_gauss``, ``student_limit``
+
+- **Vine** (``how="IFM"``, given the fitted margins)
+
+  - *How many peaks?* ``four_c_clayton``, ``four_c_gumbel``, ``four_c_joe``, ``four_c_frank``, ``four_c_frank_two``, ``four_c_gauss``, ``four_c_amh``
+  - *Does a climb with halved steps reach it?* ``four_c_clayton``, ``four_c_gumbel``, ``four_c_joe``, ``four_c_frank``
 
 - **BivariateTurnbull** (Any that it takes)
 
@@ -4327,7 +4370,7 @@ Degradation and joint models
   - *Is there a best answer?* ``breaks_best_iff``, ``breaks_censored_best_iff``, ``breaks_never_single``, ``breaks_two_rows``
   - *How many peaks?* ``breaks_concave``, ``breaks_best_unique``, ``breaks_censored_unique``
   - *Does a climb with halved steps reach it?* ``breaks_climb_arrives``, ``breaks_censored_climb_arrives``
-  - *Is the fit in hand it?* ``breaks_concave``, ``fit_gap``
+  - *Is the fit in hand it?* ``breaks_concave``, ``FirstPageCeiling.fit_gap``
 
 - **DestructiveDegradation** (A Weibull or LogLogistic response)
 
@@ -4808,7 +4851,7 @@ Other measures
 
   - *Is there a best answer?* In part only. Lean has it (``spacings_one_best``) but for the condition where all the failures are one unit, or there is none.
   - *How many peaks?* ``spacings_newton``
-  - *Is the fit in hand it?* ``spacings_newton``, ``fit_gap``
+  - *Is the fit in hand it?* ``spacings_newton``, ``FirstPageCeiling.fit_gap``
 
 - **Weibull, Gumbel, GumbelLEV, Normal, LogNormal, Logistic, LogLogistic, with how="MPS" and a window** (One window for all the units, any censored units, with no offset and no parameter held)
 

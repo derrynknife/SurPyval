@@ -244,26 +244,24 @@ theorem laws_none_after_look [Nontrivial K] {m : ℕ} {rows : Fin m → Row K} (
 
 /-! ## Theorem 26 -/
 
-/-- What Theorem 26 asks of a row, of the causes `k` and `j` and the last window from `L` to `R`: a failure from `k` is in that window; every other unit
-failed from `j`, or from a cause not known, in that window, or failed from `j` at `L` or before, or was last known to be running at `L` or before. No
-unit entered after the start. -/
-def LastWindow (k : K) (L : EReal) (R : ℝ) (row : Row K) : Prop :=
-  row.entry = ⊥ ∧ match row.seen with
-    | .at y i => i ≠ k ∧ (y : EReal) ≤ L
-    | .running y => (y : EReal) ≤ L
-    | .within l r i => (l = L ∧ r = R) ∨ (i ≠ k ∧ l < r ∧ r ≤ L)
-    | .unknown l r => l = L ∧ r = R
+/-- What Theorem 26 asks of what is known of a unit, of the causes `k` and `j` and the last window from `L` to `R`: a failure from `k` is in that window;
+every other unit failed from `j`, or from a cause not known, in that window, or failed from `j` at `L` or before, or was last known to be running at `L`
+or before. -/
+def LastSeen (k : K) (L : EReal) (R : ℝ) : Seen K → Prop
+  | .at y i => i ≠ k ∧ (y : EReal) ≤ L
+  | .running y => (y : EReal) ≤ L
+  | .within l r i => (l = L ∧ r = R) ∨ (i ≠ k ∧ l < r ∧ r ≤ L)
+  | .unknown l r => l = L ∧ r = R
 
-/-- **Theorem 26** of multistate.rst, for any families: of two causes `k` and `j`, all the failures of `k`, one at least, are in one window from `L` to a
-finite `R`, and every other unit is one of these: failed from `j`, or from a cause not known, in the same window; failed from `j` at `L` or before, at a
-known age or in a window; last known to be running at `L` or before. Whatever the law of `j`, there is no best law of `k`, and so no best answer. -/
-theorem laws_none_last_window {m : ℕ} {rows : Fin m → Row K} (hn : ∀ i, 0 < (rows i).n) {J : Set (K → ℝ → ℝ)} {k j : K} (hjk : j ≠ k)
-    (htwo : ∀ i, i = k ∨ i = j) {G : Set (ℝ → ℝ)} (hJ : Allows J st k G) (hG : Gathers (st k) G) {L : EReal} {R : ℝ} (hLR : L < R)
-    (hrow : ∀ i, LastWindow k L R (rows i)) (hex : ∃ i l r, (rows i).seen = .within l r k) :
-    (∀ f ∈ J, 0 < lik rows f → ∃ g ∈ G, lik rows f < lik rows (Function.update f k g)) ∧ ¬∃ f, Best rows J f := by
-  have main : ∀ f ∈ J, 0 < lik rows f → ∃ g ∈ G, lik rows f < lik rows (Function.update f k g) := by
-    intro F hF hpos
-    have h := hJ.life F hF
+/-- What Theorem 26 asks of a row: that, and that the unit did not enter after the start. -/
+def LastWindow (k : K) (L : EReal) (R : ℝ) (row : Row K) : Prop := row.entry = ⊥ ∧ LastSeen k L R row.seen
+
+/-- What the proof of Theorem 26 says of each row: laws of `k` that gather at an age `t` of the last window give it a chance as near as one likes to one
+that is no lower than it was, and higher for a failure from `k`. -/
+lemma last_window_near (h : ∀ k, Life (st k) (F k)) {k j : K} (hjk : j ≠ k) (htwo : ∀ i, i = k ∨ i = j) {G : Set (ℝ → ℝ)} (hG : Gathers (st k) G)
+    {L : EReal} {R : ℝ} (hLR : L < R) (hkp : 0 < chance F (.within L R k)) :
+    ∃ W : Seen K → ℝ, (∀ x, LastSeen k L R x → chance F x ≤ W x ∧ ((∃ l r, x = .within l r k) → chance F x < W x)) ∧
+      ∀ ε, 0 < ε → ∃ g ∈ G, Life (st k) g ∧ ∀ x, LastSeen k L R x → W x - (2 + W x) * ε ≤ chance (Function.update F k g) x := by
     have hoj : ∀ (F : K → ℝ → ℝ) l, others F k l = surv (F j) l := fun F l => by
       have : Finset.univ.erase k = {j} := by
         ext i; simp only [Finset.mem_erase, Finset.mem_univ, and_true, Finset.mem_singleton]
@@ -274,11 +272,6 @@ theorem laws_none_last_window {m : ℕ} {rows : Fin m → Row K} (hn : ∀ i, 0 
         ext i; simp only [Finset.mem_erase, Finset.mem_univ, and_true, Finset.notMem_empty, iff_false]
         rintro ⟨h1, h2⟩; exact (htwo i).elim h1 h2
       simp [rest, this]
-    have hx : ∀ i l r, (rows i).seen = .unknown l r → l ≤ r := fun i l r e => by
-      have := (hrow i).2; rw [e] at this; obtain ⟨rfl, rfl⟩ := this; exact hLR.le
-    have hv : ∀ i, 0 < value F (rows i) := value_pos hn (fun i => value_nonneg h (hx i)) hpos
-    have hval : ∀ (F : K → ℝ → ℝ), (∀ k, Life (st k) (F k)) → ∀ i, value F (rows i) = chance F (rows i).seen := fun F h i => by
-      rw [value, (hrow i).1, free_bot h, div_one]
     have hj := h j
     have hk := h k
     set p := chance F (.within L R k)
@@ -293,15 +286,6 @@ theorem laws_none_last_window {m : ℕ} {rows : Fin m → Row K} (hn : ∀ i, 0 
     have hjR := hj.surv_pos (EReal.coe_lt_top R)
     have hL : L < ⊤ := hLR.trans (EReal.coe_lt_top R)
     have hjL := hj.surv_pos hL
-    have hkp : 0 < p := by
-      obtain ⟨i, l, r, e⟩ := hex
-      have h1 := hv i
-      have h2 := (hrow i).2
-      rw [hval F h i, e] at h1
-      rw [e] at h2
-      rcases h2 with ⟨rfl, rfl⟩ | h2
-      · exact h1
-      · exact absurd rfl h2.1
     -- the support of `k` starts before `R`
     have hskR : st k < R := by
       by_contra hcon
@@ -356,13 +340,10 @@ theorem laws_none_last_window {m : ℕ} {rows : Fin m → Row K} (hn : ∀ i, 0 
       | .running y => surv (F j) y
       | .within l r i => if i = k then surv (F j) t else if l = L ∧ r = R then surv (F j) L - surv (F j) t else ∫ y in win l r, F j y
       | .unknown _ _ => surv (F j) L
-    have up : ∀ i, chance F (rows i).seen ≤ W (rows i).seen ∧
-        ((∃ l r, (rows i).seen = .within l r k) → chance F (rows i).seen < W (rows i).seen) := by
-      intro i
-      have hR := (hrow i).2
-      cases e : (rows i).seen with
+    have up : ∀ x, LastSeen k L R x → chance F x ≤ W x ∧ ((∃ l r, x = .within l r k) → chance F x < W x) := by
+      intro x hR
+      cases x with
       | «at» y i' =>
-        rw [e] at hR
         obtain rfl : i' = j := (htwo i').resolve_left hR.1
         exact ⟨mul_le_of_le_one_right (hj.nonneg y) (others_le_one h _ _), fun ⟨l, r, hh⟩ => by simp at hh⟩
       | running y =>
@@ -370,7 +351,6 @@ theorem laws_none_last_window {m : ℕ} {rows : Fin m → Row K} (hn : ∀ i, 0 
         simp only [chance, W, free_eq F k, hoj]
         exact mul_le_of_le_one_left (hj.surv_nonneg _) (hk.surv_le_one _)
       | within l r i' =>
-        rw [e] at hR
         by_cases hi : i' = k
         · subst hi
           obtain ⟨rfl, rfl⟩ := hR.resolve_right fun h => h.1 rfl
@@ -383,17 +363,13 @@ theorem laws_none_last_window {m : ℕ} {rows : Fin m → Row K} (hn : ∀ i, 0 
           · obtain ⟨rfl, rfl⟩ := hw; exact hqt
           · simpa [hrest] using within_le_without h hi l r
       | unknown l r =>
-        rw [e] at hR
         obtain ⟨rfl, rfl⟩ := hR
         refine ⟨?_, fun ⟨l, r, hh⟩ => by simp at hh⟩
         simp only [chance, W]
         have h1 := free_nonneg h R
         have h2 := mul_le_of_le_one_left hjL.le (hk.surv_le_one l)
         rw [free_eq F k l, hoj]; linarith
-    refine better_of_near (C := fun i => W (rows i).seen) (D := fun i => 2 + W (rows i).seen) hn hv
-      (fun i => hval F h i ▸ (up i).1) ?_ fun ε h0 h1 => ?_
-    · obtain ⟨i, hi⟩ := hex
-      exact ⟨i, hval F h i ▸ (up i).2 hi⟩
+    refine ⟨W, up, fun ε h0 => ?_⟩
     -- a law of `k` that is, but for little, just before `t`
     obtain ⟨u, hu1, hu2, hu3⟩ : ∃ u : ℝ, max L (st k) < (u : EReal) ∧ u < t ∧ surv (F j) u < surv (F j) t + ε := by
       have a1 := (hj.surv_continuous.tendsto t).eventually (gt_mem_nhds (show surv (F j) t < surv (F j) t + ε by linarith))
@@ -404,23 +380,18 @@ theorem laws_none_last_window {m : ℕ} {rows : Fin m → Row K} (hn : ∀ i, 0 
     obtain ⟨g, hg, hl, hgu, hgt⟩ := hG u t (lt_of_le_of_lt (le_max_right _ _) hu1) hu2 ε h0
     have hu := life_update h hl
     have early : ∀ {l : EReal}, l ≤ L → 1 - ε ≤ surv g l := fun hl' => hgu.trans (hl.surv_anti (hl'.trans hLu.le))
-    refine ⟨g, hg, fun i => ?_⟩
-    rw [hval _ hu i]
-    have hR := (hrow i).2
-    cases e : (rows i).seen with
+    refine ⟨g, hg, hl, fun x hR => ?_⟩
+    cases x with
     | «at» y i' =>
-      rw [e] at hR
       obtain rfl : i' = j := (htwo i').resolve_left hR.1
       simp only [chance, W, others_update_ne F hR.1, Function.update_of_ne hR.1, hrest, mul_one]
       have := mul_le_mul_of_nonneg_right (early hR.2) (hj.nonneg y)
       linarith
     | running y =>
-      rw [e] at hR
       simp only [chance, W, free_update, hoj]
       have := mul_le_mul_of_nonneg_right (early hR) (hj.surv_nonneg y)
       linarith
     | within l r i' =>
-      rw [e] at hR
       by_cases hi : i' = k
       · subst hi
         obtain ⟨rfl, rfl⟩ := hR.resolve_right fun h => h.1 rfl
@@ -453,13 +424,42 @@ theorem laws_none_last_window {m : ℕ} {rows : Fin m → Row K} (hn : ∀ i, 0 
           have a2 := mul_le_mul_of_nonneg_right (early (le_refl L)) a0
           linarith
     | unknown l r =>
-      rw [e] at hR
       obtain ⟨rfl, rfl⟩ := hR
       simp only [chance, W, free_update, hoj]
       have a1 := mul_le_mul_of_nonneg_right (early (le_refl l)) (hj.surv_nonneg l)
       have a2 := mul_le_of_le_one_right (hl.surv_nonneg R) (hj.surv_le_one R)
       have a3 := (hl.surv_anti htR).trans hgt
       linarith
+
+/-- **Theorem 26** of multistate.rst, for any families: of two causes `k` and `j`, all the failures of `k`, one at least, are in one window from `L` to a
+finite `R`, and every other unit is one of these: failed from `j`, or from a cause not known, in the same window; failed from `j` at `L` or before, at a
+known age or in a window; last known to be running at `L` or before. Whatever the law of `j`, there is no best law of `k`, and so no best answer. -/
+theorem laws_none_last_window {m : ℕ} {rows : Fin m → Row K} (hn : ∀ i, 0 < (rows i).n) {J : Set (K → ℝ → ℝ)} {k j : K} (hjk : j ≠ k)
+    (htwo : ∀ i, i = k ∨ i = j) {G : Set (ℝ → ℝ)} (hJ : Allows J st k G) (hG : Gathers (st k) G) {L : EReal} {R : ℝ} (hLR : L < R)
+    (hrow : ∀ i, LastWindow k L R (rows i)) (hex : ∃ i l r, (rows i).seen = .within l r k) :
+    (∀ f ∈ J, 0 < lik rows f → ∃ g ∈ G, lik rows f < lik rows (Function.update f k g)) ∧ ¬∃ f, Best rows J f := by
+  have main : ∀ f ∈ J, 0 < lik rows f → ∃ g ∈ G, lik rows f < lik rows (Function.update f k g) := by
+    intro F hF hpos
+    have h := hJ.life F hF
+    have hx : ∀ i l r, (rows i).seen = .unknown l r → l ≤ r := fun i l r e => by
+      have := (hrow i).2; rw [e] at this; obtain ⟨rfl, rfl⟩ := this; exact hLR.le
+    have hv : ∀ i, 0 < value F (rows i) := value_pos hn (fun i => value_nonneg h (hx i)) hpos
+    have hval : ∀ (F : K → ℝ → ℝ), (∀ k, Life (st k) (F k)) → ∀ i, value F (rows i) = chance F (rows i).seen := fun F h i => by
+      rw [value, (hrow i).1, free_bot h, div_one]
+    obtain ⟨i₀, l₀, r₀, e₀⟩ := hex
+    have hkp : 0 < chance F (.within L R k) := by
+      have h1 := hv i₀
+      have h2 := (hrow i₀).2
+      rw [hval F h i₀, e₀] at h1
+      rw [e₀] at h2
+      rcases h2 with ⟨rfl, rfl⟩ | h2
+      · exact h1
+      · exact absurd rfl h2.1
+    obtain ⟨W, up, near⟩ := last_window_near h hjk htwo hG hLR hkp
+    refine better_of_near (C := fun i => W (rows i).seen) (D := fun i => 2 + W (rows i).seen) hn hv
+      (fun i => hval F h i ▸ (up _ (hrow i).2).1) ⟨i₀, hval F h i₀ ▸ (up _ (hrow i₀).2).2 ⟨l₀, r₀, e₀⟩⟩ fun ε h0 _ => ?_
+    obtain ⟨g, hg, hl, hi⟩ := near ε h0
+    exact ⟨g, hg, fun i => by rw [hval _ (life_update h hl) i]; exact hi _ (hrow i).2⟩
   refine ⟨main, fun ⟨f, hf, hp, hbest⟩ => ?_⟩
   obtain ⟨g, hg, hlt⟩ := main f hf hp
   exact absurd (hbest _ (hJ.change f hf g hg)) (not_le.mpr hlt)

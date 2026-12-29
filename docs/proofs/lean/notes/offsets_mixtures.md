@@ -1,6 +1,6 @@
 # offsets_mixtures.rst in Lean
 
-Read: READY at 9abffd455
+Read: READY at 31444eefe
 
 Files `OffsetsMixtures*.lean`. "Any row" is an exact failure, a unit still running, one found failed by an age, and an interval,
 with weights above 0 and ties.
@@ -52,8 +52,8 @@ with weights above 0 and ties.
 | "The number K" after Theorem 16 | The third derivative of a row, how far a part can grow, and the bounds for the three laws | exact, running, found failed | `mix_first`, `mix_third`, `mix_third_le`, `part_grows`, `normal_third`, `logistic_third`, `smallest_derivatives`, `smallest_third` | OffsetsMixturesThirdRow | that the numbers are summed for the data in hand |
 | Theorem 17 (a) | LogNormal, Weibull, LogLogistic, Gamma: a highest point where no coefficients explain every failure; an Exponential always | exact, running, any covariates that span | `cured_best_exists`, `cured_exponential_best_exists` (OffsetsMixturesCured), `cured_gamma_best_exists` | OffsetsMixturesCuredGamma | |
 | Theorem 17 (b) | Else no upper limit | the same | `cured_no_limit` (OffsetsMixturesCured), `cured_gamma_no_limit` | OffsetsMixturesCuredGamma | |
-| Theorem 18 (a), (b) | Every unit failed: the best share is 1. The `n w` of the running units sum to more than the failures: no best point has the share 1 | exact, running | `share_all_failed`, `share_below_one` (OffsetsMixturesShare), `cured_all_failed`, `cured_share_below_one`, `gamma_share_below_one` | OffsetsMixturesShareLaws | |
-| Theorem 18 (c) | The ceiling `U`; where its highest value is at most the failures' weight, a best point with the share 1 | exact, running | `share_ceiling`, `upper_concave`, `share_one_best` (OffsetsMixturesShare), `lognormal_share_one`, `gamma_share_one`, `exponential_share_one` | OffsetsMixturesShareLaws | (that the condition holds is computed) |
+| Theorem 18 (a), (b) | Every unit failed: the best share is 1. The `n w` of the running units sum to more than the failures: no best point has the share 1 | exact, running | `share_all_failed`, `mixture_share_below_one` (OffsetsMixturesShare), `cured_all_failed`, `cured_share_below_one`, `gamma_share_below_one` | OffsetsMixturesShareLaws | |
+| Theorem 18 (c) | The ceiling `U`; where its highest value is at most the failures' weight, a best point with the share 1 | exact, running | `share_ceiling`, `upper_concave`, `mixture_share_one_best` (OffsetsMixturesShare), `lognormal_share_one`, `gamma_share_one`, `exponential_share_one` | OffsetsMixturesShareLaws | (that the condition holds is computed) |
 
 Built on `FirstPage*.lean` (Theorems 1 and 2 of "Proofs That a Fit Has a Solution" for any law of the line), `GeneralBest`,
 `GeneralLogConcave`, `GeneralLeindler`, `NormalHazard`.
@@ -63,7 +63,7 @@ Of use to other pages: `psi_is`, `hasDerivAt_psi`, `psi_slope_bounds` (the digam
 
 ## How a proof differs from the page's
 
-- Theorem 2a: the proof gives the bound without the factor `3 / 2` (`edge_ceiling`); the theorem has it as on the page. The step
+- Theorem 2a: the proof gives the bound without the factor `3 / 2` (`offset_edge_ceiling`); the theorem has it as on the page. The step
   "below each of its tangent planes" uses that the slope in `b` is there from both sides, which it is.
 - Theorems 6, 7 and 7a: in place of uniform limits the best log-likelihood is followed at finitely many offsets, low, high, low,
   ..., and failures are added one age at a time (`one_more`). Theorem 6 comes from the data of 7a, with one running unit added

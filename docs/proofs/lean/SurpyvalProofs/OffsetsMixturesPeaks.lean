@@ -177,7 +177,7 @@ theorem best_slope_off (hh : Continuous L.h') (hr : ∀ r ∈ rows, r.Fits x₁)
   have cc : ∀ γ ∈ Iio x₁, ConcaveOn ℝ half (OffsetsMixturesOffsetRows.total L rows γ) := fun γ hγ => total_concave L hr hγ
   have mv := best_moves isOpen_Iio isOpen_half ct cc hp
   refine ⟨profile_continuous isOpen_Iio isOpen_half ct cc hp, fun γ hγ ho => ?_⟩
-  refine profile_slope (V := Iio x₁ ∩ {γ | Off rows γ}) (isOpen_Iio.inter (off_open rows)) isOpen_half (fun γ' h' q hq => (total_slope_off hh hr h'.1 h'.2 hq).1)
+  refine offset_profile_value_slope (V := Iio x₁ ∩ {γ | Off rows γ}) (isOpen_Iio.inter (off_open rows)) isOpen_half (fun γ' h' q hq => (total_slope_off hh hr h'.1 h'.2 hq).1)
     (fun q hq => (total_slope_off hh hr hq.1.1 hq.1.2 hq.2).2.continuousWithinAt) (fun γ' h' => hp γ' h'.1) (mv.mono fun _ h => h.1) ⟨hγ, ho⟩
 
 lemma off_all_but (rows : List OffRow) : ∃ E : Finset ℝ, ∀ γ ∉ E, Off rows γ := by

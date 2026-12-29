@@ -167,7 +167,7 @@ theorem cured_share_below_one (L : FirstPageLaw.Law) {S : Set ((Fin d → ℝ) �
   simp only at hc
   subst hc
   simp only [cured_is] at ht htop
-  obtain ⟨p, h1, h2, h3⟩ := share_below_one (F := lifeF L rows) (t := t) (fun i => ⟨L.F_pos _, L.F_lt_one _⟩) ht hw
+  obtain ⟨p, h1, h2, h3⟩ := mixture_share_below_one (F := lifeF L rows) (t := t) (fun i => ⟨L.F_pos _, L.F_lt_one _⟩) ht hw
   have h4 := htop (p, t) ⟨⟨h1, h2.le, hS t ht.1⟩, ht.1⟩
   exact absurd (h3 θ hθ) (not_lt.mpr (by simpa only [cured_is] using h4))
 
@@ -180,7 +180,7 @@ theorem gamma_share_below_one {t : (Fin d → ℝ) × ℝ} (ht : Highest (fun θ
   simp only at hc
   subst hc
   simp only [curedGamma_is] at ht htop
-  obtain ⟨p, h1, h2, h3⟩ := share_below_one (F := gammaF rows) (t := t) (fun i => gammaBy_mem ht.1 _) ht hw
+  obtain ⟨p, h1, h2, h3⟩ := mixture_share_below_one (F := gammaF rows) (t := t) (fun i => gammaBy_mem ht.1 _) ht hw
   have h4 := htop (p, t) ⟨h1, h2.le, ht.1⟩
   exact absurd (h3 θ hθ) (not_lt.mpr h4)
 
@@ -206,7 +206,7 @@ lemma share_one_of {V : Type*} [AddCommGroup V] [Module ℝ V] {D : Set (ℝ × 
   have hodds : odds (chance By pr g fun i => (rows i).y) (φ t) = odds F t := by
     funext i; simp only [odds, e2 t ht.1]
   rw [same p θ hθ, same 1 t ht.1]
-  refine share_one_best H hn hT hTD (fun j => ?_) ⟨hφ t ht.1, fun v hv => ?_⟩ hp hp1 (hφ θ hθ)
+  refine mixture_share_one_best H hn hT hTD (fun j => ?_) ⟨hφ t ht.1, fun v hv => ?_⟩ hp hp1 (hφ θ hθ)
   · rw [hodds]; exact hg j
   · obtain ⟨θ', h1, rfl⟩ := hon v hv
     rw [← same 1 θ' h1, ← same 1 t ht.1]; exact ht.2 θ' h1
