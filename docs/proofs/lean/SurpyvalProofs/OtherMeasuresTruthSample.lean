@@ -62,6 +62,12 @@ lemma share {E : Set (ℝ × EReal)} (hE : MeasurableSet E) :
   simp only [Set.indicator_apply]
   rw [Finset.sum_ite, Finset.sum_const_zero, add_zero, Finset.sum_const, nsmul_eq_mul, mul_one]
 
+omit [IsProbabilityMeasure Pr] in
+/-- The law of large numbers for any number worked out from one unit. -/
+lemma mean_law {f : ℝ × EReal → ℝ} (hf : Measurable f) (hi : Integrable (fun ω => f (T 0 ω, C 0 ω)) Pr) :
+    ∀ᵐ ω ∂Pr, Tendsto (fun n : ℕ => (∑ k ∈ Finset.range n, f (T k ω, C k ω)) / n) atTop (𝓝 (∫ ω, f (T 0 ω, C 0 ω) ∂Pr)) :=
+  strong_law_ae_real (fun k ω => f (T k ω, C k ω)) hi (fun _ _ hij => (h.units.indepFun hij).comp hf hf) fun k => (h.alike k).comp hf
+
 /-! ## The law of the age of failure -/
 
 lemma law_prob : IsProbabilityMeasure (Pr.map (T 0)) := (Measure.isProbabilityMeasure_map_iff (T_meas h)).2 inferInstance
