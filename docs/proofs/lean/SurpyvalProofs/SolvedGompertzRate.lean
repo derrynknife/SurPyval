@@ -110,7 +110,7 @@ theorem gomp_better_rate_adds (h : ∀ row ∈ rows, row.Legal) (b : ℝ) (hk : 
 
 /-- **Lemma 4 (b)** of the first page for a Gompertz: with the slopes at some rates known, no rate adds more than a sum of steps. -/
 theorem gomp_steps_gain (h : ∀ row ∈ rows, row.Legal) (b : ℝ) (hk : 0 < k) {x S : ℕ → ℝ} {m : ℕ} {S' : ℝ} (h0 : x 0 = 1) (hx : ∀ i < m, x i < x (i + 1))
-    (hS : ∀ i ≤ m, (sumRows rows fun row => row.gRate b (x i * k)) ≤ S i) (hS' : -S' ≤ sumRows rows fun row => row.gRate b k) (hm : S m < 0) {y : ℝ} (hy : 0 < y) :
+    (hS : ∀ i ≤ m, (sumRows rows fun row => row.gRate b (x i * k)) ≤ S i) (hS' : -S' ≤ sumRows rows fun row => row.gRate b k) (hm : S m ≤ 0) {y : ℝ} (hy : 0 < y) :
     (sumRows rows fun row => row.gValue b (y * k)) ≤ (sumRows rows fun row => row.gValue b k) + max (∑ i ∈ Finset.range m, max (S i) 0 * (x (i + 1) / x i - 1)) (max S' 0) := by
   have xpos : ∀ i ≤ m, 0 < x i := fun i hi => by
     induction i with
@@ -122,6 +122,24 @@ theorem gomp_steps_gain (h : ∀ row ∈ rows, row.Legal) (b : ℝ) (hk : 0 < k)
     (fun x hx => hasDeriv_sumRows (F := fun row x => row.gValue b (x * k)) (F' := fun row x => row.gRate b (x * k) / x) fun row hr => (Row.hasDeriv_gRateIn (h row hr) hk hx).1)
     h0 hx (fun i hi => by rw [share, div_mul_cancel₀ _ (xpos i hi).ne']; exact hS i hi) (by simpa using hS') hm hy
   simpa using this
+
+open Classical in
+/-- **What a better rate adds at most** to the rates `K b`, at all shapes in `I`, by one of the ways of Lemma 4: `Adds` of `SolvedManyPeaksRate.lean` for a Gompertz. -/
+def GAdds (rows : List Row) (I : Set ℝ) (K : ℝ → ℝ) (add : ℝ) : Prop :=
+  (∃ (s f μ : ℝ) (most least : Row → ℝ), (∀ b ∈ I, |sumRows rows fun row => row.gRate b (K b)| ≤ s) ∧ (∀ b ∈ I, ∀ row ∈ rows, ∀ q : ℝ, row.goneBy = q → K b * ageSize row.aliveAt q b ≤ most row) ∧
+    (∀ b ∈ I, ∀ row ∈ rows, ∀ r : ℝ, row.r = r → 0 < least row ∧ least row ≤ K b * ageSize row.l r b) ∧ 0 < μ ∧
+    μ ≤ (sumRows rows fun row => if row.exact = 1 ∨ row.goneBy ≠ ⊤ then Row.leastBend row f (most row) (least row) else 0) ∧ s ≤ f * μ ∧ add = s ^ 2 / (2 * μ)) ∨
+  ∃ (m : ℕ) (x S : ℕ → ℝ) (S' : ℝ), x 0 = 1 ∧ (∀ i < m, x i < x (i + 1)) ∧ (∀ b ∈ I, ∀ i ≤ m, (sumRows rows fun row => row.gRate b (x i * K b)) ≤ S i) ∧ (∀ b ∈ I, -S' ≤ sumRows rows fun row => row.gRate b (K b)) ∧ S m ≤ 0 ∧
+    add = max (∑ i ∈ Finset.range m, max (S i) 0 * (x (i + 1) / x i - 1)) (max S' 0)
+
+/-- **Lemma 4** for a Gompertz: no rate is higher than `K b` by more than that. -/
+theorem gomp_adds_above (h : ∀ row ∈ rows, row.Legal) {I : Set ℝ} {K : ℝ → ℝ} {add : ℝ} {b : ℝ} (hA : GAdds rows I K add) (hI : b ∈ I) (hK : 0 < K b) (hk : 0 < k) :
+    (sumRows rows fun row => row.gValue b k) ≤ (sumRows rows fun row => row.gValue b (K b)) + add := by
+  classical
+  have e : k = k / K b * K b := by rw [div_mul_cancel₀ _ hK.ne']
+  rcases hA with ⟨s, f, μ, most, least, hs, hmost, hleast, hμ, hμ', hsf, rfl⟩ | ⟨m, x, S, S', h0, hx, hS, hS', hm, rfl⟩
+  · rw [e]; exact gomp_better_rate_adds h b hK most least (hmost b hI) (hleast b hI) hμ (by convert hμ') (hs b hI) hsf (div_pos hk hK)
+  · rw [e]; exact gomp_steps_gain h b hK h0 hx (hS b hI) (hS' b hI) hm (div_pos hk hK)
 
 /-! ## Lemma 3 -/
 

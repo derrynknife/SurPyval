@@ -6,8 +6,8 @@ import SurpyvalProofs.TruncatedLimitsCeiling
 /-!
 # The ceiling for shapes far below 0
 
-Lemma 2 of `docs/proofs/solved_gompertz.rst`: a number that no Gompertz with a shape from `-B` down passes (`down_above`), with an age `c` left free, and that it tends to the limit `R`, *failure at entry or never*
-(`entryLimit`), or to minus infinity where the rows rule that out (`down_tends`).
+Lemma 2 of `docs/proofs/solved_gompertz.rst`: a number that no Gompertz with a shape from `-B` down passes (`down_above`, `shown_above`), with an age `c` left free; and with the page's `c` (`LastEntry`) it tends to the limit `R`, *failure at entry or
+never* (`entryLimit`), or to minus infinity where the rows rule that out (`down_tends`). `EndCeiling` is what Theorem 1 needs of a ceiling here; the least over a few ages, the page's among them, is one (`few_serve`).
 -/
 
 open Real Set Filter Topology
@@ -35,9 +35,32 @@ noncomputable def Row.downCost (B c lam : ℝ) (row : Row) : ℝ :=
   else if Row.StillThere row ∧ row.l ≤ c then -(lam * exp (B * (c - row.l)) * (1 - exp (-(B * (row.aliveAt - row.l)))))
   else 0
 
-/-- What Lemma 2 shows at `B`, for some age `c`: a number `V` that is at least its `E₂(B)`. (The page's is the least such number, the highest value over all `lam`.) -/
-def DownBound (rows : List Row) (B V : ℝ) : Prop :=
-  0 < B ∧ ∃ c, (∀ row ∈ rows, row.exact = 1 → 1 ≤ B * (row.aliveAt - row.l)) ∧ ∀ lam, 0 < lam → (sumRows rows fun row => row.n * Row.downCost B c lam row) ≤ V
+/-- What Lemma 2 shows at `B` with the age `c`: a number `V` that is at least its `E₂(B)`. -/
+def DownBoundAt (rows : List Row) (B c V : ℝ) : Prop :=
+  0 < B ∧ (∀ row ∈ rows, row.exact = 1 → 1 ≤ B * (row.aliveAt - row.l)) ∧ ∀ lam, 0 < lam → (sumRows rows fun row => row.n * Row.downCost B c lam row) ≤ V
+
+/-- The same for some age `c`. -/
+def DownBound (rows : List Row) (B V : ℝ) : Prop := ∃ c, DownBoundAt rows B c V
+
+/-- The page's `E₂(B)` with the age `c`: the highest value over all `lam`. -/
+noncomputable def downAt (rows : List Row) (c B : ℝ) : EReal := ⨆ lam : Ioi (0:ℝ), ((sumRows rows fun row => row.n * Row.downCost B c lam row : ℝ) : EReal)
+
+/-- The page's `c`: the last start of all rows found failed that are not known to have lived past their entry, in a window without an end; any age if there are none. -/
+def LastEntry (rows : List Row) (c : ℝ) : Prop := (∀ row ∈ rows, Row.EntryGone row → row.l ≤ c) ∧ ((∃ row ∈ rows, Row.EntryGone row) → ∃ row ∈ rows, Row.EntryGone row ∧ row.l = c)
+
+lemma downAt_le {rows : List Row} {B c V : ℝ} (hV : DownBoundAt rows B c V) : downAt rows c B ≤ (V : EReal) := iSup_le fun lam => EReal.coe_le_coe_iff.mpr (hV.2.2 lam lam.2)
+
+lemma last_entry_there (rows : List Row) : ∃ c, LastEntry rows c := by
+  by_cases hF : ∃ row ∈ rows, Row.EntryGone row
+  · obtain ⟨row, hr, hg⟩ := hF
+    obtain ⟨rc, hrc, last⟩ := Set.exists_max_image {row | row ∈ rows ∧ Row.EntryGone row} (fun row => row.l) ((List.finite_toSet rows).subset fun row hr => hr.1) ⟨row, hr, hg⟩
+    exact ⟨rc.l, fun row hr hg => last row ⟨hr, hg⟩, fun _ => ⟨rc, hrc.1, hrc.2, rfl⟩⟩
+  · exact ⟨0, fun row hr hg => absurd ⟨row, hr, hg⟩ hF, fun hc => absurd hc hF⟩
+
+/-- A ceiling for the shapes from `-B` down as the package may take it: not below the curve, and in the end not above `E₂(B)` with the page's `c`. -/
+structure EndCeiling (rows : List Row) (E : ℝ → EReal) : Prop where
+  above : ∀ B b, 0 < B → b ≤ -B → (gHighest rows b : EReal) ≤ E B
+  near : ∃ c, LastEntry rows c ∧ ∀ᶠ B in atTop, E B ≤ downAt rows c B
 
 /-- The ceiling for the shapes from `-B` down: the least of these numbers, over all ages `c`, and infinite where there is none. -/
 noncomputable def downCeiling (rows : List Row) (B : ℝ) : EReal := sInf {V | ∃ V' : ℝ, DownBound rows B V' ∧ V = V'}
@@ -91,7 +114,7 @@ lemma gHighest_le {b V : ℝ} (hV : ∀ k, 0 < k → gompLogLik rows b k ≤ V) 
 /-- **Lemma 2** of solved_gompertz.rst: no Gompertz with a shape from `-B` down is above the ceiling. -/
 theorem down_above (h : ∀ row ∈ rows, row.Legal) {B b : ℝ} (hb : b ≤ -B) : (gHighest rows b : EReal) ≤ downCeiling rows B := by
   refine le_sInf ?_
-  rintro _ ⟨V, ⟨hB, c, hex, hV⟩, rfl⟩
+  rintro _ ⟨V, ⟨c, hB, hex, hV⟩, rfl⟩
   refine EReal.coe_le_coe_iff.mpr (gHighest_le fun k hk => ?_)
   have hBb : B ≤ -b := by linarith
   have pos : 0 < k * (exp (-(-b * c)) / -b) := by have := hB.trans_le hBb; positivity
@@ -161,24 +184,9 @@ lemma exact_in_the_end (h : ∀ row ∈ rows, row.Legal) : ∀ᶠ B in atTop, �
   · filter_upwards [(tendsto_id.atTop_mul_const (sub_pos.mpr hd)).eventually_ge_atTop 1] with B hB _ using hB
   · exact Eventually.of_forall fun B h1 => by rw [h0] at h1; exact absurd h1 zero_ne_one
 
-/-- **Lemma 2** of solved_gompertz.rst, the limit: as `B` grows the ceiling tends to `R` at most (to minus infinity, where `R` is ruled out); and from some `B` on there is one. -/
-theorem down_tends (h : ∀ row ∈ rows, row.Legal) : (∀ M : ℝ, entryLimit rows ≤ M → ∀ η > 0, ∀ᶠ B in atTop, downCeiling rows B ≤ ((M + η : ℝ) : EReal)) ∧
-    ∃ B > 0, downCeiling rows B ≠ ⊤ := by
+/-- **Lemma 2** of solved_gompertz.rst, the limit, one half: with the page's `c`, `E₂(B)` is in the end at most as little above `R` as one likes, or below any number where `R` is ruled out. -/
+theorem down_at_most (h : ∀ row ∈ rows, row.Legal) {c : ℝ} (hL : LastEntry rows c) : ∀ M : ℝ, entryLimit rows ≤ M → ∀ η > 0, ∀ᶠ B in atTop, DownBoundAt rows B c (M + η) := by
   classical
-  have use : ∀ {B V M : ℝ}, DownBound rows B V → V ≤ M → downCeiling rows B ≤ (M : EReal) := fun {B V M} hV hVM =>
-    (sInf_le (show (V : EReal) ∈ {V : EReal | ∃ V' : ℝ, DownBound rows B V' ∧ V = V'} from ⟨V, hV, rfl⟩)).trans (EReal.coe_le_coe_iff.mpr hVM)
-  suffices key : ∀ M : ℝ, entryLimit rows ≤ M → ∀ η > 0, ∀ᶠ B in atTop, DownBound rows B (M + η) by
-    refine ⟨fun M hM η hη => (key M hM η hη).mono fun B hB => use hB le_rfl, ?_⟩
-    obtain ⟨M, hM⟩ : ∃ M : ℝ, entryLimit rows ≤ M := by
-      by_cases ht : entryLimit rows = ⊤
-      · unfold entryLimit at ht
-        split_ifs at ht
-        · exact absurd ht bot_ne_top
-        · exact absurd ht (EReal.coe_ne_top _)
-        · exact absurd ht EReal.zero_ne_top
-      · exact ⟨(entryLimit rows).toReal, EReal.le_coe_toReal ht⟩
-    obtain ⟨B, hB, h0⟩ := ((key M hM 1 one_pos).and (eventually_gt_atTop 0)).exists
-    exact ⟨B, h0, ne_top_of_le_ne_top (EReal.coe_ne_top _) (use hB le_rfl)⟩
   intro M hM η hη
   by_cases hI : ∃ row ∈ rows, Row.LateGone row
   · -- some unit lived for some time after its entry and failed
@@ -190,8 +198,8 @@ theorem down_tends (h : ∀ row ∈ rows, row.Legal) : (∀ M : ℝ, entryLimit 
         filter_upwards [this.eventually_le_atBot (min M 0)] with B hB _ using hB
       · exact Eventually.of_forall fun B hc => absurd hc hg
     filter_upwards [each, exact_in_the_end h, eventually_gt_atTop 0] with B hB hex hB0
-    refine ⟨hB0, 0, hex, fun lam hl => ?_⟩
-    have cost : ∀ row ∈ rows, row.n * Row.downCost B 0 lam row ≤ 0 := fun row hr => by
+    refine ⟨hB0, hex, fun lam hl => ?_⟩
+    have cost : ∀ row ∈ rows, row.n * Row.downCost B c lam row ≤ 0 := fun row hr => by
       by_cases hg : Row.LateGone row
       · have := hB row hr hg
         unfold Row.downCost; rw [ite_eq_left hg]; exact this.trans (min_le_right _ _)
@@ -215,18 +223,15 @@ theorem down_tends (h : ∀ row ∈ rows, row.Legal) : (∀ M : ℝ, entryLimit 
         rw [ite_eq_right (by rintro (hc | ⟨-, -, -, row, hr, hg, -⟩); exacts [hI hc, hF ⟨row, hr, hg⟩]), dite_eq_right (by rintro ⟨c, ⟨row, hr, hg, -⟩, -⟩; exact hF ⟨row, hr, hg⟩)] at hM
         exact_mod_cast hM
       filter_upwards [eventually_gt_atTop 0] with B hB
-      refine ⟨hB, 0, hex B, fun lam hl => ?_⟩
-      have := SolvedManyPeaksFar.sumRows_nonpos (F := fun row => row.n * Row.downCost B 0 lam row) fun row hr =>
+      refine ⟨hB, hex B, fun lam hl => ?_⟩
+      have := SolvedManyPeaksFar.sumRows_nonpos (F := fun row => row.n * Row.downCost B c lam row) fun row hr =>
         mul_nonpos_of_nonneg_of_nonpos (Row.parts (h row hr)).1.le (down_cost_nonpos (none_late row hr) hB hl)
       linarith
-    -- the last age at which one entered that was found failed
-    obtain ⟨rc, hrc, last⟩ : ∃ rc, (rc ∈ rows ∧ Row.EntryGone rc) ∧ ∀ row, (row ∈ rows ∧ Row.EntryGone row) → row.l ≤ rc.l := by
-      obtain ⟨row, hr, hg⟩ := hF
-      exact Set.exists_max_image {row | row ∈ rows ∧ Row.EntryGone row} (fun row => row.l) ((List.finite_toSet rows).subset fun row hr => hr.1) ⟨row, hr, hg⟩
-    set c := rc.l with hc
+    have last := hL.1
+    obtain ⟨rc, hrc, hrg, hrl⟩ := hL.2 hF
     set u := goneAt rows c with hu
     have hn : ∀ row ∈ rows, 0 < row.n := fun row hr => (Row.parts (h row hr)).1
-    have u0 : 0 < u := sum_pos (fun row hr => by split_ifs; exacts [(hn row hr).le, le_rfl]) ⟨rc, hrc.1, by rw [ite_eq_left ⟨hrc.2, rfl⟩]; exact hn rc hrc.1⟩
+    have u0 : 0 < u := sum_pos (fun row hr => by split_ifs; exacts [(hn row hr).le, le_rfl]) ⟨rc, hrc, by rw [ite_eq_left ⟨hrg, hrl⟩]; exact hn rc hrc⟩
     have not_both : ∀ row : Row, Row.StillThere row → ¬Row.EntryGone row := fun row h1 h2 => h2.2.2 h1.2.2
     by_cases hH : ∃ row ∈ rows, Row.StillThere row ∧ row.l < c
     · -- one still running entered before that
@@ -250,7 +255,7 @@ theorem down_tends (h : ∀ row ∈ rows, row.Legal) : (∀ M : ℝ, entryLimit 
         have z : Tendsto (fun B => u / K B) atTop (𝓝[>] 0) := tendsto_nhdsWithin_iff.mpr ⟨tendsto_const_nhds.div_atTop Kbig, (Kbig.eventually_gt_atTop 0).mono fun B hB => div_pos u0 hB⟩
         exact Tendsto.const_mul_atBot u0 (tendsto_log_nhdsGT_zero.comp z)
       filter_upwards [down.eventually_le_atBot (M + η), Kbig.eventually_gt_atTop 0, eventually_gt_atTop 0] with B h₁ h₂ hB
-      refine ⟨hB, c, hex B, fun lam hl => ?_⟩
+      refine ⟨hB, hex B, fun lam hl => ?_⟩
       have bound : (sumRows rows fun row => row.n * Row.downCost B c lam row) ≤ log (1 - exp (-lam)) * u - lam * K B := by
         rw [hu, goneAt, ← SolvedManyPeaksFar.sumRows_const_mul, ← SolvedManyPeaksFar.sumRows_const_mul, ← sumRows_sub]
         refine sumRows_le fun row hr => ?_
@@ -285,7 +290,7 @@ theorem down_tends (h : ∀ row ∈ rows, row.Legal) : (∀ M : ℝ, entryLimit 
       have nr : ¬EntryRuledOut rows := by
         rintro (hc' | ⟨row, hr, hs, row', hr', hg, hlt⟩)
         · exact hI hc'
-        · exact hH ⟨row, hr, hs, hlt.trans_le (last row' ⟨hr', hg⟩)⟩
+        · exact hH ⟨row, hr, hs, hlt.trans_le (last row' hr' hg)⟩
       have lim : split u v ≤ M := by
         unfold entryLimit at hM
         rw [ite_eq_right nr] at hM
@@ -293,7 +298,7 @@ theorem down_tends (h : ∀ row ∈ rows, row.Legal) : (∀ M : ℝ, entryLimit 
         · rw [dite_eq_left hex'] at hM
           have at_c : hex'.choose = c := by
             obtain ⟨⟨r1, m1, g1, e1⟩, r2, m2, s2, e2⟩ := hex'.choose_spec
-            refine le_antisymm (e1 ▸ last r1 ⟨m1, g1⟩) ?_
+            refine le_antisymm (e1 ▸ last r1 m1 g1) ?_
             by_contra hlt
             exact hH ⟨r2, m2, s2, by rw [e2]; exact not_le.mp hlt⟩
           rw [at_c] at hM
@@ -302,7 +307,7 @@ theorem down_tends (h : ∀ row ∈ rows, row.Legal) : (∀ M : ℝ, entryLimit 
           have : v = 0 := by
             rw [hv, thereAt]
             have e : (sumRows rows fun row => if Row.StillThere row ∧ row.l = c then row.n else 0) = sumRows rows fun _ => 0 := sumRows_congr fun row hr => by
-              rw [ite_eq_right fun hh => hex' ⟨c, ⟨rc, hrc.1, hrc.2, rfl⟩, row, hr, hh.1, hh.2⟩]
+              rw [ite_eq_right fun hh => hex' ⟨c, ⟨rc, hrc, hrg, hrl⟩, row, hr, hh.1, hh.2⟩]
             rw [e]; simp [sumRows]
           rw [this, split_zero]; exact_mod_cast hM
       let W : ℝ → ℝ := fun B => sumRows rows fun row => if Row.StillThere row ∧ row.l = c then row.n * (1 - exp (-(B * (row.aliveAt - row.l)))) else 0
@@ -331,7 +336,7 @@ theorem down_tends (h : ∀ row ∈ rows, row.Legal) : (∀ M : ℝ, entryLimit 
         filter_upwards [eventually_gt_atTop 0] with B hB
         simp only [Function.comp]; rw [form _ (W0 B hB)]
       filter_upwards [slim.eventually (gt_mem_nhds (show split u v < M + η by linarith)), eventually_gt_atTop 0] with B h₁ hB
-      refine ⟨hB, c, hex B, fun lam hl => ?_⟩
+      refine ⟨hB, hex B, fun lam hl => ?_⟩
       have bound : (sumRows rows fun row => row.n * Row.downCost B c lam row) ≤ log (1 - exp (-lam)) * u - lam * W B := by
         rw [hu, goneAt, ← SolvedManyPeaksFar.sumRows_const_mul, ← SolvedManyPeaksFar.sumRows_const_mul, ← sumRows_sub]
         refine sumRows_le fun row hr => ?_
@@ -352,7 +357,174 @@ theorem down_tends (h : ∀ row ∈ rows, row.Legal) : (∀ M : ℝ, entryLimit 
       rw [show 1 - (1 - exp (-lam)) = exp (-lam) by ring, log_exp] at best
       linarith
 
+/-- The other half: `E₂(B)` with the page's `c` is never below `R`. -/
+theorem down_at_least (h : ∀ row ∈ rows, row.Legal) {c : ℝ} (hL : LastEntry rows c) {B : ℝ} (hB : 0 < B) : entryLimit rows ≤ downAt rows c B := by
+  classical
+  by_cases nr : EntryRuledOut rows
+  · unfold entryLimit; rw [ite_eq_left nr]; exact bot_le
+  have hn : ∀ row ∈ rows, 0 < row.n := fun row hr => (Row.parts (h row hr)).1
+  have none_late : ∀ row ∈ rows, ¬Row.LateGone row := fun row hr hg => nr (Or.inl ⟨row, hr, hg⟩)
+  have not_both : ∀ row : Row, Row.StillThere row → ¬Row.EntryGone row := fun row h1 h2 => h2.2.2 h1.2.2
+  have sum_nn : ∀ (P : Row → Prop) [DecidablePred P], 0 ≤ sumRows rows fun row => if P row then row.n else 0 := fun P _ => List.sum_nonneg fun x hx => by
+    obtain ⟨row, hr, rfl⟩ := List.mem_map.mp hx
+    split_ifs; exacts [(hn row hr).le, le_rfl]
+  have le_at : ∀ {x : ℝ}, (∀ e > 0, ∃ lam, 0 < lam ∧ x - e ≤ sumRows rows fun row => row.n * Row.downCost B c lam row) → (x : EReal) ≤ downAt rows c B := fun {x} H => by
+    by_contra hc
+    obtain ⟨r, h1, h2⟩ := EReal.lt_iff_exists_real_btwn.mp (not_le.mp hc)
+    have h2 := EReal.coe_lt_coe_iff.mp h2
+    obtain ⟨lam, hl, hle⟩ := H (x - r) (by linarith)
+    exact absurd ((EReal.coe_le_coe_iff.mpr (by linarith)).trans (le_iSup (fun lam : Ioi (0:ℝ) => ((sumRows rows fun row => row.n * Row.downCost B c lam row : ℝ) : EReal)) ⟨lam, hl⟩)) (not_le.mpr h1)
+  by_cases hF : ∃ row ∈ rows, Row.EntryGone row
+  swap
+  · -- nobody failed at entry: `lam` small
+    unfold entryLimit
+    rw [ite_eq_right nr, dite_eq_right (by rintro ⟨c, ⟨row, hr, hg, -⟩, -⟩; exact hF ⟨row, hr, hg⟩)]
+    refine le_at (x := 0) fun e he => ?_
+    set K := sumRows rows fun row => if Row.StillThere row ∧ row.l ≤ c then row.n * (exp (B * (c - row.l)) * (1 - exp (-(B * (row.aliveAt - row.l))))) else 0
+    have K0 : 0 ≤ K := List.sum_nonneg fun x hx => by
+      obtain ⟨row, hr, rfl⟩ := List.mem_map.mp hx
+      split_ifs with hh
+      · exact mul_nonneg (hn row hr).le (mul_nonneg (exp_pos _).le (fail_pos (mul_pos hB (sub_pos.mpr hh.1.1))).le)
+      · exact le_rfl
+    refine ⟨e / (K + 1), by positivity, ?_⟩
+    have eq : (sumRows rows fun row => row.n * Row.downCost B c (e / (K + 1)) row) = -(e / (K + 1)) * K := by
+      rw [← SolvedManyPeaksFar.sumRows_const_mul]
+      refine sumRows_congr fun row hr => ?_
+      unfold Row.downCost
+      rw [ite_eq_right (none_late row hr), ite_eq_right (fun hh => hF ⟨row, hr, hh.1⟩)]
+      split_ifs <;> ring
+    rw [eq]
+    have : e / (K + 1) * K ≤ e := by rw [div_mul_eq_mul_div, div_le_iff₀ (by positivity)]; nlinarith
+    linarith
+  · obtain ⟨rc, hrc, hrg, hrl⟩ := hL.2 hF
+    set u := goneAt rows c with hu
+    set v := thereAt rows c with hv
+    have u0 : 0 < u := sum_pos (fun row hr => by split_ifs; exacts [(hn row hr).le, le_rfl]) ⟨rc, hrc, by rw [ite_eq_left ⟨hrg, hrl⟩]; exact hn rc hrc⟩
+    have v0 : 0 ≤ v := sum_nn _
+    have later : ∀ row ∈ rows, Row.StillThere row → c ≤ row.l := fun row hr hs => by
+      by_contra hc
+      exact nr (Or.inr ⟨row, hr, hs, rc, hrc, hrg, by rw [hrl]; exact not_le.mp hc⟩)
+    have lim : entryLimit rows = ((split u v : ℝ) : EReal) := by
+      unfold entryLimit
+      rw [ite_eq_right nr]
+      by_cases hex' : ∃ c, (∃ row ∈ rows, Row.EntryGone row ∧ row.l = c) ∧ ∃ row ∈ rows, Row.StillThere row ∧ row.l = c
+      · rw [dite_eq_left hex']
+        have at_c : hex'.choose = c := by
+          obtain ⟨⟨r1, m1, g1, e1⟩, r2, m2, s2, e2⟩ := hex'.choose_spec
+          exact le_antisymm (e1 ▸ hL.1 r1 m1 g1) (e2 ▸ later r2 m2 s2)
+        rw [at_c]
+      · rw [dite_eq_right hex']
+        have : v = 0 := by
+          rw [hv, thereAt]
+          have e : (sumRows rows fun row => if Row.StillThere row ∧ row.l = c then row.n else 0) = sumRows rows fun _ => 0 := sumRows_congr fun row hr => by
+            rw [ite_eq_right fun hh => hex' ⟨c, ⟨rc, hrc, hrg, hrl⟩, row, hr, hh.1, hh.2⟩]
+          rw [e]; simp [sumRows]
+        rw [this, split_zero]; rfl
+    have bound : ∀ lam, 0 < lam → u * log (1 - exp (-lam)) - lam * v ≤ sumRows rows fun row => row.n * Row.downCost B c lam row := fun lam hl => by
+      rw [hu, hv, goneAt, thereAt, mul_comm _ (log _), ← SolvedManyPeaksFar.sumRows_const_mul, ← SolvedManyPeaksFar.sumRows_const_mul, ← sumRows_sub]
+      refine sumRows_le fun row hr => ?_
+      unfold Row.downCost
+      rw [ite_eq_right (none_late row hr)]
+      by_cases h2 : Row.EntryGone row
+      · have ns : ¬(Row.StillThere row ∧ row.l = c) := fun hh => not_both row hh.1 h2
+        have ns' : ¬(Row.StillThere row ∧ row.l ≤ c) := fun hh => not_both row hh.1 h2
+        by_cases e : row.l = c
+        · rw [ite_eq_left ⟨h2, e⟩, ite_eq_right ns, ite_eq_left ⟨h2, e.ge⟩, e]; exact le_of_eq (by simp; ring)
+        · rw [ite_eq_right (fun hh => e hh.2), ite_eq_right ns, ite_eq_right (fun hh => e (le_antisymm (hL.1 row hr h2) hh.2)), ite_eq_right ns']; simp
+      · have nf : ¬(Row.EntryGone row ∧ row.l = c) := fun hh => h2 hh.1
+        have nf' : ¬(Row.EntryGone row ∧ c ≤ row.l) := fun hh => h2 hh.1
+        rw [ite_eq_right nf, ite_eq_right nf']
+        by_cases h1 : Row.StillThere row ∧ row.l = c
+        · rw [ite_eq_left h1, ite_eq_left ⟨h1.1, h1.2.le⟩, h1.2]
+          have q0 : 0 ≤ lam * row.n * exp (-(B * (row.aliveAt - c))) := by have := hn row hr; positivity
+          simp only [sub_self, mul_zero, exp_zero, mul_one, zero_sub]
+          linarith
+        · rw [ite_eq_right h1, ite_eq_right (fun hh => h1 ⟨hh.1, le_antisymm hh.2 (later row hr hh.1)⟩)]; simp
+    rw [lim]
+    refine le_at fun e he => ?_
+    rcases v0.eq_or_lt with hv0 | hv0
+    · -- none to run on: `lam` large
+      have t : Tendsto (fun lam : ℝ => u * log (1 - exp (-lam))) atTop (𝓝 (u * log (1 - 0))) :=
+        (((tendsto_exp_neg_atTop_nhds_zero.const_sub 1).log (by norm_num))).const_mul u
+      rw [sub_zero, log_one, mul_zero] at t
+      obtain ⟨lam, h1, h2⟩ := ((t.eventually (lt_mem_nhds (show -e < 0 by linarith))).and (eventually_gt_atTop 0)).exists
+      refine ⟨lam, h2, ?_⟩
+      have := bound lam h2
+      rw [← hv0, split_zero]; rw [← hv0, mul_zero] at this; linarith
+    · -- the best split
+      have uv : 0 < u + v := by positivity
+      refine ⟨-log (v / (u + v)), neg_pos.mpr (log_neg (by positivity) ((div_lt_one uv).mpr (by linarith))), ?_⟩
+      have := bound (-log (v / (u + v))) (neg_pos.mpr (log_neg (by positivity) ((div_lt_one uv).mpr (by linarith))))
+      rw [neg_neg, exp_log (by positivity), show 1 - v / (u + v) = u / (u + v) by field_simp; ring] at this
+      refine le_trans ?_ this
+      unfold split; linarith
+
+/-- **Lemma 2** of solved_gompertz.rst, the limit: if `c` is the last start of the rows found failed, with `p = l` and `q < r = ∞` (any age if there are none), then `E₂(B)` tends to `R` as `B` grows, or to minus infinity where `R` is ruled out
+(`entryLimit`). -/
+theorem down_tends (h : ∀ row ∈ rows, row.Legal) {c : ℝ} (hL : LastEntry rows c) : Tendsto (downAt rows c) atTop (𝓝 (entryLimit rows)) := by
+  refine tendsto_order.mpr ⟨fun a ha => ?_, fun a ha => ?_⟩
+  · filter_upwards [eventually_gt_atTop 0] with B hB using ha.trans_le (down_at_least h hL hB)
+  · obtain ⟨M, h1, h2⟩ := EReal.lt_iff_exists_real_btwn.mp ha
+    obtain ⟨M', h3, h4⟩ := EReal.lt_iff_exists_real_btwn.mp h2
+    have h3 := EReal.coe_lt_coe_iff.mp h3
+    filter_upwards [down_at_most h hL M h1.le (M' - M) (by linarith)] with B hB
+    refine lt_of_le_of_lt (iSup_le fun lam => ?_) h4
+    exact EReal.coe_le_coe_iff.mpr (by have := hB.2.2 lam lam.2; linarith)
+
+/-! ## The ceilings that serve -/
+
+/-- From some `B` on Lemma 2 shows `E₂(B)` itself. -/
+lemma down_shown (h : ∀ row ∈ rows, row.Legal) {c : ℝ} (hL : LastEntry rows c) : ∀ᶠ B in atTop, 0 < B ∧ (∀ row ∈ rows, row.exact = 1 → 1 ≤ B * (row.aliveAt - row.l)) ∧ downAt rows c B ≠ ⊤ := by
+  obtain ⟨M, hM⟩ : ∃ M : ℝ, entryLimit rows ≤ M := by
+    classical
+    by_cases ht : entryLimit rows = ⊤
+    · unfold entryLimit at ht
+      split_ifs at ht
+      · exact absurd ht bot_ne_top
+      · exact absurd ht (EReal.coe_ne_top _)
+      · exact absurd ht EReal.zero_ne_top
+    · exact ⟨(entryLimit rows).toReal, EReal.le_coe_toReal ht⟩
+  filter_upwards [down_at_most h hL M hM 1 one_pos] with B hB
+  exact ⟨hB.1, hB.2.1, ne_top_of_le_ne_top (EReal.coe_ne_top (M + 1)) (iSup_le fun lam => EReal.coe_le_coe_iff.mpr (hB.2.2 lam lam.2))⟩
+
+/-- A ceiling with one age: `E₂(B)`, or infinite as long as `B d < 1` for some exact failure. -/
+noncomputable def shownAt (rows : List Row) (c B : ℝ) : EReal := by
+  classical exact if 0 < B ∧ ∀ row ∈ rows, row.exact = 1 → 1 ≤ B * (row.aliveAt - row.l) then downAt rows c B else ⊤
+
+lemma shown_above (h : ∀ row ∈ rows, row.Legal) (c : ℝ) {B b : ℝ} (hb : b ≤ -B) : (gHighest rows b : EReal) ≤ shownAt rows c B := by
+  classical
+  unfold shownAt
+  split_ifs with hB
+  · by_contra hc
+    obtain ⟨V, h1, h2⟩ := EReal.lt_iff_exists_real_btwn.mp (not_le.mp hc)
+    have := (down_above h hb).trans (sInf_le (show (V : EReal) ∈ {V : EReal | ∃ V' : ℝ, DownBound rows B V' ∧ V = V'} from
+      ⟨V, ⟨c, hB.1, hB.2, fun lam hl => EReal.coe_le_coe_iff.mp ((le_iSup (fun lam : Ioi (0:ℝ) => ((sumRows rows fun row => row.n * Row.downCost B c lam row : ℝ) : EReal)) ⟨lam, hl⟩).trans h1.le)⟩, rfl⟩))
+    exact absurd this (not_le.mpr h2)
+  · exact le_top
+
+/-- **What the package takes**: the least over a few ages `c`, if the page's is one of them. -/
+theorem few_serve (h : ∀ row ∈ rows, row.Legal) (S : Finset ℝ) (hS : ∃ c ∈ S, LastEntry rows c) : EndCeiling rows fun B => ⨅ c ∈ S, shownAt rows c B where
+  above B b _ hb := le_iInf₂ fun c _ => shown_above h c hb
+  near := by
+    obtain ⟨c, hc, hL⟩ := hS
+    refine ⟨c, hL, ?_⟩
+    filter_upwards [down_shown h hL] with B hB
+    refine (iInf₂_le c hc).trans (le_of_eq ?_)
+    classical
+    unfold shownAt; rw [ite_eq_left ⟨hB.1, hB.2.1⟩]
+
+/-- So does the least over all ages. -/
+theorem least_serves (h : ∀ row ∈ rows, row.Legal) : EndCeiling rows (downCeiling rows) where
+  above _ _ _ hb := down_above h hb
+  near := by
+    obtain ⟨c, hL⟩ := last_entry_there rows
+    refine ⟨c, hL, ?_⟩
+    filter_upwards [down_shown h hL] with B hB
+    refine EReal.le_of_forall_lt_iff_le.mp fun V hV => ?_
+    exact sInf_le ⟨V, ⟨c, hB.1, hB.2.1, fun lam hl => EReal.coe_le_coe_iff.mp ((le_iSup (fun lam : Ioi (0:ℝ) => ((sumRows rows fun row => row.n * Row.downCost B c lam row : ℝ) : EReal)) ⟨lam, hl⟩).trans hV.le)⟩, rfl⟩
+
 end Surpyval.SolvedGompertzDown
 
 #print axioms Surpyval.SolvedGompertzDown.down_above
 #print axioms Surpyval.SolvedGompertzDown.down_tends
+#print axioms Surpyval.SolvedGompertzDown.few_serve

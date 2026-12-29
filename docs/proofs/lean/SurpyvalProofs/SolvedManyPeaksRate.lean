@@ -204,7 +204,7 @@ lemma tangent_above {g : ℝ → ℝ} (hc : ConcaveOn ℝ (Ioi 0) g) {x y d : �
 `1 = x 0 < x 1 < … < x m`, at least `-S'` at 1, and `S m < 0`, no rate adds more than the larger of the sum of
 `max (S i) 0 * (x (i + 1) / x i - 1)` and `max S' 0`. -/
 theorem steps_gain {g g' : ℝ → ℝ} (hc : ConcaveOn ℝ (Ioi 0) g) (hd : ∀ x, 0 < x → HasDerivAt g (g' x) x) {x S : ℕ → ℝ} {m : ℕ} {S' : ℝ}
-    (h0 : x 0 = 1) (hx : ∀ i < m, x i < x (i + 1)) (hS : ∀ i ≤ m, g' (x i) * x i ≤ S i) (hS' : -S' ≤ g' 1) (hm : S m < 0) {y : ℝ}
+    (h0 : x 0 = 1) (hx : ∀ i < m, x i < x (i + 1)) (hS : ∀ i ≤ m, g' (x i) * x i ≤ S i) (hS' : -S' ≤ g' 1) (hm : S m ≤ 0) {y : ℝ}
     (hy : 0 < y) : g y ≤ g 1 + max (∑ i ∈ Finset.range m, max (S i) 0 * (x (i + 1) / x i - 1)) (max S' 0) := by
   have pos : ∀ i ≤ m, 1 ≤ x i := by
     intro i
@@ -250,14 +250,14 @@ theorem steps_gain {g g' : ℝ → ℝ} (hc : ConcaveOn ℝ (Ioi 0) g) (hd : ∀
     · exact steps m le_rfl y h h₁
     · have hp : 0 < x m := one_pos.trans_le (pos m le_rfl)
       have h₂ := tangent_above hc hp hy (hd (x m) hp)
-      have h₃ : g' (x m) < 0 := neg_of_mul_neg_left ((hS m le_rfl).trans_lt hm) hp.le
-      have h₄ : g' (x m) * (y - x m) ≤ 0 := mul_nonpos_of_nonpos_of_nonneg h₃.le (by linarith)
+      have h₃ : g' (x m) ≤ 0 := nonpos_of_mul_nonpos_left ((hS m le_rfl).trans hm) hp
+      have h₄ : g' (x m) * (y - x m) ≤ 0 := mul_nonpos_of_nonpos_of_nonneg h₃ (by linarith)
       linarith [steps m le_rfl (x m) (pos m le_rfl) le_rfl]
 
 /-- **Lemma 4 (b)** of solved_many_peaks.rst, for the rows: `S i` at least the slope in `log x` at the rate `x i` times that of the line. -/
 theorem rows_steps_gain (h : ∀ row ∈ rows, row.Legal) (hb : 0 < b) (hk : 0 < k) {x S : ℕ → ℝ} {m : ℕ} {S' : ℝ}
     (h0 : x 0 = 1) (hx : ∀ i < m, x i < x (i + 1)) (hS : ∀ i ≤ m, (sumRows rows fun row => row.inRate b (x i * k)) ≤ S i)
-    (hS' : -S' ≤ sumRows rows fun row => row.inRate b k) (hm : S m < 0) {y : ℝ} (hy : 0 < y) :
+    (hS' : -S' ≤ sumRows rows fun row => row.inRate b k) (hm : S m ≤ 0) {y : ℝ} (hy : 0 < y) :
     (sumRows rows fun row => row.valueAt b (y * k)) ≤ (sumRows rows fun row => row.valueAt b k) +
       max (∑ i ∈ Finset.range m, max (S i) 0 * (x (i + 1) / x i - 1)) (max S' 0) := by
   have pos : ∀ i ≤ m, 0 < x i := by
@@ -275,6 +275,25 @@ theorem rows_steps_gain (h : ∀ row ∈ rows, row.Legal) (hb : 0 < b) (hk : 0 <
   have := steps_gain (conc_rate h hb hk) d h0 hx (S := S) (S' := S') (fun i hi => ?_) (by simpa using hS') hm hy
   · simpa using this
   · rw [div_mul_cancel₀ _ (pos i hi).ne']; exact hS i hi
+
+open Classical in
+/-- **What a better rate adds at most** to the rates `K b`, at all shapes in `I`: `add` is one of the numbers of Lemma 4. By (a) it is `s ^ 2 / (2 μ)`, with `s` at least the slope in the log of the rate in size, `μ` at most the sum of the lemma, and
+`s ≤ f μ`. By (b) it is the sum of the steps to the rates `x i K b`, with the slope at each at most `S i` and at the last not above 0, or with no step at all, where the slope at `K b` is not above 0, what the way down to the rate 0 adds. -/
+def Adds (rows : List Row) (I : Set ℝ) (K : ℝ → ℝ) (add : ℝ) : Prop :=
+  (∃ (s f μ : ℝ) (most least : Row → ℝ), (∀ b ∈ I, |sumRows rows fun row => row.inRate b (K b)| ≤ s) ∧ (∀ b ∈ I, ∀ row ∈ rows, ∀ q : ℝ, row.goneBy = q → K b * hazSize row.aliveAt q b ≤ most row) ∧
+    (∀ b ∈ I, ∀ row ∈ rows, ∀ r : ℝ, row.r = r → 0 < least row ∧ least row ≤ K b * hazSize row.l r b) ∧ 0 < μ ∧
+    μ ≤ (sumRows rows fun row => if row.exact = 1 ∨ row.goneBy ≠ ⊤ then Row.leastBend row f (most row) (least row) else 0) ∧ s ≤ f * μ ∧ add = s ^ 2 / (2 * μ)) ∨
+  ∃ (m : ℕ) (x S : ℕ → ℝ) (S' : ℝ), x 0 = 1 ∧ (∀ i < m, x i < x (i + 1)) ∧ (∀ b ∈ I, ∀ i ≤ m, (sumRows rows fun row => row.inRate b (x i * K b)) ≤ S i) ∧ (∀ b ∈ I, -S' ≤ sumRows rows fun row => row.inRate b (K b)) ∧ S m ≤ 0 ∧
+    add = max (∑ i ∈ Finset.range m, max (S i) 0 * (x (i + 1) / x i - 1)) (max S' 0)
+
+/-- **Lemma 4**: no rate is higher than `K b` by more than that. -/
+theorem adds_above (h : ∀ row ∈ rows, row.Legal) {I : Set ℝ} {K : ℝ → ℝ} {add : ℝ} (hA : Adds rows I K add) (hI : b ∈ I) (hb : 0 < b) (hK : 0 < K b) (hk : 0 < k) :
+    (sumRows rows fun row => row.valueAt b k) ≤ (sumRows rows fun row => row.valueAt b (K b)) + add := by
+  classical
+  have e : k = k / K b * K b := by rw [div_mul_cancel₀ _ hK.ne']
+  rcases hA with ⟨s, f, μ, most, least, hs, hmost, hleast, hμ, hμ', hsf, rfl⟩ | ⟨m, x, S, S', h0, hx, hS, hS', hm, rfl⟩
+  · rw [e]; exact better_rate_adds h hb hK most least (hmost b hI) (hleast b hI) hμ (by convert hμ') (hs b hI) hsf (div_pos hk hK)
+  · rw [e]; exact rows_steps_gain h hb hK h0 hx (hS b hI) (hS' b hI) hm (div_pos hk hK)
 
 end Surpyval.SolvedManyPeaksRate
 

@@ -6,7 +6,7 @@ import SurpyvalProofs.LimitRows
 
 The small shapes of Lemma 5 of `docs/proofs/solved_many_peaks.rst`, for the rows of a Weibull with (D). `lowerCeiling rows v` is the least that
 Theorem 11 (a) of the counting page shows for the shapes in `(0, v]` (`LowerBound`): a rate that is held, `θ` itself or `θ b`, a bound of
-the log-likelihood at it, and what a better rate adds by the slopes there and at one larger rate.
+the log-likelihood at it, and what a better rate adds by any of the ways of Lemma 4.
 
 * `lower_above`: no value on `(0, v]` is above it.
 * `lower_tends`: as `v` goes to 0 its upper limit is not above that of `ℓ*`.
@@ -26,13 +26,17 @@ noncomputable def heldRate (own : Bool) (c b : ℝ) : ℝ := if own then c * b e
 lemma heldRate_pos {own : Bool} {c b : ℝ} (hc : 0 < c) (hb : 0 < b) : 0 < heldRate own c b := by
   unfold heldRate; split <;> positivity
 
-/-- What Theorem 11 (a) of the counting page shows on `(0, v]`, a number `V`: the log-likelihood at the held rate is at most `W`, its slope in the
-log of the rate is between `-D` and `U` there, and below 0 at the rate `x` times as large. -/
+/-- The row says no more than that its unit was found failed, watched from the start: it adds at most 0. -/
+def _root_.Surpyval.Row.FoundOnly (row : Row) : Prop := row.l = 0 ∧ row.aliveAt = 0
+
+open Classical in
+/-- The rows without those. -/
+noncomputable def others (rows : List Row) : List Row := rows.filter fun row => ¬Row.FoundOnly row
+
+/-- What Theorem 11 (a) of the counting page shows on `(0, v]`, a number `V`: the log-likelihood at the held rate is at most `W`, and a better rate adds at most `add`, by any of the ways of Lemma 4. Rows that add at most 0 (`Row.FoundOnly`) may be left
+out. -/
 def LowerBound (rows : List Row) (v V : ℝ) : Prop :=
-  ∃ (own : Bool) (c x W U D : ℝ), 0 < c ∧ 1 < x ∧
-    (∀ b, 0 < b → b ≤ v → (sumRows rows fun row => row.valueAt b (heldRate own c b)) ≤ W ∧
-      (sumRows rows fun row => row.inRate b (heldRate own c b)) ≤ U ∧ -D ≤ (sumRows rows fun row => row.inRate b (heldRate own c b)) ∧
-      (sumRows rows fun row => row.inRate b (x * heldRate own c b)) < 0) ∧ V = W + max (max U 0 * (x - 1)) (max D 0)
+  ∃ (some : List Row) (own : Bool) (c W add : ℝ), (some = rows ∨ some = others rows) ∧ 0 < c ∧ (∀ b ∈ Ioc 0 v, (sumRows some fun row => row.valueAt b (heldRate own c b)) ≤ W) ∧ Adds some (Ioc 0 v) (heldRate own c) add ∧ V = W + add
 
 /-- The ceiling below the lower end: the least of these numbers, and none (infinite) where there is none. -/
 noncomputable def lowerCeiling (rows : List Row) (v : ℝ) : EReal := sInf {V | ∃ V' : ℝ, LowerBound rows v V' ∧ V = V'}
@@ -47,19 +51,82 @@ lemma highest_le (h : ∀ row ∈ rows, row.Legal) {b V : ℝ} (hb : 0 < b) (hV 
   change logLik rows alpha b ≤ V
   rw [e]; exact hV _ hk
 
+lemma foundOnly_adds (h : row.Legal) (hf : Row.FoundOnly row) {b k : ℝ} (hb : 0 < b) (hk : 0 < k) : row.valueAt b k ≤ 0 := by
+  obtain ⟨hn, hl, hla, hag, hlr, hkind⟩ := row.parts h
+  obtain ⟨h1, h2⟩ := hf
+  have ex : row.exact = 0 := by
+    obtain ⟨seen, l, r, n⟩ := row
+    cases seen with
+    | failedAt x => exact absurd h.2.2.1 (by have : l = 0 := h1; have : x = 0 := h2; simp_all)
+    | running x => rfl
+    | failedBy x => rfl
+    | failedBetween a b => rfl
+  have gr : row.goneBy ≤ row.r := by
+    rcases hkind with ⟨h₁, -⟩ | ⟨-, h₂⟩
+    · rw [h₁] at ex; exact absurd ex one_ne_zero
+    · exact h₂
+  unfold Row.valueAt
+  refine mul_nonpos_of_nonneg_of_nonpos hn.le ?_
+  have z0 : hazSize row.l row.aliveAt b = 0 := by rw [h1, h2]; simp [hazSize]
+  rw [ex, z0]
+  rw [h2] at hag ⊢
+  rw [h1] at hlr ⊢
+  generalize row.goneBy = q at *
+  generalize row.r = r at *
+  have size : ∀ {x : ℝ}, 0 < x → 0 < k * hazSize 0 x b := fun hx => mul_pos hk (hazSize_pos le_rfl hx hb)
+  have neg : ∀ {x : ℝ}, 0 < x → 0 < 1 - exp (-(k * hazSize 0 x b)) := fun hx => sub_pos.mpr (exp_lt_one_iff.mpr (neg_neg_of_pos (size hx)))
+  induction r with
+  | top =>
+    induction q with
+    | top => simp [onEnd]
+    | coe q =>
+      have q0 : 0 < q := WithTop.coe_lt_coe.mp hag
+      have := log_nonpos (neg q0).le (by linarith [exp_pos (-(k * hazSize 0 q b))])
+      simp only [onEnd]; linarith
+  | coe r =>
+    induction q with
+    | top => exact absurd gr (not_le.mpr (WithTop.coe_lt_top r))
+    | coe q =>
+      have q0 : 0 < q := WithTop.coe_lt_coe.mp hag
+      have qr : q ≤ r := WithTop.coe_le_coe.mp gr
+      have m : k * hazSize 0 q b ≤ k * hazSize 0 r b := by
+        refine mul_le_mul_of_nonneg_left ?_ hk.le
+        unfold hazSize
+        have := rpow_le_rpow q0.le qr hb.le
+        gcongr
+      have := log_le_log (neg q0) (show 1 - exp (-(k * hazSize 0 q b)) ≤ 1 - exp (-(k * hazSize 0 r b)) by have := exp_le_exp.mpr (neg_le_neg m); linarith)
+      simp only [onEnd]; linarith
+
+lemma others_above (h : ∀ row ∈ rows, row.Legal) {b k : ℝ} (hb : 0 < b) (hk : 0 < k) : (sumRows rows fun row => row.valueAt b k) ≤ sumRows (others rows) fun row => row.valueAt b k := by
+  classical
+  unfold others
+  induction rows with
+  | nil => simp [sumRows]
+  | cons r rows ih =>
+    have ih := ih fun row hr => h row (List.mem_cons_of_mem _ hr)
+    by_cases hf : Row.FoundOnly r
+    · have := foundOnly_adds (h r List.mem_cons_self) hf hb hk
+      rw [List.filter_cons_of_neg (by simpa using hf)]
+      simp only [sumRows, List.map_cons, List.sum_cons] at ih ⊢; linarith
+    · rw [List.filter_cons_of_pos (by simpa using hf)]
+      simp only [sumRows, List.map_cons, List.sum_cons] at ih ⊢; linarith
+
 /-- **Lemma 5** of solved_many_peaks.rst, the lower end: `E₀(v)` is not below `ℓ*` on `(0, v]`. -/
 theorem lower_above (h : ∀ row ∈ rows, row.Legal) {v b : ℝ} (hb : 0 < b) (hbv : b ≤ v) : (highest rows b : EReal) ≤ lowerCeiling rows v := by
   refine le_sInf ?_
-  rintro _ ⟨V, ⟨own, c, x, W, U, D, hc, hx, hall, rfl⟩, rfl⟩
-  obtain ⟨hW, hU, hD, hneg⟩ := hall b hb hbv
+  rintro _ ⟨V, ⟨some, own, c, W, add, hsome, hc, hW, hadd, rfl⟩, rfl⟩
   refine EReal.coe_le_coe_iff.mpr (highest_le h hb fun k hk => ?_)
   have hr := heldRate_pos (own := own) hc hb
-  have := rows_steps_gain h hb hr (x := fun i => if i = 0 then 1 else x) (S := fun i => if i = 0 then U else (sumRows rows fun row => row.inRate b (x * heldRate own c b)))
-    (m := 1) (S' := D) (by simp) (by intro i hi; interval_cases i; simpa using hx)
-    (by intro i hi; interval_cases i <;> simp [hU]) (by simpa using hD) (by simpa using hneg) (div_pos hk hr)
-  rw [div_mul_cancel₀ _ hr.ne'] at this
-  simp only [Finset.sum_range_one, ite_true, zero_add, one_ne_zero, ite_false, div_one] at this
-  linarith
+  have hs : ∀ row ∈ some, row.Legal := by
+    rcases hsome with rfl | rfl
+    · exact h
+    · exact fun row hr => h row (List.mem_of_mem_filter hr)
+  have up : (sumRows rows fun row => row.valueAt b k) ≤ sumRows some fun row => row.valueAt b k := by
+    rcases hsome with rfl | rfl
+    · exact le_rfl
+    · exact others_above h hb hk
+  have := adds_above hs hadd ⟨hb, hbv⟩ hb hr hk
+  linarith [hW b ⟨hb, hbv⟩]
 
 /-! ## The slopes as the shape goes to 0 -/
 
@@ -447,11 +514,13 @@ theorem lower_tends (h : ∀ row ∈ rows, row.Legal) (hD : Apart rows) :
     have e₃ := l₂.eventually (gt_mem_nhds h₃)
     filter_upwards [down_to_0 (hW.and (e₁.and (e₂.and e₃)))] with v hv
     refine sInf_le_of_le ⟨W + max (max (η / (x - 1)) 0 * (x - 1)) (max η 0),
-      ⟨own, c, x, W, η / (x - 1), η, hc, hx, fun b hb hbv => ?_, rfl⟩, rfl⟩ ?_
-    · obtain ⟨g₁, g₂, g₃, g₄⟩ := hv b hb hbv
-      refine ⟨g₁, g₂.le, g₃.le, ?_⟩
-      have : x * heldRate own c b = heldRate own (x * c) b := by unfold heldRate; split_ifs <;> ring
-      rw [this]; exact g₄
+      ⟨rows, own, c, W, _, Or.inl rfl, hc, fun b hb => (hv b hb.1 hb.2).1, Or.inr ⟨1, fun i => if i = 0 then 1 else x, fun i => if i = 0 then η / (x - 1) else 0, η, by simp, ?_, fun b hb i hi => ?_, fun b hb => (hv b hb.1 hb.2).2.2.1.le, by simp, by simp⟩, rfl⟩, rfl⟩ ?_
+    · intro i hi; interval_cases i; simpa using hx
+    · obtain ⟨g₁, g₂, g₃, g₄⟩ := hv b hb.1 hb.2
+      interval_cases i
+      · simpa using g₂.le
+      · have : x * heldRate own c b = heldRate own (x * c) b := by unfold heldRate; split_ifs <;> ring
+        simp only [one_ne_zero, ite_false, this]; exact g₄.le
     · refine EReal.coe_le_coe_iff.mpr (add_le_add le_rfl (max_le (le_of_eq ?_) (max_le le_rfl hη.le)))
       rw [max_eq_left (by positivity), div_mul_cancel₀ _ hx'.ne']
   have values : ∀ c, 0 < c → (∃ L, Tendsto (fun b => sumRows rows fun row => row.valueAt b (heldRate own c b)) (𝓝[>] 0) (𝓝 L)) ∨

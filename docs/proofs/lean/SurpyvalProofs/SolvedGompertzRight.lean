@@ -4,7 +4,7 @@ import SurpyvalProofs.SolvedGompertzMethod
 /-!
 # Theorem 1 of the page on the best Gompertz
 
-`docs/proofs/solved_gompertz.rst`. The method of `SolvedGompertzMethod.lean` on the curve `ℓ*` of the rows (`gHighest`), with the ceiling of Lemma 2 beyond the lower end (`downCeiling`), that of the first page
+`docs/proofs/solved_gompertz.rst`. The method of `SolvedGompertzMethod.lean` on the curve `ℓ*` of the rows (`gHighest`), with any ceiling beyond the lower end that Lemma 2 gives (`EndCeiling`: the least over a few ages `c`, or over all), that of the first page
 beyond the upper one (`gUpperCeiling`: a Gompertz that rises is a Weibull on the ages `e ^ y`), and on the pieces any ceilings that do what the page says that the theorem needs (`GPieceCeiling`). Those of Lemma 1 do
 (`gomp_second_order_serves`).
 
@@ -136,16 +136,20 @@ theorem gomp_second_order_serves (h : ∀ row ∈ rows, row.Legal) (hD : Apart r
 /-! ## The theorem -/
 
 /-- The curve of the rows, with these ceilings, is one for which the method is right and ends. `best` is `B^∞`: it is not below `R` (`entryLimit`). -/
-theorem gomp_ceilings (h : ∀ row ∈ rows, row.Legal) (hD : Apart rows) {U : ℝ → ℝ → ℝ} {best : EReal} (hU : GPieceCeiling rows U best) (hR : entryLimit rows ≤ best) :
-    SolvedGompertzMethod.Ceilings (gHighest rows) U (fun v => downCeiling rows (-v)) (gUpperCeiling rows) best where
+theorem gomp_ceilings (h : ∀ row ∈ rows, row.Legal) (hD : Apart rows) {U : ℝ → ℝ → ℝ} {E : ℝ → EReal} {best : EReal} (hU : GPieceCeiling rows U best) (hE : EndCeiling rows E) (hR : entryLimit rows ≤ best) :
+    SolvedGompertzMethod.Ceilings (gHighest rows) U (fun v => E (-v)) (gUpperCeiling rows) best where
   smooth := gHighest_smooth h hD
   above := hU.above
   tends := hU.tends
-  above₀ := fun v b _ hbv => down_above h (by linarith)
+  above₀ := fun v b hv hbv => hE.above (-v) b (by linarith) (by linarith)
   above₁ := fun v b hv hvb => by
     rw [gHighest_rising h hD (hv.trans_le hvb), EReal.coe_add]
     exact add_le_add_left (upper_above (onExp_legal h) hv hvb) _
-  tends₀ := fun M _ hbM η hη => tendsto_neg_atBot_atTop.eventually ((down_tends h).1 M (hR.trans hbM) η hη)
+  tends₀ := fun M _ hbM η hη => by
+    obtain ⟨c, hL, near⟩ := hE.near
+    have key : ∀ᶠ B : ℝ in atTop, E B ≤ ((M + η : ℝ) : EReal) := by
+      filter_upwards [near, down_at_most h hL M (hR.trans hbM) η hη] with B h1 h2 using h1.trans (downAt_le h2)
+    exact (tendsto_neg_atBot_atTop (G := ℝ)).eventually key
   tends₁ := fun M hM _ η hη => by
     have h₁ : ∀ᶠ b in atTop, highest (rows.map Row.onExp) b ≤ M - knownAges rows := by
       filter_upwards [hM, eventually_gt_atTop 0] with b h₁ hb
@@ -154,8 +158,9 @@ theorem gomp_ceilings (h : ∀ row ∈ rows, row.Legal) (hD : Apart rows) {U : �
     refine (add_le_add_left hv _).trans (le_of_eq ?_)
     rw [← EReal.coe_add]; congr 1; ring
   some₀ := by
-    obtain ⟨B, hB, hne⟩ := (down_tends h).2
-    exact ⟨-B, by linarith, by rwa [neg_neg]⟩
+    obtain ⟨c, hL, near⟩ := hE.near
+    obtain ⟨B, h1, h2⟩ := (near.and (down_shown h hL)).exists
+    exact ⟨-B, by linarith [h2.1], by rw [neg_neg]; exact ne_top_of_le_ne_top h2.2.2 h1⟩
   some₁ := by
     obtain ⟨v, hv, hne⟩ := (upper_tends (onExp_legal h) (onExp_apart hD)).2
     exact ⟨v, hv, (EReal.add_lt_top hne (EReal.coe_ne_top _)).ne⟩
@@ -180,25 +185,25 @@ lemma gSame_bound (h : ∀ row ∈ rows, row.Legal) (hD : Apart rows) {L : ℝ} 
 
 /-- The likelihood is bounded: `L` is a number. -/
 theorem gomp_bounded (h : ∀ row ∈ rows, row.Legal) (hD : Apart rows) : ∃ L, IsLUB (gValues rows) L := by
-  have hc := gomp_ceilings h hD (gomp_second_order_serves h hD (entryLimit rows)) le_rfl
+  have hc := gomp_ceilings h hD (gomp_second_order_serves h hD (entryLimit rows)) (least_serves h) le_rfl
   exact ⟨_, (gSame_bound h hD).mp (isLUB_csSup (range_nonempty _) (line_curve_bounded hc))⟩
 
-variable {U : ℝ → ℝ → ℝ} {best : EReal} {L ε : ℝ}
+variable {U : ℝ → ℝ → ℝ} {E : ℝ → EReal} {best : EReal} {L ε : ℝ}
 
 /-- **Theorem 1** of solved_gompertz.rst, that the method is right: when it stops, `L - ε ≤ H ≤ L`, and no Gompertz, whether its hazard rises, falls or is level, has a log-likelihood above `H + ε`. -/
-theorem gomp_right (h : ∀ row ∈ rows, row.Legal) (hD : Apart rows) (hU : GPieceCeiling rows U best) (hR : entryLimit rows ≤ best) (hL : IsLUB (gValues rows) L) (hbest : best ≤ L)
+theorem gomp_right (h : ∀ row ∈ rows, row.Legal) (hD : Apart rows) (hU : GPieceCeiling rows U best) (hE : EndCeiling rows E) (hR : entryLimit rows ≤ best) (hL : IsLUB (gValues rows) L) (hbest : best ≤ L)
     (hε : 0 < ε) {s t : State} (hs : SolvedGompertzMethod.Begins (gHighest rows) best s)
-    (hgo : Relation.ReflTransGen (SolvedGompertzMethod.Goes (gHighest rows) U (fun v => downCeiling rows (-v)) (gUpperCeiling rows) ε) s t)
-    {H : ℝ} (hlook : SolvedGompertzMethod.Looked (gHighest rows) t H) (hstop : Stops U (fun v => downCeiling rows (-v)) (gUpperCeiling rows) ε t H) :
+    (hgo : Relation.ReflTransGen (SolvedGompertzMethod.Goes (gHighest rows) U (fun v => E (-v)) (gUpperCeiling rows) ε) s t)
+    {H : ℝ} (hlook : SolvedGompertzMethod.Looked (gHighest rows) t H) (hstop : Stops U (fun v => E (-v)) (gUpperCeiling rows) ε t H) :
     L - ε ≤ H ∧ H ≤ L ∧ ∀ b k, 0 < k → gompLogLik rows b k ≤ H + ε := by
-  obtain ⟨h₁, h₂, h₃⟩ := line_method_right (gomp_ceilings h hD hU hR) ((gSame_bound h hD).mpr hL) hbest hs hgo hlook hε hstop
+  obtain ⟨h₁, h₂, h₃⟩ := line_method_right (gomp_ceilings h hD hU hE hR) ((gSame_bound h hD).mpr hL) hbest hs hgo hlook hε hstop
   exact ⟨h₂, h₃, fun b k hk => (gLik_le_highest h hD hk).trans (h₁ b)⟩
 
 /-- **Theorem 1** of solved_gompertz.rst, that the method stops: for every `ε > 0` there is no way for it to go on without end, however the values that raise `H` besides are chosen. -/
-theorem gomp_ends (h : ∀ row ∈ rows, row.Legal) (hD : Apart rows) (hU : GPieceCeiling rows U best) (hR : entryLimit rows ≤ best) (hL : IsLUB (gValues rows) L) (hbest : best ≤ L) (hε : 0 < ε) :
+theorem gomp_ends (h : ∀ row ∈ rows, row.Legal) (hD : Apart rows) (hU : GPieceCeiling rows U best) (hE : EndCeiling rows E) (hR : entryLimit rows ≤ best) (hL : IsLUB (gValues rows) L) (hbest : best ≤ L) (hε : 0 < ε) :
     ¬∃ s : ℕ → State, SolvedGompertzMethod.Begins (gHighest rows) best (s 0) ∧
-      ∀ n, SolvedGompertzMethod.Goes (gHighest rows) U (fun v => downCeiling rows (-v)) (gUpperCeiling rows) ε (s n) (s (n + 1)) :=
-  line_method_ends (gomp_ceilings h hD hU hR) ((gSame_bound h hD).mpr hL) hbest hε
+      ∀ n, SolvedGompertzMethod.Goes (gHighest rows) U (fun v => E (-v)) (gUpperCeiling rows) ε (s n) (s (n + 1)) :=
+  line_method_ends (gomp_ceilings h hD hU hE hR) ((gSame_bound h hD).mpr hL) hbest hε
 
 end Surpyval.SolvedGompertzRight
 

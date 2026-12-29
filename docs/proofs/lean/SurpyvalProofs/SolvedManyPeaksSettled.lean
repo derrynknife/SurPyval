@@ -1,10 +1,11 @@
 import SurpyvalProofs.SolvedManyPeaksRanges
+import SurpyvalProofs.SolvedManyPeaksZero
 
 /-!
 # Every short stretch is settled
 
 For Theorem 4 (b) and (c) of `docs/proofs/solved_many_peaks.rst`. `FlatShape rows b`: at the shape `b` some rate has both slopes 0, so `ℓ*` has the slope 0 at a
-best rate above 0. `Settled rows u v`: the stretch is of the first, second or third kind of the counting page's Theorem 18 (c).
+best rate above 0. `Settled rows u v`: the stretch is shown to be of the first, second or third kind of the counting page's Theorem 18 (c), the first by one of the two tests of its (d) (`Tested`).
 
 * `settled_near`: near a shape where the two conditions (2) and (3) of the page hold, every short stretch is settled, but for one with such a shape at an end; and
   there is no other such shape near it.
@@ -23,8 +24,18 @@ variable {rows : List Row}
 /-- Both slopes are 0 at the shape `b` and some rate. -/
 def FlatShape (rows : List Row) (b : ℝ) : Prop := ∃ k, 0 < k ∧ FlatAt rows b k
 
+/-- **A test of the counting page's Theorem 18 (d) passes**, by which a stretch is of the first kind. Every row known to have failed has a window that ends, and all over the stretch the slope in the rate at the rate 0 is below 0; or for some `K > 0` the
+slope in the rate is below 0 at `K`, and the slope in the shape, with the hazard at some age `e ^ τ` held, is not 0 at any rate up to `K`. -/
+def Tested (rows : List Row) (u v : ℝ) : Prop := (∀ row ∈ rows, row.Gone → row.r ≠ ⊤) ∧
+  ((∀ b ∈ Icc u v, startSlope rows b < 0) ∨ ∃ K τ : ℝ, 0 < K ∧ (∀ b ∈ Icc u v, rateSum rows b K < 0) ∧ ∀ b ∈ Icc u v, ∀ k, 0 < k → k ≤ K → lineSum rows (-τ) b k ≠ 0)
+
+lemma tested_first (h : ∀ row ∈ rows, row.Legal) {u v : ℝ} (hu : 0 < u) (H : Tested rows u v) : FirstKind rows u v := by
+  obtain ⟨win, neg | ⟨K, τ, hK, neg, held⟩⟩ := H
+  · exact first_by_start h hu win neg
+  · exact first_by_rate h hu (fun _ _ => hK) neg held
+
 /-- The stretch is of one of the three kinds. -/
-def Settled (rows : List Row) (u v : ℝ) : Prop := FirstKind rows u v ∨ SecondKind rows u v ∨ ∃ φ L R, ThirdKind rows φ u v L R
+def Settled (rows : List Row) (u v : ℝ) : Prop := Tested rows u v ∨ SecondKind rows u v ∨ ∃ φ L R, ThirdKind rows φ u v L R
 
 lemma flatAt_of {b k : ℝ} (h0 : rateSum rows b k = 0) {φ : ℝ} (h1 : lineSum rows φ b k = 0) : FlatAt rows b k :=
   ⟨h0, fun ψ => (line_same h0 ψ φ).trans h1⟩
@@ -75,38 +86,64 @@ lemma rate_falls (h : ∀ row ∈ rows, row.Legal) (hD : Apart rows) {b k k' : �
 
 lemma twice_smooth (h : ∀ row ∈ rows, row.Legal) : ContDiffOn ℝ ((1:ℕ) + 1) (inTwo rows) (domain rows) := by simpa [one_add_one_eq_two] using inTwo_smooth h
 
-/-- **A best rate of 0**: every stretch near enough to the shape is of the first kind, if the slope in the rate at 0 is below 0, or that in the shape is not 0. -/
-theorem first_near (h : ∀ row ∈ rows, row.Legal) (hD : Apart rows) {a : ℝ} (ha : 0 < a) (hin : (a, 0) ∈ domain rows) (hle : inRate (inTwo rows) (a, 0) ≤ 0)
-    (h3 : inRate (inTwo rows) (a, 0) = 0 → inShape (inTwo rows) (a, 0) ≠ 0) : ∃ δ > 0, ∀ b, |b - a| < δ → 0 < b ∧ ∀ k, 0 < k → ¬FlatAt rows b k := by
+open SolvedManyPeaksRows in
+/-- `σ` of the page is the slope in the rate at the rate 0. -/
+lemma startSlope_is (h : ∀ row ∈ rows, row.Legal) {b : ℝ} (hin : (b, 0) ∈ domain rows) : startSlope rows b = inRate (inTwo rows) (b, 0) := by
   have h0 : SolvedManyPeaksRows.openFound rows = 0 := hin.2.resolve_right (lt_irrefl _)
+  have first : HasDerivAt (fun k => inTwo rows (b, k)) (sumRows rows fun row => Row.smoothSlope row b 0) 0 := by
+    have : (fun k => inTwo rows (b, k)) = fun k => sumRows rows fun row => Row.smoothPart row (b, k) := by
+      funext k; simp [inTwo, h0, SolvedManyPeaksRows.smoothPart]
+    rw [this]
+    exact sum_hasDeriv (F := fun row k => Row.smoothPart row (b, k)) rows fun row => hasDeriv_smooth row b 0
+  rw [(inTwo_deriv h hin).1.unique first]
+  refine sumRows_congr fun row _ => ?_
+  simp only [Row.smoothSlope, zero_mul, SolvedManyPeaksZero.shareSlope_zero]
+  congr 1
+  generalize row.r = r
+  generalize row.goneBy = q
+  induction r <;> induction q <;> simp only [onEnd] <;> ring
+
+lemma windows_end (h : ∀ row ∈ rows, row.Legal) (h0 : SolvedManyPeaksRows.openFound rows = 0) : ∀ row ∈ rows, row.Gone → row.r ≠ ⊤ := by
+  intro row hr hg hr'
+  obtain ⟨hn, -, -, -, -, hkind⟩ := row.parts (h row hr)
+  have ho := (mul_eq_zero.mp (SolvedManyPeaksZero.each_closed h h0 row hr)).resolve_left hn.ne'
+  unfold Row.Gone at hg
+  rw [hr'] at ho
+  generalize row.goneBy = q at *
+  rcases hkind with ⟨h₁, h₂, -⟩ | ⟨h₁, h₂⟩
+  · rw [h₁, h₂] at ho; simp [onEnd] at ho
+  · rw [h₁] at ho hg
+    induction q with
+    | top => simp at hg
+    | coe q => simp [onEnd] at ho
+
+/-- **A best rate of 0**: on every stretch near enough to the shape a test of the counting page's Theorem 18 (d) passes, the first if the slope in the rate at 0 is below 0, and the second if it is 0 and that in the shape is not. -/
+theorem first_near (h : ∀ row ∈ rows, row.Legal) (hD : Apart rows) {a : ℝ} (ha : 0 < a) (hin : (a, 0) ∈ domain rows) (hle : inRate (inTwo rows) (a, 0) ≤ 0)
+    (h3 : inRate (inTwo rows) (a, 0) = 0 → inShape (inTwo rows) (a, 0) ≠ 0) : ∃ δ > 0, δ ≤ a ∧ ∀ u v, a - δ < u → v < a + δ → Tested rows u v := by
+  have h0 : SolvedManyPeaksRows.openFound rows = 0 := hin.2.resolve_right (lt_irrefl _)
+  have win := windows_end h h0
   have inD : ∀ b k, 0 < b → (b, k) ∈ domain rows := fun b k hb => ⟨hb, Or.inl h0⟩
   have cr : ∀ k, ContinuousAt (inRate (inTwo rows)) (a, k) := fun k => (inRate_smooth (isOpen_domain rows) (twice_smooth h)).continuousOn.continuousAt ((isOpen_domain rows).mem_nhds (inD a k ha))
   have cs : ContinuousAt (inShape (inTwo rows)) (a, 0) := (inShape_smooth (isOpen_domain rows) (twice_smooth h)).continuousOn.continuousAt ((isOpen_domain rows).mem_nhds hin)
   have pos : ∀ {δ b : ℝ}, δ ≤ a → |b - a| < δ → 0 < b := fun hδ hb => by linarith [(abs_lt.mp hb).1]
-  have notflat : ∀ {b k : ℝ}, 0 < b → 0 < k → inRate (inTwo rows) (b, k) < 0 → ¬FlatAt rows b k := fun hb hk hneg hf => by
-    have := hf.1
-    rw [show (sumRows rows fun row => row.inRate _ _) = rateSum rows _ _ from rfl, rate_is h hb hk] at this
-    exact (mul_neg_of_neg_of_pos hneg hk).ne this
+  have ins : ∀ {δ u v b : ℝ}, a - δ < u → v < a + δ → b ∈ Icc u v → |b - a| < δ := fun hu hv hb => abs_lt.mpr ⟨by linarith [hb.1], by linarith [hb.2]⟩
   rcases hle.lt_or_eq with neg | zero
   · obtain ⟨r, hr, hall⟩ := box (P := fun b k => inRate (inTwo rows) (b, k) < 0) ((cr 0).eventually (gt_mem_nhds neg))
-    refine ⟨min r a, lt_min hr ha, fun b hb => ⟨pos (min_le_right _ _) hb, fun k hk => ?_⟩⟩
-    have b0 := pos (min_le_right _ _) hb
-    exact notflat b0 hk ((rate_falls h hD b0 le_rfl (inD b 0 b0) hk).trans (hall b 0 (hb.trans_le (min_le_left _ _)) (by simpa using hr)))
+    refine ⟨min r a, lt_min hr ha, min_le_right _ _, fun u v hu hv => ⟨win, Or.inl fun b hb => ?_⟩⟩
+    have hb := ins hu hv hb
+    rw [startSlope_is h (inD b 0 (pos (min_le_right _ _) hb))]
+    exact hall b 0 (hb.trans_le (min_le_left _ _)) (by simpa using hr)
   · obtain ⟨r, hr, hall⟩ := box (P := fun b k => inShape (inTwo rows) (b, k) ≠ 0) (cs.eventually_ne (h3 zero))
     have K0 : 0 < r / 2 := half_pos hr
     have down : inRate (inTwo rows) (a, r / 2) < 0 := zero ▸ rate_falls h hD ha le_rfl hin K0
     obtain ⟨r', hr', hall'⟩ := box (P := fun b k => inRate (inTwo rows) (b, k) < 0) ((cr (r / 2)).eventually (gt_mem_nhds down))
-    refine ⟨min (min r r') a, lt_min (lt_min hr hr') ha, fun b hb => ⟨pos (min_le_right _ _) hb, fun k hk => ?_⟩⟩
-    have b0 := pos (min_le_right _ _) hb
-    have b1 := hb.trans_le ((min_le_left _ _).trans (min_le_left _ _))
-    have b2 := hb.trans_le ((min_le_left _ _).trans (min_le_right _ _))
-    have at' := hall' b (r / 2) b2 (by simpa using hr')
-    rcases lt_trichotomy k (r / 2) with c | c | c
-    · intro hf
-      refine hall b k b1 (by rw [sub_zero, abs_of_pos hk]; linarith) ?_
-      rw [inShape_is h b0 hk]; exact hf.2 0
-    · rw [c]; exact notflat b0 K0 at'
-    · exact notflat b0 hk ((rate_falls h hD b0 K0.le (inD b _ b0) c).trans at')
+    refine ⟨min (min r r') a, lt_min (lt_min hr hr') ha, min_le_right _ _, fun u v hu hv => ⟨win, Or.inr ⟨r / 2, 0, K0, fun b hb => ?_, fun b hb k hk hkK => ?_⟩⟩⟩
+    · have hb := ins hu hv hb
+      rw [rate_is h (pos (min_le_right _ _) hb) K0]
+      exact mul_neg_of_neg_of_pos (hall' b (r / 2) (hb.trans_le ((min_le_left _ _).trans (min_le_right _ _))) (by simpa using hr')) K0
+    · have hb := ins hu hv hb
+      rw [neg_zero, ← inShape_is h (pos (min_le_right _ _) hb) hk]
+      exact hall b k (hb.trans_le ((min_le_left _ _).trans (min_le_left _ _))) (by rw [sub_zero, abs_of_pos hk]; linarith)
 
 /-- **Near a shape every short stretch is settled**, if (2) and (3) of Theorem 4 (b) hold there, but for one with a shape of slope 0 at an end; and no other shape
 near it has the slope 0 at a best rate above 0. -/
@@ -157,9 +194,10 @@ theorem settled_near (h : ∀ row ∈ rows, row.Legal) (hD : Apart rows) {a : �
       refine ⟨δ, hδ, fun u v huv hu hv _ _ => Or.inr (Or.inl (hall u v huv hu hv)), fun b hb ⟨k, hk, hf⟩ => ?_⟩
       have hb := abs_lt.mp hb
       exact absurd hf (second_is_first h hs (hall b b le_rfl (by linarith) (by linarith)) b ⟨le_rfl, le_rfl⟩ k hk)
-  · obtain ⟨δ, hδ, hall⟩ := first_near h hD ha hin hle (h3 hin)
-    exact ⟨δ, hδ, fun u v huv hu hv _ _ => Or.inl fun b hb k hk => (hall b (abs_lt.mpr ⟨by linarith [hb.1], by linarith [hb.2]⟩)).2 k hk,
-      fun b hb ⟨k, hk, hf⟩ => absurd hf ((hall b hb).2 k hk)⟩
+  · obtain ⟨δ, hδ, hδa, hall⟩ := first_near h hD ha hin hle (h3 hin)
+    refine ⟨δ, hδ, fun u v _ hu hv _ _ => Or.inl (hall u v hu hv), fun b hb ⟨k, hk, hf⟩ => ?_⟩
+    have hb := abs_lt.mp hb
+    exact absurd hf (tested_first h (show 0 < b by linarith) (hall b b (by linarith) (by linarith)) b ⟨le_rfl, le_rfl⟩ k hk)
 
 /-- (2) of Theorem 4 (b): where the slope of `ℓ*` is 0 at a best rate above 0, the second slope is not 0. -/
 def NoMeeting (rows : List Row) (S : Set ℝ) : Prop := ∀ b ∈ S, ∀ k, 0 < k → FlatAt rows b k → curveBend rows 0 b k ≠ 0
@@ -214,10 +252,10 @@ lemma bend_same (h : ∀ row ∈ rows, row.Legal) (hD : Apart rows) {b k : ℝ} 
 /-- **Theorem 4 (c)** of solved_many_peaks.rst: where a peak and a pass have met (both slopes of `ℓ*` are 0 at a best rate above 0), no stretch with that shape on it
 is of any of the three kinds, however short. -/
 theorem never_settled (h : ∀ row ∈ rows, row.Legal) (hD : Apart rows) {a k : ℝ} (hk : 0 < k) (hf : FlatAt rows a k) (h2 : curveBend rows 0 a k = 0) {u v : ℝ}
-    (huv : u < v) (ha : a ∈ Icc u v) : ¬Settled rows u v := by
+    (hu : 0 < u) (huv : u < v) (ha : a ∈ Icc u v) : ¬Settled rows u v := by
   have hs := apart_says hD
   rintro (h₁ | h₁ | ⟨φ, L, R, h₁⟩)
-  · exact h₁ a ha k hk hf
+  · exact tested_first h hu h₁ a ha k hk hf
   · exact second_is_first h hs h₁ a ha k hk hf
   · have hC := (third_is_curved h hs huv h₁).1
     have a0 := hC.start.trans_le ha.1

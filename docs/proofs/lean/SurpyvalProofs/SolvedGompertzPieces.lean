@@ -184,17 +184,13 @@ lemma g_bend_zero (h : ∀ row ∈ rows, row.Legal) (hD : Apart rows) (h0 : Solv
 
 /-! ## The bounds -/
 
-open Classical in
 /-- Theorem 10a of the counting page with Lemma 4: `V` is the value at `m` on the line `c + φ (b - m)` of the log of the rate, what the likelihood rises by at most along the line on either side
-(`sideRise`, by the slope at `m`, between `-Am` and `Ap`, and `M`, at least the second slope along the line all over the piece), and what a better rate adds at most, `s ^ 2 / (2 μ)`:
-`s` is at least the slope in the log of the rate in size, all over the piece, `μ` at most the sum of Lemma 4 (a), and `s ≤ f μ`. -/
+(`sideRise`, by the slope at `m`, between `-Am` and `Ap`, and `M`, at least the second slope along the line all over the piece), and what a better rate adds at most, by any of the ways of Lemma 4 (`GAdds`): the package tries the curvature first, takes the
+way down to the rate 0 where the slope is not above 0, and the steps to larger rates where the curvature shows nothing. -/
 def GLineBound (rows : List Row) (x y V : ℝ) : Prop :=
-  ∃ (m c φ Ap Am M s f μ : ℝ) (most least : Row → ℝ), m ∈ Icc x y ∧ 0 ≤ Ap ∧ 0 ≤ Am ∧ gLineSum rows φ m (exp c) ≤ Ap ∧ -Am ≤ gLineSum rows φ m (exp c) ∧
-    (∀ b ∈ Icc x y, (sumRows rows fun row => row.gBends φ b (lineK c φ m b)) ≤ M) ∧ (∀ b ∈ Icc x y, |gRateSum rows b (lineK c φ m b)| ≤ s) ∧
-    (∀ b ∈ Icc x y, ∀ row ∈ rows, ∀ q : ℝ, row.goneBy = q → lineK c φ m b * ageSize row.aliveAt q b ≤ most row) ∧
-    (∀ b ∈ Icc x y, ∀ row ∈ rows, ∀ r : ℝ, row.r = r → 0 < least row ∧ least row ≤ lineK c φ m b * ageSize row.l r b) ∧ 0 < μ ∧
-    μ ≤ (sumRows rows fun row => if row.exact = 1 ∨ row.goneBy ≠ ⊤ then Row.leastBend row f (most row) (least row) else 0) ∧ s ≤ f * μ ∧
-    V = (sumRows rows fun row => row.gValue m (exp c)) + max (sideRise Ap M (y - m)) (sideRise Am M (m - x)) + s ^ 2 / (2 * μ)
+  ∃ (m c φ Ap Am M add : ℝ), m ∈ Icc x y ∧ 0 ≤ Ap ∧ 0 ≤ Am ∧ gLineSum rows φ m (exp c) ≤ Ap ∧ -Am ≤ gLineSum rows φ m (exp c) ∧
+    (∀ b ∈ Icc x y, (sumRows rows fun row => row.gBends φ b (lineK c φ m b)) ≤ M) ∧ GAdds rows (Icc x y) (lineK c φ m) add ∧
+    V = (sumRows rows fun row => row.gValue m (exp c)) + max (sideRise Ap M (y - m)) (sideRise Am M (m - x)) + add
 
 /-- Lemma 3: no unit is known to have failed in a window without an end, `g` is at least the slope in the rate at the rate 0 all over the piece, and `V` is the best limit `B`, or that and
 `g ^ 2 / (2 μ)`. -/
@@ -208,7 +204,7 @@ noncomputable def gPieceCeiling (rows : List Row) (best : EReal) (x y : ℝ) : E
 
 lemma g_line_above (h : ∀ row ∈ rows, row.Legal) {x y V b : ℝ} (hV : GLineBound rows x y V) (hb : b ∈ Icc x y) : gHighest rows b ≤ V := by
   classical
-  obtain ⟨m, c, φ, Ap, Am, M, s, f, μ, most, least, hm, hAp0, hAm0, hAp, hAm, hM, hs, hmost, hleast, hμ, hμ', hsf, rfl⟩ := hV
+  obtain ⟨m, c, φ, Ap, Am, M, add, hm, hAp0, hAm0, hAp, hAm, hM, hadd, rfl⟩ := hV
   have em : lineK c φ m m = exp c := by simp [lineK]
   have h1 := below_parabola (G := fun b => sumRows rows fun row => row.gValue b (lineK c φ m b)) (G' := fun b => sumRows rows fun row => row.gAlong φ b (lineK c φ m b))
     (G'' := fun b => sumRows rows fun row => row.gBends φ b (lineK c φ m b)) (convex_Icc x y) hm hb
@@ -229,8 +225,8 @@ lemma g_line_above (h : ∀ row ∈ rows, row.Legal) {x y V b : ℝ} (hV : GLine
       unfold gLineSum at h2; linarith
   refine SolvedGompertzDown.gHighest_le fun k' hk' => ?_
   have hk := lineK_pos c φ m b
-  have h3 := gomp_better_rate_adds h b hk most least (hmost b hb) (hleast b hb) hμ hμ' (hs b hb) hsf (x := k' / lineK c φ m b) (div_pos hk' hk)
-  rw [div_mul_cancel₀ _ hk.ne', ← gompLogLik_eq h b hk'] at h3
+  have h3 := gomp_adds_above h hadd hb hk hk'
+  rw [← gompLogLik_eq h b hk'] at h3
   linarith
 
 lemma g_zero_above (h : ∀ row ∈ rows, row.Legal) (hD : Apart rows) {best : EReal} (hbest : ∀ b, (b, 0) ∈ gDomain rows → (gTwo rows (b, 0) : EReal) ≤ best) {x y V b : ℝ} (hV : GZeroBound rows best x y V)
@@ -402,7 +398,7 @@ lemma g_line_tends (h : ∀ row ∈ rows, row.Legal) (hD : Apart rows) {a c₀ :
   have mm : (x + y) / 2 ∈ Icc x y := ⟨by linarith, by linarith⟩
   have N := fun b (hb : b ∈ Icc x y) => near (inn b hb)
   have lm := abs_lt.mp (N _ mm).2.1
-  refine ⟨_, ⟨(x + y) / 2, c₀, 0, A, A, M, s, t, μ, most, least, mm, A0.le, A0.le, lm.2.le, lm.1.le, fun b hb => ?_, fun b hb => ?_, fun b hb row hr => ?_, fun b hb row hr => ?_, μ0, ?_, s1, rfl⟩, ?_⟩
+  refine ⟨_, ⟨(x + y) / 2, c₀, 0, A, A, M, s ^ 2 / (2 * μ), mm, A0.le, A0.le, lm.2.le, lm.1.le, fun b hb => ?_, Or.inl ⟨s, t, μ, most, least, fun b hb => ?_, fun b hb row hr => ?_, fun b hb row hr => ?_, μ0, ?_, s1, rfl⟩, rfl⟩, ?_⟩
   · rw [line]; exact (le_abs_self _).trans (N b hb).2.2.1.le
   · rw [line]; exact (N b hb).1.le
   · rw [line]; exact ((N b hb).2.2.2.2 row hr).1

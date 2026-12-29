@@ -24,17 +24,13 @@ variable {rows : List Row}
 
 /-! ## The bounds -/
 
-open Classical in
 /-- Theorem 10a of the counting page with Lemma 4: `V` is the value at `m` on the line `c + φ (b - m)` of the log of the rate, what the likelihood rises by at most along the line on either side
-(`sideRise`, by the slope at `m`, between `-Am` and `Ap`, and `M`, at least the second slope along the line all over the piece), and what a better rate adds at most, `s ^ 2 / (2 μ)`:
-`s` is at least the slope in the log of the rate in size, all over the piece, `μ` at most the sum of Lemma 4 (a), and `s ≤ f μ`. -/
+(`sideRise`, by the slope at `m`, between `-Am` and `Ap`, and `M`, at least the second slope along the line all over the piece), and what a better rate adds at most, by any of the ways of Lemma 4 (`Adds`): the package tries the curvature first, takes the
+way down to the rate 0 where the slope is not above 0, and the steps to larger rates where the curvature shows nothing. -/
 def LineBound (rows : List Row) (x y V : ℝ) : Prop :=
-  ∃ (m c φ Ap Am M s f μ : ℝ) (most least : Row → ℝ), 0 < x ∧ m ∈ Icc x y ∧ 0 ≤ Ap ∧ 0 ≤ Am ∧ lineSum rows φ m (exp c) ≤ Ap ∧ -Am ≤ lineSum rows φ m (exp c) ∧
-    (∀ b ∈ Icc x y, (sumRows rows fun row => row.bendsAlong φ b (lineK c φ m b)) ≤ M) ∧ (∀ b ∈ Icc x y, |rateSum rows b (lineK c φ m b)| ≤ s) ∧
-    (∀ b ∈ Icc x y, ∀ row ∈ rows, ∀ q : ℝ, row.goneBy = q → lineK c φ m b * hazSize row.aliveAt q b ≤ most row) ∧
-    (∀ b ∈ Icc x y, ∀ row ∈ rows, ∀ r : ℝ, row.r = r → 0 < least row ∧ least row ≤ lineK c φ m b * hazSize row.l r b) ∧ 0 < μ ∧
-    μ ≤ (sumRows rows fun row => if row.exact = 1 ∨ row.goneBy ≠ ⊤ then Row.leastBend row f (most row) (least row) else 0) ∧ s ≤ f * μ ∧
-    V = (sumRows rows fun row => row.valueAt m (exp c)) + max (sideRise Ap M (y - m)) (sideRise Am M (m - x)) + s ^ 2 / (2 * μ)
+  ∃ (m c φ Ap Am M add : ℝ), 0 < x ∧ m ∈ Icc x y ∧ 0 ≤ Ap ∧ 0 ≤ Am ∧ lineSum rows φ m (exp c) ≤ Ap ∧ -Am ≤ lineSum rows φ m (exp c) ∧
+    (∀ b ∈ Icc x y, (sumRows rows fun row => row.bendsAlong φ b (lineK c φ m b)) ≤ M) ∧ Adds rows (Icc x y) (lineK c φ m) add ∧
+    V = (sumRows rows fun row => row.valueAt m (exp c)) + max (sideRise Ap M (y - m)) (sideRise Am M (m - x)) + add
 
 /-- Lemma 3: no unit is known to have failed in a window without an end, `g` is at least the slope in the rate at the rate 0 all over the piece, and `V` is the best limit `B`, or that and
 `g ^ 2 / (2 μ)`. -/
@@ -48,7 +44,7 @@ noncomputable def pieceCeiling (rows : List Row) (best : EReal) (x y : ℝ) : ER
 
 lemma line_above (h : ∀ row ∈ rows, row.Legal) {x y V b : ℝ} (hV : LineBound rows x y V) (hb : b ∈ Icc x y) : highest rows b ≤ V := by
   classical
-  obtain ⟨m, c, φ, Ap, Am, M, s, f, μ, most, least, hx, hm, hAp0, hAm0, hAp, hAm, hM, hs, hmost, hleast, hμ, hμ', hsf, rfl⟩ := hV
+  obtain ⟨m, c, φ, Ap, Am, M, add, hx, hm, hAp0, hAm0, hAp, hAm, hM, hadd, rfl⟩ := hV
   have pos : ∀ b ∈ Icc x y, 0 < b := fun b hb => hx.trans_le hb.1
   have em : lineK c φ m m = exp c := by simp [lineK]
   have h1 := below_parabola (G := fun b => sumRows rows fun row => row.valueAt b (lineK c φ m b)) (G' := fun b => sumRows rows fun row => row.alongLine φ b (lineK c φ m b))
@@ -71,9 +67,9 @@ lemma line_above (h : ∀ row ∈ rows, row.Legal) {x y V b : ℝ} (hV : LineBou
   have b0 := pos b hb
   refine highest_le' fun alpha ha => ?_
   have hk := lineK_pos c φ m b
-  have h3 := better_rate_adds h b0 hk most least (hmost b hb) (hleast b hb) hμ hμ' (hs b hb) hsf (x := b * alpha ^ (-b) / lineK c φ m b)
-    (div_pos (mul_pos b0 (rpow_pos_of_pos ha _)) hk)
-  rw [div_mul_cancel₀ _ hk.ne', ← logLik_sumRows h b0 (mul_pos b0 (rpow_pos_of_pos ha _)), rateLik, mul_div_cancel_left₀ _ b0.ne', scaleAt_rate ha b0] at h3
+  have hr := mul_pos b0 (rpow_pos_of_pos ha (-b))
+  have h3 := adds_above h hadd hb b0 hk hr
+  rw [← logLik_sumRows h b0 hr, rateLik, mul_div_cancel_left₀ _ b0.ne', scaleAt_rate ha b0] at h3
   linarith
 
 lemma zero_above (h : ∀ row ∈ rows, row.Legal) {best : EReal} (hbest : ∀ b, (b, 0) ∈ domain rows → (inTwo rows (b, 0) : EReal) ≤ best) {x y V b : ℝ} (hV : ZeroBound rows best x y V)
@@ -263,7 +259,7 @@ lemma line_tends (h : ∀ row ∈ rows, row.Legal) (hD : Apart rows) {a c₀ : �
   have mm : (x + y) / 2 ∈ Icc x y := ⟨by linarith, by linarith⟩
   have N := fun b (hb : b ∈ Icc x y) => near (inn b hb)
   have lm := abs_lt.mp (N _ mm).2.1
-  refine ⟨_, ⟨(x + y) / 2, c₀, 0, A, A, M, s, t, μ, most, least, hx, mm, A0.le, A0.le, lm.2.le, lm.1.le, fun b hb => ?_, fun b hb => ?_, fun b hb row hr => ?_, fun b hb row hr => ?_, μ0, ?_, s1, rfl⟩, ?_⟩
+  refine ⟨_, ⟨(x + y) / 2, c₀, 0, A, A, M, s ^ 2 / (2 * μ), hx, mm, A0.le, A0.le, lm.2.le, lm.1.le, fun b hb => ?_, Or.inl ⟨s, t, μ, most, least, fun b hb => ?_, fun b hb row hr => ?_, fun b hb row hr => ?_, μ0, ?_, s1, rfl⟩, rfl⟩, ?_⟩
   · rw [line]; exact (le_abs_self _).trans (N b hb).2.2.1.le
   · rw [line]; exact (N b hb).1.le
   · rw [line]; exact ((N b hb).2.2.2.2 row hr).1

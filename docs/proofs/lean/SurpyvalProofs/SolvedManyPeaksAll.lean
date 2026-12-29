@@ -74,13 +74,13 @@ lemma rounds_short {Z : Set ℝ} (hZ : Z.Finite) {b₀ B : ℝ} (hb : b₀ < B) 
 /-- **Theorem 4 (b)** of solved_many_peaks.rst, for the rows of a Weibull with (D). (1) The rows have ends in the sense of the counting page's Theorems 17 and 16: some unit was watched from the
 start and running at some age, some row is of the fifth kind, and some row is not explained by the latest age `P` at which a unit that entered before it was known to run. (2) `NoMeeting` and
 (3) `NoCorner` hold. Then there are two ends `b₀ < B`, with no shape of slope 0 beyond them, and a length `w`, such that for *every* cut of the stretch between them into pieces shorter than `w`,
-with no shape of slope 0 at an end of a piece, each piece is of one of the three kinds, and there are as many peaks as there are pieces of the third kind on which the slope goes from above
+with no shape of slope 0 at an end of a piece, each piece is of one of the three kinds, the first by a test of the counting page's Theorem 18 (d) (`Tested`), and there are as many peaks as there are pieces of the third kind on which the slope goes from above
 0 to below 0. And there are such cuts, after finitely many rounds in which each piece is cut in two. -/
 theorem all_peaks (h : ∀ row ∈ rows, row.Legal) (hD : Apart rows) (hR : ∃ row ∈ rows, row.l = 0 ∧ 0 < row.aliveAt) (h5 : ∃ row ∈ rows, row.Fifth) {P T g : ℝ} (hE : EndsAt rows P T g)
     (hA : ∃ row ∈ rows, row.Away P) (h2 : NoMeeting rows (Ioi 0)) (h3 : NoCorner rows (Ioi 0)) :
     ∃ b₀ B w : ℝ, 0 < b₀ ∧ b₀ < B ∧ 0 < w ∧ (∀ b, 0 < b → (b ≤ b₀ ∨ B ≤ b) → ¬FlatShape rows b) ∧ {b | 0 < b ∧ FlatShape rows b}.Finite ∧
       (∀ (n : ℕ) (e : ℕ → ℝ), 0 < n → e 0 = b₀ → e n = B → (∀ i < n, e i < e (i + 1) ∧ e (i + 1) - e i < w) → (∀ i ≤ n, ¬FlatShape rows (e i)) →
-        ∃ φ L R : ℕ → ℝ, (∀ i < n, FirstKind rows (e i) (e (i + 1)) ∨ SecondKind rows (e i) (e (i + 1)) ∨ ThirdKind rows (φ i) (e i) (e (i + 1)) (L i) (R i)) ∧
+        ∃ φ L R : ℕ → ℝ, (∀ i < n, Tested rows (e i) (e (i + 1)) ∨ SecondKind rows (e i) (e (i + 1)) ∨ ThirdKind rows (φ i) (e i) (e (i + 1)) (L i) (R i)) ∧
           {p : ℝ × ℝ | IsPeak rows p.1 p.2}.encard = {i | i < n ∧ ThirdKind rows (φ i) (e i) (e (i + 1)) (L i) (R i) ∧ 0 < L i ∧ R i < 0}.encard) ∧
       ∃ (m : ℕ) (e : ℕ → ℝ), e 0 = b₀ ∧ e (2 ^ m) = B ∧ (∀ i < 2 ^ m, e i < e (i + 1) ∧ e (i + 1) - e i < w) ∧ ∀ i ≤ 2 ^ m, ¬FlatShape rows (e i) := by
   classical
@@ -98,7 +98,7 @@ theorem all_peaks (h : ∀ row ∈ rows, row.Legal) (hD : Apart rows) (hR : ∃ 
       induction j, hij using Nat.le_induction with
       | base => exact fun _ => le_rfl
       | succ j _ ih => exact fun hj => (ih (by omega)).trans (hs j (by omega)).1.le
-    have ex : ∀ i, ∃ φ L R : ℝ, i < n → FirstKind rows (e i) (e (i + 1)) ∨ SecondKind rows (e i) (e (i + 1)) ∨ ThirdKind rows φ (e i) (e (i + 1)) L R := fun i => by
+    have ex : ∀ i, ∃ φ L R : ℝ, i < n → Tested rows (e i) (e (i + 1)) ∨ SecondKind rows (e i) (e (i + 1)) ∨ ThirdKind rows φ (e i) (e (i + 1)) L R := fun i => by
       by_cases hi : i < n
       · rcases hall (e i) (e (i + 1)) (e0 ▸ up 0 i (by omega) hi.le) (hs i hi).1.le (e1 ▸ up (i + 1) n hi le_rfl) (hs i hi).2 (he i hi.le) (he (i + 1) hi) with c | c | ⟨φ, L, R, c⟩
         · exact ⟨0, 0, 0, fun _ => Or.inl c⟩
@@ -106,7 +106,8 @@ theorem all_peaks (h : ∀ row ∈ rows, row.Legal) (hD : Apart rows) (hR : ∃ 
         · exact ⟨φ, L, R, fun _ => Or.inr (Or.inr c)⟩
       · exact ⟨0, 0, 0, fun hc => absurd hc hi⟩
     choose φ L R hk using ex
-    exact ⟨φ, L, R, hk, peaks_counted_page h (apart_says hD) e φ L R hn (fun i hi => (hs i hi).1) (e0 ▸ near) hR (e0 ▸ small) hE (e1 ▸ large) hk⟩
+    exact ⟨φ, L, R, hk, peaks_counted_page h (apart_says hD) e φ L R hn (fun i hi => (hs i hi).1) (e0 ▸ near) hR (e0 ▸ small) hE (e1 ▸ large) fun i hi =>
+      (hk i hi).imp_left (tested_first h (hb₀.trans_le (e0 ▸ up 0 i (by omega) hi.le)))⟩
   · have len : Tendsto (fun m : ℕ => (3 / 4 : ℝ) ^ m * (B - b₀)) atTop (𝓝 0) := by
       simpa using (tendsto_pow_atTop_nhds_zero_of_lt_one (r := (3:ℝ) / 4) (by norm_num) (by norm_num)).mul_const (B - b₀)
     obtain ⟨m, hm⟩ := (len.eventually (gt_mem_nhds hw)).exists
