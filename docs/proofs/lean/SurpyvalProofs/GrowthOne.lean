@@ -24,7 +24,7 @@ noncomputable def Wm (K : Kind) (D : History ι κ σ) : Measure ℝ := ∑ j, T
 
 /-- The log of the integral over a counted interval, and over all that was watched. -/
 noncomputable def lk (K : Kind) (D : History ι κ σ) (k : κ) (s : ℝ) : ℝ := lg (fun z => z) (Tm K (D.l k) (D.r k)) s
-noncomputable def mk (K : Kind) (D : History ι κ σ) (k : κ) (s : ℝ) : ℝ := mn (fun z => z) (Tm K (D.l k) (D.r k)) s
+noncomputable def mI (K : Kind) (D : History ι κ σ) (k : κ) (s : ℝ) : ℝ := mn (fun z => z) (Tm K (D.l k) (D.r k)) s
 noncomputable def vk (K : Kind) (D : History ι κ σ) (k : κ) (s : ℝ) : ℝ := vr (fun z => z) (Tm K (D.l k) (D.r k)) s
 noncomputable def lW (K : Kind) (D : History ι κ σ) (s : ℝ) : ℝ := lg (fun z => z) (Wm K D) s
 noncomputable def mW (K : Kind) (D : History ι κ σ) (s : ℝ) : ℝ := mn (fun z => z) (Wm K D) s
@@ -34,7 +34,7 @@ noncomputable def vW (K : Kind) (D : History ι κ σ) (s : ℝ) : ℝ := vr (fu
 noncomputable def Zx (K : Kind) (D : History ι κ σ) : ℝ := ∑ i, D.w i * K.z (D.x i)
 
 noncomputable def prof (K : Kind) (D : History ι κ σ) (s : ℝ) : ℝ := s * Zx K D + ∑ k, D.n k * lk K D k s - D.N * lW K D s
-noncomputable def slopeP (K : Kind) (D : History ι κ σ) (s : ℝ) : ℝ := Zx K D + ∑ k, D.n k * mk K D k s - D.N * mW K D s
+noncomputable def slopeP (K : Kind) (D : History ι κ σ) (s : ℝ) : ℝ := Zx K D + ∑ k, D.n k * mI K D k s - D.N * mW K D s
 noncomputable def bendP (K : Kind) (D : History ι κ σ) (s : ℝ) : ℝ := ∑ k, D.n k * vk K D k s - D.N * vW K D s
 
 variable {K : Kind} {D : History ι κ σ} {s : ℝ}

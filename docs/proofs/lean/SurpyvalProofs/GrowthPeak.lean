@@ -21,13 +21,13 @@ variable {ι κ σ : Type*} [Fintype ι] [Fintype κ] [Fintype σ] {K : Kind} {D
 noncomputable def curveLik (K : Kind) (D : History ι κ σ) (A s : ℝ) : ℝ := growthLik D (K.rate s) A
 
 /-- No curve of the model is higher. -/
-def IsBest (K : Kind) (D : History ι κ σ) (A s : ℝ) : Prop := 0 < A ∧ s ∈ K.shapes ∧ ∀ A' s', 0 < A' → s' ∈ K.shapes → curveLik K D A' s' ≤ curveLik K D A s
+def BestCurve (K : Kind) (D : History ι κ σ) (A s : ℝ) : Prop := 0 < A ∧ s ∈ K.shapes ∧ ∀ A' s', 0 < A' → s' ∈ K.shapes → curveLik K D A' s' ≤ curveLik K D A s
 
 /-- Both slopes are 0. -/
-def IsFlat (K : Kind) (D : History ι κ σ) (A s : ℝ) : Prop := HasFDerivAt (fun p : ℝ × ℝ => curveLik K D p.1 p.2) (0 : ℝ × ℝ →L[ℝ] ℝ) (A, s)
+def FlatCurve (K : Kind) (D : History ι κ σ) (A s : ℝ) : Prop := HasFDerivAt (fun p : ℝ × ℝ => curveLik K D p.1 p.2) (0 : ℝ × ℝ →L[ℝ] ℝ) (A, s)
 
 /-- The best scale at a shape. -/
-noncomputable def scaleAt (K : Kind) (D : History ι κ σ) (s : ℝ) : ℝ := D.N / D.G (K.rate s)
+noncomputable def bestScale (K : Kind) (D : History ι κ σ) (s : ℝ) : ℝ := D.N / D.G (K.rate s)
 
 lemma shapes_open : IsOpen K.shapes := by cases K <;> first | exact isOpen_univ | exact isOpen_Ioi
 lemma shapes_convex : Convex ℝ K.shapes := by cases K <;> first | exact convex_univ | exact convex_Ioi 0
@@ -47,18 +47,18 @@ lemma curve_le {A s : ℝ} (hA : 0 < A) (hs : Able K D s) : growthLik D (K.rate 
   have := mul_nonneg hN.le (show 0 ≤ A * D.G (K.rate s) / D.N - 1 - log (A * D.G (K.rate s) / D.N) by linarith)
   unfold rest; linarith
 
-lemma scale_pos {s : ℝ} (hs : Able K D s) : 0 < scaleAt K D s := div_pos h.N_pos (profile_eq h ht hs).2.over_all
+lemma scale_pos {s : ℝ} (hs : Able K D s) : 0 < bestScale K D s := div_pos h.N_pos (profile_eq h ht hs).2.over_all
 
-lemma curve_top {s : ℝ} (hs : Able K D s) : growthLik D (K.rate s) (scaleAt K D s) = prof K D s + rest K D := by
+lemma curve_top {s : ℝ} (hs : Able K D s) : growthLik D (K.rate s) (bestScale K D s) = prof K D s + rest K D := by
   obtain ⟨e, f⟩ := profile_eq h ht hs
-  rw [scaleAt, (growth_best_scale h f).1, e]; unfold rest; ring
+  rw [bestScale, (growth_best_scale h f).1, e]; unfold rest; ring
 
 /-- A best curve is a highest point of `P`, with the scale of Theorem 1. -/
-theorem best_iff {A s : ℝ} : IsBest K D A s ↔ s ∈ K.shapes ∧ A = scaleAt K D s ∧ ∀ s' ∈ K.shapes, prof K D s' ≤ prof K D s := by
+theorem best_iff {A s : ℝ} : BestCurve K D A s ↔ s ∈ K.shapes ∧ A = bestScale K D s ∧ ∀ s' ∈ K.shapes, prof K D s' ≤ prof K D s := by
   constructor
   · rintro ⟨hA, hs, hb⟩
     have f := (profile_eq h ht (Or.inl hs)).2
-    have eA : A = scaleAt K D s := by
+    have eA : A = bestScale K D s := by
       by_contra hne
       exact absurd (hb _ _ (scale_pos h ht (Or.inl hs)) hs) (not_le.2 ((growth_best_scale h f).2 A hA hne))
     refine ⟨hs, eA, fun s' hs' => ?_⟩
@@ -73,7 +73,7 @@ theorem best_iff {A s : ℝ} : IsBest K D A s ↔ s ∈ K.shapes ∧ A = scaleAt
     linarith [curve_le h ht hA' (Or.inl hs'), hb s' hs']
 
 /-- A flat place has the scale of Theorem 1 and the slope of `P` 0. -/
-theorem flat_gives {A s : ℝ} (hA : 0 < A) (hs : s ∈ K.shapes) (hf : IsFlat K D A s) : A = scaleAt K D s ∧ slopeP K D s = 0 := by
+theorem flat_gives {A s : ℝ} (hA : 0 < A) (hs : s ∈ K.shapes) (hf : FlatCurve K D A s) : A = bestScale K D s ∧ slopeP K D s = 0 := by
   have hN := h.N_pos
   have G0 : ∀ s ∈ K.shapes, 0 < D.G (K.rate s) := fun s hs => (profile_eq h ht (Or.inl hs)).2.over_all
   -- the slope in the scale
@@ -88,10 +88,10 @@ theorem flat_gives {A s : ℝ} (hA : 0 < A) (hs : s ∈ K.shapes) (hf : IsFlat K
     have i : HasDerivAt (fun B : ℝ => B * D.G (K.rate s) / D.N) (D.G (K.rate s) / D.N) A := (((hasDerivAt_id A).mul_const _).div_const _).congr_deriv (by ring)
     refine ((((i.sub_const 1).sub (i.log (by positivity))).const_mul D.N).const_sub _).congr_deriv ?_
     field_simp; ring
-  have eA : A = scaleAt K D s := by
+  have eA : A = bestScale K D s := by
     have := d1.unique d2
     have g := G0 s hs
-    unfold scaleAt; rw [eq_div_iff g.ne']
+    unfold bestScale; rw [eq_div_iff g.ne']
     have : D.N / A = D.G (K.rate s) := by linarith
     rw [← this]; field_simp
   refine ⟨eA, ?_⟩
@@ -139,7 +139,7 @@ lemma flat_top {s0 : ℝ} (h0 : s0 ∈ K.shapes) (z : slopeP K D s0 = 0) {s : �
   · exact b ⟨h0, mem_Ici.2 le_rfl⟩ ⟨hs, l.le⟩ l
 
 /-- **The best curves are the flat ones**, and there is one at most. -/
-theorem best_iff_flat (ht : Timed K D) {A s : ℝ} : IsBest K D A s ↔ s ∈ K.shapes ∧ A = scaleAt K D s ∧ slopeP K D s = 0 := by
+theorem best_iff_flat (ht : Timed K D) {A s : ℝ} : BestCurve K D A s ↔ s ∈ K.shapes ∧ A = bestScale K D s ∧ slopeP K D s = 0 := by
   rw [best_iff h ht]
   constructor
   · rintro ⟨hs, eA, hb⟩
@@ -152,7 +152,7 @@ theorem best_iff_flat (ht : Timed K D) {A s : ℝ} : IsBest K D A s ↔ s ∈ K.
     · rw [e]
     · exact (flat_top h fall hs z hs' e).le
 
-theorem one_best (ht : Timed K D) {A s A' s' : ℝ} (hb : IsBest K D A s) (hb' : IsBest K D A' s') : A' = A ∧ s' = s := by
+theorem one_best (ht : Timed K D) {A s A' s' : ℝ} (hb : BestCurve K D A s) (hb' : BestCurve K D A' s') : A' = A ∧ s' = s := by
   obtain ⟨hs, eA, z⟩ := (best_iff_flat h fall ht).1 hb
   obtain ⟨hs', eA', z'⟩ := (best_iff_flat h fall ht).1 hb'
   have : s' = s := fall.injOn hs' hs (z'.trans z.symm)
@@ -160,12 +160,12 @@ theorem one_best (ht : Timed K D) {A s A' s' : ℝ} (hb : IsBest K D A s) (hb' :
   exact ⟨eA'.trans eA.symm, rfl⟩
 
 /-- A flat place is the best curve. -/
-theorem flat_is_best (ht : Timed K D) {A s : ℝ} (hA : 0 < A) (hs : s ∈ K.shapes) (hf : IsFlat K D A s) : IsBest K D A s := by
+theorem flat_is_best (ht : Timed K D) {A s : ℝ} (hA : 0 < A) (hs : s ∈ K.shapes) (hf : FlatCurve K D A s) : BestCurve K D A s := by
   obtain ⟨eA, z⟩ := flat_gives h ht hA hs hf
   exact (best_iff_flat h fall ht).2 ⟨hs, eA, z⟩
 
 /-- There is a best curve exactly if the slope is above 0 somewhere and below 0 somewhere. -/
-theorem best_iff_turns (ht : Timed K D) : (∃ A s, IsBest K D A s) ↔ (∃ s ∈ K.shapes, 0 < slopeP K D s) ∧ ∃ s ∈ K.shapes, slopeP K D s < 0 := by
+theorem best_iff_turns (ht : Timed K D) : (∃ A s, BestCurve K D A s) ↔ (∃ s ∈ K.shapes, 0 < slopeP K D s) ∧ ∃ s ∈ K.shapes, slopeP K D s < 0 := by
   constructor
   · rintro ⟨A, s, hb⟩
     obtain ⟨hs, -, z⟩ := (best_iff_flat h fall ht).1 hb
@@ -354,13 +354,13 @@ lemma level_compact (fall : StrictAntiOn (slopeP K D) K.shapes) {s0 : ℝ} (h0 :
 /-- **A climb goes to the flat place**, from any start better than the lower end of the shapes. -/
 theorem climb_to_flat (fall : StrictAntiOn (slopeP K D) K.shapes) {s0 : ℝ} (h0 : s0 ∈ K.shapes) (z : slopeP K D s0 = 0) {lo hi : ℝ} (hlo : 0 < lo) {Q : ℕ → Pl →ₗ[ℝ] Pl} {v : ℕ → Pl}
     (hv : IsClimb (Places K) (lik2 K D) lo hi Q v) (hv0 : v 0 ∈ Places K) (near : K ≠ .cox → ∀ᶠ s in 𝓝[>] (0:ℝ), prof K D s + rest K D < lik2 K D (v 0)) :
-    Tendsto v atTop (𝓝 !₂[log (scaleAt K D s0), s0]) := by
+    Tendsto v atTop (𝓝 !₂[log (bestScale K D s0), s0]) := by
   refine climb_converges places_open (lik2_smooth h ht) hlo hv hv0 (level_compact h ht fall h0 z near) fun y hy hz => ?_
   have dy : HasFDerivAt (lik2 K D) (0 : Pl →L[ℝ] ℝ) y := by
     have := (((lik2_smooth h ht).contDiffAt (places_open.mem_nhds hy)).differentiableAt (by norm_num)).hasFDerivAt
     rwa [hz] at this
   -- it is flat in the scale and the shape
-  have fl : IsFlat K D (exp (y 0)) (y 1) := by
+  have fl : FlatCurve K D (exp (y 0)) (y 1) := by
     have d : HasFDerivAt (fun p : ℝ × ℝ => (!₂[log p.1, p.2] : Pl)) (fderiv ℝ (fun p : ℝ × ℝ => (!₂[log p.1, p.2] : Pl)) (exp (y 0), y 1)) (exp (y 0), y 1) := by
       refine DifferentiableAt.hasFDerivAt ?_
       rw [differentiableAt_euclidean]
@@ -379,7 +379,7 @@ theorem climb_to_flat (fall : StrictAntiOn (slopeP K D) K.shapes) {s0 : ℝ} (h0
   obtain ⟨eA, z'⟩ := flat_gives h ht (exp_pos _) hy fl
   have e1 : y 1 = s0 := fall.injOn hy h0 (z'.trans z.symm)
   ext i; fin_cases i
-  · show y 0 = log (scaleAt K D s0)
+  · show y 0 = log (bestScale K D s0)
     rw [← e1, ← eA, log_exp]
   · exact e1
 
