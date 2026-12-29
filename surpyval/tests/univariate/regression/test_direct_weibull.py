@@ -11,7 +11,7 @@ import surpyval as sp
 import surpyval.univariate.regression._direct_weibull as direct
 import surpyval.univariate.regression._fit_skeleton as skeleton
 from surpyval import Weibull
-from surpyval.univariate.parametric.distributions.weibull import Weibull_
+from surpyval.tests._helpers import a_law_of_ones_own
 
 MODELS = [sp.WeibullPH, sp.WeibullAFT]
 ROWS = ["failures", "running", "looks", "mixed"]
@@ -318,11 +318,8 @@ def test_other_families_are_searched_for():
 
 
 def test_a_law_of_the_users_own_is_searched_for(monkeypatch):
-    class Mine(Weibull_):
-        pass
-
     x, Z, c, n = sample(2, "running")
-    mine = sp.PH(Mine("Mine")).fit(x, Z, c=c, n=n)
+    mine = sp.PH(a_law_of_ones_own(Weibull)).fit(x, Z, c=c, n=n)
     assert mine.optimizer is None
 
     # A function of ours that is replaced: the likelihood is another one

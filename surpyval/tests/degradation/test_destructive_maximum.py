@@ -13,6 +13,7 @@ from scipy.optimize import minimize
 import surpyval as sp
 from surpyval.degradation import DestructiveDegradation
 from surpyval.degradation._destructive_proof import _LAWS, exists
+from surpyval.tests._helpers import a_law_of_ones_own
 from surpyval.utils.no_maximum import NoFiniteMaximumError
 
 _SCIPY = {
@@ -290,11 +291,7 @@ def test_a_response_of_the_users_own_is_not_judged():
     from surpyval import Normal
     from surpyval.degradation._destructive_proof import exists
 
-    class Mine(type(Normal)):
-        """The package's, of which nothing else is known."""
-
-    mine = Mine.__new__(Mine)
-    mine.__dict__.update(vars(Normal))
+    mine = a_law_of_ones_own(Normal)
     x, y = np.array([1.0, 2.0, 3.0]), np.array([5.0, 4.0, 3.0])
     c = np.zeros(3, dtype=int)
     assert exists(Normal, "linear", x, x, y, c) == (False, "law")

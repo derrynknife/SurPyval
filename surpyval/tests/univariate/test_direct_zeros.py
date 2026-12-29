@@ -12,7 +12,7 @@ from scipy.stats import norm
 import surpyval as sp
 import surpyval.univariate._direct_lr as direct
 import surpyval.univariate._direct_zeros as zeros
-from surpyval.univariate.parametric.distributions.weibull import Weibull_
+from surpyval.tests._helpers import a_law_of_ones_own
 from surpyval.univariate.regression._likelihood_ratio import lr_search
 
 CRIT = 3.841458820694124
@@ -221,7 +221,7 @@ def test_other_fits_are_left_to_the_searches():
         "held": lambda: fitted("Weibull", fixed={"beta": 2.0}),
         "a law of another form": lambda: fitted("Gamma"),
         "a limited share too": lambda: fitted("Weibull", lfp=True),
-        "a law of the user's own": lambda: Mine("Mine").fit(
+        "a law of the user's own": lambda: a_law_of_ones_own(sp.Weibull).fit(
             units()[0], c=units()[2], zi=True
         ),
         "covariates on the spread": lambda: sp.WeibullZeroInflated.fit(
@@ -231,9 +231,6 @@ def test_other_fits_are_left_to_the_searches():
             covariates={"alpha": [0], "beta": [0], "f0": [0]},
         ),
     }
-
-    class Mine(Weibull_):
-        pass
 
     for what, fit in kinds.items():
         with warnings.catch_warnings():

@@ -11,9 +11,7 @@ import surpyval as sp
 import surpyval.univariate.regression._direct_logistic as direct
 import surpyval.univariate.regression._fit_skeleton as skeleton
 from surpyval import Logistic, LogLogistic
-from surpyval.univariate.parametric.distributions.loglogistic import (
-    LogLogistic_,
-)
+from surpyval.tests._helpers import a_law_of_ones_own
 from surpyval.univariate.parametric.fitters.direct_shape import DIRECT
 from surpyval.univariate.regression._fit_skeleton import BaselineAtOriginError
 
@@ -307,11 +305,11 @@ def test_other_families_are_searched_for():
 
 
 def test_a_law_of_the_users_own_is_searched_for(monkeypatch):
-    class Mine(LogLogistic_):
-        pass
-
     x, Z, c, n = sample(LogLogisticPO, 2, "running")
-    assert sp.PO(Mine("Mine")).fit(x, Z, c=c, n=n).optimizer is None
+    assert (
+        sp.PO(a_law_of_ones_own(LogLogistic)).fit(x, Z, c=c, n=n).optimizer
+        is None
+    )
 
     # A function of ours that is replaced: the likelihood is another one
     fitter = sp.PO(LogLogistic)
