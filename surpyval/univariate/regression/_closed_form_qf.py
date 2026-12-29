@@ -53,7 +53,7 @@ from surpyval.univariate.parametric.distributions.lognormal import (
 )
 from surpyval.univariate.parametric.distributions.normal import Normal_
 from surpyval.univariate.parametric.distributions.weibull import Weibull_
-from surpyval.utils.aliases import class_behind, has_functions_set
+from surpyval.utils.aliases import class_behind, is_own
 
 from .kinds import (
     ACCELERATED_FAILURE_TIME,
@@ -167,7 +167,9 @@ def _family(fitter: Any) -> str | None:
         ProportionalOddsFitter,
     )
 
-    if has_functions_set(fitter):
+    # (a class of the user's own can have any functions, and so can a copy
+    # with functions set on it)
+    if not is_own(fitter):
         return None
     kind = type(fitter)
     if kind is ProportionalHazardsFitter:

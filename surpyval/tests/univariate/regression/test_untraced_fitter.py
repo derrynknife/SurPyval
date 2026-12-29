@@ -67,8 +67,9 @@ def _fit(name, kind):
 def test_the_likelihood_is_the_same_to_the_bit(name, kind):
     model = _fit(name, kind)
     fitter, data = model.model, model.data
+    before = dict(vars(fitter))
     quick = untraced(fitter, data)
-    assert "neg_ll" not in vars(fitter)
+    assert vars(fitter) == before
     best = np.nan_to_num(np.asarray(model.params, dtype=float))
     rng = np.random.default_rng(20261228)
     with np.errstate(all="ignore"):

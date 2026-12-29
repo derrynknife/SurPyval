@@ -15,6 +15,7 @@ from surpyval.univariate.parametric._at_many import gives_many_at_once
 from surpyval.univariate.parametric.fitters.concave import family_of
 from surpyval.univariate.regression._closed_form_qf import has_closed_form
 from surpyval.utils.aliases import has_functions_set, is_own
+from surpyval.utils.fitter_repr import ToldApart
 
 rng = np.random.default_rng(7)
 Z = np.arange(24.0)[:, None] % 2
@@ -154,25 +155,61 @@ def test_no_distribution_of_the_package_sets_its_own():
         assert not has_functions_set(copy.deepcopy(law)), law
 
 
+def _twice(own):
+    """The functions of the fitter ``own`` with twice its hazard."""
+
+    def H(x, Z, *p):
+        return 2.0 * own.Hf(x, Z, *p)
+
+    def h(x, Z, *p):
+        return 2.0 * own.hf(x, Z, *p)
+
+    return {
+        "Hf": H,
+        "hf": h,
+        "sf": lambda x, Z, *p: anp.exp(-H(x, Z, *p)),
+        "ff": lambda x, Z, *p: -anp.expm1(-H(x, Z, *p)),
+        "df": lambda x, Z, *p: h(x, Z, *p) * anp.exp(-H(x, Z, *p)),
+        "log_sf": lambda x, Z, *p: -H(x, Z, *p),
+        "log_df": lambda x, Z, *p: anp.log(h(x, Z, *p)) - H(x, Z, *p),
+    }
+
+
+@pytest.mark.parametrize("subclass", [False, True])
 @pytest.mark.parametrize("kind", ["PH", "AFT", "PO"])
-def test_functions_set_on_a_fitter(kind):
-    """Twice the hazard: the quantile is where the survival says, and not the
-    package's own formula for the law."""
+def test_functions_of_a_fitter(kind, subclass):
+    """Its quantile is where its survival says, and not by the package's own
+    formula; a proof about the package's own is not of it; and a path of
+    covariates is taken by its functions."""
     own = getattr(sp, kind)(sp.Weibull)
     mine = copy.copy(own)
-    mine.Hf = lambda x, Z, *params: 2.0 * own.Hf(x, Z, *params)
-    mine.hf = lambda x, Z, *params: 2.0 * own.hf(x, Z, *params)
-    mine.log_sf = lambda x, Z, *params: -mine.Hf(x, Z, *params)
-    mine.sf = lambda x, Z, *params: anp.exp(-mine.Hf(x, Z, *params))
-    mine.ff = lambda x, Z, *params: -anp.expm1(-mine.Hf(x, Z, *params))
-    mine.log_df = lambda x, Z, *params: (
-        anp.log(mine.hf(x, Z, *params)) + mine.log_sf(x, Z, *params)
-    )
-    mine.df = lambda x, Z, *params: anp.exp(mine.log_df(x, Z, *params))
+    if subclass:
+        functions = {
+            name: (lambda f: lambda self, *args: f(*args))(f)
+            for name, f in _twice(own).items()
+        }
+        functions["__module__"] = "mine"
+        mine.__class__ = type("Mine", (type(own),), functions)
+    else:
+        for name, f in _twice(own).items():
+            setattr(mine, name, f)
     assert has_closed_form(own) and not has_closed_form(mine)
-    x, Z = np.arange(2.0, 14.0), np.tile([0.0, 1.0, 0.5], 4)[:, None]
-    model = mine.fit(x, Z=Z)
-    at = [[0.5]]
+    x, z = np.arange(2.0, 14.0), np.tile([0.0, 1.0, 0.5], 4)[:, None]
+    model, at = mine.fit(x, Z=z), [[0.5]]
+    assert model.maximum == "not proven" and model.maximum_exists is None
     np.testing.assert_allclose(
         model.sf(model.qf([0.3], at), at), 0.7, rtol=1e-8
     )
+    if kind == "AFT":
+        # (its path is an age that the baseline is asked at)
+        return
+    path = model.sf_tvc([3.0, 9.0], [[0.5], [0.5]], xl=[0.0, 4.0])
+    np.testing.assert_allclose(path, model.sf([3.0, 9.0], at), rtol=1e-10)
+
+
+def test_no_fitter_of_the_package_sets_its_own():
+    fitters = [v for v in vars(sp).values() if isinstance(v, ToldApart)]
+    fitters += [f(sp.Weibull) for f in (sp.PH, sp.AFT, sp.PO, sp.AH)]
+    assert len(fitters) > 30
+    for fitter in fitters:
+        assert not has_functions_set(fitter), fitter

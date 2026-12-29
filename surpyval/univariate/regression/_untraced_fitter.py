@@ -29,7 +29,7 @@ from surpyval.univariate.parametric.parametric_fitter import (
 from surpyval.univariate.parametric.parametric_fitter import (
     untraced as untraced_function,
 )
-from surpyval.utils.aliases import SAME_VALUES, is_own
+from surpyval.utils.aliases import SAME_VALUES, has_functions_set, is_own
 
 from ._likelihood import _neg_ll_given_windows
 
@@ -158,10 +158,11 @@ def untraced(fitter: Any, data: Any) -> Any:
             if getattr(fitter, name + "_dist", None) is not None:
                 setattr(out, name + "_dist", getattr(quick, name))
     kind, left, known = type(fitter), list(_ASKED), set(_ASKED)
+    theirs = has_functions_set(fitter)
     while left:
         name = left.pop()
         found = _own_function(kind, name)
-        if found is None or name in vars(fitter):
+        if found is None or (theirs and name in vars(fitter)):
             continue
         one = _unless_boxed(
             untraced_function(found, made), getattr(fitter, name)

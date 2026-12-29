@@ -392,6 +392,8 @@ def _promoted(latency: Any) -> _Law:
 def _law_of(fitter: Any) -> _Law | None:
     """The law whose parameters ``fitter`` gives each row, where it is one
     of the distributional regressions."""
+    if has_functions_set(fitter):
+        return None
     kind, dist = type(fitter), fitter.dist
     if kind is DistributionalFitter:
         return _own(dist) if gives_many_at_once(dist) else None
