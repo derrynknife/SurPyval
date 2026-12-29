@@ -1,5 +1,7 @@
 # logistic_solved.rst: the regressions, in SurPyval's own parameters
 
+Read: READY at f46b84cea
+
 The page's theorems for the Logistic, the LogLogistic and the regression with `mu + k'z` (or `log alpha + k'z`) for the middle of a unit are in `LogisticSolved.lean`, `LogisticAges.lean`, `LogisticNewton.lean`, `LogisticLook.lean` and `LogisticVerified.lean` (see `README.md`). This note is of what
 `LogisticSolvedOdds.lean` adds: the same for `LogisticPO` and `PO(LogLogistic)`, in the parameters that SurPyval has.
 
