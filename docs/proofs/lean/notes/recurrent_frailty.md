@@ -52,8 +52,10 @@ with the weights `1 - j / m` of Efron's ties; `rateLik` and `RecurrentFrailtyPoo
 | Theorem 21 | The Normal regression of the ends has a supremum `B`; a best answer if and only if some point reaches it | the data `Ends`; log-normal | `recurrent_ends_lognormal_iff` | `RecurrentFrailtyNormalLimit`, with `RecurrentFrailtyGumbel` and `RecurrentFrailtyRegress` | nothing |
 | Theorem 22 | No covariates, each cluster one event and one window from age 0 on a power law, ends not all the same and skewed to the left: a best answer | `Ends`; log-normal | `recurrent_skewed_best`, with `central_three` | `RecurrentFrailtySkew` | the size of `L - B` next to `B`; that the third central moment is `-2 zeta(3)` (that it is below 0 is proved) |
 | Theorem 23 | The four suprema of the page, and a best answer if and only if some point reaches the larger of `P1 + N` and `P0 + Lambda` | `JointFrailty` with a log-normal frailty, every terminal event seen, from age 0, no covariates (`Joint`) | `recurrent_joint_iff` | `RecurrentFrailtyJointLimit`, with `RecurrentFrailtyMix` and `RecurrentFrailtyJoint` | nothing |
+| Theorem 24 | Counts that spread more than Poisson counts about their regression on the ages: some point is above `B`, and there is a best answer but for the case of the page | `Joint` | `recurrent_joint_above`, `recurrent_joint_best` | `RecurrentFrailtyJointBest`, `RecurrentFrailtyJointCounts` | the size of `L - B` next to `B` |
+| After Theorem 24 | `E[z given y]` is strictly monotone, and with partial sums of one sign, not all 0, the slope is not 0. So what the package asks for is enough | `Joint` | `recurrent_joint_slope`, `recurrent_joint_counts` | `RecurrentFrailtyJointCounts` | nothing |
 
-Not done yet: Theorems 7, 8, 12 (second half), 24, 26 and 27.
+Not done yet: Theorems 7, 8, 12 (second half), 26 and 27.
 
 **Tried against the package.** The log-likelihoods of the Lean definitions, each with the mean over the frailty taken
 from the law itself by numerical integration, less those of the package, were the same constant at 4 or 5 points for
@@ -71,6 +73,8 @@ proof has one, as the two factors of an item can change places (`one_swap`).
 The same step gives a bound for large variances of the clusters that is a little lower than the page's: `J(n, n, theta)` in
 the place of `log Gamma(n) + log rho` (`ownJ_le`). Lemma 10 is proved from the closed form of one factor (`mass_next`),
 without the beta variable. Theorem 23 is proved by letting the likelihood go on to the limits of the parameters, where
-it is continuous: its highest value over all of them is reached (`value_highest`). The page proves Lemma 5 for one process and Theorem 14 "as for
+it is continuous: its highest value over all of them is reached (`value_highest`).
+The package does not look at whether the coefficient of the covariate is 0, which Theorem 24 asks: with the partial sums
+it asks for, it is not (`recurrent_joint_counts`). The page proves Lemma 5 for one process and Theorem 14 "as for
 Theorem 2"; the Lean proof is one for both, and needs of each type only that some event of the same slope is before the
 end. Theorem 9 needs no slope of the integrated intensities, only that of the log-likelihood, and that is proved.
