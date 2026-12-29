@@ -187,6 +187,11 @@ theorem slope_nonpos_of_top [Nonempty ι] (hSW : ∀ i, S i ⊆ W i) (hS : ∀ i
   rw [log_pieceLik_sub a1 a2, log_pieceLik_sub pos hW] at h1
   exact mul_nonpos_of_nonneg_of_nonpos (inv_pos.2 ht0).le (by linarith)
 
+/-- The likelihood is continuous where every window has mass. -/
+lemma continuousAt_pieceLik (hn : ∀ i, 0 < n i) (hW : ∀ i, 0 < massOf p (W i)) : ContinuousAt (pieceLik S W n) p :=
+  tendsto_finsetProd _ fun i _ => (((continuous_massOf (S i)).continuousAt).div (continuous_massOf (W i)).continuousAt (hW i).ne').rpow_const
+    (Or.inr (hn i).le)
+
 #print axioms slope_nonpos_of_top
 
 end Surpyval.NonparametricSlopes
