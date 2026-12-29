@@ -5769,6 +5769,7 @@ just_short = [
     "sp.PanelMultiState.fit([0, 2, 0, 1], [\"a\", \"d\", \"a\", \"w\"], [0, 0, 1, 1], transitions=[(\"a\", \"d\"), (\"a\", \"w\")])",
 ]
 peaks = "one"
+peaks_on = "but for the rates out of a state in which no gap starts, which are free"
 climb = "yes"
 
 [row.proofs]
@@ -7603,14 +7604,14 @@ cells.none = {failures = "tested, proven", running = "tested, proven", mixed = "
 [line.proofs.none]
 failures = {existence = ["Proofs That a Fit Has a Solution: Theorem 2"], fit = ["proofs/weibull_one_way: Theorem 4", "Proofs That a Fit Has a Solution: Theorem 5", "Proofs That a Fit Has a Solution: Theorem 6"]}
 running = {existence = ["Proofs That a Fit Has a Solution: Theorem 2"], fit = ["proofs/weibull_one_way: Theorem 4", "Proofs That a Fit Has a Solution: Theorem 5", "Proofs That a Fit Has a Solution: Theorem 6"]}
-mixed = {existence = ["Proofs That a Fit Has a Solution: Theorem 2"], fit = ["Proofs That a Fit Has a Solution: Theorem 5", "Proofs That a Fit Has a Solution: Theorem 6"]}
-inspected = {existence = ["Proofs That a Fit Has a Solution: Theorem 3"], fit = ["proofs/weibull_one_way: Theorem 4", "Proofs That a Fit Has a Solution: Theorem 5", "Proofs That a Fit Has a Solution: Theorem 6"]}
+mixed = {existence = ["Proofs That a Fit Has a Solution: Theorem 2"], fit = ["proofs/weibull_one_way: Theorem 4", "Proofs That a Fit Has a Solution: Theorem 5", "Proofs That a Fit Has a Solution: Theorem 6"]}
+inspected = {existence = ["Proofs That a Fit Has a Solution: Theorem 3"], fit = ["Proofs That a Fit Has a Solution: Theorem 5", "Proofs That a Fit Has a Solution: Theorem 6"]}
 
 [line.lean.none]
 failures = {existence = ["family_best_iff"]}
 running = {existence = ["family_best_iff"]}
-mixed = {existence = ["family_best_iff"], fit = ["fit_gap", "family_gap"]}
-inspected = {existence = ["family_looked_iff"]}
+mixed = {existence = ["family_best_iff"]}
+inspected = {existence = ["family_looked_iff"], fit = ["fit_gap", "family_gap"]}
 
 [[line]]
 table = "without"
@@ -7619,7 +7620,7 @@ families = ["LogNormal", "Normal"]
 cells.none = {failures = "tested, proven", running = "tested, proven", mixed = "tested, proven", inspected = "tested, proven"}
 
 [line.proofs.none]
-failures = {existence = ["Proofs That a Fit Has a Solution: Theorem 2"], fit = ["proofs/normal_direct: Theorem 3", "Proofs That a Fit Has a Solution: Theorem 5", "Proofs That a Fit Has a Solution: Theorem 6"]}
+failures = {existence = ["Proofs That a Fit Has a Solution: Theorem 2"], fit = ["proofs/normal_direct: Theorem 3", "Proofs That a Fit Has a Solution: Theorem 1", "Proofs That a Fit Has a Solution: Theorem 5", "Proofs That a Fit Has a Solution: Theorem 6"]}
 running = {existence = ["Proofs That a Fit Has a Solution: Theorem 2"], fit = ["proofs/normal_direct: Theorem 3", "Proofs That a Fit Has a Solution: Theorem 5", "Proofs That a Fit Has a Solution: Theorem 6"]}
 mixed = {existence = ["Proofs That a Fit Has a Solution: Theorem 2"], fit = ["proofs/normal_direct: Theorem 3", "Proofs That a Fit Has a Solution: Theorem 5", "Proofs That a Fit Has a Solution: Theorem 6"]}
 inspected = {existence = ["Proofs That a Fit Has a Solution: Theorem 3"], fit = ["proofs/normal_direct: Theorem 3", "Proofs That a Fit Has a Solution: Theorem 5", "Proofs That a Fit Has a Solution: Theorem 6"]}

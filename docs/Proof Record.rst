@@ -3120,7 +3120,7 @@ Competing risks and multi-state
      - Every move into a state that is never left
      - Likelihood
      - Exact condition, *worked out, not checked by Lean*: :doc:`Theorem 5 </proofs/multistate>`
-     - One, *worked out, not checked by Lean*: :doc:`Theorem 1 </proofs/multistate>`, :doc:`Theorem 5 </proofs/multistate>`
+     - One, but for the rates out of a state in which no gap starts, which are free, *worked out, not checked by Lean*: :doc:`Theorem 1 </proofs/multistate>`, :doc:`Theorem 5 </proofs/multistate>`
      - Yes, *worked out, not checked by Lean*: :doc:`Theorem 1 </proofs/multistate>`
      - At the fit, *worked out, not checked by Lean*: :doc:`Theorem 2 </proofs/multistate>`, :doc:`Theorem 5 </proofs/multistate>`, :doc:`Theorem 6 </Proofs That a Fit Has a Solution>`
      - ``multistate/_constant_rates.py``, ``utils/constant_rates_proof.py``
