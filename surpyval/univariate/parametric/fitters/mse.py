@@ -3,6 +3,8 @@ from collections.abc import Callable
 from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
+from surpyval.utils.aliases import is_own, ours_behind
+
 if TYPE_CHECKING:
     from ..parametric import Parametric
 
@@ -84,10 +86,13 @@ def _lowest_limit(
 ) -> "_Limit | None":
     """The limit of the family with the least sum of squares; ``None``
     where none is known, and with a parameter fixed, which keeps a family
-    from its limits."""
+    from its limits. Of a law of the user's own, those of the one of
+    SurPyval's that is behind it."""
     if len(model.fitting_info["fixed_idx"]):
         return None
-    dist = model.dist
+    dist = model.dist if is_own(model.dist) else ours_behind(model.dist)
+    if dist is None:
+        return None
     found = []
     law = least_squares_limit(dist, x, ff)
     if law is not None:
@@ -116,6 +121,18 @@ def _warn_of_limit(
         f"{parameter} = {float(value):.4g}"
         for parameter, value in zip(names, params)
     )
+    if not is_own(model.dist):
+        warnings.warn(
+            f"With SurPyval's {ours_behind(model.dist).name} no best "
+            f"least-squares fit is known on these points: the limit in which "
+            f"{what} has a sum of squares of {squares:.6g}, and this fit "
+            f"{reached:.6g}. Whether {name}, a distribution of your own, has "
+            f"a better one is not known. The reported {values} are where the "
+            "search stopped.",
+            UserWarning,
+            stacklevel=caller_stacklevel(),
+        )
+        return
     warnings.warn(
         f"No best least-squares fit was found: the {name}'s sum of squares "
         f"({reached:.6g}) is not below that of the limit in which {what} "

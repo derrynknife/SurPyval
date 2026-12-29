@@ -10,6 +10,7 @@ from typing import Any
 import numpy as np
 import numpy.typing as npt
 
+from surpyval.utils.aliases import own_name
 from surpyval.utils.saddle_point import LARGE_SHAPE
 
 #: The families whose functions take, with a column of each parameter, a row
@@ -58,9 +59,7 @@ def unguarded(dist: Any, name: str) -> Callable[..., Any]:
 def gives_many_at_once(dist: Any) -> bool:
     """Whether :func:`at_many` has the functions of ``dist``: one of the
     package's own (``MANY_AT_ONCE``), not one made from it."""
-    return getattr(dist, "name", None) in MANY_AT_ONCE and type(
-        dist
-    ).__module__.startswith("surpyval.univariate.parametric.distributions.")
+    return own_name(dist) in MANY_AT_ONCE
 
 
 def _alone(
@@ -80,7 +79,7 @@ def _alone(
             # bit from the one it takes with an array of them
             alone = alone | (4.0 * p == np.round(4.0 * p))
     hazard = "hf" in names
-    if dist.name == "Gamma":
+    if own_name(dist) == "Gamma":
         # a series, and the hazard's continued fraction, run until every
         # number they are given together has converged
         alone = alone | (params[0] >= LARGE_SHAPE)
@@ -88,7 +87,7 @@ def _alone(
             from .distributions.gamma import FRACTION_FROM
 
             alone = alone | (params[1] * x > FRACTION_FROM)
-    if dist.name == "BirnbaumSaunders" and hazard:
+    if own_name(dist) == "BirnbaumSaunders" and hazard:
         # (the square of a single number is a power)
         alone = alone | True
     return np.any(alone, axis=1)

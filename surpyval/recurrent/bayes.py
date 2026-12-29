@@ -61,6 +61,7 @@ from surpyval.serialisation import SerialisableMixin, required_schema
 from surpyval.univariate.regression._fit_skeleton import (
     BaselineAtOriginError,
 )
+from surpyval.utils.aliases import own_name
 from surpyval.utils.event_history_data import EventHistoryData
 from surpyval.utils.model_data import (
     RecurrentData,
@@ -580,7 +581,7 @@ class RecurrenceTarget(Target):
         22% to 38% of the 95% width off the expected events by ``T``,
         with no warning (25 Dec 2026). The shift leaves the Jacobian as
         it is."""
-        name = getattr(self.baseline, "name", "")
+        name = own_name(self.baseline)
         if name == "Duane":
             return self._duane_events(bound, centre)
         if name != "Crow-AMSAA":
@@ -1442,7 +1443,7 @@ def _pi_centring(baseline: Any) -> tuple | None:
     the regressions', or ``None`` where the family does not hold it
     (Musa-Okumoto). Crow-AMSAA's ``(t / alpha)^beta`` is the Weibull's
     cumulative hazard: ``alpha e^{-s / beta}``."""
-    name = getattr(baseline, "name", "")
+    name = own_name(baseline)
     if name == "Crow-AMSAA":
         return centring_map("Proportional Hazard", "Weibull")
     return _COUNT_SCALES.get(name)
@@ -1656,7 +1657,7 @@ class ProportionalIntensityTarget(RecurrenceTarget):
         their expected events by the end of observation
         (:meth:`_expected_events`), at the means where the fit is
         centred."""
-        if getattr(self.baseline, "name", "") in ("Crow-AMSAA", "Duane"):
+        if own_name(self.baseline) in ("Crow-AMSAA", "Duane"):
             return self._expected_events(bound, self.centre)
         if self.centre is None:
             return None

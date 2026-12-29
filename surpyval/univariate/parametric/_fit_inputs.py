@@ -470,7 +470,10 @@ def _what_ours_says(
         if not fixed:
             asked = {**results, "hr": hr, "offset": offset, "fixed": {}}
             if not ours._warn_if_at_limit(surv_data, asked, zi, lfp):
-                ours._warn_if_abutting(surv_data, asked, offset, zi, lfp)
+                if not ours._warn_if_abutting(
+                    surv_data, asked, offset, zi, lfp
+                ) and not (offset or zi or lfp):
+                    ours._warn_if_below_a_limit(surv_data, asked)
         if lfp and not caught and np.any(np.isfinite(surv_data.t)):
             try:
                 ours._fit_from_surpyval_data(

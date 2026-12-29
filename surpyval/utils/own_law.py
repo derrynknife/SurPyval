@@ -19,6 +19,7 @@ import sys
 from collections.abc import Callable, Iterable, Iterator
 from functools import lru_cache
 from typing import Any
+from weakref import WeakKeyDictionary
 
 import autograd.numpy as np
 from autograd import elementwise_grad
@@ -160,12 +161,15 @@ _OF_ANY_CLASS = frozenset(
         "__slotnames__",
         # (and ``ALaw``, of any class)
         *("_law_as_made", "_made_of_the_law", "_written_alone"),
+        "_family_behind",
         *("__init__", "__repr__", "__str__"),
     }
 )
 
 #: What an object of a law holds that is not of the law.
-_NOT_OF_THE_LAW = frozenset({"name", "plot_x_scale", "y_ticks"})
+_NOT_OF_THE_LAW = frozenset(
+    {"name", "plot_x_scale", "y_ticks", "_looks_for_both"}
+)
 
 #: The parts of a law that is made of another.
 _PARTS = frozenset({"dist", "latency", "base", "effort"})
@@ -307,6 +311,11 @@ def known_class(obj: Any) -> str:
     return "" if family is None else family.__name__
 
 
+#: What :func:`law_unchanged` has found of the objects of the package's own
+#: classes. It is forgotten when anything of the object is set (``ALaw``).
+_FOUND: "WeakKeyDictionary[Any, bool]" = WeakKeyDictionary()
+
+
 def law_unchanged(obj: Any) -> bool:
     """Whether ``obj``, a law of the package or one built on it, is known to
     be the package's as it is: nothing of its functions, its support, the
@@ -330,6 +339,16 @@ def law_unchanged(obj: Any) -> bool:
     >>> law_unchanged(Renamed("Life")), law_unchanged(Halved("Life"))
     (True, False)
     """
+    if _ours(type(obj)) and isinstance(obj, ALaw):
+        found = _FOUND.get(obj)
+        if found is None:
+            found = _FOUND[obj] = _is_unchanged(obj)
+        return found
+    return _is_unchanged(obj)
+
+
+def _is_unchanged(obj: Any) -> bool:
+    """:func:`law_unchanged`, looked at anew."""
     family = family_of(obj)
     if family is None or not is_a_law(obj):
         return False
@@ -339,7 +358,7 @@ def law_unchanged(obj: Any) -> bool:
     if kind is family:
         # (one of the package's, which can hold what it was made with, but
         # no function, and nothing in the place of what its class has)
-        put = held.keys() - given.keys() - _PARTS
+        put = held.keys() - given.keys() - _PARTS - _NOT_OF_THE_LAW
         if any(
             callable(held[name]) or (made is not None and hasattr(kind, name))
             for name in put
@@ -825,6 +844,7 @@ class ALaw:
         in the place of its class's, makes the object one of a class of its
         own, as if the user had written that: the rest of its law, and what
         is found from it, are then its own too (#2360)."""
+        _FOUND.pop(self, None)
         if name not in self._functions_of_the_law or not callable(value):
             super().__setattr__(name, value)
             return
@@ -840,6 +860,7 @@ class ALaw:
         self._put(kind, {**functions, name: value})
 
     def __delattr__(self, name: str) -> None:
+        _FOUND.pop(self, None)
         kind, functions = self._functions_put_on or (type(self), {})
         if name not in functions:
             super().__delattr__(name)

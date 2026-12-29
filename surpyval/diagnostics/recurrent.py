@@ -77,6 +77,7 @@ from typing import Any
 import numpy as np
 from scipy.stats import chi2, norm
 
+from surpyval.utils.aliases import own_name
 from surpyval.utils.model_data import event_data
 from surpyval.utils.warnings import collecting_warnings, ignoring_warnings
 
@@ -1016,7 +1017,7 @@ _OTHER_INTENSITIES = (
 
 
 def _poisson_misfit(row: Any, ctx: Context) -> str:
-    own = _INTENSITY_FITTERS.get(ctx.model.dist.name)
+    own = _INTENSITY_FITTERS.get(own_name(ctx.model.dist))
     others = ", ".join(
         f"{name}.fit ({what})"
         for name, what in _OTHER_INTENSITIES
@@ -1060,7 +1061,7 @@ def _pi_misfit(row: Any, ctx: Context) -> str:
 
 
 def _covariates_advice(row: Any, ctx: Context) -> str:
-    fitter = _INTENSITY_FITTERS.get(ctx.model.dist.name, "CrowAMSAA")
+    fitter = _INTENSITY_FITTERS.get(own_name(ctx.model.dist), "CrowAMSAA")
     if fitter == "HPP":
         how = "ProportionalIntensityHPP.fit(x, Z, i=..., c=...)"
     else:
@@ -1117,7 +1118,7 @@ def _minimal_repair(row: Any, ctx: Context) -> str:
 
 def _ari_minimal(row: Any, ctx: Context) -> str:
     model = ctx.model
-    fitter = _INTENSITY_FITTERS.get(model.model.dist.name, "CrowAMSAA")
+    fitter = _INTENSITY_FITTERS.get(own_name(model.model.dist), "CrowAMSAA")
     return (
         "The data are consistent with minimal repair (rho = 0, as bad as "
         "old): the baseline intensity alone, {}.fit, with one parameter "
@@ -1126,7 +1127,7 @@ def _ari_minimal(row: Any, ctx: Context) -> str:
 
 
 def _ari_minimal_z(row: Any, ctx: Context) -> str:
-    own = _INTENSITY_FITTERS.get(ctx.model.model.dist.name, "CrowAMSAA")
+    own = _INTENSITY_FITTERS.get(own_name(ctx.model.model.dist), "CrowAMSAA")
     fitter = (
         "ProportionalIntensityHPP.fit(x, Z, ...)"
         if own == "HPP"
@@ -1232,7 +1233,8 @@ def _ari_baseline(fitter: str) -> Any:
             _repair_is("minimal")(row, ctx)
             and _ari(ctx)
             and not _has_covariates(ctx.model)
-            and _INTENSITY_FITTERS.get(ctx.model.model.dist.name) == fitter
+            and _INTENSITY_FITTERS.get(own_name(ctx.model.model.dist))
+            == fitter
         )
 
     return when

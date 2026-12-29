@@ -23,6 +23,7 @@ import numpy.typing as npt
 from scipy.optimize import brentq
 
 from surpyval._likelihood_ratio.search import critical_value
+from surpyval.utils.aliases import own_name
 
 #: The families whose quantile is a function of ``mu + sigma z_p``.
 _FAMILIES = frozenset(
@@ -75,7 +76,7 @@ def infinite_ends(
     that are infinite (or at the start of the support), and ``nan`` for those
     that are not: a row of two for each where ``bound`` is two-sided. ``None``
     where that is not known of the family or the data."""
-    if model.dist.name not in _FAMILIES or any(
+    if own_name(model.dist) not in _FAMILIES or any(
         model._is_fixed_param(name) for name in model.dist.parameter_names
     ):
         return None

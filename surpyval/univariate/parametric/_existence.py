@@ -14,6 +14,7 @@ from typing import Any
 
 import numpy as np
 
+from surpyval.utils.aliases import own_name
 from surpyval.utils.maximum_check import Existence, MaximumCheck
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
 from surpyval.utils.own_law import known_class
@@ -520,7 +521,7 @@ def _solved_directly(model: Any) -> str:
         return ""
     model._ensure_surv_data()
     dist, data = model.dist, model.surv_data
-    if dist.name == "Uniform":
+    if own_name(dist) == "Uniform":
         return direct_uniform.theorem_of(model)
     gompertz = known_class(dist) == "Gompertz_"
     if known_class(dist) in _LARGER:

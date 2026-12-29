@@ -16,6 +16,7 @@ from surpyval.univariate.parametric.parametric_fitter import (
 )
 from surpyval.univariate.regression._aliasing import dataframe_covariates
 from surpyval.univariate.regression._penalty_argument import penalty_argument
+from surpyval.utils.aliases import own_name
 from surpyval.utils.rng import as_generator
 from surpyval.utils.surpyval_data import accepts_surpyval_data
 from surpyval.utils.units import takes_unit
@@ -612,7 +613,7 @@ class ProportionalHazardsFitter(
         lost = ~np.isfinite(target) | (target == 0)
         if lost.any() and log_baseline(self.dist, dist_params, False):
             log_H = np.log(H) - self._log_phi(row, phi_params)
-            if self.dist.name == "Gumbel":
+            if own_name(self.dist) == "Gumbel":
                 far = dist_params[0] + dist_params[1] * log_H
             else:
                 far = dist_params[0] * np.exp(log_H / dist_params[1])

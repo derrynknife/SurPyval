@@ -60,6 +60,7 @@ from surpyval.univariate.competing_risks.parametric._bounds import (
     joint_region,
     no_data_error,
 )
+from surpyval.utils.aliases import own_name
 from surpyval.utils.no_maximum import NoFiniteMaximumError, estimates_only
 
 
@@ -150,9 +151,7 @@ def zero_at(model: Any) -> int | None:
     additive = getattr(model, "_is_additive", None)
     if additive is not None and additive():
         return None
-    if getattr(dist, "name", None) == "Exponential" and names[:1] == [
-        "failure_rate"
-    ]:
+    if own_name(dist) == "Exponential" and names[:1] == ["failure_rate"]:
         return 0
     return None
 

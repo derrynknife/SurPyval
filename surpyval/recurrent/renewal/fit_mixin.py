@@ -21,6 +21,7 @@ from surpyval.univariate.parametric.fitters import (
 )
 from surpyval.univariate.parametric.fitters.direct_shape import by_a_search
 from surpyval.univariate.regression._no_maximum import refusal_wanted
+from surpyval.utils.aliases import own_name
 from surpyval.utils.dataframe import RecurrentDataFrameMixin
 from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.no_maximum import (
@@ -94,7 +95,7 @@ class RenewalFitMixin(FitterRepr, RecurrentDataFrameMixin):
         that of a homogeneous Poisson process. The fit reported q = 17
         with an interval from 6e-86 to 5e87, in silence. ``process`` is
         the model of that Poisson process to fit instead."""
-        if getattr(dist, "name", None) != "Exponential":
+        if own_name(dist) != "Exponential":
             return
         import warnings
 

@@ -43,7 +43,7 @@ from surpyval.univariate.information_criteria import (
     ic_sample_size,
 )
 from surpyval.utils import fsli_to_xcnt, refuse_time_values
-from surpyval.utils.aliases import canonical_name
+from surpyval.utils.aliases import canonical_name, family_name, own_name
 from surpyval.utils.data_summary import data_summary
 from surpyval.utils.deprecation import positional_option
 from surpyval.utils.errors import NotAvailable
@@ -2640,7 +2640,7 @@ class Parametric(
                         if self._too_few_units is not None
                         else (
                             "no covariance"
-                            if self.dist.name == "Uniform"
+                            if family_name(self.dist) == "Uniform"
                             else "robust covariance"
                         )
                     )
@@ -3495,7 +3495,7 @@ class Parametric(
         from .fitters.direct_shape import DIRECT
 
         return (
-            self.dist.name == "Uniform"
+            own_name(self.dist) == "Uniform"
             and self.method == "MLE"
             and getattr(self, "optimizer", None) == DIRECT
         )
@@ -6664,7 +6664,7 @@ class Parametric(
         why = _exact.refusal(self)
         exact: Any = why
         parametric: Any = None
-        if self.dist.name == "Uniform":
+        if family_name(self.dist) == "Uniform":
             use = "method='lr' (a Uniform has no Wald bounds)"
             exact = (why, use)
             # (not the default, 'wald', which a Uniform refuses)
@@ -6675,7 +6675,7 @@ class Parametric(
             use = "method='bootstrap' (a probability-plotting fit has no "
             use += "Wald bounds)"
             exact = (why, use)
-        elif self.dist.name in _exact.FAMILIES and (
+        elif own_name(self.dist) in _exact.FAMILIES and (
             self.data is None or self.method != "MLE"
         ):
             exact = (why, "a maximum-likelihood fit to the data, fit(x)")
@@ -6868,7 +6868,7 @@ class Parametric(
         if self._too_few_units is not None:
             error = no_covariance_error(self._too_few_units.why())
             return ValueError(f"{error} {ENOUGH_UNITS}")
-        uniform = self.dist.name == "Uniform" and self.method == "MLE"
+        uniform = family_name(self.dist) == "Uniform" and self.method == "MLE"
         error = no_covariance_error(
             "a Uniform's parameters are the ends of its support, where the "
             "likelihood has no curvature to give one"
@@ -8117,7 +8117,8 @@ class Parametric(
                 + (
                     "It has no time axis: bound its probability with "
                     "param_cb('p')."
-                    if self.dist.name in ("Bernoulli", "FixedEventProbability")
+                    if own_name(self.dist)
+                    in ("Bernoulli", "FixedEventProbability")
                     else "Plot sf(x) against x, beside KaplanMeier.fit of "
                     "the data where there are any."
                 )

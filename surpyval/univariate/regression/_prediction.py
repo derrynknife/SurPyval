@@ -27,6 +27,7 @@ import numpy as np
 import numpy.typing as npt
 
 from surpyval.utils.numeric import solve_bracketed
+from surpyval.utils.own_law import known_class
 from surpyval.utils.shapes import check_paired_rows, keeps_query_shape
 from surpyval.utils.validation import (
     warn_outside_unit_interval,
@@ -57,8 +58,9 @@ _WHOLE_LINE_INSTEAD = (
 
 def _baseline_kind(distribution: Any) -> str:
     """The baseline's family, read from its class, not its name:
-    ``Gauss`` is a ``Normal_`` and ``Galton`` a ``LogNormal_``."""
-    return type(distribution).__name__.rstrip("_")
+    ``Gauss`` is a ``Normal_`` and ``Galton`` a ``LogNormal_``; no family's
+    for one of the user's own."""
+    return known_class(distribution).rstrip("_") or "a law of your own"
 
 
 #: The name the packages beside this one import it by

@@ -21,7 +21,7 @@ from typing import Any
 import numpy as np
 from scipy.special import betaln, gammaln
 
-from surpyval.utils.aliases import canonical_name
+from surpyval.utils.aliases import canonical_name, own_name
 
 #: Equal-probability points a conjugate posterior is summarised on for
 #: the functions that have no closed form.
@@ -93,7 +93,7 @@ def applies(
         return None
     c = np.asarray(data.c)
     t = np.asarray(data.t)
-    if dist.name == "Exponential" and fam[0] == "gamma":
+    if own_name(dist) == "Exponential" and fam[0] == "gamma":
         if np.all(np.isin(c, (0, 1))) and not np.isfinite(t[:, 1]).any():
             return "exponential-gamma"
     if (
@@ -104,7 +104,7 @@ def applies(
         and not np.isfinite(t).any()
     ):
         return "normal-normal"
-    if dist.name == "Bernoulli" and fam[0] == "beta":
+    if own_name(dist) == "Bernoulli" and fam[0] == "beta":
         return "bernoulli-beta"
     return None
 

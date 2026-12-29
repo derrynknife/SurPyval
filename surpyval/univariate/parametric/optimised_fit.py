@@ -19,6 +19,7 @@ import numpy.typing as npt
 from autograd.tracer import getval
 
 import surpyval.utils.boxed_numpy as np
+from surpyval.utils.aliases import family_name, is_own
 from surpyval.utils.no_maximum import (
     PASSED_CHECKS,
     STOPPED_SHORT,
@@ -509,10 +510,10 @@ class OptimisedFitMixin(FitInputsMixin):
 
     @classmethod
     def _general_methods(cls) -> "tuple[type, ...]":
-        from ._from_the_law import FromTheLaw
         from .parametric_fitter import ParametricFitter
 
-        return (OptimisedFitMixin, ParametricFitter, FromTheLaw)
+        # (this mixin's first, as in the families)
+        return (OptimisedFitMixin, *ParametricFitter._methods_of_any(cls))
 
     if TYPE_CHECKING:
         # Supplied by ParametricFitter, which every user of this mixin
@@ -1206,7 +1207,7 @@ turnbull_estimator, hr, solve
         if surv_data.weighted:
             from ._weighted import check_weighted_fit
 
-            check_weighted_fit(surv_data, how, self.name != "Uniform")
+            check_weighted_fit(surv_data, how, family_name(self) != "Uniform")
         x, c, n, t = surv_data.x, surv_data.c, surv_data.n, surv_data.t
         joined = joined_rows(self, surv_data, offset) if how == "MLE" else None
         if joined is not None:
@@ -1386,6 +1387,9 @@ turnbull_estimator, hr, solve
                 model.fitting_info = fitting_info
 
         self._refuse_without_a_peak(surv_data, results.pop("_no_peak", None))
+        self._ends_of_a_law_of_ones_own(
+            surv_data, results, how, (offset, zi, lfp, fixed)
+        )
 
         # Only the answer kept speaks: a start that failed and was beaten
         # by another says nothing. A maximum-likelihood answer that is not
@@ -1400,7 +1404,8 @@ turnbull_estimator, hr, solve
         warning = results.pop("_warning", None)
         reason = results.pop("_unverified_reason", None)
         edges_only = bool(
-            np.isnan(np.asarray(self.support, dtype=float)).all()
+            (is_own(self) or family_name(self) != "Uniform")
+            and np.isnan(np.asarray(self.support, dtype=float)).all()
         ) and getattr(self, "support_param_index", None) == tuple(
             range(self.k)
         )
@@ -2255,6 +2260,38 @@ turnbull_estimator, hr, solve
     #: Whether ``_warn_if_at_limit`` is asked of a fit with parameters held
     #: too, which its ``results`` then give as ``fixed``.
     _limit_takes_fixed = False
+
+    def _ends_of_a_law_of_ones_own(
+        self, surv_data: SurpyvalData, results: dict, how: str, options: tuple
+    ) -> None:
+        """Of a law of the user's own that is built on a Uniform, whose
+        parameters are the ends of its support: put each of the ``results``
+        on the first or the last age of the data where that is more likely
+        (a search stops short of a maximum at which nothing is level), and
+        take their covariance from them, as there is no curvature to give
+        one. ``options`` are the fit's ``(offset, zi, lfp, fixed)``."""
+        if how != "MLE" or family_name(self) != "Uniform" or is_own(self):
+            return
+        results["_covariance"] = results["hess_inv"] = None
+        offset, zi, _, fixed = options
+        x = np.asarray(surv_data.x, dtype=float)
+        ages = x[np.isfinite(x)]
+        if offset or zi or not ages.size:
+            return
+        share = float(results["lfp_p"])
+        for i, end in enumerate((float(ages.min()), float(ages.max()))):
+            if self.parameter_names[i] in (fixed or {}):
+                continue
+            there = np.array(results["params"], dtype=float)
+            there[i] = end
+            with np.errstate(all="ignore"):
+                neg_ll = float(
+                    self._neg_ll_func(surv_data, *there, 0.0, 0.0, share)
+                )
+            if neg_ll < results["_neg_ll"]:
+                results["params"] = there
+                results["_neg_ll"] = neg_ll
+                results["log_likelihood"] = -neg_ll
 
     def _warn_if_at_limit(
         self,

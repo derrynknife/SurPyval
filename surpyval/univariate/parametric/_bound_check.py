@@ -37,6 +37,7 @@ from scipy.optimize import minimize_scalar
 from scipy.special import erfc, ndtri
 
 from surpyval import plotting
+from surpyval.utils.aliases import own_name
 from surpyval.utils.no_maximum import (
     AT_A_MAXIMUM,
     PASSED_CHECKS,
@@ -1656,7 +1657,7 @@ def _far_members(model: Any) -> Callable[[], list]:
     from . import _bootstrap
 
     name, near, far, between = FAR.get(
-        getattr(model.dist, "name", ""), ("", 0.0, 0.0, 0.0)
+        own_name(model.dist), ("", 0.0, 0.0, 0.0)
     )
     if not name or name in _bootstrap._fixed(model):
         return list

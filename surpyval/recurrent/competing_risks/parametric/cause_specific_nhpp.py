@@ -55,6 +55,7 @@ from surpyval.univariate.competing_risks.labels import (
     label_mask,
 )
 from surpyval.univariate.information_criteria import SummedCriteriaMixin
+from surpyval.utils.aliases import own_name
 from surpyval.utils.dataframe import as_pandas, fit_from_columns
 from surpyval.utils.deprecation import ambiguous_item_ids
 from surpyval.utils.event_history_data import (
@@ -1857,7 +1858,7 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
         from scipy.stats import norm
 
         check_alpha_ci(alpha_ci)
-        if self.dist.name not in _TREND_PARAMETER:
+        if own_name(self.dist) not in _TREND_PARAMETER:
             raise ValueError(
                 "growth() needs an intensity model with a trend parameter, "
                 "and this model was fitted with dist={}, whose intensity is "
@@ -1882,7 +1883,7 @@ class CauseSpecificNHPP(SummedCriteriaMixin, SerialisableMixin):
                 "for each time."
             )
         when = np.atleast_1d(at)
-        name, null = _TREND_PARAMETER[self.dist.name]
+        name, null = _TREND_PARAMETER[own_name(self.dist)]
         level = f"{100 * (1 - alpha_ci):g}%"
         total = float(self._total("iif", when)[0])
         inference = {

@@ -56,6 +56,7 @@ from surpyval.univariate.parametric._at_many import (
 from surpyval.univariate.parametric._lr_other_fit import ByPlace, further_side
 from surpyval.univariate.parametric._lr_share_start import ShareStartSearch
 from surpyval.univariate.parametric._since_entry import is_huge
+from surpyval.utils.aliases import own_name
 from surpyval.utils.no_maximum import state_of_checks
 from surpyval.utils.rows_as_read import known_to_have_failed
 from surpyval.utils.share_window import FEW_DIGITS, log_alive
@@ -991,7 +992,7 @@ class FarFitSearch(ShareStartSearch):
 
         model = self.model
         at, core = model._gamma_idx, list(model._core_idx)
-        ridge = _RIDGES.get(model.dist.name)
+        ridge = _RIDGES.get(own_name(model.dist))
         if (
             side not in self.unsettled_sides
             or not onp.isfinite(answer)
@@ -1436,7 +1437,7 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
         A deviance that falls again on the way to the first failure need not
         be that way up: with lives entered late it has a hump next to the
         entry time (1.28 on 190 lives, and 5.7 further on)."""
-        entry = _FINITE_AT_ORIGIN.get(self.dist.name)
+        entry = _FINITE_AT_ORIGIN.get(own_name(self.dist))
         if entry is None:
             return None
         k, value = entry
@@ -1513,7 +1514,7 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
         deviance rises until then: the last one read is short of the level
         that reaches the corner (3.82 for 3.90 on 190 lives, with 3.84 asked
         for, whose region was taken to be every shape and scale)."""
-        k, value = _FINITE_AT_ORIGIN[self.dist.name]
+        k, value = _FINITE_AT_ORIGIN[own_name(self.dist)]
         shape = self._core_idx[k]
 
         def through(phi: npt.NDArray) -> npt.NDArray:
@@ -1672,7 +1673,7 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
             # what it had better than that by rounding ended the side.)
             if not theta[idx] < self.params[idx]:
                 return []
-            if self.dist.name == "LogNormal":
+            if own_name(self.dist) == "LogNormal":
                 entry = float(onp.log(entry))
             z = (entry - theta[j]) / float(self.params[idx])
             with onp.errstate(all="ignore"):
@@ -2049,7 +2050,7 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
         others, or from the last point walked, stayed off the ridge and
         read a crossing: a Weibull's 80% lower bound on its shape was
         16,552 where the region ends at 10.2."""
-        ridge = _RIDGES.get(self.dist.name)
+        ridge = _RIDGES.get(own_name(self.dist))
         if ridge is None or self._held:
             return []
         to_size, from_size, size_at = ridge
@@ -2111,7 +2112,7 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
         the offset at ``_LR_SHARE_GAPS``, in the place, the spread and the
         gap (``_RIDGES``), in which the likelihood is round: in the scale and
         the shape a solve that ran out along the ridge did not settle."""
-        far, ridge = self._lr_ran_far(), _RIDGES.get(self.dist.name)
+        far, ridge = self._lr_ran_far(), _RIDGES.get(own_name(self.dist))
         if far is None or ridge is None or self._held:
             return onp.nan, None
         to_size, from_size, _ = ridge
@@ -2572,7 +2573,7 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
         def tighter(u: npt.NDArray) -> npt.NDArray:
             """``u`` with two thirds of the spread: where fewer units fail,
             those that do are closer together."""
-            ridge = _RIDGES.get(self.dist.name)
+            ridge = _RIDGES.get(own_name(self.dist))
             if ridge is None:
                 return u
             point = theta.copy()
@@ -3068,7 +3069,7 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
         spread, and a double has no share close enough to 1: a side there
         that goes on past its crossing is left open."""
         coords, _ = self._lr_coords()
-        ridge = _PLACES.get(self.dist.name)
+        ridge = _PLACES.get(own_name(self.dist))
         if (
             ridge is None
             or self._gamma_idx is None
@@ -3081,7 +3082,7 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
             or (idx != self._gamma_idx and self._lr_corner(crit))
         ):
             return value
-        tail = _TAILS.get(self.dist.name)
+        tail = _TAILS.get(own_name(self.dist))
         on_tail = (
             tail is not None
             and idx != self._gamma_idx
@@ -3136,7 +3137,9 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
         least = self._lr_on_tail(idx, direction)
         if least is None:
             return value
-        further, nearer = _TAILS[self.dist.name][self._core_idx.index(idx)][2:]
+        further, nearer = _TAILS[own_name(self.dist)][
+            self._core_idx.index(idx)
+        ][2:]
         last = value
         if not least(value) < crit - _LR_TAIL_BELOW:
             level = self._tail_levels(idx, direction, value, least, nearer)
@@ -3221,7 +3224,7 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
         to 0: what settles is the odds of an immune unit against that
         survival, and the search is over those (the likelihood keeps them
         where a double has no share so close to 1, ``_lr_near_one``)."""
-        tail = _TAILS.get(self.dist.name)
+        tail = _TAILS.get(own_name(self.dist))
         j = self._gamma_idx
         if (
             tail is None
@@ -3308,7 +3311,7 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
         """Whether ``value``, on a side that runs off with the offset, is
         more than ``_LR_LEVEL_GAPS`` ranges of the data out (as ``nan``, and
         the edge itself, are)."""
-        ridge = _RIDGES.get(self.dist.name)
+        ridge = _RIDGES.get(own_name(self.dist))
         if ridge is None or self._gamma_idx is None:
             return False
         if idx == self._gamma_idx:
@@ -3384,7 +3387,7 @@ class ExtendedLikelihoodRatio(EstimateAtOneHalf):
         """The offset's profile deviance, a function of its gap to the first
         failure in ranges of the data, solved as ``_lr_far_level`` says;
         ``None`` for a family with no members to place there."""
-        ridge = _RIDGES.get(self.dist.name)
+        ridge = _RIDGES.get(own_name(self.dist))
         if ridge is None or self._held:
             return None
         to_size, from_size, _ = ridge

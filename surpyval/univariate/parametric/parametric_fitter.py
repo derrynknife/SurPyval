@@ -5,7 +5,7 @@ import inspect
 import types
 import warnings
 from collections.abc import Callable
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 import autograd.numpy as autograd_numpy
 import numpy as onp
@@ -13,13 +13,20 @@ import numpy.typing as npt
 from autograd.numpy.numpy_boxes import ArrayBox
 
 import surpyval.utils.boxed_numpy as np
-from surpyval.utils.aliases import is_own, name_is_ours, name_of_the_family
+from surpyval.utils.aliases import (
+    family_name,
+    is_own,
+    name_is_ours,
+    name_of_the_family,
+)
 from surpyval.utils.dataframe import UnivariateDataFrameMixin
 from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.own_law import (
     ALaw,
+    _ours,
     changes_law,
     drop_formulas,
+    family_of,
     formula,
     functions_changed,
     own_law,
@@ -394,7 +401,9 @@ _AT_INFINITY: dict[str, float] = {
 }
 
 
-def _array_inputs(fn: Callable[..., Any]) -> Callable[..., Any]:
+def _array_inputs(
+    fn: Callable[..., Any], of_ours: bool = False
+) -> Callable[..., Any]:
     """Wrap a distribution function so that a list or tuple argument
     becomes an array, and a missing (NaN) query point gives NaN there.
 
@@ -430,6 +439,8 @@ def _array_inputs(fn: Callable[..., Any]) -> Callable[..., Any]:
     straight to the formula after two reductions (#769); the function
     without these checks is ``wrapped._unchecked[1]``, for a caller that
     has checked them itself (``Parametric.qf`` and ``random``).
+
+    ``of_ours`` says that it is a function of a class of the package's.
     """
     at_infinity = _AT_INFINITY.get(fn.__name__)
     # ``isf`` takes a probability too, and is checked as ``qf`` is
@@ -437,9 +448,15 @@ def _array_inputs(fn: Callable[..., Any]) -> Callable[..., Any]:
     inside = getattr(fn, "_inside", None)
     # (the query's own name, for the refusal of one that is not numbers)
     query_name = list(inspect.signature(fn).parameters)[1]
+    of_ours = of_ours and fn.__name__ in _LAW
 
     @functools.wraps(fn)
     def wrapped(self: ParametricFitter, x: Any, *params: Any) -> Any:
+        if of_ours and self._family_behind is not None:
+            # (asked for by ``super()`` in a law of the user's own: worked
+            # out from the family's other functions, and not from theirs,
+            # which can be made of this one)
+            self = self._as_the_family()
         with np.errstate(over="ignore", divide="ignore"):
             out = evaluate(self, x, *params)
         if type(out) is onp.ndarray and not out.ndim and type(x) in _NUMBERS:
@@ -757,6 +774,9 @@ DEFAULT_Y_TICKS = [
 ]
 
 
+#: What the name of one of ours is followed by, where a law changes it.
+_CHANGED = " (changed)"
+
 #: The functions that are a distribution's law, for ``drop_formulas``.
 _LAW = ("hf", "Hf", "sf", "ff", "df", "log_hf", "log_sf", "log_ff", "log_df")
 
@@ -814,11 +834,13 @@ _ASKED_FOR = (
     "_law_at_end",
     "_limit_at_0",
     "_limit_takes_fixed",
+    "_log_df_gradient",
     "_log_likelihood",
     "_lr_at_an_edge",
     "_lr_can_be_short",
     "_lr_endless",
     "_lr_far_members",
+    "_lr_far_neg_ll",
     "_lr_function_can_be_short",
     "_lr_inside",
     "_lr_limit_fits",
@@ -865,6 +887,10 @@ _FROM_THE_LAW = (
 )
 
 
+#: The same of a law of counts.
+_FROM_THE_LAW_OF_COUNTS = ("qf", "moment", "mean", "_least")
+
+
 class ParametricFitter(ALaw, FitterRepr, UnivariateDataFrameMixin):
     """
     Base class for all parametric distributions.
@@ -887,8 +913,8 @@ class ParametricFitter(ALaw, FitterRepr, UnivariateDataFrameMixin):
     another) does so in the body of its class. The family's own formulas are
     then left behind, unless the subclass brings its own: it is fitted by a
     search, and its quantiles, moments and entropy are found from its
-    functions. (Of a discrete family's they are still the family's.) The
-    probability plot stays the family's too, and a fit by it says so.
+    functions. The probability plot stays the family's, and a fit by it says
+    so.
 
     A subclass with an exact analytic MLE may also define
     ``_closed_form_mle(data)``, returning the parameter vector, or
@@ -946,6 +972,17 @@ class ParametricFitter(ALaw, FitterRepr, UnivariateDataFrameMixin):
     _time_roles_refusal: str | None = None
 
     _functions_of_the_law = _LAW
+
+    #: The family of the package that a class of the user's is built on,
+    #: where it changes the law; ``None`` for every other.
+    _family_behind: "type | None" = None
+
+    def _as_the_family(self) -> Any:
+        """This law as one of the family it is built on (``_family_behind``),
+        with all that it holds."""
+        law: Any = object.__new__(cast(type, self._family_behind))
+        vars(law).update(vars(self))
+        return law
 
     if TYPE_CHECKING:
         # The distribution functions every subclass supplies and this
@@ -1014,15 +1051,20 @@ class ParametricFitter(ALaw, FitterRepr, UnivariateDataFrameMixin):
         for name in _QUERY_FUNCTIONS:
             fn = cls.__dict__.get(name)
             if callable(fn) and not getattr(fn, "_array_inputs", False):
-                setattr(cls, name, _array_inputs(fn))
+                setattr(cls, name, _array_inputs(fn, _ours(cls)))
         for name in _SUMMARIES:
             fn = cls.__dict__.get(name)
             if isinstance(fn, types.FunctionType) and not hasattr(
                 fn, "_number_inputs"
             ):
                 setattr(cls, name, _number_inputs(fn))
-        formulas = _FORMULAS + (() if cls.discrete else _FROM_THE_LAW)
+        found = _FROM_THE_LAW_OF_COUNTS if cls.discrete else _FROM_THE_LAW
+        formulas = _FORMULAS + found
         drop_formulas(cls, _LAW, formulas, cls._general_methods, _ASKED_FOR)
+        if not _ours(cls):
+            changed = changes_law(cls, _LAW)
+            family = next((k for k in cls.__mro__ if _ours(k)), None)
+            cls._family_behind = family if changed else None
 
     def _formula(self, name: str) -> Any:
         """The formula ``name`` where it holds for this law, else ``None``
@@ -1047,9 +1089,14 @@ class ParametricFitter(ALaw, FitterRepr, UnivariateDataFrameMixin):
     @classmethod
     def _general_methods(cls) -> "tuple[type, ...]":
         """The classes with the methods that hold for any law."""
-        from ._from_the_law import FromTheLaw
+        return ParametricFitter._methods_of_any(cls)
 
-        return (ParametricFitter, FromTheLaw)
+    @staticmethod
+    def _methods_of_any(cls: Any) -> "tuple[type, ...]":
+        from ._from_the_law import FromTheLaw, FromTheLawOfCounts
+
+        found = FromTheLawOfCounts if cls.discrete else FromTheLaw
+        return (ParametricFitter, found)
 
     def _support_edges(self, *params: Any) -> tuple[float, float]:
         """The support ``(lower, upper)`` at ``params``: the declared one,
@@ -1139,31 +1186,54 @@ class ParametricFitter(ALaw, FitterRepr, UnivariateDataFrameMixin):
         if name == "name" and isinstance(value, str):
             value = self._name_of_its_own(value)
         super().__setattr__(name, value)
+        if name == "__class__":
+            # (a copy of one of ours that is made one of the user's)
+            self._named_by_its_law()
 
     def _law_was_put(self) -> None:
-        # (not warned of, as where a class is given the name of ours)
-        name = self.name.removesuffix(" (changed)")
-        if name_is_ours(name):
-            changed = self._functions_put_on is not None
-            vars(self)["name"] = f"{name} (changed)" if changed else name
+        self._named_by_its_law()
+
+    def _whole(self) -> None:
+        super()._whole()
+        self._named_by_its_law()
+
+    def _named_by_its_law(self) -> None:
+        """Give a law whose functions were changed after it was named another
+        name, where it has that of one of the package's, and that one back
+        where they are the family's again. (Not warned of, as where a law is
+        given the name of ours.)"""
+        held = vars(self).get("name")
+        if not isinstance(held, str):
+            return
+        name = held.removesuffix(_CHANGED)
+        if (_ours(type(self)) and name == held) or not name_is_ours(name):
+            return
+        changed = changes_law(type(self), _LAW)
+        named = f"{name}{_CHANGED}" if changed else name
+        if named != held:
+            vars(self)["name"] = named
 
     def _name_of_its_own(self, name: str) -> str:
         """``name``, or another where it is that of a distribution of the
-        package whose law this one changes: the package knows its own laws
-        by their names."""
-        if not changes_law(type(self), _LAW):
+        package which this one is not, being of another family or changing
+        the law: the package knows its own laws by their names."""
+        if _ours(type(self)) or not name_is_ours(name):
             return name
         import surpyval
 
-        if not isinstance(getattr(surpyval, name, None), ParametricFitter):
+        if changes_law(type(self), _LAW):
+            why, named = "this one has another law", f"{name}{_CHANGED}"
+        elif type(getattr(surpyval, name)) is not family_of(self):
+            family = family_name(self)
+            why, named = f"this one is a {family}", f"{name} (a {family})"
+        else:
             return name
         warnings.warn(
-            f"{name!r} is the name of a distribution of SurPyval, and this "
-            f"one has another law: it is named '{name} (changed)'. Give it a "
-            "name of its own.",
+            f"{name!r} is the name of a distribution of SurPyval, and {why}: "
+            f"it is named {named!r}. Give it a name of its own.",
             stacklevel=caller_stacklevel(),
         )
-        return f"{name} (changed)"
+        return named
 
     def random(
         self,

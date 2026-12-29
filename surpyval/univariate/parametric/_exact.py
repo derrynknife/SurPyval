@@ -40,6 +40,8 @@ from typing import Any
 
 import numpy as np
 
+from surpyval.utils.aliases import canonical_name, ours_behind, own_name
+
 #: The families with an exact interval here, and ``k``: the power of
 #: ``x / theta`` in ``-log sf`` (``None``: the shape, fixed at fit time),
 #: or ``"poisson"``.
@@ -61,7 +63,12 @@ USE = "method='lr'"
 def refusal(model: Any) -> str | None:
     """Why ``model`` (not its data) has no exact interval here, or
     ``None`` where it has one."""
-    name = model.dist.name
+    name = own_name(model.dist)
+    if not name and canonical_name(ours_behind(model.dist)) in FAMILIES:
+        return (
+            "it is built for SurPyval's own distribution, and this one is a "
+            "distribution of your own"
+        )
     if name not in FAMILIES or model.dist._own_law():
         return "no closed-form (exact) interval is built for it"
     if model.data is None:
@@ -101,7 +108,7 @@ def refusal(model: Any) -> str | None:
 
 
 def offers(model: Any) -> bool:
-    return model.dist.name in FAMILIES and refusal(model) is None
+    return own_name(model.dist) in FAMILIES and refusal(model) is None
 
 
 def data_allow(model: Any) -> bool:
@@ -112,9 +119,9 @@ def data_allow(model: Any) -> bool:
     try:
         if _is_lawless(model):
             _lawless_rows(model, "")
-        elif model.dist.name in TWO_PARAMETER:
+        elif own_name(model.dist) in TWO_PARAMETER:
             _complete(model, "")
-        elif model.dist.name == "Poisson":
+        elif own_name(model.dist) == "Poisson":
             _poisson_design(model, "")
         else:
             _chi2_design(model, "")
@@ -157,7 +164,7 @@ def _chi2_design(model: Any, what: str) -> tuple:
     ``S = sum n (x / M)^k``, the failures ``r`` and the power ``k``, for
     complete or type II censored data; else a refusal saying why."""
     x, c, n = _rows(model, what)
-    k = FAMILIES[model.dist.name]
+    k = FAMILIES[own_name(model.dist)]
     if k is None:
         k = float(model.params[model.param_map["beta"]])
     failed = c == 0
@@ -217,7 +224,7 @@ def ends(model: Any, alpha: float, what: str) -> tuple:
     from scipy.stats import chi2
 
     what = f"{model.dist.name}.{what}"
-    if model.dist.name == "Poisson":
+    if own_name(model.dist) == "Poisson":
         K, N = _poisson_design(model, what)
         if K == 0 and what.endswith(("mrl_cb", "cs_cb")):
             raise _refuse(
@@ -233,9 +240,9 @@ def ends(model: Any, alpha: float, what: str) -> tuple:
 
     def at(q: float) -> Any:
         theta = M * (2 * S / q) ** (1 / k)
-        if model.dist.name == "Exponential":
+        if own_name(model.dist) == "Exponential":
             return _at(model, [1 / theta])
-        if model.dist.name == "Rayleigh":
+        if own_name(model.dist) == "Rayleigh":
             return _at(model, [theta / np.sqrt(2)])
         params = np.array(model.params, dtype=float)
         params[model.param_map["alpha"]] = theta
@@ -258,7 +265,7 @@ def bound(
     upper]`` on a last axis; a one-sided bound has the value's shape."""
     from surpyval.utils.linalg import bound_signs
 
-    if model.dist.name in TWO_PARAMETER or _is_lawless(model):
+    if own_name(model.dist) in TWO_PARAMETER or _is_lawless(model):
         raise two_parameter_refusal(
             model,
             what,
@@ -350,7 +357,7 @@ def _normal_sample(model: Any, what: str) -> tuple:
     """``(mean, s, m)`` of the data (of their logs for a LogNormal), ``s``
     on ``m - 1`` degrees of freedom."""
     x = _complete(model, what)
-    if model.dist.name == "LogNormal":
+    if own_name(model.dist) == "LogNormal":
         x = np.log(x)
     return float(x.mean()), float(x.std(ddof=1)), x.size
 
@@ -366,13 +373,13 @@ def _normal_quantile(model: Any, p: Any, alpha: float, what: str) -> tuple:
     delta = -norm.ppf(np.asarray(p, dtype=float)) * np.sqrt(m)
     lower = mean - s * nct.ppf(1 - alpha, m - 1, delta) / np.sqrt(m)
     upper = mean - s * nct.ppf(alpha, m - 1, delta) / np.sqrt(m)
-    if model.dist.name == "LogNormal":
+    if own_name(model.dist) == "LogNormal":
         return np.exp(lower), np.exp(upper)
     return lower, upper
 
 
 def _quantile_ends(model: Any, p: Any, alpha: float, what: str) -> tuple:
-    if model.dist.name == "Uniform":
+    if own_name(model.dist) == "Uniform":
         return _uniform_quantile(model, p, alpha, what)
     return _normal_quantile(model, p, alpha, what)
 
@@ -392,7 +399,7 @@ def _ff_ends(model: Any, x: Any, alpha: float, what: str) -> tuple:
 
     x = np.atleast_1d(np.asarray(x, dtype=float))
     lower, upper = np.full(x.shape, np.nan), np.full(x.shape, np.nan)
-    if model.dist.name == "Uniform":
+    if own_name(model.dist) == "Uniform":
 
         def end(i: int, xi: float) -> float:
             # the p at which the bound i (0 lower, 1 upper) of qf is xi
@@ -414,7 +421,7 @@ def _ff_ends(model: Any, x: Any, alpha: float, what: str) -> tuple:
                 lower[j], upper[j] = end(1, xi), end(0, xi)
         return lower, upper
     mean, s, m = _normal_sample(model, what)
-    if model.dist.name == "LogNormal":
+    if own_name(model.dist) == "LogNormal":
         with np.errstate(divide="ignore", invalid="ignore"):
             x = np.where(x <= 0, -np.inf, np.log(np.where(x > 0, x, np.nan)))
 
@@ -494,16 +501,16 @@ def built_for(model: Any, name: str) -> bool:
     the mean where it is the median (the others refuse it,
     :func:`two_parameter_refusal`)."""
     lawless = _is_lawless(model)
-    if not (lawless or model.dist.name in TWO_PARAMETER):
+    if not (lawless or own_name(model.dist) in TWO_PARAMETER):
         return True
     if name == "mean_cb":
-        return not lawless and model.dist.name != "LogNormal"
+        return not lawless and own_name(model.dist) != "LogNormal"
     return name in ("param_cb", "cb", "quantile_cb")
 
 
 def two_parameter_refusal(model: Any, what: str, why: str) -> ValueError:
     use = "method='lr'"
-    if model.dist.name != "Uniform":
+    if own_name(model.dist) != "Uniform":
         use += " or method='wald'"
     return ValueError(
         f"{model.dist.name}.{what}, method='exact', has no exact bound: "
@@ -517,7 +524,7 @@ def param_cb(model: Any, name: str, alpha_ci: float, side: str) -> Any:
         return np.atleast_1d(
             _sides(lambda a: _lawless_param(model, name, a), alpha_ci, side)
         )
-    if model.dist.name not in TWO_PARAMETER:
+    if own_name(model.dist) not in TWO_PARAMETER:
         idx = model.dist.param_map[name]
         return np.atleast_1d(
             bound(
@@ -535,7 +542,7 @@ def param_cb(model: Any, name: str, alpha_ci: float, side: str) -> Any:
         def ends_of(a: float) -> tuple:
             return _sigma_ends(model, a, "param_cb")
 
-    elif model.dist.name == "Uniform":
+    elif own_name(model.dist) == "Uniform":
         p = 0.0 if name == "a" else 1.0
 
         def ends_of(a: float) -> tuple:
@@ -546,7 +553,7 @@ def param_cb(model: Any, name: str, alpha_ci: float, side: str) -> Any:
 
         def ends_of(a: float) -> tuple:
             low, high = _normal_quantile(model, 0.5, a, "param_cb")
-            if model.dist.name == "LogNormal":
+            if own_name(model.dist) == "LogNormal":
                 return np.log(low), np.log(high)
             return low, high
 
@@ -560,7 +567,7 @@ def quantile_cb(model: Any, probs: Any, alpha_ci: float, side: str) -> Any:
         return _sides(
             lambda a: _lawless_y(model, w, a, "quantile_cb"), alpha_ci, side
         )
-    if model.dist.name not in TWO_PARAMETER:
+    if own_name(model.dist) not in TWO_PARAMETER:
         return bound(
             model, lambda m: m.qf(probs), alpha_ci, side, "quantile_cb"
         )
@@ -580,7 +587,7 @@ def mean_cb(model: Any, alpha_ci: float, side: str) -> Any:
             "mean_cb",
             "no closed-form (exact) interval is built for the mean",
         )
-    if model.dist.name == "LogNormal":
+    if own_name(model.dist) == "LogNormal":
         raise two_parameter_refusal(
             model,
             "mean_cb",
@@ -588,7 +595,7 @@ def mean_cb(model: Any, alpha_ci: float, side: str) -> Any:
             "exp(mu + sigma^2 / 2): Land's (1971) exact interval inverts a "
             "conditional test numerically, and is not built",
         )
-    if model.dist.name not in TWO_PARAMETER:
+    if own_name(model.dist) not in TWO_PARAMETER:
         return bound(model, lambda m: m.mean(), alpha_ci, side, "mean_cb")
     return quantile_cb(model, 0.5, alpha_ci, side)
 
@@ -604,7 +611,9 @@ def cb(model: Any, t: Any, on: str, alpha_ci: float, side: str) -> Any:
             "is not monotone in the parameter, so the ends of the "
             "parameter's exact interval do not bound it. Use method='lr'."
         )
-    if on == "hf" and (model.dist.name in TWO_PARAMETER or _is_lawless(model)):
+    if on == "hf" and (
+        own_name(model.dist) in TWO_PARAMETER or _is_lawless(model)
+    ):
         raise two_parameter_refusal(
             model,
             "cb(on='hf')",
@@ -622,7 +631,7 @@ def cb(model: Any, t: Any, on: str, alpha_ci: float, side: str) -> Any:
             return -np.expm1(-np.exp(low)), -np.expm1(-np.exp(high))
 
         return _sides(from_w, alpha_ci, side)
-    if model.dist.name not in TWO_PARAMETER:
+    if own_name(model.dist) not in TWO_PARAMETER:
         return bound(
             model,
             lambda m: getattr(m, on)(t),
@@ -636,7 +645,7 @@ def cb(model: Any, t: Any, on: str, alpha_ci: float, side: str) -> Any:
         # (_ff_ends gives probabilities for the Uniform, normal scores
         # for the (Log)Normal: see its docstring)
         low, high = _ff_ends(model, t, a, "cb")
-        if model.dist.name != "Uniform":
+        if own_name(model.dist) != "Uniform":
             # (normal scores: sf and Hf from the survival side)
             from scipy.stats import norm
 
@@ -659,9 +668,9 @@ def cb(model: Any, t: Any, on: str, alpha_ci: float, side: str) -> Any:
 
 def _is_lawless(model: Any) -> bool:
     """A Gumbel, or a Weibull with its shape estimated."""
-    if model.dist.name == "Gumbel":
+    if own_name(model.dist) == "Gumbel":
         return True
-    return model.dist.name == "Weibull" and not model._user_fixed_idx()
+    return own_name(model.dist) == "Weibull" and not model._user_fixed_idx()
 
 
 def _lawless_rows(model: Any, what: str) -> tuple:
@@ -690,7 +699,7 @@ def _lawless(model: Any, what: str) -> tuple:
     from ._lawless import Conditional
 
     x, n, failed = _lawless_rows(model, what)
-    if model.dist.name == "Weibull":
+    if own_name(model.dist) == "Weibull":
         y = np.log(x)
         u_hat = float(np.log(model.params[model.param_map["alpha"]]))
         b_hat = 1.0 / float(model.params[model.param_map["beta"]])
@@ -713,7 +722,7 @@ def _lawless_y(model: Any, ys: Any, alpha: float, what: str) -> tuple:
             upper.flat[j] = u_hat - b_hat * law.pivot_quantile(alpha, w)
         elif not np.isnan(w):
             lower.flat[j] = upper.flat[j] = w
-    if model.dist.name == "Weibull":
+    if own_name(model.dist) == "Weibull":
         return np.exp(lower), np.exp(upper)
     return lower, upper
 
@@ -742,10 +751,10 @@ def _lawless_log_Hf(model: Any, t: Any, alpha: float, what: str) -> tuple:
     for j, tj in enumerate(t.flat):
         if np.isnan(tj):
             continue
-        if (model.dist.name == "Weibull" and tj <= 0) or np.isinf(tj):
+        if (own_name(model.dist) == "Weibull" and tj <= 0) or np.isinf(tj):
             lower.flat[j] = upper.flat[j] = np.inf if tj > 0 else -np.inf
             continue
-        y = np.log(tj) if model.dist.name == "Weibull" else tj
+        y = np.log(tj) if own_name(model.dist) == "Weibull" else tj
         z0 = (u_hat - y) / b_hat
         lower.flat[j] = law.w_at(z0, alpha)
         upper.flat[j] = law.w_at(z0, alpha, True)

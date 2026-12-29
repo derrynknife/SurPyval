@@ -51,6 +51,7 @@ from surpyval.recurrent.renewal import _posterior_counts
 from surpyval.recurrent.renewal._posterior_counts import RescaledFutures
 from surpyval.recurrent.renewal._settling import NotResolved
 from surpyval.recurrent.simulation import SIMULATED_HISTORIES
+from surpyval.utils.aliases import own_name
 from surpyval.utils.event_history_data import EventHistoryData
 from surpyval.utils.model_data import RecurrentData, event_data
 from surpyval.utils.shapes import keeps_query_shape
@@ -445,7 +446,7 @@ class RenewalTarget(Target):
         it is nearly a product of its margins. The expected count at
         scale ``alpha`` is ``alpha ** -beta`` times its value at a scale
         of 1 (:meth:`RowsLogLik.unit_compensator`)."""
-        life = getattr(self.life, "name", "")
+        life = own_name(self.life)
         wanted = "Crow-AMSAA" if self.family_name == "ARI" else "Weibull"
         if life != wanted or not self._vector:
             return None

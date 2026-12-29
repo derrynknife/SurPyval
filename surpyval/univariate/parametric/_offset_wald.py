@@ -35,6 +35,7 @@ import numpy as np
 import numpy.typing as npt
 from scipy.special import ndtri
 
+from surpyval.utils.aliases import own_name
 from surpyval.utils.warnings import caller_stacklevel
 
 #: The families whose threshold is regular where their shape, named here,
@@ -53,7 +54,7 @@ INSTEAD = (
 def refusal(model: Any) -> str | None:
     """Why ``model``'s offset has no Wald bound, or ``None`` where it has
     one."""
-    name = model.dist.name
+    name = own_name(model.dist)
     if model.weighted:
         return (
             "a weighted fit's Wald bounds use the robust covariance, which "

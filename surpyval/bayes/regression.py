@@ -69,6 +69,7 @@ from surpyval.serialisation import require_model_tag, stamp_schema
 from surpyval.univariate.regression._fit_skeleton import (
     BaselineAtOriginError,
 )
+from surpyval.utils.aliases import own_name
 from surpyval.utils.no_maximum import AT_A_MAXIMUM
 from surpyval.utils.rows_as_read import known_to_have_failed, rows_as_read
 from surpyval.utils.shapes import (
@@ -228,7 +229,7 @@ def _coefficient_units(mle: Any) -> dict[str, tuple[float, str]]:
         return {}
     fitter = mle.model
     latency = getattr(mle.dist, "latency", mle.dist)
-    family = str(getattr(latency, "name", ""))
+    family = own_name(latency)
     out: dict[str, tuple[float, str]] = {}
     names = list(mle.parameter_names)
     at = int(mle.k_dist)
@@ -957,7 +958,7 @@ def _at_the_means(
         kept = _mle(fitter, lambda: how(center=True))
     except (TypeError, ValueError):
         raise error from None
-    mapping = centring_map(kept.kind, getattr(kept.dist, "name", ""))
+    mapping = centring_map(kept.kind, own_name(kept.dist))
     if mapping is None or _spline_knots(kept) is not None:
         raise error
     names = [list(kept.parameter_names)[j] for j in mapping[3]]
@@ -1262,7 +1263,7 @@ class RegressionTarget(Target):
         names = _coefficient_names(self.mle, self.data)
         if not names:
             return None
-        mapping = centring_map(self.kind, getattr(self.dist, "name", ""))
+        mapping = centring_map(self.kind, own_name(self.dist))
         if mapping is None:
             return None
         return centring_reparam(
@@ -1273,7 +1274,7 @@ class RegressionTarget(Target):
             _known_means(self.data, bound),
             _covariate_sds(self.data),
             mapping,
-            (self.kind, getattr(self.dist, "name", "")) in _AFFINE,
+            (self.kind, own_name(self.dist)) in _AFFINE,
         )
 
     def collinearity(self, bound: Any) -> float | None:
@@ -1289,7 +1290,7 @@ class RegressionTarget(Target):
         not covered by this check."""
         if not _coefficient_names(self.mle, self.data):
             return None
-        if centring_map(self.kind, getattr(self.dist, "name", "")):
+        if centring_map(self.kind, own_name(self.dist)):
             return None
         return design_collinearity(self.data)
 
@@ -1303,7 +1304,7 @@ class RegressionTarget(Target):
         was formed for every draw, and sent their survival to 0), where
         ``e^{beta'(Z - zbar)}`` is near 1."""
         names = _coefficient_names(self.mle, self.data)
-        mapping = centring_map(self.kind, getattr(self.dist, "name", ""))
+        mapping = centring_map(self.kind, own_name(self.dist))
         if not names or mapping is None:
             return None
         to_c = mapping[0]
@@ -1350,7 +1351,7 @@ class RegressionTarget(Target):
         prior on ``mu`` is flat at the covariates' means."""
         return (
             self.kind == "Accelerated Failure Time"
-            and getattr(self.dist, "name", "") in _LOCATION_SCALE
+            and own_name(self.dist) in _LOCATION_SCALE
             and bool(_coefficient_names(self.mle, self.data))
         )
 
@@ -1973,7 +1974,7 @@ class BayesianRegression(BayesianResult):
             self.posterior.free_names,
         ):
             own[:] = [f"{n}_at_means" if n in names else n for n in own]
-        if (self.kind, getattr(self.dist, "name", "")) not in _AFFINE:
+        if (self.kind, own_name(self.dist)) not in _AFFINE:
             # (its normal at the means is not one in the parameters at 0, so
             # that a fit with its baseline there reads its parameters off
             # the draws; this one does too, and gives the same numbers)

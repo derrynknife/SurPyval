@@ -3,7 +3,7 @@ import itertools
 import types
 import warnings
 from collections.abc import Callable
-from typing import Any
+from typing import Any, cast
 
 import numpy as onp
 import numpy.typing as npt
@@ -425,8 +425,13 @@ class CustomDistribution(OptimisedFitMixin, ParametricFitter):
         not, so ``Hf`` on an array must give the same values as on each
         point alone, at a probe of spread points before the solve and at
         the answers after it; otherwise, or if it raises on an array, each
-        probability is solved alone, as before (#596).
+        probability is solved alone, as before (#596). Parameters given as
+        arrays, one set for each probability, are solved for together too.
         """
+        if any(onp.ndim(p) for p in params):
+            from .._from_the_law import FromTheLaw
+
+            return FromTheLaw.qf(cast(Any, self), u, *params)
         theta = [float(p) for p in params]
         lo, hi = float(self.support[0]), float(self.support[1])
         u_arr = onp.asarray(u, dtype=float)
@@ -635,6 +640,10 @@ class CustomDistribution(OptimisedFitMixin, ParametricFitter):
         A moment is infinite where ``R`` falls no faster than ``x ** -m``
         (a log-logistic life's mean with a shape of at most 1).
         """
+        if any(onp.ndim(p) for p in params):
+            return onp.vectorize(
+                lambda *each: self.moment(m, *each), otypes=[float]
+            )(*params)
         from scipy.integrate import quad
 
         from surpyval.univariate.regression.tvc_path import (
@@ -655,7 +664,7 @@ class CustomDistribution(OptimisedFitMixin, ParametricFitter):
         spread = float(onp.ptp(q)) if q.size > 1 else 1.0
         spread = spread if spread > 0 else 1.0
         magnitude = max(float(onp.max(onp.abs(q))) if q.size else 1.0, spread)
-        epsabs = 1e-13 * magnitude**m
+        epsabs = 1e-13 * float(onp.float_power(magnitude, m))
 
         def pieces(a: float, b: float) -> "list[tuple[float, float]]":
             inner = {float(x) for x in q if a < x < b}

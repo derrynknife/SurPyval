@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
+from surpyval.utils.aliases import own_name
 from surpyval.utils.asked_fit import is_asked_for
 from surpyval.utils.maximum_check import MaximumCheck
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
@@ -265,7 +266,7 @@ def solution_of(model: Any) -> "Found | None":
     """What was found for the fitted ``model``; ``None`` where it is not a
     Uniform solved here. (Of a model that was read back it is worked out
     again.)"""
-    if model.dist.name != "Uniform" or model.data is None:
+    if own_name(model.dist) != "Uniform" or model.data is None:
         return None
     if model.method != "MLE" or getattr(model, "optimizer", "") != DIRECT:
         return None
@@ -286,7 +287,7 @@ def read_off_by(model: Any) -> str:
     """The theorem by which the ends of a Uniform ``model`` are the first and
     the last of its failures, ``""`` for any other: Theorem 1 of failures
     alone, Theorem 2 with a limited share."""
-    if model.dist.name != "Uniform" or model.method != "MLE":
+    if own_name(model.dist) != "Uniform" or model.method != "MLE":
         return ""
     if getattr(model, "optimizer", "") != "closed-form":
         return ""

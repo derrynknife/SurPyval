@@ -62,6 +62,7 @@ from surpyval.univariate.parametric.fitters.direct_shape import (
     rows_for,
     solve_many,
 )
+from surpyval.utils.aliases import family_name
 from surpyval.utils.no_maximum import (
     estimates_only,
     fit_anyway,
@@ -697,7 +698,7 @@ def _warn(
     (:func:`_alternative`'s), and ``name`` the bound method
     (:func:`_uniform_warning`'s).
     """
-    if model.dist.name == "Uniform":
+    if family_name(model.dist) == "Uniform":
         warnings.warn(
             _uniform_warning(model, name, alternative),
             UserWarning,
