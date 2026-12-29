@@ -1654,12 +1654,12 @@ class CompetingRisksFrailty(
         rates: npt.NDArray,
     ) -> tuple[float, float] | None:
         """:meth:`_share_ends` on one way, where no two causes are
-        Exponentials (docs/proofs/frailty.rst, Theorem 24): the age of the failure goes to 0, and there the cause
-        with the largest rate for its shape, ``rate / beta``, has all of
-        them. So the share is 0 or 1, and either is an end where the
-        parameters that make it so are within the level; where both are, the
-        way from one to the other is too. ``None`` where more than one other
-        cause is before it."""
+        Exponentials (docs/proofs/frailty.rst, Theorem 24): the age of
+        the failure goes to 0, and there the cause with the largest rate
+        for its shape, ``rate / beta``, has all of them. So the share is 0
+        or 1, and either is an end where the parameters that make it so are
+        within the level; where both are, the way from one to the other is
+        too. ``None`` where more than one other cause is before it."""
         lik = self._data("Likelihood-ratio")
         shape = [
             part.base.start + 1 if len(part.dist.parameter_names) > 1 else None
