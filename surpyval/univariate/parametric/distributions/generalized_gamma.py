@@ -456,6 +456,10 @@ class GeneralizedGamma_(OptimisedFitMixin, ParametricFitter):
     #: (``fitters.mle._to_the_top``).
     _can_be_level = True
 
+    #: The parameters without ends that have no unit: a place on the log age,
+    #: and a shape (``fitters.search_floor``).
+    _WITHOUT_A_UNIT: tuple[str, ...] = ("mu", "Q")
+
     #: How many times its own size (or 1) the standard error of Q is before
     #: a fit says that the data do not determine the parameters.
     _MOST_OF_Q = 10.0
@@ -1145,6 +1149,9 @@ class _LogGamma_(GeneralizedGamma_):
         "m and s about the mean and the spread of the times, or compare "
         "surpyval.Normal, Gumbel and GumbelLEV"
     )
+
+    #: (its ``mu`` is an age)
+    _WITHOUT_A_UNIT = ()
 
     def __init__(self, name: str) -> None:
         super().__init__(name)

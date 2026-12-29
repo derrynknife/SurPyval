@@ -40,12 +40,19 @@ from scipy.special import exp1
 from surpyval.utils.aliases import is_own
 
 from ._truncated_maximum import Rows, truncated_rows
+from .ordinary_peak import is_ordinary_peak
 
 #: The rows that a grid is looked at on, at most.
 _FEW_ROWS = 500
 #: How far below the best law a member next to it may be: less than what the
 #: fitter calls equal.
 _NEXT_TO = 1e-7
+
+#: The shapes that a look goes through on each side of 0, how far out what it
+#: ends at is believed, and the corners of the triangle that it starts from.
+_SHAPES = (0.3, 0.6, 1.0, 1.5, 2.0, 2.5, 3.0, 4.0, 5.5, 8.0, 12.0, 20.0)
+_FAR = 1e3
+_CORNERS = np.array([[0.0, 0.0], [1.0, 0.0], [0.0, 1.0]])
 
 ADVICE = (
     "the data, seen through their windows, do not tell the distribution from "
@@ -75,25 +82,34 @@ class Law(NamedTuple):
 
     def in_words(self) -> str:
         """It, to follow "tends to"."""
-        rate = f"x**{self.power - 1.0:.4g}"
+        level = abs(self.power) < 1e-6
+        rate = f"a density proportional to x**{self.power - 1.0:.4g}"
+        if level:
+            rate = "failures equally likely at every log age"
         if self.kind == "power":
             where = "before" if self.side > 0 else "after"
             return (
-                f"a density proportional to {rate} inside the windows, with "
-                f"the other failures {where} every age in the data"
+                f"{rate} inside the windows, with the other failures {where} "
+                "every age in the data"
             )
         cut = float(np.exp(self.at))
         way = "from" if self.side > 0 else "up to"
         off = "falling" if self.side > 0 else "growing"
         if self.kind == "soft":
             return (
-                f"a density proportional to 1/x inside the windows {way} "
-                f"about x = {cut:.6g} (sigma growing and Q {off} without "
-                "bound)"
+                f"{rate} inside the windows {way} about x = {cut:.6g} (sigma "
+                f"growing and Q {off} without bound)"
+            )
+        end = ""
+        if level:
+            end = (
+                " to the window's end"
+                if self.side > 0
+                else (" from the window's start")
             )
         return (
-            f"a density proportional to {rate} inside the windows {way} x = "
-            f"{cut:.6g} (Q {off} without bound)"
+            f"{rate} inside the windows {way} x = {cut:.6g}{end} (Q {off} "
+            "without bound)"
         )
 
 
@@ -383,41 +399,73 @@ def member_beside(dist: Any, data: Any, law: Law) -> npt.NDArray | None:
     return at
 
 
-def highest_seen(dist: Any, data: Any) -> tuple[float, npt.NDArray]:
-    """``(log-likelihood, member)``: the highest that a look over the family
-    by the data comes to, from the best of a grid for each sign of ``Q``."""
+class Seen(NamedTuple):
+    """Where a look over the family by the data ended: the highest
+    log-likelihood, its member, and all of the ends, the highest first."""
+
+    log_likelihood: float
+    member: npt.NDArray
+    ends: list[tuple[float, npt.NDArray]]
+
+
+def look(dist: Any, data: Any) -> Seen:
+    """The highest likelihood at each ``Q`` of a grid, and
+    searches from the peaks along it."""
     ages = np.log(np.asarray(data.x_o, dtype=float))
     wide = float(np.ptp(ages))
-    members = [
-        np.array([mu, share * wide, Q])
-        for mu in np.quantile(ages, [0.0, 0.25, 0.5, 0.75, 1.0])
-        for share in (0.05, 0.2, 0.6, 2.0)
-        for Q in (-8.0, -3.0, -1.0, 0.0, 1.0, 3.0, 8.0)
-    ]
-    looks = np.array([_value(dist, data, member) for member in members])
 
-    def lost(z: npt.NDArray) -> float:
-        at = (z[0], float(np.exp(min(z[1], 50.0))), z[2])
+    def lost(z: npt.NDArray, Q: float) -> float:
+        at = (z[0], float(np.exp(min(z[1], 50.0))), Q)
         found = _value(dist, data, at)
         return -found if np.isfinite(found) else 1e300
 
-    best, where = -np.inf, members[0]
-    for sign in (-1, 0, 1):
-        of_sign = [i for i, m in enumerate(members) if np.sign(m[2]) == sign]
-        k = max(of_sign, key=lambda i: looks[i])
-        if not np.isfinite(looks[k]):
-            continue
-        mu, sigma, Q = members[k]
-        end = minimize(
+    def best_at(Q: float, near: npt.NDArray, steps: int) -> Any:
+        return minimize(
             lost,
-            [mu, np.log(sigma), Q],
+            near,
+            args=(Q,),
             method="Nelder-Mead",
-            options={"xatol": 1e-5, "fatol": 1e-8, "maxfev": 400},
+            options={
+                "xatol": 1e-4,
+                "fatol": 1e-6,
+                "maxfev": steps,
+                "initial_simplex": near + 0.15 * wide * _CORNERS,
+            },
         )
-        if -float(end.fun) > best:
-            best = -float(end.fun)
-            where = np.array([end.x[0], np.exp(end.x[1]), end.x[2]])
-    return best, where
+
+    places = [
+        np.array([mu, np.log(share * wide)])
+        for mu in np.quantile(ages, [0.0, 0.25, 0.5, 0.75, 1.0])
+        for share in (0.03, 0.1, 0.3, 1.0)
+    ]
+    # (each from the data, not from its neighbour: at a given Q the
+    # likelihood can also rise to a power of the age as mu runs off)
+    along = {}
+    for Q in [0.0, *_SHAPES, *(-q for q in _SHAPES)]:
+        near = min(places, key=lambda z: lost(z, Q))
+        along[Q] = best_at(Q, near, 60)
+    shapes = sorted(along)
+    values = [-float(along[Q].fun) for Q in shapes]
+    ends = []
+    for k in range(1, len(shapes) - 1):
+        # (where it is level mu runs off to a power of the age at every Q)
+        if not values[k] > max(values[k - 1], values[k + 1]) + 1e-6:
+            continue
+        mu, log_sigma = along[shapes[k]].x
+        end = minimize(
+            lambda z: lost(z[:2], float(z[2])),
+            [mu, log_sigma, shapes[k]],
+            method="Nelder-Mead",
+            options={"xatol": 1e-7, "fatol": 1e-10, "maxfev": 300},
+        )
+        place = np.array([end.x[0], np.exp(end.x[1]), end.x[2]])
+        # (as far out as this the windows' chances have lost their digits)
+        if place[1] < _FAR * wide and abs(place[2]) < _FAR:
+            ends.append((-float(end.fun), place))
+    if not ends:
+        return Seen(-np.inf, np.array([*along[0.0].x, 0.0]), [])
+    ends.sort(key=lambda end: -end[0])
+    return Seen(*ends[0], ends)
 
 
 def runs_to_a_law(
@@ -430,27 +478,44 @@ def runs_to_a_law(
     law = _kept(memo, "windowed_law", best_law, dist, data)
     if law is None or law.above(-neg_ll):
         return ()
-    seen = _kept(memo, "highest_seen", highest_seen, dist, data)[0]
-    return () if law.above(seen) else (2,)
+    seen = _kept(memo, "seen", look, dist, data)
+    return () if law.above(seen.log_likelihood) else (2,)
 
 
 def start_above(
     dist: Any, data: Any, neg_ll: float, memo: dict | None
 ) -> npt.NDArray | None:
     """Where to search on from after a search of truncated ``data`` that did
-    not end at a peak, but at ``neg_ll``: the highest member seen, or where
-    the best law is above that, one beside it. ``None`` where neither is
+    not end at a peak, but at ``neg_ll``: the highest member seen; or where
+    the best law is above that, the highest ordinary peak seen, whatever
+    ``neg_ll``, or else a member beside the law. ``None`` where that is no
     higher."""
     law = _kept(memo, "windowed_law", best_law, dist, data)
     if law is None:
         return None
-    seen, member = _kept(memo, "highest_seen", highest_seen, dist, data)
-    if not law.above(seen):
+    seen = _kept(memo, "seen", look, dist, data)
+    value, member = seen.log_likelihood, seen.member
+    if not law.above(value):
+        for end, place in seen.ends:
+            below = law.log_likelihood - end
+            if below > 1e-6 and is_ordinary_peak(
+                dist, data, place, 0.0, 1.0, below
+            ):
+                return place
         beside = member_beside(dist, data, law)
         if beside is None:
             return None
-        seen, member = _value(dist, data, beside), beside
-    return member if seen > -neg_ll + 1e-9 * max(1.0, abs(neg_ll)) else None
+        value, member = _value(dist, data, beside), beside
+        if memo is not None:
+            memo["beside"] = beside
+    return member if value > -neg_ll + 1e-9 * max(1.0, abs(neg_ll)) else None
+
+
+def is_beside(params: npt.ArrayLike, memo: dict | None) -> bool:
+    """Whether a search is to start at the member beside the best law that
+    :func:`start_above` gave: it has nowhere to go from there."""
+    beside = None if memo is None else memo.get("beside")
+    return beside is not None and np.allclose(params, beside, rtol=1e-9)
 
 
 def _kept(

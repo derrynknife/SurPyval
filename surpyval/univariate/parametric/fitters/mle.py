@@ -96,6 +96,7 @@ from surpyval.univariate.parametric.fitters.runaway import (
 )
 from surpyval.univariate.parametric.fitters.share_proof import prove_shares
 from surpyval.univariate.parametric.fitters.windowed_generalized_gamma import (
+    is_beside,
     runs_to_a_law,
 )
 from surpyval.utils.aliases import canonical_name, is_own
@@ -1350,6 +1351,17 @@ def _search(
             message="",
         )
         return _Search(res, "all parameters fixed", True)
+
+    if _is_plain(model) and is_beside(_space(model)[0](init), _ONE_FIT.get()):
+        res = OptimizeResult(
+            x=np.asarray(init, dtype=float),
+            success=True,
+            fun=float(fun(init, *args)),
+            message="",
+        )
+        return _Search(
+            res, "beside a limit law", False, runaway=(2,), by_limit=True
+        )
 
     jac, hess = derivatives
     by_name = {None: None, "jac": jac, "hess": hess}

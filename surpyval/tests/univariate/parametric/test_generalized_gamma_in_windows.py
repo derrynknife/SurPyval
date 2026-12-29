@@ -30,11 +30,12 @@ def _level_by_hand():
 def test_a_fit_that_runs_off_ends_beside_the_law_and_names_it(entry):
     # It stopped at -17.205 (without an entry) and at -16.711, "unverified",
     # after 1,000 steps of Newton's method along the ridge, twice
-    with pytest.warns(UserWarning, match=r"x\*\*-1 inside the windows from"):
+    with pytest.warns(UserWarning, match="equally likely at every log age"):
         model = surv.GeneralizedGamma.fit(X, C, tl=entry, tr=30.0)
     assert -model.neg_ll() == pytest.approx(_level_by_hand(), abs=1e-6)
     assert model.maximum == "no finite maximum"
     assert model.params[2] < -1e3
+    assert model.maximum_exists is None  # (no theorem covers it)
 
 
 def test_a_peak_below_a_law_is_kept_and_told():
@@ -144,8 +145,8 @@ def test_no_member_of_a_wide_look_is_above_the_best_law():
     data = SurpyvalData(X, C, tr=30.0)
     law = W.best_law(surv.GeneralizedGamma, data)
     assert law.log_likelihood == pytest.approx(_level_by_hand(), abs=1e-9)
-    value, _ = W.highest_seen(surv.GeneralizedGamma, data)
-    assert value < law.log_likelihood + 1e-6
+    seen = W.look(surv.GeneralizedGamma, data)
+    assert seen.log_likelihood < law.log_likelihood + 1e-6
 
 
 def test_the_unit_of_time_changes_nothing():
@@ -180,3 +181,92 @@ def test_data_whose_laws_are_not_known(why, x, c, tr):
 def test_another_family_has_none():
     data = SurpyvalData(X, C, tr=30.0)
     assert W.best_law(surv.Weibull, data) is None
+
+
+#: 20 units seen from 4 on
+FROM_4 = [
+    5.041, 4.935, 4.691, 7.607, 4.467, 4.553, 4.011, 5.953, 10.282, 4.852,
+    10.036, 6.66, 9.111, 4.307, 4.297, 5.788, 17.615, 5.867, 14.691, 6.312,
+]  # fmt: skip
+
+
+def _spread_evenly(n, sigma):
+    """``n`` lives at even shares of a member with ``Q`` = -6, seen from 4.5
+    on."""
+    law = np.log(5.0), sigma, -6.0
+    before = float(surv.GeneralizedGamma.ff(4.5, *law))
+    shares = before + (np.arange(n) + 0.5) / n * (1 - before)
+    return np.round(surv.GeneralizedGamma.qf(shares, *law), 4)
+
+
+@pytest.mark.parametrize(
+    "x, c, tl, peak, params, beside",
+    [
+        # The likelihood at each peak, where its slopes are below 1e-11 and it
+        # curves down in every direction, with 30 digits; and how far it is
+        # above the best law
+        (
+            FROM_4,
+            [int(v in (10.282, 14.691)) for v in FROM_4],
+            4.0,
+            -38.4445272211276,
+            (1.3808451491, 0.17300863, -2.99217374),
+            -0.10198,
+        ),
+        (
+            _spread_evenly(200, 0.25 / 3),
+            None,
+            4.5,
+            -479.387827271637,
+            (1.60317487073, 0.07633403, -6.55710918),
+            0.37192,
+        ),
+        (
+            _spread_evenly(200, 0.5 / 3),
+            None,
+            4.5,
+            -708.908753769829,
+            (1.60528770621, 0.16026942, -6.2323535),
+            -0.22345,
+        ),
+        (
+            _spread_evenly(1000, 0.25),
+            None,
+            4.5,
+            -4429.17221260484,
+            (1.60960264, 0.2501347, -5.99452048),
+            -0.04094,
+        ),
+    ],
+    ids=["20 below", "200 above", "200 below", "1000 below"],
+)
+def test_a_peak_beside_a_law_is_found(x, c, tl, peak, params, beside):
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = surv.GeneralizedGamma.fit(x, c, tl=tl)
+    law = W.best_law(surv.GeneralizedGamma, model.surv_data)
+    start = W.member_beside(surv.GeneralizedGamma, model.surv_data, law)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        # (a search that begins beside the law comes back from there)
+        again = surv.GeneralizedGamma.fit(x, c, tl=tl, init=list(start))
+    assert peak - law.log_likelihood == pytest.approx(beside, abs=1e-5)
+    for fit in (model, again):
+        assert -fit.neg_ll() == pytest.approx(peak, abs=1e-8)
+        assert fit.params == pytest.approx(params, rel=1e-5)
+        assert fit.maximum == ("not proven" if beside > 0 else "local maximum")
+
+
+@pytest.mark.parametrize("unit", [1e-6, 1.0, 1e6])
+def test_no_unit_makes_a_slope_pass_for_a_peak(unit):
+    # In units of 1e-6 a search was verified at Q = -1e-10, where the slope in
+    # Q is 0.2: it was held to be small beside the ages
+    x = [12.886, 4.485, 9.603, 4.254, 3.846, 3.031, 3.551, 12.617, 9.576]
+    tl = [0, 2, 2, 2, 2, 2, 0, 5, 2.0]
+    tr = [15] * 7 + [np.inf] * 2
+    x, tl, tr = (np.array(v) * unit for v in (x, tl, tr))
+    with pytest.warns(UserWarning, match="equally likely at every log age"):
+        model = surv.GeneralizedGamma.fit(x, [0] * 7 + [1] * 2, tl=tl, tr=tr)
+    value = -model.neg_ll() + 7 * np.log(unit)
+    assert value == pytest.approx(-14.776309659, abs=1e-6)
+    assert model.maximum == "no finite maximum"
