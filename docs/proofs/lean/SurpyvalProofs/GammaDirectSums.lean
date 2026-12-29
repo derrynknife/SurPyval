@@ -315,18 +315,16 @@ theorem beyond_off (hε : 0 ≤ ε) (hε1 : ε ≤ 2 / 10 ^ 6) (hS : chance q κ
     nlinarith [mul_nonneg hε (by linarith : 0 ≤ R)]
 
 /-- The true means, from the integrals up to the age. -/
-lemma true_before (q κ θ : ℝ) : Means.true' q κ θ = Means.before κ fun i j => cutOn (Iic q) (fac κ θ i j) κ θ := by
+lemma true_before (q κ θ : ℝ) : Means.true' q κ θ = Means.before κ (fun i j => cutOn (Iic q) (fac κ θ i j) κ θ) (chance q κ θ) := by
   obtain ⟨w1, w2, w3, w4, w5⟩ := whole_means κ θ
   have S : 0 < chance q κ θ := cut_pos q κ θ
   have sp : ∀ {i j}, i + j ≤ 3 → cut q (fac κ θ i j) κ θ = cutOn univ (fac κ θ i j) κ θ - cutOn (Iic q) (fac κ θ i j) κ θ := fun h => by linarith [split_whole q κ θ (good_fac κ θ h).int]
-  have t : 1 - cutOn (Iic q) (fac κ θ 0 0) κ θ = chance q κ θ := by rw [fac_zero, chance_before]; ring
+  have t' : cutOn (Iic q) (fac κ θ 0 0) κ θ = 1 - chance q κ θ := by rw [fac_zero, chance_before]
   have m : ∀ {i j}, i + j ≤ 3 → mean q (fac κ θ i j) κ θ = (cutOn univ (fac κ θ i j) κ θ - cutOn (Iic q) (fac κ θ i j) κ θ) / chance q κ θ := fun h => by unfold mean; rw [sp h]; rfl
   have r : reach κ ≠ 0 := by linarith [reach_one κ]
   unfold Means.true' Means.before
   simp only
-  rw [m (by norm_num), m (by norm_num), m (by norm_num), m (by norm_num), m (by norm_num), w1, w2, w3, w4, w5, t]
-  have t' : cutOn (Iic q) (fac κ θ 0 0) κ θ = 1 - chance q κ θ := by linarith
-  rw [t']
+  rw [m (by norm_num), m (by norm_num), m (by norm_num), m (by norm_num), m (by norm_num), w1, w2, w3, w4, w5, t']
   have := S.ne'
   congr 1
   · ring
@@ -336,8 +334,8 @@ lemma true_before (q κ θ : ℝ) : Means.true' q κ θ = Means.before κ fun i 
   · field_simp; ring
 
 /-- The errors of the means, where the sums are those up to the age. -/
-lemma before_errors (hε : 0 ≤ ε) (hε1 : ε ≤ 2 / 10 ^ 6) (hη : 0 ≤ η) (hη1 : η ≤ 1 / 10 ^ 6) (hS : 0.4999 ≤ chance q κ θ) (hJ : Near (Iic q) ε η κ θ J) :
-    Errors (Means.true' q κ θ) (Means.before κ J) (power (Iic q) 1 κ θ / chance q κ θ) (ε * (power (Iic q) 1 κ θ / chance q κ θ)) (1.001 * (ε * (power (Iic q) 2 κ θ / chance q κ θ))) η := by
+lemma before_errors (hε : 0 ≤ ε) (hε1 : ε ≤ 2 / 10 ^ 6) (hη : 0 ≤ η) (hη1 : η ≤ 1 / 10 ^ 6) (hS : 0.4999 ≤ chance q κ θ) (hJ : Near (Iic q) ε η κ θ J) {T' : ℝ} (hT' : |T' - chance q κ θ| ≤ ε * chance q κ θ) :
+    Errors (Means.true' q κ θ) (Means.before κ J T') (power (Iic q) 1 κ θ / chance q κ θ) (ε * (power (Iic q) 1 κ θ / chance q κ θ)) (1.001 * (ε * (power (Iic q) 2 κ θ / chance q κ θ))) η := by
   have S : 0 < chance q κ θ := cut_pos q κ θ
   have p0 := power_nonneg (Iic q) 0 κ θ
   have p1 := power_nonneg (Iic q) 1 κ θ
@@ -373,19 +371,10 @@ lemma before_errors (hε : 0 ≤ ε) (hε1 : ε ≤ 2 / 10 ^ 6) (hη : 0 ≤ η)
     have : U1 ^ 2 ≤ 3.005 ^ 2 := by linarith
     exact le_of_sq_le_sq this (by norm_num)
   have ηT : η ≤ 2.0005 * η * T := by have := mul_le_mul_of_nonneg_left hS hη; linarith
-  have t : 1 - B 0 0 = T := by rw [c0, b0]; ring
-  -- what is known of the first sum
-  have y : |(1 - J 0 0) - (1 - B 0 0)| ≤ (1.0005 * ε + 2.0005 * η) * (1 - B 0 0) := by
-    have h := hJ 0 0 (by norm_num)
-    simp only [add_zero] at h
-    have : (1 - J 0 0) - (1 - B 0 0) = -(J 0 0 - B 0 0) := by ring
-    rw [this, abs_neg, t]
-    refine h.trans ?_
-    rw [e0]
-    have := mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_right U01 S.le) hε
+  have y : |T' - T| ≤ (1.0005 * ε + 2.0005 * η) * T := by
+    refine hT'.trans (mul_le_mul_of_nonneg_right ?_ S.le)
     linarith
   have hy : 1.0005 * ε + 2.0005 * η ≤ 1 / 10000 := by linarith
-  have S' : 0 < 1 - B 0 0 := by rw [t]; exact S
   have near : ∀ i j, i + j ≤ 2 → |J i j - B i j| ≤ ε * power (Iic q) (i + j) κ θ + η := hJ
   have size' : ∀ i j, i + j ≤ 2 → |B i j| ≤ 2.71 ^ j * power (Iic q) (i + j) κ θ := fun i j h => fac_abs measurableSet_Iic (by omega)
   have z0 : 0 ≤ ε * U0 := by positivity
@@ -398,15 +387,15 @@ lemma before_errors (hε : 0 ≤ ε) (hε1 : ε ≤ 2 / 10 ^ 6) (hη : 0 ≤ η)
   have iq : 1 / reach κ ^ 2 ≤ 1 := by rw [div_le_one (by positivity)]; exact q1
   have iq0 : 0 ≤ 1 / reach κ ^ 2 := by positivity
   -- the three that are 0 over all ages
-  have g : ∀ i j, i + j ≤ 2 → ∀ U, power (Iic q) (i + j) κ θ = U * T → |(-J i j) / (1 - J 0 0) - (-B i j) / (1 - B 0 0)| ≤ 1.0002 * ((ε * U + 2.0005 * η) + 2.71 ^ j * U * (1.0005 * ε + 2.0005 * η)) := fun i j h U hU => by
+  have g : ∀ i j, i + j ≤ 2 → ∀ U, power (Iic q) (i + j) κ θ = U * T → |(-J i j) / T' - (-B i j) / T| ≤ 1.0002 * ((ε * U + 2.0005 * η) + 2.71 ^ j * U * (1.0005 * ε + 2.0005 * η)) := fun i j h U hU => by
     have a := near i j h
     have b := size' i j h
     rw [hU] at a b
-    refine quot_off S' y ?_ ?_ hy
-    · rw [t, show -J i j - -B i j = -(J i j - B i j) by ring, abs_neg]; linarith
-    · rw [t, abs_neg]; linarith
+    refine quot_off S y ?_ ?_ hy
+    · rw [show -J i j - -B i j = -(J i j - B i j) by ring, abs_neg]; linarith
+    · rw [abs_neg]; linarith
   -- the two that are not
-  have g2 : ∀ c, 0 ≤ c → c ≤ 1 → ∀ i j, i + j = 2 → 0 ≤ B i j → |(c * J 0 0 - J i j) / (1 - J 0 0) - (c * B 0 0 - B i j) / (1 - B 0 0)| ≤ 1.0002 * ((ε * U0 + ε * U2 + 4.001 * η) + 2.71 ^ j * U2 * (1.0005 * ε + 2.0005 * η)) := fun c c0' c1 i j h hBij => by
+  have g2 : ∀ c, 0 ≤ c → c ≤ 1 → ∀ i j, i + j = 2 → 0 ≤ B i j → |(c * J 0 0 - J i j) / T' - (c * B 0 0 - B i j) / T| ≤ 1.0002 * ((ε * U0 + ε * U2 + 4.001 * η) + 2.71 ^ j * U2 * (1.0005 * ε + 2.0005 * η)) := fun c c0' c1 i j h hBij => by
     have a := near i j h.le
     have a0 := near 0 0 (by norm_num)
     have b := size' i j h.le
@@ -415,13 +404,12 @@ lemma before_errors (hε : 0 ≤ ε) (hε1 : ε ≤ 2 / 10 ^ 6) (hη : 0 ≤ η)
     rw [e0] at a0
     have j1 : (1 : ℝ) ≤ 2.71 ^ j := one_le_pow₀ (by norm_num)
     have T0 := S.le
-    refine quot_off S' y ?_ ?_ hy
-    · rw [t, show c * J 0 0 - J i j - (c * B 0 0 - B i j) = c * (J 0 0 - B 0 0) - (J i j - B i j) by ring]
+    refine quot_off S y ?_ ?_ hy
+    · rw [show c * J 0 0 - J i j - (c * B 0 0 - B i j) = c * (J 0 0 - B 0 0) - (J i j - B i j) by ring]
       refine (abs_sub _ _).trans ?_
       have : |c * (J 0 0 - B 0 0)| ≤ ε * (U0 * T) + η := by rw [abs_mul, abs_of_nonneg c0']; exact (mul_le_of_le_one_left (abs_nonneg _) c1).trans a0
       linarith
-    · rw [t]
-      have b1 : 0 ≤ c * B 0 0 := mul_nonneg c0' (by rw [c0]; exact p0)
+    · have b1 : 0 ≤ c * B 0 0 := mul_nonneg c0' (by rw [c0]; exact p0)
       have b2 : c * B 0 0 ≤ 2.71 ^ j * (U2 * T) := by
         refine (mul_le_of_le_one_left (by rw [c0]; exact p0) c1).trans ?_
         rw [c0, e0]
@@ -438,11 +426,11 @@ lemma before_errors (hε : 0 ≤ ε) (hε1 : ε ≤ 2 / 10 ^ 6) (hη : 0 ≤ η)
   · have b := size' 1 0 (by norm_num)
     simp only [pow_zero, one_mul, add_zero] at b; rw [e1] at b
     unfold Means.before; simp only
-    rw [abs_div, abs_neg, abs_of_pos S', t, div_le_iff₀ S]; exact b
+    rw [abs_div, abs_neg, abs_of_pos S, div_le_iff₀ S]; exact b
   · have b := size' 0 1 (by norm_num)
     simp only [pow_one, zero_add] at b; rw [e1] at b
     unfold Means.before; simp only
-    rw [abs_div, abs_neg, abs_of_pos S', t, div_le_iff₀ S]; linarith
+    rw [abs_div, abs_neg, abs_of_pos S, div_le_iff₀ S]; linarith
   · have := g 1 0 (by norm_num) _ e1; simp only [pow_zero, one_mul] at this
     exact this.trans (by linarith)
   · have := g 0 1 (by norm_num) _ e1; simp only [pow_one] at this
@@ -458,12 +446,12 @@ lemma before_errors (hε : 0 ≤ ε) (hε1 : ε ≤ 2 / 10 ^ 6) (hη : 0 ≤ η)
     rw [add_sub_add_left_eq_sub, div_eq_mul_one_div (J 0 0), div_eq_mul_one_div (B 0 0), mul_comm (J 0 0), mul_comm (B 0 0)]
     exact h.trans (by linarith)
 
-/-- **Lemma 3 (ii)** of gamma_direct.rst, where the sums are those up to the age: the unit's chance is at least a half (0.4999), and the integrals up to the age, off by `10⁻²⁰ / 2` more, are taken from what is known over all ages. -/
-theorem before_off (hε : 0 ≤ ε) (hε1 : ε ≤ 2 / 10 ^ 6) (hη : 0 ≤ η) (hη1 : η ≤ 1 / 10 ^ 20 / 2) (hS : 0.4999 ≤ chance q κ θ) (hJ : Near (Iic q) ε η κ θ J) {R : ℝ} (hR : min (rOne q κ θ) (rTwo q κ θ) ≤ R) (a b : ℝ) :
-    |(Means.before κ J).one κ a b - runOne q a b κ θ| ≤ 75 * reach κ * (ε * R + 1 / 10 ^ 20) * √(spread (exp κ) * a ^ 2 + exp κ * b ^ 2) ∧
-    |(Means.before κ J).two κ a b - runTwo q a b κ θ| ≤ 900 * reach κ ^ 2 * (ε * R + 1 / 10 ^ 20) * (spread (exp κ) * a ^ 2 + exp κ * b ^ 2) := by
+/-- **Lemma 3 (ii)** of gamma_direct.rst, where the sums are those up to the age: the unit's chance is at least a half (0.4999), its sum `T'` is off by a share `ε'` at most, and the integrals up to the age, off by `10⁻²⁰ / 2` more, are taken from what is known over all ages. -/
+theorem before_off (hε : 0 ≤ ε) (hε1 : ε ≤ 2 / 10 ^ 6) (hη : 0 ≤ η) (hη1 : η ≤ 1 / 10 ^ 20 / 2) (hS : 0.4999 ≤ chance q κ θ) (hJ : Near (Iic q) ε η κ θ J) {T' : ℝ} (hT' : |T' - chance q κ θ| ≤ ε * chance q κ θ) {R : ℝ} (hR : min (rOne q κ θ) (rTwo q κ θ) ≤ R) (a b : ℝ) :
+    |(Means.before κ J T').one κ a b - runOne q a b κ θ| ≤ 75 * reach κ * (ε * R + 1 / 10 ^ 20) * √(spread (exp κ) * a ^ 2 + exp κ * b ^ 2) ∧
+    |(Means.before κ J T').two κ a b - runTwo q a b κ θ| ≤ 900 * reach κ ^ 2 * (ε * R + 1 / 10 ^ 20) * (spread (exp κ) * a ^ 2 + exp κ * b ^ 2) := by
   have S : 0 < chance q κ θ := cut_pos q κ θ
-  have H := before_errors hε hε1 hη (by linarith) hS hJ
+  have H := before_errors hε hε1 hη (by linarith) hS hJ hT'
   have p12 := div_le_div_of_nonneg_right (power_mono (Iic q) (p := 1) (p' := 2) (by norm_num) (by norm_num) κ θ) S.le
   have p2 := div_nonneg (power_nonneg (Iic q) 2 κ θ) S.le
   have r := (before_R hS).2

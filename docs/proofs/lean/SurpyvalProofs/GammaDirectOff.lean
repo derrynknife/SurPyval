@@ -47,9 +47,9 @@ noncomputable def true' (q κ θ : ℝ) : Means :=
 /-- From sums `J i j` for `σ^i ρ^j` beyond the age. -/
 noncomputable def beyond (J : ℕ → ℕ → ℝ) : Means := ⟨J 1 0 / J 0 0, J 0 1 / J 0 0, J 2 0 / J 0 0, J 1 1 / J 0 0, J 0 2 / J 0 0⟩
 
-/-- From sums up to the age, taken from the whole: over all ages the means are `0`, `0`, `A`, `0` and `1 / q²`. -/
-noncomputable def before (κ : ℝ) (J : ℕ → ℕ → ℝ) : Means :=
-  ⟨-J 1 0 / (1 - J 0 0), -J 0 1 / (1 - J 0 0), spread (exp κ) + (spread (exp κ) * J 0 0 - J 2 0) / (1 - J 0 0), -J 1 1 / (1 - J 0 0), 1 / reach κ ^ 2 + (J 0 0 / reach κ ^ 2 - J 0 2) / (1 - J 0 0)⟩
+/-- From sums up to the age, taken from the whole, and the sum `S` for the chance beyond it: over all ages the means are `0`, `0`, `A`, `0` and `1 / q²`. -/
+noncomputable def before (κ : ℝ) (J : ℕ → ℕ → ℝ) (S : ℝ) : Means :=
+  ⟨-J 1 0 / S, -J 0 1 / S, spread (exp κ) + (spread (exp κ) * J 0 0 - J 2 0) / S, -J 1 1 / S, 1 / reach κ ^ 2 + (J 0 0 / reach κ ^ 2 - J 0 2) / S⟩
 
 end Means
 
