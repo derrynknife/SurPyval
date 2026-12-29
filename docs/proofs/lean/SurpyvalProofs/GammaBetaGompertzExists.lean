@@ -14,12 +14,6 @@ open Real Set Filter Topology MeasureTheory
 
 namespace Surpyval
 
-/-- The row does not allow every age: a unit still running was seen at an age above 0. (Every other legal row says something.) -/
-def Row.Says (row : Row) : Prop := ∀ x, row.seen = .running x → 0 < x
-
-/-- A row of the page: legal, nothing truncated, and it says something. -/
-def Row.Plain (row : Row) : Prop := row.Legal ∧ row.Whole ∧ row.Says
-
 /-- An exact failure, or a range with two ends inside the ages. -/
 def Row.TwoEnded (row : Row) : Prop := (∃ x, row.seen = .failedAt x) ∨ ∃ a b, row.seen = .failedBetween a b ∧ 0 < a
 

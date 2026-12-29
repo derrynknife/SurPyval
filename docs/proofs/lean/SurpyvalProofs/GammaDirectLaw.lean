@@ -102,6 +102,12 @@ def Row.age (row : Row) : ℝ :=
 /-- Watched from the start, and in the data whenever it fails: nothing is truncated. -/
 def Row.Whole (row : Row) : Prop := row.l = 0 ∧ row.r = ⊤
 
+/-- The row does not allow every age: a unit still running was seen at an age above 0. (Every other legal row says something.) -/
+def Row.Says (row : Row) : Prop := ∀ x, row.seen = .running x → 0 < x
+
+/-- A row of the page: legal, nothing truncated, and it says something. -/
+def Row.Plain (row : Row) : Prop := row.Legal ∧ row.Whole ∧ row.Says
+
 end Surpyval
 
 namespace Surpyval.GammaDirectLaw
