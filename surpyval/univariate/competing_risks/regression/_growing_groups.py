@@ -28,6 +28,8 @@ from typing import Any, NamedTuple
 import numpy as np
 import numpy.typing as npt
 
+from surpyval.utils.linalg import finite_svd
+
 #: What counts as no growth, beside a fastest growth of 1
 _NONE = 1e-8
 
@@ -123,7 +125,7 @@ def _no_change(rows: npt.NDArray, n: int) -> npt.NDArray:
     y = 0``."""
     if not len(rows):
         return np.eye(n)
-    _, sizes, V = np.linalg.svd(rows)
+    _, sizes, V = finite_svd(rows)
     return V[int((sizes > 1e-9 * max(sizes[0], 1.0)).sum()) :].T
 
 
