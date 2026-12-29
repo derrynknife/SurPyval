@@ -1046,16 +1046,16 @@ def test_the_hazards_of_some_groups_alone_can_have_no_end():
     with pytest.warns(UserWarning, match="no lower bound above 0"):
         soon = model.quantile_cb([0.5, 0.5], [[1], [0]], method="lr")
     assert soon[0, 0] > 0 and soon[1, 0] == 0 and (soon[:, 1] > 1).all()
-    with pytest.warns(UserWarning, match="rate are nan"):
-        rate = model.iif_cb([5.0, 5.0], [[1], [0]], "a", method="lr")
-    assert np.isfinite(rate[0]).all() and np.isnan(rate[1]).all()
+    with pytest.warns(UserWarning, match="rate has no lower bound above 0"):
+        rate = model.iif_cb(
+            [5.0, 5.0], [[1], [0]], "a", method="lr", bound="lower"
+        )
+    assert 0 < rate[0] < model.iif(5.0, [1], "a") and rate[1] == 0
 
 
-def test_twelve_units_of_which_two_groups_have_no_end():
-    """#2541: the limit of the groups at 0 alone is 0.6627, by a likelihood
-    written for it, and that of all of them 4.739. The upper bound was
-    4,695, without a word."""
-    model = CompetingRisksFrailty.fit(
+def _twelve_units():
+    """#2541's: of its groups those at 0 alone have hazards without end."""
+    return CompetingRisksFrailty.fit(
         [1.6, 6.0, 2.2, 15.0, 20.3, 7.7, 2.1, 15.0, 10.0, 7.0, 15.0, 14.4],
         np.repeat([0, 1, 0, 1], 3)[:, None],
         e=["b", "a", "b", None, None, "a", "a", None, "a", "a", None, "b"],
@@ -1064,12 +1064,79 @@ def test_twelve_units_of_which_two_groups_have_no_end():
         entry_selects="groups",
         distribution=Exponential,
     )
+
+
+def test_twelve_units_of_which_two_groups_have_no_end():
+    """The limit of the groups at 0 alone is 0.6627, by a likelihood
+    written for it, and that of all of them 4.739. The upper bound was
+    4,695, without a word."""
+    model = _twelve_units()
     np.testing.assert_allclose(model._limit_deviance(), 4.739, atol=1e-3)
     least = min(model._limit_on(j) for j in range(len(model._ways()[0])))
     np.testing.assert_allclose(least, 0.6627, atol=1e-4)
     with pytest.warns(UserWarning, match="every group of some covariates"):
         lower, upper = model.cb(5.0, [0], on="Hf", method="lr")
     assert 0.4 < lower < 0.6 and upper == np.inf
+
+
+def test_an_incidence_beside_hazards_of_some_groups_without_end():
+    """It is a share of the failures however large the hazards are: its
+    bounds at 80% are the extremes over the region (by a search written for
+    it: 0.24006 and 0.81291), with the limit in it, where the share of cause
+    a goes from 0.205 less than 1 down to 0.381. They were nan."""
+    from scipy.optimize import minimize
+
+    model = _twelve_units()
+    crit = chi2.ppf(0.8, 1)
+    with pytest.warns(UserWarning, match="on the incidence take that in"):
+        ends = model.cb(5.0, [0], "a", method="lr", alpha_ci=0.2)
+    np.testing.assert_allclose(ends, [0.24006, 0.81291], atol=2e-4)
+    zero = np.zeros(1)
+    low, high = model._share_ends(zero, 0, crit)
+    assert ends[0] < low < high < ends[1]
+    other = model._share_ends(zero, 1, crit)
+    np.testing.assert_allclose(other, [1 - high, 1 - low], atol=1e-5)
+
+    # At either share the likeliest member with hazards so large at 0 has
+    # the level's deviance
+    for share in (low, high):
+
+        def params(u):
+            rate, theta = np.exp(u[:2])
+            return np.array(
+                [
+                    1e6 * share,
+                    np.log(rate / 1e6),
+                    1e6 * (1 - share),
+                    np.log(rate / 1e6) + u[2],
+                    theta,
+                ]
+            )
+
+        def deviance(u):
+            return 2 * (model._lik.neg_ll(params(u)) - model.neg_ll())
+
+        start = np.array([np.log(0.1), 0.0, 0.0])
+        for _ in range(3):
+            best = minimize(deviance, start, method="Nelder-Mead", tol=1e-8)
+            start = best.x
+        np.testing.assert_allclose(best.fun, crit, atol=2e-3)
+
+
+def test_the_share_of_the_cause_that_comes_first():
+    """Of Weibulls whose hazards grow alike the one with the smaller shape
+    has every failure in the end, and which that is the data can leave
+    open."""
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        rows = {**_groups_apart(), "distribution": Weibull}
+        model = CompetingRisksFrailty.fit(**rows)
+    zero = np.zeros(1)
+    for crit, expected in ((0.0, None), (50.0, (0.0, 1.0))):
+        assert model._share_ends(zero, 0, crit) == expected
+    at = min(model._limit_on(j) for j in range(2))
+    a, b = (model._share_ends(zero, k, at + 1e-6) for k in range(2))
+    assert sorted([a, b]) == [(0.0, 0.0), (1.0, 1.0)]
 
 
 @pytest.mark.parametrize("late", [(0, 1), (1,), ()])

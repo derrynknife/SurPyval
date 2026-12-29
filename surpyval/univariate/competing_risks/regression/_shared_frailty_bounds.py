@@ -205,7 +205,8 @@ class SharedFrailtyLifeBoundsMixin:
         :meth:`quantile_cb`. Where the rate is 0 so are both bounds.
 
         With ``method="lr"``, where the region holds hazards of any size
-        (:meth:`cb`), the rate has no bounds: ``nan``, with a warning.
+        (:meth:`cb`), the rate has no bounds: ``nan``, with a warning; or,
+        where they are those of some groups alone, a lower bound of 0.
 
         Examples
         --------
@@ -233,13 +234,14 @@ class SharedFrailtyLifeBoundsMixin:
         Zt = rows if rows.shape[1] else None
         if method == "lr" and t.size:
             is_open, unsure, deviance = self._open_at(rows, alpha_ci, bound)
-            if is_open.all():
+            alike = deviance == self._limit_deviance()
+            if is_open.all() and alike:
                 self._warn_open_region(
                     deviance, "The bounds on the rate are nan."
                 )
                 shape = (t.size, 2)[: 1 + (bound == "two-sided")]
                 return np.full(shape, np.nan)
-            if is_open.any():
+            if is_open.any() and not is_open.all():
                 return _each_apart(
                     is_open,
                     lambda at: self.iif_cb(
@@ -262,18 +264,33 @@ class SharedFrailtyLifeBoundsMixin:
                 t[at], None if Zt is None else Zt[at], event, frailty=frailty
             )
 
-        return _bounds_over_everything(
-            self,
-            value,
-            t.size,
-            LOG,
-            method,
-            alpha_ci,
-            bound,
-            n_boot,
-            random_state,
-            [f"time {v:g}" for v in t],
+        def bounds(level: float, side: str) -> npt.NDArray:
+            return _bounds_over_everything(
+                self,
+                value,
+                t.size,
+                LOG,
+                method,
+                level,
+                side,
+                n_boot,
+                random_state,
+                [f"time {v:g}" for v in t],
+            )
+
+        if not (method == "lr" and t.size and is_open.any()):
+            return bounds(alpha_ci, bound)
+        # (of some of the groups alone, all these points: units with so large
+        # a hazard have failed long before)
+        self._warn_open_region(
+            deviance, "The rate has no lower bound above 0."
         )
+        none = np.where(np.isnan(t), np.nan, 0.0)
+        if bound == "lower":
+            return none
+        two = bound == "two-sided"
+        high = bounds(alpha_ci / 2 if two else alpha_ci, "upper")
+        return np.stack([none, high], axis=1) if two else high
 
     def _refuse_group_bound(
         self: Any, name: str, what: str, group: Any
