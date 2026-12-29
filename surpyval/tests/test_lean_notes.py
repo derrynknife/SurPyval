@@ -173,3 +173,13 @@ def test_parts_and_names_in_other_words(script):
         },
         [],
     )
+
+
+def test_nothing_is_nothing_alone_or_with_a_remark(script):
+    says = script.NOTHING.fullmatch
+    assert all(
+        map(says, ("nothing", "Nothing (f(x) is more)", "Nothing. (a)"))
+    )
+    assert not any(
+        map(says, ("Nothing (a) but one", "Nothing (a", "nothing. A case"))
+    )

@@ -42,7 +42,7 @@ NAME = re.compile(
     r"[A-Z]?\d*[a-z]?)(?![\w.])(?P<part>[ ,]*(?:\([a-z0-9]+\)|\W*$|, ).*)$"
 )
 #: What a cell says where nothing is left out, with a remark or without
-NOTHING = re.compile(r"(?i)nothing(?:\.? \(.*\)?)?")
+NOTHING = re.compile(r"(?i)nothing(?:\.? \([^()]*(?:\([^()]*\)[^()]*)*\))?")
 #: Theorems whose rows nobody has read yet, of notes that somebody has
 HELD = {
     "larger_families": ("Lemma 4", "Lemma 7", "Theorem 5", "Theorem 6"),
