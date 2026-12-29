@@ -700,11 +700,12 @@ and a climb reaches it from any start in cases 1 and 2, and in case 3 from any
 start better than every flat law (Theorem 4 there). **The fit in hand** is
 proven by Theorems 5 and 6 there, on the made-up rows.
 
-**Theorem 8.** *For the Exponential and the Rayleigh there is a best answer if
-and only if some unit is known to have failed (exactly or by some age) and some
-unit to have lasted past an age above 0, as one exact failure at an age above 0
-shows of both. There is then exactly one, the only peak. (A unit known to have
-failed by age 0 is refused.)*
+**Theorem 8.** *For the Exponential and the Rayleigh there is exactly one best
+answer if and only if some unit is known to have failed (exactly or by some age)
+and some unit to have lasted past an age above 0, as one exact failure at an age
+above 0 shows of both. It is then the only peak. Otherwise there is none, unless
+every row is a unit still running at age 0: then all rates are as good as each
+other. (A unit known to have failed by age 0 is refused.)*
 
 *Proof.* Let :math:`y` be the age, or half its square, and :math:`\lambda > 0`
 with :math:`1 - F = e^{-\lambda y}`. Among the made-up rows of Theorem 6 a unit
@@ -1219,9 +1220,9 @@ O(\alpha^2)`, below 0 in the end by Lemma A.
 the step at :math:`x_j`. The proof of cases 2, 3 and 4 uses nothing else, and in
 case 1 the flat law has :math:`S = 0` and no member has. :math:`\blacksquare`
 
-**Theorem 26.** *For the Exponential and the Rayleigh, with one plotted age or
-more, there is a best answer if and only if some* :math:`p_i` *at an age above 0
-is above 0.*
+**Theorem 26.** *For the Exponential and the Rayleigh, with one plotted age
+above 0 or more, there is a best answer if and only if some* :math:`p_i` *at an
+age above 0 is above 0.*
 
 *Proof.* Let :math:`y` be the age, or half its square, and
 :math:`F = 1 - e^{-\lambda y}`. At an age of 0 every member has :math:`F = 0`,
@@ -1309,11 +1310,21 @@ the others are halved. When none is left, no member is lower than the best one
 met by more than that. Whether there is a best answer is a question for Theorem
 16.
 
-*This is a proof by computation.* **Not proven:** a bound on its rounding. The
-numbers :math:`Q_i` are at most the highest value of
-:math:`3 |\varphi \varphi'| + |\varphi''|` over the line, taken as 0.61
-(Normal), 0.17 (Logistic) and 0.60 (the Gumbels). These were worked out
-numerically and rounded up, not enclosed.
+*This is a proof by computation.* **Not proven:** a bound on its rounding.
+
+*The numbers* :math:`Q_i` are at most the highest value of
+:math:`3 |\varphi \varphi'| + |\varphi''|` over the line, for which 0.61
+(Normal), 0.17 (Logistic) and 0.60 (the Gumbels) serve. *Normal:*
+:math:`|z| e^{-z^2} \le (2e)^{-1/2} < 0.43` and :math:`|z^2 - 1| e^{-z^2/2} \le
+1`, so that it is at most :math:`3 \cdot 0.43 / (2 \pi) + 1 / \sqrt{2 \pi} <
+0.61`. *Logistic:* with :math:`r = |1 - 2 \Phi|` in :math:`[0, 1)` it is
+:math:`\frac{3}{16} r (1 - r^2)^2 + \frac 18 (1 - r^2) |3 r^2 - 1| < 0.17`.
+*The Gumbels:* with :math:`t = e^z` and :math:`y = t e^{-t}` it is
+:math:`3 y^2 |1 - t| + y |1 - 3t + t^2|`. With :math:`y \le t` up to 0.38,
+:math:`y \le e^{-1}` up to 1, the tangent of :math:`y` at 1.6 up to 2,
+:math:`y \le 2 e^{-2}` up to 2.62 and :math:`y \le 256 \, e^{-4} t^{-3}`
+beyond, that is a polynomial in :math:`t`, or one over :math:`t^6`, on each
+piece, and below 0.60. It is highest, 0.589, near :math:`t = 1.57`.
 
 The fit and the truth
 ~~~~~~~~~~~~~~~~~~~~~
