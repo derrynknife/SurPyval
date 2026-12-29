@@ -1,6 +1,6 @@
 # truncated.rst, Theorems 6 to 8: next to the limits, late entry, and failures through any windows
 
-Read:
+Read: READY at 380985808
 
 The files are `TruncatedBest*.lean`. They use the rows, the laws and the limits of `TruncatedDefinitions.lean` and `TruncatedLimits*.lean` (note `truncated.md`). "Late" data are those of the page's Theorem 7: failures at known times and units
 still running, each watched from a finite time, no upper limits. The families on the log of the age (Weibull, LogNormal, LogLogistic) are the laws on the logs, by `TruncatedPackage.lean`.
