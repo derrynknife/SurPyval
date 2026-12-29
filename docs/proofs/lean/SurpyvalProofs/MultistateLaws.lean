@@ -135,6 +135,17 @@ lemma surv_top (_ : Life s f) : surv f ⊤ = 0 := by simp [surv]
 
 lemma surv_le_one (h : Life s f) (l : EReal) : surv f l ≤ 1 := h.surv_bot ▸ h.surv_anti bot_le
 
+/-- Before the support starts nothing has come. -/
+lemma surv_start (h : Life s f) {l : EReal} (hl : l ≤ s) : surv f l = 1 := by
+  refine le_antisymm (h.surv_le_one l) ?_
+  refine le_trans ?_ (h.surv_anti hl)
+  conv_lhs => rw [← h.one]
+  rw [surv, ← integral_indicator (measurable_late _)]
+  refine (integral_congr_ae (ae_of_all _ fun x => ?_)).le
+  by_cases hx : x ∈ late s
+  · rw [indicator_of_mem hx]
+  · rw [indicator_of_notMem hx, h.zero x (not_lt.mp hx)]
+
 /-- A window that ends after the start of the support holds a share of the law. -/
 lemma win_pos (h : Life s f) {l r : EReal} (hlr : l < r) (hr : s < r) : 0 < ∫ y in win l r, f y := by
   have hs : win (max l s) r ⊆ win l r := win_subset (le_max_left _ _) le_rfl
