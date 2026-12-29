@@ -532,13 +532,14 @@ v0.37 (unreleased)
   held, with covariates on the spread, with a limited share or an offset besides, and with a
   unit of which it is not known whether it failed at 0 are searched for as before (#2521).
 - **And most of those with an offset.** The likelihood-ratio bounds of a ``Weibull``, a
-  ``LogNormal`` or a ``LogLogistic`` with an offset, on a parameter, ``sf``, ``ff``, ``Hf``
-  or a quantile, are given without a search where they can be shown to be the bound: two
-  thirds to three quarters of such questions in two trials. In a smaller one, with 8 to 80
-  units, 91 of them took 61 s in all where the search took 790 s. The others are searched for
-  as before, among them every bound on ``hf``, ``df`` or a mean, every bound with late entry,
-  a limited share or zeros beside the offset, or more than 5,000 rows, and those where the
-  region comes up to the first failure. The proof is in :doc:`/proofs/offset_bounds` (#2521).
+  ``LogNormal`` or a ``LogLogistic`` with an offset, on a parameter, ``sf``, ``ff``,
+  ``Hf`` or a quantile, are given without a search where they can be shown to be the
+  bound: two thirds to three quarters of such questions in two trials. In a smaller one,
+  with 8 to 80 units, 91 of them took 61 s in all where the search took 790 s. The others
+  are searched for as before, among them every bound on ``hf``, ``df`` or a mean, every
+  bound with late entry, a limited share or zeros beside the offset, or more than 5,000
+  rows, and those where the region comes up to the first failure. The proof is in
+  :doc:`/proofs/offset_bounds` (#2521).
 - **Likelihood-ratio bounds at many times on a large sample** are about eight times faster
   again: with 100,000 units, ``sf`` of a ``Weibull`` at 50 times takes about 0.09 s, where
   the direct bounds alone took 0.66 s. From 10,000 different rows of data on, without
