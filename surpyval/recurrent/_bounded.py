@@ -7,8 +7,9 @@ parameter is 0 and a likelihood or cumulative intensity divides by it.
 
 from collections.abc import Callable
 
-import autograd.numpy as anp
 import numpy as np
+
+import surpyval.utils.boxed_numpy as anp
 
 
 def unconstraining_maps(bounds: list) -> tuple[Callable, Callable]:

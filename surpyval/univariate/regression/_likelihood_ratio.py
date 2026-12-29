@@ -19,12 +19,12 @@ from functools import partial, wraps
 from itertools import product
 from typing import TYPE_CHECKING, Any, cast
 
-import autograd.numpy as np
 import numpy as onp
 import numpy.typing as npt
 from scipy.optimize import brentq
 from scipy.special import expit
 
+import surpyval.utils.boxed_numpy as np
 from surpyval._likelihood_ratio.check import (
     found_so_far,
     note,

@@ -33,15 +33,14 @@ import warnings
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from copy import copy
-from types import FunctionType
 from typing import Any, cast
 
-import autograd.numpy as np
 import numpy as onp
 import numpy.typing as npt
 from scipy.optimize import brentq, minimize, minimize_scalar
 from scipy.special import lambertw, ndtr
 
+import surpyval.utils.boxed_numpy as np
 from surpyval._likelihood_ratio.check import warn_unsettled
 from surpyval._likelihood_ratio.search import LR_RESOLVED as _LR_RESOLVED
 from surpyval._likelihood_ratio.search import LR_UNREACHABLE as _LR_UNREACHABLE
@@ -282,28 +281,6 @@ _LR_TAIL_LOST = 1e-4
 _LR_TAIL_BELOW = 0.01
 
 
-def _untraced(fn: Any, made: dict[int, Any]) -> Any:
-    """The formula ``fn`` as it runs on inputs that autograd is not
-    tracing (``parametric_fitter._plain_numpy_clone``), with the package's
-    helpers it calls taken so too: each is the same code with autograd's
-    primitives unwrapped, so the values are the same to the bit. ``made``
-    holds those done, by the function."""
-    from .parametric_fitter import _plain_numpy_clone
-
-    if id(fn) not in made:
-        made[id(fn)] = clone = _plain_numpy_clone(fn)
-        names = clone.__globals__
-        for key in fn.__code__.co_names:
-            helper = names.get(key)
-            if (
-                isinstance(helper, FunctionType)
-                and helper.__module__.startswith("surpyval.")
-                and helper.__closure__ is None
-            ):
-                names[key] = _untraced(helper, made)
-    return made[id(fn)]
-
-
 class _QuickLikelihood:
     """The log-likelihood of exact, right- and left-censored times under
     an offset or a limited failure population (or both), seen from the
@@ -353,7 +330,9 @@ class _QuickLikelihood:
         if inside is None:
             return own
         if getattr(inside, "_untraced_plain", False):
-            return _untraced(inside.__wrapped__, {})
+            from .parametric_fitter import untraced
+
+            return untraced(inside.__wrapped__)
         return inside
 
     @classmethod

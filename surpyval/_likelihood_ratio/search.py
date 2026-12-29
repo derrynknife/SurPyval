@@ -18,13 +18,13 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
-import autograd.numpy as np
 import numpy as onp
 import numpy.typing as npt
 from scipy.optimize import brentq, minimize
 from scipy.special import expit
 from scipy.special import ndtri as z
 
+import surpyval.utils.boxed_numpy as np
 from surpyval._likelihood_ratio.ahead import (
     SlopesAtOnce,
     central_gradient_at_once,

@@ -4,11 +4,11 @@ import functools
 from collections.abc import Callable
 from typing import Any
 
-import autograd.numpy as np
 import numpy as onp
 from numpy.typing import ArrayLike
 from scipy.optimize import OptimizeResult, minimize
 
+import surpyval.utils.boxed_numpy as np
 from surpyval.recurrent._convergence import better_result
 from surpyval.recurrent.inference import bic_sample_size
 from surpyval.recurrent.parametric.nhpp_fitter import (

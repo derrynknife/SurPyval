@@ -29,12 +29,12 @@ import warnings
 from types import SimpleNamespace
 from typing import Any
 
-import autograd.numpy as np
 import numpy as onp
 from autograd.numpy.numpy_boxes import ArrayBox
 from numpy.typing import ArrayLike
 from scipy.optimize import curve_fit, minimize_scalar
 
+import surpyval.utils.boxed_numpy as np
 from surpyval.recurrent.inference import check_alpha_ci
 from surpyval.recurrent.parametric.counting_process import Boxable
 from surpyval.utils.event_history_data import refuses_unmodelled_data

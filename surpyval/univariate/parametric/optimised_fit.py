@@ -15,10 +15,10 @@ from collections.abc import Callable, Sequence
 from numbers import Number
 from typing import TYPE_CHECKING, Any
 
-import autograd.numpy as np
 import numpy.typing as npt
 from autograd.tracer import getval
 
+import surpyval.utils.boxed_numpy as np
 from surpyval.utils.no_maximum import (
     PASSED_CHECKS,
     STOPPED_SHORT,

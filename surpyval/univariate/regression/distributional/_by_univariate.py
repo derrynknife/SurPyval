@@ -62,10 +62,10 @@ from __future__ import annotations
 
 from typing import Any, NamedTuple
 
-import autograd.numpy as anp
 import numpy as np
 import numpy.typing as npt
 
+import surpyval.utils.boxed_numpy as anp
 from surpyval.univariate.parametric.fitters.concave import (
     coordinates,
     family_of,

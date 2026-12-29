@@ -7,7 +7,6 @@ from copy import copy, deepcopy
 from functools import cached_property
 from typing import TYPE_CHECKING, Any
 
-import autograd.numpy as np
 import numpy as onp
 import numpy.typing as npt
 from autograd import grad, jacobian
@@ -17,6 +16,7 @@ from scipy.special import expit
 from scipy.special import ndtri as z
 
 import surpyval as surv
+import surpyval.utils.boxed_numpy as np
 from surpyval import ParametricDistribution
 from surpyval._likelihood_ratio.search import LN_MAX as _LN_MAX
 from surpyval._likelihood_ratio.search import LN_TINY as _LN_TINY

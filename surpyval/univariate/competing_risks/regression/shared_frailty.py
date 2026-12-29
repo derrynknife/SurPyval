@@ -55,10 +55,10 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 import numpy.typing as npt
 from autograd import grad
-from autograd import numpy as anp
 from scipy.special import ndtri
 from scipy.stats import chi2, norm
 
+import surpyval.utils.boxed_numpy as anp
 from surpyval._parameter_bounds import ParameterBoundsMixin
 from surpyval.diagnostics.mixin import DiagnoseMixin
 from surpyval.serialisation import (

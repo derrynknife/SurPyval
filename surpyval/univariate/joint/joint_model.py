@@ -7,7 +7,6 @@ import functools
 from collections.abc import Callable, Mapping
 from typing import TYPE_CHECKING, Any
 
-import autograd.numpy as anp
 import numpy as np
 import numpy.typing as npt
 from autograd import make_jvp, value_and_grad
@@ -15,6 +14,7 @@ from autograd.scipy.special import logsumexp
 from autograd.tracer import getval
 from scipy.stats import norm
 
+import surpyval.utils.boxed_numpy as anp
 from surpyval.serialisation import (
     SerialisableMixin,
     require_model_tag,
