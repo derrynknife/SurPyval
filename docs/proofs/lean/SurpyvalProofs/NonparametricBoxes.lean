@@ -50,7 +50,7 @@ theorem boxes_tops_zero (hR : IsRows S V w n) {R : Finset ι} {j : J} (hj : ∀ 
   Finset.sum_nonpos fun i hi => by have := row_nonpos hR hp h i; rwa [window_some (hj i hi)] at this
 
 open Classical in
-/-- The ceiling of Theorem 3 is one: from any masses `q` in the window, of the sum 1 there, with `m` at least each of the sums `∑ n / q (S i)` over the supports that hold a piece of the window. -/
+/-- The ceiling of Theorem 3 is one: from any masses `q` in the window (their sum need not be 1), with `m` at least each of the sums `∑ n / q (S i)` over the supports that hold a piece of the window. -/
 theorem boxes_tops_ceiling (hR : IsRows S V w n) {R : Finset ι} {j : J} (hj : ∀ i ∈ R, w i = some j) (hq : ∀ i ∈ R, 0 < massOf q (S i)) {m : ℝ}
     (hm : ∀ k ∈ V j, ∑ i ∈ R, (if k ∈ S i then n i / massOf q (S i) else 0) ≤ m) (hne : R.Nonempty) :
     Tops S V n R j (∑ i ∈ R, n i * Real.log (massOf q (S i)) + (m - ∑ i ∈ R, n i)) := by

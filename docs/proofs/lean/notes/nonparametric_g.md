@@ -3,7 +3,7 @@
 | Of the page | In one sentence | Data | Lean theorem | File | What is left out |
 |---|---|---|---|---|---|
 | Theorem 22 | The best answers are a bounded set, not empty, exactly when no direction puts every unit that had counted an event level with or ahead of all inspected then or later; with one, no best answer is alone; and there is none if a unit without an event is behind all that had one. | Any units, each with its own inspections, counts and covariates; both likelihoods (`how`). | `slopes_bounded_iff`, `slopes_ray_of_ahead`, `slopes_none_of_behind` | `NonparametricSlopesExist.lean` | |
-| Theorem 23 | Between two answers the likelihood is at least the weighted geometric mean of theirs; every peak is a best answer; the log of the highest likelihood at given coefficients is concave in them. | The same. | `slopes_log_concave`, `slopes_no_lower_peak`, `slopes_no_peak_at_zero`, `slopes_highest_concave` | `NonparametricSlopesPeaks.lean` | |
+| Theorem 23 | Between two answers the likelihood is at least the weighted geometric mean of theirs; every peak is a best answer; the log of the highest likelihood at given coefficients is concave in them. | The same. | `slopes_log_concave`, `slopes_better_near`, `slopes_peak_best`, `slopes_highest_concave` | `NonparametricSlopesPeaks.lean` | |
 | Theorem 24 | The slope from a mean function that is `ε` short differs from a true slope by at most `√(2 ε Q) + 2/3 ε V`. | The same. | `slopes_slope_error` | `NonparametricSlopesError.lean` | |
 | Theorem 25 | From slopes at the fit and around it, each with an error: a best answer exists, none is much above the fit, and the best coefficients are near. | The same. | `slopes_fit_in_hand` | `NonparametricSlopesInHand.lean` | |
 | Theorem 26 (i) | With late entry a best answer is the only one exactly when the arrows lead from every end to every other. | Any censored rows whose windows run to the last piece, with any weights above 0. | `late_only_iff` | `NonparametricLateOnly.lean` | |
@@ -21,6 +21,7 @@ Theorem 32 is not here.
   that the page leaves out are in them. That no column is a mix of the others and a constant is not asked for: such a direction is one of Theorem 22's.
 - 23: "concave in the log of the mean function" is said without the log, as a geometric mean, so that a mean function that is 0 somewhere is in it. An answer under which the counts cannot happen (the page's `-∞`) is shown to be
   no peak by itself, along the plain mix of two mean functions.
+  A peak (`SlopePeak`) is an answer that is no worse than any whose coefficients, and whose mean function at every inspection, are within some `ε > 0` of it.
 - 24: `V` is any number that is at least 0 and at least each `|⟪z, v⟫|`. One slope serves all directions. Its form is the page's `g*`.
 - 25: `H` is any number that is at least each `ρ ⟪g - g_j, c_j⟫ + 2 ρ η`; any finite number of directions will do. An answer with the likelihood 0 is left out of the ceiling, as its log in Lean is 0 and not `-∞`.
 - 26: that each piece lies in some support is not needed. The pieces are counted from 0.

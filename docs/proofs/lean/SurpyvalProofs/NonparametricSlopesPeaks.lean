@@ -7,7 +7,8 @@ import SurpyvalProofs.NonparametricSlopesExist
 mean functions, which also has its meaning where one of them is 0.
 
 * `slopes_log_concave`: between two answers the likelihood is at least the weighted geometric mean of theirs.
-* `slopes_no_lower_peak`, `slopes_no_peak_at_zero`: every step from a worse answer towards a better one gains, so every peak is a best answer.
+* `slopes_no_lower_peak`, `slopes_no_peak_at_zero`: every point between a worse answer and a better one gains.
+* `slopes_peak_best`: every peak is a best answer. As near as one likes to an answer that is not a best one there is a better one.
 * `slopes_highest_concave`: the log of the highest likelihood at given coefficients is concave in them.
 -/
 
@@ -115,7 +116,8 @@ theorem slopes_log_concave (ha : 0 < a) (hb : 0 < b) (hab : a + b = 1) (hL : IsM
   calc _ = Real.exp (-cost how U β L) ^ a * Real.exp (-cost how U β' L') ^ b * (reward how U β L ^ a * reward how U β' L' ^ b) := by ring
     _ ≤ _ := mul_le_mul h1 (reward_between ha hb hab hL hL') (mul_nonneg (Real.rpow_nonneg (reward_nonneg hL) _) (Real.rpow_nonneg (reward_nonneg hL') _)) (Real.exp_pos _).le
 
-/-- Theorem 23: **every peak is a best answer**. From an answer that is worse than another, every step towards that one gains, however small. -/
+/-- Every point between an answer and a better one is better. (Where the better mean function is 0 and the one in hand is not, the points between are not near the one in hand: for peaks see
+`slopes_peak_best`.) -/
 theorem slopes_no_lower_peak (hL : IsMean L) (hL' : IsMean L') (h0 : 0 < slopeLik how U β L) (h : slopeLik how U β L < slopeLik how U β' L') (ha : 0 < a) (hb : 0 < b) (hab : a + b = 1) :
     slopeLik how U β L < slopeLik how U (a • β + b • β') (between a b L L') := by
   refine lt_of_lt_of_le ?_ (slopes_log_concave ha hb hab hL hL').2
@@ -138,6 +140,71 @@ theorem slopes_no_peak_at_zero (hL : IsMean L) (hL' : IsMean L') (h0 : slopeLik 
   have := mul_pos hs h1
   have := mul_nonneg (sub_nonneg.2 hs1) h2
   linarith
+
+/-- The likelihood changes continuously along the mixes of two mean functions. -/
+lemma continuous_mix (hL : IsMean L) (hL' : IsMean L') (β' : E) : Continuous fun s : ℝ => slopeLik how U β' fun t => (1 - s) * L' t + s * L t := by
+  have e : (fun s : ℝ => slopeLik how U β' fun t => (1 - s) * L' t + s * L t) =
+      fun s : ℝ => Real.exp (-cost how U β' fun t => (1 - s) * L' t + s * L t) * reward how U β' fun t => (1 - s) * L' t + s * L t := by
+    funext s; exact slopeLik_eq (by rw [hL.zero, hL'.zero]; ring)
+  rw [e]
+  simp only [cost, reward, gain_eq]
+  fun_prop
+
+/-- An answer that is no worse than any other near it: than any whose coefficients, and whose mean function at every inspection, are within some `ε`. -/
+def SlopePeak (how : Bool) (U : ι → Inspected E) (β : E) (L : ℝ → ℝ) : Prop :=
+  IsMean L ∧ ∃ ε > 0, ∀ β' L', IsMean L' → ‖β' - β‖ < ε → (∀ i, ∀ t ∈ (U i).visits, |L' t - L t| < ε) → slopeLik how U β' L' ≤ slopeLik how U β L
+
+/-- As near as one likes to an answer that is worse than another there is a better one. -/
+theorem slopes_better_near (hL : IsMean L) (hL' : IsMean L') (h : slopeLik how U β L < slopeLik how U β' L') {ε : ℝ} (hε : 0 < ε) :
+    ∃ β'' L'', IsMean L'' ∧ ‖β'' - β‖ < ε ∧ (∀ i, ∀ t ∈ (U i).visits, |L'' t - L t| < ε) ∧ slopeLik how U β L < slopeLik how U β'' L'' := by
+  have pos : ∀ i, ∀ t ∈ (U i).visits, 0 ≤ L t := fun i t ht => mean_nonneg hL ((U i).visits_pos t ht).le
+  rcases (show 0 ≤ slopeLik how U β L by rw [slopeLik_eq hL.zero]; exact mul_nonneg (Real.exp_pos _).le (reward_nonneg hL)).eq_or_lt with h0 | h0
+  · -- the counts cannot happen: a small share of the other mean function
+    have near : ∀ᶠ s : ℝ in 𝓝[>] 0, ∀ i, ∀ t ∈ (U i).visits, |(1 - s) * L t + s * L' t - L t| < ε := by
+      refine Filter.eventually_all.2 fun i => (Filter.eventually_all_finset _).2 fun t _ => ?_
+      have c : Continuous fun s : ℝ => |(1 - s) * L t + s * L' t - L t| := by fun_prop
+      have := (c.tendsto 0).eventually (gt_mem_nhds (show |(1 - (0 : ℝ)) * L t + 0 * L' t - L t| < ε by simpa using hε))
+      exact this.filter_mono nhdsWithin_le_nhds
+    obtain ⟨s, hs, hs0, hs1⟩ := (near.and (Ioo_mem_nhdsGT (zero_lt_one' ℝ))).exists
+    have h' : 0 < slopeLik how U β' L' := lt_of_eq_of_lt h0 h
+    obtain ⟨hm, hg⟩ := slopes_no_peak_at_zero hL hL' h0.symm h' hs0 hs1.le β
+    exact ⟨β, _, hm, by simpa using hε, hs, hg⟩
+  · -- a better answer that is 0 only where `L` is
+    have ev : ∀ᶠ s : ℝ in 𝓝[>] 0, slopeLik how U β L < slopeLik how U β' fun t => (1 - s) * L' t + s * L t := by
+      have := ((continuous_mix (how := how) (U := U) hL hL' β').tendsto 0).eventually (lt_mem_nhds (show slopeLik how U β L < slopeLik how U β' fun t => (1 - (0 : ℝ)) * L' t + 0 * L t by
+        simpa using h))
+      exact this.filter_mono nhdsWithin_le_nhds
+    obtain ⟨s, hs, hs0, hs1⟩ := (ev.and (Ioo_mem_nhdsGT (zero_lt_one' ℝ))).exists
+    set M : ℝ → ℝ := fun t => (1 - s) * L' t + s * L t with hMd
+    have hM : IsMean M := by
+      refine ⟨by simp only [hMd]; rw [hL.zero, hL'.zero]; ring, fun x hx y hy hxy => ?_⟩
+      exact add_le_add (mul_le_mul_of_nonneg_left (hL'.mono hx hy hxy) (by linarith)) (mul_le_mul_of_nonneg_left (hL.mono hx hy hxy) hs0.le)
+    have near : ∀ᶠ b : ℝ in 𝓝[>] 0, ∀ i, ∀ t ∈ (U i).visits, |between (1 - b) b L M t - L t| < ε := by
+      refine Filter.eventually_all.2 fun i => (Filter.eventually_all_finset _).2 fun t ht => ?_
+      rcases (pos i t ht).eq_or_lt with z | z
+      · filter_upwards [Ioo_mem_nhdsGT (zero_lt_one' ℝ)] with b hb
+        rw [between, ← z, Real.zero_rpow (show (1 - b) ≠ 0 from (sub_pos.2 hb.2).ne'), zero_mul]; simpa using hε
+      · have mp : 0 < M t := add_pos_of_nonneg_of_pos (mul_nonneg (by linarith) (mean_nonneg hL' ((U i).visits_pos t ht).le)) (mul_pos hs0 z)
+        have c : Continuous fun b : ℝ => |L t ^ (1 - b) * M t ^ b - L t| :=
+          (((Real.continuous_const_rpow z.ne').comp (continuous_const.sub continuous_id)).mul (Real.continuous_const_rpow mp.ne') |>.sub continuous_const).abs
+        have := (c.tendsto 0).eventually (gt_mem_nhds (show |L t ^ (1 - (0 : ℝ)) * M t ^ (0 : ℝ) - L t| < ε by simpa using hε))
+        exact this.filter_mono nhdsWithin_le_nhds
+    have nearβ : ∀ᶠ b : ℝ in 𝓝[>] 0, ‖(1 - b) • β + b • β' - β‖ < ε := by
+      have c : Continuous fun b : ℝ => ‖(1 - b) • β + b • β' - β‖ := by fun_prop
+      have := (c.tendsto 0).eventually (gt_mem_nhds (show ‖(1 - (0 : ℝ)) • β + (0 : ℝ) • β' - β‖ < ε by simpa using hε))
+      exact this.filter_mono nhdsWithin_le_nhds
+    obtain ⟨b, ⟨h1, h2⟩, hb0, hb1⟩ := ((near.and nearβ).and (Ioo_mem_nhdsGT (zero_lt_one' ℝ))).exists
+    exact ⟨_, _, isMean_between (by linarith) hb0 hL hM, h2, h1, slopes_no_lower_peak hL hM h0 hs (by linarith) hb0 (by ring)⟩
+
+/-- Theorem 23: **every peak is a best answer**, and the other way round. -/
+theorem slopes_peak_best : SlopePeak how U β L ↔ SlopeBest how U β L := by
+  constructor
+  · rintro ⟨hL, ε, hε, hp⟩
+    refine ⟨hL, fun β' L' hL' => ?_⟩
+    by_contra hn
+    obtain ⟨β'', L'', hm, h1, h2, h3⟩ := slopes_better_near hL hL' (not_le.1 hn) hε
+    exact absurd (hp β'' L'' hm h1 h2) (not_le.2 h3)
+  · exact fun ⟨hL, hb⟩ => ⟨hL, 1, one_pos, fun β' L' hL' _ _ => hb β' L' hL'⟩
 
 /-! ## The highest value at given coefficients -/
 
@@ -173,4 +240,6 @@ end Surpyval.NonparametricSlopes
 #print axioms Surpyval.NonparametricSlopes.slopes_log_concave
 #print axioms Surpyval.NonparametricSlopes.slopes_no_lower_peak
 #print axioms Surpyval.NonparametricSlopes.slopes_no_peak_at_zero
+#print axioms Surpyval.NonparametricSlopes.slopes_better_near
+#print axioms Surpyval.NonparametricSlopes.slopes_peak_best
 #print axioms Surpyval.NonparametricSlopes.slopes_highest_concave
