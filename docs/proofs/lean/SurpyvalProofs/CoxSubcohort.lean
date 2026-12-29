@@ -226,7 +226,7 @@ theorem subcohort_answers : Answers (pseudo s) (Still s) fun d => 0 ≤ lead s d
   obtain ⟨L, hL⟩ := still_space (s := s)
   refine ⟨⟨fun hex d h0 => ?_, fun h => ?_⟩, hall, fun ⟨b, hb⟩ => ⟨fun hu d hd => ?_, fun h => ⟨b, hb, fun y hy => ?_⟩⟩, hruns⟩
   · by_contra hn; exact (hruns d h0 hn).1 hex
-  · refine exists_best pseudo_concave pseudo_cont L (fun d hd x => ?_) fun d hd => ?_
+  · refine exists_highest pseudo_concave pseudo_cont L (fun d hd x => ?_) fun d hd => ?_
     · have h1 := (hL d).mp hd
       rw [pseudo_flat h1.2, h1.1, add_zero]
     · have h1 : lead s d < 0 := not_le.mp fun h0 => hd ((hL d).mpr (h d h0))

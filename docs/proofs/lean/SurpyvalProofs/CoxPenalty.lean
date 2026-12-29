@@ -215,7 +215,7 @@ lemma penalised_iff (h : Term F L N) : (∃ b, Best (fun y => F y - penalty grp 
       add_mem' := fun ha hb => ⟨L.add_mem ha.1 hb.1, fun j hj => by rw [Pi.add_apply, ha.2 j hj, hb.2 j hj, add_zero]⟩
       zero_mem' := ⟨L.zero_mem, fun _ _ => rfl⟩
       smul_mem' := fun c d hd => ⟨L.smul_mem c hd.1, fun j hj => by rw [Pi.smul_apply, hd.2 j hj, smul_zero]⟩ }
-    refine exists_best (h.concave.sub (penalty_convex hk hm h0 h1)) (h.cont.sub penalty_cont) W
+    refine exists_highest (h.concave.sub (penalty_convex hk hm h0 h1)) (h.cont.sub penalty_cont) W
       (fun d hd x => by show _ - _ = _ - _; rw [h.stays d hd.1, penalty_free hd.2]) fun d hd => ?_
     by_cases hf : Free grp kap d
     · have hN : d ∉ N := fun hN => hd ⟨hall d hf hN, hf⟩
