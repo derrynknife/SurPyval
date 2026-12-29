@@ -3,6 +3,7 @@
 | Of the page | In one sentence | Data | Lean theorem | File | What is left out |
 |---|---|---|---|---|---|
 | Theorem 1 | If the limiting process has a best fit, the model has one exactly if the log-likelihood rises in `s` there; any two best fits have the same `s` and the same rate all over what was watched. | failures at known times, late entry, covariates that change | `growth_covariates_best_iff`, `growth_covariates_one_best` | `GrowthCovariatesModel` | |
+| The remark after Theorem 1 | Where a combination of the covariates separates the events from time watched without one there is no best fit, for any baseline and for counts; the limiting process has a best fit exactly if none does. | any stretches | `growth_separated_none`, `growth_limit_best_iff`, `growth_poisson_best_iff` | `GrowthCovariatesSeparated` | |
 | Theorem 2 | Items watched alike: no best fit without covariates, none with them. | known times and counts, any baseline | `growth_alike_none` | `GrowthCovariatesAlike` | |
 | The remark after Theorem 2 | For the models with one shape the two conditions of Theorem 3 of growth.rst decide it, and they are what the code refuses by. | known times and counts | `growth_alike_refused`, `growth_alike_best_iff` | `GrowthCovariatesCounted` | |
 | Theorem 3 | A condition on the failures' times that is enough for a `MusaOkumoto` to have no best fit. | failures at known times, items watched alike | `growth_musa_none` | `GrowthCovariatesAlike` | |
@@ -19,4 +20,5 @@ exactly the 59 that `growth_alike_refused` is about. On 4000 random samples the 
 
 **Not theorems.** The allowance for rounding, within which nothing is decided, and that Newton's method finds the best limiting process.
 
-**Found wrong on the page.** Nothing.
+**Found wrong on the page.** One sentence is too wide. After Theorem 2: "For the three models of Theorem 1 `P` is strictly concave, for counts too ... there is none where the events' mean of `u` ... is not above the mean of `u` that the limiting process gives over `W`." It needs that not every event was counted over the whole of `W`: if
+every one was, `P` is the same at every shape, and every shape is as good as every other (Theorem 3 of growth.rst, the last sentence). `growth_alike_refused` has it as `hn`. The code is right: such data are a tie to it.
