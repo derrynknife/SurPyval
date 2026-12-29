@@ -397,3 +397,12 @@ import SurpyvalProofs.LimitedShareOnePeak
 import SurpyvalProofs.LimitedShareOwn
 import SurpyvalProofs.LimitedShareRows
 import SurpyvalProofs.LimitedShareSteps
+import SurpyvalProofs.CoxEvents
+import SurpyvalProofs.CoxExact
+import SurpyvalProofs.CoxExactBend
+import SurpyvalProofs.CoxHill
+import SurpyvalProofs.CoxLogSum
+import SurpyvalProofs.CoxVariance
+import SurpyvalProofs.TwoLawsNormalFit
+import SurpyvalProofs.TwoLawsSpacings
+import SurpyvalProofs.TwoLawsTable

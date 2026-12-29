@@ -703,6 +703,26 @@ What was tried and found: [`notes/regressions_by_moments.md`](notes/regressions_
 | Theorem 8 (a) | With all ages times `k` the scale is times `k`, and the shape and the coefficients stay. | Any | `moments_time_unit`, `moments_time_unit_spacings` | `Models` |  |
 | Theorem 8 (b) | With the covariates `B z + h` the coefficients are `B⁻ᵀ c`, the shape stays, and the scale is `alpha e^(B⁻ᵀ c · h)`. | Any | `moments_covariate_units`, `moments_covariate_units_spacings` | `Models` |  |
 
+### regressions_by_moments_two_laws
+
+What was tried and found: [`notes/regressions_by_moments_two_laws.md`](notes/regressions_by_moments_two_laws.md).
+
+| Of the page | In one sentence | Data | Lean theorem | File | What is left out |
+| --- | --- | --- | --- | --- | --- |
+| "From the logs" | Least squares on the logs has exactly one answer. | Any | `two_laws_one_least` | `Least` |  |
+| "By moments", the LogNormal | If the covariates do not explain every age, exactly one LogNormal regression is most likely: that with the coefficients of least squares on the logs and with the mean of the squares for `σ²`. | Any | `two_laws_lognormal_moments_likely`, `two_laws_lognormal_moments_one` | `NormalFit` |  |
+| The same, in brackets | The spread `√(log(1 + V))` from the mean and the variance of the ages is below `√(log N)`. | Weights of 1 or more, `N ≥ 2` in all | `two_laws_lognormal_spread_bound` | `NormalFit` |  |
+| Theorem 1 | If the covariates do not explain every age, exactly one LogLogistic regression has the coefficients of the means, the mean `e^θ0` at `z = 0` and the relative variance `V` (and then at every `z` the mean `e^(θ0 + γ z)` and the same `V`): `tan w / w = 1 + V`, `beta = π / w`, `alpha = e^θ0 sin w / w`. | Any | `two_laws_one_regression`, `two_laws_moments_iff`, `two_laws_one_moments`, `two_laws_moments_scale` | `Shape` |  |
+| Theorem 1, the steps | Four steps bring `w²` within `1.7e-18` of itself. | Any | `two_laws_four_steps` | `Shape` |  |
+| Theorem 2 | `V < N - 1` and `beta > 2 + 8 / (π² N)`. | Weights of 1 or more, `N ≥ 2` in all | `two_laws_variance_bound`, `two_laws_shape_bound` | `Shape` |  |
+| Theorem 3 | For a LogNormal and a LogLogistic, the coefficients from the means or from the logs: exactly one best law by spacings if the covariates do not explain every age, and Newton's steps reach it from any start. | Weights of 1 or more | `two_laws_spacings_one` | `Spacings` |  |
+| Theorem 3, if they do | All brought ages are the same, and there is no best law. | The same, two units or more | `two_laws_spacings_none` | `Spacings` |  |
+| Theorem 3, other units | With all ages times `k` the coefficients and the spread stay and the scale is times `k`; with the covariates `B z + h` the law at each unit is the same. Coefficients from the means stay from the means, and from the logs from the logs. | The same | `two_laws_spacings_time`, `two_laws_spacings_covariates` | `Spacings` |  |
+| Theorem 4 (a) | If `T` has the mean `e^θ0`, then with probability 1 there is exactly one answer from the means from some `N` on, and it goes to `(θ0, γ)`. | A random sample | `two_laws_means_arrive` | `Means` |  |
+| Theorem 4 (b) | If `T` is LogLogistic with a shape above 1 and at most 2, then with probability 1 `V` grows without limit and the shape by moments goes to 2. | A random sample | `two_laws_shape_to_two` | `Infinite` |  |
+| Theorem 5, the table | `√N` times the error of `γ` goes in law to a normal one with the mean 0 and the variance matrix `κ C⁻¹`, `κ` as in the table, for each of its six cells. | A random sample; from the means a LogLogistic has a shape above 2 | `two_laws_lognormal_means`, `two_laws_lognormal_logs`, `two_laws_lognormal_likely`, `two_laws_loglogistic_means`, `two_laws_loglogistic_logs`, `two_laws_loglogistic_likely` | `Table` | For any law of `T` with the variance that is needed: `two_laws_means_normal` (`MeansNormal`), `two_laws_logs_normal` (`LogsNormal`) |
+| Theorem 5, last sentence | The `κ` of the logs is below that of the means at every `σ` and at every shape above 2. |  | `two_laws_logs_below_lognormal`, `two_laws_logs_below_loglogistic` | `Kappa` |  |
+
 ### truncated
 
 What was tried and found: [`notes/truncated.md`](notes/truncated.md).
