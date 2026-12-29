@@ -120,6 +120,93 @@ def test_a_proven_fit_is_the_best_a_search_finds(kinds, late):
     assert proven >= 2
 
 
+def on_a_ridge():
+    """40 rows of intervals and late entries on which ``a = 70.7`` and ``b =
+    291.3``: along ``a / (a + b)`` the likelihood is nearly level."""
+    rng = np.random.default_rng([20281, list(KINDS).index("intervals"), True])
+    for size in (4, 5, 6, 8, 12, 25, 40) * 2:
+        rows, data = sample(rng, KINDS["intervals"], size, True)
+    return rows, data
+
+
+def test_a_maximum_on_a_ridge_is_not_crawled_to(monkeypatch):
+    """Newton's method took 1,000 steps along the ridge, 50 s. The search
+    from the best place at each ``a + b`` is there at once."""
+    from surpyval.univariate.parametric.fitters import mle
+
+    ran = []
+    run = mle._run_rung
+
+    def counted(fun, method, *args, **kwargs):
+        ran.append(method)
+        return run(fun, method, *args, **kwargs)
+
+    monkeypatch.setattr(mle, "_run_rung", counted)
+    rows, data = on_a_ridge()
+    model = quiet_fit(data)
+    assert "Newton-CG" not in ran
+    assert model.maximum == "verified"
+    # (what the 1,000 steps came to, by the same number of digits)
+    assert model.params == pytest.approx([70.7394, 291.2544], abs=1e-3)
+    at = by_beta(rows, *np.log(model.params))
+    assert highest(rows) <= at + 1e-9
+
+
+def test_a_search_from_the_ridge_is_not_taken_unless_it_is_the_best(
+    monkeypatch,
+):
+    """Not where an earlier search did better, nor where it ends at no
+    maximum: the fit then goes on as it did without it."""
+    from surpyval.univariate.parametric.fitters import mle
+
+    seen = {}
+    search = mle._from_a_ridge
+
+    def tried(model, judge, derivatives, best):
+        found = search(model, judge, derivatives, best)
+        top = float(found.fun)
+        for name, at in (("below", top - 1e-6), ("beside", top - 1e-13)):
+            seen[name] = search(model, judge, derivatives, at)
+        with monkeypatch.context() as patch:
+            # (all but a Geometric: the likelihood is level there)
+            patch.setattr(
+                type(model.dist),
+                "_start_on_a_ridge",
+                lambda *_: np.array([2e9, 8e9]),
+            )
+            seen["far"] = search(model, judge, derivatives, np.inf)
+        return found
+
+    monkeypatch.setattr(mle, "_from_a_ridge", tried)
+    model = quiet_fit(on_a_ridge()[1])
+    assert model.maximum == "verified"
+    assert seen["below"] is None and seen["far"] is None
+    assert seen["beside"] is not None
+
+
+@pytest.mark.parametrize("late", [False, True])
+@pytest.mark.parametrize("kinds", KINDS)
+def test_the_most_likely_place_is_next_to_the_top(kinds, late):
+    rng = np.random.default_rng([31, list(KINDS).index(kinds), late])
+    seen = 0
+    for _ in range(12):
+        rows, data = sample(rng, KINDS[kinds], 30, late)
+        found = bgm.most_likely(data)
+        if found is None:
+            continue
+        seen += 1
+        at = by_beta(rows, *np.log(found))
+        assert highest(rows) <= at + 1e-7
+    assert seen >= 2
+
+
+def test_there_is_no_place_to_search_from_where_there_is_no_peak():
+    # as even as a Geometric, or more; and windows, which are not covered
+    assert bgm.most_likely(sp.SurpyvalData([4, 5, 6])) is None
+    windows = sp.SurpyvalData([1, 1, 1, 2, 5, 14], tr=20)
+    assert bgm.most_likely(windows) is None
+
+
 def _exact(rows, theta, pi):
     """The log-likelihood at the working precision of mpmath."""
     a = mp.mpf(pi) / theta

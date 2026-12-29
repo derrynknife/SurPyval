@@ -350,7 +350,8 @@ def test_a_search_within_a_budget_counts_each_likelihood():
 def test_so_are_those_with_an_offset_or_a_limited_share(
     name, kwargs, monkeypatch
 ):
-    # (two whose bounds are searched for)
+    # (two whose bounds are searched for: beside an offset, those on the
+    # hazard are, whatever the data)
     dist = getattr(sp, name)
 
     def bounds():
@@ -359,7 +360,7 @@ def test_so_are_those_with_an_offset_or_a_limited_share(
             warnings.simplefilter("always")
             found = [
                 model.param_cb(dist.parameter_names[1], method="lr"),
-                model.cb([8.0], on="sf", method="lr"),
+                model.cb([8.0], on="hf", method="lr"),
             ]
         return [hexes(v) for v in found], [str(w.message) for w in told]
 

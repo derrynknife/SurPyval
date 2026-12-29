@@ -6,8 +6,9 @@
 but for the two that take minutes. What is checked is kept in ``WORK/out`` by
 the text of a file and of all that it imports, so only what changed is checked
 again. A file fails if Lean gives an error, or if a theorem of it rests on
-anything but the three axioms of Mathlib. It also tells of a theorem in a file
-that was asked for whose name another file has too.
+anything but the three axioms of Mathlib: every theorem and lemma, printed or
+not. It also tells of a theorem in a file that was asked for whose name
+another file has too.
 """
 
 import concurrent.futures as cf
@@ -24,6 +25,20 @@ HERE = Path(__file__).resolve().parents[2] / "docs" / "proofs" / "lean"
 FILES = HERE / "SurpyvalProofs"
 SLOW = {"BestOf200", "CountOf200"}
 KNOWN = {"propext", "Classical.choice", "Quot.sound"}
+#: Lean's own list of what everything in the files named rests on
+AXIOMS = """
+open Lean in
+run_cmd do
+  let env ← getEnv
+  for (name, data) in env.header.moduleNames.zip env.header.moduleData do
+    if (`SurpyvalProofs).isPrefixOf name then
+      let mut all : NameSet := {}
+      for c in data.constNames do
+        for a in ← collectAxioms c do
+          all := all.insert a
+      for a in all do
+        logInfo m!"{name} rests on {a}"
+"""
 PARTS = (
     "batteries aesop Qq proofwidgets plausible LeanSearchClient "
     "importGraph cli"
@@ -71,6 +86,27 @@ def check(name, work, path):
         stamp.write_text(key(name))
     problems = "" if good else said[:3000]
     return name, good, problems, time.time() - start
+
+
+def rests_on(names, work, path):
+    """The files among ``names``, or that they import, in which something
+    rests on another axiom."""
+    ask = work / "axioms.lean"
+    ask.write_text(
+        "import Lean\n"
+        + "".join(f"import SurpyvalProofs.{n}\n" for n in sorted(names))
+        + AXIOMS,
+        encoding="utf-8",
+    )
+    done = subprocess.run(
+        [str(work / "lean" / "bin" / "lean"), str(ask)],
+        capture_output=True, text=True, env={**os.environ, "LEAN_PATH": path},
+    )  # fmt: skip
+    said = done.stdout + done.stderr
+    found = re.findall(r"SurpyvalProofs\.(\w+) rests on (\S+)", said)
+    if done.returncode or not found:
+        return [said[:3000]]
+    return [f"{n} rests on {a}" for n, a in found if a not in KNOWN]
 
 
 def theorems(name):
@@ -126,8 +162,10 @@ def main(names):
                     print(f"{name}: {'ok' if fine else 'FAILS'} {took:.0f}s")
                 if said and not fine:
                     print(said, flush=True)
+    other = rests_on(set(names) & good, work, path) if good else []
+    print(*other, sep="\n", end="\n" if other else "")
     print(f"{len(good)} good, {len(bad)} bad")
-    return bool(bad)
+    return bool(bad or other)
 
 
 if __name__ == "__main__":
