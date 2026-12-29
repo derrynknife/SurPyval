@@ -6,6 +6,8 @@ from typing import Any
 
 import numpy as onp
 import numpy.typing as npt
+from autograd.scipy.special import digamma as ag_digamma
+from autograd.scipy.special import polygamma as ag_polygamma
 from autograd.tracer import getval
 from scipy.special import betaincinv, digamma, expit
 
@@ -71,6 +73,32 @@ _LARGE_TAILS = 1e10
 #: of 0.178, and quantiles of 1e304. A bound whose region reaches P = 0 is
 #: searched for at such a P.
 _ONE_LARGE = 1e16
+
+
+#: Below this a shape times the beta function of the two is 1 but for a few
+#: of its last digits, and those are all that is left of a tail next to 1.
+_SMALL_SHAPE = 1e-6
+
+
+def _log_lead(s: Boxable, other: Boxable) -> Boxable:
+    r"""``-ln(s B(s, other))``, what a far tail of the shape ``s`` begins
+    with, ``s`` times a number where ``s`` is next to 0: from the first two
+    terms in it of :math:`\ln \Gamma(1 + t + s) - \ln \Gamma(1 + t) - \ln
+    \Gamma(1 + s) - \ln(1 + s / t)`, with ``t`` the ``other``. As the
+    difference of two logs of 50 it had three digits left at a shape of
+    1e-22, where a window's chance is 1e-12, and a fit was 0.0004 more
+    likely than it is."""
+    np = numpy_for(s, other)
+    small = getval(s) < _SMALL_SHAPE
+    own = np.where(small, 1.0, s) if onp.any(small) else s
+    lead = -np.log(own) + -betaln_accurate(own, other)
+    if not onp.any(small):
+        return lead
+    s = np.where(small, s, 0.0)
+    slope = ag_digamma(1.0 + other) + onp.euler_gamma
+    bend = ag_polygamma(1, 1.0 + other) - onp.pi**2 / 6.0
+    near = s * (slope + 0.5 * s * bend) - np.log1p(s / other)
+    return np.where(small, near, lead)
 
 
 @contextlib.contextmanager
@@ -614,7 +642,7 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
         r"""The member ``[mu, sigma, Q, P]`` on the ridge to the limit as P
         runs to infinity with shapes :math:`s_1 = a c` and :math:`s_2 = b
         c`: :math:`\delta^2 = 1/s_1 + 1/s_2`, :math:`Q = (1/s_1 - 1/s_2)
-        / \delta`, :math:`P = (\delta^2 - Q^2) / 2` and :math:`\sigma = c
+        / \delta`, :math:`P = 2 / (s_1 + s_2)` and :math:`\sigma = c
         \delta`. Not a number with a rate, ``a`` or ``b``, of 0:
         the limit is then a power law with an end, and no member is on this
         ridge (#2544)."""
@@ -623,7 +651,7 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
             d2 = 1.0 / s1 + 1.0 / s2
             delta = onp.sqrt(d2)
             Q = (1.0 / s1 - 1.0 / s2) / delta
-            return onp.array([mu, c * delta, Q, (d2 - Q * Q) / 2.0])
+            return onp.array([mu, c * delta, Q, 2.0 / (s1 + s2)])
 
     def _ridge_limits(
         self, neg_ll: Any, params: Any, data: Any = None
@@ -1179,9 +1207,8 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
         # tail keep falling instead of stopping at -inf.
         if np.any(far):
             v_far = np.where(far, v, 2.0 * _FAR_V)
-            lead = -betaln_accurate(s1, s2)
-            tail_f = s1 * -softplus(-v_far) - np.log(s1) + lead
-            tail_s = s2 * -softplus(v_far) - np.log(s2) + lead
+            tail_f = s1 * -softplus(-v_far) + _log_lead(s1, s2)
+            tail_s = s2 * -softplus(v_far) + _log_lead(s2, s1)
             low = far & (v < 0)
             high = far & (v > 0)
             # and the other tail is 1 minus it, in logs: about -F (or
