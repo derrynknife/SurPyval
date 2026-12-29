@@ -202,7 +202,10 @@ class LogLinearPhi(CovariateLink):
         # exp overflows to inf, the right limit (survival 0), and must not
         # leak numpy's raw overflow warning (principle 22).
         with np.errstate(over="ignore"):
-            return np.exp(np.dot(Z, np.array(params)))
+            if any(isbox(v) for v in (Z, *params)):
+                return np.exp(np.dot(Z, np.array(params)))
+            # (the same without autograd's look for a box at each operation)
+            return onp.exp(onp.dot(Z, onp.array(params)))
 
     @staticmethod
     def phi_bounds(Z: npt.NDArray) -> tuple:

@@ -68,8 +68,9 @@ from typing import Any, NamedTuple
 
 import numpy as np
 
-from surpyval.utils.aliases import is_own
+from surpyval.utils.aliases import has_functions_set, is_own
 from surpyval.utils.errors import NotAvailable
+from surpyval.utils.fitter_repr import ToldApart
 from surpyval.utils.no_maximum import STOPPED_SHORT
 from surpyval.utils.theorems import is_quoting, is_read
 
@@ -1007,9 +1008,16 @@ def _laws(model: Any) -> Iterator[Any]:
             if id(value) in seen or isinstance(value, type):
                 continue
             seen.add(id(value))
-            if _derived(kind) or any(
-                all(hasattr(value, name) for name in names)
-                for names in (("canonical_name", "log_df"), ("cif", "iif"))
+            # (a fitter with functions of the user's own set on it is as one
+            # of a class of theirs)
+            set_on = isinstance(value, ToldApart) and has_functions_set(value)
+            if (
+                _derived(kind)
+                or set_on
+                or any(
+                    all(hasattr(value, name) for name in names)
+                    for names in (("canonical_name", "log_df"), ("cif", "iif"))
+                )
             ):
                 yield value
             if (

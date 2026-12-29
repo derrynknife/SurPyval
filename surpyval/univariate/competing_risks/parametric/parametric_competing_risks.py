@@ -331,7 +331,7 @@ def _at_a_block(
     if type(model) not in (Parametric, MixtureModel):
         return one_a_call
     dist = model.dist
-    if not is_own(dist) or any(callable(v) for v in vars(dist).values()):
+    if not is_own(dist):
         return one_a_call
     return _formula(model, "sf")
 

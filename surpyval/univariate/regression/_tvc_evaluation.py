@@ -17,7 +17,7 @@ import numpy as _np
 import numpy.typing as npt
 
 import surpyval.utils.boxed_numpy as np
-from surpyval.utils.aliases import canonical_name
+from surpyval.utils.aliases import canonical_name, has_functions_set
 from surpyval.utils.errors import NotAvailable
 from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.validation import (
@@ -1695,7 +1695,11 @@ class TVCEvaluationMixin:
             linear = kind._phi is AFTFitter._phi
         else:
             linear = False
-        if not linear or self._is_accelerated_life():
+        if (
+            not linear
+            or has_functions_set(model)
+            or self._is_accelerated_life()
+        ):
             return None
         params = np.asarray(params, dtype=float)
         rows = self._tvc_rows(

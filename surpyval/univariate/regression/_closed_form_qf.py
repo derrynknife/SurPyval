@@ -53,6 +53,7 @@ from surpyval.univariate.parametric.distributions.lognormal import (
 )
 from surpyval.univariate.parametric.distributions.normal import Normal_
 from surpyval.univariate.parametric.distributions.weibull import Weibull_
+from surpyval.utils.aliases import class_behind, is_own
 
 from .kinds import (
     ACCELERATED_FAILURE_TIME,
@@ -147,7 +148,8 @@ def baseline_inverse(dist: Any) -> Callable[..., npt.NDArray] | None:
     """The function ``(log_H0, *dist_params) -> t`` with ``H0(t) =
     e^log_H0`` for the baseline ``dist``, or ``None`` where it has no
     closed form here."""
-    return _INVERSE_HF.get(type(dist))
+    kind = class_behind(dist)
+    return None if kind is None else _INVERSE_HF.get(kind)
 
 
 def _family(fitter: Any) -> str | None:
@@ -165,6 +167,10 @@ def _family(fitter: Any) -> str | None:
         ProportionalOddsFitter,
     )
 
+    # (a class of the user's own can have any functions, and so can a copy
+    # with functions set on it)
+    if not is_own(fitter):
+        return None
     kind = type(fitter)
     if kind is ProportionalHazardsFitter:
         # Only the log-linear link: a custom phi(Z) is any function.
@@ -177,7 +183,10 @@ def _family(fitter: Any) -> str | None:
         return None
     if kind is ProportionalOddsFitter:
         return PROPORTIONAL_ODDS
-    if kind is AdditiveHazardsFitter and type(fitter.dist) is Exponential_:
+    if (
+        kind is AdditiveHazardsFitter
+        and class_behind(fitter.dist) is Exponential_
+    ):
         return ADDITIVE_HAZARD
     return None
 

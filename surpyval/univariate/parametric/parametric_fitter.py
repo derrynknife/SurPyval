@@ -144,7 +144,7 @@ def reject_structural_params(
 # failed before the support starts and everything has after it ends, so
 # the density is 0 on both sides, the hazard 0 below and infinite above
 # (its limit at a finite upper edge, where H is infinite too).
-_OUTSIDE_SUPPORT: dict[str, tuple[float, float]] = {
+OUTSIDE_SUPPORT: dict[str, tuple[float, float]] = {
     "sf": (1.0, 0.0),
     "ff": (0.0, 1.0),
     "df": (0.0, 0.0),
@@ -183,6 +183,8 @@ _UNTRACED_NP = types.ModuleType("autograd.numpy (untraced)")
 _UNTRACED_NP.__dict__.update(
     {key: _unwrapped(value) for key, value in vars(np).items()}
 )
+# (autograd's takes a list apart for the boxes in it, each number an array)
+_UNTRACED_NP.__dict__["array"] = onp.array
 
 
 def _plain_numpy_clone(fn: Callable[..., Any]) -> Callable[..., Any]:
@@ -389,15 +391,13 @@ def _as_array(value: Any) -> Any:
 
 # The distribution functions of a time ``x`` (and ``qf`` of a probability)
 # that ``_array_inputs`` wraps.
-_QUERY_FUNCTIONS = tuple(_OUTSIDE_SUPPORT) + ("qf", "isf")
+_QUERY_FUNCTIONS = tuple(OUTSIDE_SUPPORT) + ("qf", "isf")
 
 # Each function's limit as x goes to infinity, where every distribution
 # has the same one (its value past an upper support edge): all but the
 # hazard, whose limit is the family's own.
 _AT_INFINITY: dict[str, float] = {
-    name: above
-    for name, (_, above) in _OUTSIDE_SUPPORT.items()
-    if name != "hf"
+    name: above for name, (_, above) in OUTSIDE_SUPPORT.items() if name != "hf"
 }
 
 
@@ -1036,7 +1036,7 @@ class ParametricFitter(ALaw, FitterRepr, UnivariateDataFrameMixin):
                 ):
                     setattr(cls, name, _untraced_plain(fn))
         if not cls.discrete:
-            for name, (below, above) in _OUTSIDE_SUPPORT.items():
+            for name, (below, above) in OUTSIDE_SUPPORT.items():
                 fn = cls.__dict__.get(name)
                 if callable(fn) and not getattr(fn, "_support_guarded", False):
                     setattr(cls, name, _support_guarded(fn, below, above))
@@ -2707,7 +2707,7 @@ for _name in ("log_df", "log_sf", "log_ff"):
         _array_inputs(
             _support_guarded(
                 _untraced_plain(ParametricFitter.__dict__[_name]),
-                *_OUTSIDE_SUPPORT[_name],
+                *OUTSIDE_SUPPORT[_name],
             )
         ),
     )

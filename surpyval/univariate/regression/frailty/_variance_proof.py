@@ -891,10 +891,7 @@ def proven_name(dist: Any) -> str:
     for name in LINEAR_BASELINES:
         own = getattr(surpyval, name)
         if dist is own or (
-            type(dist) is type(own)
-            and dist.name == name
-            and is_own(dist)
-            and not any(callable(value) for value in vars(dist).values())
+            type(dist) is type(own) and dist.name == name and is_own(dist)
         ):
             return name
     return ""

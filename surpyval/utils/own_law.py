@@ -70,7 +70,7 @@ def formula(obj: Any, law: Iterable[str], name: str) -> Any:
     settled(obj)
     held = getattr(obj, "__dict__", {})
     if name not in held and (
-        not frozenset(law).isdisjoint(held)
+        _holds(obj, law)
         or taken_over(type(obj), law, [name])
         or (_of_the_family(type(obj), name) and ranges_changed(obj))
     ):
@@ -95,8 +95,17 @@ def functions_changed(obj: Any, law: Iterable[str]) -> bool:
     ``law``."""
     settled(obj)
     law = frozenset(law)
+    return _holds(obj, law) or changes_law(type(obj), law)
+
+
+def _holds(obj: Any, law: Iterable[str]) -> bool:
+    """Whether ``obj`` itself holds a function of ``law``, and not one with
+    the values of its class's (:data:`SAME_VALUES`)."""
     held = getattr(obj, "__dict__", {})
-    return not law.isdisjoint(held) or changes_law(type(obj), law)
+    return any(
+        name in held and not getattr(held[name], SAME_VALUES, False)
+        for name in law
+    )
 
 
 def drop_formulas(
@@ -173,7 +182,11 @@ _NOT_OF_THE_LAW = frozenset(
 
 #: What starts the name of a function that makes a model or draws from one:
 #: another in its place does not change what the law is.
-_MAKES_OR_DRAWS = ("fit", "_fit_from", "from_", "random", "_resampling")
+MAKES_OR_DRAWS = ("fit", "_fit_from", "from_", "random", "_resampling")
+
+#: What a function that the package itself sets on a copy of one of its laws
+#: has, to say that its values are those of the class's.
+SAME_VALUES = "_same_values_as_the_class"
 
 #: The parts of a law that is made of another.
 _PARTS = frozenset({"dist", "latency", "base", "effort"})
@@ -365,7 +378,9 @@ def _is_unchanged(obj: Any) -> bool:
         put = {
             name
             for name in held.keys() - given.keys() - _PARTS - _NOT_OF_THE_LAW
-            if not name.startswith(_MAKES_OR_DRAWS)
+            if not name.startswith(MAKES_OR_DRAWS)
+            and not getattr(held[name], SAME_VALUES, False)
+            and (hasattr(kind, name) or not _says_nothing(name))
         }
         if any(
             callable(held[name]) or (made is not None and hasattr(kind, name))
@@ -853,7 +868,11 @@ class ALaw:
         own, as if the user had written that: the rest of its law, and what
         is found from it, are then its own too (#2360)."""
         _FOUND.pop(self, None)
-        if name not in self._functions_of_the_law or not callable(value):
+        if (
+            name not in self._functions_of_the_law
+            or not callable(value)
+            or getattr(value, SAME_VALUES, False)
+        ):
             super().__setattr__(name, value)
             return
         kind, functions = self._functions_put_on or (type(self), {})

@@ -37,6 +37,7 @@ import numpy as np
 import numpy.typing as npt
 from scipy.special import ndtri
 
+from surpyval.utils.aliases import has_functions_set
 from surpyval.utils.linalg import bound_signs, warn_wald_undefined
 from surpyval.utils.warnings import caller_stacklevel
 
@@ -231,7 +232,7 @@ def shares_evaluations(model: Any) -> bool:
         (n for n in _ELEMENTWISE if type(dist) is type(getattr(surpyval, n))),
         None,
     )
-    if name is None or any(callable(v) for v in vars(dist).values()):
+    if name is None or has_functions_set(dist):
         return False
     return name != "Gamma" or float(model.params[0]) < _GAMMA_SHAPE
 
