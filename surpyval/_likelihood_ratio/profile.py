@@ -99,16 +99,7 @@ def profile_bounds(
     free = region._free()
     with np.errstate(all="ignore"):
         unsure: set[float] = set()
-        found = region._cb_lr_psi_bounds(
-            psi,
-            free,
-            crit,
-            want[0],
-            want[1],
-            ends,
-            *region._lr_region(free, crit),
-            unsettled=unsure,
-        )
+        found = region._lr_function_sides(psi, free, crit, want, ends, unsure)
     if unsure:
         warn_unsettled("on the function", asked_alpha, asked)
     if any(w and np.isnan(v) for w, v in zip(want, found)):
@@ -139,6 +130,10 @@ def _parameter_bounds(
     out: list[Any] = []
     for side, w in zip((-1.0, 1.0), want):
         if w:
+            own = region._lr_own_side(idx, crit, side)
+            if own is not None:
+                out.append(own)
+                continue
             value = region._lr_param_side(idx, crit, side)
             region._lr_side_warnings(name, idx, crit, side, value)
             out.append(value)

@@ -3,13 +3,13 @@ from __future__ import annotations
 from math import factorial
 from typing import Any
 
-import autograd.numpy as np
 import numpy as onp
 import numpy.typing as npt
 from autograd.scipy.special import expit
 from scipy.optimize import brentq
 from scipy.special import hyp2f1
 
+import surpyval.utils.boxed_numpy as np
 from surpyval.univariate.parametric.fitters._truncated_limits import (
     offset_past_logistic,
 )

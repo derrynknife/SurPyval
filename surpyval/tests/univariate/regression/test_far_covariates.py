@@ -159,20 +159,25 @@ def test_the_size_of_the_weights_says_nothing(mean, sd):
 CENTRE = "a covariate is far from 0, and so are the data from the baseline"
 
 
-def test_a_baseline_that_runs_off_far_from_0_names_the_centre():
-    # alpha is the life at Z = 0, 200 spreads from the data, and ran on to
-    # 1e78: the warning named other baselines and nothing else
+def test_a_baseline_far_from_0_at_a_peak_is_not_said_to_run_off():
+    # alpha is the life at Z = 0, 200 spreads from the data: 8e77. That is a
+    # peak (in 250 digits the slopes there are below 1e-40 and all four
+    # curvatures are positive), but the second slope in alpha had underflowed
+    # and the fit was said to have no finite maximum
     x, Z, c = sample(0, 200.0)
     w = np.random.default_rng(0).uniform(0.5, 1.5, x.size)
     for given in ({}, {"w": w}):
         model, said = _told(sp.WeibullPO, x, Z, c=c, **given)
-        assert model.maximum == "no finite maximum"
-        assert said.count("No finite maximum") == said.count(CENTRE) == 1
-        assert "use fit(..., center=True), which has the baseline" in said
-        assert said.index(CENTRE) < said.index("compare the fits with other")
-        # and that is a way out
-        centred, said = _told(sp.WeibullPO, x, Z, c=c, center=True, **given)
-        assert centred.maximum in ("verified", "not proven") and not said
+        assert model.maximum == "not proven" and not said
+        # so far out it is the LogLogistic's fit, whose peak is proven
+        same, _ = _told(sp.PO(sp.LogLogistic), x, Z, c=c, **given)
+        assert same.maximum == "verified"
+        np.testing.assert_allclose(model.neg_ll(), same.neg_ll(), rtol=1e-12)
+        if not given:
+            # beta and the coefficients, by the same 250 digits
+            right = [0.17907852, 0.26500111, 0.47044488]
+            errors = model.standard_errors()
+            np.testing.assert_allclose(errors[1:], right, rtol=1e-5)
 
 
 def test_a_coefficient_that_runs_off_with_the_baseline_names_the_centre():

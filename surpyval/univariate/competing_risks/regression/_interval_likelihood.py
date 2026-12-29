@@ -44,13 +44,13 @@ import copy
 from dataclasses import dataclass, field, replace
 from typing import Any
 
-import autograd.numpy as anp
 import numpy as np
 import numpy.typing as npt
 from autograd import grad
 from autograd.extend import defvjp, primitive
 from autograd.tracer import getval, isbox
 
+import surpyval.utils.boxed_numpy as anp
 from surpyval.univariate.competing_risks.labels import label_mask
 from surpyval.univariate.information_criteria import ic_sample_size
 from surpyval.univariate.parametric.fitters import bounds_convert

@@ -14,6 +14,7 @@ import numpy as np
 import numpy.typing as npt
 
 from surpyval.multistate import _answers, _constant_rates
+from surpyval.multistate._draws import Together
 from surpyval.multistate._entry import (
     refuses_misclassification,
     refuses_surpyval_data,
@@ -839,7 +840,7 @@ class _PanelFit:
                     out[:, h] = np.ravel(one(m, t, p, rate))
             return out
 
-        return pl.ForwardPanelLikelihood(
+        lik = pl.ForwardPanelLikelihood(
             pdata,
             hazards,
             _lows(fitters),
@@ -847,6 +848,8 @@ class _PanelFit:
             pattern,
             None if one is None else batched,
         )
+        lik.together = lambda draws, p: Together(draws, rows[p], Hf)
+        return lik
 
     @classmethod
     def _batched(cls, rows: npt.NDArray) -> Any:

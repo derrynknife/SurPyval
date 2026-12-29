@@ -2,10 +2,10 @@ from __future__ import annotations
 
 from typing import Any
 
-import autograd.numpy as np
 import numpy.typing as npt
 from numpy import euler_gamma
 
+import surpyval.utils.boxed_numpy as np
 from surpyval.univariate.parametric.fitters.mpp import starting_point
 from surpyval.univariate.parametric.parametric_fitter import (
     Boxable,
@@ -16,7 +16,7 @@ from surpyval.univariate.parametric.parametric_fitter import (
 from surpyval.utils.surpyval_data import SurpyvalData
 
 from .._moments import gumbel_moment, power_product
-from ._stable import log1mexp
+from ._stable import exp_without_end, log1mexp
 
 
 class GumbelLEV_(OptimisedFitMixin, ParametricFitter):
@@ -157,7 +157,7 @@ class GumbelLEV_(OptimisedFitMixin, ParametricFitter):
         array([0.06598804, 0.19229565, 0.36787944, 0.54523921, 0.69220063])
         """
         z = (x - mu) / sigma
-        return np.exp(-np.exp(-z))
+        return np.exp(-exp_without_end(-z))
 
     def df(self, x: Numeric, mu: Boxable, sigma: Boxable) -> Boxable:
         r"""
@@ -393,7 +393,7 @@ class GumbelLEV_(OptimisedFitMixin, ParametricFitter):
         return log1mexp(r, log_r)[0]
 
     def log_ff(self, x: Numeric, mu: Boxable, sigma: Boxable) -> Boxable:
-        return -np.exp(-(x - mu) / sigma)
+        return -exp_without_end(-(x - mu) / sigma)
 
     def log_df(self, x: Numeric, mu: Boxable, sigma: Boxable) -> Boxable:
         return -np.log(sigma) + self._log_kernel((x - mu) / sigma)

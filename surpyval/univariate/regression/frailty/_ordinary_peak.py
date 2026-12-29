@@ -17,8 +17,8 @@ from typing import Any
 
 import numpy as np
 import numpy.typing as npt
-from autograd import numpy as anp
 
+import surpyval.utils.boxed_numpy as anp
 from surpyval.utils.no_maximum import (
     PASSED_CHECKS,
     quiet_maximum_warnings,

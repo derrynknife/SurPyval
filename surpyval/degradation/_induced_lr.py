@@ -80,6 +80,11 @@ from .population import reml_estimate_woodbury
 _LOG_2PI = float(np.log(2.0 * np.pi))
 
 
+#: The condition of a unit's matrix past which the finer likelihood is taken
+#: (``InducedFit.quiet``): some 1e-8 of the likelihood is lost there
+_QUIET = 1e8
+
+
 def check_induced(model: Any) -> None:
     """Refuse a model whose induced failure probability this module does
     not give, naming why and what to use instead."""
@@ -477,6 +482,28 @@ class InducedFit:
             looks[key] = self.fine(np.asarray(theta, dtype=float))
         return looks[key]
 
+    def quiet(self) -> bool:
+        """Whether the readings are so quiet that :meth:`neg_ll` loses its
+        digits: by the largest condition of an ``A_i`` at the fit, 1e-16 of
+        which is lost."""
+        kept = self.__dict__.get("_lr_quiet")
+        if kept is None:
+            m, L, s2 = self.unpack(self.theta)
+            sizes = np.linalg.eigvalsh(self._parts(m, L, s2)[0])
+            with np.errstate(all="ignore"):
+                worst = float(np.max(sizes[:, -1] / sizes[:, 0]))
+            kept = not 0.0 < worst < _QUIET
+            self.__dict__["_lr_quiet"] = kept
+        return kept
+
+    def to_climb(self) -> tuple[Callable, Callable, npt.NDArray]:
+        """What the searches for a bound take: the negative log-likelihood, its
+        slope, and the place of its top. With quiet readings :meth:`fine`'s;
+        with others the fit's own, twice as quick and as good."""
+        if self.quiet():
+            return self.fine_value, self.fine_slope, self.finest()
+        return self.neg_ll, self.neg_ll_grad, self.theta
+
     def fine_value(self, theta: npt.NDArray) -> float:
         return self._fine_look(theta)[0]
 
@@ -672,8 +699,8 @@ class InducedFit:
         # The scale and the slopes for the search, which it finds by itself
         # without them, at 5 to 45 times the likelihoods, and up to 2e-6
         # short of an end where the readings' noise is small.
-        top = self.finest()
-        H, cov = _slopes_of(self.fine_slope, top), None
+        neg_ll, slope, top = self.to_climb()
+        H, cov = _slopes_of(slope, top), None
         try:
             np.linalg.cholesky(H)
             cov = np.linalg.inv(H)
@@ -681,13 +708,13 @@ class InducedFit:
             # (on the edge of the range, where Sigma is singular)
             pass
         return LikelihoodRegion(
-            self.fine_value,
+            neg_ll,
             top,
             names,
             [(None, None)] * len(names),
             set(),
             cov,
-            neg_ll_grad=self.fine_slope,
+            neg_ll_grad=slope,
         )
 
     def z_se(self, xt: npt.NDArray) -> npt.NDArray:
@@ -809,12 +836,13 @@ def induced_cb(
 #: steps, each from the noise's best value
 _STEPS = 200
 _ROUNDS = 12
+#: The most looks at the likelihood for one end, some 5 s of them (the most seen
+#: was 46,000): where they are used up the best end so far is given, with a
+#: warning
+_LOOKS = 100_000
 #: The climbs that come to the best end before no more are made, and how near
 #: in ``arctan(z)`` two are the same. (Of 60 places tried for each of 186 ends
 #: any one led elsewhere for 2 at most.)
-#: And the most looks at the likelihood for one end (about 5 s of them): where
-#: they are used up the best end so far is given, with a warning
-_LOOKS = 40_000
 _AGREE = 3
 _SAME = 1e-10
 
@@ -900,29 +928,22 @@ class _Climbs:
     ) -> None:
         self.fit, self.row, self.way, self.half = fit, row, way, half
         self.looks = 0
-        self._looks: dict[bytes, tuple[float, npt.NDArray]] = {}
-        self.centre = fit.finest()
+        self._value, self._slope, self.centre = fit.to_climb()
         self.top = self.neg_ll(self.centre) + half
         self.scale = _steps_of(_slopes_of(self.neg_ll_grad, self.centre))
 
-    def _look(self, theta: npt.NDArray) -> tuple[float, npt.NDArray]:
-        """``InducedFit.fine``, the last looks kept: value and slope are asked
-        for at one place."""
-        key = theta.tobytes()
-        if key not in self._looks:
-            self.looks += 1
-            if self.looks > _LOOKS:
-                raise ValueError("the looks for one end are used up")
-            if len(self._looks) >= 64:
-                self._looks.clear()
-            self._looks[key] = self.fit.fine(theta)
-        return self._looks[key]
+    def _count(self) -> None:
+        self.looks += 1
+        if self.looks > _LOOKS:
+            raise ValueError("the looks for one end are used up")
 
     def neg_ll(self, theta: npt.NDArray) -> float:
-        return self._look(theta)[0]
+        self._count()
+        return self._value(theta)
 
     def neg_ll_grad(self, theta: npt.NDArray) -> npt.NDArray:
-        return self._look(theta)[1]
+        self._count()
+        return self._slope(theta)
 
     def value(self, theta: npt.NDArray) -> float:
         z = self.fit.z(theta, self.row[None, :])[0]

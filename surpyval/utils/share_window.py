@@ -8,8 +8,9 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
-import autograd.numpy as np
 import numpy.typing as npt
+
+import surpyval.utils.boxed_numpy as np
 
 #: A window below this times the larger of the two CDFs that it is the
 #: difference of has lost some half of its digits, and is taken from

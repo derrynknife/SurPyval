@@ -36,12 +36,12 @@ from collections.abc import Callable
 from types import SimpleNamespace
 from typing import Any
 
-import autograd.numpy as anp
 import numpy as np
 import numpy.typing as npt
 from scipy.optimize import linprog, minimize_scalar
 from scipy.special import erf
 
+import surpyval.utils.boxed_numpy as anp
 from surpyval.univariate.parametric._other_peaks import (
     OtherPeak,
 )

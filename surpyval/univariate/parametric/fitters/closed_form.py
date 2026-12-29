@@ -26,11 +26,11 @@ closed-form fit carries the same information as an optimised one --
 ``aic_c`` and ``cb`` break on the fitted model.
 """
 
-import autograd.numpy as np
 import numpy as onp
 from autograd import hessian
 from numpy.linalg import LinAlgError, inv
 
+import surpyval.utils.boxed_numpy as np
 from surpyval.utils.linalg import finite_pinv
 
 

@@ -51,8 +51,10 @@ import numpy.typing as npt
 from surpyval._bootstrap import Resample, Resampling
 from surpyval._likelihood_ratio.check import bound_as_asked
 from surpyval._likelihood_ratio.profile import profile_bounds
+from surpyval._likelihood_ratio.search import critical_value, signed_side
 from surpyval.univariate._lr_one_half import EstimateAtOneHalf
 from surpyval.univariate._refit_bounds import RefitBounds
+from surpyval.utils.validation import BOUNDS, check_option
 from surpyval.utils.warnings import caller_stacklevel
 
 if TYPE_CHECKING:
@@ -597,8 +599,31 @@ def lr_param_cb(
 ) -> npt.NDArray:
     """``param_cb(name, method='lr')``: the parameter's profile interval,
     ``nan`` for an aliased coefficient."""
+    found = _by_newton(model, name, alpha_ci, bound)
+    if found is not None:
+        return found
     with bound_as_asked(instead=_LR_CHECK):
         return profile_bounds(region(model), name, alpha_ci, bound)
+
+
+def _by_newton(
+    model: JointModel, of: Any, alpha_ci: float, bound: str
+) -> npt.NDArray | None:
+    """The likelihood-ratio bounds on the parameter named ``of``, or a
+    function of the parameters, by :mod:`._newton`; ``None`` where they are
+    left to the region's search."""
+    from . import _newton
+
+    check_option("bound", bound, BOUNDS)
+    alpha, side = signed_side(alpha_ci, bound)
+    ways = {"two-sided": (-1.0, 1.0), "lower": (-1.0,), "upper": (1.0,)}[side]
+    try:
+        best = float(model.neg_ll())
+        return np.array(
+            _newton.bounds(model, of, critical_value(alpha, side), ways, best)
+        )
+    except _newton.NotFound:
+        return None
 
 
 def lr_cb(
@@ -649,8 +674,10 @@ def lr_cb(
     side = bound
     if on in ("sf", "R") and bound != "two-sided":
         side = {"lower": "upper", "upper": "lower"}[bound]
-    with bound_as_asked(bound, instead=_LR_CHECK):
-        ends = profile_bounds(region(model), psi, alpha_ci, side)
+    ends = _by_newton(model, psi, alpha_ci, side)
+    if ends is None:
+        with bound_as_asked(bound, instead=_LR_CHECK):
+            ends = profile_bounds(region(model), psi, alpha_ci, side)
     H = np.exp(ends)
     if on == "cif" or on in ("ff", "F"):
         return -np.expm1(-H)

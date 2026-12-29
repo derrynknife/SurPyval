@@ -33,11 +33,11 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
-import autograd.numpy as anp
 import numpy as np
 import numpy.typing as npt
 from scipy.special import gammaln
 
+import surpyval.utils.boxed_numpy as anp
 from surpyval.univariate.regression._aliasing import covariate_columns
 from surpyval.utils.data_formats import refuse_boolean_censoring
 from surpyval.utils.dataframe import frame_column, require_frame

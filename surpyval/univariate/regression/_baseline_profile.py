@@ -29,11 +29,11 @@ import itertools
 from collections.abc import Callable
 from typing import Any, NamedTuple
 
-import autograd.numpy as np
 import numpy.typing as npt
 from autograd import grad
 from scipy.optimize import OptimizeResult, minimize_scalar
 
+import surpyval.utils.boxed_numpy as np
 from surpyval.univariate.parametric.fitters.runaway import (
     LOG_MAX,
     search_derivatives,

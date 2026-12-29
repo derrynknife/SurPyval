@@ -46,6 +46,7 @@ REFUSED = {
     "FixedEventProbability": "takes no fixed=",
     "ExactEventTime": "takes no fixed=",
     "Beta4": "has no bound on this fit",
+    "Uniform[censored]": "has no bound on this fit",
     "NormalAH": "no likelihood-ratio bound",
     "GumbelAH": "no likelihood-ratio bound",
     "LogNormalAH": "no likelihood-ratio bound",

@@ -2,10 +2,10 @@ from __future__ import annotations
 
 from typing import Any
 
-import autograd.numpy as np
 import numpy.typing as npt
 from scipy.special import ndtri
 
+import surpyval.utils.boxed_numpy as np
 from surpyval.univariate import parametric as para
 from surpyval.univariate.parametric.fitters.closed_form import (
     is_uncensored_and_untruncated,

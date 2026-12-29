@@ -3,12 +3,12 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
-import autograd.numpy as anp
 import numpy as np
 from autograd.tracer import isbox
 from numpy.typing import ArrayLike
 from scipy.optimize import minimize
 
+import surpyval.utils.boxed_numpy as anp
 from surpyval import Weibull
 from surpyval.recurrent.inference import bic_sample_size
 from surpyval.recurrent.renewal._bayes_fit import RenewalBayesMixin

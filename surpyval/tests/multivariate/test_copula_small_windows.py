@@ -1,6 +1,7 @@
 """A copula's likelihood where a truncation window, or an interval, holds
 next to none of a margin: against 50 digits, and the fits it misled."""
 
+import itertools
 import warnings
 
 import numpy as np
@@ -26,6 +27,7 @@ from surpyval.multivariate.parametric.copula._regression_engine import (
     Series,
 )
 from surpyval.multivariate.parametric.copula._small_windows import SMALL
+from surpyval.multivariate.parametric.copula.archimedean_nd import for_axes
 from surpyval.multivariate.parametric.copula.copula import RotatedCopula
 from surpyval.utils.no_maximum import NoFiniteMaximumError
 
@@ -205,6 +207,53 @@ def test_an_interval_against_the_cdf_in_exact_arithmetic(
                 abs=1e-9,
             )
         ), codes
+
+
+#: Intervals that hold much of their margin, with an end closer to 0 or 1
+#: than a number holds it, and values of the other series that far out: from
+#: its number such an end is read as 1e-10
+FAR_ENDS = {
+    "low end": (1e-8, 1.3),
+    "high end": (0.9, 60.0),
+    "both": (1e-8, 60.0),
+}
+
+
+@pytest.mark.parametrize("ends", FAR_ENDS)
+@pytest.mark.parametrize("other", (1e-9, 1e-7, 0.8, 40.0))
+@pytest.mark.parametrize(
+    "copula, name, theta", FAMILIES, ids=lambda p: str(p)[:12]
+)
+def test_a_wide_interval_with_an_end_far_out(copula, name, theta, other, ends):
+    low, high = FAR_ENDS[ends]
+    params = [] if theta is None else [theta]
+    windows = [WINDOWS["none"]] * 2
+    points = [(low, low, high), (other, 0.7 * other, 1.3 * other)]
+    for codes in ((2, 0), (2, 1), (2, -1), (2, 2)):
+        exact = _exact(name, theta, codes, points, windows, 400)
+        assert _taken(copula, params, codes, points, windows) == pytest.approx(
+            exact, rel=1e-9, abs=1e-8
+        ), codes
+
+
+def test_a_wide_interval_from_far_below_its_other_series_failure():
+    # (exact: -506.13, where the end at 1e-10 gave -14505)
+    margin = sp.Weibull.from_params([1.0, 3.0])
+    x = np.array([[2.5, 1e-110]])
+    data = MultivariateSurpyvalData(
+        x,
+        np.array([[2, 0]]),
+        t=np.array([[(1e-200, np.inf), (-np.inf, np.inf)]]),
+        xl=np.array([[1e-110, 1e-110]]),
+        xr=np.array([[5.0, 1e-110]]),
+    )
+    copula = RotatedCopula(Gumbel, 180)
+    dims = [copula._prepare_dim(margin, *data.dimension(d)) for d in (0, 1)]
+    known = np.ones(1, dtype=bool)
+    with np.errstate(all="ignore"):
+        got = copula._pair_loglik([20.0], *dims, known)
+    assert known[0]
+    assert got[0] == pytest.approx(-506.13, abs=0.006)
 
 
 #: Rows of the elliptical copulas in the same windows (nu = 4 for the
@@ -514,16 +563,30 @@ def test_margins_with_an_offset_or_failures_at_0(dist):
             )
 
 
-def test_a_window_with_no_chance_in_any_form_is_not_known():
-    # F(3e-300) of the first margin is e^-900, which its functions give
-    # as 0: no likelihood, and the row is said not to be known
+def test_a_window_with_no_chance_as_a_float_is_known_by_its_density():
+    # F(3e-300) of the first margin is e^-900, which its functions give as
+    # 0: its log is from the log density
     windows = [(1e-300, 3e-300)] * 2
-    dims = _prepared(Clayton, (0, 0), [_points(w) for w in windows], windows)
+    points = [_points(w) for w in windows]
+    for codes in ((0, 0), (0, 2), (2, 2)):
+        dims = _prepared(Clayton, codes, points, windows)
+        known = np.ones(1, dtype=bool)
+        with np.errstate(all="ignore"):
+            got = Clayton._pair_loglik([2.0], *dims, known)
+        assert known[0]
+        exact = _exact("Clayton", 2.0, codes, points, windows)
+        np.testing.assert_allclose(got, exact, rtol=1e-8)
+
+
+def test_a_window_with_no_chance_in_any_form_is_not_known():
+    # The first margin's hazard at 1e300 is no float, nor its log
+    windows = [(1e300, np.inf), WINDOWS["none"]]
+    dims = _prepared(Clayton, (0, 0), [(2e300,) * 3, (0.8,) * 3], windows)
     known = np.ones(1, dtype=bool)
-    assert np.isnan(dims[0]["windows"]["lt"][0])
     with np.errstate(all="ignore"):
-        Clayton._pair_loglik([2.0], *dims, known)
+        got = Clayton._pair_loglik([2.0], *dims, known)
     assert not known[0]
+    assert got[0] < -1e100
 
 
 @pytest.mark.parametrize("width", [1e-1, 1e-2, 1e-3, 3e-4, 3e-5, 3e-6])
@@ -651,6 +714,23 @@ def test_a_value_cut_off_is_not_proven_by_its_number():
         found = rows_of(dims, np.ones(3), False, False)
         assert (found is not None) == covered
         assert rows_of(dims, np.ones(3), False, False, order=True)
+        # (and the same of an interval's end, however wide it is)
+        interval = np.array([0, 0, 2])
+        dims = [
+            Clayton._prepare_dim(
+                MARGINS[1],
+                y,
+                interval,
+                np.where(interval == 2, 1.0, y),
+                y,
+                -none,
+                none,
+            )
+            for y in (x, x[[1, 0, 2]])
+        ]
+        assert dims[0]["small"][2]
+        found = rows_of(dims, np.ones(3), False, False)
+        assert (found is not None) == covered
 
 
 UNDERFLOWN = {
@@ -741,6 +821,145 @@ def test_a_far_t_tail_in_50_digits(nu):
     np.testing.assert_allclose(back, log_ndtr(z), rtol=1e-13)
 
 
+#: A window, and a Weibull whose hazard overflows at its start (no float for
+#: the chance of living to it, nor for that of the row), or whose F
+#: underflows at its end; and the digits that the exact value takes, 0 where
+#: not even mpmath has it
+PAST_A_FLOAT = {
+    "past its scores": ((2.2, np.inf), (1.0, 35.0), 0),
+    "past its floats": ((2.2, np.inf), (1.0, 1e4), 0),
+    "past, closed": ((2.2, 20.0), (1.0, 1e4), 0),
+    "before, late entry": ((2.2, np.inf), (1e280, 1.2), 3000),
+    "before, closed": ((2.2, 20.0), (1e280, 1.2), 3000),
+    "before, from 0": ((0.0, 20.0), (1e280, 1.2), 3000),
+}
+#: What a row at 6.5 is known by, and the part of the window that it is
+KINDS = {
+    "failed": (0, 6.5, 6.5),
+    "past 6.5": (2, 6.5, None),
+    "before 6.5": (2, None, 6.5),
+    "between": (2, 5.5, 6.5),
+}
+
+
+def _log_of_a_row(name, theta, margin, kind, window, digits):
+    """The log-likelihood of the row by the copula's definition: the mass of
+    its box (a small one about a failure) over that of its window."""
+    with mp.workdps(digits):
+        cdf = _cdf(name, theta)
+
+        def F(p, t):
+            if t == np.inf:
+                return mp.mpf(1)
+            t = mp.mpf(t)
+            return -mp.expm1(-((t / mp.mpf(p[0])) ** p[1])) if t else t
+
+        def mass(xs, ys):
+            u, v = [F(margin, a) for a in xs], [F((9.0, 1.8), b) for b in ys]
+            both = {
+                (i, j): cdf(u[i], v[j]) if u[i] and v[j] else mp.mpf(0)
+                for i in (0, 1)
+                for j in (0, 1)
+            }
+            return both[1, 1] - both[0, 1] - both[1, 0] + both[0, 0]
+
+        small = mp.mpf(10) ** (-digits // 4)
+        code, low, high = KINDS[kind]
+        low, high = low or window[0], high or window[1]
+        box = (low, low + small if code == 0 else high)
+        out = mass(box, (5.0, mp.mpf(5) + small)) / mass(window, (1.1, np.inf))
+        return float(mp.log(out) - (2 if code == 0 else 1) * mp.log(small))
+
+
+@pytest.mark.parametrize("name", ("Clayton", "Frank"))
+@pytest.mark.parametrize("kind", KINDS)
+@pytest.mark.parametrize("where", PAST_A_FLOAT)
+def test_a_window_past_a_margins_floats(where, kind, name):
+    """The chance of the row and that of its window were both the least
+    float, and the row as likely as 1, or e^665 times that if censored."""
+    window, margin, digits = PAST_A_FLOAT[where]
+    family, theta = {"Clayton": (Clayton, 2.0), "Frank": (Frank, 3.0)}[name]
+    code, low, high = KINDS[kind]
+    low, high = low or window[0], high or window[1]
+    if kind == "past 6.5" and window[1] == np.inf:
+        code, high = 1, low  # (as the data have it)
+    one = np.ones(1)
+    dims = [
+        family._prepare_dim(
+            sp.Weibull.from_params(list(p)),
+            x * one,
+            np.array([c]),
+            xl * one,
+            xr * one,
+            tl * one,
+            tr * one,
+        )
+        for p, x, c, xl, xr, tl, tr in (
+            (margin, 6.5, code, low, high, window[0] or -np.inf, window[1]),
+            ((9.0, 1.8), 5.0, 0, 5.0, 5.0, 1.1, np.inf),
+        )
+    ]
+    known = np.ones(1, dtype=bool)
+    got = family._pair_loglik((theta,), *dims, known)[0]
+    if digits:
+        exact = _log_of_a_row(name, theta, margin, kind, window, digits)
+        assert known[0]
+        np.testing.assert_allclose(got, exact, rtol=1e-9)
+    elif kind == "before 6.5":
+        # The whole of the window, which is over at once: the other series
+        # has its law given that this one is past everything
+        assert known[0]
+        exact = _log_of_a_row(name, theta, (1.0, 7.0), kind, window, 4000)
+        np.testing.assert_allclose(got, exact, rtol=1e-9)
+    else:
+        assert got < -1e20
+
+
+@pytest.mark.parametrize("censored", (False, True))
+@pytest.mark.parametrize("family", (Clayton, Gumbel, Frank, AMH, Gaussian))
+def test_margins_given_past_their_floats_are_no_peak(family, censored):
+    """A fit with the margin given as a Weibull(1, 1e4), of lives observed
+    from 2.2 on, had a log-likelihood of 1,321.7."""
+    x = np.array([[15.0, 8.0], [11.0, 14.6], [3.5, 5.0], [6.5, 9.4], [9, 3.0]])
+    c = np.zeros(x.shape, dtype=int)
+    c[1::2, 0] = censored
+    t = np.array([[[2.2, np.inf], [1.1, np.inf]]] * len(x))
+    other = sp.Weibull.from_params([9.0, 1.8])
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        far = family.fit(
+            x, c=c, t=t, margins=[sp.Weibull.from_params([1.0, 1e4]), other]
+        )
+        joint = family.fit(x, c=c, t=t, margins=[sp.Weibull] * 2, how="MLE")
+    assert far.neg_ll() > 1e100
+    region = joint._lr_region()
+    for scale, shape in ((1.0, 1e4), (4e-15, 1.86e16)):
+        one = np.array(region.params, dtype=float)
+        one[-4:-2] = scale, shape
+        assert region.neg_ll(one) > 1e100 > region.neg_ll(region.params)
+
+
+def test_a_regressions_margin_past_its_floats_is_no_peak():
+    x = np.array([[15.0, 8.0], [11.0, 14.6], [3.5, 5.0], [6.5, 9.4], [9, 3.0]])
+    c = np.zeros(x.shape, dtype=int)
+    c[1::2, 0] = 1
+    t = np.array([[[2.2, np.inf], [1.1, np.inf]]] * len(x))
+    Z = np.array([[-1.0], [0.5], [0.0], [1.0], [-0.5]])
+    model = CopulaRegression.fit(
+        x,
+        c=c,
+        t=t,
+        Z=[Z, None],
+        copula=Frank,
+        margins=[sp.WeibullPH, sp.Weibull],
+        how="MLE",
+    )
+    region = model._lr_region()
+    far = np.array(region.params, dtype=float)
+    far[1:4] = 1.0, 1e4, 0.1
+    assert region.neg_ll(far) > 1e100
+
+
 @pytest.mark.parametrize("nu", (30.0, 300.0, 1e4, 1e8, 1e14))
 def test_the_two_forms_of_a_t_tail_meet(nu):
     """On either side of ``exp(-700)``, where the series takes over from
@@ -771,3 +990,313 @@ def test_failures_whose_hazard_overflows_are_no_peak(name):
         warnings.simplefilter("ignore")
         model = family.fit(x, margins=[margin, margin])
     assert 1e3 < model.neg_ll() < 1e5
+
+
+@pytest.mark.parametrize("censored", (False, True))
+@pytest.mark.parametrize("family", (Clayton, Frank, Gaussian, StudentT))
+def test_three_series_with_a_margin_past_its_floats(family, censored):
+    """Late entry with one margin's hazard past the scores, and past the
+    floats: a Gaussian's log-likelihood was +2,621 with these censored."""
+    x = np.array(
+        [
+            [5.1, 4.2, 7.7],
+            [11.3, 9.0, 14.1],
+            [3.4, 6.6, 2.9],
+            [8.2, 12.5, 6.0],
+            [6.9, 3.8, 5.2],
+            [14.0, 8.8, 9.9],
+        ]
+    )
+    c = np.zeros(x.shape, dtype=int)
+    c[::3, 0] = censored
+    t = np.full((*x.shape, 2), [2.2, np.inf])
+    near = sp.Weibull.from_params([9.0, 1.8])
+    for shape in (35.0, 1e4):
+        far = sp.Weibull.from_params([1.0, shape])
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            model = family.fit(x, c=c, t=t, margins=[far, near, near])
+        assert 1e20 < model.neg_ll() < np.inf
+
+
+def test_an_interval_past_a_margins_scores():
+    """A cumulative hazard of 3e13 at its start, with no window: the row's
+    chance is that of the interval."""
+    one, none = np.ones(1), np.full(1, np.inf)
+    margins = [
+        sp.Weibull.from_params(p) for p in ([280.7, 0.996], [1.27, 9.84])
+    ]
+    dims = [
+        Gumbel._prepare_dim(m, x * one, np.array([c]), lo, hi, -none, none)
+        for m, x, c, lo, hi in (
+            (margins[0], 21.0, 0, 21.0 * one, 21.0 * one),
+            (margins[1], 30.6, 2, 30.0 * one, 31.0 * one),
+        )
+    ]
+    known = np.ones(1, dtype=bool)
+    got = Gumbel._pair_loglik((2.0,), *dims, known)[0]
+    # (and what a Gumbel's dependence adds that far out, which is not known)
+    assert not known[0]
+    np.testing.assert_allclose(got, -float(margins[1].Hf(30.0)), rtol=1e-2)
+
+
+def test_a_density_that_is_no_float_keeps_the_share_that_fails():
+    """The log density past the smallest float (``e^-900``), of a margin of
+    which one in ten fails at 0."""
+    params = [1.0, np.log(900.0) / np.log(6.5)]
+    margin = sp.Weibull.from_params(params, f0=0.1)
+    one, none = np.ones(1), np.full(1, np.inf)
+    dim = Clayton._prepare_dim(
+        margin, 6.5 * one, np.zeros(1, int), one, one, -none, none
+    )
+    exact = sp.Weibull.log_df(6.5 * one, *params) + np.log(0.9)
+    assert exact[0] < -880
+    np.testing.assert_allclose(dim["logf"], exact, rtol=1e-12)
+
+
+#: Margins of which some fail at 0 (``f0``) and some never (``p`` is the
+#: share that fails), with a cumulative hazard of 900 at 6.5
+SHARES = {"f0": (0.1, 1.0), "p": (0.0, 0.6), "both": (0.1, 0.6)}
+TABLE_WINDOWS = {
+    "no window": (0.0, np.inf),
+    "late entry": (2.2, np.inf),
+    "closed": (2.2, 20.0),
+}
+
+
+def _log_of_rows(name, theta, rows):
+    """The log-likelihood of a row of any number of series, each ``(F, code,
+    low, high, window)``, by the definition: the mass of its box over that
+    of its window, each a sum over corners."""
+
+    def generator(u):
+        if name == "Clayton":
+            return u**-theta - 1 if u else mp.inf
+        return -mp.log(mp.expm1(-theta * u) / mp.expm1(-theta))
+
+    def joint(us):
+        if min(us) == 0:
+            return mp.mpf(0)
+        s = sum(generator(u) for u in us)
+        if name == "Clayton":
+            return (1 + s) ** (-1 / mp.mpf(theta))
+        return -mp.log1p(mp.exp(-s) * mp.expm1(-theta)) / theta
+
+    def mass(boxes):
+        ends = [(F(a), F(b)) for F, a, b in boxes]
+        return sum(
+            (-1) ** (len(pick) - sum(pick))
+            * joint([e[i] for e, i in zip(ends, pick)])
+            for pick in itertools.product((0, 1), repeat=len(ends))
+        )
+
+    small = mp.mpf(10) ** -300
+    boxes, scale = [], mp.mpf(0)
+    for F, code, low, high, _ in rows:
+        boxes.append((F, mp.mpf(low), low + small if code == 0 else high))
+        scale += mp.log(small) if code == 0 else 0
+    whole = mass([(F, *window) for F, _, _, _, window in rows])
+    return float(mp.log(mass(boxes)) - mp.log(whole) - scale)
+
+
+@pytest.mark.parametrize("series", (2, 3))
+@pytest.mark.parametrize("name", ("Clayton", "Frank"))
+@pytest.mark.parametrize("window", TABLE_WINDOWS)
+@pytest.mark.parametrize("share", SHARES)
+def test_margins_with_a_share_that_fails_at_0_or_never(
+    share, window, name, series
+):
+    """Every kind of row, against the definition in 2,000 digits. (Three
+    series take a chance no nearer to 0 or 1 than 1e-12, so that only their
+    failures are out there; the other rows are in the margin's body.)"""
+    (f0, p), (start, stop) = SHARES[share], TABLE_WINDOWS[window]
+    family, theta = {"Clayton": (Clayton, 2.0), "Frank": (Frank, 3.0)}[name]
+    if series > 2:
+        family = for_axes(name, series)
+    shape = float(np.log(900.0) / np.log(6.5))
+    out, body = (1.0, shape), (1.0, shape) if series == 2 else (5.0, 1.8)
+    near = sp.Weibull.from_params([9.0, 1.8])
+
+    def own(a, b, share, at_0):
+        def F(t):
+            if t == np.inf:
+                return mp.mpf(1)
+            if t < 0:
+                return mp.mpf(0)
+            weibull = -mp.expm1(-((mp.mpf(t) / a) ** mp.mpf(b)))
+            return at_0 + (mp.mpf(share) - at_0) * weibull
+
+        return F
+
+    one = np.ones(1)
+    before = start if start else -1.0
+    # (as the data have them: censored to the window's end where it has one)
+    past = (1, 6.5, np.inf) if stop == np.inf else (2, 6.5, stop)
+    kinds = [(0, 6.5, 6.5), past, (2, 5.5, 6.5), (2, 3.0, 5.0)]
+    kinds.append((2, start, 6.5) if start else (-1, before, 6.5))
+    for code, low, high in kinds:
+        values = [(5.0, near)] * (series - 1)
+        at = out if code == 0 else body
+        far = sp.Weibull.from_params(list(at), lfp_p=p, f0=f0)
+        dims = [
+            family._prepare_dim(
+                margin,
+                x * one,
+                np.array([c]),
+                a * one,
+                b * one,
+                (tl or -np.inf) * one,
+                tr * one,
+            )
+            for margin, x, c, a, b, tl, tr in [
+                (far, 6.5, code, low, high, start, stop),
+                *[(m, y, 0, y, y, 1.1, np.inf) for y, m in values],
+            ]
+        ]
+        known = np.ones(1, dtype=bool)
+        got = family._rows_loglik((theta,), dims, known)[0]
+        with mp.workdps(2000):
+            exact = _log_of_rows(
+                name,
+                theta,
+                [
+                    (own(*at, p, f0), code, low, high, (before, stop)),
+                    *[
+                        (own(9.0, 1.8, 1.0, 0.0), 0, y, y, (1.1, np.inf))
+                        for y, _ in values
+                    ],
+                ],
+            )
+        if known[0]:
+            row = str((code, low, high))
+            np.testing.assert_allclose(got, exact, rtol=1e-7, err_msg=row)
+        else:
+            # (an interval of no width in F: at the floor, and said to be)
+            assert code == 2 and got < -600 and exact < -450
+
+
+@pytest.mark.parametrize(
+    "family, theta, exact",
+    [
+        (Gaussian, 0.5, -7.08e11),
+        (Gaussian, 0.05, -5.3e9),
+        (RotatedCopula(Clayton, 180), 2.0, -4.2e12),
+        (Frank, 3.0, -3.3972406),
+        (Clayton, 2.0, -3.7813423),
+    ],
+)
+def test_a_dependence_that_goes_on_past_the_scores(family, theta, exact):
+    """A first series that is over at once after an entry past its scores,
+    and what it says of the second, a failure at 5: a value where the copula
+    comes to an end there, and else none (-5.27, known, for a Gaussian of
+    0.05)."""
+    one, none = np.ones(1), np.full(1, np.inf)
+    far = sp.Weibull.from_params([1.0, 36.0])
+    near = sp.Weibull.from_params([9.0, 1.8])
+    dims = [
+        family._prepare_dim(
+            far, one, np.array([2]), 2.2 * one, 6.5 * one, 2.2 * one, none
+        ),
+        family._prepare_dim(
+            near, 5 * one, np.array([0]), 5 * one, 5 * one, -none, none
+        ),
+    ]
+    known = np.ones(1, dtype=bool)
+    got = family._pair_loglik((theta,), *dims, known)[0]
+    if exact > -10:
+        assert known[0]
+        np.testing.assert_allclose(got, exact, atol=1e-6)
+    else:
+        assert not known[0] and got < -1e6
+
+
+@pytest.mark.parametrize("family", (Gumbel, Joe, Gaussian, StudentT))
+def test_a_chance_held_at_the_last_score_is_no_peak(family):
+    """A life known to be past its entry, just inside the last score, beside
+    an ordinary failure: e^(2.2e10) for a Gumbel, and known."""
+    one, none = np.ones(1), np.full(1, np.inf)
+    margins = [
+        sp.Weibull.from_params(p) for p in ([280.7, 0.996], [1.27, 9.84])
+    ]
+    dims = [
+        family._prepare_dim(
+            m, x * one, np.array([c]), x * one, x * one, lo, hi
+        )
+        for m, x, c, lo, hi in (
+            (margins[0], 21.0, 0, -none, 31.5 * one),
+            (margins[1], 18.36, 1, 18.36 * one, none),
+        )
+    ]
+    theta = {Gumbel: (2.0,), Joe: (2.0,), Gaussian: (0.95,)}
+    known = np.ones(1, dtype=bool)
+    got = family._pair_loglik(theta.get(family, (0.95, 4.0)), *dims, known)
+    assert got[0] < -100
+    if family in (Gumbel, Joe):
+        assert not known[0]
+
+
+@pytest.mark.parametrize("entry", (-np.inf, 13.0, 14.2, 16.0))
+@pytest.mark.parametrize("family", (Clayton, Frank, Gumbel, Gaussian))
+def test_one_unit_past_the_scores_leaves_the_fit_to_the_others(family, entry):
+    """One unit of 61 still running at a cumulative hazard of 1e12 or 1e13
+    of the margin given: next to it, the others' likelihood keeps its digits
+    and theta moves from where its search began.
+
+    With an entry past the last score (16, a hazard of 1.1e12) what the row
+    says is worked out, and for a Gumbel or a Gaussian outweighs the sixty: so
+    long a life beside an ordinary one is e^(1e13 (theta - 1)) or e^(1e13
+    rho^2 / 2) times less likely than with no dependence. The Clayton and the
+    Frank have none that far out."""
+    margins = [sp.Weibull.from_params(p) for p in ([10.0, 2.0], [1.0, 10.0])]
+    x = Clayton.from_params([1.5], margins).random(60, random_state=3)
+    x = np.vstack([x, [8.0, 16.0 if entry < 0 else 20.0]])
+    c = np.zeros(x.shape, dtype=int)
+    c[-1, 1] = 1
+    t = np.full((*x.shape, 2), [-np.inf, np.inf])
+    t[-1, 1, 0] = entry
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = family.fit(x, c=c, t=t, margins=margins)
+        ordinary = family.fit(x[:-1], margins=margins)
+    tau, others = model.kendall_tau(), ordinary.kendall_tau()
+    if entry == 16.0 and family in (Gumbel, Gaussian):
+        assert abs(tau) < 1e-4
+    else:
+        assert 0.1 < tau < others + 0.1
+
+
+@pytest.mark.parametrize("entry, end", [(15.0, 20.0), (1e35, 1e40)])
+@pytest.mark.parametrize("family", (Clayton, Frank))
+def test_a_window_past_a_given_margins_scores_leaves_the_search(
+    family, entry, end
+):
+    """One unit in 61 known to be past its entry, where the margin given has a
+    cumulative hazard of 6e11 or none that a float holds, and still running:
+    its log-likelihood, -1e13 or not known, moves with nothing that is
+    estimated. The other rows were lost in the digits of the sum: the search
+    for ``theta`` stayed where it began, with no bounds. These two copulas
+    have no dependence that far out in the second series, so that the unit
+    says of ``theta`` what one still running at 2.5 says."""
+    margins = [sp.Weibull.from_params(p) for p in ([10.0, 2.0], [1.0, 10.0])]
+    pairs = Clayton.from_params([1.5], margins).random(60, random_state=3)
+    c = np.zeros((61, 2), dtype=int)
+    c[-1, 1] = 1
+
+    def fitted(since, last):
+        t = np.full((61, 2, 2), [-np.inf, np.inf])
+        t[-1, 1, 0] = since
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            model = family.fit(
+                np.vstack([pairs, [8.0, last]]), c=c, t=t, margins=margins
+            )
+            bounds = [
+                model.param_cb("theta", method=how) for how in ("wald", "lr")
+            ]
+        return model, bounds
+
+    model, bounds = fitted(entry, end)
+    near, known = fitted(-np.inf, 2.5)
+    np.testing.assert_allclose(model.params, near.params, rtol=1e-6)
+    np.testing.assert_allclose(bounds, known, rtol=1e-5)
+    assert model.neg_ll() > 1e12

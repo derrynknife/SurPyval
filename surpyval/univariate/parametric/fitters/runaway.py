@@ -18,12 +18,12 @@ univariate fit adds its own conditions (``_Judge.keep`` in ``mle.py``).
 from collections.abc import Callable
 from typing import Any
 
-import autograd.numpy as np
 import numpy.typing as npt
 from autograd import grad, hessian, value_and_grad
 from autograd.differential_operators import make_hvp
 from scipy.optimize import minimize
 
+import surpyval.utils.boxed_numpy as np
 from surpyval.utils.linalg import finite_pinv
 from surpyval.utils.warnings import ignoring_warnings
 

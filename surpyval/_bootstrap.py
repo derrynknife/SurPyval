@@ -61,6 +61,7 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field
+from itertools import islice
 from typing import Any
 
 import numpy as np
@@ -185,6 +186,10 @@ class Resampling:
         the stream of random numbers is not.
     errors : tuple of exception types, optional
         What a failed refit raises.
+    refit_many : callable, optional
+        ``refit_many(resamples)``: for a list of them, what ``refit`` would
+        return for each, worked out together, or ``None`` for one that
+        ``refit`` is to be asked for. It raises nothing.
     """
 
     def __init__(
@@ -194,6 +199,7 @@ class Resampling:
         units: npt.ArrayLike | None = None,
         multinomial: bool = False,
         errors: tuple[type[BaseException], ...] = REFIT_ERRORS,
+        refit_many: Callable[[list], list] | None = None,
     ) -> None:
         n = np.asarray(counts)
         if n.ndim != 1 or n.size == 0:
@@ -209,6 +215,7 @@ class Resampling:
             )
         self.counts: npt.NDArray = n.astype(np.int64)
         self.refit = refit
+        self.refit_many = refit_many
         self.units: npt.NDArray | None = (
             None if units is None else np.asarray(units, dtype=np.int64)
         )
@@ -233,6 +240,28 @@ class Resampling:
             self._ends, rng.integers(0, total, size=total), side="right"
         )
         return Resample(np.bincount(rows, minlength=counts.size), rows)
+
+
+def _refitted(
+    rs: Resampling | Simulation, resamples: Iterator[Any]
+) -> Iterator[tuple[Any, Any]]:
+    """Each of ``resamples`` with its refit, where ``rs`` works out many
+    together (``refit_many``), or ``None``: as many at a time as keep the
+    counts of their rows within ``_TOGETHER`` numbers."""
+    many = getattr(rs, "refit_many", None)
+    if many is None:
+        for resample in resamples:
+            yield resample, None
+        return
+    size = max(1, _TOGETHER // rs.counts.size)  # type: ignore[union-attr]
+    while block := list(islice(resamples, size)):
+        with ignoring_warnings(), np.errstate(all="ignore"):
+            fits = many(block)
+        yield from zip(block, fits)
+
+
+#: The counts of the resamples refitted together: some 8 MB
+_TOGETHER = 1_000_000
 
 
 class Simulation:
@@ -529,10 +558,10 @@ def bootstrap_draws(
     #: How often each unit is in the kept resamples, while it is always so
     units: npt.NDArray | None = None
     differ = simulated or point
-    for b in range(n_boot):
-        # (a case resample is drawn outside the guard, so an error in
-        # drawing it is raised)
-        resample: Any = None if simulated else rs.draw(rng)
+    # (a case resample is drawn outside the guard, so an error in drawing it
+    # is raised)
+    drawn = (None if simulated else rs.draw(rng) for _ in range(n_boot))
+    for b, (resample, fit) in enumerate(_refitted(rs, drawn)):
         try:
             with (
                 ignoring_warnings(),
@@ -544,7 +573,8 @@ def bootstrap_draws(
                 # counted as a refit that fails is)
                 if simulated:
                     resample = rs.draw(rng)
-                fit = rs.refit(resample)
+                if fit is None:
+                    fit = rs.refit(resample)
                 value = None if g is None else g(fit)
         except NoFiniteMaximumError:
             no_estimate += 1
@@ -1188,14 +1218,17 @@ def jackknife_fits(rs: Resampling) -> list:
     out = []
     causes: dict = {}
     no_estimate = 0
-    for resample, weight in leave:
+    together = _refitted(rs, (each for each, _ in leave))
+    for (_, weight), (resample, fit) in zip(leave, together):
         try:
             with (
                 ignoring_warnings(),
                 np.errstate(all="ignore"),
                 fit_anyway(),
             ):
-                out.append((rs.refit(resample), weight))
+                if fit is None:
+                    fit = rs.refit(resample)
+                out.append((fit, weight))
         except NoFiniteMaximumError:
             no_estimate += 1
         except rs.errors as err:
