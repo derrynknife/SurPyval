@@ -291,7 +291,6 @@ theorem weibull_moment_root_slope {root : ℝ → ℝ} (hr : ∀ c, 0 < c → 0 
     simpa [Function.comp_def, exp_log hc] using this
   refine ⟨_, hd', ?_, ?_⟩
   · -- `t H' ≤ H`
-    have h := H_tangent (t := root c)
     have h0 : root c * G1 (root c) ≤ 2 * c := by
       have hc := H_concave.concaveOn
       have := hc.le_slope_of_hasDerivAt (x := 0) (y := root c) self_mem_Ici hp.le hp (hasDerivAt_H hp)
