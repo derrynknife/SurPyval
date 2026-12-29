@@ -1475,7 +1475,8 @@ all :math:`\phi` and all :math:`\theta \le \theta_1`.
 :math:`\mathcal{L}(1)` is log-concave in :math:`\phi`, so the first is highest and
 lowest, and the second lowest, at a corner. :math:`E[\tau_i]` rises with both ends,
 and :math:`\mathrm{Var}(\tau_i) = 1 - \Delta^2 e^{-\Delta} / (1 - e^{-\Delta})^2` with
-:math:`\Delta = H_R - H_L`. The third derivative over :math:`\mathcal{L}` is
+:math:`\Delta = H_R - H_L`, with which it rises (it is :math:`1 - (x / \sinh x)^2`,
+:math:`x = \Delta / 2`). The third derivative over :math:`\mathcal{L}` is
 :math:`s_1^3 + 3 s_1 s_2 + s_3`, with :math:`s_k` the derivatives of :math:`\log
 \mathcal{L}`: :math:`s_1` is the bracket above, :math:`-m \le s_2 \le 0`, and
 :math:`|s_3| \le 2 m + \sum_i \Delta_i`, as the third cumulant of a variable in a range
