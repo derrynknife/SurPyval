@@ -25,6 +25,25 @@ tests, burn-in and warranty calculations, repairable systems, degradation),
 alongside the tools of biostatistics and econometrics (Kaplan-Meier, Cox
 regression, competing risks, frailty, predictive metrics).
 
+Answers that are proven
+-----------------------
+
+A search for the best fit can stop too soon, or on the wrong peak, without a sign of
+it. For many models SurPyval does not search. It *solves* for the best parameters, for
+your data, censored and truncated as they are, and **proves that no others fit better**.
+Data that have no best answer are refused with the reason, or the model says so, and a
+fit that was not shown to be the best says that too:
+
+.. code-block:: python
+
+    >>> model = surpyval.Weibull.fit(x, c=c)
+    >>> model.maximum
+    'verified'
+
+The mathematics is written out in full, and much of it has been checked line by line by a
+computer, with the proof assistant Lean. :doc:`What Is Proven` says for which models and
+data, and what it does not say.
+
 Installation
 ------------
 
@@ -53,6 +72,9 @@ Where to start
 - New to SurPyval? Read the :doc:`Quickstart`. In ten minutes it fits a
   first model, shows why censoring matters, and gives a small example of
   every area of the package.
+- Want to know how far to trust an answer? :doc:`What Is Proven` lists the fits
+  that are proven to be the best there are, and :doc:`Trusting a Bound` says how
+  to check a confidence bound.
 - Not sure which model your data needs? :doc:`Choosing a Model` asks one
   yes-or-no question at a time: the shape of the problem, how to write each
   unit's record, and what you want to know, ending at the call to make.
@@ -352,6 +374,7 @@ Contents:
    :caption: Quickstart & Intro
 
    Quickstart
+   What Is Proven
    Choosing a Model
    Survival Analysis from Scratch
    Types of Data
