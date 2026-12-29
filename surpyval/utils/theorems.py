@@ -54,6 +54,7 @@ _READ = {
     "proofs/ph_one_curve": (
         "1-10, 2a, 5a, 6a, 7a, 7b, 8a; Lemma 1-3; Corollary 1, 1a, 2"
     ),
+    "proofs/quick_shapes": "1-5",
     "proofs/recurrent_frailty": "1-27; Lemma 1-10",
     "proofs/regressions": "1-16; Lemma 3-7; Corollary 1",
     "proofs/regressions_by_moments": "1-8",
