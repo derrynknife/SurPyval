@@ -800,7 +800,7 @@ another cause's window. SurPyval says that there is none only by
 
 **Theorem 20.** (None.) *There is no best answer if, for some cause* :math:`k` *with a slope of its own, one of these holds:*
 
-1. *its failures at a known age are all at one age* :math:`\tau` *inside the support, every row alone allows* :math:`\tau`, *a window of a cause not known allows it, and no window
+1. *its failures at a known age are all at one age* :math:`\tau` *inside the support of every cause, every row alone allows* :math:`\tau`, *a window of a cause not known allows it, and no window
    of another cause opens at* :math:`\tau` *or later;*
 2. *it has no failure at a known age, all its windows open at one age* :math:`\tau_0`, *and there is a* :math:`\tau > \tau_0` *that all its windows hold, and those of a cause not
    known, which open at* :math:`\tau_0` *or before, hold too, while every other unit was last known to be running, or had its window end, at* :math:`\tau_0` *or before;*
