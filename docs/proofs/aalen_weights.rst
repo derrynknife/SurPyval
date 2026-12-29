@@ -127,6 +127,9 @@ Let :math:`D_i(s)` be 1 where :math:`h_i(s) > 1/2` and else 0. The failures with
 
 where :math:`\tilde\psi` is :math:`\psi` made of the failures that are not set aside: with
 :math:`(1 - D_i) dN_i` in place of :math:`dN_i`, in :math:`dB` as well.
+(Where several units fail at one time SurPyval sets aside more: also units not above a half
+themselves whose fitted hazard :math:`X_i' dB` is, where no survivor tells of their covariates.
+Theorem 4 (a) to (c) hold for any rule of who is set aside, and so for this one.)
 
 **Theorem 3.** (Its mean.) *Let* :math:`B^*(t) = \int_0^t \sum_i g_i \lambda_i\, ds`, *with*
 :math:`g_i = 0` *for a unit that is not at risk, and let* :math:`g` *be bounded up to*

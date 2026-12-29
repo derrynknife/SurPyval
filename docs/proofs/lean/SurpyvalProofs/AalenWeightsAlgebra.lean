@@ -79,7 +79,8 @@ noncomputable def robust (D : ℝ → Moment ι p) (P : Matrix p p ℝ) (S : Fin
 noncomputable def psiKept (D : ℝ → Moment ι p) (P : Matrix p p ℝ) (S : Finset ℝ) (t : ℝ) (i : ι) : p → ℝ :=
   ∑ s ∈ S.filter (· ≤ t), influence (D s) P (kept (D s) P) i
 
-/-- **The variance of SurPyval**: the squares of the residuals of the failures that are kept, and the counts of those set aside. -/
+/-- **The variance of SurPyval** as the page has it: the squares of the residuals of the failures that are kept, and the counts of those set aside. Where several units fail at one
+time the package sets aside more: `packageVariance` of `AalenWeightsTies.lean`. -/
 noncomputable def variance (D : ℝ → Moment ι p) (P : Matrix p p ℝ) (S : Finset ℝ) (t : ℝ) : Matrix p p ℝ :=
   ∑ i, vecMulVec (psiKept D P S t i) (psiKept D P S t i) +
     ∑ s ∈ S.filter (· ≤ t), ∑ i ∈ aside (D s) P, vecMulVec (gain (D s) P i) (gain (D s) P i)

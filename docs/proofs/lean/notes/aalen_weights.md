@@ -13,9 +13,9 @@ Namespaces `Surpyval.AalenWeightsAlgebra`, `.AalenWeightsCounting`, `.AalenWeigh
 | Theorem 3 | The mean square of B - B* is the mean of the counts | as above, with bounded g; any penalty | `aalen_mean` | AalenWeightsModel | |
 | Theorem 3, the parts | The same for the failures set aside and for the others; the two add up | as above | `aalen_mean_parts` | AalenWeightsModel | |
 | Theorem 3, the parenthesis | dB* = b ds where the model holds, without a penalty, as long as the fit goes on | as above | `aalen_target` | AalenWeightsModel | |
-| Theorem 4 (a) | No direction has a negative variance | any | `aalen_variance_nonneg` | AalenWeightsAlgebra | |
-| Theorem 4 (b) | It is V up to the first failure set aside | any | `aalen_variance_eq_robust` | AalenWeightsAlgebra | |
-| Theorem 4 (c) | It does not change with the scale of the weights and the penalty | any | `aalen_variance_scaled` | AalenWeightsAlgebra | |
+| Theorem 4 (a) | No direction has a negative variance | any; with ties for the package's own rule | `aalen_variance_nonneg`, `aalen_package_nonneg` | AalenWeightsAlgebra, AalenWeightsTies | |
+| Theorem 4 (b) | It is V up to the first failure set aside | the same | `aalen_variance_eq_robust`, `aalen_package_eq_robust` | the same | |
+| Theorem 4 (c) | It does not change with the scale of the weights and the penalty | the same | `aalen_variance_scaled`, `aalen_package_scaled` | the same | |
 | Theorem 4 (d) | A failure set aside adds g g', that of a fit without weights if all are 1 | one failure at the time | `aalen_variance_grows` | AalenWeightsAlgebra | |
 | Theorem 5 (a) | The mean square error of the weighted Kaplan-Meier curve | hazards bounded; any entries, causes and weights known just before each time | `kaplan_meier_mean_square` | AalenWeightsKaplanMeier | |
 | Theorem 5 (b) | The three terms, and Greenwood's against the fall of log S | 0 < h < 1 | `greenwood_between` | AalenWeightsTerms | |
@@ -29,6 +29,11 @@ on, in an event known at `u`" (the predictable sets). Each failure happens once 
 squares) is proven from this, in `products`, `mean_square` and `mean_excess`; nothing about martingales is taken from elsewhere. That processes with given intensities
 exist is not shown.
 
+**Units that fail at one time.** `variance` sets aside the failures of a leverage above a half, as the page's definition does. The package sets aside more where several units fail
+together: also those that are not above a half themselves, whose fitted hazard is, and of whose covariates no survivor tells. `packageVariance` (AalenWeightsTies) is that; with
+one failure at each time the two are the same (`aalen_package_variance`). Theorem 4 (a) to (c) are proven for any rule of who is set aside (`varianceOf`) and so for the package's;
+(d) is about one failure. Theorem 3 is about failures of which no two are at one time.
+
 **How the statements are put.**
 - Theorems about matrices are for each entry, with the two entries `a`, `b` any.
 - "Wherever the expectations exist" in Theorem 1 is: the products of what a unit adds at two failures have means.
@@ -38,11 +43,12 @@ exist is not shown.
 **Tried against the package.** The definitions of `variance`, and of the squares of the influences with the counts for Kaplan-Meier and Nelson-Aalen, worked out in Python as
 they stand here, beside `AalenAdditive.fit(..., w=w)` and the variance of the weighted curves: 300 random samples of 6 to 29 units with 0 to 2 covariates, late entry, withdrawals,
 log-normal weights, a third of them with a ridge penalty; 3,562 event times, of which 747 had a failure set aside. The same to 5e-11, 3e-13 and 4e-13 of their size, and the fit stops at the
-same event time.
+same event time. `packageVariance` the same way on 400 samples with ties, 2,265 event times, 168 units set aside by the rule for ties: the same to 3e-12.
 
 **Not a theorem of the page, and not in Lean:** the text on Fleming-Harrington's terms, on ties, on the restricted mean and the log-rank test, the limit 1/2, and the simulations.
 
 **Found on the page, and put right there.**
+- The definition of the variance did not say that the package sets aside more where several units fail together. A sentence beside it does now.
 - Theorem 3 said that `g = 0` from the first *event time* on at which `A` has no inverse. `A` can have no inverse at times before that at which nobody fails (the last unit of a group is
   withdrawn, and the next failure comes later). There `g` was not defined, and `dB* = b ds` does not hold. It now says that `g = 0` also wherever `A` has no inverse, and that
   `dB* = b ds` at the times up to there at which it has one, which is what the Lean theorems are about. Nothing in the package rests on it.
