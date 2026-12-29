@@ -350,6 +350,18 @@ theorem quantile_ends {X : Type*} (L : Law) (R : Set X) {o b m q : X → ℝ} {p
   exact ⟨fun h t t0 tv x hx => (le_failedBy_iff L p1 (hb x hx) v0 (hq x hx)).1 (h x hx) t t0 tv,
     fun h x hx => (le_failedBy_iff L p1 (hb x hx) v0 (hq x hx)).2 fun t t0 tv => h t t0 tv x hx⟩
 
+/-- **Corollary of Theorem 4, at the time 0**, of direct_lr_bounds.rst. At the time 0 only the share is left:
+every member's time is 0 exactly if `log (1 + e^o)` is at least `-log (1 - p)` at each. -/
+theorem quantile_ends_at_zero {X : Type*} (L : Law) (R : Set X) {o b m q : X → ℝ} {p : ℝ} (p1 : p < 1)
+    (hq : ∀ x ∈ R, FailedBy L p (o x) (b x) (m x) (q x)) :
+    (∀ x ∈ R, q x ≤ 0) ↔ ∀ x ∈ R, -log (1 - p) ≤ soft (o x) := by
+  refine forall₂_congr fun x hx => ?_
+  have e : soft (o x) = -log (1 - share (o x)) := by rw [log_one_sub_share]; ring
+  rw [e, neg_le_neg_iff, log_le_log_iff (by linarith [share_lt_one (o x)]) (by linarith)]
+  rcases hq x hx with ⟨h, h0⟩ | ⟨h, h0, -⟩
+  · exact ⟨fun _ => by linarith, fun _ => h0.le⟩
+  · exact ⟨fun h1 => absurd h1 (not_le.2 h0), fun h1 => absurd h1 (by linarith)⟩
+
 end Surpyval.DirectLrBoundsZeros
 
 #print axioms Surpyval.DirectLrBoundsZeros.once_closed_bounded
@@ -358,3 +370,4 @@ end Surpyval.DirectLrBoundsZeros
 #print axioms Surpyval.DirectLrBoundsZeros.figure_below_corners
 #print axioms Surpyval.DirectLrBoundsZeros.figure_above_tangent
 #print axioms Surpyval.DirectLrBoundsZeros.quantile_ends
+#print axioms Surpyval.DirectLrBoundsZeros.quantile_ends_at_zero

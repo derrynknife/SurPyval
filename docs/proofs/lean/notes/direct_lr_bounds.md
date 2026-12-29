@@ -24,6 +24,7 @@ and a direction is a linear function.
 | Theorem 4 (a) | `f` is nowhere on the figure above its highest corner | any convex function that rises with both | `figure_below_corners` | Zeros | |
 | Theorem 4 (b) | `f` is nowhere below the tangent's number | any convex function with a slope at the place | `figure_above_tangent` | Zeros | |
 | Corollary of Theorem 4 | A quantile is at most, or at least, `v` at every member exactly if `f` says so | lives on the log of the time | `quantile_ends`, and that there is such a time: `failedBy_exists` | Zeros | |
+| Corollary of Theorem 4, first half, at `v = 0` | Every member's time is 0 exactly if `log(1 + e^o)` is at least `-log(1 - p)` at each: what the code's 0.0 rests on | any | `quantile_ends_at_zero` | Zeros | |
 
 ## Not theorems, or not here
 
@@ -31,6 +32,7 @@ and a direction is a linear function.
   (the page says that nothing rests on them), when a bound is given, and rounding. The bound rests on Theorems 2 to 4 at the
   place where the steps end, whatever led there.
 - That a highest point is there: a condition of Theorem 1, as on the page.
+- Below Theorem 2, that at the end itself both numbers are the end. Nothing rests on it.
 
 ## Two habits of Lean
 
