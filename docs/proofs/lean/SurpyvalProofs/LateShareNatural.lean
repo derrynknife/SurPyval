@@ -12,7 +12,7 @@ The data are failures at known times and units still running.
 
 open Real Set Filter Topology MeasureTheory
 
-namespace Surpyval.LimitedShare
+namespace Surpyval.LateShareNatural
 
 variable {E : Type*} [AddCommGroup E] [Module ℝ E]
 
@@ -449,9 +449,9 @@ theorem flat_of_top [TopologicalSpace E] [ContinuousAdd E] [ContinuousSMul ℝ E
 
 end
 
-end Surpyval.LimitedShare
+end Surpyval.LateShareNatural
 
-#print axioms Surpyval.LimitedShare.logSum_strictConvex
-#print axioms Surpyval.LimitedShare.only_highest
-#print axioms Surpyval.LimitedShare.slope_phi
-#print axioms Surpyval.LimitedShare.flat_of_top
+#print axioms Surpyval.LateShareNatural.logSum_strictConvex
+#print axioms Surpyval.LateShareNatural.only_highest
+#print axioms Surpyval.LateShareNatural.slope_phi
+#print axioms Surpyval.LateShareNatural.flat_of_top

@@ -1,9 +1,9 @@
-import SurpyvalProofs.LimitedShareOnePeak
+import SurpyvalProofs.LateShareNatural
 
 /-!
 # A limited share with all running units at one age: the plain fit decides, for the families that are exponential in some parameters
 
-Theorem 8 (d) of `docs/proofs/weibull_direct_late.rst`, in the setting of `LimitedShareOnePeak.lean`: the Normal, LogNormal, Gamma, Beta, InverseGaussian, Exponential and Rayleigh in the parameters of the table in `limited_share.rst`. `m` units are running, all at `T`; there are `r = failed d` failures; `F = exp (logF T θ)` is
+Theorem 8 (d) of `docs/proofs/weibull_direct_late.rst`, in the setting of `LateShareNatural.lean`: the Normal, LogNormal, Gamma, Beta, InverseGaussian, Exponential and Rayleigh in the parameters of the table in `limited_share.rst`. `m` units are running, all at `T`; there are `r = failed d` failures; `F = exp (logF T θ)` is
 the chance to have failed by `T`. `θ₁` is a best answer with the share 1 (`φ = 0`).
 
 * `plain_is_best_iff`: with the share 1 it is the best answer of all exactly if `F ≤ r / (r + m)`, and then it is the only one.
@@ -12,7 +12,7 @@ the chance to have failed by `T`. `θ₁` is a best answer with the share 1 (`φ
 
 open Real Set Filter Topology MeasureTheory
 
-namespace Surpyval.LimitedShare
+namespace Surpyval.LateShareNatural
 
 variable {E : Type*} [AddCommGroup E] [Module ℝ E] {κ : Measure ℝ} {e : E →ₗ[ℝ] (ℝ → ℝ)} {fails : List (ℝ × ℝ)} {T m : ℝ} {Θ : Set E}
 
@@ -115,8 +115,8 @@ theorem failures_alone_one {θ θ' : E} (hθ : θ ∈ Θ) (hθ' : θ' ∈ Θ) (h
   have := mul_lt_mul_of_pos_left c (show 0 < (fails.map Prod.snd).sum from r0)
   linarith
 
-end Surpyval.LimitedShare
+end Surpyval.LateShareNatural
 
-#print axioms Surpyval.LimitedShare.plain_is_best_iff
-#print axioms Surpyval.LimitedShare.share_and_failures_alone
-#print axioms Surpyval.LimitedShare.failures_alone_one
+#print axioms Surpyval.LateShareNatural.plain_is_best_iff
+#print axioms Surpyval.LateShareNatural.share_and_failures_alone
+#print axioms Surpyval.LateShareNatural.failures_alone_one
