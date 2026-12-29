@@ -346,6 +346,21 @@ What was tried and found: [`notes/logistic_solved.md`](notes/logistic_solved.md)
 | Theorem 3 | Newton's steps go to the best answer from any start with `b > 0`. | all four kinds | `logisticPO_newton`, `loglogisticPO_newton` | `LogisticSolvedOdds.lean` | The last sentence: that whole steps are taken from some step on, and how fast the distances then fall |
 | Theorem 4 | One look says that there is one best answer, how far below its the likelihood is, and how far off it is. | all four kinds | `logisticPO_verified`, `loglogisticPO_verified` | `LogisticSolvedOdds.lean` |  |
 
+### weibull_direct_regressions
+
+What was tried and found: [`notes/weibull_direct_regressions.md`](notes/weibull_direct_regressions.md).
+
+| Of the page | In one sentence | Data | Lean theorem | File | What is left out |
+| --- | --- | --- | --- | --- | --- |
+| Lemma 1 | The slopes of `q` are `-ε`, `ε (z + ε - 1) > 0`, and a third one between `-z` and 1 times the second. |  | `weibull_regression_third_slope` | `WeibullRegressionsTerms.lean` |  |
+| Lemma 2 | The second slope of a unit that failed between two ages has the three parts of the page, none below 0; it is 0 only where neither log hazard moves; `w` is concave. |  | `weibull_regression_between_slopes` | `WeibullRegressionsTerms.lean` |  |
+| Theorem 1 | Minus the log-likelihood is convex; strictly, with one best answer at most, if the rows determine the unknowns; and if not there is no best answer or there are infinitely many. | Any rows, weights, no window; `WeibullPH` and `WeibullAFT` | `weibull_regression_convex`, `weibull_aft_none_or_many` | `WeibullRegressionsRows.lean` |  |
+| Newton's steps | The slope and second slopes that the steps are made of are those of minus the log-likelihood; the halving ends. | The same | `weibull_regression_steps_slopes`, `Bowl.Good.bowl_halving_ends` | `WeibullRegressionsRows.lean`, `WeibullRegressionsBowl.lean` |  |
+| Theorem 2 | From any start with a shape above 0 the steps go to the best answer; from some step on the whole step is taken, and each distance is at most a constant times the square of the one before. | The same, rows that determine the unknowns, a best answer, a failure at a known age or between two ages above 0 | `weibull_regression_newton`, `weibull_aft_newton` | `WeibullRegressionsRows.lean` |  |
+| Theorem 3, step (1) | No part of `H̄` falls faster than `e^(-Λ t)`. | The same rows | `Units.slow` | `WeibullRegressionsUnits.lean` |  |
+| Theorem 3 | One look: there is exactly one best answer, the log-likelihood is short of it by at most the number of the page, and each unknown is within `t*` times the root of its entry in the diagonal of `H̄⁻¹`. | The same rows, a positive definite `H̄`, `u ≤ 1/2`, `t* ≤ T` | `weibull_regression_look`, `weibull_aft_look` | `WeibullRegressionsRows.lean` |  |
+| Theorem 3, the series | The number is `λ̄² (1/2 + u/6 + u²/12 + ...)`, with the coefficient `1 / ((k + 1) (k + 2))` of `u^k`. |  | `Bowl.offBy_series` | `WeibullRegressionsLook.lean` |  |
+
 <!-- The tables of the notes end here -->
 
 ## The files
