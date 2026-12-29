@@ -184,6 +184,7 @@ lemma cum_below (v : ℝ) : cumHaz normalLaw v * (hazN v - v) / hazN v < 1 := by
   have d : ∀ v, HasDerivAt (fun v => hazN v / (hazN v - v) - cumHaz normalLaw v) (hazN v * (1 - hazN v * (hazN v - v)) / (hazN v - v) ^ 2) v := fun v => by
     refine (((hasDeriv_hazN v).div ((hasDeriv_hazN v).sub (hasDerivAt_id v)) (u v).ne').sub (cum_slope v)).congr_deriv ?_
     have := (u v).ne'
+    simp only [Pi.sub_apply, id]
     field_simp; ring
   have mono : StrictMono fun v => hazN v / (hazN v - v) - cumHaz normalLaw v := strictMono_of_deriv_pos fun v => by
     rw [(d v).deriv]; exact div_pos (mul_pos (hazN_pos v) (by linarith [(hazN_slope v).2])) (pow_pos (u v) 2)
