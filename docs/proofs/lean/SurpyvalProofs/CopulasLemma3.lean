@@ -88,7 +88,37 @@ theorem lemma3_other (hG : Family G γ t0) (h0 : 0 ≤ t0) {s : Says} (hs : s.Le
     calc t ^ (s.seen.length - 1) ≤ (1 + t) ^ (s.seen.length - 1) := pow_le_pow_left₀ (by linarith) (by linarith) _
       _ ≤ (1 + t) ^ (D - 1) := pow_le_pow_right₀ (by linarith) (by omega)
 
+/-- **The limit for `S = 0`** (copulas.rst, after Theorem 1): if the likelihood of each row over its power of `θ`
+tends to a number above 0, the log-likelihood tends to the sum of the logs of these, by the weights. -/
+theorem zero_limit (G : ℝ → Gen) (rows : List Row) (w : Row → ℝ) (hw : ∀ r ∈ rows, 0 < w r)
+    (like0 : ∀ r ∈ rows, ∀ᶠ t in atTop, 0 < (G t).like r.told)
+    (h : ∀ r ∈ rows, Tendsto (fun t : ℝ => (G t).like r.told / t ^ r.told.power) atTop (𝓝 (w r)))
+    (S0 : powerSum rows = 0) :
+    Tendsto (fun t => logLik rows (G t)) atTop (𝓝 (rows.map fun r => r.n * Real.log (w r)).sum) := by
+  have all : ∀ rows : List Row, (∀ r ∈ rows, 0 < w r) → (∀ r ∈ rows, ∀ᶠ t in atTop, 0 < (G t).like r.told) →
+      (∀ r ∈ rows, Tendsto (fun t : ℝ => (G t).like r.told / t ^ r.told.power) atTop (𝓝 (w r))) →
+      Tendsto (fun t => logLik rows (G t) - powerSum rows * Real.log t) atTop
+        (𝓝 (rows.map fun r => r.n * Real.log (w r)).sum) := by
+    intro rows
+    induction rows with
+    | nil => intro _ _ _; simp [logLik, powerSum]
+    | cons r rows ih =>
+      intro h1 h2 h3
+      have m := List.mem_cons_self (a := r) (l := rows)
+      have one := ((h3 r m).log (h1 r m).ne').const_mul r.n
+      have rest := ih (fun q hq => h1 q (List.mem_cons_of_mem r hq)) (fun q hq => h2 q (List.mem_cons_of_mem r hq))
+        fun q hq => h3 q (List.mem_cons_of_mem r hq)
+      simp only [List.map_cons, List.sum_cons]
+      refine (one.add rest).congr' ?_
+      filter_upwards [h2 r m, eventually_gt_atTop 0] with t a b
+      rw [Real.log_div a.ne' (Real.rpow_pos_of_pos b _).ne', Real.log_rpow b]
+      simp only [logLik, powerSum, List.map_cons, List.sum_cons]
+      ring
+  have := all rows hw like0 h
+  simpa only [S0, zero_mul, sub_zero] using this
+
 end Surpyval.CopulasRows
 
 #print axioms Surpyval.CopulasRows.lemma3_out
 #print axioms Surpyval.CopulasRows.lemma3_other
+#print axioms Surpyval.CopulasRows.zero_limit
