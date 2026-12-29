@@ -202,7 +202,7 @@ _LEAN: "dict[str, dict[str, tuple[InLean, ...]]]" = {
     "proofs/logistic_solved": {
         "Lemma 1": (
             _in_lean(
-                "lineLogLik_eq row_log lookBend_slow gap_slow",
+                "lineLogLik_eq LogisticSolved.row_log lookBend_slow gap_slow",
                 but="the bounds on a third slope",
             ),
         ),

@@ -167,7 +167,8 @@ Checked by Lean, for any data of the kind named:
        other curve can be
    * - ``PanelCountMCF``, ``PanelCountRegression``
      - Counts at any inspections, with any covariates
-     - When there is a best answer; that every peak is one; and how much more likely any
+     - Without covariates, that there is always a best answer; with them, exactly when the
+       best answers are a bounded set. That every peak is one; and how much more likely any
        other can be
    * - Aalen-Johansen (competing risks)
      - Failures of known causes and units still running, entered late or not

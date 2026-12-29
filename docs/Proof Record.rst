@@ -1347,7 +1347,7 @@ Parametric regression
      - Exact condition, *proven*: :doc:`Theorem 1 </proofs/regressions>`, :doc:`Theorem 3 </proofs/regressions>`, :doc:`Theorem 6 </proofs/regressions>`
      - One, for data that are fitted, *proven*: :doc:`Theorem 2 </proofs/regressions>`, :doc:`Theorem 3 </proofs/regressions>`, :doc:`Theorem 6 </proofs/regressions>`
      - Yes, from any start, or, with every unit looked at once, from one better than every flat law, *proven*: :doc:`Theorem 4 </proofs/regressions>`, :doc:`Theorem 6 </proofs/regressions>`
-     - At the fit, *proven*: :doc:`Theorem 5 </proofs/regressions>`, :doc:`Theorem 2 </proofs/regressions>`, :doc:`Theorem 6 </Proofs That a Fit Has a Solution>`
+     - At the fit, *proven*: :doc:`Theorem 5 </proofs/regressions>`, :doc:`Theorem 2 </proofs/regressions>`, :doc:`Theorem 6 </proofs/regressions>`, :doc:`Theorem 6 </Proofs That a Fit Has a Solution>`
      - ``univariate/regression/_direct_weibull.py``, ``univariate/regression/_no_maximum.py``, ``univariate/regression/_fit_skeleton.py``, :doc:`Parametric Estimation`
    * - ``ExponentialPH``, ``ExponentialAFT``, ``PH(Geometric)``
      - Failures and right censored rows with left truncation
@@ -2082,7 +2082,7 @@ Parametric regression
   - *Is there a best answer?* ``model_best_iff``, ``model_best_iff_looked``, ``held_model_best_iff``
   - *How many peaks?* ``model_flat_best``, ``held_strictConcave``, ``held_model_climb``
   - *Does a climb with halved steps reach it?* ``model_climb``, ``held_model_climb``
-  - *Is the fit in hand it?* ``regression_ceiling``, ``line_concave``, ``fit_gap``
+  - *Is the fit in hand it?* ``regression_ceiling``, ``line_concave``, ``held_strictConcave``, ``fit_gap``
 
 - **WeibullPH** (Failures and right censored rows, with left truncation)
 

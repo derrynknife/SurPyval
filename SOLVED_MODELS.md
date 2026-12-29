@@ -108,7 +108,7 @@ These are not about a solved fit. The full list, with every statement and what i
 | Mean function from panel counts | There is a best one, and how far off a fit can be | `exists_panelBest`, `panel_ceiling`, `isotonic_panelBest` |
 | `GumbelPH`, `LogNormalAFT`, `PH(DiscreteWeibull)`; the Exponential, the Rayleigh and the Geometric with covariates; `PH(Gompertz)`; by groups `NormalAFT`, `LogisticAFT`, `GumbelAFT`, `AFT(GumbelLEV)` | Exactly when there is a best answer, one peak at most, a climb gets to it, and how much better anything can be than a fit in hand | `model_best_iff`, `held_model_best_iff`, `gompertzPH_best_iff`, `group_aft_best_iff`, `regression_ceiling` |
 | Turnbull with late entry, or with failures alone in any windows | Every peak is a best answer, and how much more likely any other curve can be | `one_sided_top_best`, `one_sided_ceiling`, `exact_top_best`, `exact_ceiling` |
-| Panel counts with covariates | When there is a best answer, every peak is one, and how far off a fit can be | `slopes_bounded_iff`, `slopes_peak_best`, `slopes_fit_in_hand` |
+| Panel counts with covariates | Exactly when the best answers are a bounded set, every peak is one, and how far off a fit can be | `slopes_bounded_iff`, `slopes_peak_best`, `slopes_fit_in_hand` |
 | Probability plots | One line is the best by least squares, and it rises; when an offset has a best value | `line_best`, `ray_best`, `offset_best_iff_first`, `offset_best_iff_before` |
 
 ## Not solved

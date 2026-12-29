@@ -2693,6 +2693,7 @@ climb = ["proofs/regressions: Theorem 4", "proofs/regressions: Theorem 6"]
 fit = [
     "proofs/regressions: Theorem 5",
     "proofs/regressions: Theorem 2",
+    "proofs/regressions: Theorem 6",
     "Proofs That a Fit Has a Solution: Theorem 6",
 ]
 
@@ -2700,7 +2701,7 @@ fit = [
 existence = ["model_best_iff", "model_best_iff_looked", "held_model_best_iff"]
 peaks = ["model_flat_best", "held_strictConcave", "held_model_climb"]
 climb = ["model_climb", "held_model_climb"]
-fit = ["regression_ceiling", "line_concave", "fit_gap"]
+fit = ["regression_ceiling", "line_concave", "held_strictConcave", "fit_gap"]
 
 [[row]]
 section = "Parametric regression"
