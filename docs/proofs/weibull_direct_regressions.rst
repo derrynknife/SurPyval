@@ -3,6 +3,15 @@
 The Weibull Regression Without a Search
 =======================================
 
+.. What Lean has, written by scripts/proof_record.py: edit LEAN in
+   surpyval/utils/theorems.py
+
+**Not checked by Lean.** What this page shows is worked out here, and Lean has not
+checked it, also where this page calls it proven. :doc:`/What Is Proven` says what the
+difference is.
+
+.. (the end of what Lean has)
+
 *In plain words.* A Weibull regression, as proportional hazards or as accelerated failure time, has one peak at most: in the right unknowns minus its log-likelihood is convex, for units found failed at a known age, by an age or between two, and for units still running. Newton's steps on all the unknowns together, halved while they do not go down enough, end at that peak from any start
 (Theorems 1 and 2). And one look at the data, from wherever the steps are, says how far off the peak can be, in log-likelihood and in standard errors (Theorem 3). That is what the search is stopped by and what the fit reports. No unit has a truncation here.
 

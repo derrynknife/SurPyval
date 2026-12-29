@@ -3,6 +3,15 @@
 The Variance of Aalen's Additive Model With Weights
 ===================================================
 
+.. What Lean has, written by scripts/proof_record.py: edit LEAN in
+   surpyval/utils/theorems.py
+
+**Not checked by Lean.** What this page shows is worked out here, and Lean has not
+checked it, also where this page calls it proven. :doc:`/What Is Proven` says what the
+difference is.
+
+.. (the end of what Lean has)
+
 This page is about the bounds of ``AalenAdditive.fit(..., w=w)``. Their variance is built
 from the squares of residuals. At late ages, where few units are at risk, a residual can
 be 0 or next to it whatever the data are, and the bounds then had no width, or far too

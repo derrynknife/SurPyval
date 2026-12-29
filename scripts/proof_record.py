@@ -8,7 +8,9 @@ which says at its top what a row holds, and so are the tables of
 ``docs/When a Fit Has a Solution.rst``, whose text is by hand: they are
 written to ``docs/solution_tables`` and included there. Nothing is fitted here;
 ``surpyval/tests/conformance/test_proof_record.py`` holds the rows to what
-the fits say, and the page to the rows. Steps::
+the fits say, and the page to the rows. The paragraph at the top of each page
+of theorems that says what Lean has of it is written by this script too, from
+``LEAN`` in ``surpyval/utils/theorems.py``. Steps::
 
     python scripts/proof_record.py            # write the page
     python scripts/proof_record.py --check    # fail if the page is stale
@@ -20,6 +22,7 @@ import argparse
 import importlib.util
 import re
 import sys
+import textwrap
 import tomllib
 from collections import Counter
 from pathlib import Path
@@ -624,9 +627,109 @@ def solution_table(name: str) -> str:
     return "\n".join(lines) + "\n"
 
 
+# -- what Lean has of each page of theorems, at its top ----------------------
+
+BEGIN = ".. What Lean has, written by scripts/proof_record.py: edit LEAN in"
+BEGIN += "\n   surpyval/utils/theorems.py"
+END = ".. (the end of what Lean has)"
+
+
+def _listed(names: list[str]) -> str:
+    """``["Theorem 1", "Theorem 2", "Lemma 1"]`` as "Theorems 1 and 2;
+    Lemma 1"."""
+    by_kind: dict[str, list[str]] = {}
+    for name in names:
+        kind, _, number = name.partition(" ")
+        by_kind.setdefault(kind, []).append(number)
+    plural = {"Corollary": "Corollaries"}
+    said = []
+    for kind, numbers in by_kind.items():
+        if len(numbers) == 1:
+            said.append(f"{kind} {numbers[0]}")
+        else:
+            many = plural.get(kind, f"{kind}s")
+            said.append(f"{many} {', '.join(numbers[:-1])} and {numbers[-1]}")
+    return "; ".join(said)
+
+
+def _limits(entries: Any) -> str:
+    """For which families Lean has a theorem, and what it leaves out."""
+    said = []
+    for each in entries:
+        of = ", ".join(f"``{name}``" for name in each.of)
+        but = f"not {each.but}" if each.but else ""
+        said.append(
+            ", ".join(x for x in (f"for {of}" if of else "", but) if x)
+        )
+    return "; ".join(said)
+
+
+def lean_line(page: str) -> str:
+    """The paragraph at the top of ``page`` that says what Lean has of it."""
+    of_page = {
+        name.partition(": ")[2]: entries
+        for name, entries in LEAN.items()
+        if name.partition(": ")[0] == page
+    }
+    whole = [n for n, by in of_page.items() if not _limits(by)]
+    limited = [n for n in of_page if n not in whole]
+    known = [name for name in READ if name.startswith(f"{page}: ")]
+    rest = (
+        "is worked out here, and Lean has not checked it, also where this "
+        "page calls it proven. :doc:`/What Is Proven` says what the "
+        "difference is."
+    )
+    if not of_page:
+        text = f"**Not checked by Lean.** What this page shows {rest}"
+    elif len(whole) == len(known):
+        text = (
+            "**Checked by Lean:** every theorem of this page. :doc:`/What Is "
+            "Proven` says what that means."
+        )
+    else:
+        said = [f"In Lean: {_listed(whole)}."] if whole else []
+        if limited:
+            each = "; ".join(f"{n} ({_limits(of_page[n])})" for n in limited)
+            said.append(f"In Lean with limits: {each}.")
+        text = (
+            f"**Checked by Lean in part.** {' '.join(said)} Everything else "
+            f"{rest}"
+        )
+    return "\n".join(textwrap.wrap(text, 88, break_on_hyphens=False))
+
+
+def _with_lean_line(path: Path) -> str:
+    """The text of the page at ``path`` with its paragraph on Lean, which
+    stands below the title."""
+    text = path.read_text(encoding="utf-8")
+    page = path.relative_to(ROOT / "docs").with_suffix("").as_posix()
+    block = f"{BEGIN}\n\n{lean_line(page)}\n\n{END}\n\n"
+    old = re.compile(
+        re.escape(BEGIN) + r".*?" + re.escape(END) + r"\n\n", re.S
+    )
+    if old.search(text):
+        return old.sub(lambda _: block, text, count=1)
+    title = re.search(r"(?m)^\S.*\n(=+)\n\n", text)
+    if title is None:
+        raise ValueError(f"{path.name} has no title")
+    return text[: title.end()] + block + text[title.end() :]
+
+
+def theorem_pages() -> list[Path]:
+    """The pages of the documentation with theorems."""
+    docs = ROOT / "docs"
+    found = {name.partition(": ")[0] for name in READ}
+    return [
+        path
+        for page in sorted(found)
+        if (path := docs / f"{page}.rst").exists()
+    ]
+
+
 def written() -> dict[Path, str]:
     """Every file that the record makes, with its text."""
     return {
+        **{path: _with_lean_line(path) for path in theorem_pages()},
         PAGE_PATH: render(),
         **{
             TABLES_PATH / f"{name}.inc": solution_table(name)

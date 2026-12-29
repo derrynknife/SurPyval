@@ -157,8 +157,9 @@ These do not say it:
 
 All other fits are searched for. Many of them are looked at afterwards in the same way,
 and say ``"verified"`` where nothing can be better. For some of these the argument is not
-written out yet, and ``model.maximum_check()`` says which. :doc:`Proof Record` has every
-model.
+written out yet, and ``model.maximum_check()`` says which. :doc:`Proof Record` says of every
+model what is proven, with the names of the Lean theorems; what is worked out and not
+checked by Lean; what is only argued; and what is open.
 
 What this does not say
 ----------------------

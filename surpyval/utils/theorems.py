@@ -177,7 +177,7 @@ _LEAN: "dict[str, dict[str, tuple[InLean, ...]]]" = {
             _in_lean(
                 "gompertz_is_weibull",
                 "Gompertz",
-                "all but the large shapes",
+                "(a)",
             ),
         ),
         "Theorem 12": (_in_lean("gompertz_ceiling_steep_down", "Gompertz"),),
