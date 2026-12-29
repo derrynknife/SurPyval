@@ -26,8 +26,11 @@ after it is as good: every other unit was last known to be running at
 every window of a cause not known contains it. No other law of this cause does
 as well, whatever the others' laws: there is no best answer. With a failure
 from this cause at the known age :math:`\tau` it is enough that every row
-allows this cause to fail there, and that no other cause's window starts there
-or later: the density has no upper limit, and nothing else falls to 0.
+allows this cause to fail there, that no other cause's window starts there
+or later, and that every cause's support has begun by then: the density has no
+upper limit, and nothing else falls to 0. (Of a window that opens before
+:math:`\tau` another cause keeps the part up to :math:`\tau`, if it can
+come so soon: a Weibull beside a Normal, with ages below 0, cannot.)
 
 **The law spreads to the same chance at every age.** Where the cause's
 failures were all found at a first inspection, and no row's cause is missing,
@@ -163,10 +166,13 @@ def seen_by(
     return Alone(*(v[says] for v in rows))
 
 
-def proven_none(dist: Any, rows: Alone, start: float) -> bool:
+def proven_none(
+    dist: Any, rows: Alone, start: float, latest: float = -np.inf
+) -> bool:
     """Whether the causes together are proven to have no best answer, because
-    of the one that ``rows`` are seen by, whose law is ``dist`` (the module
-    docstring)."""
+    of the one that ``rows`` are seen by, whose law is ``dist`` and whose
+    support begins at ``start`` (the module docstring); ``latest`` is where
+    the support of the last cause to begin does."""
     from surpyval.univariate.parametric._fit_inputs import (
         POINT_MASS_FAMILIES,
     )
@@ -193,7 +199,7 @@ def proven_none(dist: Any, rows: Alone, start: float) -> bool:
         at = rows.high[exact]
         return bool(
             at.min() == at.max()
-            and at.min() > start
+            and at.min() > max(start, latest)
             and np.all(rows.low <= at.min())
             and at.min() <= first
             and np.all(rows.low[other] < at.min())
@@ -347,9 +353,11 @@ def refusal(
         return TOGETHER[found]
     edge = in_the_last_window(dists, causes, *data)
     if edge is None:
+        latest = max(float(dist.support[0]) for dist in dists)
         for k, dist in zip(causes, dists):
             start = float(dist.support[0])
-            if proven_none(dist, seen_by(k, causes, start, *data), start):
+            rows = seen_by(k, causes, start, *data)
+            if proven_none(dist, rows, start, latest):
                 edge = k
                 break
         else:

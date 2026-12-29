@@ -645,3 +645,22 @@ def test_a_fit_is_not_refused_because_it_ran_off():
             dist={"a": W, "b": L},
         )
     assert model.maximum == "no finite maximum"
+
+
+@pytest.mark.parametrize("wide, late", [(50, 1), (20, 5), (5, 5), (2, 20)])
+def test_a_cause_that_cannot_come_so_soon(wide, late):
+    """ "a", a Normal, failed twice at -1, where every row lets it gather. But
+    a Weibull has no chance up to -1 of the windows of "b", which that would
+    take to 0: this is no proof that there is no best answer. What is said is
+    that ages below 0 are not for a Weibull."""
+    rows = [[-1, -1]] * 2 + [[-2, 5]] * wide + [[-3, 3]] * late
+    causes = ["a"] * (2 + wide) + ["b"] * late
+    c = [0, 0] + [2] * (wide + late)
+    x, e = np.array(rows, dtype=float), np.array(causes, dtype=object)
+    data = (x, np.array(c), np.ones(len(x)), e, None)
+    dists = [surv.Normal, surv.Weibull]
+    assert _alone.refusal(dists, ["a", "b"], *data) is None
+    # (with a Normal for "b" too it is one)
+    assert _alone.refusal([surv.Normal] * 2, ["a", "b"], *data)
+    with pytest.raises(ValueError, match="outside the support of the Weibull"):
+        _fit(rows, causes, c, {"a": surv.Normal, "b": surv.Weibull})
