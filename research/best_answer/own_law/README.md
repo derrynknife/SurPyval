@@ -45,7 +45,7 @@ A line of output is a difference. `SILENT` is one that no warning tells of.
   SurPyval's still, whatever it is called: it has the closed forms, the
   theorems and the exact bounds. One that changes a function has none of them.
   What only makes a fit or draws numbers (`fit*`, `from_*`, `random*`) is not
-  the law.
+  the law, on a copy or in a class.
 - **Names.** A law that is not ours does not carry one of our names: it is
   called "Weibull (changed)", and the user is told where they named it so.
 - **Theorems.** A law of the user's own is never refused by a theorem on ours.
@@ -53,9 +53,20 @@ A line of output is a difference. `SILENT` is one that no warning tells of.
   of ours, the fit says so in a warning; the same holds of event processes.
 - **Laws built on the Uniform** have no covariance and no Wald bound: whether
   such a law has moving ends is not known.
+- **What `super()` gives.** Asked for by `super()`, every function of a family,
+  and its quantiles, moments and draws, are the family's own. Of a class built
+  on another changed class they are those of that class's law.
+- **An offset.** A changed law with an offset, whose likelihood rises without
+  limit as the offset closes on the first failure, is fitted at its highest
+  peak before that, as ours are, and `maximum` is `"not proven"`. Nothing more
+  is said: that the likelihood is unbounded is proven of our families only.
 
 ## What it costs
 
-A fit of SurPyval's own laws takes as long as before. A changed law is searched for where the family has a formula, and its moments are integrals of its own
-functions, so it is slower. By `how="MOM"` a changed ExpoWeibull takes 13 s and a changed GeneralizedGamma three minutes for 30 ages (a changed Beta4 longer).
-Before the change each took 0.1 s, and gave the family's own answer: the parameters were those of the other law.
+A fit of SurPyval's own laws takes as long as before (small fits within 3%:
+the best of 14 runs of each side in turn). A changed law is searched for
+where the family has a formula, and its moments are integrals of its own
+functions, so it is slower. By `how="MOM"` a changed ExpoWeibull takes 13 s
+and a changed GeneralizedGamma three minutes for 30 ages (a changed Beta4
+longer). Before the change each took 0.1 s, and gave the family's own answer:
+the parameters were those of the other law.

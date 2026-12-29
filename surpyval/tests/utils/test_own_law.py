@@ -725,7 +725,7 @@ def test_a_class_or_object_with_a_change_is_not(where, name):
 
     function = "Hf" if where is sp else "cif"
     # its law, a method of its fit, a name that is not known, a hook
-    changes = {function: other, "fit": other, "_mine": other}
+    changes = {function: other, "_mine": other, "_closed_form_mle": other}
     changes["__getattribute__"] = lambda self, n: object.__getattribute__(
         self, n
     )

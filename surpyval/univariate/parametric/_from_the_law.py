@@ -8,6 +8,7 @@ from typing import Any
 import numpy as np
 
 from surpyval.utils.numeric import solve_increasing
+from surpyval.utils.own_law import _alone
 
 from .distributions.custom_distribution import CustomDistribution
 
@@ -45,8 +46,9 @@ class FromTheLaw:
     from_params: Any
     support: Any
 
-    _of_numbers = vars(CustomDistribution)["qf"]
-    _moment_of_numbers = vars(CustomDistribution)["moment"]
+    # (without the look at whose law it is, as this one's is meant)
+    _of_numbers = _alone(vars(CustomDistribution)["qf"])
+    _moment_of_numbers = _alone(vars(CustomDistribution)["moment"])
     _scalar_fn = vars(CustomDistribution)["_scalar_fn"]
     _broadcast_Hf = vars(CustomDistribution)["_broadcast_Hf"]
     _invert_Hf_together = vars(CustomDistribution)["_invert_Hf_together"]

@@ -27,7 +27,9 @@ from .own_law import (
     SAME_VALUES,
     family_of,
     is_a_law,
+    keep_as_own,
     law_unchanged,
+    seen_to_be_own,
 )
 
 __all__ = [
@@ -160,21 +162,27 @@ def is_own(dist: Any) -> bool:
     >>> is_own(surv.Weibull), is_own(Same("Weibull")), is_own(Mine("Mine"))
     (True, True, False)
     """
+    law = is_a_law(dist)
+    if law and seen_to_be_own(dist):
+        return True
     from surpyval.univariate.parametric.parametric import (
         is_custom_distribution,
     )
 
-    if is_a_law(dist):
+    if law:
         if not law_unchanged(dist):
             return False
     elif family_of(dist) is not type(dist) or has_functions_set(dist):
         return False
     within = [getattr(dist, "dist", None), getattr(dist, "latency", None)]
-    if is_a_law(dist):  # (a process in two pieces, or on another clock)
+    if law:  # (a process in two pieces, or on another clock)
         within.append(getattr(dist, "base", None))
-    return not is_custom_distribution(dist) and all(
-        is_own(inner) for inner in within if inner is not None
-    )
+    within = [inner for inner in within if inner is not None]
+    if is_custom_distribution(dist) or not all(map(is_own, within)):
+        return False
+    if law and not within:
+        keep_as_own(dist)
+    return True
 
 
 @lru_cache(maxsize=None)

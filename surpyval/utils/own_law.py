@@ -14,10 +14,12 @@ had those of the family, and was fitted as the family (#2360).
 :func:`settle_law` makes what such a class does not define from what it does.
 """
 
+import functools
 import inspect
 import sys
 from collections.abc import Callable, Iterable, Iterator
 from functools import lru_cache
+from types import FunctionType
 from typing import Any
 from weakref import WeakKeyDictionary
 
@@ -68,6 +70,8 @@ def formula(obj: Any, law: Iterable[str], name: str) -> Any:
     as they are made, and this a function of ``law`` that was put on the
     object itself, or on a class of the user's, afterwards."""
     settled(obj)
+    if isinstance(obj, ALaw) and seen_to_be_own(obj):
+        return getattr(obj, name, None)
     held = getattr(obj, "__dict__", {})
     if name not in held and (
         _holds(obj, law)
@@ -94,6 +98,8 @@ def functions_changed(obj: Any, law: Iterable[str]) -> bool:
     """Whether a class of the user's, or the object itself, has a function of
     ``law``."""
     settled(obj)
+    if isinstance(obj, ALaw) and seen_to_be_own(obj):
+        return False
     law = frozenset(law)
     return _holds(obj, law) or changes_law(type(obj), law)
 
@@ -170,7 +176,7 @@ _OF_ANY_CLASS = frozenset(
         "__slotnames__",
         # (and ``ALaw``, of any class)
         *("_law_as_made", "_made_of_the_law", "_written_alone"),
-        "_family_behind",
+        *("_family_behind", "_laws_behind"),
         *("__init__", "__repr__", "__str__"),
     }
 )
@@ -207,13 +213,16 @@ def _laws_of() -> "tuple[type, ...]":
 
 def is_a_law(obj: Any) -> bool:
     """Whether ``obj`` is a distribution, or a process of events."""
-    return isinstance(obj, _laws_of())
+    return isinstance(obj, ALaw)
 
 
 def family_of(obj: Any) -> "type | None":
     """The class of the package that the class of ``obj`` is, or is built
     on; ``None`` where there is none."""
-    return next((kind for kind in type(obj).__mro__ if _ours(kind)), None)
+    kind = type(obj)
+    if _ours(kind):
+        return kind
+    return next((each for each in kind.__mro__ if _ours(each)), None)
 
 
 @lru_cache(maxsize=None)
@@ -332,6 +341,24 @@ def known_class(obj: Any) -> str:
 #: classes. It is forgotten when anything of the object is set (``ALaw``).
 _FOUND: "WeakKeyDictionary[Any, tuple[int, bool]]" = WeakKeyDictionary()
 
+#: The objects of the package's own classes that are the package's and not
+#: made of another law, with how much each holds: ``aliases.is_own`` is asked
+#: a score of times in a fit. Forgotten with what is in ``_FOUND``.
+_OWN: "WeakKeyDictionary[Any, int]" = WeakKeyDictionary()
+
+
+def seen_to_be_own(obj: Any) -> bool:
+    """Whether the law ``obj`` was found to be the package's before, and
+    nothing of it was set since."""
+    return _OWN.get(obj, -1) == len(vars(obj))
+
+
+def keep_as_own(obj: Any) -> None:
+    """Remember that the law ``obj`` is the package's, where it is of one of
+    the package's classes (:func:`seen_to_be_own`)."""
+    if _ours(type(obj)):
+        _OWN[obj] = len(vars(obj))
+
 
 def law_unchanged(obj: Any) -> bool:
     """Whether ``obj``, a law of the package or one built on it, is known to
@@ -400,6 +427,8 @@ def _is_unchanged(obj: Any) -> bool:
             return False
         for name, value in vars(each).items():
             if name in _OF_ANY_CLASS or _says_nothing(name):
+                continue
+            if name.startswith(MAKES_OR_DRAWS):
                 continue
             theirs = inspect.getattr_static(family, name, None)
             if theirs is None or _plain(value) is not _plain(theirs):
@@ -808,6 +837,57 @@ def settled(obj: Any) -> None:
         obj._whole()
 
 
+def asked_by_super(
+    function: Callable, alone: "Callable[[], Callable] | None" = None
+) -> Callable:
+    """``function``, of a class of the package, worked out for the family.
+
+    A law of the user's own that is built on the family has each function of
+    a law, and each answer from them, for itself (:meth:`ALaw._own_each`): so
+    the family's is only asked for by ``super()``, and asks for the family's
+    others in turn, and not for theirs, which can be made of this one.
+    ``alone`` gives the function without that: ``function``, if none."""
+
+    @functools.wraps(function)
+    def wrapped(self: Any, *args: Any, **kwargs: Any) -> Any:
+        if self._family_behind is not None:
+            self = self._as_one_of(self._family_behind)
+        return function(self, *args, **kwargs)
+
+    return without_it(wrapped, alone or (lambda: function))
+
+
+def without_it(wrapped: Callable, alone: "Callable[[], Callable]") -> Callable:
+    """``wrapped``, that knows what it is without the look at whose law it is
+    asked for: ``alone()``. (With itself beside it, as a decorator of the
+    user's can copy the attributes of what it is around.)"""
+    vars(wrapped)["_alone"] = wrapped, alone
+    return wrapped
+
+
+def _alone(function: Any) -> Any:
+    """What ``function`` is without the look at whose law it is asked for."""
+    while True:
+        pair = getattr(function, "__dict__", {}).get("_alone")
+        if pair is None or pair[0] is not function:
+            return function
+        function = pair[1]()
+
+
+def _of_the_law_of(kind: type, function: Callable) -> Callable:
+    """``function`` of the user's class ``kind``, worked out for the law of
+    ``kind`` where one of a class with another law, built on that one, asks
+    for it by ``super()``."""
+
+    @functools.wraps(function)
+    def wrapped(self: Any, *args: Any, **kwargs: Any) -> Any:
+        if kind in self._laws_behind:
+            self = self._as_one_of(kind)
+        return function(self, *args, **kwargs)
+
+    return without_it(wrapped, lambda: function)
+
+
 class ALaw:
     """A base for the distributions and the processes: what keeps the law of
     a user's class, or of an object with functions of the user's put on it,
@@ -815,6 +895,16 @@ class ALaw:
 
     #: The names of the functions that are the law.
     _functions_of_the_law: "tuple[str, ...]" = ()
+
+    #: The names of what else is asked of a law: its quantiles, its mean.
+    _asked_of_the_law: "tuple[str, ...]" = ()
+
+    #: The family of the package that a class of the user's is built on,
+    #: where it changes the law; ``None`` for every other.
+    _family_behind: "type | None" = None
+
+    #: The classes of the user's with an older law that it is built on.
+    _laws_behind: "tuple[type, ...]" = ()
 
     #: The class that an object had, and the functions of its law that were
     #: put on it since (``__setattr__``); ``None`` where there are none.
@@ -825,6 +915,11 @@ class ALaw:
         """What a new class is given of its own; for one of the user's again
         where a function of its law was put on the class since."""
         law = cls._functions_of_the_law
+        for name in () if _ours(cls) else (*law, *cls._asked_of_the_law):
+            held = vars(cls).get(name)
+            if isinstance(held, (staticmethod, classmethod)):
+                # (one that takes no ``self``)
+                setattr(cls, name, _put_on(held.__get__(None, cls)))
         as_made = vars(cls).get("_law_as_made", {})
         for name, function in vars(cls).get("_written_alone", {}).items():
             if vars(cls).get(name) is as_made.get(name):
@@ -838,6 +933,7 @@ class ALaw:
         for name, function in made.items():
             setattr(cls, name, function)
         cls._finish_the_law()
+        cls._own_each()
         if not _ours(cls):
             own = {name: vars(cls)[name] for name in law if name in vars(cls)}
             alone = {
@@ -854,9 +950,43 @@ class ALaw:
     def _finish_the_law(cls) -> None:
         """What else a class is given once its functions are there."""
 
+    @classmethod
+    def _own_each(cls) -> None:
+        """Have each function of a law, and each answer from them, know whose
+        law it is for: a class of the user's that changes the law gets each
+        for itself, so that what it has from the ones it is built on is only
+        asked for by ``super()``."""
+        law = cls._functions_of_the_law
+        if _ours(cls):
+            for name in cls._asked_of_the_law:
+                held = vars(cls).get(name)
+                if isinstance(held, FunctionType) and _alone(held) is held:
+                    setattr(cls, name, asked_by_super(held))
+            return
+        cls._family_behind, cls._laws_behind = None, ()
+        if not changes_law(cls, law):
+            return
+        cls._family_behind = next((k for k in cls.__mro__ if _ours(k)), None)
+        theirs = [k for k in cls.__mro__ if not _ours(k) and k is not object]
+        changed = next(k for k in theirs if not vars(k).keys().isdisjoint(law))
+        cls._laws_behind = tuple(theirs[theirs.index(changed) + 1 :])
+        for name in (*law, *cls._asked_of_the_law):
+            held = inspect.getattr_static(cls, name, None)
+            if isinstance(held, FunctionType):
+                setattr(cls, name, _of_the_law_of(cls, _alone(held)))
+
+    def _as_one_of(self, kind: type) -> Any:
+        """This law as one of the class ``kind`` that it is built on, with
+        all that it holds."""
+        law: Any = object.__new__(kind)
+        vars(law).update(vars(self))
+        return law
+
     def _whole(self) -> None:
         """Settle the law again where a function of it was put on the class
         of the user's since that was made."""
+        if _ours(type(self)):
+            return
         law = self._functions_of_the_law
         for kind in reversed(type(self).__mro__):
             as_made = vars(kind).get("_law_as_made")
@@ -871,6 +1001,7 @@ class ALaw:
         own, as if the user had written that: the rest of its law, and what
         is found from it, are then its own too (#2360)."""
         _FOUND.pop(self, None)
+        _OWN.pop(self, None)
         if (
             name not in self._functions_of_the_law
             or not callable(value)
@@ -891,6 +1022,7 @@ class ALaw:
 
     def __delattr__(self, name: str) -> None:
         _FOUND.pop(self, None)
+        _OWN.pop(self, None)
         kind, functions = self._functions_put_on or (type(self), {})
         if name not in functions:
             super().__delattr__(name)

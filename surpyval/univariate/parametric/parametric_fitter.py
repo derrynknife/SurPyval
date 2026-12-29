@@ -5,7 +5,7 @@ import inspect
 import types
 import warnings
 from collections.abc import Callable
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any
 
 import autograd.numpy as autograd_numpy
 import numpy as onp
@@ -24,6 +24,7 @@ from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.own_law import (
     ALaw,
     _ours,
+    asked_by_super,
     changes_law,
     drop_formulas,
     family_of,
@@ -31,6 +32,7 @@ from surpyval.utils.own_law import (
     functions_changed,
     own_law,
     taken_over,
+    without_it,
 )
 from surpyval.utils.shapes import numeric_array
 from surpyval.utils.share_window import (
@@ -448,7 +450,7 @@ def _array_inputs(
     inside = getattr(fn, "_inside", None)
     # (the query's own name, for the refusal of one that is not numbers)
     query_name = list(inspect.signature(fn).parameters)[1]
-    of_ours = of_ours and fn.__name__ in _LAW
+    of_ours = of_ours and fn.__name__ in (*_LAW, *_ASKED_OF_THE_LAW)
 
     @functools.wraps(fn)
     def wrapped(self: ParametricFitter, x: Any, *params: Any) -> Any:
@@ -456,7 +458,7 @@ def _array_inputs(
             # (asked for by ``super()`` in a law of the user's own: worked
             # out from the family's other functions, and not from theirs,
             # which can be made of this one)
-            self = self._as_the_family()
+            self = self._as_one_of(self._family_behind)
         with np.errstate(over="ignore", divide="ignore"):
             out = evaluate(self, x, *params)
         if type(out) is onp.ndarray and not out.ndim and type(x) in _NUMBERS:
@@ -523,8 +525,16 @@ def _array_inputs(
     # copy this to a decorator wrapped around it, which the pair's first
     # element then tells apart.
     wrapped._unchecked = (wrapped, fn)  # type: ignore[attr-defined]
+    if of_ours:
+        without_it(wrapped, functools.partial(_array_inputs, fn))
     return wrapped
 
+
+#: What is asked of a law beside its functions, and answered from them.
+_ASKED_OF_THE_LAW = (
+    *("qf", "isf", "mean", "moment", "entropy"),
+    *("random", "mrl", "cs"),
+)
 
 #: The functions of the parameters alone that ``_number_inputs`` wraps.
 _SUMMARIES = ("mean", "moment", "entropy")
@@ -974,16 +984,7 @@ class ParametricFitter(ALaw, FitterRepr, UnivariateDataFrameMixin):
 
     _functions_of_the_law = _LAW
 
-    #: The family of the package that a class of the user's is built on,
-    #: where it changes the law; ``None`` for every other.
-    _family_behind: "type | None" = None
-
-    def _as_the_family(self) -> Any:
-        """This law as one of the family it is built on (``_family_behind``),
-        with all that it holds."""
-        law: Any = object.__new__(cast(type, self._family_behind))
-        vars(law).update(vars(self))
-        return law
+    _asked_of_the_law = _ASKED_OF_THE_LAW
 
     if TYPE_CHECKING:
         # The distribution functions every subclass supplies and this
@@ -1062,10 +1063,6 @@ class ParametricFitter(ALaw, FitterRepr, UnivariateDataFrameMixin):
         found = _FROM_THE_LAW_OF_COUNTS if cls.discrete else _FROM_THE_LAW
         formulas = _FORMULAS + found
         drop_formulas(cls, _LAW, formulas, cls._general_methods, _ASKED_FOR)
-        if not _ours(cls):
-            changed = changes_law(cls, _LAW)
-            family = next((k for k in cls.__mro__ if _ours(k)), None)
-            cls._family_behind = family if changed else None
 
     def _formula(self, name: str) -> Any:
         """The formula ``name`` where it holds for this law, else ``None``
@@ -1309,7 +1306,7 @@ class ParametricFitter(ALaw, FitterRepr, UnivariateDataFrameMixin):
         )
         return out.reshape(s.shape)[()]
 
-    isf = _array_inputs(isf)
+    isf = _array_inputs(isf, True)
 
     def log_df(self, x: npt.NDArray, *params: Any) -> Any:
         r"""Log of the density, :math:`\ln f(x) = \ln h(x) - H(x)` (the
@@ -2708,6 +2705,13 @@ for _name in ("log_df", "log_sf", "log_ff"):
             _support_guarded(
                 _untraced_plain(ParametricFitter.__dict__[_name]),
                 *OUTSIDE_SUPPORT[_name],
-            )
+            ),
+            True,
         ),
+    )
+for _name in ("random", "mrl", "cs"):
+    setattr(
+        ParametricFitter,
+        _name,
+        asked_by_super(ParametricFitter.__dict__[_name]),
     )

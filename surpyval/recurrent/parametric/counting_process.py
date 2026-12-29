@@ -99,6 +99,7 @@ class CountingProcess(ALaw, FitterRepr, RecurrentDataFrameMixin, ABC):
     has_scale: bool = False
 
     _functions_of_the_law = _LAW
+    _asked_of_the_law = ("inv_cif",)
 
     #: The process whose exact bounds hold for this one: ``"HPP"``,
     #: ``"CrowAMSAA"``, or ``None``.

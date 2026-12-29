@@ -4,6 +4,7 @@ from typing import Any
 
 import numpy as onp
 import numpy.typing as npt
+from autograd.tracer import isbox
 from scipy.optimize import brentq, minimize_scalar
 
 import surpyval.utils.boxed_numpy as np
@@ -441,7 +442,8 @@ class Uniform_(OptimisedFitMixin, ParametricFitter):
         middle. ``-log(1 - F)`` rounded to -0.0, and ``log F`` to -inf,
         near the lower edge (#442, #443).
         """
-        x = np.asarray(x, dtype=float)
+        # (a law of the user's own is differentiated in x too)
+        x = x * 1.0 if isbox(x) else np.asarray(x, dtype=float)
         # full-shaped: autograd's ``where`` does not unbroadcast its
         # gradient
         width = b - a + np.zeros_like(x)
