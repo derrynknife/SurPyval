@@ -46,6 +46,17 @@ lemma slope_of_log {s l : ℝ → ℝ} (h0 : ∀ v, 0 < s v) (hl : ∀ v, HasDer
   rw [exp_log (h0 v)] at this
   exact this.congr_of_eventuallyEq (Eventually.of_forall fun v => (exp_log (h0 v)).symm)
 
+/-- Read from the other side. -/
+lemma FourthBelow.mirror {g N : ℝ → ℝ} (h : FourthBelow g N) : FourthBelow (fun v => g (-v)) (fun v => N (-v)) := by
+  obtain ⟨g2, g3, g4, c, b⟩ := h
+  have d : ∀ {f f' : ℝ → ℝ}, (∀ v, HasDerivAt f (f' v) v) → ∀ v, HasDerivAt (fun v => f (-v)) (-f' (-v)) v := fun h v =>
+    ((h (-v)).comp v (hasDerivAt_neg v)).congr_deriv (by ring)
+  exact ⟨fun v => -g2 (-v), fun v => g3 (-v), fun v => -g4 (-v), ⟨d c.one, fun v => ((d c.two v).neg).congr_deriv (by ring), d c.three⟩, fun v => by rw [abs_neg]; exact b _⟩
+
+lemma FourthBelow.neg {g N : ℝ → ℝ} (h : FourthBelow g N) : FourthBelow (fun v => -g v) N := by
+  obtain ⟨g2, g3, g4, c, b⟩ := h
+  exact ⟨fun v => -g2 v, fun v => -g3 v, fun v => -g4 v, ⟨fun v => (c.one v).neg, fun v => (c.two v).neg, fun v => (c.three v).neg⟩, fun v => by rw [abs_neg]; exact b v⟩
+
 /-! ## The logistic law under the hazards -/
 
 /-- The slope of `λ'`, in `q = F` and `s = ψ'`. -/
