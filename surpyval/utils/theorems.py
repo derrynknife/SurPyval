@@ -32,7 +32,7 @@ _READ = {
     "proofs/direct_method_its_cost": "1-5",
     "proofs/direct_moments_and_spacings": "1-8; Lemma 1-5",
     "proofs/equivalence_ageing": "1-14, 4a, 4b; Lemma 1-3; Proposition 1",
-    "proofs/frailty": "1-22, 9a, 13a, 17a, 19a; Lemma 1-6",
+    "proofs/frailty": "1-24, 9a, 13a, 17a, 19a; Lemma 1-6",
     "proofs/gamma_beta_gompertz": "1-19, 7a; Lemma 1-8",
     "proofs/gamma_direct": "1-3; Lemma 1-3; Corollary 1-2",
     "proofs/general_prover": "1-8; Lemma 1-5",
