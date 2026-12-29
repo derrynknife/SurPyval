@@ -18,6 +18,6 @@ to 0, and then `F` to its lowest value (`Fall.Smooth.uncut_seq` in `NormalDirect
 `fitters/direct_windows.py` (to 4e-13).
 
 **Not theorems.** When there is a best answer (Theorem 8 of `truncated`): Theorem 2 has it as its condition, Theorem 1 shows it. That the largest third moment is about 12.8 `v³` is by trial. The package gives up the lower end after 13 tenths, and earlier where the slope in `k` is not below 0 at `10⁻¹²` of the first
-tenth: a best answer below that is left to the search, as the page says.
+tenth: a best answer below that is left to the search, as the page says. The numbers of "What it costs" (1.23, `3·10⁻⁴ √n`, `1.27·10⁻³`) are not here.
 
 **Found wrong on the page.** Nothing.
