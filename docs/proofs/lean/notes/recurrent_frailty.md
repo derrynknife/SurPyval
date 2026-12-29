@@ -29,8 +29,8 @@ with the weights `1 - j / m` of Efron's ties; `rateLik` and `RecurrentFrailtyPoo
 | Lemma 7 (a) | The slope of what a cluster adds in the variance; a bound on `V`; `J` rises from a variance of 0 by at most the integral of the page's rate | log-normal | `recurrent_lognormal_heat`, `recurrent_lognormal_second_ge`, `recurrent_lognormal_near_zero` | `RecurrentFrailtyHeat`, `RecurrentFrailtyNoVariance` | the integral in closed form; that `J` has a slope is not needed. Brascamp and Lieb's inequality is proved for this use, by parts |
 | Lemma 7 (b) | `J` rises from a variance of 0 by at most the difference of the highest values of `F` | inverse Gaussian | `recurrent_invGauss_near_zero` | `RecurrentFrailtyBessel` | the equation of the best `B`, below the lemma |
 | Lemma 8 | `0 < V <= m`; the slope of `log V` is at most 1 for the gamma, and that of `V` is bounded for the log-normal | gamma, log-normal | `recurrent_gamma_second`, `recurrent_lognormal_second` | `RecurrentFrailtyMoments` | nothing |
-| Theorem 9, first form | One ceiling for every variance, from points whose slopes cancel | shared, causes; three laws | `recurrent_ceiling` | `RecurrentFrailtyCeiling` | that `L` has a slope at the points is a hypothesis; every cluster has a window |
-| Theorem 9, second form | The ceiling that is a plane in the variance too | shared, causes; log-normal, inverse Gaussian | `recurrent_ceiling_plane`, `recurrent_jointly_concave` | `RecurrentFrailtySpread` | as above, with the slope in the parameters and the variance together |
+| Theorem 9, first form | One ceiling for every variance, from points whose slopes cancel | shared, causes; three laws | `recurrent_ceiling_of_slopes`, from `recurrent_ceiling` and `recurrent_has_slope` | `RecurrentFrailtySlope`, `RecurrentFrailtyCeiling` | every cluster has a window |
+| Theorem 9, second form | The ceiling that is a plane in the variance too | shared, causes; log-normal, inverse Gaussian | `recurrent_ceiling_plane_of_slopes`, from `recurrent_ceiling_plane` and `recurrent_jointly_concave` | `RecurrentFrailtySlope`, `RecurrentFrailtySpread` | every cluster has a window |
 | Theorem 10 | A best answer if and only if some source had an event | `pooled_rate`, rates | `recurrent_rates_iff` | `RecurrentFrailtyFinite` | nothing |
 | Theorem 11 | A best answer if and only if some source had both, or every source had one trial | `pooled_rate`, probabilities | `recurrent_probabilities_iff` | `RecurrentFrailtyPooled` | nothing |
 | Theorem 12, first half | At a given `θ` one mean is flat, and it is the best | probabilities | `recurrent_probabilities_one_peak` | `RecurrentFrailtyPooledCeiling` | the two peaks over both |
@@ -38,11 +38,12 @@ with the weights `1 - j / m` of Efron's ties; `rateLik` and `RecurrentFrailtyPoo
 | Theorem 14 | The same as Theorem 2, with types of event | causes; gamma, log-normal | `recurrent_causes_best` | `RecurrentFrailtyBest` | nothing |
 | Theorem 15 | A best answer if and only if there is no direction | `RecurrentCoxFrailty`; gamma, log-normal | `recurrent_cox_gamma_iff`, `recurrent_cox_lognormal_iff` | `RecurrentFrailtyFinite` | that the condition is that of `AndersenGill` |
 | Theorem 16 | Nothing is more than `lambda^2` above a point near the best, and the best is within `2 lambda` | finite sums of exponentials; gamma, log-normal | `recurrent_near`, with `recurrent_gamma_tame`, `recurrent_lognormal_tame` | `RecurrentFrailtyNear` | the bound on `W` from the jumps' block, below Lemma 8; "The end" |
+| Theorem 17 | Concave at a given variance; both forms of Theorem 9 | `Spline`: `SplineNHPP`, with or without covariates and a frailty; three laws, the second form without the gamma | `recurrent_spline_concave`, `recurrent_spline_ceiling`, `recurrent_spline_ceiling_plane` | `RecurrentFrailtySpline` | the paragraph after it, on fits with a best answer |
 | Theorem 19 | As Theorem 2, where an event is before the last `v` watched in its cluster and the covariates stay in a cluster | shared; gamma, log-normal | `recurrent_cluster_best` | `RecurrentFrailtyBest` | nothing |
 | Theorem 20 | `T` is reached and above 0; a best answer if and only if some point reaches `B`; below `B` where every window is from age 0 and each `I_g = 1` | the data `Ends`; gamma | `recurrent_least_reached`, `recurrent_least_pos`, `recurrent_ends_ceiling` (the bound (*)), `recurrent_ends_gamma_iff`, `recurrent_below_limit` | `RecurrentFrailtyEnds`, `RecurrentFrailtyLimit` | "Without covariates `T` is the sum of `(v_g - v_0)_+`" |
 | "In the fit" of Theorem 20 | From a variance on that meets the page's conditions, with a `T'` not below `T`, the likelihood is below `B`; with the ceilings up to there, there is no best | `Ends`; gamma | `recurrent_ends_tail`, `recurrent_ends_tail_fresh`, `recurrent_ends_refused` | `RecurrentFrailtyRunsOff` | how the code finds the best slope, and rounding |
 
-Not done yet: Theorems 7, 8, 12 (second half), 17, 18, 21 to 27, and Lemmas 9 and 10.
+Not done yet: Theorems 7, 8, 12 (second half), 18, 21 to 27, and Lemmas 9 and 10.
 
 **Tried against the package.** The log-likelihoods of the Lean definitions, each with the mean over the frailty taken
 from the law itself by numerical integration, less those of the package, were the same constant at 4 or 5 points for
@@ -50,8 +51,8 @@ each set of random data: the shared model (three baselines, three laws, windows 
 cluster) to 1e-13; `RecurrentCoxFrailty` (Efron and Breslow, tied events, late entry, two laws) to 3e-14;
 `pooled_rate` of both kinds to 6e-10 (the integration was cut there at a chance of about 1e-9).
 `CauseSpecificFrailty` (a power law, a log-linear and a constant rate at once, two covariates,
-from age 0 and late) to 2e-13.
+from age 0 and late) to 2e-13. `SplineNHPP` (two knots, three laws, with and without covariates; 58 points) to 6e-14.
 
 **What was found.** Nothing on the page was wrong. The page proves Lemma 5 for one process and Theorem 14 "as for
 Theorem 2"; the Lean proof is one for both, and needs of each type only that some event of the same slope is before the
-end. Theorem 9 needs no slope of the integrated intensities, only that of the log-likelihood.
+end. Theorem 9 needs no slope of the integrated intensities, only that of the log-likelihood, and that is proved.
