@@ -4,7 +4,7 @@ import SurpyvalProofs.RegressionsConjugate
 /-!
 # The other baselines: the ways that the ceilings are worked out
 
-What Part 5 of `docs/proofs/regressions.rst` says beside its theorems: the ceiling with ranges (`range_ceiling_odds`, `range_ceiling_haz`, `omega_below`, `range_bend`), the most of a function of degree two on a square (`square_most`, the package's `_top`), and the two ways in which Theorem 14's inequality is shown for all `r ≥ r_0` at once (by size: `powers_stay`, `exponentials_stay`, `line_paid`; by order: `by_order`, `by_order_falls`, `line_by_exp`).
+What Part 5 of `docs/proofs/regressions.rst` says beside its theorems: the ceiling with ranges (`range_ceiling_odds`, `range_ceiling_haz`, `omega_below`, `range_bend`), the most of a function of degree two on a square (`square_most`, the package's `_top`), and the two ways in which Theorem 14's inequality is shown for all `r ≥ r_0` at once (by size: `powers_stay`, `exponentials_stay`, `line_paid`; by order: `by_order`, `line_by_exp`); a cell in which the numbers are held (`cell_held`), and a cell of the package's table (`table_cell`).
 -/
 
 open Real Set Filter Topology Matrix
@@ -374,6 +374,60 @@ theorem line_by_exp (v : ℝ) : |v| ≤ 3 + exp (-3) * (|v| * exp |v|) := by
   · have : 1 ≤ exp (-3) * exp |v| := by rw [← exp_add]; exact one_le_exp (by linarith)
     nlinarith
 
+/-! ## A cell with the numbers held, and the package's table -/
+
+/-- **A cell with one set of numbers held.** Any `s_i` that cancel the covariates and for which `g_i*` is finite, whether slopes or not, give the ceiling of Theorem 13 without the terms in `D_i`: what the package has for the numbers of `_tempered`, and beside each moving cell. `lead` is any number at least `log b`. -/
+theorem cell_held {C : Curve} {K : Law} {D : ι → PartRow p} (hn : ∀ i, 0 ≤ (D i).n) {ψ2 lam1 lam2 : ℝ → ℝ} (hψ2 : ∀ v, HasDerivAt C.ψ' (ψ2 v) v) (hl1 : ∀ v, HasDerivAt (fun v => log (C.ψ' v)) (lam1 v) v) (hl2 : ∀ v, HasDerivAt lam1 (lam2 v) v)
+    {s : ι → ℝ} (hf : ∀ i, Finite K (D i).part (s i)) (hs : Cancels D s) {θ0 θ : Fin (p + 2) → ℝ} {lb pb : ι → ℝ} (hlb : ∀ i, (D i).part = .exact → ∀ t ∈ Icc (0 : ℝ) 1, lam2 (vOf θ0 (D i).y + t * (vOf θ (D i).y - vOf θ0 (D i).y)) ≤ lb i)
+    (hpb : ∀ i, ∀ t ∈ Icc (0 : ℝ) 1, s i * ψ2 (vOf θ0 (D i).y + t * (vOf θ (D i).y - vOf θ0 (D i).y)) ≤ pb i) {lead : ℝ} (hlead : log (θ 0) ≤ lead) :
+    let V := fun i => vOf θ (D i).y - vOf θ0 (D i).y
+    partLik K C D θ ≤ exactN D * lead + restCeil K C D s θ0 + (∑ i, (D i).n * ((match (D i).part with | .exact => lam1 (vOf θ0 (D i).y) * V i | _ => 0) + s i * C.ψ' (vOf θ0 (D i).y) * V i))
+      + 1 / 2 * ∑ i, (D i).n * (((match (D i).part with | .exact => lb i | _ => 0) + pb i) * V i ^ 2) := by
+  intro V
+  have N0 : 0 ≤ exactN D := Finset.sum_nonneg fun i _ => by cases (D i).part <;> simp only [le_refl, hn i]
+  refine (ceiling_above (C := C) hn hf hs θ).trans ?_
+  rw [ceil_eq]
+  have lead' := mul_le_mul_of_nonneg_left hlead N0
+  suffices restCeil K C D s θ ≤ restCeil K C D s θ0 + (∑ i, (D i).n * ((match (D i).part with | .exact => lam1 (vOf θ0 (D i).y) * V i | _ => 0) + s i * C.ψ' (vOf θ0 (D i).y) * V i))
+      + 1 / 2 * ∑ i, (D i).n * (((match (D i).part with | .exact => lb i | _ => 0) + pb i) * V i ^ 2) by linarith
+  rw [restCeil, restCeil, Finset.mul_sum, ← Finset.sum_add_distrib, ← Finset.sum_add_distrib]
+  refine Finset.sum_le_sum fun i _ => ?_
+  have ev : vOf θ0 (D i).y + V i = vOf θ (D i).y := by simp only [V]; ring
+  have c2 := taylor_le (f := fun v => s i * C.ψ v) (f' := fun v => s i * C.ψ' v) (f'' := fun v => s i * ψ2 v) (x := vOf θ0 (D i).y) (w := V i) (c := pb i) (fun t _ => (C.slope _).const_mul _) (fun t _ => (hψ2 _).const_mul _) (hpb i)
+  rw [ev] at c2
+  have key : (match (D i).part with | .exact => log (C.ψ' (vOf θ (D i).y)) | _ => 0) + (conj K (D i).part (s i) + s i * C.ψ (vOf θ (D i).y)) ≤
+      (match (D i).part with | .exact => log (C.ψ' (vOf θ0 (D i).y)) | _ => 0) + (conj K (D i).part (s i) + s i * C.ψ (vOf θ0 (D i).y)) + ((match (D i).part with | .exact => lam1 (vOf θ0 (D i).y) * V i | _ => 0) + s i * C.ψ' (vOf θ0 (D i).y) * V i)
+        + 1 / 2 * (((match (D i).part with | .exact => lb i | _ => 0) + pb i) * V i ^ 2) := by
+    cases hp : (D i).part with
+    | exact =>
+      have c3 := taylor_le (f := fun v => log (C.ψ' v)) (f' := lam1) (f'' := lam2) (x := vOf θ0 (D i).y) (w := V i) (c := lb i) (fun t _ => hl1 _) (fun t _ => hl2 _) (hlb i hp)
+      rw [ev] at c3
+      simp only; linarith
+    | running => simp only; linarith
+    | found => simp only; linarith
+  refine (mul_le_mul_of_nonneg_left key (hn i)).trans (le_of_eq ?_)
+  cases (D i).part <;> simp only <;> ring
+
+/-- **A cell of the table**: a function is at most the larger of its values at the ends, and 1/8 of the width squared times a bound of its second slope. -/
+theorem table_cell {f f' f'' : ℝ → ℝ} {a b M : ℝ} (h1 : ∀ x ∈ Icc a b, HasDerivAt f (f' x) x) (h2 : ∀ x ∈ Icc a b, HasDerivAt f' (f'' x) x) (hM : ∀ x ∈ Icc a b, |f'' x| ≤ M) {x : ℝ} (hx : x ∈ Icc a b) : f x ≤ max (f a) (f b) + M * (b - a) ^ 2 / 8 := by
+  have hab := hx.1.trans hx.2
+  have M0 : 0 ≤ M := (abs_nonneg _).trans (hM x hx)
+  have d1 : ∀ x ∈ Icc a b, HasDerivAt (fun x => f x - M / 2 * ((x - a) * (b - x))) (f' x - M / 2 * (a + b - 2 * x)) x := fun x hx =>
+    ((h1 x hx).sub ((((hasDerivAt_id x).sub_const a).mul ((hasDerivAt_id x).const_sub b)).const_mul (M / 2))).congr_deriv (by simp only [id]; ring)
+  have mono : MonotoneOn (fun x => f' x - M / 2 * (a + b - 2 * x)) (Icc a b) := by
+    have d2 : ∀ x ∈ Icc a b, HasDerivAt (fun x => f' x - M / 2 * (a + b - 2 * x)) (f'' x + M) x := fun x hx =>
+      ((h2 x hx).sub ((((hasDerivAt_id x).const_mul 2).const_sub (a + b)).const_mul (M / 2))).congr_deriv (by ring)
+    refine monotoneOn_of_deriv_nonneg (convex_Icc a b) (fun x hx => (d2 x hx).continuousAt.continuousWithinAt) (fun x hx => (d2 x (interior_subset hx)).differentiableAt.differentiableWithinAt) fun x hx => ?_
+    rw [(d2 x (interior_subset hx)).deriv]; linarith [(abs_le.1 (hM x (interior_subset hx))).1]
+  have conv : ConvexOn ℝ (Icc a b) (fun x => f x - M / 2 * ((x - a) * (b - x))) := by
+    refine MonotoneOn.convexOn_of_deriv (convex_Icc a b) (fun x hx => (d1 x hx).continuousAt.continuousWithinAt) (fun x hx => (d1 x (interior_subset hx)).differentiableAt.differentiableWithinAt) fun x hx y hy h => ?_
+    rw [(d1 x (interior_subset hx)).deriv, (d1 y (interior_subset hy)).deriv]; exact mono (interior_subset hx) (interior_subset hy) h
+  have := conv.le_max_of_mem_Icc (left_mem_Icc.2 hab) (right_mem_Icc.2 hab) hx
+  simp only [sub_self, zero_mul, mul_zero, sub_zero] at this
+  have sq : (x - a) * (b - x) ≤ (b - a) ^ 2 / 4 := by nlinarith [sq_nonneg (x - a - (b - x))]
+  have := mul_le_mul_of_nonneg_left sq (by linarith : 0 ≤ M / 2)
+  linarith
+
 end Surpyval.RegressionsCeilingWays
 
 #print axioms Surpyval.RegressionsCeilingWays.omega_concave_rises
@@ -387,3 +441,5 @@ end Surpyval.RegressionsCeilingWays
 #print axioms Surpyval.RegressionsCeilingWays.line_paid
 #print axioms Surpyval.RegressionsCeilingWays.by_order
 #print axioms Surpyval.RegressionsCeilingWays.line_by_exp
+#print axioms Surpyval.RegressionsCeilingWays.cell_held
+#print axioms Surpyval.RegressionsCeilingWays.table_cell

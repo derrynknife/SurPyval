@@ -9,6 +9,8 @@ Data, in every row: units failed at a known age, still running, failed by an age
 
 | Of the page | In one sentence | Data | Lean theorem | File | What is left out |
 | --- | --- | --- | --- | --- | --- |
+| Lemma 1 | Minus the log-likelihood is, but for a number, a sum of convex functions of one number each; the bound on how the second slopes change, as what it comes to over a whole step. | all four kinds | `lineLogLik_eq`, `row_log`; `lookBend_slow`, `End.bend_slow` | `LogisticSolved.lean`, `LogisticConvex.lean` (for the odds it is the same sum, by the rows "The unknowns" below) | The bounds of the third slopes themselves |
+| Lemma 2 | At `θ + h` the second slope is, in every direction, at least `exp (-M \|h\|)` times what it is at `θ`, as long as `b` is above 0 there. | all four kinds | `Looks.bend_slow`; for the odds it is of the same sum | `LogisticLook.lean` | |
 | The unknowns, `LogisticPO` | The likelihood is that of the Logistic with the spread `sigma` and the middles `mu + sigma g'z`, and the best answers are the same. | all four kinds | `logisticPO_lik_eq`, `logisticPO_best_iff` | `LogisticSolvedOdds.lean` | |
 | The unknowns, `PO(LogLogistic)` | The likelihood is that of `LogisticPO` at `log alpha`, `1 / beta` and `g` on the logs of the ages, less what does not hang on the parameters, and the best answers are the same. | all four kinds | `loglogisticPO_lik_eq`, `loglogisticPO_best_iff` | `LogisticSolvedOdds.lean` | |
 | The unknowns, `AFT(LogLogistic)` | The likelihood is that of the regression of `LogisticAges.lean` at `log alpha` and `-g`, and the best answers are the same. | all four kinds | `loglogisticAFT_lik_eq`, `loglogisticAFT_best_iff` | `LogisticSolvedOdds.lean` | |
