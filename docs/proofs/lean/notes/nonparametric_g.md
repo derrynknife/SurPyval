@@ -1,6 +1,6 @@
 # nonparametric.rst, Theorems 22 to 26 and 29 to 31
 
-Read: READY at 669eb5238
+Read: READY at d5c3d84d5
 
 | Of the page | In one sentence | Data | Lean theorem | File | What is left out |
 |---|---|---|---|---|---|
