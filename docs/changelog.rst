@@ -620,8 +620,6 @@ v0.37 (unreleased)
   times for a ``CauseSpecificFrailty``. A few bounds of a ``JointFrailty`` move outwards, by
   up to 4e-5 of their size, towards the true end; the others do not change, but for
   rounding (#2521).
-  twice with a nested frailty, and three to seven times for a ``CauseSpecificFrailty``. The
-  bounds do not change, but for rounding (#2521).
 - **A likelihood-ratio bound whose search ends at the smallest number the computer holds is
   open, with a warning.** It could be a finite number with none: the lower bound of a
   ``JointFrailty``'s ``terminal_shape`` was 0.0095 on twelve units, where it is 0 (#2521).
