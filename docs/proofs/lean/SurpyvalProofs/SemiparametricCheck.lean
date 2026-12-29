@@ -65,7 +65,7 @@ theorem check_gives_cond1 {D : ι → MixRow p m C} (h : SaysExists (fun i => su
         exact ⟨q.1.castSucc, ⟨q, hq, rfl⟩, hqj⟩
     obtain ⟨s, hs1, hs2⟩ := ha
     exact ⟨s, hs1, ⟨a, hs1⟩, hs2⟩
-  obtain ⟨k, hk, -, hkj⟩ := h.2 _ (fun k hk => hk.1) ⟨j.castSucc, ⟨i, hjS⟩, le_rfl⟩ hc i0
+  obtain ⟨k, hk, -, hkj⟩ := h.2 {k | (∃ i, k ∈ support (D i)) ∧ (k : ℕ) ≤ j} (fun k hk => hk.1) ⟨j.castSucc, ⟨i, hjS⟩, le_rfl⟩ hc i0
   exact absurd (hk.1.trans hkj) (not_le.2 hlt)
 
 end Mixed
