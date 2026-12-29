@@ -33,10 +33,14 @@ running, found failed by an age, or failed between two, each with a weight above
 | Theorem 14 (a) | What the InverseGaussian ends at on every way out, and that there is a highest point exactly if some member is as good as the best of that. | as Theorem 1 | `inverse_limits` | `TruncatedOther.lean` | |
 | Theorem 14 (b) | Theorems 3 and 4 hold for the InverseGaussian. | as in those theorems | `inverse_one_time`, `inverse_touch` | `TruncatedOther.lean` | |
 | Theorem 14 (c) | With exact failures only the InverseGaussian's log-likelihood is strictly concave; if no single time explains every row, some unit had no upper limit and some was watched from the start, there is one highest point and no other with a slope of 0. | exact failures in any windows; one without an end, one from the start | `inverse_known` | `TruncatedKnownOther.lean` | |
+| Theorem 16 (a) | What the Gompertz ends at on every way out (`T`, next to no failures, failure at entry or never), and that there is a highest point exactly if some member is as good as the best of that. | every window from the age 0 or later; no time explains every row, or one is touched from both sides and no row is an exact failure | `gompertz_limits` | `TruncatedGompertz.lean` | |
+| Theorem 16 (b) | There is a highest point if no time explains or is touched, and some unit without an upper limit failed at a known age, or was running at one after its entry and had failed by another. | as (a) | `gompertz_best_of_open_row` | `TruncatedGompertz.lean` | |
+| Theorem 16 (c) | Theorems 3 and 4 hold for the Gompertz. | as in those theorems, windows from the age 0 or later | `gompertz_window_one_time`, `gompertz_window_touch` | `TruncatedGompertz.lean` | |
+| Theorem 16 (d) | With exact failures and units still running only, and no window with an upper limit, at most one point has a slope of 0, and there is a highest point exactly if some unit failed and no single time explains every row. | as said | `gompertz_open_windows` | `TruncatedGompKnown.lean` | |
 | Theorem 17 (a) | On a triangle of the parameters the log-likelihood is at most the highest, over the corners, of the sum of the rows' planes: Gamma, Beta, InverseGaussian. | all rows, the edges included | `tilt_row_below_plane`, `tilt_below_corner` | `TruncatedPlanes.lean` | |
 | Theorem 17 (b) | The same for the BirnbaumSaunders. | all rows, the edges included | `saunders_below_corner` | `TruncatedPlanes.lean` | |
 
-Not in Lean yet: Theorems 9a, 10, 12, 15, 16 and 18, and Lemmas E1 and E2. The words in brackets after the proof of Theorem 5, that without any one of the four things a limit is finite, are a remark and not in Lean.
+Not in Lean yet: Theorems 9a, 10, 12, 15 and 18, and Lemmas E1 and E2. The words in brackets after the proof of Theorem 5, that without any one of the four things a limit is finite, are a remark and not in Lean.
 
 ## The definitions, beside the package
 
@@ -44,6 +48,8 @@ Not in Lean yet: Theorems 9a, 10, 12, 15, 16 and 18, and Lemmas E1 and E2. The w
 - `limitTop`, the highest limit: 600 random data sets with ages from a small grid, so with many ties, against `number_to_beat`: the same limits ruled out, and apart by 2.8e-11 at most. (With `H` found by a search in both.)
 - `endGain` with and without a hazard ratio: 155 random data sets against `_net_gain`: apart by 4.4e-16 at most.
 - The shares, `w0 = f0` and `wi = 1 - lfp_p`: 157 random data sets of the Weibull, the LogNormal and the LogLogistic with `zi`, `lfp` or both, against `log_likelihood_at`: apart by 3.2e-13 at most.
+- The four other families, as `TruncatedTilt.lean` and `TruncatedPlanes.lean` have them, against `log_likelihood_at`: Gamma, 37 random data sets, apart by 1.7e-15 at most; Beta, 35, 4.1e-13; InverseGaussian, 30, 1.0e-14; BirnbaumSaunders, 35, 3.3e-15.
+- The Gompertz of `TruncatedGomp.lean`: 195 random data sets with shapes from -1 to 1, against `log_likelihood_at`: apart by 3.0e-15 at most. The rule of Theorem 16 (a), with the best limit and the highest member found by a search, on 300 sets with ages from a small grid: in 169 a member is above every limit, and the package fits them; in 91 one time explains every row, and it refuses; in 40 no member is above the best limit, and it refuses 14 and says of the fit of 26 that nothing is highest.
 
 ## On the page
 
