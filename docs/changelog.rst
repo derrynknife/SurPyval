@@ -629,6 +629,14 @@ v0.37 (unreleased)
 - **A likelihood-ratio bound whose search ends at the smallest number the computer holds is
   open, with a warning.** It could be a finite number with none: the lower bound of a
   ``JointFrailty``'s ``terminal_shape`` was 0.0095 on twelve units, where it is 0 (#2521).
+- **An upper bound on a cumulative hazard of a** ``CompetingRisksFrailty`` **could be
+  finite where it has no end**, without a warning: with ``entry_selects="groups"``, a
+  ``Weibull`` or an ``Exponential`` baseline and a covariate that is the same for all of a
+  group. The data may not rule out hazards of any size in some of the groups alone; the
+  likelihood-ratio bound is then infinite now, with a warning. Where that cannot be
+  settled in a set number of steps, the bound is as before and comes with a warning. The
+  likelihood-ratio bounds on an incidence now take in the shares of the causes in that
+  limit, and say so; before, they were given without a warning (#2541).
 - **A Gompertz can have two peaks, and a fit that stopped on the lower one goes on to the
   higher**, where a best fit is known to exist. ``Gompertz.fit([0.8, 0.98, 1.09, 1.28, 1.96,
   5.64], c=[0, -1, 1, 1, 1, -1], n=[1, 37, 3, 30, 57, 14])`` gave a shape of -0.094 and a
