@@ -59,7 +59,8 @@ _NUMBERS = {"smallest": SMALLEST, "normal": NORMAL, "logistic": LOGISTIC}
 
 #: The most times a cell is halved; and the most rows times cells looked at,
 #: and the most cells, before a proof is given up: about 4 seconds. (Over some
-#: 1,900 proofs none took more than 280,000 and 650.)
+#: 2,800 proofs, and some with up to 4,900 rows, none took more than 280,000
+#: and 1,300.)
 _HALVED, _WORK, _CELLS = 26, 800_000, 2_500
 #: From which standard value on the best free number is not next to it
 _STEEP = 6.0
