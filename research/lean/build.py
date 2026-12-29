@@ -6,7 +6,8 @@
 but for the two that take minutes. What is checked is kept in ``WORK/out`` by
 the text of a file and of all that it imports, so only what changed is checked
 again. A file fails if Lean gives an error, or if a theorem of it rests on
-anything but the three axioms of Mathlib.
+anything but the three axioms of Mathlib. It also tells of a theorem in a file
+that was asked for whose name another file has too.
 """
 
 import concurrent.futures as cf
@@ -72,12 +73,30 @@ def check(name, work, path):
     return name, good, problems, time.time() - start
 
 
+def theorems(name):
+    return set(re.findall(r"^theorem ([^\s:({\[]+)", text(name), re.M))
+
+
+def tell_same(names):
+    everywhere = {}
+    for file in FILES.glob("*.lean"):
+        for theorem in theorems(file.stem):
+            last = theorem.rsplit(".", 1)[-1]
+            everywhere.setdefault(last, set()).add(file.stem)
+    for name in sorted(names):
+        for theorem in sorted(theorems(name)):
+            others = everywhere[theorem.rsplit(".", 1)[-1]] - {name}
+            if others:
+                print(f"{name}: {theorem} is also in {sorted(others)}")
+
+
 def main(names):
     work = Path(os.environ["LEAN_WORK"]).resolve()
     (work / "out" / "SurpyvalProofs").mkdir(parents=True, exist_ok=True)
     path = ":".join([*places(work), str(work / "out")])
     if not names:
         names = [f.stem for f in FILES.glob("*.lean") if f.stem not in SLOW]
+    tell_same(names)
     todo = set()
 
     def add(name):
