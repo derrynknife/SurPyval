@@ -347,7 +347,7 @@ lemma integral_log_density {F g ψ : ℝ → ℝ} (h : LogConcaveLaw F g ψ) (μ
       have lim : Tendsto (fun x => F ((log x - μ) / σ)) (𝓝[>] 0) (𝓝 0) :=
         h.low.comp ((tendsto_atBot_add_const_right _ (-μ) tendsto_log_nhdsGT_zero).atBot_div_const hσ)
       have two : Tendsto G (𝓝[≥] 0) (𝓝 0) := by
-        rw [← Set.Ioi_insert, nhdsWithin_insert, tendsto_sup]
+        rw [← Set.insert_Ioi, nhdsWithin_insert, tendsto_sup]
         refine ⟨by have := tendsto_pure_nhds G 0; rwa [h0] at this, lim.congr' ?_⟩
         filter_upwards [self_mem_nhdsWithin] with x (hx : 0 < x)
         exact (ite_eq_right (not_le.2 hx)).symm
