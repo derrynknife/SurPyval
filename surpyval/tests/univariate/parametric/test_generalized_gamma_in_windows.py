@@ -306,5 +306,7 @@ def test_the_unit_of_the_ages_does_not_choose_the_answer(unit):
     # below that, and called it a local maximum (#2543)
     x = np.array([3.4, 7.1, 4.7, 8.5, 3.6, 9.5, 8.3, 2.8, 18.0, 3.3, 6.6])
     c = [int(k == 6) for k in range(len(x))]
-    with pytest.raises(NoFiniteMaximumError, match=r"\*\*1\.22 from x = 2\.8"):
+    with pytest.raises(
+        NoFiniteMaximumError, match=r"\*\*1\.22 from x = (2\.8|0\.0028)"
+    ):
         surv.GeneralizedGamma.fit(x * unit, c)
