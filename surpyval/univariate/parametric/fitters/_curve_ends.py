@@ -206,17 +206,13 @@ def none_near_0(curve: Curve, B: float) -> bool:
     near = _near_0(some, B)
     failed = curve.exact | np.isfinite(curve.end)
     open_ = np.isinf(curve.closes)
-    # (whether each failure is in a window that ends)
-    shut = not np.any(failed & open_)
     if np.any(~some.failed & ~near.late):
         # (a unit was seen to run on from the start)
-        if shut:
+        if not np.any(failed & open_):
             return _rate_0(some, near, B)
         ran = np.isfinite(curve.start) & (np.isneginf(curve.opens) | open_)
         rise = float(np.sum(curve.n[failed & ran]))
         return _seen_from_0(some, near, B, rise)
-    if shut and (_rate_0(some, near, B) or _as_fast(some, near, B)):
-        return True
     if np.sum(some.weight[some.failed & near.late]) + some.exact == 0:
         if _near_rate_0(some, near, B):
             return True
@@ -224,44 +220,16 @@ def none_near_0(curve: Curve, B: float) -> bool:
 
 
 def _rate_0(some: Pieces, near: _Near, B: float) -> bool:
-    """Every failure is in a window that ends: whether the best rate is 0."""
-    # (E, with a half of it for a failure: minus the slope in k at 0)
-    weight = some.weight * np.where(some.failed, 0.5, 1.0)
-    if np.sum(weight[~near.late]) == 0:
-        # (e^{b y} / b, less 1 / b, which adds up to 0)
-        up_to = near.at_end
-        size = choose(near.late, near.size, up_to * some.end)
-        return bool((Iv(weight) * size).sum().lo > 0)
+    """Every failure is in a window that ends: the best rate is 0."""
+    # (b E, with a half of it for a failure: minus the slope in k at 0)
     size = choose(near.late, _between(0.0, Iv(B) * near.size), near.at_end)
-    return bool((Iv(weight) * size).sum().lo > 0)
-
-
-def _as_fast(some: Pieces, near: _Near, B: float) -> bool:
-    """The best ``k`` goes to 0 as fast as ``b``: with ``u = k / b`` held, both
-    slopes are of the size of ``b`` (that in ``log k`` is divided by it)."""
-    late, failed = near.late, some.failed
-    weight, y = Iv(some.weight), some.end
-
-    def parts(u: Iv) -> "tuple[Iv, Iv, Iv]":
-        w = u * choose(late, _between(0.0, Iv(B) * near.size), near.at_end)
-        less = choose(failed, share(w), Iv(np.ones(len(late))))
-        own = -(u * near.size * less)
-        first = _between(w, u)
-        turns = eta(first) * first * (share(first) - 1.0)
-        return w, own, choose(late, own, turns * y)
-
-    u = _best_between(lambda u: (weight * parts(u)[2]).sum())
-    if u is None:
-        return False
-    w, own, _ = parts(u)
-    up_to = Iv(np.zeros(1), np.full(1, B))
-    gain = choose(late, own * (1.0 + up_to * near.mean), eta(w) * y)
-    return _not_0((weight * gain).sum())
+    half = np.where(some.failed, 0.5, 1.0)
+    return bool((Iv(some.weight * half) * size).sum().lo > 0)
 
 
 def _near_rate_0(some: Pieces, near: _Near, B: float) -> bool:
-    """The failures in windows that do not end were not seen to run at any
-    age: the best ``k`` goes to 0 with ``b``, but not as fast."""
+    """Of the failures in windows that do not end no unit was seen to run at
+    any age: the best ``k`` is 0, or goes to 0 with ``b``."""
     late, failed = near.late, some.failed
     y, n = some.end[~late], np.maximum(some.weight[~late], 0.0)
     weight = Iv(np.where(late, some.weight, 0.0))
