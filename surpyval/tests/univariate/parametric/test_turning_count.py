@@ -237,6 +237,41 @@ def test_a_change_that_nobody_saw_is_not_passed_over(monkeypatch):
     assert not found.peaks and found.left
 
 
+def test_what_the_rings_leave_adds_up_with_what_they_settle():
+    """Where the best scale is 0 up to some shape the rings say nothing of
+    what is beside it. They keep what they settled, and no peak is counted
+    twice or not at all."""
+    curve = _curve(
+        x=[1.51, [0.49, 0.65], [0.78, 1.77], [2.02, 2.26], 1.76, 0.66, 0.7],
+        c=[1, 2, 2, 2, -1, 1, 0],
+        tl=[1.26, 0, 0.64, 0.91, 0, 0, 0.4],
+        tr=[3.0, 1.84, 1.88, 3.36, 3.66, 3.26, 2.27],
+    )
+    low, high = cc._first(curve, [1.0])
+    found = rings.between(curve, low, high, MOST)
+    settled = high - low - sum(b - a for a, b in found.left)
+    assert found.left and settled > 0.5 * (high - low)
+    in_all = fine.by_fine_strips(curve, low, high, MOST)
+    assert not in_all.left
+    peaks = list(found.peaks)
+    for a, b in found.left:
+        some = fine.by_fine_strips(curve, a, b, MOST)
+        assert not some.left
+        peaks += some.peaks
+    assert len(peaks) == len(in_all.peaks) == _count(curve).number
+
+
+@pytest.mark.parametrize("parts", [2, 5, 16])
+def test_into_how_many_a_strip_is_cut_moves_no_peak(monkeypatch, parts):
+    monkeypatch.setattr(fine, "_PARTS", parts)
+    curve = _curve(**THREE)
+    found = fine.by_fine_strips(curve, 0.05, 60.0, MOST)
+    peaks = [oc.member_at(curve, t.params)[0] for t in oc.every_peak(curve)]
+    assert not found.left and len(found.peaks) == len(peaks) == 3
+    for b, (low, high) in zip(sorted(peaks), found.peaks):
+        assert low < b < high
+
+
 # -- the two ends -------------------------------------------------------------
 
 RULES = (
@@ -475,6 +510,29 @@ def test_the_weights_are_made_whole():
     assert np.all(np.abs(whole / size - n) <= 2.0**-50 * n.sum())
     # One that is lost beside the others
     assert cc.in_whole_numbers(np.array([1 / 3, 1e-14])) is None
+
+
+@pytest.mark.parametrize("best", [1e-9, 3e-4, 1.0, 700.0])
+@pytest.mark.parametrize("below, above", [(0, 0), (0.1, 2), (5, 0.2)])
+def test_the_best_rate_is_between_two_known_signs(best, below, above):
+    """The slope in the rate is only known away from the best one, and not as
+    far to one side as to the other."""
+
+    def slope(rate):
+        x = np.log(best / rate.lo)
+        return ends.Iv(x - below, x + above)
+
+    found = ends._best_between(slope)
+    assert slope(ends.Iv(found.lo)).lo > 0 > slope(ends.Iv(found.hi)).hi
+    assert found.lo < best < found.hi
+    # (and not much farther off than they have to be)
+    assert np.log(best / found.lo) < below + 0.01
+    assert np.log(found.hi / best) < above + 0.01
+
+
+def test_no_best_rate_where_a_sign_is_not_known():
+    for lo, hi in ((-1, 1), (1, 2), (-2, -1), (np.nan, np.nan)):
+        assert ends._best_between(lambda rate: ends.Iv(lo * 1.0, hi)) is None
 
 
 def test_what_is_between_two_ranges_holds_both():
