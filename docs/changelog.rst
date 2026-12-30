@@ -307,6 +307,13 @@ v0.37 (unreleased)
   a warning, as the standard errors, the Wald bounds and one likelihood-ratio interval
   describe the fit's own peak alone. On more than 1,000 rows some 1,000 of them show where
   the peaks are, so a small one can be missed (#2392).
+- **Two peaks that are equally high are both told of.** Two different Weibulls can fit
+  inspection data with late entry, or units seen only because they failed, exactly as well
+  as each other, and on whole ranges of such data. The fit then listed no other peak and
+  said nothing, but for ``solve=True``, and a regression listed the peak without a warning.
+  Both are in ``model.other_peaks`` now, as 0 below the fit, and the warning says that the
+  data fit both equally well, where it called the fit the better. When the likelihood has
+  two peaks, and when they are equally high, is worked out in :doc:`/proofs/equal_peaks`.
 - ``ExponentialPH`` and other regressions on truncated data could stop at the lower of two
   peaks although a higher one had been found; the fit was called a ``"local maximum"`` and
   only named the ``init`` to try. Where the rows prove that there is a best answer (for

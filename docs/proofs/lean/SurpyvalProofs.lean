@@ -112,3 +112,7 @@ import SurpyvalProofs.WeibullRegressionsLook
 import SurpyvalProofs.WeibullRegressionsRows
 import SurpyvalProofs.WeibullRegressionsTerms
 import SurpyvalProofs.WeibullRegressionsUnits
+import SurpyvalProofs.TwoGroups
+import SurpyvalProofs.CutOffGroups
+import SurpyvalProofs.FiveShapes
+import SurpyvalProofs.EqualPeaks

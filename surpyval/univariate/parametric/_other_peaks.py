@@ -25,6 +25,12 @@ from .fitters._truncated_limits import higher
 #: The level of the region that a peak is told of within, at the fit.
 LEVEL = 0.95
 
+#: Two peaks whose log-likelihoods are no further apart than this are as good
+#: as each other: a fit within it of the best is ``"verified"``
+AS_GOOD = 1e-6
+#: And what rounding can add to that, as a share of the log-likelihood
+_ROUNDING = 1e-9
+
 
 class OtherPeak(NamedTuple):
     """A peak of the likelihood that is not the fit's: its ``params``, in the
@@ -40,6 +46,25 @@ class OtherPeak(NamedTuple):
 
     params: npt.NDArray
     below: float
+
+
+def how_far_below(level: float, own: float) -> "float | None":
+    """How far a peak with the log-likelihood ``own`` is below a fit with
+    ``level``: 0 where it is as good as the fit and only the last digits put
+    it above, and ``None`` where it is better than the fit.
+
+    Examples
+    --------
+    >>> from surpyval.univariate.parametric._other_peaks import (
+    ...     how_far_below,
+    ... )
+    >>> how_far_below(-20.0, -20.5), how_far_below(-20.0, -20.0 + 1e-12)
+    (0.5, 0.0)
+    """
+    if own < level:
+        return level - own
+    as_good = own - level <= AS_GOOD + _ROUNDING * abs(level)
+    return 0.0 if as_good else None
 
 
 def keep_peaks(dist: Any, model: Any, results: dict) -> None:
@@ -71,8 +96,10 @@ def _other_peaks_of(
     """The ``peaks`` found that the fit of
     ``results`` is not at; none where it has no maximum. How far they are below
     it is by the package's own log-likelihood, with the weights as given, as
-    ``neg_ll()`` is. One that is no lower is not listed: the fit is no peak
-    above it."""
+    ``neg_ll()`` is. Two peaks can be equally high, on whole ranges of data
+    (``docs/proofs/equal_peaks.rst``), so one that is as good as the fit is
+    listed as 0 below it, though its last digits may put it above. One that is
+    higher by more is not listed: the fit is no peak above it."""
     if len(peaks) < 2 or model.maximum == "no finite maximum":
         return ()
     data, level = model.surv_data, -float(results["_neg_ll"])
@@ -81,8 +108,9 @@ def _other_peaks_of(
     with np.errstate(all="ignore"):
         for one in others(peaks, results["params"], level):
             own = -float(dist._neg_ll_func(data, *one.params, 0.0, 0.0, 1.0))
-            if own < level:
-                out.append(OtherPeak(one.params, (level - own) * unit))
+            below = how_far_below(level, own)
+            if below is not None:
+                out.append(OtherPeak(one.params, below * unit))
     return tuple(sorted(out, key=lambda one: one.below))
 
 
@@ -133,40 +161,48 @@ def warn_of_a_near_one(
         else "see model.other_peaks, and compare what both say of the "
         "quantity you need."
     )
-    two = (
-        f"The data fit two sets of {model.dist.name} parameters nearly as "
-        f"well. The fit is the better, {in_words(names, params)}; the "
-    )
-    where = f"has another peak at {in_words(names, at(first))}, whose log"
     # (a regression, with no ``method``, has them of its likelihood alone)
-    if getattr(model, "method", "MLE") == "MPS":
-        warnings.warn(
-            f"{two}product of spacings {where} is only {first.below:.3g} "
-            f"lower{also}. A likelihood ratio as small would not tell the two "
-            f"apart at {LEVEL:.0%}. A bootstrap's refits can end at either: "
-            f"{advice}",
-            UserWarning,
-            stacklevel=caller_stacklevel(),
-        )
-        return
+    spaced = getattr(model, "method", "MLE") == "MPS"
     solved = getattr(model, "_is_solved_uniform", None)
-    if solved is not None and solved():
-        # (which has no bounds, nor a likelihood region with a known level)
-        warnings.warn(
-            f"{two}likelihood {where}-likelihood is only {first.below:.3g} "
-            f"lower{also}. So little hardly tells the two apart: {advice}",
-            UserWarning,
-            stacklevel=caller_stacklevel(),
+    solved = solved is not None and solved()
+    of = "product of spacings" if spaced else "likelihood"
+    if spaced:
+        why = (
+            "A likelihood ratio as small would not tell the two apart at "
+            f"{LEVEL:.0%}. "
         )
-        return
+        means = "A bootstrap's refits can end at either: "
+    elif solved:
+        # (which has no bounds, nor a likelihood region with a known level)
+        why, means = "So little hardly tells the two apart: ", ""
+    else:
+        why = (
+            f"That is inside the {LEVEL:.0%} likelihood region of the "
+            "parameters, so the data do not rule it out. "
+        )
+        means = (
+            "Standard errors, Wald bounds and one likelihood-ratio bound "
+            "describe the fit's own peak alone: "
+        )
+    own, other = in_words(names, params), in_words(names, at(first))
+    if first.below <= AS_GOOD:
+        # (which of the two the fit is at hangs on the last digits)
+        said = (
+            f"Two sets of {model.dist.name} parameters fit the data equally "
+            f"well: {own}, where the fit is, and {other}, another peak of the "
+            f"{of} that is as high{also}. The data do not say which: "
+        )
+        said = said if not means else f"{said[:-2]}. {means}"
+    else:
+        value = "log" if spaced else "log-likelihood"
+        said = (
+            f"The data fit two sets of {model.dist.name} parameters nearly as "
+            f"well. The fit is the better, {own}; the {of} has another peak "
+            f"at {other}, whose {value} is only {first.below:.3g} "
+            f"lower{also}. {why}{means}"
+        )
     warnings.warn(
-        f"{two}likelihood {where}-likelihood is only {first.below:.3g} "
-        f"lower{also}. That is "
-        f"inside the {LEVEL:.0%} likelihood region of the parameters, so the "
-        "data do not rule it out. Standard errors, Wald bounds and one "
-        f"likelihood-ratio bound describe the fit's own peak alone: {advice}",
-        UserWarning,
-        stacklevel=caller_stacklevel(),
+        f"{said}{advice}", UserWarning, stacklevel=caller_stacklevel()
     )
 
 

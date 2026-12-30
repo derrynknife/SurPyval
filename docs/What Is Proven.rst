@@ -104,6 +104,11 @@ Checked by Lean, for any data of the kind named:
      - Any censoring, any truncation
      - The limits that no likelihood on a piece of the shapes can pass, by which the best
        of several peaks is known
+   * - Weibull
+     - Any censoring, any truncation
+     - When there is more than one peak; what two equally high peaks must satisfy; and,
+       for two groups that were each inspected once, exactly which data have two
+       (:doc:`proofs/equal_peaks`)
    * - Gompertz with ``solve=True``
      - Any censoring, any truncation
      - The same limits, over a strip of shapes and for hazards that fall steeply
