@@ -400,15 +400,16 @@ class _Far(NamedTuple):
         )
 
 
-def _off_by(some: Pieces) -> float:
+def _off_by(some: Pieces, curve: Curve) -> float:
     """What the gap between two ages of the pieces can be off by: the last
-    digits, and what it differs by from the length of a piece, which is worked
-    out from the ages themselves (more, if these are all but the same)."""
+    digits of the two, those they had before the curve's middle was taken off
+    (much more, if the ages are all but the same), and what it differs by from
+    the length of a piece, which is worked out from the ages themselves."""
     there = np.isfinite(some.length)
     start, end = some.start[there], some.end[there]
     size = np.max(np.abs(np.concatenate([start, some.end])), initial=1.0)
     off = np.max(np.abs(end - start - some.length[there]), initial=0.0)
-    return float(4e-16 * size + 2.0 * off)
+    return float(4e-16 * (size + abs(curve.middle) / curve.wide) + 2.0 * off)
 
 
 def _grown(d: Array, B: float) -> Iv:
@@ -469,8 +470,9 @@ def none_far_out(curve: Curve, B: float) -> bool:
     rate = _best_between(slope)
     if rate is None:
         return False
+    apart = _off_by(some, curve)
     if not early.any() and len(np.unique(some.start[y == P])) == 1:
-        return _only_beyond(some, P, rate, least, B)
+        return _only_beyond(some, P, rate, least, B, apart)
     # The exponentials that there are, by the two ages of each
     s_ = some.start
     P_ = np.full(len(y), P)
@@ -484,7 +486,7 @@ def none_far_out(curve: Curve, B: float) -> bool:
     pairs = np.unique(pairs[np.isfinite(pairs[:, 1])], axis=0)
     if not len(pairs):
         return False
-    gaps, apart = pairs[:, 0] - pairs[:, 1], _off_by(some)
+    gaps = pairs[:, 0] - pairs[:, 1]
     known = set()
     for pair in pairs[gaps <= np.min(gaps) + max(_TIED, 4.0 * apart)]:
         far_on = _Far(B, (float(pair[0]), float(pair[1])), apart)
@@ -547,7 +549,7 @@ def _far_sign(
 
 
 def _only_beyond(
-    some: Pieces, P: float, rate: Iv, least: Array, B: float
+    some: Pieces, P: float, rate: Iv, least: Array, B: float, off: float
 ) -> bool:
     """No exponential is left, as all the pieces that end by ``P`` are of one
     stretch: the slope is that of the pieces that end beyond it, and in the
@@ -558,7 +560,7 @@ def _only_beyond(
     if not beyond.any():
         return False
     n, y, start = (x[beyond] for x in (some.weight, some.end, some.start))
-    first, off = np.min(y), _off_by(some)
+    first = np.min(y)
     up_to, later = Iv(first) - Iv(P), Iv(y) - Iv(first)
     there = np.isfinite(start)
     d = np.where(there, y - np.where(there, start, 0.0), 1.0)

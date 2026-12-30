@@ -6,6 +6,16 @@ Counting the Peaks by Going Round Them
 .. What Lean has, written by scripts/proof_record.py: edit LEAN in
    surpyval/utils/theorems.py
 
+**Checked by Lean in part.** In Lean with limits: Theorem 1 (left out: functions that
+are not polynomials, and how fast the error falls); Theorem 4 (left out: that a bracket
+holds a level point, that a ring's N is the number of them, that the rings and what is
+left reach from end to end, and which brackets are peaks); Theorem 5 (left out: (d); how
+the slope follows from the sums; (b) and (c) are for one shape at a time; a Gumbel or
+GumbelLEV); Theorem 7 (left out: (a), (c) and (d); (b) is for one shape at a time; a
+Gumbel or GumbelLEV). Everything else is worked out here, and Lean has not checked it,
+also where this page calls it proven. :doc:`/What Is Proven` says what the difference
+is.
+
 .. (the end of what Lean has)
 
 *In plain words.* The likelihood of a Weibull can have more than one peak. :doc:`counting_peaks` turns the landscape into
@@ -315,7 +325,7 @@ How it is put together
 
 The answer is the number, or *not known*, with the reason. It is never a number that was not shown.
 
-*What is taken on trust.* The logs of the ages, and the lengths of the pieces, as the computer has them, are the data, and a gap between two ages can be off by what these differ by. Weights that are not whole numbers are multiplied by what makes them whole, which moves no peak: by a power of 10 if they have nine decimals at most; or else by a power of 2, each to the nearest whole number, within :math:`10^{-15}` of what they add up to, and the count is of the data with these. In the ends and the strips every number is a range that is rounded outwards. On a ring every number has a bound of its rounding error with it, operation by operation. numpy's ``exp``, ``expm1`` and ``log`` are taken to be within a stated distance of the exact value, for real numbers and for complex ones. The code compares
+*What is taken on trust.* The logs of the ages, and the lengths of the pieces, as the computer has them, are the data. The lengths are worked out from the ages, so the two can differ in their last digits: a gap between two ages is given room for that, and for the last digits that the logs had before they were scaled. Weights that are not whole numbers are multiplied by what makes them whole, which moves no peak. Those with nine decimals at most stay as they are, if what they add up to is then below :math:`2^{50}`. Others are multiplied by a power of 2 and taken to the nearest whole number, within :math:`10^{-15}` of what they add up to, and the count is of the data with these: so it is with ``w``, as a fit divides these by their mean. Where one of them is less than about :math:`10^{-9}` of what they add up to, there is no count. In the ends and the strips every number is a range that is rounded outwards. On a ring every number has a bound of its rounding error with it, operation by operation. numpy's ``exp``, ``expm1`` and ``log`` are taken to be within a stated distance of the exact value, for real numbers and for complex ones. The code compares
 them with 60 digits at stored values (``surpyval/utils/_exact_values.py``) and does not use them where they are farther off than an eighth of that. That can find them wrong. It does not prove them right.
 
 What is open

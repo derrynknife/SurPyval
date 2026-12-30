@@ -474,9 +474,11 @@ def _first(curve: Curve, near: "list[float]") -> "tuple[float, float] | str":
 def in_whole_numbers(n: Array) -> "Array | None":
     """The weights ``n`` times what makes whole numbers of them, whose sums
     are exact: a slope is 0 where they add up to 0, and the sign of a sum that
-    is not is known. The peaks are the same. Weights with up to nine decimals
-    are taken as they are written; others to within 1e-15 of what they add up
-    to. ``None`` where that says little of the smallest.
+    is not is known. The peaks are the same. Weights with up to nine decimals,
+    as they are here, are taken as they are; others to within 1e-15 of what
+    they add up to. (Those of a fit with ``w`` have been divided by their mean
+    by now, so 0.1 and 0.2 are of the second kind.) ``None`` where that says
+    little of the smallest.
 
     Examples
     --------
