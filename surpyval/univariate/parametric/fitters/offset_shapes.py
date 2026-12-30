@@ -2,16 +2,20 @@ r"""The best Weibull with an offset among those with a shape of 1 or more.
 
 With a shape below 1 the density of a Weibull grows without end at its origin,
 so with an offset the likelihood has no highest point (:mod:`.no_ceiling`).
-With a shape of 1 or more it always has one, on failures at known ages, units
-still running and units found failed by an age after the first failure, if a
-failure or a running unit is later than the first failure. It is the highest of
+With a shape of 1 or more it always has one, on failures at known ages and
+units with any censoring, or with late entry, if no unit is known to have
+failed before the first failure at a known age and a failure or a running unit
+is later than it. It is the highest of
 
 - the peaks of the likelihood with a shape above 1 (:mod:`.offset_profile`
   finds them all);
 - the best *Exponential* with an offset, the Weibull with a shape of 1; and
 - the best *Gumbel*, the law that a Weibull tends to as its offset runs off.
 
-(``docs/proofs/offsets_mixtures.rst``, Theorem 11a.) So a peak that is higher
+(``docs/proofs/offsets_mixtures.rst``, Theorem 11a.) Where a unit is known to
+have failed by an age before the first failure at a known one, as on
+inspection data, there is a highest point over every shape or it is the best
+Gumbel's (Theorem 10b). So a peak that is higher
 than the last two is the best of all of these Weibulls, and where there is no
 peak, or a lower one, one of the last two is.
 
@@ -51,13 +55,17 @@ class Edge(NamedTuple):
     #: The least and the most that its highest log-likelihood is
     least: float
     most: float
+    #: Whether no Weibull of any shape is better than both it and every peak:
+    #: where the first known failure is not at a known age
+    of_all: bool = False
 
 
 def best_edge(dist: Any, data: Any, hr: float = 1.0) -> "Edge | None":
     """The better of the best Exponential with an offset and the best Gumbel
     on ``data``: no Weibull (``dist``) with an offset and a shape of 1 or more
     is better than both it and every peak. ``None`` for another family, and
-    where that is not known of the data.
+    where that is not known of the data. (Where the first failure is known by
+    an age alone it is the best Gumbel, and that is so of every shape.)
 
     Examples
     --------
@@ -75,15 +83,19 @@ def best_edge(dist: Any, data: Any, hr: float = 1.0) -> "Edge | None":
     known = _read(dist, data, hr)
     if known is None:
         return None
-    found = [Edge("Gumbel", *far_out(known)), _exponential(known, data)]
-    if not all(np.isfinite(edge.most) for edge in found):
+    gumbel = Edge("Gumbel", *far_out(known), known.rows.bounded)
+    if gumbel.of_all:
+        # (an Exponential is one of the Weibulls whose peaks are known)
+        return gumbel if gumbel.most < np.inf else None
+    found = [gumbel, _exponential(known, data)]
+    if not all(edge.most < np.inf for edge in found):
         return None
     return max(found, key=lambda edge: edge.most)
 
 
 def _exponential(known: _Data, data: Any) -> Edge:
     rows = known.rows
-    if np.any(rows.kind == -1):
+    if np.any(rows.kind == -1) or rows.pairs is not None:
         return _fitted_exponential(data)
     R = rows.failures
     total = (rows.d.clip(low=0.0) * rows.n).sum()

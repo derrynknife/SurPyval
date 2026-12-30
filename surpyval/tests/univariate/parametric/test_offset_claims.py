@@ -57,7 +57,17 @@ def test_no_peak_is_claimed_with_another_option(name, option):
     elif option == "zi":
         x = np.r_[0.0, X]
     _, check = _check(dist, x, **given)
+    if (name, option) == ("Weibull", "tl"):
+        # (known: tests/.../test_offset_ranges_and_entry.py)
+        assert "8a" in check.theorem
+        return
     assert check.status != "peak"
+    if option == "tl":
+        # (that there is no highest point holds with windows too)
+        assert check.maximum_exists is False
+        assert check.theorem in ("", f"{PAGE}: Theorem 5")
+        assert not check.exists_theorem
+        return
     assert PAGE not in f"{check.theorem} {check.exists_theorem}"
 
 
@@ -68,8 +78,12 @@ def test_windows_and_other_rows_are_not_read_as_failures():
     pairs = np.column_stack([X, X + 1])
     ranges = surv.SurpyvalData(pairs, c=np.full(X.size, 2))
     for data in (windows, ends, ranges):
-        for name in ("Weibull", "LogNormal", "LogLogistic", "Gamma"):
+        for name in ("LogNormal", "LogLogistic", "Gamma"):
             assert offset_verdict(getattr(surv, name), data) is None
+    # (a Weibull's are known but where a window ends)
+    assert offset_verdict(surv.Weibull, ends) is None
+    assert offset_verdict(surv.Weibull, windows).least_shape == 1.0
+    assert offset_verdict(surv.Weibull, ranges).bounded
     for data in (windows, ends, ranges, running):
         assert formula_peak(surv.Gamma, data) is None
         assert peak_in_sight(surv.Gamma, data) is None

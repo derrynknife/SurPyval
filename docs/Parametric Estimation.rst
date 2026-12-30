@@ -1169,13 +1169,15 @@ worth knowing what they are, because they explain the warnings you may see.
    it nothing changes, and ``model.maximum_check()`` uses the same method on
    request.
 
-   *A Weibull with an offset.* Its likelihood has no highest point: with a
-   shape below 1 it rises without limit as the offset closes on the first
+   *A Weibull with an offset.* Where the first failure is at a known age its
+   likelihood has no highest point: with a
+   shape below 1 it rises without limit as the offset closes on that
    failure. What can be found, and proven, is every peak, and that nothing
    with a shape of 1 or more is above the highest of them
-   (:doc:`/proofs/offsets_mixtures`, Theorems 8 to 11a). ``fit(...,
-   offset=True, solve=True)`` does that for failures, units still running and
-   units found failed after the first failure, without truncation:
+   (:doc:`/proofs/offsets_mixtures`, Theorems 8 to 11b). ``fit(...,
+   offset=True, solve=True)`` does that for data with any censoring and no
+   truncation, and for failures and units still running with late entry
+   (``tl``):
 
    .. jupyter-execute::
 
@@ -1194,7 +1196,23 @@ worth knowing what they are, because they explain the warnings you may see.
    a ``Gumbel``. Where the highest peak is above the best of both,
    ``solution.best_of`` names the shapes of which the fit is proven the best.
    Where it is not, a warning names the law that is better, and where there
-   is no peak at all the refusal does. It takes about 0.6 seconds on 5 to 30
+   is no peak at all the refusal does.
+
+   Where units were only looked at now and then, the first failure is known by
+   an age alone. The likelihood then falls without limit as the offset closes on
+   that age, so there is a best answer over every shape, or none but the
+   ``Gumbel``, and ``solve=True`` proves which:
+
+   .. jupyter-execute::
+
+    looks = [[20, 22], [22, 24], [24, 26], [26, 28], [28, 30], [30, 32]]
+    solved = surv.Weibull.fit(looks, n=[3, 8, 9, 6, 3, 1], offset=True, solve=True)
+    print(solved.solution)
+
+   With late entry the peaks with a shape of 1 or more are found and counted;
+   there can be others with a shape below 1, and ``solution`` says so.
+
+   It takes about 0.6 seconds on 5 to 30
    different ages, where a search takes 0.3, and 3 seconds on 1,000. After a
    search ``model.maximum_check()`` and ``solution.count_optima()`` say the
    same on request.

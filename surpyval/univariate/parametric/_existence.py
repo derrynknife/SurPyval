@@ -52,6 +52,7 @@ from .fitters.no_ceiling import (
     mixture_has_no_ceiling,
     offset_has_no_ceiling,
 )
+from .fitters.offset_verdict import theorems_of_shapes
 from .fitters.one_peak import has_one_peak
 from .fitters.share_proof import by_tangents
 from .fitters.windowed_check import (
@@ -330,7 +331,7 @@ def _theorem_of_offset(model: Any, data: Any) -> str:
     name = type(model.dist).__name__
     kinds = kinds_of_data(data, (-np.inf, np.inf))
     if name in ("Weibull_", "LogNormal_", "LogLogistic_", "Gamma_"):
-        number = 5 if kinds.isdisjoint({"entry", "end"}) else 0
+        number = 5
     elif name in ("Exponential_", "Rayleigh_"):
         number = 2 if kinds <= {"exact", "right"} else 0
         if name == "Exponential_" and _ranges_end_later(data, kinds):
@@ -532,6 +533,9 @@ def _solved_directly(model: Any) -> str:
     dist, data = model.dist, model.surv_data
     if dist.name == "Uniform":
         return direct_uniform.theorem_of(model)
+    if model.offset:
+        # (a Weibull's, on data with a highest point: ``_solved_offset``)
+        return theorems_of_shapes(data)
     gompertz = type(dist).__name__ == "Gompertz_"
     if type(dist).__name__ in _LARGER:
         # (one that was solved for: ``_solved_shapes``)

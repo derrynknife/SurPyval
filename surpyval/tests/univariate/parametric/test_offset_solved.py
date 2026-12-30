@@ -196,7 +196,7 @@ def test_the_best_gumbel_is_that_of_the_fit():
 
 @pytest.mark.parametrize(
     "given",
-    [{"tl": 5}, {"tr": 60}, {"lfp": True}, {"fixed": {"beta": 2.0}}],
+    [{"tr": 60}, {"tl": 5, "tr": 60}, {"lfp": True}, {"fixed": {"beta": 2.0}}],
     ids=str,
 )
 def test_it_is_refused_where_no_method_is_known(given):

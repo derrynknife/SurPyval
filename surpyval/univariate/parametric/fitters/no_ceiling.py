@@ -38,6 +38,10 @@ _WITH_AN_OFFSET: "dict[str, tuple[int, ...]]" = {
 #: (Not claimed where any parameter is held.)
 _WITH_AN_OFFSET_FREE = ("GeneralizedGamma_", "GeneralizedF_")
 
+#: Those for which it is proven with a unit known to have failed by the first
+#: failure's own age (``docs/proofs/offsets_mixtures.rst``, Theorem 5)
+_BY_THEN = ("Weibull_", "Gamma_", "LogLogistic_", "LogNormal_")
+
 #: The families that can gather at any one time, so that one part of a
 #: mixture can shrink onto a single failure. (Not an Exponential, a
 #: Rayleigh or a Hypoexponential, whose spread goes with their mean, nor a
@@ -70,9 +74,11 @@ def offset_has_no_ceiling(
 ) -> bool:
     """Whether the likelihood of ``dist`` with an offset grows without end
     on ``data`` as the offset closes on the first failure: that is exact,
-    and no unit is known to have failed by then (whose probability would
-    fall to 0). The zeros of a zero-inflated fit (``zi``) are the zero
-    share's, and do not hold the offset back.
+    and no unit is known to have failed before then (whose probability would
+    fall to 0; that of one known to have by then falls more slowly than the
+    first failure's density grows, for a shape near 0). The zeros of a
+    zero-inflated fit (``zi``) are the zero share's, and do not hold the
+    offset back.
 
     Examples
     --------
@@ -103,6 +109,8 @@ def offset_has_no_ceiling(
     if not failed.size:
         return False
     known_by = np.concatenate([data.x_l, data.x_ir])
+    if family in _BY_THEN:
+        return bool(np.all(known_by >= failed.min()))
     return bool(np.all(known_by > failed.min()))
 
 

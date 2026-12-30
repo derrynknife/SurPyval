@@ -59,6 +59,7 @@ class OptimaCount(NamedTuple):
     ``number`` is the number, or ``None``. ``how`` is ``"exactly"`` or ``"at
     most"``, which are proven, by the ``theorem`` named; ``"at least"``, for
     those that a search found; or ``"not known"``. ``why`` says it in words.
+    ``of`` says which optima are counted, where that is not all.
 
     Examples
     --------
@@ -74,6 +75,7 @@ class OptimaCount(NamedTuple):
     how: str
     why: str = ""
     theorem: str = ""
+    of: str = ""
 
     def __str__(self) -> str:
         if self.number is None:
@@ -81,7 +83,11 @@ class OptimaCount(NamedTuple):
         if self.how == "at least":
             more = ", not known whether more" if self.number == 1 else ""
             return f"at least {self.number} found{more}"
-        return f"{self.how} {self.number}, proven ({self.theorem})"
+        return f"{self.how} {self._them}, proven ({self.theorem})"
+
+    @property
+    def _them(self) -> str:
+        return f"{self.number} {self.of}".rstrip()
 
 
 #: The states of a fit that ended at no optimum of its likelihood
@@ -99,6 +105,17 @@ def _is_proven(count: "OptimaCount | None") -> bool:
     return count is not None and (
         count.how in ("exactly", "at most") and is_read(count.theorem)
     )
+
+
+def _as_read(count: OptimaCount) -> OptimaCount:
+    """``count``, which is no proven number where nobody has read the proof
+    yet: only that so many were found."""
+    if count.how not in ("exactly", "at most") or is_read(count.theorem):
+        return count
+    why = f"the proof is written, and not read yet ({count.theorem})"
+    if count.how == "at most":
+        return OptimaCount(None, "not known", why)
+    return OptimaCount(count.number, "at least", why, "", count.of)
 
 
 #: What has the optima, in words, by the measure
@@ -178,11 +195,13 @@ class HasOptima:
         """The number, for a print."""
         known = self._remembered()
         if self._fit_at_none and known is not None:
-            return f"{known.how} {known.number}, proven; the fit is at none"
+            return f"{known.how} {known._them}, proven; the fit is at none"
+        if known is not None and known.of:
+            return f"{known.how} {known._them}, proven"
         if self._one_optimum_by() or (known is not None and known.number == 1):
             return "1, and no more by a theorem"
         if known is not None:
-            return f"{known.how} {known.number}, proven"
+            return f"{known.how} {known._them}, proven"
         return f"{self._n_optima} found, and there can be more"
 
     def _optima_to_save(self, again: bool = False) -> dict:
@@ -213,6 +232,8 @@ class HasOptima:
             entry["optima"] = {"number": number, "how": known.how}
             if known.theorem:
                 entry["optima"]["theorem"] = known.theorem
+            if known.of:
+                entry["optima"]["of"] = known.of
             if self._fit_at_none:
                 entry["optima"]["fit_at_none"] = True
         return entry
@@ -248,6 +269,7 @@ class HasOptima:
                 str(entry["how"]),
                 _AS_FOUND,
                 str(entry["theorem"]),
+                str(entry.get("of", "")),
             )
 
 
@@ -437,7 +459,7 @@ side.
         counted = getattr(self._model, by, None)
         count = OptimaCount(None, "not known", _NO_SEARCH)
         if counted is not None:
-            count = counted()
+            count = _as_read(counted())
         at_one = self.status in (*PASSED_CHECKS, "local maximum")
         looked = getattr(self._model, "_n_optima", None) is not None
         if count.number is None and at_one and not looked:

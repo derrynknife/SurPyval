@@ -187,10 +187,15 @@ def test_the_answer_moves_with_the_unit_and_the_origin():
 def test_what_is_not_covered():
     fits = [
         (surv.Gamma, surv.SurpyvalData([1, 2, 3.0])),
-        (surv.Weibull, surv.SurpyvalData([1, 2, 3.0], tl=[0.5, 0, 1])),
-        (surv.Weibull, surv.SurpyvalData([1, [2, 5], 3.0], c=[0, 2, 0])),
+        (surv.LogNormal, surv.SurpyvalData([1, 2, 3.0], tl=[0.5, 0, 1])),
+        (surv.LogNormal, surv.SurpyvalData([1, [2, 5], 3.0], c=[0, 2, 0])),
+        (surv.LogNormal, surv.SurpyvalData([2, 3, 4.0], c=[-1, 0, 0])),
         (surv.Weibull, surv.SurpyvalData([2, 2, 2.0])),
-        (surv.Weibull, surv.SurpyvalData([2, 3, 4.0], c=[-1, 0, 0])),
+        (surv.Weibull, surv.SurpyvalData([1, 2, 3.0], tr=[4, 5, 6.0])),
+        (
+            surv.Weibull,
+            surv.SurpyvalData([1, [2, 5], 3.0], c=[0, 2, 0], tl=[0.5, 0, 1]),
+        ),
     ]
     for dist, data in fits:
         assert highest_peak(dist, data) is None

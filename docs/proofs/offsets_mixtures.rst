@@ -34,15 +34,21 @@ Solution" are called *P.Lemma 1*, *P.Theorem 2* and so on.
      - exactly when, but for a tie (Theorem 3)
      - the most is not known
      - proven
-   * - Weibull, LogNormal, LogLogistic, Gamma with an offset
+   * - Weibull, LogNormal, LogLogistic, Gamma with an offset, the first failure at a known age
      - never (Theorem 5)
      - no limit (6 to 7a); a Gamma: not known
      - the highest peak, or that there is none
    * - Weibull with an offset, a shape of 1 or more
      - a finite upper limit: the highest of the peaks, the best Exponential with an offset
        and the best Gumbel (Theorem 11a)
-     - all found, one by one (8 to 11)
+     - all found, one by one (8 to 11b)
      - proven, where the highest peak is above the other two
+   * - Weibull with an offset, a unit known to have failed before any failure at a known age, as on
+       inspection data
+     - where Theorem 10b holds, exactly when a peak is as high as the best Gumbel or higher
+       (Theorem 11b)
+     - all found, one by one (8 to 11b)
+     - proven, over every shape
    * - Known hazard ratio
      - as without it
      - one
@@ -319,16 +325,19 @@ fit is reported as ``maximum_gap``.
 An offset, where the likelihood has no limit
 --------------------------------------------
 
-**Theorem 5.** *Without truncation, let there be an exact failure, and let every unit found
-failed by an age, and every interval, end after* :math:`x_1`. *Then the likelihood of a Weibull,
-LogNormal, LogLogistic or Gamma with an offset has no upper limit.*
+**Theorem 5.** *Let there be an exact failure, and let every unit found failed by an age, and every
+interval, end at* :math:`x_1` *or after. Then the likelihood of a Weibull, LogNormal, LogLogistic or Gamma
+with an offset has no upper limit. That is so with truncation too, where a unit still running, or found
+failed, inside a window is the interval up to the window's end, or from its start.*
 
 *Proof.* Let the offset be :math:`x_1 - v`, :math:`v \to 0`, and :math:`n_1` the
 count of the failures at :math:`x_1`.
 
 *Weibull, LogLogistic, Gamma.* Hold the scale and a shape :math:`\beta < 1`. Near 0
 the density is a positive constant times :math:`w^{\beta - 1}`, so the failures at
-:math:`x_1` add :math:`n_1 (1 - \beta) \log(1 / v)` and a bounded term. Every other
+:math:`x_1` add :math:`n_1 (1 - \beta) \log(1 / v)` and a bounded term. The :math:`m` ranges that end at
+:math:`x_1`, whose start the offset comes past, have a chance of a constant times :math:`v^\beta`, and add :math:`- m \beta \log(1 / v)`: together
+that is above 0 for :math:`\beta < n_1 / (n_1 + m)`. Every other
 row's chance or density tends to a finite number above 0: a later failure's density
 at a positive age, a running unit's survival, and the chance of a range that ends
 after :math:`x_1`. So the sum goes to infinity.
@@ -338,13 +347,18 @@ failure at :math:`x_1` adds :math:`-\log q + q - \tfrac12` and a constant. A lat
 one, at the age :math:`d` from :math:`x_1`, has :math:`\log(d + v) / q \to 0` and
 adds :math:`-\log q` and a bounded term. A running unit's :math:`z = \log(w) / q`
 tends to 0 and its chance to a half or more (it is 1 for one behind the offset), and
-so does that of a unit found failed by an age. An interval's chance is at least a
+so does that of a unit found failed by an age (by :math:`x_1` itself it is that of :math:`z < -1`). An interval's chance is at least a
 constant over :math:`q`. So the sum is at least :math:`n_1 q - N \log q` less a
-constant, which goes to infinity. :math:`\blacksquare`
+constant, which goes to infinity.
+
+*With windows* each row's likelihood is divided by the chance of its window, which is above 0, as the row's own
+is, and at most 1. So the log-likelihood is at least that of the same rows without their windows.
+:math:`\blacksquare`
 
 So no best answer exists on any such data. What a fit can be is at a peak, and what
 can be proven of the data is how many there are. Where a unit is known to have failed
-by :math:`x_1` or before, the theorem does not apply, and nothing is claimed.
+before :math:`x_1`, the theorem does not apply: for a Weibull see Theorem 10b, and for the others
+nothing is claimed.
 
 Let :math:`v > 0` be the distance of the offset from :math:`x_1`, and :math:`P(v)`
 the highest log-likelihood with it held. For the first three families, on exact
@@ -665,15 +679,21 @@ c_{\min} \log(W / w)`, and :math:`H(z) \le H(Z) (w / W)^p`. Now :math:`x^p \le 1
 1` for :math:`p \ge 1`. The term is :math:`\log \bar G(z)`, :math:`z` falls with
 :math:`w`, and it is 0 at :math:`w = 0`. :math:`\blacksquare`
 
-(:math:`W \le 1` holds in both charts, as such a unit has :math:`d < 0`.) Such units are left out
-of the sums of Theorem 8, where they only add to :math:`m`, and their slopes in :math:`t` and
-:math:`s` are added to the errors. On a cell with one, :math:`L` is not smooth where it is passed.
+(:math:`W \le 1` holds in both charts, as such a unit has :math:`d < 0`.) So Theorem 8 can be used on a
+cell with such units. Let :math:`M = M^0 + E`, where :math:`E` is what they add, let :math:`m, k, f` be those of
+:math:`M^0`, and let :math:`|E_e| \le \varepsilon` for :math:`|e| \le r` at every offset of the cell. If
+:math:`(f + k h + \varepsilon) / m < r`, then on :math:`|e| = r` it is :math:`e \cdot M_e \le r (f + k h +
+\varepsilon - m r) < 0`, so the highest point on the ball is inside it, and stationary; and there :math:`0 = e^*
+\cdot M_e(e^*, s) \le |e^*| (f + k h + \varepsilon) - m |e^*|^2`, so it is within :math:`(f + k h +
+\varepsilon) / m`. It is the best :math:`t`, as :math:`L` is concave in :math:`t`. Nothing is asked of the
+curvature of :math:`E`. And :math:`P'(s) = M_s(e^*, s)` is :math:`M^0_s(0, s_0)` but for at most :math:`k |e^*| + h \max(|B_1|, |B_2|)`,
+with the :math:`B` of :math:`M^0`, and the bound on :math:`E_s`. On a cell with one, :math:`L` is not smooth where it is passed.
 There only a sign of :math:`P'` is claimed, never one of :math:`P''`: it holds at every offset but
 the passing itself, where :math:`P` is continuous, so :math:`P` still rises or falls all over the
 cell.
 
 **Theorem 10.** (The corner.) *Let* :math:`n_1` *be the count of the failures at*
-:math:`x_1`, *and* :math:`A \ge 0` *at least the slope in* :math:`e`, *for* :math:`0 < e
+:math:`x_1`, *to which units found failed by* :math:`x_1` *do not count, and* :math:`A \ge 0` *at least the slope in* :math:`e`, *for* :math:`0 < e
 \le e_1 < 1/3`, *of the profile without the terms named in the proof. If* :math:`e_1 R -
 n_1 + e_1^2 A < 0`, *the likelihood rises all the way from* :math:`e_1` *to the first
 failure.*
@@ -687,14 +707,14 @@ below 0 for every :math:`e \le e_1` if it is for :math:`e_1`. And :math:`e` fall
 the offset comes to the first failure. :math:`\blacksquare`
 
 :math:`A` is Theorem 8's bound on one cell :math:`[0, e_1]`. There :math:`y = -1` for the
-first failures. For a later age :math:`y` is convex in :math:`e`, so highest at an end, and it is at
+first failures and all that is known of :math:`x_1`. For a later age :math:`y` is convex in :math:`e`, so highest at an end, and it is at
 least :math:`\min(0, e_1 \log d)`, as :math:`d + v \ge d`; :math:`y' = \log w + v / (e w)` and :math:`0 \le y'' \le
 v / (e^3 w)`, bounds that rise with :math:`e` while :math:`1 / e > 3 / (1 - v / w)`,
 which :math:`1 / e \ge 4` and :math:`v / w \le 10^{-3}` make sure of.
 
 **Theorem 11.** *If the cells of the far and near charts each have a sign of*
 :math:`P'` *all over, or a sign of* :math:`P''` *all over and signs of* :math:`P'` *at
-both ends, and Theorem 10 holds from the last, then every peak of the likelihood is
+both ends, if these signs agree wherever two cells meet, and if Theorem 10 holds from the last, then every peak of the likelihood is
 known: one on each cell of the second kind on which* :math:`P'` *goes from above 0 to
 below, and no other. A fit is below the highest peak by at most*
 
@@ -706,7 +726,10 @@ below, and no other. A fit is below the highest peak by at most*
 log-likelihood* :math:`L_j`, *the slope* :math:`g_j` *of the profile at* :math:`s_j` *and
 the least* :math:`B_j` *that* :math:`-P''` *is on the cell.*
 
-*Proof.* On a cell of the second kind :math:`P'` is monotone. The rest is Theorem 8:
+*Proof.* On a cell of the second kind :math:`P'` is monotone. Where two cells meet :math:`P` is
+continuous and :math:`P'` has one sign on both sides, so there is no peak there. (Without that there could be:
+where an age is passed just there :math:`P'` can jump. A sign at an offset at which an age is passed is one of
+the slopes on both sides.) The rest is Theorem 8:
 :math:`P(s_j) \le L_j + f_j^2 / (2 m_j)`, as :math:`-M_{ee} \ge m_j` on the way to the
 best :math:`t`, and :math:`P` rises from :math:`s_j` by at most :math:`g_j^2 / (2 B_j)`.
 :math:`\blacksquare`
@@ -741,15 +764,336 @@ H^{-2}`), :math:`D - l(1 / \tau)` rises with :math:`q` by :math:`f - f / 4 - \tf
 \cdot \tfrac54 \cdot \tfrac f4 > \tfrac f4`. It passes 0 once at most, from below, so
 there is no peak there. With the cells before it, all peaks are known.
 
+Intervals and late entry
+~~~~~~~~~~~~~~~~~~~~~~~~
+
+*For a Weibull* the cover also takes three more kinds of data: units found failed between two ages :math:`p
+< q` beside those above; units found failed by an age, or between two, before the first failure at a known
+one, or with no failure at a known age at all, as on *inspection data*; and exact failures and running units
+of which some entered late, at an age :math:`l` below their last (these without ranges). Here :math:`x_1` is
+the *first known failure*: the first age at which a unit is known to have failed, or by which one is. The
+far and near charts are as before. What is new is which :math:`(a, b)` is the best, what a row is when the
+offset passes :math:`p` or :math:`l`, that there can be a peak just there, and what is known next to
+:math:`x_1`.
+
+*Intervals.* The term of a range is concave in :math:`(a, b)` (P.Lemma 1), so Theorem 8 holds as it stands.
+Let :math:`z = a + b y(q)`, :math:`x = a + b y(p)` and :math:`w = z - x`, and
+
+.. math::
+
+    u = e^x , \quad D = e^z - e^x = e^z (1 - e^{-w}), \quad k = \frac{1}{e^w - 1} = \frac uD, \quad p_D = \frac{D}{e^D - 1}, \quad P_D =
+    p_D + D ,
+
+so that :math:`u` and :math:`u + D` are the cumulative hazards at the two ages. The term is :math:`-u +
+\log(1 - e^{-D})`. With :math:`d \log D = dz + k \, dw`, :math:`dk = -k (1 + k) dw` and :math:`D \, p_D' =
+-p_D (P_D - 1)` its first derivative in a direction and minus its second are
+
+.. math::
+
+    -u \, dx + p_D (dz + k \, dw) , \qquad u \, dx^2 + p_D (P_D - 1) (dz + k \, dw)^2 + k (1 + k) p_D \, dw^2 .
+
+The second is a sum of squares, as :math:`P_D \ge 1`: nothing cancels in it, and the term is concave. With
+:math:`z` and :math:`w` as the coordinates it is :math:`-\partial_{zz} = u + p_D (P_D - 1)`,
+:math:`-\partial_{zw} = - k P_D (1 - p_D)` and :math:`-\partial_{ww} = k P_D (1 + k p_D)`. Here :math:`p_D`
+falls from 1 to 0 as :math:`D` rises, :math:`P_D` rises from 1, and :math:`k` falls with :math:`w`. And
+:math:`y(q) - y(p)` is worked out as one number: :math:`\log(1 + (q - p) / (p - \gamma))` in the near chart,
+and :math:`q - p` times the mean of :math:`1 / (1 + s d)` between the ages in the far one.
+
+**Theorem 8a.** (Late entry.) *On exact failures and running units, some of which entered late, let*
+:math:`N(t)` *be the count of the units watched at the age* :math:`t`, *so that* :math:`N \ge 0`. *At an
+offset* :math:`\gamma < x_1` *the log-likelihood of a Weibull has one stationary point* :math:`(a, \beta)`,
+:math:`\beta > 0`, *at most. If there is one it is the highest point there. If*
+
+.. math::
+
+    G(\gamma) = \frac1R \sum_F n_i \log(x_i - \gamma) - \frac{\int_\gamma^\infty N(t) \log(t - \gamma) \, dt}{\int_\gamma^\infty
+    N(t) \, dt}
+
+*is below 0, that point has* :math:`\beta < 1`, *and if it is above 0 it has* :math:`\beta > 1`.
+
+*Proof.* The cumulative hazard taken over all the rows is :math:`e^a A(\beta)`, with
+
+.. math::
+
+    A(\beta) = \sum n_i \left( (x_i - \gamma)_+^\beta - (l_i - \gamma)_+^\beta \right) = \beta \int_\gamma^\infty N(t) (t -
+    \gamma)^{\beta - 1} dt > 0 ,
+
+as the first failure was watched up to :math:`x_1 > \gamma`. The log-likelihood is :math:`R (a + \log \beta)
++ (\beta - 1) \sum_F n_i \log(x_i - \gamma) - e^a A(\beta)`. For each :math:`\beta` it has one best :math:`a
+= \log(R / A)`, the only one where its slope in :math:`a` is 0, and there it is
+
+.. math::
+
+    Q(\beta) = (\beta - 1) \sum_F n_i \log(x_i - \gamma) - R \log \int_\gamma^\infty N(t) (t - \gamma)^{\beta - 1} dt + R \log R - R .
+
+The integral is finite for :math:`\beta > 0`, and its log is strictly convex in :math:`\beta`: its second
+derivative is the variance of :math:`\log(t - \gamma)` under the density proportional to :math:`N(t) (t -
+\gamma)^{\beta - 1}`, which is above 0. So :math:`Q` is strictly concave and has one stationary point at
+most, its highest. The stationary points of the log-likelihood are those of :math:`Q`, each with its
+:math:`a`. And :math:`Q'(1) = R \, G(\gamma)`: as :math:`Q'` falls, it is above 0 where the point is beyond
+1, and below 0 where it is before. :math:`\blacksquare`
+
+So in Theorem 8 "the highest of all :math:`t`, and the only one" holds of these rows too, though :math:`L`
+is not concave in :math:`t` everywhere: the point inside the ball is stationary, and Theorem 8a says that
+there is no other. Its proof uses the concavity on the ball alone for the rest. (So does what is said below
+Theorem 9 of an age that is passed.) An entry is a running unit
+with the count :math:`-n_i`, which takes from the sum for :math:`m`.
+
+No peak has the shape 1 itself, so those with a shape of 1 or more are those above it. For let there be one at
+:math:`\gamma_0`. The best Exponential with the offset :math:`\gamma` has the height :math:`R (\log(R / \int_\gamma N)
+- 1)`, which does not fall as :math:`\gamma` rises, and :math:`P` is at least that and at :math:`\gamma_0`
+equal to it. So as :math:`P` is no higher just beyond :math:`\gamma_0` they are equal on a stretch, on which
+:math:`N = 0` and :math:`G = 0`. But :math:`G` is analytic there in :math:`\gamma`, and so 0 in the
+half-plane above the real line too; and near :math:`x_1` its first sum has no limit, while the integral has.
+
+The integrals are sums over the ages: with :math:`\delta = 1` for the age at which a unit was last seen and
+:math:`-1` for that at which it entered, or for the offset where it was there from the start or entered
+before it,
+
+.. math::
+
+    \int N(t) \, y(t) \, dt = \sum \delta \, n \, \Psi , \qquad \Psi_{\text{near}} = w (\log w - 1) , \qquad \Psi_{\text{far}} = \int_0^d \frac{\log(1 + s
+    x)}{s} dx = \frac{(1 + s d) \log(1 + s d) - s d}{s^2} ,
+
+at the ages, each no earlier than the offset, where :math:`\Psi_{\text{near}} = 0` and
+:math:`\Psi_{\text{far}} = 1 / s^2`. (:math:`y` in the far chart is :math:`\log(t - \gamma)` times :math:`1
+/ s` and a constant, which :math:`G` does not see but for the factor.) On a cell each :math:`\Psi` is
+monotone in the chart's coordinate, but for :math:`w (\log w - 1)`, which is least at :math:`w = 1`, and for
+an age that the offset passes on it: that has its highest :math:`\Psi_{\text{far}}`, :math:`d^2`, at the
+passing. At :math:`s = 0`, :math:`y = d`, and :math:`G < 0` says that the best :math:`b` of the Gumbels is
+below 0.
+
+**Theorem 9a.** (An age of entry, or the start of an interval, that the offset passes.) *An entry's term is
+minus that of a running unit there: the bounds of Theorem 9 hold of it, and it only falls as the offset
+comes in. For an interval, once the offset is past* :math:`p` *the unit is one found failed by* :math:`q`.
+*Before that its term is that of such a unit and* :math:`E = \log\bigl(1 - (1 - e^{-u}) / (1 - e^{-u -
+D})\bigr)`, *whose slope in* :math:`z(p)`, *with* :math:`z(q)` *held, is* :math:`-k_D u`, :math:`k_D = 1 /
+(1 - e^{-D})`, *and in* :math:`z(q)`, *with* :math:`z(p)` *held, between 0 and* :math:`k_D u`. :math:`E \to
+0` *as the offset comes to* :math:`p`.
+
+*Proof.* The entry's term is :math:`+ H(l)`. For the interval, :math:`e^{-u} - e^{-u - D}` over :math:`1 -
+e^{-u - D}` is :math:`1 - (1 - e^{-u}) / (1 - e^{-u - D})`. The slope of :math:`\log(e^{-u} - e^{-v})`,
+:math:`v = u + D`, in :math:`\log u` is :math:`-u e^{-u} / (e^{-u} - e^{-v}) = -k_D u`, and the other term
+has none. In :math:`\log v` it is :math:`v / (e^D - 1)`, less :math:`v / (e^v - 1)` of the other term:
+
+.. math::
+
+    \frac{v}{e^D - 1} - \frac{v}{e^v - 1} = \frac{v e^D (e^u - 1)}{(e^D - 1)(e^v - 1)} = k_D (e^u - 1) \frac{v}{e^v - 1} \le k_D u ,
+
+as :math:`x / (e^x - 1)` falls and :math:`v \ge u`. And :math:`u \to 0` at the passing while :math:`D` tends
+to the hazard up to :math:`q`, which is above 0. :math:`\blacksquare`
+
+So with :math:`u` in the place of Theorem 9's :math:`H(z)` its bounds give the errors that the passing adds,
+times :math:`k_D` at the least :math:`D` on the cell: to the slopes in :math:`(a, b)`, for the two ages
+together, at most :math:`k_D u` in :math:`a` and :math:`k_D u (|y(p)| + |y(q)|)` in :math:`b`; and to the
+slope in the chart's coordinate, by :math:`z(p)` upwards alone, as the offset comes in, and by :math:`z(q)`
+either way. As for a running unit only a sign of :math:`P'` is claimed on such a cell, at every offset but
+the passing.
+
+**Theorem 9b.** (A peak at an age that the offset passes.) *On data without late entry let the offset pass
+one age* :math:`p < x_1` *on a cell of a chart, inside it, at which units were last seen running or
+intervals start. Let* :math:`L_0` *be the log-likelihood of the rows as they are beyond* :math:`p`, *without
+those units and with those intervals as units found failed, and let its profile* :math:`P_0` *fall all over
+the cell. (a) If before* :math:`p` *and at it every best shape is below 1, and* :math:`\partial_s^2 L > 0` *at the
+best* :math:`(a, b)`, *then* :math:`P` *has on the cell exactly one peak, at* :math:`p`, *and one valley
+before it if* :math:`P' < 0` *at the start of the cell, else none. (b) If before* :math:`p` *and at it every
+best shape is above 1, and* :math:`P'' < 0` *before it*, *then* :math:`P` *has on the cell one peak, before* :math:`p`, *if*
+:math:`P' > 0` *at its start, and else none.*
+
+*Proof.* From :math:`p` on :math:`P = P_0` falls, and :math:`P` and the best :math:`(a, b)` are continuous at
+:math:`p`. So close to it the best shapes stay away from 1. Before it let
+:math:`w` be the time to :math:`p`, and :math:`X = L - L_0`. A running unit's part of :math:`X` is
+:math:`-u`, :math:`u = e^a w^\beta`, whose slope in the offset is :math:`\beta e^a w^{\beta - 1}`; an
+interval's is :math:`E` of Theorem 9a, with that times :math:`k_D \ge 1` and a part that tends to 0 with
+:math:`u`. (a) :math:`P'' = \partial_s^2 L + c^T M^{-1} c \ge \partial_s^2 L > 0`, with :math:`M` minus the
+second derivative in :math:`(a, b)`, which is positive definite, and :math:`c` the mixed one. So :math:`P'`
+rises up to :math:`p`. As :math:`w \to 0` it tends to :math:`\infty`, as :math:`\beta < 1`. So :math:`P`
+rises just before :math:`p`, and before that :math:`P'` has passed 0 once if it is below 0 at the start,
+else not at all. (b) :math:`P'` falls up to :math:`p`, where it tends to :math:`P_0' < 0`, as
+:math:`w^{\beta - 1} \to 0`. So it passes 0 once if it is above 0 at the start, else not at all.
+:math:`\blacksquare`
+
+*The bounds for it.* Let :math:`y(p) = c \log w` as in Theorem 9, with :math:`\beta = b c`, a prime for the
+slope in the chart's coordinate, and let :math:`w \le W < 0.3` on the cell. With :math:`(a, b)` held
+
+.. math::
+
+    -\partial_s^2 u = u \beta \frac{w'^2}{w^2} (1 - \beta - \rho) , \qquad |\rho| \le \rho_1 + \beta \rho_2 ,
+
+where in the near chart :math:`\rho_1 = W / v` and :math:`\rho_2 = 0`, as :math:`w' = -v` and :math:`w'' =
+v`; and in the far one, where :math:`w = 1 + s d`, :math:`c = 1 / s` and so :math:`s d = -(1 - w)`, with
+:math:`g = 1 / (1 - W)` and :math:`\lambda = g W |\log W|`, :math:`\rho_1 = 2 g W + 2 g W \lambda` and
+:math:`\rho_2 = 2 \lambda + \lambda^2`. (:math:`w |\log w|` rises up to :math:`w = 1 / \mathrm e`.) And
+:math:`|b y(p)'| \le \beta (|w'| / w) (1 + \lambda)`, :math:`\lambda = 0` in the near chart.
+
+For an interval let :math:`E_x` be the slope of :math:`E` in :math:`x = \log u` and :math:`E_z` that in
+:math:`z = \log(u + D)`, each with the other held. With :math:`V = u + D`, :math:`j = 1 / (e^D - 1)` and so
+:math:`k_D = 1 + j`, Theorem 9a gives :math:`E_x = -k_D u` and :math:`0 \le E_z \le k_D u`. Once more,
+
+.. math::
+
+    E_{xx} = -k_D u (1 + j u) , \quad E_{xz} = k_D u \, j V , \quad |E_{zz}| \le u \, j (1 + j) V \bigl(1 + V (1 + 2 j)\bigr) ,
+
+where the last is as :math:`E_{zz}` is the difference between :math:`D` and :math:`V` of :math:`V / (e^D -
+1) - V^2 e^D / (e^D - 1)^2` with the factor :math:`V` held, whose slope in :math:`D` is :math:`-j (1 + j) V
++ V^2 j (1 + j)(1 + 2 j)`, and :math:`j` falls with :math:`D`. The second derivative of :math:`E` along the
+chart is :math:`E_{xx} x'^2 + 2 E_{xz} x' z' + E_{zz} z'^2 + E_x x'' + E_z z''`. So over :math:`k_D u \beta
+w'^2 / w^2` it is :math:`1 - \beta (1 + j u) - \rho`, with :math:`|\rho| \le \rho_1 + (1 + j u) \beta
+\rho_2` and beside it at most
+
+.. math::
+
+    2 j V |z'| \frac{W}{|w'|} (1 + \lambda) + \frac{W^2}{\beta w'^2} \Bigl( |z''| + j (1 + j) V \bigl(1 + V (1 + 2 j)\bigr) z'^2 \Bigr) .
+
+As :math:`u / w^2 = e^a w^{\beta - 2}` is least at :math:`w = W` for :math:`\beta < 2`, that bounds
+:math:`\partial_s^2 X` from below in (a), where the bracket is above 0, and from above in (b), where it is
+below 0. With :math:`\partial_s^2 L_0` over the cell this is (a). For (b) :math:`c^T M^{-1} c` has to be
+bounded too (with :math:`c`, like :math:`\partial_s^2 L`, at a held :math:`(a, b)`, not along the line of
+Theorem 8). The mixed derivatives of :math:`X` have the same factors, with :math:`w^{\beta - 1}` and
+:math:`w^{\beta - 1} |\log w|` for which Theorem 9 has the bounds, :math:`p = \beta - 1`. And :math:`M` is
+at least that of :math:`L_0` less :math:`u (1 + k_D) (da + y(q) \, db)^2` for each such interval: the least
+over :math:`dw` of an interval's form is :math:`dz^2` times :math:`u + p_D (P_D - 1) - k P_D (1 - p_D)^2 /
+(1 + k p_D)`, at least :math:`p_D (P_D - 1) - k_D u`, as :math:`k P_D = k_D u`; and :math:`p_D (P_D - 1)`
+changes by at most :math:`u` between :math:`D` and :math:`V`. (It is :math:`S - p_D` with :math:`S = (h /
+\sinh h)^2`, :math:`h = D / 2`. :math:`S` falls with :math:`D` by at most :math:`(h / \sinh h)(h \cosh h -
+\sinh h) / \sinh^2 h \le h / (\cosh h + 1) \le 1/2`, as :math:`h \cosh h - \sinh h = \int_0^h r \sinh r \,
+dr \le h (\cosh h - 1)`; and :math:`p_D` falls by at most :math:`1/2`.)
+
+**Theorem 10a.** (Next to an exact first failure.) *(a) On the rows of Theorem 5 without windows let the
+profile of a Weibull have* :math:`\beta^* \le \bar\beta < 1` *at every offset within* :math:`V` *of*
+:math:`x_1`. *Let* :math:`m` *be the count of the ranges that end at* :math:`x_1`. *If*
+
+.. math::
+
+    n_1 (1 - \bar\beta) - m \bar\beta > V \bar\beta \sum \frac{n_i}{q_i - x_1} ,
+
+*the sum over the units found failed by a later* :math:`q_i` *and the intervals up to such a* :math:`q_i`
+*that start before* :math:`x_1`, *the likelihood rises all the way from there to the first failure. (b)*
+:math:`\beta^* < \bar\beta` *at each of these offsets if there are numbers* :math:`a_1 < a_2` *such that, at
+the shape* :math:`\bar\beta` *and each of these offsets, the slope of the log-likelihood in* :math:`a` *is
+above 0 at* :math:`a_1` *and below 0 at* :math:`a_2`, *and its slope in* :math:`\beta` *is below 0 for
+every* :math:`a` *between them. (c) With late entry, where* :math:`G < 0` *at every offset within* :math:`V`
+*of* :math:`x_1`, *there is no peak with a shape of 1 or more there.*
+
+*Proof.* (a) Hold the best :math:`(a, \beta)` and let the time :math:`v` from the offset to :math:`x_1`
+grow. For a shape :math:`\beta < 1` the density :math:`f` falls with the age. So a later exact failure gets
+less likely. A running unit's :math:`-H` falls, or is 0. A range whose start the offset has not reached gets
+less likely, as its chance is the integral of :math:`f` over a stretch that moves away from the origin. A
+range whose start the offset is past is a unit found failed by :math:`q`: it adds :math:`\log(1 - e^{-H})`,
+:math:`H = e^a (q - \gamma)^\beta`, with the slope :math:`p_H \beta / (q - \gamma)`, at most :math:`\beta /
+v` for :math:`q = x_1` and :math:`\beta / (q - x_1)` for a later one. (The two agree at the passing.) The
+first failures add :math:`n_1 ((\beta - 1) \log v - e^a v^\beta)` and a constant, whose slope is at most
+:math:`-n_1 (1 - \beta) / v`. So the slope of :math:`P` in :math:`v` is at most :math:`(-n_1 (1 - \beta^*) +
+m \beta^*) / v + \beta^* \sum n_i / (q_i - x_1)`, which with :math:`\beta^* \le \bar\beta` and :math:`v \le
+V` is below 0. (b) For the shape :math:`\bar\beta` the log-likelihood is concave in :math:`a`, so its best
+:math:`a` is between the two. There its slope in :math:`\beta` is that of the highest value over :math:`a`,
+which is concave in :math:`\beta`, as the log-likelihood is in :math:`(a, \beta)`. So the best shape is
+lower. (c) Theorem 8a. :math:`\blacksquare`
+
+In (b) the slopes are bounded over all the offsets at once, from the ages' times to the offset, which are
+between :math:`d_i` and :math:`d_i + V`; the log of the first failures' is at most :math:`\log V`. That is
+what makes the slope in :math:`\beta` fall below 0 as :math:`V` gets smaller.
+
+**Theorem 10b.** (Next to a first failure known by an age alone.) *Let no unit be known to have failed at*
+:math:`x_1` *exactly or before it, and* :math:`n_0 > 0` *by it; let no unit have entered late; and let there
+be an exact failure or an interval that starts after* :math:`x_1`. *Let the offset be* :math:`v = e^{-q}`
+*before* :math:`x_1`, *past every age before it, for every* :math:`q \ge Q \ge 1`, *and the best shape at
+most* :math:`\bar\beta < 1` *there (Theorem 10a (b)). With the numbers below the likelihood falls all the
+way from* :math:`Q` *to* :math:`x_1`, *to* :math:`-\infty`, *if*
+
+.. math::
+
+    C = K - \bar\beta \Lambda - Q e^{-Q} J > 0 .
+
+*Proof.* Let :math:`(a, \beta)` be the best at such an offset, :math:`w_i` the time to an age, :math:`y_i =
+\log w_i` and :math:`H_i = e^a w_i^\beta`. Beside the :math:`n_0`, with :math:`p_0 = p_{H}` at :math:`H =
+e^a v^\beta`, there are exact failures (F), running units (S), units found failed by a later age (B; so is
+an interval that starts before :math:`x_1`), intervals from :math:`x_1` (O) and from later ages (I). An
+interval's slope in :math:`\beta` is :math:`(p_D - u) y(q) + k P_D (y(q) - y(p))`, as :math:`u + k p_D = k
+P_D`, and that in :math:`v` is the same with :math:`\beta / w` in the place of :math:`y`. For O :math:`y(p)
+= -q` and :math:`1 / w(p) = 1 / v`. Those of the running units that were last seen at :math:`x_1` itself, :math:`S_0`, have the hazard :math:`H = e^a
+v^\beta` and :math:`y = -q`, and are left out of the sums over S below. Put :math:`N = n_0 p_0 - \sum_{S_0} n H -
+\sum_O n k P_D`. The slope in :math:`\beta` is
+0, which is
+
+.. math::
+
+    q N = \frac R\beta + \sum_F n (1 - H) y - \sum_S n H y + \sum_B n \, p_H y + \sum_{O, I} n (p_D - u) y(q) + \sum_O n k P_D y(q) + \sum_I n k P_D (y(q) - y(p)) ,
+
+and :math:`v` times the slope of :math:`P` in :math:`v` is :math:`\beta N + v T`, with
+
+.. math::
+
+    T = - \sum_F n \frac{1 - \beta + \beta H}{w} - \sum_S \frac{n \beta H}{w} + \sum_B \frac{n \beta p_H}{w} + \sum_{O, I} \frac{n \beta (p_D - u)}{w(q)} + \sum_O \frac{n \beta k P_D}{w(q)} - \sum_I n \beta k P_D \Bigl( \frac{1}{w(p)} - \frac{1}{w(q)} \Bigr) .
+
+The slope in :math:`a` is 0 too, so :math:`\sum_{F, S} n H + \sum_{O, I} n u \le N_k`, the count of all that
+are known to have failed. Let :math:`Y_i` be at least :math:`|y_i|` for every :math:`v \le V = e^{-Q}`, and
+:math:`Y` the most of them. All terms with a :math:`y` and no :math:`k` are together at least
+:math:`-\Lambda`, with :math:`\Lambda = \sum_{F, B, O, I} n Y + N_k Y`. With :math:`\omega = \beta (y(q) -
+y(p))`, :math:`k \omega = \omega / (e^\omega - 1)` is between :math:`1 - \omega / 2` and 1. So :math:`\beta
+k P_D (y(q) - y(p)) \ge 1 - \omega / 2` in I; and in O :math:`\beta k P_D |y(q)| \le (1 + h) Y / (Q - Y)`,
+if :math:`Q > Y`, where :math:`h` is the most that the cumulative hazard is at any of the ages, as
+:math:`P_D \le 1 + D \le 1 + h`. So :math:`q \beta N \ge K - \bar\beta \Lambda`, with
+
+.. math::
+
+    K = R + \sum_I n \Bigl( 1 - \frac{\bar\beta}2 \log \frac{q_i - x_1}{p_i - x_1} \Bigr)_+ - \sum_O n (1 + h) \frac{Y}{Q - Y} .
+
+(:math:`w(q) / w(p)` is at most that of the times from :math:`x_1`.) In :math:`T`, as :math:`\log(w(q) /
+w(p)) \ge 1 - w(p) / w(q)`, the last sum is at most :math:`\sum_I n (1 + h) / w(p)`; so :math:`-T \le J`
+with
+
+.. math::
+
+    J = \sum_F \frac{n}{x - x_1} + \frac{\bar\beta N_k}{\text{least time from } x_1 \text{ to a later age}} + \sum_I \frac{n (1 + h)}{p - x_1} .
+
+So :math:`q v P'(v) \ge K - \bar\beta \Lambda - q e^{-q} J \ge C`, as :math:`q e^{-q}` falls from :math:`q =
+1` on. The likelihood falls with :math:`q` by at least :math:`C / q`, whose integral has no limit. For
+:math:`h`: the units that were seen running at an age :math:`t` or later, :math:`n(t)` of them, have
+together at least :math:`n(t) H(t) \le N_k`, and :math:`H` rises from there to the last age by at most the
+factor :math:`((t_{\max} - x_1) / (t - x_1))^{\bar\beta}`. :math:`\blacksquare`
+
+**Theorem 11b.** *(a) On the data of this section, or of a Weibull on failures, running units and units found
+failed by an age, if the cells of the far and near charts each have a sign
+as in Theorem 11, or are as in Theorem 9b, and Theorem 10, 10a or 10b holds from the last, every peak of the
+likelihood of a Weibull is known, as there: the signs of* :math:`P'` *agree wherever two cells meet, too. With
+late entry a cell can also be one on which* :math:`G < 0`;
+*then every peak with a shape of 1 or more is known, where each peak found has* :math:`G > 0` *or* :math:`G
+< 0` *shown on a stretch that it is on. The bound of Theorem 11 on how far below the highest of them a fit
+is holds, with that of the next paragraph for the peaks of Theorem 9b. (b) Where Theorem 10b holds, the
+upper limit of the likelihood over the Weibulls with an offset, of every shape, is finite: it is the highest
+of the peaks and of the best Gumbel (*:math:`s = 0`). *If a peak is above the best Gumbel, the highest of
+them is the best Weibull with an offset.*
+
+*Proof.* (a) As for Theorem 11, with Theorems 8a, 9a, 9b, 10a and 10b. Where :math:`G < 0` no stationary
+point has a shape of 1 or more. The peaks of the likelihood are those of :math:`P`: at a peak :math:`(a,
+\beta)` is the best one for its offset, as there it is stationary, and the best one moves continuously with
+the offset. (The second derivative in :math:`(a, \beta)` is not singular there: Theorem 8, or with late
+entry :math:`-e^a A < 0` in :math:`a` and :math:`Q'' < 0`; and where the offset passes an age, the row's
+term and its slopes in :math:`(a, \beta)` tend to 0.) An offset at which an age is passed, on a cell with
+one sign of :math:`P'`, is no peak, as :math:`P` is continuous. (b) No offset is at :math:`x_1` or after it,
+where the chance of a unit found failed by :math:`x_1` is 0. :math:`P` is finite and continuous in the far
+chart from :math:`s = 0` and in the near one, and falls from the last cell on. So its upper limit is the
+highest value on a closed stretch: at :math:`s = 0`, which is a Gumbel, or at a peak. :math:`\blacksquare`
+
+*The height of a peak of Theorem 9b.* One at :math:`p` is :math:`P_0` there, on rows whose offset passes
+nothing: it is bounded as in Theorem 11, and by the size of :math:`P_0'` on the stretch that :math:`p` is
+known to be on, as a number of the chart, times its width. In (b) :math:`P'` falls up to :math:`p`: so from
+a point :math:`s'` before the peak, with :math:`P'(s') > 0`, the peak is above :math:`P(s')` by at most
+:math:`P'(s')` times the distance to :math:`p`.
+
+With late entry a peak can have a shape below 1, and those are not all looked for: the count is of the peaks
+with a shape above 1, and says so.
+
 The best Weibull with a shape of 1 or more
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 The climb of Theorem 5 needs shapes below 1. Over the shapes of 1 or more the likelihood has an upper
 limit, and it is known which laws it can be at. This is shown of more rows than the cover above has:
-units can enter late, and there can be intervals.
+units can enter late and there can be ranges, both at once.
 
 *The rows.* There is an exact failure; :math:`x_1` is the first, and :math:`n_1` its count. Every unit
-found failed by an age, and every interval, ends after :math:`x_1`. A unit can have entered at an age
+found failed by an age, and every interval, ends at :math:`x_1` or after. A unit can have entered at an age
 :math:`l_i` below its last age (:math:`l_i = -\infty`, and nothing is said of it below, for one that
 was there from the start). No window closes. And
 
@@ -780,8 +1124,9 @@ with* :math:`\gamma < x_1` *and* :math:`\beta \ge 1` *is finite, and is the high
 *(iii) the upper limit of* :math:`\ell` *over the Gumbels.*
 
 *So no Weibull with an offset and a shape of 1 or more is above a law that is at least as high as every
-peak, (ii) and (iii). On exact failures and running units that were all there from the start, (ii) is*
-:math:`R (\log(R / S) - 1)`, :math:`S = \sum n_i (x_i - x_1)_+`, *and every peak has* :math:`\beta > 1`.
+peak, (ii) and (iii). On exact failures and running units (ii) is* :math:`R (\log(R / S) - 1)`, :math:`S = \sum n_i ((x_i -
+x_1)_+ - (l_i - x_1)_+)`. *If all of them were there from the start every peak has* :math:`\beta > 1`; *if not, and* :math:`G` *of Theorem 8a is
+below 0 at* :math:`s = 0`, *(iii) is at most (ii).*
 
 *Proof.* Ages are measured from :math:`x_1`, as :math:`d = t - x_1`. A unit was *watched* from its entry
 :math:`l_i` to :math:`x_i`, the age of an exact failure or running unit, or the start :math:`p_i` of an
@@ -805,7 +1150,7 @@ and at most 0 where it was not watched,
 the Exponential for :math:`\beta = 1`, and :math:`-\infty` for :math:`\beta > 1`. On :math:`[0, 1] \times [1,
 \infty) \times \mathbb R \ni (v, \beta, a)` every :math:`(t - \gamma)_+^\beta` is continuous, as
 :math:`\beta \ge 1`; the chance of a range is too, and is above 0, as :math:`q > \gamma` and so :math:`H(q) >
-H(p')`; and of the logs of ages only that of :math:`v` has no finite limit, whose term :math:`n_1 (\beta - 1)
+H(p')`, but for :math:`q = x_1` at :math:`v = 0`, where it tends to 0 and its log to the :math:`-\infty` that it is given; and of the logs of ages only that of :math:`v` has no finite limit, whose term :math:`n_1 (\beta - 1)
 \log v \le 0` is upper semicontinuous with the values given. So :math:`\ell` is upper semicontinuous there.
 
 It goes to :math:`-\infty` as :math:`|a| + \beta \to \infty`, whatever :math:`v` does. Let :math:`W = d_M + v`.
@@ -877,23 +1222,25 @@ Then all laws near it are among those compared, so it is a peak, (i). If it is n
 Exponential with :math:`\gamma < x_1` is one, and one with :math:`\gamma = x_1` is their limit; and a Gumbel is the
 limit of those with :math:`b` held as :math:`s \to 0`, for which :math:`\beta = b / s \ge 1` in the end.
 
-*The last sentence.* With :math:`\beta \le 1` and :math:`a` held :math:`\ell` rises strictly with :math:`\gamma < x_1`: a running unit's
+*The last sentences.* On exact failures and running units an Exponential's :math:`\ell` is :math:`R a - e^a T(\gamma)`, where :math:`T(\gamma)
+= \int_\gamma^\infty N` is the time watched from the offset on, which falls as :math:`\gamma` rises. So its best offset is :math:`x_1`, where :math:`T = S > 0` by
+(C), with the highest value :math:`R (\log(R / S) - 1)`. At :math:`s = 0` the log-likelihood with the best :math:`a` is strictly concave in :math:`b`, as :math:`Q` is in Theorem 8a, so
+where its slope at :math:`b = 0` is below 0 it falls over :math:`b > 0`, from the value for a constant hazard over all the time watched, :math:`T(-\infty) \ge S`: at most (ii).
+(A unit that was there from the start makes that slope :math:`+\infty`.) Without late entry, with :math:`\beta \le 1` and :math:`a` held :math:`\ell` rises strictly with :math:`\gamma < x_1`: a running unit's
 :math:`-H(x)` rises or is 0, a failure's :math:`-H(x)` rises strictly, and :math:`(\beta - 1) \log(x - \gamma)` does not
-fall. So there is no peak there, and for :math:`\beta = 1` the best offset is :math:`x_1`, whatever :math:`a` is. There
-:math:`\ell = R a - e^a S`, :math:`S > 0` by (C), with the highest value :math:`R (\log(R / S) - 1)`. :math:`\blacksquare`
+fall. So there is no peak there. :math:`\blacksquare`
 
 Without (C) there is no limit: all failures are at :math:`x_1` and nobody was seen running later, so a law of a high
 shape can gather there: with :math:`v = x_1 - \gamma` held, :math:`e^a v^\beta = 1` and :math:`\beta \to \infty` the
 failures add :math:`\log \beta` each less a constant, a running unit at least -1, and a range, which starts at
 :math:`x_1` or before, or at its unit's entry, has a chance that stays above a positive number.
 
-With Theorem 11 this is a check on the data in hand, for the rows of that theorem: units that were there from the start,
-and no intervals. There the peaks are known, each with a bound on its height; (ii)
-is the formula above, or for units found failed the Exponential of Theorem 2 (c), which Theorem 2a or P.Theorem 5 proves; and
+With Theorems 11 and 11b this is a check on the data in hand, for the rows of those theorems. There the peaks are known, each with a bound on its height; (ii)
+is the formula above, or for units found failed and intervals the Exponential of Theorem 2 (c), which Theorem 2a or P.Theorem 5 proves; and
 (iii) is the point :math:`s = 0` of the far chart, where Theorem 11's :math:`f^2 / (2 m)` bounds how far the point found is
 below the best. Where the highest peak is above both, *no Weibull with an offset and a shape of 1 or more fits better*. If its
 own shape is 1 or more it is the best of these, and ``fit(..., offset=True, solve=True)`` and ``model.maximum_check()`` say
-that this is proven. As everywhere, that means to within a millionth in log-likelihood. (With units found failed a peak can have a
+that this is proven. As everywhere, that means to within a millionth in log-likelihood. (With units found failed or intervals a peak can have a
 shape below 1; then it is said only that none with a shape of 1 or more fits better.) Where the peak is not above both, or
 there is none, the better of the two is an upper limit that no such Weibull is above, and the fit names it.
 
@@ -1199,12 +1546,13 @@ Each theorem is about the likelihood that its section writes down, with every pa
 those it names. A claim is made of a fit only where the fit has that likelihood:
 
 - *A family* is known by its class: a user's own law under the same name is another one.
-- *Offsets* (Theorems 2 to 11a): no parameter held, no limited share, no zeros, no truncation but as
-  Theorems 2 and 11a say (and of 11a no fit claims anything on truncated data yet, as Theorem 11 does not know
+- *Offsets* (Theorems 2 to 11b): no parameter held, no limited share, no zeros, no truncation but as
+  Theorems 2, 5, 8a, 11a and 11b say (and of 11a a fit claims nothing on data with both late entry and ranges, as Theorem 11b does not know
   the peaks there). A hazard ratio is allowed as in Theorem 1 for a Weibull, and for a LogNormal and
   LogLogistic from 1 on without units found failed, where a failure is one failure and :math:`r - 1`
   running units; not for the others. Theorem 11a is claimed of a Weibull alone, and of the
-  shapes that it names: no best answer of *all* offset Weibulls is.
+  shapes that it names. A best answer of *all* offset Weibulls is claimed only by Theorem 11b (b), where a
+  unit is known to have failed before any failure at a known age.
 - *Mixtures* (Theorems 12 to 16): no truncation, every part free.
 - *A cured share* (Theorems 17 and 18): the share free and without covariates, no penalty, every
   coefficient of the life free or held at 0, and none of its parameters held.
@@ -1215,13 +1563,13 @@ likelihood at :math:`\gamma \to -\infty` in Theorem 3, minus infinity in Theorem
 best Exponential with an offset and the best Gumbel in Theorem 11a, and in
 Theorem 12 a bound at both ends of the range. None of them is the best that a search found, but for two in
 Theorem 11a, which are the best that Newton's method finds, each with a proven bound on how far below the
-best it can be: the Gumbel, by Theorem 11's :math:`f^2 / (2 m)`, and the Exponential on units found failed, a
+best it can be: the Gumbel, by Theorem 11's :math:`f^2 / (2 m)`, and the Exponential on units found failed and intervals, a
 fit, by Theorem 2a or P.Theorem 5.
 
 Rounding
 --------
 
-Theorems 2a, 4, 8 to 12 and the slope and height of a Gamma or InverseGaussian use numbers that
+Theorems 2a, 4, 8 to 12, with 8a to 11b, and the slope and height of a Gamma or InverseGaussian use numbers that
 are worked out by a computer. Each is enclosed: every step gives a range that holds the exact
 result, from the ages and counts as they are stored in double precision. For :math:`+, -, \times,
 /` the two neighbours of the rounded result are taken, and for a sum of :math:`n` terms :math:`(n +
@@ -1237,7 +1585,7 @@ A point like :math:`t_0`, :math:`S` or :math:`T` in Theorem 8 needs no such care
 for whatever numbers they are.
 
 **Not proven:** Theorem 16, and the uses of P.Theorem 5 in Theorem 2 (so also for the Exponential in Theorem 11a on
-units found failed, whose height is a plain sum too, with an allowance of :math:`10^{-12}` of its size) and
+units found failed or intervals, whose height is a plain sum too, with an allowance of :math:`10^{-12}` of its size) and
 in Theorem 18, allow for
 rounding by 64 units in the last place of the sizes of the terms. That is an allowance and not a
 bound.
@@ -1249,7 +1597,8 @@ What is not proven here
   show it; and a mixture without exact failures of the other families.
 - An InverseGaussian with exactly a third of the failures at the first age; a Rayleigh with
   truncation, intervals or units found failed; a Gamma or InverseGaussian with an offset and
-  censored rows; intervals and truncation with an offset for the other three; a mixture with
+  censored rows; intervals and truncation with an offset for a LogNormal and LogLogistic, and for a Weibull a window's
+  end, and intervals or units found failed together with late entry; a mixture with
   truncation, and intervals in Theorem 16.
 - The most peaks that a Gamma or InverseGaussian with an offset can have, a mixture of Poissons, and
   a model with a cured share.

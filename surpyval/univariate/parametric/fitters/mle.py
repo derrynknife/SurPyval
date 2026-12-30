@@ -2637,7 +2637,8 @@ def _peaks_of_none(
     if known is None:
         return search, None
     if not known.peaks:
-        return search, bool(known.rises)
+        # (one with a shape below 1 is not ruled out by a count above it)
+        return search, None if known.least_shape else bool(known.rises)
     res = OptimizeResult(search.res)
     with np.errstate(all="ignore"):
         u = info["transform"](np.append(known.gamma, known.params))
