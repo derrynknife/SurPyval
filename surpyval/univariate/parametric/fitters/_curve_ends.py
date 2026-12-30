@@ -205,75 +205,124 @@ def none_near_0(curve: Curve, B: float) -> bool:
     some = pieces_of(curve)
     near = _near_0(some, B)
     failed = curve.exact | np.isfinite(curve.end)
-    open_ = np.isinf(curve.closes)
+    open_ = failed & np.isinf(curve.closes)
     if np.any(~some.failed & ~near.late):
         # (a unit was seen to run on from the start)
-        if not np.any(failed & open_):
+        if not np.any(open_):
             return _rate_0(some, near, B)
         ran = np.isfinite(curve.start) & (np.isneginf(curve.opens) | open_)
         rise = float(np.sum(curve.n[failed & ran]))
         return _seen_from_0(some, near, B, rise)
     if np.sum(some.weight[some.failed & near.late]) + some.exact == 0:
-        if _near_rate_0(some, near, B):
+        if not np.any(open_):
+            known = _rate_0(some, near, B) or _as_fast(some, near, B)
+        else:
+            n, end = curve.n[open_], curve.end[open_]
+            known = _not_as_fast(some, near, B, n, end)
+        if known:
             return True
     return _none_ran_from_0(some, near, B)
 
 
 def _rate_0(some: Pieces, near: _Near, B: float) -> bool:
-    """Every failure is in a window that ends: the best rate is 0."""
-    # (b E, with a half of it for a failure: minus the slope in k at 0)
+    """Every failure is in a window that ends: whether the best rate is 0."""
+    # (minus the slope in k at 0, with a half of E for a failure; times b)
+    weight = some.weight * np.where(some.failed, 0.5, 1.0)
     size = choose(near.late, _between(0.0, Iv(B) * near.size), near.at_end)
-    half = np.where(some.failed, 0.5, 1.0)
-    return bool((Iv(some.weight * half) * size).sum().lo > 0)
+    if np.sum(weight[~near.late]) == 0:
+        # (not times b: e^{b y} / b, less 1 / b, which adds up to 0)
+        size = choose(near.late, near.size, near.at_end * some.end)
+    return bool((Iv(weight) * size).sum().lo > 0)
 
 
-def _near_rate_0(some: Pieces, near: _Near, B: float) -> bool:
-    """Of the failures in windows that do not end no unit was seen to run at
-    any age: the best ``k`` is 0, or goes to 0 with ``b``."""
+def _slope_at(some: Pieces, near: _Near, B: float, u: Iv) -> Iv:
+    """The slope in ``b`` with ``u = k / b``, the hazard up to the age 0,
+    held; without the ``1 / b`` that each failure adds whose stretch has a
+    start and whose window has not both ends."""
     late, failed = near.late, some.failed
-    y, n = some.end[~late], np.maximum(some.weight[~late], 0.0)
+    w = u * choose(late, _between(0.0, Iv(B) * near.size), near.at_end)
+    # The slope of w in b: u y e^{b y}, or that of u b E
+    up_to = Iv(np.zeros(1), np.full(1, B))
+    moves = choose(
+        late, u * near.size * (1.0 + up_to * near.mean), w * some.end
+    )
+    gain = choose(late, near.mean - share(w) * moves, eta(w) * some.end)
+    each = Iv(some.weight) * choose(failed, gain, -moves)
+    return each.sum() + some.ages
+
+
+def _seen_from_0(some: Pieces, near: _Near, B: float, rise: float) -> bool:
+    """A unit was seen to run on from the start: ``u`` stays."""
+    size = choose(near.late, _between(0.0, Iv(B) * near.size), near.at_end)
+
+    def slope(u: Iv) -> Iv:
+        w = u * size
+        each = choose(some.failed, eta(w), -w)
+        return (Iv(some.weight) * each).sum() + some.exact
+
+    u = _best_between(slope)
+    if u is None:
+        return False
+    total = _slope_at(some, near, B, u)
+    if rise > 0:
+        total = Iv((total + Iv(rise) / Iv(B)).lo, np.inf)
+    return _not_0(total)
+
+
+def _as_fast(some: Pieces, near: _Near, B: float) -> bool:
+    """No unit was, and every failure is in a window that ends: ``u`` stays,
+    where the slope in ``log k`` divided by ``b`` is 0."""
+    late, failed = near.late, some.failed
+
+    def slope(u: Iv) -> Iv:
+        w = u * choose(late, _between(0.0, Iv(B) * near.size), near.at_end)
+        own = u * near.size * choose(failed, share(w), Iv(np.ones(len(late))))
+        # (eta less that at u: its slope in log u somewhere between)
+        x = _between(w, u)
+        turns = eta(x) * x * (share(x) - 1.0) * some.end
+        return (Iv(some.weight) * choose(late, -own, turns)).sum()
+
+    u = _best_between(slope)
+    return u is not None and _not_0(_slope_at(some, near, B, u))
+
+
+def _not_as_fast(
+    some: Pieces, near: _Near, B: float, n: Array, end: Array
+) -> bool:
+    """No unit was, and those that are known to have failed in a window
+    without an end, ``n`` of them by ``end``, were not seen to run at any age:
+    the best ``k`` goes to 0 with ``b``, and ``u`` out of all bounds."""
+    late, failed = near.late, some.failed
+    y, more = some.end[~late], np.maximum(some.weight[~late], 0.0)
     weight = Iv(np.where(late, some.weight, 0.0))
     least = iv_exp(-(Iv(B) * Iv(np.maximum(-y, 0.0)))) / Iv(B)
+    most = iv_exp(Iv(B) * Iv(np.maximum(end, 0.0)))
     top = float(np.max(y, initial=0.0))
     for k in _RATES:
         # What the others take from the slope in k, for all k up to this one
         w = _between(0.0, Iv(k) * near.size)
         each = weight * choose(failed, share(w), Iv(np.ones(len(late))))
         each = each * near.size
-        takes, turns = each.sum(), (each * near.mean).sum()
+        takes = each.sum()
         if not takes.lo > 0:
             return False
-        if (eta(Iv((Iv(k) * least).lo)) * n).sum().hi < (takes * k).lo:
-            # (the best k is below this one)
-            return bool((takes * (1.0 / Iv(B) - top) + turns).lo > 0)
-    return False
-
-
-def _seen_from_0(some: Pieces, near: _Near, B: float, rise: float) -> bool:
-    """With ``u = k / b`` held, the hazard up to the age 0."""
-    late, failed = near.late, some.failed
-    weight = Iv(some.weight)
-    size = choose(late, _between(0.0, Iv(B) * near.size), near.at_end)
-
-    def slope(u: Iv) -> Iv:
-        w = u * size
-        return (weight * choose(failed, eta(w), -w)).sum() + some.exact
-
-    u = _best_between(slope)
-    if u is None:
+        if (eta(Iv((Iv(k) * least).lo)) * more).sum().hi < (takes * k).lo:
+            break
+    else:
         return False
-    w = u * size
-    # The slope of w in b: u y e^{b y}, or that of u b E
+    # (the best k is below this one; and u is above the last of these)
+    low = [
+        u
+        for u in _RATES
+        if (eta(Iv(u) * most) * n).sum().lo > (Iv(u) * Iv(B) * takes).hi
+    ]
+    if not low:
+        return False
     up_to = Iv(np.zeros(1), np.full(1, B))
-    moves = choose(
-        late, u * near.size * (1.0 + up_to * near.mean), w * some.end
-    )
-    # (1 / b of each late failure is in ``rise``)
-    gain = choose(late, near.mean - share(w) * moves, eta(w) * some.end)
-    total = (weight * choose(failed, gain, -moves)).sum() + some.ages
-    if rise > 0:
-        total = Iv((total + Iv(rise) / Iv(B)).lo, np.inf)
-    return _not_0(total)
+    falls = takes * (1.0 - up_to * top) + up_to * (each * near.mean).sum()
+    others = (weight * np.where(failed, 1.0, 0.0) * near.mean).sum()
+    total = others + some.ages - Iv(max(low)) * falls
+    return bool(np.all(falls.lo > 0) and np.all(total.hi < 0))
 
 
 def _none_ran_from_0(some: Pieces, near: _Near, B: float) -> bool:
