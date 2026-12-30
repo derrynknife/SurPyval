@@ -539,13 +539,25 @@ def _only_beyond(
 ) -> bool:
     """No exponential is left, as all the pieces that end by ``P`` are of one
     stretch: the slope is that of the pieces that end beyond it, and in the
-    end of those that end first. (Of each what ``x e^{-x}`` is taken out of,
-    ``x`` the hazard from the start up to the first of these ages.)"""
+    end of those that end first. (Of each ``x e^{-x + r}`` is taken out, ``x``
+    the hazard from ``P`` back to no start and on to the first of these ages,
+    and ``r`` that up to the last start of those that end there.)"""
     beyond = some.end > P
     if not beyond.any():
         return False
     n, y, start = (x[beyond] for x in (some.weight, some.end, some.start))
-    w, first = (rate * least[beyond]).lo, np.min(y)
+    first = np.min(y)
+    up_to, later = first - P, y - first
+    there = np.isfinite(start)
+    d = np.where(there, y - np.where(there, start, 0.0), 1.0)
+    whole = Iv((-iv_expm1(-(Iv(B) * Iv(d)))).lo, np.ones(len(y)))
+    whole = choose(there, whole, Iv(np.ones(len(y))))
+    w = (rate * least[beyond]).lo
+    grows = (whole * iv_exp(Iv(B) * Iv(later * (1.0 - 1e-12)))).lo
+    x = Iv(rate.lo) * iv_exp(Iv(B) * Iv(up_to))
+    if np.any(w < 1.0) or x.lo < 1.0 or np.any(grows[later > 0] < 1.0):
+        # (from there on what is taken for the later ones falls)
+        return False
 
     def rest(end: Any, since: Array) -> Iv:
         """``d / (e^{b d} - 1)`` for the length ``d``, from ``B`` on."""
@@ -554,28 +566,29 @@ def _only_beyond(
         most = (d / iv_expm1(Iv(B) * d)).hi * (1.0 + 1e-12)
         return Iv(np.zeros(len(since)), np.where(there, most, 0.0))
 
+    # How much more hazard there is before the last start than before each
+    last = float(np.max(start[y == first]))
+    more = Iv(np.zeros(len(y)))
+    if np.isfinite(last):
+        apart = np.where(there, last - np.where(there, start, 0.0), 1.0)
+        some_ = -iv_expm1(-(Iv(B) * Iv(np.maximum(apart, 0.0))))
+        some_ = choose(there, some_, Iv(np.ones(len(y))))
+        size = iv_exp(Iv(B) * Iv(last - P))
+        if last > P:
+            more = Iv((some_ * size).lo, np.full(len(y), np.inf))
+        elif last == P:
+            more = Iv(some_.lo, np.ones(len(y)))
+        else:
+            more = Iv(np.zeros(len(y)), np.full(len(y), size.hi))
+        more = choose(start == last, Iv(np.zeros(len(y))), more)
     held = rest(P, some.start[some.end == P][:1])
-    there = np.isfinite(start)
-    gap = np.where(there, P - np.where(there, start, P), np.inf)
-    shift = iv_exp(-(Iv(B) * Iv(np.where(there, gap - _APART, 0.0))))
-    shift = Iv(
-        np.where(gap == 0, 1.0, 0.0),
-        np.where(gap == 0, 1.0, np.where(there, shift.hi, 0.0)),
-    )
-    # (of the hazard the share from the start on, and 1 / (1 - e^{-hazard}))
-    whole = Iv((Iv(1.0) / _grown(np.where(there, y - start, 1.0), B)).lo, 1.0)
-    whole = choose(there, whole, Iv(np.ones(len(y))))
-    if np.any(w < 1.0):
-        # (from there on what is taken for the later ones falls)
-        return False
     over = Iv(np.ones(len(y)), (Iv(1.0) / -iv_expm1(-Iv(w))).hi)
     away = Iv(y - P - _APART, y - P + _APART) + rest(y, start) - held
-    each = whole * iv_exp(rate * shift) * over * away
-    later = Iv(y - first)
-    x = Iv(rate.lo) * iv_exp(Iv(B) * Iv(first - P))
-    fades = iv_exp(Iv(B) * later - x * iv_expm1(Iv(B) * later))
-    each = choose(y == first, each, _between(-(each * fades), each * fades))
-    return _not_0((each * n).sum())
+    fades = iv_exp(Iv(B) * Iv(later) - x * (Iv(grows) - 1.0))
+    each = whole * iv_exp(-(rate * more)) * over * away
+    small = Iv(np.abs(n)) * over * away * fades
+    each = choose(y == first, each * n, _between(-small, small))
+    return _not_0(each.sum())
 
 
 def _beyond(
