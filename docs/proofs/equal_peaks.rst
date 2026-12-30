@@ -13,8 +13,8 @@ means.
 
 *In plain words.* The likelihood of a Weibull can have more than one peak, and two of them can be *exactly*
 equally high. Then two different Weibulls fit the data equally well, and nothing in the data says which to
-take. This page says when. For two groups that were each inspected once there is a rule to work out by hand
-(Theorem 1), or, where one group is known only because it failed, with one maximum to look up by computer (Theorem 2). For any mix of failures, censoring and truncation there is a test (Theorem 4), and five equations
+take. This page says when. For two groups that were each inspected once, one watched from new and one that joined late, there is a rule to work out by hand
+(Theorem 1). Where the second is known only because it failed, there is one with a maximum to find by computer (Theorem 2). For any mix of failures, censoring and truncation there is a test (Theorem 4), and five equations
 that a tie has to satisfy (Theorem 5). Equal peaks are no accident of rounding: they are there for whole ranges of ordinary data.
 
 A Weibull has the shape :math:`b` and the hazard up to the age :math:`t` is :math:`h t^b`, :math:`h > 0`. So the
@@ -74,7 +74,8 @@ only best answer.* (d) *For* :math:`y = x` *the same holds if* :math:`k > 1`, *a
 *Proof.* Let :math:`z_A = h y^b` and :math:`z_B = h (x^b - l^b)` be the hazards that the two groups went through. The log-likelihood is
 :math:`G_A(z_A) + G_B(z_B)`, where for :math:`f` units failed and :math:`s` still working :math:`G(z) = f \log(1 - e^{-z}) - s z`. Its slope is
 :math:`(f + s - s e^z) / (e^z - 1)`, so it climbs strictly up to :math:`c = \log((f + s) / s)`, the hazard that gives the share seen, and
-falls strictly after it. So :math:`k = c_A / c_B`.
+falls strictly after it. So :math:`k = c_A / c_B`. The slope is also :math:`f / (e^z - 1) - s`, which falls,
+and :math:`G` goes to minus infinity at both ends. So the log-likelihood is strictly concave in :math:`h`, and each shape has exactly one best :math:`h`.
 
 The ratio :math:`R(b) = z_A / z_B = y^b / (x^b - l^b)` does not depend on :math:`h`. *Of two shapes with* :math:`R` *on the same
 side of* :math:`k`, *the one with* :math:`R` *nearer to* :math:`k` *has the higher best likelihood.* For, let :math:`p < q \le k` be the two ratios, and
@@ -129,7 +130,8 @@ is :math:`\log(-\log(1 - p_A))`. As :math:`dw / dv = (e^w - 1) / (e^v - 1)`,
 :math:`D > 1`, since :math:`(e^z - 1) / z` climbs. And :math:`D` climbs with :math:`v`: with :math:`m(z) = z / (1 - e^{-z}) - 1`, which is above 0 and climbs, :math:`v` times the
 slope of :math:`\log D` is :math:`D m(w) - m(v) > 0`. So :math:`H'` is 0 at one :math:`v` at most. For :math:`a > 0`, :math:`H` goes to minus infinity at both ends: at 0 as :math:`H < \log
 v`, and at the other end as :math:`w` grows without limit. So it has a highest value, :math:`\log C`. Every lower value is taken on both sides of it, and three times would give two places
-with :math:`H' = 0`. The highest is taken once, for the same reason.
+with :math:`H' = 0`. The highest is taken once, for the same reason. With two such Weibulls, these are all the best answers, by (a). So near each of them every other
+Weibull is less likely, and each is a peak.
 
 (b) For :math:`a \le 0`, :math:`v H'(v) = 1 + a (1 - D) \ge 1`, and :math:`H` takes each value once at most. :math:`\blacksquare`
 
@@ -137,13 +139,14 @@ That no Weibull gives both shares does not mean that there is no best answer. Th
 
 **Why late entry and cut-offs do it.** The Weibulls that give one group, looked at once, its share are a line in the plane of :math:`b` and :math:`\log h`. For units
 watched from new, and in the data whether they failed or not, it is straight: :math:`\log h = \log c - b \log x`. Two different straight lines meet once at most. Late entry and cut-offs bend it, and a bent
-line can meet another twice. That is why two such groups can tie. That there is never a second peak of any kind without late entry and cut-offs is Theorem 3 (b).
+line can meet another twice. That is why two such groups can tie. That there is never a second peak of any kind without late entry and cut-offs is Theorem 3 (b). (With a single age in the data, and no failure at a known age, there is no peak at all.)
 
 When there is more than one peak: any data
 ------------------------------------------
 
 The data are now any rows that make sense: failures at known ages, units still running, units found failed, failures in a range, each
-with late entry, a cut-off, both or neither, and with any counts. Some row says more than that its unit is in its window. Let :math:`g(b)` be the highest
+with late entry, a cut-off, both or neither, and with any counts. The *window* of a unit goes from the age at which it came under watch to the age by which it had to fail to be in the data: without late entry it starts at 0, and
+without a cut-off it has no end. Some row says more than that its unit is in its window. Let :math:`g(b)` be the highest
 log-likelihood at the shape :math:`b`, over all scales.
 
 **Theorem 3.** *There is one peak at most* (a) *for failures at known ages, one at least, and units still running, with or without late
@@ -152,8 +155,6 @@ data.*
 
 *Proof.* These are ``one_top_followed`` and
 ``one_top_no_windows`` in ``docs/proofs/lean``. :math:`\blacksquare`
-
-The *window* of a unit goes from the age at which it came under watch to the age by which it had to fail to be in the data. Without late entry it starts at 0, and without a cut-off it has no end.
 
 A *hump* is three shapes :math:`b_1 < b_2 < b_3` with :math:`g(b_1) < g(b_2) > g(b_3)`, where every shape from :math:`b_1` to :math:`b_3` has a best scale.
 
@@ -165,14 +166,14 @@ A *hump* is three shapes :math:`b_1 < b_2 < b_3` with :math:`g(b_1) < g(b_2) > g
 (c) *Every shape has one if some unit is known to have failed, in a window without an end, and some unit is known to have lived past
 the start of its window.*
 
-*Proof.* The peaks are one to one with those of :math:`g` over the shapes that have a best scale, an open set, and :math:`g` is analytic there (``counting_peaks``, Theorem 1; the best scale is, by the implicit
+*Proof.* The peaks are one to one with those of :math:`g` over the shapes that have a best scale, an open set, and :math:`g` is analytic there (``counting_peaks``, Theorems 1 and 2; the best scale is, by the implicit
 function theorem, as the second derivative in the rate is below 0). In a hump :math:`g` has a highest point, not at an end, and as it is not constant that is a peak. Two humps in turn give
 two. The other way, a peak of :math:`g` has a hump around it, as narrow as one likes. Two peaks have two shapes (one best scale at each), so there are two humps that do not
-overlap. With (b), of the two shapes between the humps take the one where :math:`g` is lower. (c) is a part of Theorem 19 of
+overlap. For (b), five shapes are two humps with :math:`b_3` in both; and of the two shapes between two humps take the one where :math:`g` is lower. (c) is a part of Theorem 19 of
 ``counting_peaks``, with :math:`u = x^b`. :math:`\blacksquare`
 
-So five numbers prove that there are two peaks, if every shape has a best scale. Each is the highest over *all* scales. I know of no formula in the data alone that counts the peaks, but for the
-data of Theorem 1. (For those of Theorem 2 there are at least two peaks below :math:`C`.) Where (c) does not apply, some shapes may have no best scale, and (a) is the test.
+So five numbers prove that there are at least two peaks, if every shape has a best scale. Each is the highest over *all* scales. For the data of Theorem 3 there is one peak at most. For others I know of no
+formula in the data alone that counts the peaks, but for those of Theorem 1. (For those of Theorem 2 there are at least two peaks below :math:`C`.) Where (c) does not apply, some shapes may have no best scale, and (a) is the test.
 
 *Without a best scale five shapes prove nothing.* Take 10 units that failed at 1 year and are known only because they had failed by 10 years, and 10 units watched from new that are still working at 1.2 years:
 
@@ -191,7 +192,7 @@ data of Theorem 1. (For those of Theorem 2 there are at least two peaks below :m
      - -5.76
      - -146.27
 
-That is low, high, low, high, low, but there is one peak, at the shape 7.01. At the shape 0.4343 no scale is best: the likelihood climbs as the scale grows without end. For, with :math:`b = 1 / \log 10`,
+That is low, high, low, high, low, but there is one peak, at the shape 7.01 (by computation, not proven). At the shape 0.4343 no scale is best: the likelihood climbs as the scale grows without end. For, with :math:`b = 1 / \log 10`,
 its slope in :math:`h` at :math:`h = 0` is :math:`10 (e / 2 - 1) - 10 \cdot 1.2^b < 0`, and it is concave in :math:`h`.
 
 When two peaks are equally high: any data
@@ -209,7 +210,7 @@ A *level point* is a Weibull at which the likelihood has the slope 0 in every di
 
 *the first two each for the scale and for the shape: five equations, all of them linear in the counts. Every peak is a level point.*
 
-*Proof.* The log-likelihood is :math:`\sum_i n_i L_i`. :math:`\blacksquare`
+*Proof.* The log-likelihood is :math:`\sum_i n_i L_i`. It has a slope everywhere, and at a peak that is 0. :math:`\blacksquare`
 
 The equations are a test of two given Weibulls. To find the two one still has to search. And two that pass need not be peaks (a level point can be a pass between two), nor best answers:
 something else can be higher, or the likelihood can climb higher still towards an end that no Weibull reaches.
@@ -227,7 +228,7 @@ The counts are any numbers above 0 here, as weights are. Of whole numbers there 
 
 *A tie of the first kind need not last.* The two Weibulls of (a) stay equally high, but at other counts they need not be the peaks any more, and the new peaks need not tie. The ties of Theorems 1 and 2 do last, for whole ranges
 of counts: at the new counts there are two *other* Weibulls that give the new shares. A third group can end that. Take the two groups of the example, and 12 units that joined at 0.747813407402387 years and were looked at once, at
-2.31154254594973 years. If 8 of them had failed, both Weibulls of the example give this group, too, its share, 2/3 (to all the digits given), and tie. With 7 or with 9 in place of 8, the peaks are 0.0054 and 0.0038
+2.31154254594973 years. If 8 of them had failed, both Weibulls of the example give this group, too, its share, 2/3 (to all the digits given), and tie. With 7 or with 9 in place of 8, the log-likelihoods of the peaks are 0.0054 and 0.0038
 apart, and in both cases the one with the lower shape is the higher. (This example is worked out in 40 digits, not proven.)
 
 What it means for a fit
