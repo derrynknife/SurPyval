@@ -41,6 +41,17 @@ from surpyval.univariate.parametric.fitters._curve_ceiling import (
     sizes_of,
     stretches_of,
 )
+from surpyval.univariate.parametric.fitters._curve_ends import (
+    none_far_out,
+    none_near_0,
+)
+from surpyval.univariate.parametric.fitters._curve_fine import by_fine_strips
+from surpyval.univariate.parametric.fitters._curve_turns import (
+    between,
+)
+from surpyval.univariate.parametric.fitters._curve_turns import (
+    trusted as trusted_in_rings,
+)
 from surpyval.univariate.parametric.fitters._one_curve import (
     Curve,
     _finite,
@@ -412,9 +423,7 @@ _ROOMS = (1e-6, 1e-5, 1e-4, 1e-3, 1e-2)
 def is_at_none(curve: Curve, b: float) -> bool:
     """Whether the curve is shown to have no level point within 1 % of
     ``b``."""
-    lo, hi = np.array([0.99 * b]), np.array([1.01 * b])
-    slope = slopes_over(side_of(curve), lo, hi).slope
-    return bool(slope.lo[0] > 0 or slope.hi[0] < 0)
+    return is_level_nowhere(side_of(curve), 0.99 * b, 1.01 * b)
 
 
 def missing(
@@ -446,7 +455,7 @@ def _first(curve: Curve, near: "list[float]") -> "tuple[float, float] | str":
     """The two ends of what has to be walked; or why there are none."""
     top = max(8.0, 2.0 * max(near, default=1.0))
     for _ in range(40):
-        if none_above(curve, top):
+        if none_above(curve, top) or none_far_out(curve, top):
             break
         top *= 1.5
     else:
@@ -456,7 +465,7 @@ def _first(curve: Curve, near: "list[float]") -> "tuple[float, float] | str":
         return 0.0, top
     low = min(0.05, 0.5 * min(near, default=1.0))
     for _ in range(60):
-        if none_below(curve, low):
+        if none_below(curve, low) or none_near_0(curve, low):
             return low, top
         low *= 0.5
     return "slopes close to 0 are not ruled out"
@@ -465,7 +474,12 @@ def _first(curve: Curve, near: "list[float]") -> "tuple[float, float] | str":
 def count(curve: Curve, near: "list[float]", most: int) -> Counted:
     """The number of peaks of the curve; ``near`` are the ``b`` of those that a
     search found, for the first strips, and ``most`` the work allowed, in
-    strips times rows."""
+    strips times rows.
+
+    The two ends are ruled out first. The rest is counted by the turning of
+    the slope along a ring (:mod:`._curve_turns`), what this leaves by strips
+    that know the sign of a slope of any size (:mod:`._curve_fine`), and what
+    those leave, where the best ``k`` is next to 0, by the strips here."""
     if curve.family not in FAMILIES:
         return Counted(None, "no count is known for this family", 0)
     if not trusted():
@@ -478,11 +492,64 @@ def count(curve: Curve, near: "list[float]", most: int) -> Counted:
     if isinstance(ends, str):
         return Counted(None, ends, 0)
     low, high = ends
-    side = side_of(curve)
+    side, work = side_of(curve), 0
+    if low == 0:
+        start = _FROM_0 * min(1.0, *near)
+        if is_level_nowhere(side, 0.0, start):
+            low = start
+    peaks: "list[tuple[float, float]]" = []
+    left = [(low, high)]
+    ways = (
+        [between, by_fine_strips] if trusted_in_rings() else [by_fine_strips]
+    )
+    for way, room in zip(ways, _ROOM[-len(ways) :]):
+        rest: "list[tuple[float, float]]" = []
+        for a, b in left if low > 0 else ():
+            some = way(curve, a, b, min(room * len(curve.n), most - work))
+            work += some.work
+            peaks += some.peaks
+            rest += some.left
+        left = rest if low > 0 else left
+        if work > most:
+            return Counted(None, "the count takes too much work", work)
+    for a, b in left:
+        inside = [x for x in near if a < x < b]
+        some = _by_strips(curve, side, (a, b), inside, most - work)
+        work += some.work
+        if some.number is None:
+            return Counted(None, some.why, work)
+        peaks += some.strips
+    return Counted(len(peaks), "", work, tuple(sorted(peaks)))
+
+
+#: The most arcs and points of the axis that rings about one stretch take, and
+#: the most fine strips on one; and how far from 0 the count starts where 0 is
+#: no end
+_ROOM, _FROM_0 = (1_000, 20_000), 0.05
+
+
+def is_level_nowhere(side: Side, low: float, high: float) -> bool:
+    """Whether the curve is shown to be level at no ``b`` between the two."""
+    slope = slopes_over(side, np.array([low]), np.array([high])).slope
+    return bool(slope.lo[0] > 0 or slope.hi[0] < 0)
+
+
+def _by_strips(
+    curve: Curve,
+    side: Side,
+    ends: "tuple[float, float]",
+    near: "list[float]",
+    most: int,
+) -> Counted:
+    """The peaks between the two ``ends``, at which the curve is not level,
+    with strips (Theorem 18); those of the peaks known, ``near``, are inside
+    them."""
+    low, high = ends
     start = low if low > 0 else min([1e-3, *(0.1 * b for b in near)])
     inside = [b for b in near if start < b < high]
+    middle = 1.0 if start < 1.0 < high else float(np.sqrt(start * high))
     edges = np.concatenate(
-        [edges_about(start, high, b) for b in inside or [1.0]]
+        [edges_about(start, high, b) for b in inside or [middle]]
     )
     if low == 0:
         edges = np.append(edges, 0.0)
