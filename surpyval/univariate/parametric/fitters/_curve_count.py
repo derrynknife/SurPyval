@@ -493,23 +493,25 @@ def count(curve: Curve, near: "list[float]", most: int) -> Counted:
         return Counted(None, ends, 0)
     low, high = ends
     side, work = side_of(curve), 0
+    first: "list[tuple[float, float]]" = []
     if low == 0:
-        start = _FROM_0 * min(1.0, *near)
-        if is_level_nowhere(side, 0.0, start):
-            low = start
+        # (what is next to 0 is for the strips here, which take that in)
+        low = _FROM_0 * min([1.0, *near])
+        if not is_level_nowhere(side, 0.0, low):
+            first = [(0.0, low)]
     peaks: "list[tuple[float, float]]" = []
     left = [(low, high)]
     # (the last way is left with half of the work at least)
-    for way, most_strips in _ways() if low > 0 else ():
+    for way, most_strips in _ways():
         rest: "list[tuple[float, float]]" = []
         for a, b in left:
             room = min(most_strips * len(curve.n), most // 4 // len(left))
-            some = way(curve, a, b, room)
-            work += some.work
-            peaks += some.peaks
-            rest += some.left
+            found = way(curve, a, b, room)
+            work += found.work
+            peaks += found.peaks
+            rest += found.left
         left = rest
-    for a, b in left:
+    for a, b in first + left:
         inside = [x for x in near if a < x < b]
         some = _by_strips(curve, side, (a, b), inside, most - work)
         work += some.work

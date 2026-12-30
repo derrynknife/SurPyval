@@ -138,6 +138,8 @@ left cover* :math:`[b_0, b_1]`. *If each ring holds at least N brackets in full,
 
 *Proof.* On the axis inside a ring there is a best :math:`k` at each :math:`b` and :math:`g` is analytic (Theorem 2). So a bracket in it holds a level point, as many as it has brackets, and N in all. So each bracket has one, which counts once, and there is no other in the ring. :math:`\blacksquare`
 
+A ring can reach beyond :math:`b_0` or :math:`b_1`. Its brackets out there count for the ring and are not told; :math:`b_0` and :math:`b_1` are points with a known sign if there is a bracket about them, so each is on one side.
+
 So a level point that no point of the axis gives away is not lost: then the brackets are fewer than :math:`N`, and the ring is not settled. In the code more points are looked at then, and the stretch is cut in two.
 
 *The bounds on an arc.* All that is needed on an arc are its middle and bounds of a few derivatives.
@@ -272,7 +274,7 @@ In (b) :math:`Q` are the pieces with a small hazard up to :math:`e`. The first s
 
 *(b) Let two lines be given,* :math:`c_-(b) < c_+(b)` *on I, with* :math:`\ell_c > 0` *on the first and* :math:`\ell_c < 0` *on the second. If* :math:`F \ne 0` *for all* :math:`b \in I` *and* :math:`c_- \le c \le c_+`, *I holds no level point.*
 
-*(c) Let* :math:`X = 0`, *and* :math:`\sum W = 0` *over the pieces failed in. Take a* :math:`K > 0`, *write* :math:`Z = K E` *and* :math:`k = x K`, *and put* :math:`\alpha(b, x) = - \sum W Z \, (\sigma(x Z) \text{ or } 1)`, *so that* :math:`\ell_c = x \alpha`. *Where* :math:`\alpha(b, 0) < 0` *there is no best k. Let* :math:`\alpha_x < 0` *for* :math:`0 \le x \le 1` *and* :math:`\alpha(b, 1) < 0`, *for* :math:`b \in I`. *Then at each*
+*(c) Let* :math:`X + \sum W = 0`, *the sum over the pieces failed in: every unit that is known to have failed is in a window that ends. Take a* :math:`K > 0`, *write* :math:`Z = K E` *and* :math:`k = x K`, *and put* :math:`\alpha(b, x) = - \sum W Z \, (\sigma(x Z) \text{ or } 1)`, *so that* :math:`\ell_c = x \alpha`. *Where* :math:`\alpha(b, 0) < 0` *there is no best k. Let* :math:`\alpha_x < 0` *for* :math:`0 \le x \le 1` *and* :math:`\alpha(b, 1) < 0`, *for* :math:`b \in I`. *Then at each*
 :math:`b \in I` *with a best k, g is in*
 
 .. math:: F(b', x') - \frac{F_x}{\alpha_x} \alpha(b', x') + \left( F_b - \frac{F_x}{\alpha_x} \alpha_b \right) [b_1 - b', b_2 - b'] , \qquad 0 \le x' \le 1 ,
@@ -286,7 +288,7 @@ as :math:`\ell_c` stays 0. So :math:`g' = F_{\to b} + F_c \, \ell_{c \to b} / (-
 
 (b) The best :math:`k` is between the lines, and :math:`g = F` there.
 
-(c) :math:`\ell_c = \sum W \psi` with :math:`\eta = 1 - z \sigma(z)` and :math:`\sum W = 0` is :math:`x \alpha`. If :math:`\alpha(b, 0) < 0`, :math:`\ell_c < 0` for small :math:`x`, and by concavity for all. Else let :math:`x^*` be the best. It is below 1, as :math:`\alpha(b, 1) < 0`. On the segment from :math:`(b', x')` to :math:`(b, x^*)`, :math:`0 = \alpha(b', x') + \alpha_b (b - b') + \alpha_x (x^* - x')` and
+(c) :math:`\ell_c = \sum W \psi + X` with :math:`\eta = 1 - z \sigma(z)` and :math:`X + \sum W = 0` is :math:`x \alpha`. If :math:`\alpha(b, 0) < 0`, :math:`\ell_c < 0` for small :math:`x`, and by concavity for all. Else let :math:`x^*` be the best. It is below 1, as :math:`\alpha(b, 1) < 0`. On the segment from :math:`(b', x')` to :math:`(b, x^*)`, :math:`0 = \alpha(b', x') + \alpha_b (b - b') + \alpha_x (x^* - x')` and
 :math:`g = F(b', x') + F_b (b - b') + F_x (x^* - x')`, with means of the derivatives over it. Put in :math:`x^* - x'` from the first.
 
 (d) By (a) :math:`g` is strictly monotone on a strip of the second kind, so it has one zero there if the signs at the ends differ and none if not, and the zero is a peak if :math:`g` falls. No level point is at an edge. :math:`\blacksquare`
@@ -297,7 +299,8 @@ Here
 
     \alpha_x = - \sum W Z^2 (\sigma'(x Z) \text{ or } 0) , \qquad \alpha_b = - \sum W Z m \, (\sigma(z) + z \sigma'(z) \text{ or } 1) , \qquad F_x = \sum W Z (m - m_h) \, (- \eta (1 - \sigma) \text{ or } - 1) ,
 
-at :math:`z = x Z`. The code uses (c) only where every :math:`Z \le 1`, so that :math:`\sigma'` has its range from the two ends (Lemma 1).
+at :math:`z = x Z`, and :math:`F_b` has the term :math:`- X V_h` with the others. The code uses (c) only where every :math:`Z \le 1`, so that :math:`\sigma'` has its range from the two ends (Lemma 1). The sign of :math:`\alpha(b, 0) = - \sum W \theta Z`, :math:`\theta` as in Theorem 5, is also had age by age: :math:`b E = e^{b e} - e^{b s}`, so that
+:math:`b \sum W \theta E = \sum_a C_a e^{b a}` over all the ages :math:`a` at which a piece starts or ends, with coefficients :math:`C_a` that are halves of whole numbers and add up without rounding.
 
 *For (b)* the slope :math:`\ell_c` has to be known on a line where it can be :math:`10^{-7}` of the number of units. There the failures by one end :math:`e` are taken together: with the longest of them, :math:`z_1`, :math:`\sum W \eta(z) = \eta(z_1) \sum W + \sum W (\eta(z) - \eta(z_1))`, and :math:`|\eta(z) - \eta(z_1)| \le \log(z_1 / z) \, \max |D \eta|`, with :math:`z_1 / z = (1 - e^{- b d_1}) / (1 - e^{- b d})`.
 
@@ -306,7 +309,7 @@ How it is put together
 
 ``surpyval/univariate/parametric/fitters/_curve_count.py`` does this:
 
-1. *The ends.* A :math:`B` from which on there is no level point (Theorem 16 of :doc:`counting_peaks`, or Theorem 6), and one below which there is none (Theorem 17 there, or Theorem 5).
+1. *The ends.* A :math:`B` from which on there is no level point (Theorem 16 of :doc:`counting_peaks`, or Theorem 6), and one below which there is none (Theorem 17 there, or Theorem 5). Where no piece is from the start, 0 is a place like any other, and what is next to it is for the strips of Theorem 18 there, which take 0 in.
 2. *Rings* between them (Theorem 4). A ring that is not settled is given up and its stretch cut in two, up to a limit.
 3. *Fine strips* on what is left (Theorem 7), and on what they leave the strips of Theorem 18 there.
 

@@ -337,48 +337,82 @@ def _any_k(some: Pieces, lo: Array, hi: Array, f: Array) -> Any:
     return sign, 0, sign != 0
 
 
+class _Floats:
+    """The slope in the log of ``k`` in floating point, at one ``b`` for each
+    row and logs of ``k`` that are ``r`` from ``f``."""
+
+    def __init__(self, some: Pieces, b: Array, f: Array) -> None:
+        late, d = np.isfinite(some.length), some.length
+        b = b[:, None]
+        size = np.where(late, -np.expm1(-b * np.where(late, d, 1.0)), 1.0)
+        self.some = some
+        self.log = f[:, None] + b * some.end + np.log(size / b)
+
+    def at(self, r: Array) -> Array:
+        n, failed = self.some.weight, self.some.failed
+        w = np.exp(np.minimum(self.log + r[:, None], 700.0))
+        small = failed & (w < 1.0)
+        # eta, less 1 where the hazard is small: those add up without rounding
+        whole = np.sum(np.where(small, n, 0.0), axis=1) + self.some.exact
+        v = np.where(w < 1e-5, 1.0, w)
+        eta_ = np.where(w < 1e-5, 0.0, v / np.expm1(v))
+        less = np.where(w < 1e-5, -0.5 * w, eta_ - 1.0)
+        each = np.where(failed, np.where(small, less, eta_), -w)
+        return whole + np.sum(n * each, axis=1)
+
+    def crossed(self, up: float, aim: float, nearer: int) -> Array:
+        """How far from ``f``, on the side of ``up``, the slope has come to
+        ``aim``; not a number where it does not."""
+
+        def is_past(r: Array) -> Array:
+            return up * self.at(up * r) <= up * aim
+
+        many = len(self.log)
+        low, high = np.zeros(many), np.full(many, np.nan)
+        for r in 0.25 * 2.0 ** np.arange(-1, 20):
+            there = np.isnan(high)
+            if not there.any():
+                break
+            past = is_past(np.full(many, r))
+            high = np.where(there & past, r, high)
+            low = np.where(there & ~past, r, low)
+        for _ in range(nearer):
+            r = 0.5 * (low + high)
+            past = is_past(r)
+            low, high = np.where(past, low, r), np.where(past, r, high)
+        return up * high
+
+
 def _crossed(
     some: Pieces, b: Array, f: Array, up: float, level: float
 ) -> Array:
     """Where about the slope in the log of ``k`` has come to a small number,
     on the side of ``f`` that is given; not a number where it does not."""
-    late, d = np.isfinite(some.length), some.length
-    b, y, n = b[:, None], some.end, some.weight
-    size = np.where(late, -np.expm1(-b * np.where(late, d, 1.0)), 1.0) / b
-    log = f[:, None] + b * y + np.log(size)
-    aim = -up * level * float(np.sum(np.abs(n)) + some.exact)
+    aim = -up * level * float(np.sum(np.abs(some.weight)) + some.exact)
+    return f + _Floats(some, b, f).crossed(up, aim, 12)
 
-    def is_past(r: Array) -> Array:
-        w = np.exp(np.minimum(log + up * r[:, None], 700.0))
-        small = some.failed & (w < 1.0)
-        # eta, less 1 where the hazard is small: those add up without rounding
-        whole = np.sum(np.where(small, n, 0.0), axis=1) + some.exact
-        v = np.where(w < 1e-5, 1.0, w)
-        eta_ = np.where(w < 1e-5, 0.0, v / np.expm1(v))
-        less = np.where(w < 1e-5, -0.5 * w, eta_ - 1.0)
-        each = np.where(some.failed, np.where(small, less, eta_), -w)
-        return up * (whole + np.sum(n * each, axis=1)) <= up * aim
 
-    low, high = np.zeros(len(f)), np.full(len(f), np.nan)
-    for r in 0.25 * 2.0 ** np.arange(-1, 20):
-        there = np.isnan(high)
-        if not there.any():
-            break
-        past = is_past(np.full(len(f), r))
-        high = np.where(there & past, r, high)
-        low = np.where(there & ~past, r, low)
-    for _ in range(12):
-        r = 0.5 * (low + high)
-        past = is_past(r)
-        low, high = np.where(past, low, r), np.where(past, r, high)
-    return f + up * high
+def _nearer(some: Pieces, b: Array, f: Array) -> Array:
+    """The best logs of ``k`` to all digits, from those of a search, which
+    stops early where the curve hardly depends on them."""
+    at = _Floats(some, b, f)
+    up = np.where(at.at(np.zeros(len(f))) > 0, 1.0, -1.0)
+    far = np.where(up > 0, at.crossed(1.0, 0.0, 50), at.crossed(-1.0, 0.0, 50))
+    return np.where(np.isfinite(far), f + far, f)
+
+
+def _look_again(some: Pieces, lo: Array, hi: Array, f: Array) -> Any:
+    """:func:`_look` with these."""
+    b = lo, 0.5 * (lo + hi), hi
+    best = [_nearer(some, x, y) for x, y in zip(b, f.T)]
+    return _look(some, lo, hi, np.column_stack(best))
 
 
 def _next_to_0(some: Pieces, lo: Array, hi: Array, f: Array) -> Any:
     """The same where the best ``k`` is 0 (with any sign), or next to 0: below
     a ``K`` a little above the best that were seen."""
     failed, weight = some.failed, Iv(some.weight)
-    if some.exact > 0 or np.sum(some.weight[failed]) != 0:
+    if np.sum(some.weight[failed]) + some.exact != 0:
         return 0, 0, False
     high = np.max(f, axis=1)
     there = np.isfinite(high)
@@ -392,6 +426,7 @@ def _next_to_0(some: Pieces, lo: Array, hi: Array, f: Array) -> Any:
     half = weight * np.where(failed, 0.5, 1.0)
     moves = (half * over * means).sum() * step
     none = ((half * at).sum() + moves).lo > 0
+    none |= _is_0_best(some, b)
     # x = k / K up to 1: the slope `a` in x, and `f` as in `_Slopes`
     x = np.where(there, np.exp(f[:, 1] - high - _ABOVE), 0.0)
     w, w_ = at * Iv(x[:, None]), Iv(np.zeros(over.shape), over.hi)
@@ -409,6 +444,10 @@ def _next_to_0(some: Pieces, lo: Array, hi: Array, f: Array) -> Any:
     less = less * (less + np.where(strips.late, strips.d, 0.0))
     turned = choose(failed, e_, -w_) * (_column(less, held) - less)
     f_b = (weight * (first * w_ * means * far + turned)).sum()
+    if some.exact > 0:
+        v = b.inverse().square() - _column(less, held)
+        f_0 = f_0 + some.ages - Iv(some.exact) * _column(mean, held)[:, 0]
+        f_b = f_b - Iv(some.exact) * v[:, 0]
     ends = a + a_b * step + a_x * Iv(1.0 - x)
     known = there & (a_x.hi < 0) & (ends.hi < 0)
     known &= np.all(over.hi <= 1.0, axis=1)
@@ -417,6 +456,26 @@ def _next_to_0(some: Pieces, lo: Array, hi: Array, f: Array) -> Any:
     slope = _sign(f_0 - ratio * a + (f_b - ratio * a_b) * step)
     slope = np.where(none, 1, np.where(known, slope, 0))
     return slope, 0, slope != 0
+
+
+def _is_0_best(some: Pieces, b: Iv) -> Array:
+    """Whether the slope in ``k`` at 0 is below 0, once the pieces are added
+    up age by age, those that start at one with those that end there."""
+    late = np.isfinite(some.length)
+    half = some.weight * np.where(some.failed, 0.5, 1.0)
+    start = np.where(late, some.start, 0.0)
+    every = np.concatenate([some.end, start[late]])
+    ages, at = np.unique(every, return_inverse=True)
+    # (halves of whole numbers, which add up without rounding)
+    n = np.bincount(at, weights=np.concatenate([half, -half[late]]))
+    if not n.any():
+        return np.zeros(len(b.lo), dtype=bool)
+    # A start is the end less the length, which is not quite the same number
+    off = (Iv(some.end) - np.where(late, some.length, 0.0) - start).size[late]
+    lost = np.bincount(at[len(half) :], np.abs(half[late]), len(ages))
+    size = iv_exp(b * (Iv(ages) - np.max(ages[n != 0])))
+    more = (size * lost).sum() * iv_expm1(b * np.max(off, initial=0.0))[:, 0]
+    return (size * n).sum().lo > more.hi
 
 
 _ONE = Iv(np.ones((1, 1)))
@@ -456,7 +515,7 @@ def by_fine_strips(curve: Curve, low: float, high: float, most: int) -> Found:
             sign, bend = np.zeros((2, len(lo)), dtype=int)
             found = np.zeros(len(lo), dtype=bool)
             there = np.all(np.isfinite(f), axis=1)
-            for look in (_look, _any_k, _next_to_0):
+            for look in (_look, _look_again, _any_k, _next_to_0):
                 at = np.flatnonzero(~found & (there | (look is _next_to_0)))
                 for i in range(0, len(at), each):
                     j = at[i : i + each]
@@ -468,6 +527,9 @@ def by_fine_strips(curve: Curve, low: float, high: float, most: int) -> Found:
                 at = np.unique(np.concatenate([lo[one], hi[one]]))
                 there = np.column_stack([follow(curve, at).log_k] * 3)
                 known = _look(some, at, at, there)[0]
+                j = np.flatnonzero((known == 0) & np.isfinite(there[:, 0]))
+                if len(j):
+                    known[j] = _look_again(some, at[j], at[j], there[j])[0]
                 at_first = known[np.searchsorted(at, lo[one])]
                 at_last = known[np.searchsorted(at, hi[one])]
                 both = (at_first != 0) & (at_last != 0)

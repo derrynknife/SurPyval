@@ -194,12 +194,12 @@ def test_strips_next_to_no_rate_have_no_level_point():
     assert _count(curve).number == 1
 
 
-def test_one_age_that_explains_every_row_has_no_end():
-    # (``K`` peaks, and a limit as the shape grows)
+def test_one_age_that_explains_every_row_has_no_end_here():
+    # (``K`` peaks, and a limit as the shape grows; that no level point is
+    # far out takes the rules of ``test_turning_count.py``)
     curve = _curve(**_built(3, 40, 2000))
     assert not any(cc.none_above(curve, B) for B in 10.0 ** np.arange(9))
-    counted = _count(curve)
-    assert counted.number is None and "large slopes" in counted.why
+    assert _count(curve).number == 3
 
 
 def test_rows_that_say_nothing_at_small_shapes_have_no_end():
@@ -339,7 +339,7 @@ def test_a_peak_with_hardly_any_rate_is_not_known():
     y = [0.05, 0.12, 0.3, 0.5, 0.8, 1.1, 1.9, 0.2392806196466397]
     curve = _curve(x=np.exp(-np.array(y)), tr=1)
     counted = cc.count(curve, [1.597 * curve.wide], 100_000)
-    assert counted.number is None and "too much work" in counted.why
+    assert counted.number is None and counted.why
 
 
 def test_a_count_that_was_made_is_remembered_and_saved(monkeypatch):

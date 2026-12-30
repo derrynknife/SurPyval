@@ -122,7 +122,10 @@ NORMAL = "proofs/truncated: Theorems {} and {}"
 GAMMA = "proofs/gamma_beta_gompertz: Theorem 7"
 GOMPERTZ = f"{GAMMA}; proofs/truncated: Theorem 16"
 ONE = "proofs/counting_peaks: Theorems 2 and 19"
-COUNTED = "proofs/counting_peaks: Theorems 1, 2, 16, 17 and 18"
+COUNTED = (
+    "proofs/counting_peaks: Theorems 1, 2, 16, 17 and 18; "
+    "proofs/turning_count: Theorems 2 to 7"
+)
 
 
 @pytest.mark.parametrize(

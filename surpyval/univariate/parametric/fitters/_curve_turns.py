@@ -171,7 +171,7 @@ def _chain(w: Array, failed: Array, top: int) -> "tuple[list[Array], Array]":
 def _bounds(low: Array, high: Array, turn: Array, top: int) -> "list[Array]":
     """Bounds of the sizes of ``E`` and its derivatives in ``log w`` where
     ``|w|`` is between ``low`` and ``high`` and ``w`` is turned from the
-    positive axis by ``turn`` at most (Lemma 4)."""
+    positive axis by ``turn`` at most (Lemma 3)."""
     inside = turn < 1.5
     c = np.cos(np.where(inside, turn, 0.0))
     t = np.clip(low * c, 0.0, 700.0)
@@ -512,7 +512,7 @@ class Ring:
         lost = _TRUST * (np.abs(self.middle) + top)
         moves = np.minimum(np.abs(s) + reach * top + lost, top)
         v = [_Disc(x, lost) for x in (self.middle + c, 1j * s, -c, -1j * s)]
-        # Bounds of the derivatives of b over the arc (Lemma 3)
+        # Bounds of the derivatives of b over the arc (Lemma 2)
         x = v[0].mid.real
         room = reach * moves + lost
         low, high = x - room, x + room
@@ -742,6 +742,9 @@ _HEIGHTS, _LONG = (0.4, 0.12), 8.0
 _NO_USE = ("", "no scale", "too much work", "not all were seen")
 #: How often a stretch is cut in two, at most, and the narrowest one
 _CUTS, _NARROW = 14, 1e-3
+#: The least share of a stretch, beside points without a best scale, that is
+#: tried by itself
+_BESIDE = 0.05
 
 
 class _Stretches:
@@ -872,11 +875,13 @@ class _Stretches:
             if left and first <= left[-1][1]:
                 first = left.pop()[0]
             left.append((first, last))
-        ends = np.setdiff1d(np.array(left).ravel(), [low, high])
-        if len(ends):
-            self.look(ends)
-            if not np.all(np.isin(ends, self.b)):
-                return None
+        ends = np.array(left).ravel()
+        self.look(np.unique([low, high, *ends]))
+        if not np.all(np.isin(ends, [low, high, *self.b])):
+            return None
+        # (a ring reaches beyond the two ends: which side is each change on?)
+        if any(a < x < b for a, b, _ in self.changes() for x in (low, high)):
+            return None
         end = low
         spans = [(a, b, None) for a, b in left]
         for first, last, n in sorted(
@@ -892,7 +897,10 @@ class _Stretches:
         peaks = tuple(
             (a, b)
             for a, b, sign in self.changes()
-            if sign < 0 and not any(p <= a and b <= q for p, q in left)
+            if sign < 0
+            and low <= a
+            and b <= high
+            and not any(p <= a and b <= q for p, q in left)
         )
         return peaks, tuple(left)
 
@@ -942,7 +950,13 @@ def between(curve: Curve, low: float, high: float, most: int) -> Between:
                 there = _v_of(search.no_scale)
                 lower, upper = float(np.min(there)), float(np.max(there))
                 if upper - lower > 0.5 * (b - a):
-                    failed.append((a, b))
+                    failed.append((lower, upper))
+                    for x, y in ((a, lower), (upper, b)):
+                        done = y - x < _BESIDE * (b - a)
+                        if y > x and done:
+                            failed.append((x, y))
+                        elif y > x:
+                            left.append((x, y, cuts + 1))
                     continue
             if why:
                 middle = search.cut(a, b)
