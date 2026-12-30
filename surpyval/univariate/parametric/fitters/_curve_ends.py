@@ -440,6 +440,8 @@ def none_far_out(curve: Curve, B: float) -> bool:
     rate = _best_between(slope)
     if rate is None:
         return False
+    if not early.any() and len(np.unique(some.start[y == P])) == 1:
+        return _only_beyond(some, P, rate, least, B)
     # The exponentials that there are, by the two ages of each
     s_ = some.start
     P_ = np.full(len(y), P)
@@ -513,6 +515,50 @@ def _far_sign(
         if _not_0(total):
             return 1 if np.all(total.lo > 0) else -1
     return 0
+
+
+def _only_beyond(
+    some: Pieces, P: float, rate: Iv, least: Array, B: float
+) -> bool:
+    """No exponential is left, as all the pieces that end by ``P`` are of one
+    stretch: the slope is that of the pieces that end beyond it, and in the
+    end of those that end first. (Of each what ``x e^{-x}`` is taken out of,
+    ``x`` the hazard from the start up to the first of these ages.)"""
+    beyond = some.end > P
+    if not beyond.any():
+        return False
+    n, y, start = (x[beyond] for x in (some.weight, some.end, some.start))
+    w, first = (rate * least[beyond]).lo, np.min(y)
+
+    def rest(end: Any, since: Array) -> Iv:
+        """``d / (e^{b d} - 1)`` for the length ``d``, from ``B`` on."""
+        there = np.isfinite(since)
+        d = Iv(np.where(there, end - np.where(there, since, 0.0), 1.0))
+        most = (d / iv_expm1(Iv(B) * d)).hi * (1.0 + 1e-12)
+        return Iv(np.zeros(len(since)), np.where(there, most, 0.0))
+
+    held = rest(P, some.start[some.end == P][:1])
+    there = np.isfinite(start)
+    gap = np.where(there, P - np.where(there, start, P), np.inf)
+    shift = iv_exp(-(Iv(B) * Iv(np.where(there, gap - _APART, 0.0))))
+    shift = Iv(
+        np.where(gap == 0, 1.0, 0.0),
+        np.where(gap == 0, 1.0, np.where(there, shift.hi, 0.0)),
+    )
+    # (of the hazard the share from the start on, and 1 / (1 - e^{-hazard}))
+    whole = Iv((Iv(1.0) / _grown(np.where(there, y - start, 1.0), B)).lo, 1.0)
+    whole = choose(there, whole, Iv(np.ones(len(y))))
+    if np.any(w < 1.0):
+        # (from there on what is taken for the later ones falls)
+        return False
+    over = Iv(np.ones(len(y)), (Iv(1.0) / -iv_expm1(-Iv(w))).hi)
+    away = Iv(y - P - _APART, y - P + _APART) + rest(y, start) - held
+    each = whole * iv_exp(rate * shift) * over * away
+    later = Iv(y - first)
+    x = Iv(rate.lo) * iv_exp(Iv(B) * Iv(first - P))
+    fades = iv_exp(Iv(B) * later - x * iv_expm1(Iv(B) * later))
+    each = choose(y == first, each, _between(-(each * fades), each * fades))
+    return _not_0((each * n).sum())
 
 
 def _beyond(
