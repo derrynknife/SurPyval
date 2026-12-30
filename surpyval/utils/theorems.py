@@ -384,23 +384,32 @@ _LEAN: "dict[str, dict[str, tuple[InLean, ...]]]" = {
         "Theorem 1": (
             _in_lean(
                 "ring_count ring_count_tendsto",
-                but="functions that are not polynomials",
+                but="functions that are not polynomials, and how fast the "
+                "error falls",
             ),
         ),
         "Theorem 4": (
             _in_lean(
                 "brackets_hold_one",
-                but="that a bracket holds a level point, and that the rings "
-                "and what is left reach from end to end",
+                but="that a bracket holds a level point, that a ring's N is "
+                "the number of them, that the rings and what is left reach "
+                "from end to end, and which brackets are peaks",
             ),
         ),
         "Theorem 5": (
             _in_lean(
                 "first_by_start no_flat_between",
-                but="(d); (b) and (c) are for one shape at a time",
+                but="(d); how the slope follows from the sums; (b) and (c) are "
+                "for one shape at a time; a Gumbel or GumbelLEV",
             ),
         ),
-        "Theorem 7": (_in_lean("no_flat_between", but="(a), (c) and (d)"),),
+        "Theorem 7": (
+            _in_lean(
+                "no_flat_between",
+                but="(a), (c) and (d); (b) is for one shape at a time; a "
+                "Gumbel or GumbelLEV",
+            ),
+        ),
     },
     "proofs/ph_one_curve": {
         "Theorem 1": (

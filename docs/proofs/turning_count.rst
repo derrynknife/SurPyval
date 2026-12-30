@@ -136,7 +136,7 @@ with principal values, over all the ends of the lines one after the other, from 
 **Theorem 4.** *(From end to end.) Let* :math:`0 < b_0 < b_1`, *with* :math:`g \ne 0` *at both, and let points of* :math:`[b_0, b_1]` *be given with the sign of g proven at each. Let a* bracket *be two neighbours of different signs. Let rings be given, each with a count N of Theorem 3, and stretches that are* left, *with points for ends, such that the stretches of the axis in the rings and those
 left cover* :math:`[b_0, b_1]`. *If each ring holds at least N brackets in full, each of these brackets holds exactly one level point, a simple one; no other level point of* :math:`[b_0, b_1]` *is outside what is left; and the peaks there are the brackets with* :math:`+` *before* :math:`-`.
 
-*Proof.* On the axis inside a ring there is a best :math:`k` at each :math:`b` and :math:`g` is analytic (Theorem 2). So a bracket in it holds a level point, as many as it has brackets, and N in all. So each bracket has one, which counts once, and there is no other in the ring. :math:`\blacksquare`
+*Proof.* On the axis inside a ring there is a best :math:`k` at each :math:`b` and :math:`g` is analytic (Theorem 2). So a bracket in it holds a level point, as many as it has brackets, and N in all. So each bracket has one, which counts once, and there is no other in the ring. What is left has points for ends, so a bracket is in it in full or not at all. One that is not in it, nor in full in a ring, cannot be: it has a level point, that is in some ring, and all of those are in brackets that the ring holds in full, while two brackets have no more than an end in common. :math:`\blacksquare`
 
 A ring can reach beyond :math:`b_0` or :math:`b_1`. Its brackets out there count for the ring and are not told; :math:`b_0` and :math:`b_1` are points with a known sign if there is a bracket about them, so each is on one side.
 
@@ -198,7 +198,7 @@ where :math:`N = X + \sum W` over the pieces with a start that were failed in, a
 - *Some unit was seen to run on from the start:* (a) where every failure is in a window that ends (then :math:`\sum W \theta \, b E` tends to a number above 0), and else (b).
 - *None was, and* :math:`N = 0`, *with every window ending:* all is of the size of :math:`b`. (a), where the pieces from the start have :math:`\sum W = 0`, so that :math:`E` can be read as :math:`E - \frac1b`, which is between :math:`e` and :math:`e \cdot e^{b e}`; or (b), with the signs of :math:`\ell_c / b`, in which :math:`(\eta(u e^{b e}) - \eta(u)) / b = e \, D \eta (x)` for some :math:`x` between :math:`u` and :math:`u e^{b e}`.
 - *None was,* :math:`N = 0` *and some window has no end:* (d). The best :math:`k` goes to 0 as :math:`b \log \frac1b` does.
-- *Otherwise* (c). A piece from the start has :math:`z \ge k_1 e^{- B |e|} / B`, and adds next to nothing: to :math:`\ell_c` at most :math:`|W| \eta(z)`, to :math:`\ell_b` at most :math:`|W| \eta(z) (|e| + \frac1b)`. The last is the largest at :math:`b = B` if :math:`z \ge 2` there, as :math:`\frac1b = z e^{- b e} / k` and :math:`z \eta(z)` falls from 2 on.
+- *Otherwise* (c). A piece from the start has :math:`z \ge k_1 e^{- B |e|} / B`, and adds next to nothing: to :math:`\ell_c` at most :math:`|W| \eta(z)`, to :math:`\ell_b` at most :math:`|W| \eta(z) (|e| + \frac1b)`. The last is the largest at :math:`b = B` if :math:`\zeta \ge 2` there, for :math:`\zeta(b) = k_1 e^{- b |e|} / b \le z`: :math:`\zeta` falls with :math:`b`, :math:`\frac1b = \zeta e^{b |e|} / k_1`, and :math:`\zeta \eta(\zeta)` falls from 2 on.
 
 The slope tends to a number as :math:`b \to 0`, in the right numbers, and some :math:`B` will do unless this number is 0. *That can be*, for data with a symmetry, and then the count says that it does not know.
 
@@ -224,7 +224,7 @@ Hold :math:`w = k e^{b P} / b`, the hazard from no start up to :math:`P`. A piec
 
 *for all* :math:`b \ge B`. *If with this the sum above times* :math:`e^{b x_0}` *is above 0 for all* :math:`b \ge B` *and* :math:`w_1 \le w \le w_2`, *or below 0, no* :math:`b \ge B` *is a level point.*
 
-*(b) Let all the pieces that end by P be of one stretch* :math:`(h, P]`. *Let* :math:`e_1` *be the first end of a late piece,* :math:`s_1` *the last start of those that end there, and* :math:`w_1 e^{B (e_1 - P)} \ge 1`; *for the other late pieces let* :math:`\vartheta e^{B (e - e_1)} \ge 1`, :math:`\vartheta = 1 - e^{- B d}`; *and for all of them* :math:`z_B \ge 1`. *Then the sign of g at* :math:`b \ge B` *is that of*
+*(b) Let* :math:`w_1` *and* :math:`w_2` *be as in (a), and all the pieces that end by P of one stretch* :math:`(h, P]`. *Let* :math:`e_1` *be the first end of a late piece,* :math:`s_1` *the last start of those that end there, and* :math:`w_1 e^{B (e_1 - P)} \ge 1`; *for the other late pieces let* :math:`\vartheta e^{B (e - e_1)} \ge 1`, :math:`\vartheta = 1 - e^{- B d}`; *and for all of them* :math:`z_B \ge 1`. *Then the sign of g at* :math:`b \ge B` *is that of*
 
 .. math::
 
@@ -266,7 +266,7 @@ In (b) :math:`Q` are the pieces with a small hazard up to :math:`e`. The first s
 
 .. math:: \gamma = \frac{F_c}{- \ell_{cc}} , \qquad \Theta = F_{\to b} + \gamma \, \ell_{c \to b} ,
 
-*as ranges over these b and c, g is in both of*
+*as ranges over these b and c (that of* :math:`\gamma` *is the quotient of the range of* :math:`F_c` *and that of* :math:`- \ell_{cc}`, *which need not be at the same point), g is in both of*
 
 .. math:: F(b', c_0) + F_{\to b} \, [b_1 - b', b_2 - b'] + F_c \, [- \omega, \omega] , \qquad F(b', c_0) + \gamma \, \ell_c(b', c_0) + \Theta \, [b_1 - b', b_2 - b'] ,
 
@@ -279,7 +279,7 @@ In (b) :math:`Q` are the pieces with a small hazard up to :math:`e`. The first s
 
 .. math:: F(b', x') - \frac{F_x}{\alpha_x} \alpha(b', x') + \left( F_b - \frac{F_x}{\alpha_x} \alpha_b \right) [b_1 - b', b_2 - b'] , \qquad 0 \le x' \le 1 ,
 
-*with ranges over* :math:`I \times [0, 1]`.
+*with ranges over* :math:`I \times [0, 1]`, :math:`F_x / \alpha_x` *the quotient of the two.*
 
 *(d) Let* :math:`[b_0, B]` *be cut into strips such that each of them has no level point, by (a), (b) or (c), or is one as in (a) with* :math:`0 \notin \Theta` *and with* :math:`g \ne 0` *shown at both ends. Then there are as many peaks with* :math:`b_0 \le b \le B` *as strips of the second kind with* :math:`g > 0` *at the left end and* :math:`g < 0` *at the right one.*
 
@@ -315,7 +315,7 @@ How it is put together
 
 The answer is the number, or *not known*, with the reason. It is never a number that was not shown.
 
-*What is taken on trust.* The logs of the ages, and the lengths of the pieces, as the computer has them, are the data. In the ends and the strips every number is a range that is rounded outwards. On a ring every number has a bound of its rounding error with it, operation by operation. numpy's ``exp``, ``expm1`` and ``log`` are taken to be within a stated distance of the exact value, for real numbers and for complex ones. The code compares
+*What is taken on trust.* The logs of the ages, and the lengths of the pieces, as the computer has them, are the data, and a gap between two ages can be off by what these differ by. Weights that are not whole numbers are multiplied by what makes them whole, which moves no peak: by a power of 10 if they have nine decimals at most; or else by a power of 2, each to the nearest whole number, within :math:`10^{-15}` of what they add up to, and the count is of the data with these. In the ends and the strips every number is a range that is rounded outwards. On a ring every number has a bound of its rounding error with it, operation by operation. numpy's ``exp``, ``expm1`` and ``log`` are taken to be within a stated distance of the exact value, for real numbers and for complex ones. The code compares
 them with 60 digits at stored values (``surpyval/utils/_exact_values.py``) and does not use them where they are farther off than an eighth of that. That can find them wrong. It does not prove them right.
 
 What is open
