@@ -16,6 +16,14 @@ Design decisions made while working on the open issues, with the reason for each
 
 ## 2026-12-26
 
+### Two peaks that are equally high (30 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| When a Weibull's likelihood has more than one peak, and when two are exactly equally high, is written out in `docs/proofs/equal_peaks.rst`, proven in Lean, and read by somebody else before the code rests on it. | maintainer | A user should be told that two answers fit equally well, and the known answers are the tests. | done |
+| Two peaks whose log-likelihoods are within 0.000001 count as equally high: both are listed (`below` is 0), and the warning says that the data do not say which. It no longer calls the fit "the better" then. Before, an ordinary fit left such a peak out, as no worse than the fit, and a regression listed it without a word. | delegated | The same 0.000001 is what `maximum="verified"` allows. No computation tells two heights apart that differ by less than it rounds, so an exact tie and a nearly exact one get the same words. | done |
+| Which of two equal peaks is `params` is left to the search. | delegated | Nothing in the data chooses one. The other is in `model.other_peaks`. | done |
+
 ### The tests of `method=` without a time limit (28 Dec 2026)
 
 | Decision | By | Reason | Status |

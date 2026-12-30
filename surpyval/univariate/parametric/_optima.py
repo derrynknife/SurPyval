@@ -28,7 +28,12 @@ from surpyval.utils.warnings import caller_stacklevel
 from surpyval.utils.weights import mean_weight
 
 from ._other_measures import check_moments
-from ._other_peaks import LEVEL, OtherPeak, warn_of_a_near_one
+from ._other_peaks import (
+    LEVEL,
+    OtherPeak,
+    how_far_below,
+    warn_of_a_near_one,
+)
 from .fitters import direct_uniform
 from .fitters._curve_count import FAMILIES, count, is_at_none, missing, places
 from .fitters._one_curve import curve_of, follow, member_at, params_at
@@ -337,11 +342,15 @@ def _add_those_missed(model: Any, missed: "list[npt.NDArray]") -> None:
     with np.errstate(all="ignore"):
         for params in missed:
             own = -float(dist._neg_ll_func(data, *params, 0.0, 0.0, 1.0))
-            new.append(OtherPeak(params, top - own * unit))
+            own = own * unit
+            below = how_far_below(top, own)
+            # (below 0 for one that is better than the fit)
+            below = top - own if below is None else below
+            new.append(OtherPeak(params, below))
     new.sort(key=lambda one: one.below)
     found = sorted([*model._other_peaks, *new], key=lambda one: one.below)
     model._other_peaks, model._n_optima = tuple(found), 1 + len(found)
-    if new and new[0].below < -_BETTER * max(1.0, abs(top)):
+    if new and new[0].below < 0:
         # (a fit that was proven the best has none)
         at_none = model._fit_at_none
         model.maximum = "unverified" if at_none else "local maximum"
@@ -349,10 +358,6 @@ def _add_those_missed(model: Any, missed: "list[npt.NDArray]") -> None:
         _say_better(model, new[0])
         return
     warn_of_a_near_one(model, peaks=tuple(new))
-
-
-#: The least by which another log-likelihood is higher, as a share of its size
-_BETTER = 1e-9
 
 
 def _say_better(model: Any, peak: OtherPeak) -> None:

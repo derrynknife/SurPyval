@@ -32,6 +32,7 @@ _READ = {
     "proofs/direct_lr_bounds": "1-4; Lemma 1-3",
     "proofs/direct_method_its_cost": "1-5",
     "proofs/direct_moments_and_spacings": "1-8; Lemma 1-5",
+    "proofs/equal_peaks": "1-6",
     "proofs/equivalence_ageing": "1-14, 4a, 4b; Lemma 1-3; Proposition 1",
     "proofs/frailty": "1-24, 9a, 13a, 17a, 19a; Lemma 1-6",
     "proofs/gamma_beta_gompertz": "1-19, 7a; Lemma 1-8",
@@ -357,6 +358,27 @@ _LEAN: "dict[str, dict[str, tuple[InLean, ...]]]" = {
                 "three_ages_best_exists_iff"
             ),
         ),
+    },
+    "proofs/equal_peaks": {
+        "Theorem 1": (
+            _in_lean(
+                "two_equal_peaks two_peaks_iff one_peak_at_turn "
+                "one_peak_sooner one_peak_same_age no_best_same_age"
+            ),
+        ),
+        "Theorem 2": (
+            _in_lean(
+                "cutShares_best cut_off_count cut_off_one cut_off_two_best"
+            ),
+        ),
+        "Theorem 3": (_in_lean("one_top_followed one_top_no_windows"),),
+        "Theorem 4": (
+            _in_lean(
+                "more_than_one_peak_iff five_shapes_iff every_shape_has_best"
+            ),
+        ),
+        "Theorem 5": (_in_lean("level_tie_iff EqualPeaks.level"),),
+        "Theorem 6": (_in_lean("tie_lasts tie_breaks ties_countable"),),
     },
     "proofs/ph_one_curve": {
         "Theorem 1": (

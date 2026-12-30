@@ -62,6 +62,9 @@ What counts as a solution
 There can be more than one solution:
 
 - *Two answers can be equally good.* Both are solutions, and a fit returns one.
+  A Weibull's fit has the other in ``model.other_peaks`` and warns of it.
+  :doc:`proofs/equal_peaks` says for which data two Weibulls tie, with an example to
+  check by hand.
 - *A whole curve of answers can be equally good.* Units all looked at once, at
   one age, say only what share had failed by then, and a Weibull of every shape
   can give that share. The data cannot choose, so SurPyval refuses them too. The

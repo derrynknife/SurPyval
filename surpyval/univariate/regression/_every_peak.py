@@ -44,6 +44,7 @@ from scipy.special import erf
 import surpyval.utils.boxed_numpy as anp
 from surpyval.univariate.parametric._other_peaks import (
     OtherPeak,
+    how_far_below,
 )
 from surpyval.univariate.parametric._other_peaks import (
     warn_if_left_out as _warn_if_left_out,
@@ -1132,8 +1133,11 @@ def keep_other_peaks(
         with np.errstate(all="ignore"):
             at = np.asarray(moved(np.array(top.params)), dtype=float)
         at[np.isnan(np.asarray(model.params, dtype=float))] = np.nan
-        below = (-neg_ll - top.log_likelihood) * unit
-        others.append(OtherPeak(at, below))
+        below = how_far_below(-neg_ll, top.log_likelihood)
+        if below is None:
+            # (above the fit, which is not at the highest)
+            below = -neg_ll - top.log_likelihood
+        others.append(OtherPeak(at, below * unit))
     model._other_peaks = tuple(others)
     if all(peak.below >= 0 for peak in others):
         # (a fit that is not at the highest has been told so)

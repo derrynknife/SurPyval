@@ -242,7 +242,7 @@ def test_two_peaks_as_high():
     coefficient and minus it. (The search ends between them, at no peak, and
     goes on to one though no best answer is proven to exist.)"""
     data = {"x": [np.exp(-4)] * 2 + [1.0], "Z": [-1, 1, 0], "tr": [1, 1, inf]}
-    with pytest.warns(UserWarning, match="nearly as well") as said:
+    with pytest.warns(UserWarning, match="equally well") as said:
         model = sp.ExponentialPH.fit(**data)
     assert len(said) == 1
     (other,) = model.other_peaks
