@@ -70,6 +70,7 @@ _READ = {
         "1-21, 4a, 7a, 7b, 7c, 7d, 7e, 8a, 9a; Lemma 1-3, E1-E2; Corollary 1-3"
     ),
     "proofs/truncated_regressions": "1-21; Lemma 1-21; Corollary 1-13",
+    "proofs/turning_count": "1-7; Lemma 1-4",
     "proofs/uniform_any": "1-10; Lemma 1",
     "proofs/weibull_direct_any": "1-4; Lemma 1-2",
     "proofs/weibull_direct_late": "1-9; Lemma 1-2",

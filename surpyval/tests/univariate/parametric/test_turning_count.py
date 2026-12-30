@@ -490,3 +490,24 @@ def test_strips_up_to_a_small_shape(high):
     curve = _curve(x=[4, 7, 9, 12, 15], tl=[1, 2, 1, 3, 2])
     counted = cc._by_strips(curve, cc.side_of(curve), (0.0, high), [], MOST)
     assert counted.number == 0
+
+
+@pytest.mark.parametrize("base, step", [(1.7e9, 1e-3), (1e6, 1e-6), (1, 0.1)])
+def test_a_gap_is_given_room_for_the_digits_that_the_logs_lost(base, step):
+    # Late ages that are next to each other: their logs differ in the last
+    # digits, and the gaps of the scaled ones are off by far more than 4e-16
+    ages = base + step * np.array([3.0, 5.0, 10.0, 12.0])
+    s, p, e, P = ages
+    data = sp.SurpyvalData(
+        xl=[P, 0, p], xr=[inf, P, e], n=[5, 7, 30], tl=[0, 0, s], tr=[inf] * 3
+    )
+    curve = oc.curve_of(sp.Weibull, data)
+    room = ends._off_by(ends.pieces_of(curve), curve)
+    scaled = (np.log(ages) - curve.middle) / curve.wide
+    with mp.workdps(40):
+        logs = [mp.log(mp.mpf(float(age))) for age in ages]
+        for j in range(4):
+            for k in range(j):
+                gap = (logs[j] - logs[k]) / mp.mpf(float(curve.wide))
+                off = abs(gap - mp.mpf(float(scaled[j] - scaled[k])))
+                assert off <= room
