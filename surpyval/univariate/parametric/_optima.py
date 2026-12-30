@@ -252,7 +252,7 @@ _WORK = 4_000_000
 #: What a count on the one curve of a family rests on
 _COUNT = (
     f"{_COUNTING}: Theorems 1, 2, 16, 17 and 18; "
-    "proofs/turning_count: Theorems 2 to 7"
+    "proofs/turning_count: Theorems 2, 3, 4, 5, 6 and 7"
 )
 
 

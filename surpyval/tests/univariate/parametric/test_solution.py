@@ -124,7 +124,7 @@ GOMPERTZ = f"{GAMMA}; proofs/truncated: Theorem 16"
 ONE = "proofs/counting_peaks: Theorems 2 and 19"
 COUNTED = (
     "proofs/counting_peaks: Theorems 1, 2, 16, 17 and 18; "
-    "proofs/turning_count: Theorems 2 to 7"
+    "proofs/turning_count: Theorems 2, 3, 4, 5, 6 and 7"
 )
 
 
