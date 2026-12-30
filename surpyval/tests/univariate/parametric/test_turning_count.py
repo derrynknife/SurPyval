@@ -2,7 +2,6 @@
 (``docs/proofs/turning_count.rst``): the rings, the two ends, the fine strips
 and the bounds that each of them rests on, against numbers of many digits."""
 
-import mpmath as mp
 import numpy as np
 import pytest
 
@@ -17,6 +16,8 @@ from surpyval.univariate.parametric.fitters import _curve_ends as ends
 from surpyval.univariate.parametric.fitters import _curve_fine as fine
 from surpyval.univariate.parametric.fitters import _curve_turns as rings
 from surpyval.univariate.parametric.fitters import _one_curve as oc
+
+mp = pytest.importorskip("mpmath")
 
 inf = np.inf
 MOST = 4_000_000
