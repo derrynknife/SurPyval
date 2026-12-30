@@ -463,7 +463,7 @@ def _first(curve: Curve, near: "list[float]") -> "tuple[float, float] | str":
     if np.all(np.isfinite(curve.opens)):
         # (0 is a slope like any other)
         return 0.0, top
-    low = min(0.05, 0.5 * min(near, default=1.0))
+    low = 0.2
     for _ in range(60):
         if none_below(curve, low) or none_near_0(curve, low):
             return low, top
@@ -525,7 +525,7 @@ def count(curve: Curve, near: "list[float]", most: int) -> Counted:
 #: The most arcs and points of the axis that rings about one stretch take, and
 #: the most fine strips on one; and how far from 0 the count starts where 0 is
 #: no end
-_ROOM, _FROM_0 = (1_000, 20_000), 0.05
+_ROOM, _FROM_0 = (2_500, 20_000), 0.05
 
 
 def is_level_nowhere(side: Side, low: float, high: float) -> bool:

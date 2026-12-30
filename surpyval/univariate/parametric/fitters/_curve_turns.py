@@ -212,7 +212,7 @@ class Shares:
         all_late = bool(self.late.all())
         #: The share of log b in the log of each piece, and in the failures
         self.power = self.late * 1.0 - all_late
-        self.exact, self.ages = some.exact, some.ages
+        self.exact, self.ages = some.exact, float(some.ages.mid)
         self.powers = 0.0 if all_late else some.exact
         self.all_late = all_late
         n = curve.n
@@ -722,8 +722,8 @@ def signs(d: Shares, b: Array, f: Array) -> Array:
 # ---------------
 
 
-def _v_of(b: float) -> float:
-    return b + float(np.log(-np.expm1(-b)))
+def _v_of(b: Any) -> Any:
+    return b + np.log(-np.expm1(-b))
 
 
 def _b_at(v: Any) -> Any:
@@ -739,7 +739,7 @@ _MORE = (0, 40)
 #: after what a flatter one is of no use; and how many times as far as it
 #: starts a stretch can end
 _HEIGHTS, _LONG = (0.4, 0.12), 8.0
-_NO_USE = ("", "too much work", "not all were seen")
+_NO_USE = ("", "no scale", "too much work", "not all were seen")
 #: How often a stretch is cut in two, at most, and the narrowest one
 _CUTS, _NARROW = 14, 1e-3
 
@@ -754,6 +754,9 @@ class _Stretches:
         self.sign = np.empty(0, dtype=int)
         self.rings: "list[tuple[float, float, int]]" = []
         self.used = 0
+        #: Where the last ring found no best scale, of the points it is fitted
+        #: through
+        self.no_scale = np.empty(0)
 
     def best(self, b: Array) -> Array:
         """About the log of the best scale."""
@@ -799,7 +802,9 @@ class _Stretches:
         k = np.arange(_FIT)[:, None]
         b = _b_at(middle + half * np.cos(angles))
         f = self.best(b)
-        if not np.all(np.isfinite(f)):
+        self.used += _FIT
+        self.no_scale = b[~np.isfinite(f)]
+        if len(self.no_scale):
             return None
         self.look(b, f)
         wide = np.arcsinh(height / half)
@@ -833,7 +838,7 @@ class _Stretches:
         ``v`` was seen, and else why not."""
         ring = self.ring(low, high, height)
         if ring is None:
-            return "no scale"
+            return "no scale" if len(self.no_scale) else "no polynomial"
         n, why, used = turns(self.shares, ring, _ARCS, _FOR_ONE)
         self.used += used
         if n is None:
@@ -916,7 +921,7 @@ def between(curve: Curve, low: float, high: float, most: int) -> Between:
     with rings that take ``most`` work (Theorem 4)."""
     search = _Stretches(curve)
     rows = len(curve.n)
-    left = [(_v_of(low), _v_of(high), 0)]
+    left = [(float(_v_of(low)), float(_v_of(high)), 0)]
     failed: "list[tuple[float, float]]" = []
     with np.errstate(all="ignore"):
         while left:
@@ -931,6 +936,14 @@ def between(curve: Curve, low: float, high: float, most: int) -> Between:
                 why = search.settle(a, b, height)
                 if why in _NO_USE:
                     break
+            if why == "no scale":
+                # (the best one is 0 up to somewhere, or from there on: these
+                # points are left out, and what they reach to)
+                there = _v_of(search.no_scale)
+                lower, upper = float(np.min(there)), float(np.max(there))
+                if upper - lower > 0.5 * (b - a):
+                    failed.append((a, b))
+                    continue
             if why:
                 middle = search.cut(a, b)
                 left += [(middle, b, cuts + 1), (a, middle, cuts + 1)]
