@@ -499,19 +499,16 @@ def count(curve: Curve, near: "list[float]", most: int) -> Counted:
             low = start
     peaks: "list[tuple[float, float]]" = []
     left = [(low, high)]
-    ways = (
-        [between, by_fine_strips] if trusted_in_rings() else [by_fine_strips]
-    )
-    for way, room in zip(ways, _ROOM[-len(ways) :]):
+    # (the last way is left with half of the work at least)
+    for way, most_strips in _ways() if low > 0 else ():
         rest: "list[tuple[float, float]]" = []
-        for a, b in left if low > 0 else ():
-            some = way(curve, a, b, min(room * len(curve.n), most - work))
+        for a, b in left:
+            room = min(most_strips * len(curve.n), most // 4 // len(left))
+            some = way(curve, a, b, room)
             work += some.work
             peaks += some.peaks
             rest += some.left
-        left = rest if low > 0 else left
-        if work > most:
-            return Counted(None, "the count takes too much work", work)
+        left = rest
     for a, b in left:
         inside = [x for x in near if a < x < b]
         some = _by_strips(curve, side, (a, b), inside, most - work)
@@ -519,13 +516,22 @@ def count(curve: Curve, near: "list[float]", most: int) -> Counted:
         if some.number is None:
             return Counted(None, some.why, work)
         peaks += some.strips
+    if work > most:
+        return Counted(None, "the count takes too much work", work)
     return Counted(len(peaks), "", work, tuple(sorted(peaks)))
+
+
+def _ways() -> "list[tuple[Any, int]]":
+    """The ways to count, the fastest first, each for what those before it
+    left; and the most work for each."""
+    fine = (by_fine_strips, _STRIPS)
+    return [(between, _ARCS), fine] if trusted_in_rings() else [fine]
 
 
 #: The most arcs and points of the axis that rings about one stretch take, and
 #: the most fine strips on one; and how far from 0 the count starts where 0 is
 #: no end
-_ROOM, _FROM_0 = (2_500, 20_000), 0.05
+_ARCS, _STRIPS, _FROM_0 = 2_500, 20_000, 0.05
 
 
 def is_level_nowhere(side: Side, low: float, high: float) -> bool:

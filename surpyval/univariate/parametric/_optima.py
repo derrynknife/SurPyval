@@ -248,7 +248,7 @@ def known_of(model: Any) -> OptimaCount:
 
 
 #: The most work, in strips times rows, for a count: some 20 s
-_WORK = 2_000_000
+_WORK = 4_000_000
 #: What a count on the one curve of a family rests on
 _COUNT = f"{_COUNTING}: Theorems 1, 2, 16, 17 and 18"
 

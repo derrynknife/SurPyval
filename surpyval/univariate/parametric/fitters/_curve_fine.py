@@ -100,6 +100,9 @@ class _Strips:
         self.b = 0.5 * (self.lo + self.hi)
         self.c = c[:, None]
         self.tau = 0.0 * self.c if tau is None else tau[:, None]
+        self.order = np.argsort(some.end, kind="stable")
+        ages, self.starts = np.unique(some.end[self.order], return_index=True)
+        self.ages = ages
         self.late = np.isfinite(some.length)
         self.d = np.where(self.late, some.length, 1.0)
         # The log of the hazard over each piece in the middle
@@ -144,15 +147,8 @@ class _Strips:
 
     def _by_age(self, small: Array) -> Array:
         """The weights of these failures, added up for each age."""
-        _, group = np.unique(self.some.end, return_inverse=True)
-        weight = np.where(small, self.some.weight, 0.0)
-        return np.stack(
-            [
-                np.sum(weight[:, group == j], axis=1)
-                for j in range(group.max() + 1)
-            ],
-            axis=1,
-        )
+        weight = np.where(small, self.some.weight, 0.0)[:, self.order]
+        return np.add.reduceat(weight, self.starts, axis=1)
 
     def at_middle(self) -> _Slopes:
         return self._slopes(Iv(self.b), self.log, self.mean)
@@ -171,29 +167,29 @@ class _Strips:
         w = iv_exp(self.log + (b - self.b) * (self.means - self.tau))
         none = Iv(np.zeros((1, 1)))
         a = -choose(some.failed, none, w * some.weight).sum()
-        whole = np.full(len(self.lo), some.exact)
         # The share of the hazard from the start up to the age
         seen = choose(self.late, -iv_expm1(-(b * self.d)), _ONE)
-        for age in np.unique(some.end[some.failed]):
-            here = np.flatnonzero(some.failed & (some.end == age))
-            here = here[np.argsort(-some.length[here], kind="stable")]
-            n, x, part = some.weight[here], _taken(w, here), _taken(seen, here)
-            first = _taken(x, [0])
-            small = first.hi[:, 0] < 1.0
-            whole += np.where(small, np.sum(n), 0.0)
-            value = choose(small[:, None], -(first * share(first)), eta(first))
-            # (eta moves by its slope in the log of the hazard times how far
-            # that is, between two hazards)
-            x = _between(x, first)
-            moves = choose(
-                x.lo > 2.0,
-                _large(x, none, 2),
-                eta(x) * x * (1.0 - share(x)),
-            )
-            far = iv_log(_taken(part, [0]) / part) * _between(0.0, moves)
-            far = choose(np.arange(len(n)) == 0, none, far)
-            a = a + (value * float(np.sum(n))).sum() + (far * n).sum()
-        return a + whole
+        at = np.flatnonzero(some.failed)
+        at = at[np.lexsort((-some.length[at], some.end[at]))]
+        if not len(at):
+            return a + some.exact
+        new = np.append(True, np.diff(some.end[at]) != 0)
+        starts, age = np.flatnonzero(new), np.cumsum(new) - 1
+        n, longest = some.weight[at], at[starts]
+        total, first = np.add.reduceat(n, starts), _taken(w, longest)
+        small = first.hi < 1.0
+        # (whole numbers, which add up without rounding)
+        whole = np.sum(np.where(small, total, 0.0), axis=1) + some.exact
+        value = choose(small, -(first * share(first)), eta(first))
+        # (eta moves by its slope in the log of the hazard times how far that
+        # is, between two hazards)
+        x = _between(_taken(w, at), _taken(first, age))
+        moves = choose(
+            x.lo > 2.0, _large(x, none, 2), eta(x) * x * (1.0 - share(x))
+        )
+        far = iv_log(_taken(seen, longest[age]) / _taken(seen, at))
+        far = choose(new, none, far * _between(0.0, moves))
+        return a + (value * total).sum() + (far * n).sum() + whole
 
     def _slopes(self, b: Iv, log: Iv, mean: Iv) -> _Slopes:
         some, late, d, y = self.some, self.late, Iv(self.d), self.some.end
@@ -228,10 +224,9 @@ class _Strips:
         first = choose(failed, first, ran)
         e_ = choose(failed, e_, ran)
         by_age = Iv(self._by_age(small))
-        ages = np.unique(y)
         end = y[held][:, None]
         f = (weight * (e_ * off + choose(small, apart, none))).sum()
-        f = f + (by_age * (Iv(ages) - Iv(end))).sum()
+        f = f + (by_age * (Iv(self.ages) - Iv(end))).sum()
         # (`flat` failures: eta itself, not less 1, for the slope in b)
         most = choose(ends, bends, _column(plain_, held) - plain_)
         more = choose(small, e, e_)
@@ -286,7 +281,8 @@ class Found(NamedTuple):
 def _look(some: Pieces, lo: Array, hi: Array, f: Array) -> Any:
     """For strips with the best logs of ``k`` ``f`` at the start, the middle
     and the end of each: the sign of the slope of the curve all over it, and
-    that of the slope of its slope, 0 where they are not known."""
+    that of the slope of its slope, 0 where they are not known; and whether
+    the best ``k`` was found."""
     middle, long = 0.5 * (lo + hi), hi - lo
     first, best, last = f.T
     tau = np.where(long > 0, (first - last) / np.where(long > 0, long, 1), 0)
@@ -308,7 +304,7 @@ def _look(some: Pieces, lo: Array, hi: Array, f: Array) -> Any:
     one = at.f + over.f_b * step + over.f_k * Iv(-off, off)
     two = at.f + ratio * at.a + bend * step
     sign = np.sign(_sign(one) + _sign(two))
-    return np.where(known, sign, 0), np.where(known, _sign(bend), 0)
+    return np.where(known, sign, 0), np.where(known, _sign(bend), 0), known
 
 
 def _any_k(some: Pieces, lo: Array, hi: Array, f: Array) -> Any:
@@ -338,7 +334,7 @@ def _any_k(some: Pieces, lo: Array, hi: Array, f: Array) -> Any:
         strips = _Strips(some, lo[at], hi[at], 0.5 * (first + last), tau)
         reach = 0.5 * np.maximum(*apart)[at] * (1 + 1e-9) + 1e-9
         sign[at] = _sign(strips.over(reach).f)
-    return sign, 0
+    return sign, 0, sign != 0
 
 
 def _crossed(
@@ -383,7 +379,7 @@ def _next_to_0(some: Pieces, lo: Array, hi: Array, f: Array) -> Any:
     a ``K`` a little above the best that were seen."""
     failed, weight = some.failed, Iv(some.weight)
     if some.exact > 0 or np.sum(some.weight[failed]) != 0:
-        return 0, 0
+        return 0, 0, False
     high = np.max(f, axis=1)
     there = np.isfinite(high)
     # The hazards at K, and the mean ages
@@ -419,7 +415,8 @@ def _next_to_0(some: Pieces, lo: Array, hi: Array, f: Array) -> Any:
     fall = Iv(np.where(known, a_x.lo, -1.0), np.where(known, a_x.hi, -1.0))
     ratio = f_x / fall
     slope = _sign(f_0 - ratio * a + (f_b - ratio * a_b) * step)
-    return np.where(none, 1, np.where(known, slope, 0)), 0
+    slope = np.where(none, 1, np.where(known, slope, 0))
+    return slope, 0, slope != 0
 
 
 _ONE = Iv(np.ones((1, 1)))
@@ -457,15 +454,13 @@ def by_fine_strips(curve: Curve, low: float, high: float, most: int) -> Found:
             best = follow(curve, middle).log_k
             f = np.column_stack([first, best, last])
             sign, bend = np.zeros((2, len(lo)), dtype=int)
-            open_ = np.flatnonzero(np.all(np.isfinite(f), axis=1))
+            found = np.zeros(len(lo), dtype=bool)
+            there = np.all(np.isfinite(f), axis=1)
             for look in (_look, _any_k, _next_to_0):
-                for i in range(0, len(open_), each):
-                    at = open_[i : i + each]
-                    sign[at], bend[at] = look(some, lo[at], hi[at], f[at])
-                open_ = np.flatnonzero((sign == 0) & (bend == 0))
-                if look is _look:
-                    there = np.all(np.isfinite(f[open_]), axis=1)
-                    open_ = open_[there]
+                at = np.flatnonzero(~found & (there | (look is _next_to_0)))
+                for i in range(0, len(at), each):
+                    j = at[i : i + each]
+                    sign[j], bend[j], found[j] = look(some, lo[j], hi[j], f[j])
             done = sign != 0
             one = np.flatnonzero(~done & (bend != 0))
             if len(one):
