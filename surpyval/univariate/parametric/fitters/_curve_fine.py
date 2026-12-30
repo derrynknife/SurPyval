@@ -205,7 +205,7 @@ class _Strips:
         less = choose(late, less, none)
         plain = choose(late, eta(x) / b, none)
         plus = plain + choose(late, d, Iv(np.zeros(len(self.d))))
-        bend, plain_ = less * plus, plain * plus
+        bend, bent = less * plus, plain * plus
         apart = choose(here, none, less - _column(less, held))
         bends = choose(here, none, _column(bend, held) - bend)
         # What the mean age is from the one held, times e^S for the pieces
@@ -216,20 +216,20 @@ class _Strips:
         # already (`small`: less 1, times e^S)
         e, s = eta(w), share(w)
         grown = iv_exp(log + size)
-        e_ = choose(large, _large(w, size, 1), e * iv_exp(size))
+        raised = choose(large, _large(w, size, 1), e * iv_exp(size))
         we = choose(large, _large(w, size, 2), e * grown)
-        e_ = choose(same, e, choose(small, -(grown * s), e_))
+        raised = choose(same, e, choose(small, -(grown * s), raised))
         first = choose(same, e * w, we) * (s - 1.0)
         ran = -choose(same, w, grown)
         first = choose(failed, first, ran)
-        e_ = choose(failed, e_, ran)
+        raised = choose(failed, raised, ran)
         by_age = Iv(self._by_age(small))
         end = y[held][:, None]
-        f = (weight * (e_ * off + choose(small, apart, none))).sum()
+        f = (weight * (raised * off + choose(small, apart, none))).sum()
         f = f + (by_age * (Iv(self.ages) - Iv(end))).sum()
-        # (`flat` failures: eta itself, not less 1, for the slope in b)
-        most = choose(ends, bends, _column(plain_, held) - plain_)
-        more = choose(small, e, e_)
+        # (`small`: eta itself, not less 1, for the slope in b)
+        most = choose(ends, bends, _column(bent, held) - bent)
+        more = choose(small, e, raised)
         f_k = (weight * (first * off)).sum()
         tilt = mean - Iv(self.tau)
         f_b = (weight * (first * tilt * off + more * most)).sum()
@@ -243,7 +243,7 @@ class _Strips:
         if some.exact > 0:
             at = _column(mean, held)[:, 0]
             f = f + some.ages - Iv(some.exact) * at
-            v = b.inverse().square() - _column(plain_, held)
+            v = b.inverse().square() - _column(bent, held)
             f_b = f_b - Iv(some.exact) * v[:, 0]
         return _Slopes(
             a,
