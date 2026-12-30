@@ -7,6 +7,7 @@ They are found for the families whose likelihood has one best second parameter
 at each value of the first (:mod:`.fitters._one_curve`), and for the Logistic
 and the LogLogistic (:mod:`.fitters._logistic_peaks`)."""
 
+import functools
 import warnings
 from collections.abc import Callable
 from typing import Any, NamedTuple
@@ -34,8 +35,8 @@ _ROUNDING = 1e-9
 
 class OtherPeak(NamedTuple):
     """A peak of the likelihood that is not the fit's: its ``params``, in the
-    order of the fit's own, and how far its log-likelihood is ``below`` that
-    of the fit.
+    order of the fit's own, how far its log-likelihood is ``below`` that of
+    the fit, and its offset, ``gamma``, for a fit with one.
 
     Examples
     --------
@@ -46,6 +47,7 @@ class OtherPeak(NamedTuple):
 
     params: npt.NDArray
     below: float
+    gamma: float = 0.0
 
 
 def how_far_below(level: float, own: float) -> "float | None":
@@ -122,9 +124,30 @@ def in_words(names: Any, params: Any) -> str:
 def from_entry(model_dict: dict) -> "tuple[OtherPeak, ...]":
     """The peaks of a saved model."""
     return tuple(
-        OtherPeak(np.array(p["params"], dtype=float), float(p["below"]))
+        OtherPeak(
+            np.array(p["params"], dtype=float),
+            float(p["below"]),
+            float(p.get("gamma", 0.0)),
+        )
         for p in model_dict.get("other_peaks") or ()
     )
+
+
+def _with_an_offset(model: Any) -> bool:
+    # (a regression has none)
+    return bool(getattr(model, "offset", False))
+
+
+def _names_of(model: Any) -> "list[str]":
+    """The names of what a one-sample ``model`` has fitted, its offset too."""
+    names = list(model.dist.parameter_names)
+    return ["gamma", *names] if _with_an_offset(model) else names
+
+
+def _all_of(model: Any, peak: OtherPeak) -> list:
+    """What it fits, at ``peak``."""
+    given = list(peak.params)
+    return [peak.gamma, *given] if _with_an_offset(model) else given
 
 
 def warn_of_a_near_one(
@@ -132,7 +155,7 @@ def warn_of_a_near_one(
     *,
     names: "Any | None" = None,
     params: "Any | None" = None,
-    at: "Callable[[OtherPeak], Any]" = lambda peak: peak.params,
+    at: "Callable[[OtherPeak], Any] | None" = None,
     peaks: "tuple[OtherPeak, ...] | None" = None,
 ) -> None:
     """Warn of the highest of the other peaks (or of ``peaks``, some of them)
@@ -142,8 +165,11 @@ def warn_of_a_near_one(
     peaks = model._other_peaks if peaks is None else peaks
     if not peaks or maximum_warnings_quiet():
         return
-    names = model.dist.parameter_names if names is None else names
-    params = model.params if params is None else params
+    at = functools.partial(_all_of, model) if at is None else at
+    names = _names_of(model) if names is None else names
+    if params is None:
+        gamma = getattr(model, "gamma", 0.0)
+        params = _all_of(model, OtherPeak(model.params, 0.0, gamma))
     region = float(chdtri(len(names), 1.0 - LEVEL))
     near = [p for p in peaks if 2.0 * p.below < region]
     if not near:
@@ -224,7 +250,7 @@ def warn_if_left_out(
     bound: str,
     rebuilt: "Callable[[OtherPeak], Any] | None" = None,
     names: "Any | None" = None,
-    at: "Callable[[OtherPeak], Any]" = lambda peak: peak.params,
+    at: "Callable[[OtherPeak], Any] | None" = None,
 ) -> None:
     """Warn where the likelihood-ratio ``bounds`` leave out a peak that their
     own test does not reject: the values it keeps are then in more than one
@@ -234,9 +260,11 @@ def warn_if_left_out(
     if rebuilt is None:
 
         def rebuilt(peak: OtherPeak) -> Any:
-            return model.dist.from_params(list(peak.params))
+            offset = {"gamma": peak.gamma} if _with_an_offset(model) else {}
+            return model.dist.from_params(list(peak.params), **offset)
 
-    names = model.dist.parameter_names if names is None else names
+    at = functools.partial(_all_of, model) if at is None else at
+    names = _names_of(model) if names is None else names
     peaks = model.other_peaks
     if not peaks:
         return

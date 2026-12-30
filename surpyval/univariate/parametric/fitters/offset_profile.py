@@ -206,6 +206,11 @@ class _Data(NamedTuple):
     to: Callable
     back: Callable
 
+    def rest(self) -> Iv:
+        """The log-likelihood in the data's unit less that of the rows, whose
+        ages are in ``unit``: that, and what the rows leave out."""
+        return self.rows.failures * (self.left_out - iv_log(Iv(self.unit)))
+
 
 def _read(dist: Any, data: Any, hr: float) -> "_Data | None":
     """The data, where the module's argument is for them."""
@@ -260,6 +265,23 @@ def _read(dist: Any, data: Any, hr: float) -> "_Data | None":
     return _Data(rows, x, first, unit, shift, hr, left_out, to, back)
 
 
+def _start(rows: _Rows) -> _Array:
+    """An ``(a, b)`` to look from, far out."""
+    exact = rows.kind == 0
+    d, n = rows.d.mid, rows.n.mid[exact]
+    mean = float(np.average(d[exact], weights=n))
+    sd = float(np.sqrt(np.average((d[exact] - mean) ** 2, weights=n)))
+    if not sd > 0:
+        # (one failure age: from every row)
+        mean, sd = float(np.mean(d)), float(np.std(d))
+    return np.array([-mean / sd, 1.0 / sd])
+
+
+def is_read_here(dist: Any, data: Any, hr: float = 1.0) -> bool:
+    """Whether the module's argument is for ``dist`` and ``data``."""
+    return trusted() and _read(dist, data, hr) is not None
+
+
 class _Turn(NamedTuple):
     """A stretch of offsets on which the profile turns once."""
 
@@ -282,15 +304,7 @@ def _cover(rows: _Rows) -> "tuple[list[_Turn], int] | None":
     budget = [_WORK]
     # Far out, to an offset one unit before the first failure
     s = np.linspace(0.0, 1.0, 9)
-    ages, n = d[exact], rows.n.mid[exact]
-    mean = float(np.average(ages, weights=n))
-    sd = float(np.sqrt(np.average((ages - mean) ** 2, weights=n)))
-    if not sd > 0:
-        # (one failure age: only a start, from every row)
-        mean, sd = float(np.mean(d)), float(np.std(d))
-    path = _path(
-        rows, _Far, 0.5 * (s[1:] + s[:-1]), np.array([-mean / sd, 1.0 / sd])
-    )
+    path = _path(rows, _Far, 0.5 * (s[1:] + s[:-1]), _start(rows))
     far = _covered(rows, _Far, s, path, budget)
     if far is None:
         return None
@@ -358,6 +372,14 @@ def _corner_rises(rows: _Rows, q: float) -> bool:
     return bool((e * rows.failures - first + e.square() * most).hi < 0)
 
 
+class Peak(NamedTuple):
+    """A peak: the offset, the parameters and the log-likelihood there."""
+
+    gamma: float
+    params: "npt.NDArray"
+    log_likelihood: float
+
+
 class Verdict(NamedTuple):
     """What :func:`highest_peak` found."""
 
@@ -370,9 +392,14 @@ class Verdict(NamedTuple):
     gamma: "float | None" = None
     params: "npt.NDArray | None" = None
     log_likelihood: "float | None" = None
-    #: The most that the given fit is below the highest peak, in
-    #: log-likelihood; ``None`` where it is not known to be next to it
+    #: The most that the given fit (else the highest peak, as it is given
+    #: here) is below the highest peak, in log-likelihood; ``None`` where it
+    #: is not known to be next to it
     short_by: "float | None" = None
+    #: All of them, the highest first
+    tops: "tuple[Peak, ...]" = ()
+    #: The least that the log-likelihood of that fit is, whatever the rounding
+    least: float = -np.inf
 
 
 def _at_the_top(rows: _Rows, turn: _Turn) -> "tuple[float, _Array]":
@@ -449,32 +476,32 @@ def highest_peak(
         if not tops:
             return Verdict(0, starts > 0)
         heights = [_height(rows, one[0].chart, *one[1:]) for one in tops]
-        best = int(np.argmax([float(h.mid) for h in heights]))
-        turn, s, t = tops[best]
-        gap, a, b = _from_chart(turn.chart, s, t)
-        # In the data's own unit
-        gamma = known.first - known.unit * gap
-        params = known.back(a - b * np.log(known.unit) - known.shift, b)
-        # (ages in the data's unit, and what the rows leave out)
-        rest = rows.failures * (known.left_out - iv_log(Iv(known.unit)))
-        top = float((heights[best] + rest).mid)
-        short = None
-        if fitted is not None and _is_on(known, turn, fitted):
+        order = np.argsort([-float(h.mid) for h in heights], kind="stable")
+        rest = known.rest()
+        peaks = tuple(
+            _in_own_unit(known, tops[i], heights[i] + rest) for i in order
+        )
+        best = peaks[0]
+        fitted = best[:2] if fitted is None else fitted
+        short, least = None, _least(known, fitted)
+        if _is_on(known, tops[order[0]][0], fitted):
             above = [
                 float((h + _below(rows, *one)).hi)
                 for h, one in zip(heights, tops)
             ]
-            short = float((Iv(max(above)) + rest).hi) - _least(known, fitted)
+            short = float((Iv(max(above)) + rest).hi) - least
             short = max(short * (1.0 + 1e-15), 0.0)
             short = short if np.isfinite(short) else None
-    return Verdict(
-        len(tops),
-        starts > 0,
-        float(gamma),
-        np.array(params),
-        top,
-        short,
-    )
+    return Verdict(len(tops), starts > 0, *best, short, peaks, least)
+
+
+def _in_own_unit(known: _Data, top: tuple, height: Iv) -> Peak:
+    """A peak in the data's own unit."""
+    turn, s, t = top
+    gap, a, b = _from_chart(turn.chart, s, t)
+    params = known.back(a - b * np.log(known.unit) - known.shift, b)
+    gamma = known.first - known.unit * gap
+    return Peak(float(gamma), np.array(params), float(height.mid))
 
 
 def _from_chart(
@@ -525,18 +552,47 @@ def _below(rows: _Rows, turn: _Turn, s: float, t: _Array) -> Iv:
     low, high = np.array([turn.low]), np.array([turn.high])
     middle = _solved(rows, turn.chart, turn.t[None], 0.5 * (low + high))
     whole = _cells(rows, turn.chart, low, high, middle)
-    at = np.array([s])
-    parts = _Middle(rows, turn.chart, at, at, t[None])
-    some, need = _within(rows, parts, np.array([0]), np.array([_RADII[0]]))
-    if not (whole.ok[0] and need[0] < _RADII[0] and turn.low <= s):
+    slope, across = _across(rows, turn.chart, s, t)
+    if not (whole.ok[0] and turn.low <= s):
         return Iv(np.inf, np.inf)
-    slope = Iv(float(np.max(np.abs(some[:2, 0]))))
     if whole.bend[1][0] < 0:
         along = 0.5 * slope.square() / -Iv(float(whole.bend[1][0]))
     else:
         along = slope * (Iv(turn.high) - turn.low)
-    # (need is the slope over the least curvature)
-    return along + 0.5 * Iv(float(parts.start[0])) * float(need[0])
+    return along + across
+
+
+def _across(rows: _Rows, chart: Any, s: float, t: _Array) -> "tuple[Iv, Iv]":
+    """The most that the profile's slope at ``s`` is, either way, and the most
+    that the point ``(s, t)`` is below the best ``(a, b)`` there; infinite
+    where that is not known to be next to it."""
+    at = np.array([s])
+    parts = _Middle(rows, chart, at, at, t[None])
+    some, need = _within(rows, parts, np.array([0]), np.array([_RADII[0]]))
+    if not need[0] < _RADII[0]:
+        return Iv(np.inf, np.inf), Iv(np.inf, np.inf)
+    # (need is the slope in (a, b) over the least curvature)
+    return (
+        Iv(float(np.max(np.abs(some[:2, 0])))),
+        0.5 * Iv(float(parts.start[0])) * float(need[0]),
+    )
+
+
+def far_out(known: _Data) -> "tuple[float, float]":
+    """The least and the most that the highest log-likelihood of the family's
+    limit is, as the offset runs off (the start of the far chart): infinite
+    where that is not known."""
+    rows = known.rows
+    with np.errstate(all="ignore"):
+        try:
+            t = _solved(rows, _Far, _start(rows)[None], np.array([0.0]))[0]
+        except np.linalg.LinAlgError:
+            return -np.inf, np.inf
+        top = _height(rows, _Far, 0.0, t) + known.rest()
+        most = float((top + _across(rows, _Far, 0.0, t)[1]).hi)
+    if not np.isfinite(most):
+        return -np.inf, np.inf
+    return float(top.lo), most
 
 
 def _least(known: _Data, fitted: "tuple[float, npt.ArrayLike]") -> float:

@@ -236,7 +236,8 @@ def test_one_solved_anyway_is_the_same(dist, given):
     [
         (surv.Gamma, {"tr": 9}),
         (surv.BirnbaumSaunders, {}),
-        (surv.Weibull, {"offset": True}),
+        (surv.LogNormal, {"offset": True}),
+        (surv.Weibull, {"offset": True, "tr": 9}),
         (surv.Weibull, {"lfp": True, "c": [0, 0, 1, 1]}),
         (surv.Weibull, {"fixed": {"beta": 2}, "tr": 9}),
         (surv.Weibull, {"how": "MSE"}),

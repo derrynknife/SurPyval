@@ -507,7 +507,8 @@ def test_a_row_is_whole(row):
     # a proof is of a maximum that exists
     if row["proven"] != "no" and "within" not in row:
         assert row["exists"] in ("always", "tested", "when proven")
-    assert "within" not in row or row["proven"] != "no"
+    of_some = row["proven"] != "no" or "on_request" in row
+    assert "within" not in row or of_some
     # so has what is said of refused data
     assert row["where"] or "refused" not in row.get("exists_on", "")
     # a claim has its argument, and it is there to read

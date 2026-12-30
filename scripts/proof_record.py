@@ -297,7 +297,8 @@ def _claim(row: dict[str, Any], statement: str) -> str:
     if said and "within" in row:
         said += f", the best of {row['within']}"
     if "on_request" in row:
-        asked = f"on request: {row['on_request']}"
+        of = f", the best of {row['within']}" if "within" in row else ""
+        asked = f"on request{'' if said else of}: {row['on_request']}"
         said = f"{said}; {asked}" if said else asked[0].upper() + asked[1:]
     return said
 

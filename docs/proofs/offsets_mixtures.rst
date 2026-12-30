@@ -38,6 +38,11 @@ Solution" are called *P.Lemma 1*, *P.Theorem 2* and so on.
      - never (Theorem 5)
      - no limit (6 to 7a); a Gamma: not known
      - the highest peak, or that there is none
+   * - Weibull with an offset, a shape of 1 or more
+     - a finite upper limit: the highest of the peaks, the best Exponential with an offset
+       and the best Gumbel (Theorem 11a)
+     - all found, one by one (8 to 11)
+     - proven, where the highest peak is above the other two
    * - Known hazard ratio
      - as without it
      - one
@@ -128,6 +133,11 @@ likelihood is level in the offset up to the first entry, and lower than at* :mat
 the family has a peak with such an offset held, all the offsets before the first entry are
 local maxima too.*
 
+*(c) An Exponential on exact failures, running units and ranges that end after* :math:`x_1`, *without
+windows, has a highest point exactly where some unit was seen beyond* :math:`x_1` *(as an exact failure,
+running, or running at the start of its range), and its log-likelihood is concave in the* :math:`(m, b)`
+*of the proof.*
+
 *Proof.* (a) Let :math:`b` be the rate, or :math:`1 / \sigma`, and :math:`z =
 b (x - \gamma)`. A failure adds :math:`\log b - z`, or :math:`\log b + \log z - z^2
 / 2`; a running unit adds :math:`-z` or :math:`-z^2 / 2` for :math:`z > 0` and 0
@@ -181,9 +191,19 @@ with the same other parameters and :math:`\gamma = x_1`. A row of the kind named
 that rises strictly at every :math:`\gamma < x_1`, so with one there is no other peak. If every
 unit entered late, no chance depends on :math:`\gamma` up to the first entry. The failure at
 :math:`x_1` entered before :math:`x_1`, and from its entry on its chance rises strictly, so the
-likelihood is higher at :math:`x_1`. :math:`\blacksquare`
+likelihood is higher at :math:`x_1`.
 
-An example of the last: an Exponential on failures at 5, 7, 9, 14 and 20 that entered at 1, 2, 3, 2
+(c) A range from :math:`p` to :math:`q` adds :math:`\log \int_{z(p)}^{z(q)} f`, with :math:`f(t) = e^{-t}`
+for :math:`t \ge 0` and 0 below. As :math:`f` is log-concave this is concave in :math:`(z(p), z(q))`
+(Prekopa), which is linear in :math:`(m, b)`; for a unit found failed :math:`p = -\infty` and it is so in
+:math:`z(q)`. The other terms are those of (a). The chance of a range is above 0 up to :math:`\gamma = x_1`, as
+:math:`q > x_1`, so the sum is continuous on :math:`b > 0`, :math:`m \le b x_1`. A range adds at most 0, and
+at most :math:`-z(p)` where :math:`z(p) \ge 0`. So the bounds in (a) hold, with the unit seen beyond
+:math:`x_1` by :math:`D`, and there is a highest point as there. (Without such a unit there is none: with
+:math:`\gamma = x_1` and :math:`b \to \infty` the failures add :math:`R \log b`, and the chance of every range tends
+to 1.) :math:`\blacksquare`
+
+An example of (b), where every unit entered late: an Exponential on failures at 5, 7, 9, 14 and 20 that entered at 1, 2, 3, 2
 and 1 has the log-likelihood -16.0960 at the rate 0.1087 and every offset up to 1, those before 1
 local maxima, and -13.9588 at the best rate and the offset 5. A climb that starts at such an offset has no slope in it to follow. What is
 known of a climb for the family without an offset is so for one with the offset put at :math:`x_1`.
@@ -193,7 +213,7 @@ the age of a running unit, and its highest point can be at such a kink or on the
 edge :math:`\gamma = x_1`. P.Theorem 4 is about smooth functions, and does not
 cover it: **not proven**.
 
-*The fit in hand* in (a). Inside the set, P.Theorem 5. On the edge or a kink:
+*The fit in hand* in (a) and (c). Inside the set, P.Theorem 5. On the edge or a kink:
 
 **Theorem 2a.** *Let* :math:`k \le x_1` *be the offset, let* :math:`b_1 < b^* <
 b_2`, *and let* :math:`E_j` *be the slope of the log-likelihood* :math:`\ell` *at*
@@ -207,7 +227,9 @@ earlier and a later offset. If* :math:`E_1 > 0 > E_2`, :math:`M_j^- > 0` *and*
     \ell(m, b) \le \ell(k b^*, b^*) + \tfrac32 (E_1 - E_2)
     \max(b^* - b_1, b_2 - b^*) .
 
-*Proof.* Take the coordinates :math:`b` and :math:`u = m - b k`. On the side
+*Proof.* All that is used is that :math:`\ell` is concave, and has the slope :math:`E_j` both ways along
+:math:`b` with the offset held, so that its one-sided derivative at :math:`(b_j, k)` is linear on each side. Take the
+coordinates :math:`b` and :math:`u = m - b k`. On the side
 :math:`u \le 0` a concave function is below each of its tangent planes,
 :math:`\ell_j + E_j (b - b_j) + M_j^- u`. Mix the two with :math:`w_1 = -E_2 / (E_1
 - E_2)` and :math:`w_2 = E_1 / (E_1 - E_2)`. The terms in :math:`b` cancel, and
@@ -719,6 +741,162 @@ H^{-2}`), :math:`D - l(1 / \tau)` rises with :math:`q` by :math:`f - f / 4 - \tf
 \cdot \tfrac54 \cdot \tfrac f4 > \tfrac f4`. It passes 0 once at most, from below, so
 there is no peak there. With the cells before it, all peaks are known.
 
+The best Weibull with a shape of 1 or more
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The climb of Theorem 5 needs shapes below 1. Over the shapes of 1 or more the likelihood has an upper
+limit, and it is known which laws it can be at. This is shown of more rows than the cover above has:
+units can enter late, and there can be intervals.
+
+*The rows.* There is an exact failure; :math:`x_1` is the first, and :math:`n_1` its count. Every unit
+found failed by an age, and every interval, ends after :math:`x_1`. A unit can have entered at an age
+:math:`l_i` below its last age (:math:`l_i = -\infty`, and nothing is said of it below, for one that
+was there from the start). No window closes. And
+
+  **(C)** some exact failure, running unit, or interval that starts after its unit entered was seen
+  running beyond :math:`x_1`: its age, or that at the start of the interval, is above :math:`x_1`.
+
+*The laws.* The Weibull with the offset :math:`\gamma`, the shape :math:`\beta` and :math:`a \in
+\mathbb R` has the cumulative hazard :math:`H(t) = e^a (t - \gamma)_+^\beta`, where :math:`u_+ =
+\max(u, 0)`. Times its count a row adds
+
+- for a failure at :math:`x`: :math:`a + \log \beta + (\beta - 1) \log(x - \gamma) - H(x) + H(l)`;
+- for a unit running at :math:`x`: :math:`- H(x) + H(l)`, which is at most 0;
+- for a range from :math:`p` to :math:`q` (:math:`p = -\infty` for a unit found failed), with
+  :math:`p' = \max(p, l)`: :math:`\log(e^{H(l) - H(p')} - e^{H(l) - H(q)})`, which is at most 0.
+
+With :math:`\beta = 1` it is an *Exponential with an offset*, for which :math:`\gamma = x_1` is allowed
+too, with :math:`0 \log 0 = 0`. A *Gumbel* (of the smallest value) has :math:`H(t) = e^{a + b (t -
+x_1)}`, :math:`b > 0`, and :math:`a + \log b + b (x - x_1)` for the terms of a failure before its
+:math:`H`.
+
+**Theorem 11a.** *On these rows the upper limit of the log-likelihood* :math:`\ell` *over the Weibulls
+with* :math:`\gamma < x_1` *and* :math:`\beta \ge 1` *is finite, and is the highest of*
+
+*(i)* :math:`\ell` *at the peaks with* :math:`\gamma < x_1` *and* :math:`\beta > 1`, *if there are any;*
+
+*(ii) the upper limit of* :math:`\ell` *over the Exponentials with an offset* :math:`\gamma \le x_1`;
+
+*(iii) the upper limit of* :math:`\ell` *over the Gumbels.*
+
+*So no Weibull with an offset and a shape of 1 or more is above a law that is at least as high as every
+peak, (ii) and (iii). On exact failures and running units that were all there from the start, (ii) is*
+:math:`R (\log(R / S) - 1)`, :math:`S = \sum n_i (x_i - x_1)_+`, *and every peak has* :math:`\beta > 1`.
+
+*Proof.* Ages are measured from :math:`x_1`, as :math:`d = t - x_1`. A unit was *watched* from its entry
+:math:`l_i` to :math:`x_i`, the age of an exact failure or running unit, or the start :math:`p_i` of an
+interval that has :math:`p_i > l_i`. Let :math:`M` be a row with the greatest such age :math:`d_M`, :math:`n_M`
+its count and :math:`\delta_M < d_M` the age at its entry. By (C) :math:`d_M > 0`. A sum :math:`\sum_F` is
+over the exact failures, and
+
+.. math::
+
+    A = \sum n_i \left( (x_i - \gamma)_+^\beta - (l_i - \gamma)_+^\beta \right)
+
+over all rows that were watched, whose terms are at least 0. As a range adds at most :math:`-(H(x_i) - H(l_i))`,
+and at most 0 where it was not watched,
+
+.. math::
+    :label: offset-shape-top
+
+    \ell \le R (a + \log \beta) + (\beta - 1) \sum_F n_i \log(x_i - \gamma) - e^a A .
+
+(1) *Offsets with* :math:`v = x_1 - \gamma \in [0, 1]`. Extend :math:`\ell` to :math:`v = 0`: it is that of
+the Exponential for :math:`\beta = 1`, and :math:`-\infty` for :math:`\beta > 1`. On :math:`[0, 1] \times [1,
+\infty) \times \mathbb R \ni (v, \beta, a)` every :math:`(t - \gamma)_+^\beta` is continuous, as
+:math:`\beta \ge 1`; the chance of a range is too, and is above 0, as :math:`q > \gamma` and so :math:`H(q) >
+H(p')`; and of the logs of ages only that of :math:`v` has no finite limit, whose term :math:`n_1 (\beta - 1)
+\log v \le 0` is upper semicontinuous with the values given. So :math:`\ell` is upper semicontinuous there.
+
+It goes to :math:`-\infty` as :math:`|a| + \beta \to \infty`, whatever :math:`v` does. Let :math:`W = d_M + v`.
+As :math:`0 \le u \le W` and :math:`\beta \ge 1` give :math:`W^\beta - u^\beta \ge W^\beta (1 - u / W)`,
+
+.. math::
+
+    A \ge n_M W^\beta \, \frac{W - (\delta_M + v)_+}{W} \ge c_1 W^\beta , \qquad c_1 = n_M \frac{\min(d_M -
+    \delta_M, d_M)}{d_M + 1} > 0 .
+
+Put this in :eq:`offset-shape-top`. At the best :math:`a` the right side is, with a constant :math:`c_2`,
+
+.. math::
+
+    R \log \beta - (\beta - 1) \sum_F n_i \log \frac{W}{x_i - \gamma} - R \log W + c_2 .
+
+No failure is later than :math:`M`, so all these logs are at least 0, and that of the first failures is
+:math:`\log((d_M + v) / v) \ge \log(1 + d_M) > 0`. And :math:`W \ge d_M`. So it goes to :math:`-\infty` as
+:math:`\beta \to \infty`. While :math:`\beta` is bounded, :math:`(\beta - 1) \sum_F n_i \log(x_i - \gamma)` is bounded
+above and :math:`A` is above a positive number, so :math:`R a - e^a A` takes :math:`\ell` to :math:`-\infty` as
+:math:`a \to \pm \infty`. So the points at which :math:`\ell` is at least a given number are a closed and bounded
+set, and :math:`\ell` has a highest point here.
+
+(2) *Offsets with* :math:`s = 1 / v \in (0, 1]`. Let :math:`y(d) = \log(1 + s d) / s` where :math:`1 + s d > 0`,
+and :math:`b = s \beta \ge s`. As :math:`t - \gamma = (1 + s d) / s`, moving :math:`a` by :math:`\beta \log s` makes
+:math:`H = e^{a + b y}`, which is 0 where :math:`1 + s d \le 0`, and the terms of a failure before its :math:`H` are
+:math:`a + \log b + b y - \log(1 + s d)`. With :math:`y = d` at :math:`s = 0` they are those of a Gumbel there. So :math:`\ell`
+is defined, and continuous, on :math:`\{0 \le s \le 1, \; b \ge s, \; b > 0, \; a \in \mathbb R\}`: where :math:`1 + s d`
+tends to 0 from above, :math:`e^{b y} = (1 + s d)^{b / s} \to 0`, as :math:`b / s \ge 1`.
+
+An entry with :math:`1 + s \delta_M > 0` has :math:`y(d_M) - y(\delta_M) = \int 1 / (1 + s d) \ge \kappa = (d_M - \delta_M) /
+(1 + d_M)`; without one nothing is taken off. So :math:`\sum n_i (H(x_i) - H(l_i))`, over the rows that were
+watched, is at least :math:`n_M e^{a + b y(d_M)} (1 - e^{-b \kappa})`, with :math:`\kappa = \infty` for :math:`\delta_M = -\infty`. A failure's :math:`-\log(1 + s d)` is at most 0. So at the best :math:`a`,
+as in (1),
+
+.. math::
+    :label: offset-shape-far
+
+    \ell \le R \log b - R \log(1 - e^{-b \kappa}) - b \sum_F n_i (y(d_M) - y(d_i)) + c_3 ,
+
+where the sum is at least :math:`n_1 y(d_M) \ge n_1 \log(1 + d_M)`, as :math:`y(d_M)` falls with :math:`s`. So :math:`\ell \to
+-\infty` as :math:`b \to \infty`, and for :math:`b` between two positive numbers as :math:`a \to \pm \infty`, as in (1). Take
+points along which :math:`\ell` tends to its upper limit in this part. Some of them tend to a point of it, and :math:`\ell` is
+that limit there; or :math:`b \to 0` along them, and :math:`s \to 0` too, as :math:`s \le b`.
+
+(3) *The case* :math:`b \to 0`. Then the limit is at most (ii). On the ages of the rows and their entries, :math:`y` tends to
+:math:`d` and is bounded. A failure or running unit that was there from the start has nothing taken off its :math:`H = e^{a +
+b y}`, which is :math:`e^a (1 + o(1))`; then :math:`\ell \le R (a + \log b) + o(1) - n_i e^a (1 + o(1))`, whose highest value
+over :math:`a` goes to :math:`-\infty` with :math:`\log b`. So let all of these have entered late. Put :math:`h = b \, e^a`. The hazard at
+:math:`d` is :math:`h \, e^{(b - s) y}`, within a factor :math:`e^{\pm \epsilon}`, :math:`\epsilon \to 0`, of :math:`h`. So what a unit
+that entered late adds is at most what it adds with the constant hazard :math:`h' = e^{-\epsilon} h`, and
+:math:`2 \epsilon` times its count: its :math:`H(x) - H(l)` or :math:`H(p') - H(l)` is at least :math:`h'` times the time, the
+log of a failure's hazard is at most :math:`\log h' + 2 \epsilon`, and for a range :math:`\log(1 - e^{-u})`, :math:`u = H(q) - H(p')
+\le e^{2 \epsilon} h' (q - p')`, rises with :math:`\log u` by at most 1 for 1. A unit found failed that was there from
+the start adds at most 0. An interval of a unit that was there from the start has a chance of at most both :math:`e^{-H(p)}` and
+:math:`H(q) - H(p) = \eta H(p)`, :math:`\eta = e^{b (y(q) - y(p))} - 1 \to 0`. The smaller of the two is at most the
+highest value of :math:`\min(e^{-H}, \eta H)` over :math:`H > 0`, which tends to 0 with :math:`\eta`. What the units that
+entered late add at the constant hazard :math:`h'` is at most :math:`R \log h' - h' T`, with :math:`T > 0` the time that
+the exact failures among them were watched, and so at most a number that does not hang on :math:`h'`. So
+:math:`\ell \to -\infty` if there is such an interval. If not, :math:`\ell` is at most :math:`2 \epsilon N` above
+what the units that entered late add at the constant hazard :math:`h'`, whose upper limit over :math:`h'` is finite; and that sum is the limit of :math:`\ell` for the Exponentials of the rate :math:`h'` as :math:`\gamma \to -\infty`, as the
+chance to be found failed tends to 1.
+
+(4) So :math:`\ell` is bounded above over the Weibulls of the theorem. If the higher of the two upper limits is that of a
+point in (1) or (2), it is one of these: :math:`\beta = 1`, an Exponential, (ii); :math:`s = 0`, a Gumbel, (iii); :math:`v =
+0` and :math:`\beta > 1`, where :math:`\ell = -\infty`, which is not the limit; or :math:`0 < v < \infty` and :math:`\beta > 1`.
+Then all laws near it are among those compared, so it is a peak, (i). If it is not that of a point it is at most (ii), by
+(3). In the other direction none of the three is above the limit: a peak in (i) is one of the Weibulls; an
+Exponential with :math:`\gamma < x_1` is one, and one with :math:`\gamma = x_1` is their limit; and a Gumbel is the
+limit of those with :math:`b` held as :math:`s \to 0`, for which :math:`\beta = b / s \ge 1` in the end.
+
+*The last sentence.* With :math:`\beta \le 1` and :math:`a` held :math:`\ell` rises strictly with :math:`\gamma < x_1`: a running unit's
+:math:`-H(x)` rises or is 0, a failure's :math:`-H(x)` rises strictly, and :math:`(\beta - 1) \log(x - \gamma)` does not
+fall. So there is no peak there, and for :math:`\beta = 1` the best offset is :math:`x_1`, whatever :math:`a` is. There
+:math:`\ell = R a - e^a S`, :math:`S > 0` by (C), with the highest value :math:`R (\log(R / S) - 1)`. :math:`\blacksquare`
+
+Without (C) there is no limit: all failures are at :math:`x_1` and nobody was seen running later, so a law of a high
+shape can gather there: with :math:`v = x_1 - \gamma` held, :math:`e^a v^\beta = 1` and :math:`\beta \to \infty` the
+failures add :math:`\log \beta` each less a constant, a running unit at least -1, and a range, which starts at
+:math:`x_1` or before, or at its unit's entry, has a chance that stays above a positive number.
+
+With Theorem 11 this is a check on the data in hand, for the rows of that theorem: units that were there from the start,
+and no intervals. There the peaks are known, each with a bound on its height; (ii)
+is the formula above, or for units found failed the Exponential of Theorem 2 (c), which Theorem 2a or P.Theorem 5 proves; and
+(iii) is the point :math:`s = 0` of the far chart, where Theorem 11's :math:`f^2 / (2 m)` bounds how far the point found is
+below the best. Where the highest peak is above both, *no Weibull with an offset and a shape of 1 or more fits better*. If its
+own shape is 1 or more it is the best of these, and ``fit(..., offset=True, solve=True)`` and ``model.maximum_check()`` say
+that this is proven. As everywhere, that means to within a millionth in log-likelihood. (With units found failed a peak can have a
+shape below 1; then it is said only that none with a shape of 1 or more fits better.) Where the peak is not above both, or
+there is none, the better of the two is an upper limit that no such Weibull is above, and the fit names it.
+
 Mixtures of a one-parameter family
 ----------------------------------
 
@@ -1021,18 +1199,24 @@ Each theorem is about the likelihood that its section writes down, with every pa
 those it names. A claim is made of a fit only where the fit has that likelihood:
 
 - *A family* is known by its class: a user's own law under the same name is another one.
-- *Offsets* (Theorems 2 to 11): no parameter held, no limited share, no zeros, no truncation but as
-  Theorem 2 says. A hazard ratio is allowed as in Theorem 1 for a Weibull, and for a LogNormal and
+- *Offsets* (Theorems 2 to 11a): no parameter held, no limited share, no zeros, no truncation but as
+  Theorems 2 and 11a say (and of 11a no fit claims anything on truncated data yet, as Theorem 11 does not know
+  the peaks there). A hazard ratio is allowed as in Theorem 1 for a Weibull, and for a LogNormal and
   LogLogistic from 1 on without units found failed, where a failure is one failure and :math:`r - 1`
-  running units; not for the others.
+  running units; not for the others. Theorem 11a is claimed of a Weibull alone, and of the
+  shapes that it names: no best answer of *all* offset Weibulls is.
 - *Mixtures* (Theorems 12 to 16): no truncation, every part free.
 - *A cured share* (Theorems 17 and 18): the share free and without covariates, no penalty, every
   coefficient of the life free or held at 0, and none of its parameters held.
 - Counts and weights are the :math:`n_i`, whole or not.
 
 A best answer is said to exist only against the height of each edge as a formula: the Normal's
-likelihood at :math:`\gamma \to -\infty` in Theorem 3, minus infinity in Theorems 2 and 17, and in
-Theorem 12 a bound at both ends of the range. None of them is the best that a search found.
+likelihood at :math:`\gamma \to -\infty` in Theorem 3, minus infinity in Theorems 2 and 17, the
+best Exponential with an offset and the best Gumbel in Theorem 11a, and in
+Theorem 12 a bound at both ends of the range. None of them is the best that a search found, but for two in
+Theorem 11a, which are the best that Newton's method finds, each with a proven bound on how far below the
+best it can be: the Gumbel, by Theorem 11's :math:`f^2 / (2 m)`, and the Exponential on units found failed, a
+fit, by Theorem 2a or P.Theorem 5.
 
 Rounding
 --------
@@ -1052,7 +1236,9 @@ where ranges grow too wide for a sign, no sign is claimed.
 A point like :math:`t_0`, :math:`S` or :math:`T` in Theorem 8 needs no such care: the theorem holds
 for whatever numbers they are.
 
-**Not proven:** Theorem 16, and the uses of P.Theorem 5 in Theorem 2 and in Theorem 18, allow for
+**Not proven:** Theorem 16, and the uses of P.Theorem 5 in Theorem 2 (so also for the Exponential in Theorem 11a on
+units found failed, whose height is a plain sum too, with an allowance of :math:`10^{-12}` of its size) and
+in Theorem 18, allow for
 rounding by 64 units in the last place of the sizes of the terms. That is an allowance and not a
 bound.
 

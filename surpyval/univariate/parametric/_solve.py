@@ -16,7 +16,7 @@ from surpyval.utils.no_maximum import (
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 from surpyval.utils.weights import mean_weight
 
-from . import _solved_shapes
+from . import _solved_offset, _solved_shapes
 from ._maximum_exists import read_data
 from ._other_peaks import OtherPeak
 from .fitters import solved_peaks
@@ -64,7 +64,10 @@ def refuse_a_search(
     raise ValueError(
         f"There is no solved method for {_one(dist.name)} fitted by {how} to "
         "these data with these options: only a search finds the answer. "
-        "Leave `solve` out to search. (solve=True serves these fitted by "
+        "Leave `solve` out to search. (solve=True serves a Weibull with an "
+        "offset, fitted by maximum likelihood to failures, units still "
+        "running and units found failed after the first failure, without "
+        "truncation. And it serves these fitted by "
         "maximum likelihood with no option: a Weibull, a Gumbel, a GumbelLEV "
         "and a Gompertz to any data, but for a failure at the very age at "
         "which its own window opens or closes; and an ExpoWeibull and a "
@@ -104,6 +107,10 @@ def solved_fit(
         data = model.surv_data
         if not fixed and without_a_search(model) is not None:
             return None, None
+        if options == (True, False, False) and model.hr == 1 and not fixed:
+            of_an_offset = _solved_offset.solve(model, data, start)
+            if of_an_offset is not None:
+                return of_an_offset
         if any(options) or model.hr != 1 or fixed:
             refuse_a_search(dist, "MLE", None)
         shaped = type(dist).__name__ in _solved_shapes.FAMILIES

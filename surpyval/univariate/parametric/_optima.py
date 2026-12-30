@@ -30,6 +30,7 @@ from surpyval.utils.theorems import is_read, theorems_in
 from surpyval.utils.warnings import caller_stacklevel
 from surpyval.utils.weights import mean_weight
 
+from . import _solved_offset
 from ._other_measures import check_moments
 from ._other_peaks import (
     LEVEL,
@@ -264,6 +265,8 @@ def _counted(model: Any, found: int) -> OptimaCount:
     known = OptimaCount(found, "at least", "a search can miss one")
     if not can_be_counted(model):
         return known
+    if model.offset:
+        return _solved_offset.counted(model, known)
     curve = curve_of(model.dist, model.surv_data)
     if curve is None:
         return known
@@ -327,13 +330,15 @@ def _is_below(model: Any, curve: Any, b: float) -> bool:
 def can_be_counted(model: Any) -> bool:
     """Whether there is an exact count for the family and the options of
     ``model``, and the data to make it on."""
-    if model.data is None or not _is_plain(model) or not only_own_laws(model):
+    if model.data is None or not only_own_laws(model):
         return False
     if measure_of(model) != "likelihood":
         # (it would count the peaks of a likelihood)
         return False
     model._ensure_surv_data()
-    return type(model.dist).__name__ in FAMILIES
+    if model.offset:
+        return _solved_offset.can_be_counted(model)
+    return _is_plain(model) and type(model.dist).__name__ in FAMILIES
 
 
 def count_at_once(model: Any) -> None:
@@ -518,13 +523,19 @@ def compared(model: Any, at: "npt.ArrayLike | None") -> "pd.DataFrame":
     if at_none:
         # (the first is the best of the optima, and not the fit)
         top -= min(peak.below for peak in model._other_peaks)
-    region = float(chdtri(len(model.params), 1.0 - LEVEL))
+    free = len(model.params) + bool(model.offset)
+    region = float(chdtri(free, 1.0 - LEVEL))
     rows = []
     for k, peak in enumerate(peaks):
         own = k == 0 and not at_none
-        one = model if own else model.dist.from_params(list(peak.params))
+        extras = {"gamma": peak.gamma} if model.offset else {}
+        one = (
+            model
+            if own
+            else model.dist.from_params(list(peak.params), **extras)
+        )
         row = dict(zip(model.parameter_names, map(float, peak.params)))
-        row.update(model.extras if own else {})
+        row.update(model.extras if own else extras)
         if by_likelihood:
             row["log_likelihood"] = top - peak.below_best
             row["relative_likelihood"] = float(np.exp(-peak.below_best))
@@ -581,21 +592,29 @@ class HasOptimaMixin(HasOptima):
     #: Whether a count was tried and did not end
     _not_counted: bool = False
 
+    if TYPE_CHECKING:
+        offset: bool
+
     def _known_optima(self) -> OptimaCount:
         return known_of(self)
 
     def _count_optima(self) -> OptimaCount:
         known = known_of(self)
-        if known.how != "at least":
+        # (no fit with an offset looks for others)
+        unseen = known.how == "not known" and self.offset and _at_a_peak(self)
+        if known.how != "at least" and not unseen:
             return known
         return _counted(self, int(known.number or 1))
 
     def _optima_in_words(self) -> str:
         said = super()._optima_in_words()
         more = said.endswith("there can be more")
-        if more and can_be_counted(self) and not self._not_counted:
-            said += ": count_optima() counts them"
-        return said
+        return said + self._how_to_count() if more else said
+
+    def _how_to_count(self) -> str:
+        """For a print of a number that a search found."""
+        counts = can_be_counted(self) and not self._not_counted
+        return ": count_optima() counts them" if counts else ""
 
     def _compare_optima(self, at: "npt.ArrayLike | None") -> "pd.DataFrame":
         return compared(self, at)

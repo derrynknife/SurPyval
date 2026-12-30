@@ -1164,9 +1164,40 @@ worth knowing what they are, because they explain the warnings you may see.
    The other 14 have no best answer, or one that is not shown, and are those of
    the search. Two answers that are as good as each other are both listed.
    ``solve=True`` is refused where only a search finds the answer: for most
-   other distributions, with an offset, ``lfp`` or a fixed parameter. Without
+   other distributions, with an offset (but for the Weibull below), ``lfp`` or
+   a fixed parameter. Without
    it nothing changes, and ``model.maximum_check()`` uses the same method on
    request.
+
+   *A Weibull with an offset.* Its likelihood has no highest point: with a
+   shape below 1 it rises without limit as the offset closes on the first
+   failure. What can be found, and proven, is every peak, and that nothing
+   with a shape of 1 or more is above the highest of them
+   (:doc:`/proofs/offsets_mixtures`, Theorems 8 to 11a). ``fit(...,
+   offset=True, solve=True)`` does that for failures, units still running and
+   units found failed after the first failure, without truncation:
+
+   .. jupyter-execute::
+
+    x, n = [10, 11, 17.6, 21.6], [1, 66, 93, 45]
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        solved = surv.Weibull.fit(x, n=n, offset=True, solve=True)
+    print(solved.solution)
+    print(solved.solution.compare())
+
+   The offsets are cut into pieces. On each, the best scale and shape are
+   followed, with a bound on how far they can move, which shows that the
+   likelihood only rises there, only falls, or has one peak. Two laws are at
+   the edges: a shape of 1 with the offset at the first failure, and a shape
+   that grows without limit while the offset runs to minus infinity, which is
+   a ``Gumbel``. Where the highest peak is above the best of both,
+   ``solution.best_of`` names the shapes of which the fit is proven the best.
+   Where it is not, a warning names the law that is better, and where there
+   is no peak at all the refusal does. It takes about 0.6 seconds on 5 to 30
+   different ages, where a search takes 0.3, and 3 seconds on 1,000. After a
+   search ``model.maximum_check()`` and ``solution.count_optima()`` say the
+   same on request.
 
    An offset fit on lives entered late (``tl=``) can have two peaks too. A
    life counts by its survival past its entry time :math:`t_l`, and that is
