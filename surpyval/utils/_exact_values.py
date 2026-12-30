@@ -181,8 +181,8 @@ EXACT = {
     ),
 }
 
-#: The same of the complex ``exp`` and ``log``: the two parts of an argument, and
-#: those of the value, rounded (for :mod:`._curve_turns`)
+#: The same of the complex ``exp`` and ``log``: the two parts of an argument,
+#: and those of the value, rounded (for :mod:`._curve_turns`)
 COMPLEX = {
     "exp": (
         (
