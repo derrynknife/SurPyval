@@ -741,7 +741,10 @@ _MORE = (0, 40)
 _HEIGHTS, _LONG = (0.4, 0.12), 8.0
 _NO_USE = ("", "no scale", "too much work", "not all were seen")
 #: How often a stretch is cut in two, at most, and the narrowest one
-_CUTS, _NARROW = 14, 1e-3
+_CUTS, _NARROW = 14, 0.1
+#: From where on a stretch that a ring does not settle is left to the fine
+#: strips as it is, with all that is beyond it
+_FAR = 20.0
 #: The least share of a stretch, beside points without a best scale, that is
 #: tried by itself
 _BESIDE = 0.05
@@ -868,17 +871,22 @@ class _Stretches:
         ``v`` that ``failed``), once the rings and those are shown to reach
         from ``low`` to ``high``, and each ring to hold as many changes of the
         sign as level points, with all the points that were looked at."""
+        spare = [
+            (max(float(_b_at(a)), low), min(float(_b_at(b)), high))
+            for a, b in failed
+        ]
+        self.look(np.unique([low, high, *np.ravel(spare)]))
+        # (each end at a point where the sign is known, or the next beyond it)
+        known = np.unique([low, high, *self.b])
+        known = known[(known >= low) & (known <= high)]
         left: "list[tuple[float, float]]" = []
-        for a, b in sorted(failed):
-            first = max(float(_b_at(a)), low)
-            last = min(float(_b_at(b)), high)
+        for a, b in sorted(spare):
+            first = float(known[np.searchsorted(known, a, "right") - 1])
+            last = float(known[np.searchsorted(known, b, "left")])
             if left and first <= left[-1][1]:
-                first = left.pop()[0]
+                first, before = left.pop()
+                last = max(last, before)
             left.append((first, last))
-        ends = np.array(left).ravel()
-        self.look(np.unique([low, high, *ends]))
-        if not np.all(np.isin(ends, [low, high, *self.b])):
-            return None
         # (a ring reaches beyond the two ends: which side is each change on?)
         if any(a < x < b for a, b, _ in self.changes() for x in (low, high)):
             return None
@@ -929,12 +937,16 @@ def between(curve: Curve, low: float, high: float, most: int) -> Between:
     with rings that take ``most`` work (Theorem 4)."""
     search = _Stretches(curve)
     rows = len(curve.n)
-    left = [(float(_v_of(low)), float(_v_of(high)), 0)]
+    left = [(0, float(_v_of(low)), float(_v_of(high)), 0)]
     failed: "list[tuple[float, float]]" = []
+    far = np.inf
     with np.errstate(all="ignore"):
         while left:
-            a, b, cuts = left.pop()
-            if search.used * rows > most or cuts > _CUTS or b - a < _NARROW:
+            # (those first that come of the fewest rings that did not settle)
+            left.sort(reverse=True)
+            tries, a, b, cuts = left.pop()
+            enough = search.used * rows > most or cuts > _CUTS
+            if enough or b - a < _NARROW or a >= far:
                 failed.append((a, b))
                 continue
             why = "too long"
@@ -956,11 +968,16 @@ def between(curve: Curve, low: float, high: float, most: int) -> Between:
                         if y > x and done:
                             failed.append((x, y))
                         elif y > x:
-                            left.append((x, y, cuts + 1))
+                            left.append((tries + 1, x, y, cuts + 1))
                     continue
-            if why:
+            if why and why != "too long" and a > _FAR:
+                failed.append((a, b))
+                far = a
+            elif why:
+                tries += why != "too long"
                 middle = search.cut(a, b)
-                left += [(middle, b, cuts + 1), (a, middle, cuts + 1)]
+                left.append((tries, a, middle, cuts + 1))
+                left.append((tries, middle, b, cuts + 1))
         found = search.checked(low, high, failed)
     if found is None:
         return Between((), ((low, high),), search.used * rows)

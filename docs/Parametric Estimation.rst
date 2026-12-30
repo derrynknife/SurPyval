@@ -1145,9 +1145,11 @@ worth knowing what they are, because they explain the warnings you may see.
    listed with the others: ``print(model.solution)`` says ``exactly 7,
    proven``, ``solution.compare()`` sets them side by side, and a warning names
    those that fit as well or nearly as well. The count adds 0.1
-   seconds on most data of up to 200 different rows, 0.5 for 1,000 and 5 for
-   10,000; where peaks are close to each other it can take several seconds. Where no Weibull is found that is more likely than the
-   simpler laws above, the fit is that of the search, with its warning or
+   seconds on most data of up to 200 different rows, 0.4 for 1,000 and 4 for
+   10,000. Where many rows have a ``tr`` as well as a ``tl`` it is about 0.2,
+   2 and 40, and where peaks are close to each other it can take a few
+   seconds on any data. Where no Weibull is found that is more likely than
+   the simpler laws above, the fit is that of the search, with its warning or
    refusal, and a sentence of what is shown is added.
    For a Gompertz the shapes below 0, where the hazard falls and some units
    never fail, are in the same row as those above

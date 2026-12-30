@@ -36,8 +36,8 @@ from surpyval.utils.enclosures import (
 Array = npt.NDArray
 
 #: The rates tried for a lower and an upper bound of the best one, and how
-#: many times the two are then brought nearer to each other
-_RATES, _NEARER = 2.0 ** np.arange(-40, 41), 16
+#: often each is then brought nearer to it by halving
+_RATES, _NEARER = 2.0 ** np.arange(-40, 41), 8
 
 
 class Pieces(NamedTuple):
@@ -146,24 +146,50 @@ def _between(lo: "Iv | float", hi: "Iv | float") -> Iv:
 
 def _best_between(slope: "Callable[[Iv], Iv]") -> "Iv | None":
     """Where the best rate is, for a ``slope`` in it that is enclosed at one
-    rate at a time: it is above 0 below the best and below 0 beyond it."""
+    rate at a time: it is above 0 below the best and below 0 beyond it. The
+    sign is not known at the rates about the best one: the nearest with a known
+    one are looked for from the middle of these to both sides, and brought
+    nearer by halving."""
+    seen: "dict[int, tuple[int, bool]]" = {}
 
-    def sign(rate: float) -> int:
+    def look(rate: float) -> "tuple[int, bool]":
+        """The sign, if it is known; and whether it is more likely above 0."""
         some = slope(Iv(rate))
-        return int(some.lo > 0) - int(some.hi < 0)
+        return int(some.lo > 0) - int(some.hi < 0), bool(some.lo + some.hi > 0)
 
-    signs = [sign(rate) for rate in _RATES]
-    if 1 not in signs or -1 not in signs:
+    def at(i: int) -> "tuple[int, bool]":
+        if i not in seen:
+            seen[i] = look(float(_RATES[i]))
+        return seen[i]
+
+    i, j = 0, len(_RATES)
+    while i < j:
+        k = (i + j) // 2
+        i, j = (k + 1, j) if at(k)[1] else (i, k)
+    # (what is likely can be wrong, and a known sign on the wrong side counts)
+    below = beyond = None
+    for k in range(i, len(_RATES)):
+        if at(k)[0] < 0:
+            beyond = k
+            break
+        below = k if at(k)[0] > 0 else below
+    for k in range(i - 1, -1, -1):
+        if at(k)[0] > 0:
+            below = k if below is None else below
+            break
+        beyond = k if at(k)[0] < 0 else beyond
+    if below is None or beyond is None:
         return None
-    low = float(max(r for r, s in zip(_RATES, signs) if s > 0))
-    high = float(min(r for r, s in zip(_RATES, signs) if s < 0))
+    # (each with the next one towards the other, whose sign is not known)
+    low, above = float(_RATES[below]), float(_RATES[below + 1])
+    under, high = float(_RATES[beyond - 1]), float(_RATES[beyond])
     for _ in range(_NEARER):
-        middle = np.sqrt(low * high)
-        below, beyond = np.sqrt(low * middle), np.sqrt(high * middle)
-        if sign(below) > 0:
-            low = float(below)
-        if sign(beyond) < 0:
-            high = float(beyond)
+        middle = float(np.sqrt(low * above))
+        low, above = (middle, above) if look(middle)[0] > 0 else (low, middle)
+        middle = float(np.sqrt(under * high))
+        under, high = (
+            (under, middle) if look(middle)[0] < 0 else (middle, high)
+        )
     return Iv(low, high)
 
 

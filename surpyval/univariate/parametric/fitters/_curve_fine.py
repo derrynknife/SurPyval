@@ -39,6 +39,9 @@ Array = npt.NDArray
 #: The strips to begin with, how often one is halved, and the strips times
 #: pieces that are worked out at once
 _FIRST, _HALVED, _AT_ONCE = 12, 40, 200_000
+#: The strips times pieces up to which a strip is cut into more than two, and
+#: into how many at most
+_AT_LEAST, _PARTS = 6_000, 16
 #: How far from the line the best log of ``k`` is looked for: as often as far
 #: as it is seen to be at the ends, and at least
 _REACH, _LEAST, _TRIES = 2.0, 1e-11, 3
@@ -507,9 +510,9 @@ def by_fine_strips(curve: Curve, low: float, high: float, most: int) -> Found:
     lo, hi = edges[:-1], edges[1:]
     ends = follow(curve, edges).log_k
     first, last = ends[:-1], ends[1:]
-    work = 0
+    work, halved = 0, 0.0
     with np.errstate(all="ignore"):
-        for _ in range(_HALVED):
+        while True:
             work += len(lo) * rows
             middle = 0.5 * (lo + hi)
             best = follow(curve, middle).log_k
@@ -541,9 +544,22 @@ def by_fine_strips(curve: Curve, low: float, high: float, most: int) -> Found:
             first, best, last = f[~done].T
             if not len(lo) or work > most:
                 break
-            lo, hi = np.concatenate([lo, middle]), np.concatenate([middle, hi])
-            first = np.concatenate([first, best])
-            last = np.concatenate([best, last])
+            # (into more than two while they are few: a round takes about as
+            # long, and there are fewer on the way to an edge)
+            parts = int(np.clip(_AT_LEAST // (len(lo) * m), 2, _PARTS))
+            halved += np.log2(parts)
+            if halved > _HALVED:
+                break
+            if parts == 2:
+                cuts, at = middle[:, None], best[:, None]
+            else:
+                share = np.arange(1, parts) / parts
+                cuts = lo[:, None] + (hi - lo)[:, None] * share
+                at = follow(curve, cuts.ravel()).log_k.reshape(cuts.shape)
+            lo = np.column_stack([lo, cuts]).ravel()
+            hi = np.column_stack([cuts, hi]).ravel()
+            first = np.column_stack([first, at]).ravel()
+            last = np.column_stack([at, last]).ravel()
         left = _spans(lo, hi, np.ones(len(lo), dtype=bool))
     return Found(sorted(peaks), _joined(left), work)
 

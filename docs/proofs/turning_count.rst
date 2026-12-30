@@ -320,7 +320,7 @@ How it is put together
 ``surpyval/univariate/parametric/fitters/_curve_count.py`` does this:
 
 1. *The ends.* A :math:`B` from which on there is no level point (Theorem 16 of :doc:`counting_peaks`, or Theorem 6), and one below which there is none (Theorem 17 there, or Theorem 5). Where no piece is from the start, 0 is a place like any other, and what is next to it is for the strips of Theorem 18 there, which take 0 in.
-2. *Rings* between them (Theorem 4). A ring that is not settled is given up and its stretch cut in two, up to a limit.
+2. *Rings* between them (Theorem 4). A ring that is not settled is given up. Its stretch is cut in two, or left to the strips where it is short or at a large :math:`b`.
 3. *Fine strips* on what is left (Theorem 7), and on what they leave the strips of Theorem 18 there.
 
 The answer is the number, or *not known*, with the reason. It is never a number that was not shown.
