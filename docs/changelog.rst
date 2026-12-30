@@ -323,6 +323,11 @@ v0.37 (unreleased)
   once at the same age, or that were only seen because they failed. It can still say that it
   does not know, where the last digit of the data decides. The proof is in
   :doc:`/proofs/turning_count`.
+- **``fit(..., solve=True)`` counts the peaks too**, for a Weibull, Gumbel or GumbelLEV. It
+  listed the lower ones that it happened to see. One that it had not seen is now worked out
+  and listed with the others, in ``model.other_peaks`` and ``model.solution.compare()``, and
+  is warned of if the data do not rule it out. Such a fit takes longer, by up to a few
+  seconds.
 - ``ExponentialPH`` and other regressions on truncated data could stop at the lower of two
   peaks although a higher one had been found; the fit was called a ``"local maximum"`` and
   only named the ``init`` to try. Where the rows prove that there is a best answer (for

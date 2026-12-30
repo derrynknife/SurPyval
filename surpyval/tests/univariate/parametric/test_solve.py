@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 
 import surpyval as surv
-from surpyval.univariate.parametric import _existence, _solve
+from surpyval.univariate.parametric import _existence, _solve, optimised_fit
 from surpyval.univariate.parametric._existence import curve_check
 from surpyval.univariate.parametric.fitters import _one_curve
 from surpyval.univariate.parametric.fitters import solved_peaks as peaks
@@ -16,6 +16,7 @@ from surpyval.univariate.parametric.fitters.direct_shape import DIRECT
 from surpyval.utils.no_maximum import NoFiniteMaximumError
 
 from ._limit_samples import SAMPLES
+from .test_curve_count import SHOULDER
 
 pytestmark = pytest.mark.filterwarnings("ignore")
 
@@ -455,3 +456,54 @@ def test_a_function_of_ones_own_is_named_and_not_the_ages(monkeypatch):
     data = {"x": [4, 7, 9, 12, 15], "c": [0, -1, 0, 1, 0], "tr": 20}
     with pytest.raises(ValueError, match="one of its functions .* replaced"):
         surv.Weibull.fit(**data, solve=True)
+
+
+def test_a_solved_fit_counts_its_peaks():
+    # The fit's own look misses the second, 1.37 lower (test_curve_count)
+    with pytest.warns(UserWarning, match="nearly as well") as said:
+        model = surv.Weibull.fit(**SHOULDER, solve=True)
+    # (warned of once, by the fit and not by the count)
+    assert len(said) == 1 and "beta = 0.2849" in str(said[0].message)
+    assert model.maximum == "verified"
+    (other,) = model.other_peaks
+    np.testing.assert_allclose(other.params, [31.442, 0.28492], rtol=1e-4)
+    assert "exactly 2, proven" in str(model.solution)
+    table = model.solution.compare()
+    assert table.shape[1] == 2
+    share = table.loc["relative_likelihood"].astype(float)
+    assert share.iloc[1] == pytest.approx(np.exp(-other.below))
+
+
+def test_a_solved_fit_lists_four_that_are_as_good():
+    # Failures seen because they failed in a window, each group looked at
+    # once: four Weibulls give both of the shares seen, 49 of 130 and 1 of 23
+    x = [[0, 0.485], [0.485, 1.6], [0.404, 0.424], [0.424, 0.923]]
+    n, tl, tr = [49, 81, 1, 22], [0, 0, 0.404, 0.404], [1.6, 1.6, 0.923, 0.923]
+    with pytest.warns(UserWarning, match="4 sets of Weibull parameters"):
+        model = surv.Weibull.fit(x=x, n=n, tl=tl, tr=tr, solve=True)
+    peaks = sorted(
+        [model.params, *(p.params for p in model.other_peaks)],
+        key=lambda p: p[1],
+    )
+    np.testing.assert_allclose(
+        [p[1] for p in peaks], [1.2022, 2.0315, 2.7609, 11.0038], atol=1e-4
+    )
+    for alpha, beta in peaks:
+        looks = np.array([0.485, 1.6, 0.404, 0.424, 0.923])
+        a, b, c, d, e = (looks / alpha) ** beta
+        one, two = np.expm1(-a) / np.expm1(-b), np.expm1(c - d) / np.expm1(
+            c - e
+        )
+        assert (one, two) == pytest.approx((49 / 130, 1 / 23), rel=1e-6)
+    counted = model.solution.count_optima()
+    assert (counted.number, counted.how) == (4, "exactly")
+
+
+def test_a_fit_without_solve_does_not_count(monkeypatch):
+    def refuse(model):
+        raise AssertionError("counted")
+
+    monkeypatch.setattr(optimised_fit, "count_at_once", refuse)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        surv.Weibull.fit(**SHOULDER)

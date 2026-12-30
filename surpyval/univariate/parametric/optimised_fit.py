@@ -50,6 +50,7 @@ from surpyval.utils.weights import as_weighted
 
 from ._fit_inputs import FitInputsMixin, normalise_how
 from ._maximum_exists import read_data
+from ._optima import count_at_once
 from ._other_peaks import keep_peaks, warn_of_a_near_one
 from ._solve import refuse_a_search, solved_fit, tell_besides
 from ._start_stop import joined_rows
@@ -799,8 +800,12 @@ class OptimisedFitMixin(FitInputsMixin):
             many there are, and shows that nothing is higher
             (:doc:`/proofs/solved_many_peaks`, :doc:`/proofs/solved_gompertz`):
             ``model.maximum`` is ``"verified"``, and peaks of the same
-            height are all in ``model.solution.optima``. (Lower ones are
-            listed as they are seen, and more can be there.) The same goes
+            height are all in ``model.solution.optima``. For all but a
+            ``Gompertz`` it then counts the peaks, so that the lower ones
+            are all listed too (:doc:`/proofs/turning_count`);
+            ``model.solution`` says whether the number is exact, and
+            ``model.solution.compare()`` how likely the data are under each
+            beside the best. The same goes
             for an ``ExpoWeibull`` and a ``GeneralizedGamma`` on data without
             truncation or weights that differ
             (:doc:`/proofs/larger_families`). It is refused,
@@ -895,6 +900,8 @@ class OptimisedFitMixin(FitInputsMixin):
                 hr=hr,
                 solve=solve,
             )
+        if solve:
+            count_at_once(model)
         warn_of_a_near_one(model)
         return model
 

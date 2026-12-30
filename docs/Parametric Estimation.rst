@@ -1140,8 +1140,13 @@ worth knowing what they are, because they explain the warnings you may see.
    :math:`10^9` times the ages: the fit is then ``"not proven"``, with a
    warning that says how much higher another could be, or that nothing is
    shown of that. Peaks of the same height are all in
-   ``solution.optima``; the lower ones there are those that were seen, and
-   there can be more. Where no Weibull is found that is more likely than the
+   ``solution.optima``. For all but the Gompertz the peaks are then counted, as
+   ``count_optima()`` does, and one that had not been seen is worked out and
+   listed with the others: ``print(model.solution)`` says ``exactly 7,
+   proven``, ``solution.compare()`` sets them side by side, and a warning names
+   those that fit as well or nearly as well. The count adds 0.1
+   seconds on most data of up to 200 different rows, 0.5 for 1,000 and 5 for
+   10,000; where peaks are close to each other it can take several seconds. Where no Weibull is found that is more likely than the
    simpler laws above, the fit is that of the search, with its warning or
    refusal, and a sentence of what is shown is added.
    For a Gompertz the shapes below 0, where the hazard falls and some units
