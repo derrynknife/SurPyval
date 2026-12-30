@@ -380,6 +380,28 @@ _LEAN: "dict[str, dict[str, tuple[InLean, ...]]]" = {
         "Theorem 5": (_in_lean("level_tie_iff EqualPeaks.level"),),
         "Theorem 6": (_in_lean("tie_lasts tie_breaks ties_countable"),),
     },
+    "proofs/turning_count": {
+        "Theorem 1": (
+            _in_lean(
+                "ring_count ring_count_tendsto",
+                but="functions that are not polynomials",
+            ),
+        ),
+        "Theorem 4": (
+            _in_lean(
+                "brackets_hold_one",
+                but="that a bracket holds a level point, and that the rings "
+                "and what is left reach from end to end",
+            ),
+        ),
+        "Theorem 5": (
+            _in_lean(
+                "first_by_start no_flat_between",
+                but="(d); (b) and (c) are for one shape at a time",
+            ),
+        ),
+        "Theorem 7": (_in_lean("no_flat_between", but="(a), (c) and (d)"),),
+    },
     "proofs/ph_one_curve": {
         "Theorem 1": (
             _in_lean("isPeak_iff_highCurve peaks_bijOn_highCurve", but="(c)"),

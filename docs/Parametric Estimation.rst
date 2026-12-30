@@ -1068,8 +1068,9 @@ worth knowing what they are, because they explain the warnings you may see.
    own first. ``solution.count_optima()`` says how sure the number is:
    ``exactly 1, proven`` by a theorem that it names, or ``at least 3 found`` by
    a search, which can miss one. For a Weibull, Gumbel or GumbelLEV on
-   truncated data it counts the peaks exactly, by a method too slow for every
-   fit. Where there are several,
+   truncated data it counts the peaks exactly, which takes from some
+   milliseconds to seconds and is not done for every fit
+   (:doc:`proofs/turning_count`). Where there are several,
    ``solution.compare(at=[50, 100])`` is a table with a column for each: its
    parameters, its log-likelihood and relative likelihood, whether it is
    inside the 95% likelihood region, and its B10, median, mean and survival at

@@ -116,3 +116,4 @@ import SurpyvalProofs.TwoGroups
 import SurpyvalProofs.CutOffGroups
 import SurpyvalProofs.FiveShapes
 import SurpyvalProofs.EqualPeaks
+import SurpyvalProofs.TurningCount

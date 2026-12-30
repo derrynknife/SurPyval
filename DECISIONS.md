@@ -22,6 +22,8 @@ Design decisions made while working on the open issues, with the reason for each
 |---|---|---|---|
 | When a Weibull's likelihood has more than one peak, and when two are exactly equally high, is written out in `docs/proofs/equal_peaks.rst`, proven in Lean, and read by somebody else before the code rests on it. | maintainer | A user should be told that two answers fit equally well, and the known answers are the tests. | done |
 | Two peaks whose log-likelihoods are within 0.000001 count as equally high: both are listed (`below` is 0), and the warning says that the data do not say which. It no longer calls the fit "the better" then. Before, an ordinary fit left such a peak out, as no worse than the fit, and a regression listed it without a word. | delegated | The same 0.000001 is what `maximum="verified"` allows. No computation tells two heights apart that differ by less than it rounds, so an exact tie and a nearly exact one get the same words. | done |
+| `count_optima()` counts the peaks by how often the slope turns round 0 along rings in the complex plane, not by strips laid over the shapes. Strips are left for what a ring does not settle (`docs/proofs/turning_count.rst`). | maintainer | A grid can step over a peak; a ring cannot, as its number is whole and holds for all that is inside. "Not known" should be rare. | done |
+| A count may take 4,000,000 strips times rows, twice as much as before. | delegated | A few sets with thousands of different rows need it. Most counts take well under a second. | done |
 | Which of two equal peaks is `params` is left to the search. | delegated | Nothing in the data chooses one. The other is in `model.other_peaks`. | done |
 
 ### The tests of `method=` without a time limit (28 Dec 2026)
