@@ -640,6 +640,9 @@ class FitInputsMixin:
             return False
         if known.peaks:
             return True
+        if known.least_shape:
+            # (one with a shape below 1 is not ruled out)
+            return False
         if not (maximum_warnings_quiet() or fitted_anyway()):
             raise NoFiniteMaximumError(
                 no_peak_refusal(self, surv_data, known.rises)

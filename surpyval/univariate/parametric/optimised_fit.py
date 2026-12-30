@@ -809,15 +809,18 @@ class OptimisedFitMixin(FitInputsMixin):
             for an ``ExpoWeibull`` and a ``GeneralizedGamma`` on data without
             truncation or weights that differ
             (:doc:`/proofs/larger_families`). With ``offset=True`` a
-            ``Weibull`` on failures, units still running and units found
-            failed after the first failure, without truncation, has every
-            peak found and counted, and the fit is the highest. A beta below
-            1 lets that likelihood rise without limit, so there is no best
-            fit of all; it is proven instead that none with a beta of 1 or
-            more is better (``model.solution.best_of``;
-            :doc:`/proofs/offsets_mixtures`), and where an ``Exponential``
-            with an offset, or a ``Gumbel``, is better the fit says so. It is
-            refused,
+            ``Weibull`` on data with any censoring and no truncation, or on
+            failures and units still running with late entry (``tl``), has
+            every peak found and counted, and the fit is the highest. (With
+            late entry, every peak with a beta of 1 or more.) Where the first
+            failure is at a known age a beta below 1 lets that likelihood
+            rise without limit, so there is no best fit of all; it is proven
+            instead that none with a beta of 1 or more is better
+            (``model.solution.best_of``; :doc:`/proofs/offsets_mixtures`).
+            On inspection data, where a unit had failed by an age before
+            that, the fit is proven to be the best of all. Where an
+            ``Exponential`` with an offset, or a ``Gumbel``, is better the
+            fit says so. It is refused,
             with a ``ValueError``, where only a search finds the answer: for
             another distribution, option or ``how`` whose fit is not worked
             out anyway, and for a failure at the very age at which its own

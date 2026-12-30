@@ -7,8 +7,10 @@ What the data need
 ------------------
 Let ``P(g)`` be the likelihood with the offset held at ``g`` and the other
 parameters at their best. There is a peak exactly where ``P`` turns from rising
-to falling at some ``g`` before the first failure. In the end it always rises:
-without limit, as ``g`` closes on that failure, however many units share it. So
+to falling at some ``g`` before the first failure. Where that failure is at a
+known age, it rises in the end: without limit, as ``g`` closes on it, however
+many units share it. (On inspection data it falls instead, without limit, so
+the highest peak or the limit far out is the best of all.) So
 where it rises from far below the data on (for a Gamma on complete data, where
 they are skewed to the right), there is a peak exactly where it falls at some
 offset. That is necessary and sufficient, and what the proofs decide: they
@@ -56,6 +58,7 @@ _LAWS = {
 class OffsetVerdict(NamedTuple):
     """The peaks of a likelihood with an offset."""
 
+    #: Those with a shape of ``least_shape`` or more
     peaks: int
     #: Whether it rises as the offset comes in from minus infinity
     rises: bool
@@ -69,6 +72,17 @@ class OffsetVerdict(NamedTuple):
     tops: "tuple[Peak, ...]" = ()
     #: The least that the log-likelihood of that fit is
     least: float = -np.inf
+    #: 1 where peaks with a shape below that are not counted (data with late
+    #: entry), else 0
+    least_shape: float = 0.0
+    #: Whether the highest of them or the family's limit far out is the best
+    #: over every shape (:func:`first_is_known_by`)
+    bounded: bool = False
+
+    @property
+    def which(self) -> str:
+        """Which peaks are counted, in words: ``""`` for all."""
+        return " with a shape (beta) of 1 or more" if self.least_shape else ""
 
 
 def offset_verdict(
@@ -103,6 +117,9 @@ def offset_verdict(
     all_ = highest_peak(dist, data, fitted, hr)
     if all_ is None:
         return None
+    if not all_.peaks and not is_read(theorems_of(dist, data)):
+        # (no data are refused on a proof that nobody has read)
+        return None
     return OffsetVerdict(
         all_.peaks,
         all_.rises_from_the_limit,
@@ -111,15 +128,23 @@ def offset_verdict(
         all_.short_by,
         all_.tops,
         all_.least,
+        all_.least_shape,
+        all_.bounded,
     )
 
 
 def no_peak_refusal(dist: Any, data: Any, rises: bool) -> str:
-    """The refusal of data proven to leave no peak, with what is proven to be
-    the best with a shape of 1 or more, for a Weibull."""
+    """The refusal of data proven to leave no peak, or with late entry none
+    with a shape of 1 or more, with what is proven to be the best with such a
+    shape, for a Weibull."""
+    if first_is_known_by(data):
+        return _the_limit_is_best(dist, data)
     first = float(np.min(data.x_o))
     held = "hold the offset at a value you know, fixed={'gamma': value}"
-    edge = best_edge(dist, data) if _theorems_of_shapes(data) else None
+    edge = best_edge(dist, data) if theorems_of_shapes(data) else None
+    late = bool(np.any(np.isfinite(data.tl_unique)))
+    if late and family_of(dist) == "Weibull_":
+        return _none_from_one_on(dist, edge, first, held)
     if edge is not None and edge.name == "Exponential":
         climbs = "keeps rising" if rises else "falls and then rises"
         return no_maximum_refusal(
@@ -157,6 +182,48 @@ def no_peak_refusal(dist: Any, data: Any, rises: bool) -> str:
     )
 
 
+def _the_limit_is_best(dist: Any, data: Any) -> str:
+    """The refusal of data on which the first failure is known by an age
+    alone: the likelihood falls all the way as the offset comes in."""
+    first = float(np.min(np.concatenate([data.x_l, data.x_ir])))
+    return no_maximum_refusal(
+        dist.name,
+        "with an offset it falls all the way as gamma comes in from far below "
+        f"the data to the first age by which a unit had failed ({first:g}), "
+        "which is proven: the further out the offset, the better the fit",
+        "Fit a Gumbel, the law that a Weibull tends to as gamma falls: "
+        "surpyval.Gumbel.fit(...), with the same data and without `offset`. "
+        "No offset Weibull fits better. Or hold the offset at a value you "
+        "know, fixed={'gamma': value}, or fit without `offset=True`",
+    )
+
+
+def _none_from_one_on(
+    dist: Any, edge: "Edge | None", first: float, held: str
+) -> str:
+    """The refusal of data with late entry."""
+    instead = f"H{held[1:]}, or fit without `offset=True`"
+    if edge is not None:
+        options = ", offset=True" if edge.name == "Exponential" else ""
+        what = "an Exponential with an offset"
+        if edge.name == "Gumbel":
+            what = "a Gumbel, the law that a Weibull tends to as gamma falls"
+        instead = (
+            f"Fit {what}, surpyval.{edge.name}.fit(...{options}), with the "
+            "same data: no offset Weibull with a beta of 1 or more fits "
+            f"better, which is proven too. Or {held}, or fit without "
+            "`offset=True`"
+        )
+    return no_maximum_refusal(
+        dist.name,
+        "with an offset it rises without limit as gamma closes on the first "
+        f"failure ({first:g}) with a beta below 1, and it is proven to have "
+        "no peak with a beta of 1 or more at any offset before that (peaks "
+        "with a beta below 1 are not looked for)",
+        instead,
+    )
+
+
 def is_plain_offset(model: Any) -> bool:
     """Whether ``model`` has an offset and every parameter free, and no other
     option but a known hazard ratio."""
@@ -168,18 +235,57 @@ def is_plain_offset(model: Any) -> bool:
     )
 
 
-#: What the peaks of a Weibull, LogNormal and LogLogistic rest on
-COVER = "proofs/offsets_mixtures: Theorems 8, 9, 10 and 11"
-#: And that a Weibull is the best with a shape of 1 or more
-_SHAPES = "proofs/offsets_mixtures: Theorems 8, 9, 10, 11 and 11a"
-#: With units found failed, for the best Exponential with an offset
-_SHAPES_BY = "proofs/offsets_mixtures: Theorems 2, 2a, 8, 9, 10, 11 and 11a"
+#: The page of the theorems that the peaks rest on
+_PAGE = "proofs/offsets_mixtures"
 
 
-def _theorems_of_shapes(data: Any) -> str:
-    """What the best with a shape of 1 or more rests on for ``data``; ``""``
-    where somebody has still to read some of it."""
-    named = _SHAPES_BY if np.asarray(data.x_l).size else _SHAPES
+def _named(numbers: "list[str]") -> str:
+    *most, last = numbers
+    return f"{_PAGE}: Theorems {', '.join(most)} and {last}"
+
+
+def theorems_of(dist: Any, data: Any) -> str:
+    """What the count of the peaks of a Weibull, LogNormal or LogLogistic
+    rests on for ``data``."""
+    if family_of(dist) == "Weibull_":
+        return _named(_of_the_peaks(data))
+    return _named(["8", "9", "10", "11"])
+
+
+def _of_the_peaks(data: Any) -> "list[str]":
+    """The theorems on the peaks of a Weibull."""
+    pairs, by = bool(len(data.x_il)), bool(len(data.x_l))
+    if np.any(np.isfinite(data.tl_unique)):
+        return ["8", "8a", "9", "9a", "10a", "11", "11b"]
+    if first_is_known_by(data):
+        passed = ["9", "9a", "9b"] if pairs else ["9", "9b"]
+        return ["8", *passed, "10a", "10b", "11", "11b"]
+    if pairs:
+        return ["8", "9", "9a", "9b", "10a", "11", "11b"]
+    if by:
+        return ["8", "9", "9b", "10", "11", "11b"]
+    return ["8", "9", "10", "11"]
+
+
+def first_is_known_by(data: Any) -> bool:
+    """Whether a unit is known to have failed by an age before the first
+    failure at a known one, as on inspection data."""
+    known_by = np.concatenate([data.x_l, data.x_ir])
+    exact = np.min(data.x_o, initial=np.inf)
+    return bool(np.min(known_by, initial=np.inf) < exact)
+
+
+def theorems_of_shapes(data: Any) -> str:
+    """What the best with a shape of 1 or more rests on for ``data`` (the
+    best of all where :func:`first_is_known_by`); ``""`` where somebody has
+    still to read some of it."""
+    numbers = _of_the_peaks(data)
+    if not first_is_known_by(data):
+        ranges = bool(len(data.x_il) or len(data.x_l))
+        # (with ranges, for the best Exponential with an offset)
+        numbers = [*(["2", "2a"] if ranges else []), *numbers, "11a"]
+        numbers.sort(key=lambda name: (int(name.rstrip("ab")), name))
+    named = _named(numbers)
     return named if is_read(named) else ""
 
 
@@ -191,16 +297,16 @@ def _among_shapes(
     data: Any,
 ) -> MaximumCheck:
     """What is shown of a fit that is at the highest ``peak``, with the best
-    ``edge`` of the Weibulls with a shape of 1 or more, if that is known:
-    where the fit is higher it is the best of all of these."""
-    named = _theorems_of_shapes(data)
+    ``edge`` of the Weibulls with a shape of 1 or more, or of all of them, if
+    that is known: where the fit is higher it is the best of these."""
+    named = theorems_of_shapes(data)
     if edge is None or known.short_by is None or not named:
         return peak
     # (a difference is stated with the weights as given)
     unit = mean_weight(data.n, data.w)
     law = _LAWS[edge.name]
     gap = max(known.short_by, edge.most - known.least)
-    if gap <= PROVEN_WITHIN and beta < 1:
+    if gap <= PROVEN_WITHIN and beta < 1 and not edge.of_all:
         more = f"with a shape below 1 ({beta:.6g}), and no Weibull with one"
         return replace(
             peak,
@@ -212,21 +318,30 @@ def _among_shapes(
         than = f"{lower:.3g} lower"
         if lower <= 0:
             than = "as good, to within a millionth"
-        found = MaximumCheck.proven(
-            gap * unit,
+        why = (
             f"{peak.why}, and the fit is at the highest; the best {law} is "
-            f"{than}. (With a shape below 1 the likelihood rises without "
-            "limit as the offset closes on the first failure)",
-            exists=None,
+            f"{than}"
         )
-        return replace(
-            found,
-            region=SHAPES,
-            theorem=named,
+        if edge.of_all:
+            why += (
+                ", and as the offset closes on the first age by which a unit "
+                "is known to have failed the likelihood falls without limit"
+            )
+            # (it is highest at a peak where the limit is below one)
+            exists = edge.most < known.least or None
+            found = MaximumCheck.proven(gap * unit, why, exists=exists)
+            return replace(found, theorem=named)
+        why += (
+            ". (With a shape below 1 the likelihood rises without limit as "
+            "the offset closes on the first failure)"
         )
+        found = MaximumCheck.proven(gap * unit, why, exists=None)
+        return replace(found, region=SHAPES, theorem=named)
     if edge.least > known.least:
         by = (edge.least - known.least) * unit
         more = f"the best {law} is {by:.3g} higher"
+        if edge.of_all:
+            more += ", so no offset Weibull is the best"
         return replace(peak, why=f"{peak.why}; {more}", theorem=named)
     return peak
 
@@ -259,12 +374,14 @@ def check_offset(model: Any) -> MaximumCheck:
             "the peaks of a likelihood with an offset are known only for a "
             "Gamma on failures alone, and for a Weibull, LogNormal and "
             "LogLogistic on failures, units still running and units found "
-            "failed by an age after the first failure, without windows"
+            "failed by an age after the first failure, without windows; and "
+            "for a Weibull with units found failed by any age or between any "
+            "two, or with failures and running units that entered late (`tl`)"
         )
     if not known.peaks or known.params is None:
         return MaximumCheck.not_known(
-            "the likelihood is proven to have no peak at any offset before "
-            "the first failure"
+            f"the likelihood is proven to have no peak{known.which} at any "
+            "offset before the first failure"
         )
     return check_of(dist, data, hr, known, at)
 
@@ -303,8 +420,8 @@ def check_of(
         short = short_of_the_peak(dist, data, float(at[0]), at[1:])
     why = (
         "bounds on the slope of the likelihood over every offset before the "
-        f"first failure find {known.peaks} "
-        f"{'peak' if known.peaks == 1 else 'peaks'}"
+        f"first {'known ' if known.bounded else ''}failure find {known.peaks} "
+        f"{'peak' if known.peaks == 1 else 'peaks'}{known.which}"
     )
     if short is not None and short <= PROVEN_WITHIN and np.isfinite(square):
         # (and what the place of the top is rounded by)
@@ -314,7 +431,7 @@ def check_of(
         )
         if family_of(dist) == "Gamma_":
             return found
-        found = replace(found, theorem=COVER)
+        found = replace(found, theorem=theorems_of(dist, data))
         edge = best_edge(dist, data, hr)
         return _among_shapes(found, known, edge, float(at[2]), data)
     if by > PROVEN_WITHIN:

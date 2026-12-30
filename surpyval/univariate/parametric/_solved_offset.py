@@ -6,7 +6,9 @@ at the highest and that no Weibull with a shape of 1 or more is above it
 With a shape below 1 the likelihood has no highest point (:mod:`.fitters.
 no_ceiling`), so what is given is the highest peak, and what is proven is that
 nothing with a shape of 1 or more fits better. Where one of the two laws at the
-edges of these Weibulls does, the fit says which."""
+edges of these Weibulls does, the fit says which. On inspection data, where a
+unit is known to have failed before any failure at a known age, there is a
+highest point, and the fit is proven to be at it."""
 
 import functools
 from collections.abc import Callable
@@ -15,12 +17,14 @@ from typing import Any
 import numpy as np
 
 from surpyval.utils.maximum_check import MaximumCheck
+from surpyval.utils.maximum_proof import PROVEN_WITHIN
 from surpyval.utils.no_maximum import (
     NoFiniteMaximumError,
     fitted_anyway,
     maximum_warnings_quiet,
 )
 from surpyval.utils.solution import OptimaCount
+from surpyval.utils.theorems import is_read
 from surpyval.utils.weights import mean_weight
 
 from ._other_peaks import AS_GOOD, OtherPeak, warn_of_a_near_one
@@ -33,7 +37,7 @@ _COUNTED = (
     "bounds on the slope of the likelihood at every offset before the first "
     "failure leave no other"
 )
-_NO_PEAK = "the likelihood is proven to have no peak at any offset"
+_NO_PEAK = "the likelihood is proven to have no peak{} at any offset"
 
 
 def solve(
@@ -48,9 +52,11 @@ def solve(
     if known is None:
         return None, lambda _: (
             "solve=True could not settle how many peaks the likelihood of "
-            "these data has with an offset: some ages are too close to the "
-            "first failure beside the range of the others, or the rows are "
-            "too many. So the fit is that of the search, with what it says."
+            "these data has with an offset. That can be where a unit was last "
+            "seen, or entered, just before the first failure, where ages are "
+            "very close to one another beside their range, and where there "
+            "are very many rows. So the fit is that of the search, with what "
+            "it says."
         )
     if not known.peaks:
         if not (maximum_warnings_quiet() or fitted_anyway()):
@@ -69,8 +75,9 @@ def solve(
         "The highest peak was worked out directly.",
     )
     model._proof = check
-    model._optima_proven = _number(known)
+    model._optima_proven = _number(dist, known, data)
     covariance = _covariance(model, top, start)
+    best_of_all = check.status == "proven" and not check.region
     results = {
         "gamma": float(top[0]),
         "f0": 0.0,
@@ -81,20 +88,46 @@ def solve(
         "_neg_ll": -level,
         "log_likelihood": level,
         "_verified": True,
-        "maximum_gap": None,
+        # (over every offset, as on inspection data)
+        "maximum_gap": check.gap if best_of_all else None,
         # (so that nothing is searched for after it)
         "_proven": True,
         "_other_peaks": _the_others(data, known),
         "optimizer": DIRECT,
     }
     told = None
-    if check.status != "proven":
-        told = functools.partial(_say, check, float(top[2]))
+    if _short_of(known, level) > PROVEN_WITHIN:
+        below = _short_of(known, level) * mean_weight(data.n, data.w)
+        told = functools.partial(_say_out_of_reach, float(top[0]), below)
+    elif check.status != "proven":
+        told = functools.partial(_say, check, float(top[2]), known.bounded)
     return results, told
 
 
-def _number(known: _verdict.OffsetVerdict) -> OptimaCount:
-    return OptimaCount(known.peaks, "exactly", _COUNTED, _verdict.COVER)
+def _short_of(known: _verdict.OffsetVerdict, level: float) -> float:
+    """How far the log-likelihood ``level`` at the offset given for the
+    highest peak is below it: more than 0 where the peak is closer to the
+    first failure than a number can be."""
+    return known.tops[0].log_likelihood - level
+
+
+def _say_out_of_reach(gamma: float, below: float, _: float) -> str:
+    return (
+        "The highest peak of the likelihood is at an offset closer to the "
+        "first known failure than a number of a computer can be. The fit is "
+        f"at the best that one can, {gamma!r}, where the log-likelihood is "
+        f"{below:.3g} lower. If you know the offset, hold it at that: "
+        "fixed={'gamma': value}."
+    )
+
+
+def _number(
+    dist: Any, known: _verdict.OffsetVerdict, data: Any
+) -> OptimaCount:
+    theorems = _verdict.theorems_of(dist, data)
+    return OptimaCount(
+        known.peaks, "exactly", _COUNTED, theorems, known.which.strip()
+    )
 
 
 def _the_others(
@@ -131,15 +164,29 @@ def counted(model: Any, found: OptimaCount) -> OptimaCount:
     )
     if known is None:
         return found._replace(why="how many there are could not be settled")
-    count = _number(known)
+    count = _number(dist, known, data)
     if not known.peaks:
         # (the fit's own is where a search stopped)
-        return OptimaCount(None, "not known", _NO_PEAK)
+        return OptimaCount(None, "not known", _NO_PEAK.format(known.which))
+    # (a proof that nobody has read is not said to be one)
+    said = "are proven" if is_read(count.theorem) else "were counted"
+    if at[2] < known.least_shape:
+        why = f"{known.peaks} {said}{known.which}, and the fit has less"
+        return found._replace(why=why)
     if known.short_by is None or known.short_by > AS_GOOD:
         top = known.tops[0]
+        held = -float(
+            dist._neg_ll_func(data, *top.params, top.gamma, 0.0, 1.0)
+        )
+        if _short_of(known, held) > AS_GOOD:
+            why = (
+                f"{known.peaks} {said}, and the highest is at an offset "
+                "closer to the first known failure than a number can be"
+            )
+            return found._replace(why=why)
         init = [float(f"{v:.6g}") for v in (top.gamma, *top.params)]
         why = (
-            f"{known.peaks} are proven, and the fit is not at the highest: "
+            f"{known.peaks} {said}, and the fit is not at the highest: "
             f"fit with solve=True, or with init={init}"
         )
         return found._replace(why=why)
@@ -160,7 +207,12 @@ def _covariance(model: Any, top: np.ndarray, start: Callable[[], dict]) -> Any:
     )[0]
 
 
-def _say(check: MaximumCheck, beta: float, _: float) -> str:
+def _say(check: MaximumCheck, beta: float, bounded: bool, _: float) -> str:
+    if bounded:
+        return (
+            "solve=True gives the highest peak of the likelihood, but it is "
+            f"not shown to be the best Weibull with an offset: {check.why}."
+        )
     if beta < 1:
         return (
             "solve=True gives the highest peak of the likelihood, which has a "

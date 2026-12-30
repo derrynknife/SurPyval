@@ -1009,13 +1009,29 @@ One sample, with an option
      - At the fit, *argued* (the families of a limited share, on its data)
      - ``univariate/parametric/_maximum_exists.py``, ``univariate/parametric/fitters/share_proof.py``, :doc:`Parametric Estimation`
    * - With an offset: Weibull
-     - Without windows, any censoring
+     - Any censoring, without windows; no unit known to have failed before the first failure at a known age
      - Likelihood
      - None on some data, *argued*
      - No limit, *worked out, not checked by Lean*: :doc:`Theorem 7a </proofs/offsets_mixtures>`, :doc:`Theorem 7 </proofs/offsets_mixtures>`
      - No, *worked out, not checked by Lean*: :doc:`Theorem 5 </proofs/offsets_mixtures>`
-     - On request, the best of all offset Weibulls with a shape (beta) of 1 or more: whether the fit is that, where a peak is shown. (With a shape below 1 the likelihood has no highest point.) With the option solve=True the fit asks for it itself, *worked out, not checked by Lean*: :doc:`Theorem 2 </proofs/offsets_mixtures>`, :doc:`Theorem 2a </proofs/offsets_mixtures>`, :doc:`Theorem 8 </proofs/offsets_mixtures>`, :doc:`Theorem 9 </proofs/offsets_mixtures>`, :doc:`Theorem 10 </proofs/offsets_mixtures>`, :doc:`Theorem 11 </proofs/offsets_mixtures>`, :doc:`Theorem 11a </proofs/offsets_mixtures>` (a peak: for failures, right and left censored rows. Not settled for every sample: where a unit stopped being watched just before the first failure, or at it, the peak can stay open)
-     - ``univariate/parametric/fitters/no_ceiling.py``, ``univariate/parametric/fitters/offset_verdict.py``, ``univariate/parametric/fitters/offset_shapes.py``, ``univariate/parametric/fitters/offset_profile.py``, ``univariate/parametric/fitters/offset_cells.py``, :doc:`Parametric Estimation`
+     - On request, the best of all offset Weibulls with a shape (beta) of 1 or more: whether the fit is that, where a peak is shown. (With a shape below 1 the likelihood has no highest point.) With the option solve=True the fit asks for it itself, *worked out, not checked by Lean*: :doc:`Theorem 2 </proofs/offsets_mixtures>`, :doc:`Theorem 2a </proofs/offsets_mixtures>`, :doc:`Theorem 8 </proofs/offsets_mixtures>`, :doc:`Theorem 9 </proofs/offsets_mixtures>`, :doc:`Theorem 9a </proofs/offsets_mixtures>`, :doc:`Theorem 9b </proofs/offsets_mixtures>`, :doc:`Theorem 10 </proofs/offsets_mixtures>`, :doc:`Theorem 10a </proofs/offsets_mixtures>`, :doc:`Theorem 11 </proofs/offsets_mixtures>`, :doc:`Theorem 11a </proofs/offsets_mixtures>`, :doc:`Theorem 11b </proofs/offsets_mixtures>` (a peak: for data with any censoring. Not settled for every sample: where a unit stopped being watched just before the first failure, or at it, the peak can stay open)
+     - ``univariate/parametric/fitters/no_ceiling.py``, ``univariate/parametric/fitters/offset_verdict.py``, ``univariate/parametric/fitters/offset_shapes.py``, ``univariate/parametric/fitters/offset_profile.py``, ``univariate/parametric/fitters/offset_cells.py``, ``univariate/parametric/fitters/offset_pairs.py``, ``univariate/parametric/fitters/offset_kinks.py``, :doc:`Parametric Estimation`
+   * - With an offset: Weibull
+     - Any censoring, without windows; a unit known to have failed before the first failure at a known age, as on inspection data
+     - Likelihood
+     - Open
+     - Open
+     - Open
+     - At the fit; on request: the same data, after a fit without solve=True, *worked out, not checked by Lean*: :doc:`Theorem 8 </proofs/offsets_mixtures>`, :doc:`Theorem 9 </proofs/offsets_mixtures>`, :doc:`Theorem 9a </proofs/offsets_mixtures>`, :doc:`Theorem 9b </proofs/offsets_mixtures>`, :doc:`Theorem 10a </proofs/offsets_mixtures>`, :doc:`Theorem 10b </proofs/offsets_mixtures>`, :doc:`Theorem 11 </proofs/offsets_mixtures>`, :doc:`Theorem 11b </proofs/offsets_mixtures>` (with the option solve=True, for most samples; it says so where a sample is not settled)
+     - ``univariate/parametric/fitters/offset_verdict.py``, ``univariate/parametric/fitters/offset_shapes.py``, ``univariate/parametric/fitters/offset_profile.py``, ``univariate/parametric/fitters/offset_cells.py``, ``univariate/parametric/fitters/offset_pairs.py``, ``univariate/parametric/fitters/offset_kinks.py``, ``univariate/parametric/fitters/offset_ends.py``, :doc:`Parametric Estimation`
+   * - With an offset: Weibull
+     - Failures and units running, with late entry
+     - Likelihood
+     - None on some data, *argued*
+     - Open
+     - No, *worked out, not checked by Lean*: :doc:`Theorem 5 </proofs/offsets_mixtures>`
+     - On request, the best of all offset Weibulls with a shape (beta) of 1 or more: whether the fit is that, where a peak with a shape of 1 or more is shown. (With a shape below 1 the likelihood has no highest point.) With the option solve=True the fit asks for it itself, *worked out, not checked by Lean*: :doc:`Theorem 8 </proofs/offsets_mixtures>`, :doc:`Theorem 8a </proofs/offsets_mixtures>`, :doc:`Theorem 9 </proofs/offsets_mixtures>`, :doc:`Theorem 9a </proofs/offsets_mixtures>`, :doc:`Theorem 10a </proofs/offsets_mixtures>`, :doc:`Theorem 11 </proofs/offsets_mixtures>`, :doc:`Theorem 11a </proofs/offsets_mixtures>`, :doc:`Theorem 11b </proofs/offsets_mixtures>` (a peak: for a peak with a shape of 1 or more. Those with a shape below 1 are not counted)
+     - ``univariate/parametric/fitters/no_ceiling.py``, ``univariate/parametric/fitters/offset_verdict.py``, ``univariate/parametric/fitters/offset_shapes.py``, ``univariate/parametric/fitters/offset_profile.py``, ``univariate/parametric/fitters/offset_cells.py``, ``univariate/parametric/fitters/offset_late.py``, :doc:`Parametric Estimation`
    * - With an offset: LogLogistic, LogNormal
      - Without windows, any censoring
      - Likelihood
@@ -1202,12 +1218,23 @@ One sample, with an option
   - *Just enough:* ``sp.Weibull.fit([0, 4, 5, 20], c=[0, 0, 0, 1], lfp=True, zi=True)``
   - *Just short:* ``sp.Weibull.fit([0, 5, 20], c=[0, 0, 1], lfp=True, zi=True)``
 
-- **With an offset: Weibull** (Without windows, any censoring)
+- **With an offset: Weibull** (Any censoring, without windows; no unit known to have failed before the first failure at a known age)
 
-  - *There is none where:* (*worked out, not checked by Lean*: :doc:`Theorem 5 </proofs/offsets_mixtures>`) The first failure is at a known age, and no unit is known to have failed by then. Where that is not so, nothing is known. For a peak: hold the offset at a value and fit the rest. There is a peak exactly where, at some offset before the first failure, that likelihood changes from rising to falling as the offset is moved later. That is exact, and worked out for the data: no simpler rule is known. Failures at 14.197, 15, 17, 18, 20, 21, 22, 25, 26 and 30 leave a peak, and with 14.198 for the first of them none. Data shown to leave none are refused, after a search that ended without a peak.
+  - *There is none where:* (*worked out, not checked by Lean*: :doc:`Theorem 5 </proofs/offsets_mixtures>`) The first failure is at a known age, and no unit is known to have failed before it. For a peak: hold the offset at a value and fit the rest. There is a peak exactly where, at some offset before the first failure, that likelihood changes from rising to falling as the offset is moved later. That is exact, and worked out for the data: no simpler rule is known. Failures at 14.197, 15, 17, 18, 20, 21, 22, 25, 26 and 30 leave a peak, and with 14.198 for the first of them none. Data shown to leave none are refused, after a search that ended without a peak.
   - *Rounding:* the numbers that the fit's ceiling rests on are enclosed by interval arithmetic.
   - *Still refused by a count:* those whose peaks are not settled
   - *Just short:* ``sp.Weibull.fit([11.02, 11.37, 11.87, 13.42, 13.74, 14.09, 14.39, 15.0], offset=True)``
+
+- **With an offset: Weibull** (Any censoring, without windows; a unit known to have failed before the first failure at a known age, as on inspection data)
+
+  - *Rounding:* the numbers that the fit's ceiling rests on are enclosed by interval arithmetic.
+  - *Still refused by a count:* those whose peaks are not settled
+
+- **With an offset: Weibull** (Failures and units running, with late entry)
+
+  - *There is none where:* (*worked out, not checked by Lean*: :doc:`Theorem 5 </proofs/offsets_mixtures>`) There is none on any such data: the first failure is at a known age.
+  - *Rounding:* the numbers that the fit's ceiling rests on are enclosed by interval arithmetic.
+  - *Still refused by a count:* those whose peaks are not settled, or that have none with a shape of 1 or more
 
 - **With an offset: LogLogistic, LogNormal** (Without windows, any censoring)
 
