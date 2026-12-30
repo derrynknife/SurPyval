@@ -185,14 +185,23 @@ def warn_of_a_near_one(
             "describe the fit's own peak alone: "
         )
     own, other = in_words(names, params), in_words(names, at(first))
-    if first.below <= AS_GOOD:
+    equal = [p for p in near if p.below <= AS_GOOD]
+    if len(equal) == 1:
         # (which of the two the fit is at hangs on the last digits)
         said = (
             f"Two sets of {model.dist.name} parameters fit the data equally "
             f"well: {own}, where the fit is, and {other}, another peak of the "
-            f"{of} that is as high{also}. The data do not say which: "
+            f"{of} that is as high{also}. The data do not say which"
         )
-        said = said if not means else f"{said[:-2]}. {means}"
+        said = f"{said}. {means}" if means else f"{said}: "
+    elif equal:
+        others = "; ".join(in_words(names, at(peak)) for peak in equal)
+        said = (
+            f"{1 + len(equal)} sets of {model.dist.name} parameters fit the "
+            f"data equally well: {own}, where the fit is, and {others}, other "
+            f"peaks of the {of} that are as high. The data do not say which"
+        )
+        said = f"{said}. {means}" if means else f"{said}: "
     else:
         value = "log" if spaced else "log-likelihood"
         said = (

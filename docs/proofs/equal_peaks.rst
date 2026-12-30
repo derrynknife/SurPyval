@@ -212,8 +212,68 @@ A *level point* is a Weibull at which the likelihood has the slope 0 in every di
 
 *Proof.* The log-likelihood is :math:`\sum_i n_i L_i`. It has a slope everywhere, and at a peak that is 0. :math:`\blacksquare`
 
-The equations are a test of two given Weibulls. To find the two one still has to search. And two that pass need not be peaks (a level point can be a pass between two), nor best answers:
-something else can be higher, or the likelihood can climb higher still towards an end that no Weibull reaches.
+*Three or more* are equally high level points if and only if each is a level point and as high as the first: :math:`3 m - 1` equations for :math:`m` of them, all linear in the counts. There are
+such data. The Weibulls with the scale 5 and the shapes 0.5, 1.5 and 4.5 are three equally high peaks, and the highest, for these weights:
+
+.. list-table::
+   :header-rows: 1
+
+   * - Under watch from
+     - In the data if failed by
+     - Looked at, at the age
+     - Failed
+     - Weight
+   * - 0
+     - 8
+     - 5
+     - yes
+     - 30.0482819632
+   * - 0
+     - 13
+     - 5
+     - yes
+     - 174.664913893
+   * - 0
+     - (any)
+     - 5
+     - yes
+     - 294.372269445
+   * - 8
+     - (any)
+     - 13
+     - yes
+     - 37.9367524812
+   * - 0
+     - (any)
+     - 2
+     - no
+     - 28.421695989
+   * - 0
+     - (any)
+     - 4
+     - no
+     - 166.400050779
+   * - 1
+     - (any)
+     - 4
+     - no
+     - 100.833891624
+   * - 3
+     - 13
+     - 5
+     - no
+     - 134.623075433
+   * - 3
+     - 13
+     - 6
+     - no
+     - 32.6990683939
+
+(This is computed in 40 digits, not proven: the weights are the one solution of the eight equations that adds to 1000. Whole numbers near them do not tie.)
+
+*Of several peaks any two or more can tie, and the others can be higher or lower.* The equations speak only of the Weibulls that are put into them. So they do not say that a tie is one of best answers: for that nothing else may be
+higher, neither another peak nor what the likelihood climbs to towards an end that no Weibull reaches. Nor do they say that the Weibulls are peaks (a level point can be a pass between two). And they are a test of given Weibulls: to find them one
+still has to search.
 
 **Theorem 6.** *There are two kinds of tie.* (a) Row by row. *If every row is equally likely under* :math:`v` *and* :math:`w`, *these two are equally high for all
 counts.* (b) Knife-edge. *If row* :math:`i` *is more likely under* :math:`v` *than under* :math:`w`, *and they are equally high, then with any more units in that row* :math:`v`

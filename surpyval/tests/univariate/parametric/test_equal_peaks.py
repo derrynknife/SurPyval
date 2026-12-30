@@ -177,6 +177,42 @@ def test_a_third_group_can_end_a_tie(failed, below, shapes):
 
 
 @pytest.mark.parametrize("options", [{}, {"solve": True}])
+def test_three_equal_peaks(options):
+    # The weights are the solution of the eight equations that say that the
+    # scale 5 with the shapes 0.5, 1.5 and 4.5 are level and equally high
+    # (docs/proofs/equal_peaks.rst, after Theorem 5)
+    data = dict(
+        x=[5, 5, 5, 13, 2, 4, 4, 5, 6],
+        c=[-1, -1, -1, -1, 1, 1, 1, 1, 1],
+        tl=[0.0, 0, 0, 8, 0, 0, 1, 3, 3],
+        tr=[8, 13, inf, inf, inf, inf, inf, 13, 13],
+        w=[
+            30.0482819632,
+            174.664913893,
+            294.372269445,
+            37.9367524812,
+            28.421695989,
+            166.400050779,
+            100.833891624,
+            134.623075433,
+            32.6990683939,
+        ],
+    )
+    model, said = _fitted(sp.Weibull, data, **options)
+    assert model.maximum == "verified"
+    np.testing.assert_allclose(
+        _peaks(model), [[5, 0.5], [5, 1.5], [5, 4.5]], rtol=1e-3
+    )
+    assert [one.below for one in model.other_peaks] == pytest.approx(
+        [0, 0], abs=1e-6
+    )
+    said = [one for one in said if "Weibull parameters" in one]
+    assert len(said) == 1
+    assert said[0].startswith("3 sets of Weibull parameters fit the data")
+    assert "equally well" in said[0] and "that are as high" in said[0]
+
+
+@pytest.mark.parametrize("options", [{}, {"solve": True}])
 def test_a_hump_without_a_best_scale_is_no_peak(options):
     # At the shapes 0.2, 0.4343, 0.7, 7 and 100 the highest log-likelihood is
     # low, high, low, high and low, but at 0.4343 no scale has it
