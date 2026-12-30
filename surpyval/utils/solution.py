@@ -20,6 +20,7 @@ from surpyval.utils.maximum_check import (
     MEASURES,
     STATUSES,
     MaximumCheck,
+    _grounds,
     changed,
     existence_in_words,
     measure_of,
@@ -34,10 +35,10 @@ if TYPE_CHECKING:
 
 class Optimum(NamedTuple):
     """An optimum of what a fit optimised: its ``params``, in the order of the
-    model's own, and how far its log-likelihood is ``below_best``, the fit's
-    (0 for the fit itself). (Of a fit with an offset, a limited share or zeros
-    the ``params`` are the family's own, as ``model.params`` is; ``compare()``
-    lists the others.)
+    model's own, how far its log-likelihood is ``below_best``, the fit's (0
+    for the fit itself), and its offset ``gamma``, for a fit with one. (Of a
+    fit with an offset, a limited share or zeros the ``params`` are the
+    family's own, as ``model.params`` is; ``compare()`` lists the others.)
 
     Examples
     --------
@@ -49,6 +50,7 @@ class Optimum(NamedTuple):
 
     params: npt.NDArray
     below_best: float
+    gamma: float = 0.0
 
 
 class OptimaCount(NamedTuple):
@@ -167,7 +169,10 @@ class HasOptima:
         best = 0.0
         if self._fit_at_none:
             best = min((p.below for p in self._other_peaks), default=0.0)
-        return [Optimum(p.params, p.below - best) for p in self._other_peaks]
+        return [
+            Optimum(p.params, p.below - best, p.gamma)
+            for p in self._other_peaks
+        ]
 
     def _optima_in_words(self) -> str:
         """The number, for a print."""
@@ -220,6 +225,7 @@ class HasOptima:
             {
                 "params": np.asarray(peak.params).tolist(),
                 "below": float(peak.below),
+                **({"gamma": float(peak.gamma)} if peak.gamma else {}),
             }
             for peak in self._other_peaks
         ]
@@ -274,6 +280,11 @@ class Solution:
     exists : bool or None
         Whether there is a best answer at all: ``True`` or ``False`` where that
         is shown.
+    best_of : str or None
+        Where there is no best answer of all, or it is not known, the
+        parameters that the fit is proven to be the best of. A Weibull fitted
+        with ``offset=True, solve=True`` is the best of ``"all offset Weibulls
+        with a shape (beta) of 1 or more"``.
     measure : str or None
         What the fit optimised: ``"likelihood"``, ``"partial likelihood"``,
         ``"MPS"``, ``"MSE"``, ``"MPP"``, ``"MOM"`` or ``"estimating
@@ -362,6 +373,15 @@ side.
         return self._model.maximum_exists
 
     @property
+    def best_of(self) -> "str | None":
+        """What the fit is proven to be the best of, where that is not of all
+        parameter values (see the class's attributes)."""
+        proof = getattr(self._model, "_proof", None)
+        if self._changed or proof is None or proof.status != "proven":
+            return None
+        return proof.region or None
+
+    @property
     def measure(self) -> "str | None":
         """What the fit optimised (see the class's attributes)."""
         return measure_of(self._model)
@@ -381,7 +401,11 @@ side.
         others = others() if others is not None else []
         if getattr(self._model, "_fit_at_none", False):
             return others
-        return [Optimum(np.array(own, dtype=float), 0.0), *others]
+        gamma = getattr(self._model, "gamma", 0.0) or 0.0
+        return [
+            Optimum(np.array(own, dtype=float), 0.0, float(gamma)),
+            *others,
+        ]
 
     @property
     def n_optima(self) -> "int | None":
@@ -615,6 +639,9 @@ side.
                 # (the theorem of the count says that too)
                 exists = "yes, proven"
             lines.append(f"  Best answer exists : {exists}")
+        if self.best_of is not None:
+            by = _grounds(self._model._proof.theorem)
+            lines.append(f"  The best of        : {self.best_of}, {by}")
         if self.gap is not None:
             # (what every proof is within, but for the weights of a fit)
             within = _rounded_up(max(self.gap, 1e-6))
@@ -624,6 +651,7 @@ side.
         known = "not known"
         if number is not None:
             known = f"{number} found, not known whether more"
+            known += getattr(self._model, "_how_to_count", str)()
             if self._model_knows():
                 known = self._model._optima_in_words()
         elif self.status == _AT_NONE and not self._changed:

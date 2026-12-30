@@ -353,8 +353,8 @@ Keys any model writes when they apply
    * - ``other_peaks``
      - A ``Parametric`` fit or a parametric regression whose search found more
        optima than its own: a list with the ``params`` of each, in the order
-       of the model's, and how far its log-likelihood is ``below`` that of the
-       fit. Not written where there are none, nor for parameters that were
+       of the model's, its ``gamma`` where the fit has an offset, and how far its
+       log-likelihood is ``below`` that of the fit. Not written where there are none, nor for parameters that were
        changed after the fit. SurPyval 0.36 and earlier ignore it.
    * - ``no_highest_point``
      - A fit with an offset, a mixture, or a ``ChangePoint`` fit that

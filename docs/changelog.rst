@@ -397,9 +397,23 @@ v0.37 (unreleased)
   first failure has an exact age, no unit was found failed by then and nothing is truncated.
   Their fits to such data are an ordinary peak at best, marked ``"local maximum"`` as
   before.
+- **A Weibull with an offset: every peak, and proof of which is the best.**
+  ``Weibull.fit(..., offset=True, solve=True)`` finds and counts the peaks of the likelihood
+  on failures, units still running and units found failed after the first failure, without
+  truncation. The fit is the highest of them, and the others are in ``model.other_peaks`` and
+  ``model.solution.compare()``. A shape (beta) below 1 lets that likelihood rise without
+  limit, so ``model.maximum`` stays ``"local maximum"``. But it is proven, for most data that
+  have a peak, that no offset Weibull with a shape of 1 or more fits better: the new
+  ``model.solution.best_of`` says so, and ``model.maximum_check()`` says ``"proven"`` with that
+  ``region``, after a fit without ``solve=True`` too. Where an ``Exponential`` with an offset or a
+  ``Gumbel`` is better than every peak a warning says so. ``solution.count_optima()`` counts
+  the peaks of an offset ``Weibull``, ``LogNormal`` or ``LogLogistic`` fit on such data. The proof
+  is in :doc:`/proofs/offsets_mixtures`.
 - **An offset: data that leave no peak are refused.** Where a ``Weibull``, ``LogNormal``,
   ``LogLogistic`` or ``Gamma`` is proven to have no peak at any offset, ``fit`` raises
-  ``NoFiniteMaximumError`` with what to fit instead. It warned that the offset had run onto
+  ``NoFiniteMaximumError`` with what to fit instead: for a ``Weibull`` it names the
+  ``Exponential`` with an offset where that is proven to be the best with a shape of 1 or
+  more. It warned that the offset had run onto
   the first failure and returned a model whose parameters meant nothing.
 - **Mixtures: "verified" where no other mixture is better.** For mixtures of
   ``Exponential``, ``Rayleigh``, ``Geometric`` or ``Poisson`` lives, where a further part

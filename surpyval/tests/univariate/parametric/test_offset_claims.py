@@ -35,9 +35,14 @@ def _check(dist, x=X, **options):
 @pytest.mark.parametrize("dist", [surv.Weibull, surv.Gamma, surv.LogNormal])
 def test_a_peak_is_claimed_of_the_plain_fit(dist):
     _, check = _check(dist)
-    assert check.status == "peak" and check.maximum_exists is False
+    best = "proven" if dist is surv.Weibull else "peak"
+    assert check.status == best and check.maximum_exists is False
     assert check.exists_theorem == f"{PAGE}: Theorem 5"
-    assert check.theorem in ("", f"{PAGE}: Theorems 8, 9, 10 and 11")
+    assert check.theorem in (
+        "",
+        f"{PAGE}: Theorems 8, 9, 10 and 11",
+        f"{PAGE}: Theorems 8, 9, 10, 11 and 11a",
+    )
 
 
 @pytest.mark.parametrize("name", ["Weibull", "Gamma", "LogNormal"])
@@ -199,6 +204,6 @@ def test_the_theorems_of_a_concave_fit_with_an_offset_are_named(dist):
         "proofs/offsets_mixtures: Theorem 2; "
         "Proofs That a Fit Has a Solution: Theorems 5 and 6"
     )
-    # (units found failed are not in the theorem)
+    # (units found failed are in it for an Exponential alone)
     other = dist.fit(x, c=[*c[:-1], -1], offset=True).maximum_check()
-    assert not other.theorem
+    assert bool(other.theorem) == (dist is surv.Exponential)

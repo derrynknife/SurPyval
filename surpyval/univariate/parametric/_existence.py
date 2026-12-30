@@ -333,6 +333,8 @@ def _theorem_of_offset(model: Any, data: Any) -> str:
         number = 5 if kinds.isdisjoint({"entry", "end"}) else 0
     elif name in ("Exponential_", "Rayleigh_"):
         number = 2 if kinds <= {"exact", "right"} else 0
+        if name == "Exponential_" and _ranges_end_later(data, kinds):
+            number = 2
     else:
         number = 3 if name == "InverseGaussian_" and kinds == {"exact"} else 0
     if number == 3:
@@ -343,6 +345,15 @@ def _theorem_of_offset(model: Any, data: Any) -> str:
     named = f"{_OFFSETS_PAGE}: Theorem {number}"
     # (one that nobody has read yet is not given as a reason)
     return named if number and is_read(named) else ""
+
+
+def _ranges_end_later(data: Any, kinds: frozenset) -> bool:
+    """Whether every row that is no exact failure or running unit is a range
+    that ends after the first failure, and there are no windows."""
+    if "exact" not in kinds or not kinds.isdisjoint({"entry", "end"}):
+        return False
+    ends = np.concatenate([data.x_l, data.x_ir])
+    return bool(np.all(ends > np.min(data.x_o)))
 
 
 def _on_the_page(model: Any) -> bool:

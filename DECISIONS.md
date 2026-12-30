@@ -16,6 +16,15 @@ Design decisions made while working on the open issues, with the reason for each
 
 ## 2026-12-26
 
+### A Weibull with an offset: what can be guaranteed (30 Dec 2026)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| A fit of a Weibull with an offset is proven to be the best of those with a shape of 1 or more, not of all: `solution.best_of` and `maximum_check().region` name them, and `maximum` stays `"local maximum"`. | delegated | With a shape below 1 the likelihood rises without limit as the offset closes on the first failure, so no best of all exists. The maintainer asked for a guarantee, and this is the largest true one. | done |
+| `solve=True` serves a Weibull with an offset: count the peaks, find each, prove which is the highest and list the rest. | maintainer | The same as for two parameters. | done |
+| Where the best Exponential with an offset, or the best Gumbel, is above every peak, `solve=True` still returns the highest peak, with a warning that names the better law. Where there is no peak it refuses, and names it. | delegated | The user asked for a Weibull with an offset, and a peak is one. With no peak there is no such answer to return. | done |
+| The other families with an offset are refused by `solve=True`, though their peaks can be counted (`count_optima()`). | delegated | The best of an edge is proven for the Weibull alone. | open |
+
 ### Two peaks that are equally high (30 Dec 2026)
 
 | Decision | By | Reason | Status |
