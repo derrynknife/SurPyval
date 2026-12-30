@@ -21,7 +21,10 @@ from surpyval.utils.maximum_check import (
     measure_of,
     only_own_laws,
 )
-from surpyval.utils.no_maximum import maximum_warnings_quiet
+from surpyval.utils.no_maximum import (
+    maximum_warnings_quiet,
+    quiet_maximum_warnings,
+)
 from surpyval.utils.solution import HasOptima, OptimaCount
 from surpyval.utils.theorems import is_read, theorems_in
 from surpyval.utils.warnings import caller_stacklevel
@@ -248,9 +251,12 @@ def known_of(model: Any) -> OptimaCount:
 
 
 #: The most work, in strips times rows, for a count: some 20 s
-_WORK = 2_000_000
+_WORK = 4_000_000
 #: What a count on the one curve of a family rests on
-_COUNT = f"{_COUNTING}: Theorems 1, 2, 16, 17 and 18"
+_COUNT = (
+    f"{_COUNTING}: Theorems 1, 2, 16, 17 and 18; "
+    "proofs/turning_count: Theorems 2, 3, 4, 5, 6 and 7"
+)
 
 
 def _counted(model: Any, found: int) -> OptimaCount:
@@ -328,6 +334,17 @@ def can_be_counted(model: Any) -> bool:
         return False
     model._ensure_surv_data()
     return type(model.dist).__name__ in FAMILIES
+
+
+def count_at_once(model: Any) -> None:
+    """Count the optima of a fit that was asked for with ``solve=True``, as
+    ``count_optima()`` does: those that the fit had not seen are listed with
+    the others. The fit itself warns of the nearest of them all, after this;
+    here only of one that is better than it."""
+    with quiet_maximum_warnings():
+        model._count_optima()
+    if model._other_peaks and model._other_peaks[0].below < 0:
+        _say_better(model, model._other_peaks[0])
 
 
 def _add_those_missed(model: Any, missed: "list[npt.NDArray]") -> None:

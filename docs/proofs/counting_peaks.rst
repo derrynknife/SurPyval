@@ -959,7 +959,7 @@ second does, take :math:`\tau = T`. The terms with :math:`z_0` are as before, wi
 *There is such a B.* As :math:`B \to \infty`, :math:`w^*` tends to a number and :math:`\omega \to 0`. In (a) all terms above 0 tend to 0 (:math:`\zeta \to \infty` as :math:`q - P \ge g`), and :math:`\eta_0 \to 1` for :math:`q < P`. The row with :math:`q < P`, :math:`q < r` adds in the end no more than :math:`- n (P - q)` or
 :math:`- n (r - q)`, up to a term that goes to 0. In (b), if that row has :math:`r = \infty`, the left side of the first inequality is at least near :math:`n` and the right side goes to 0. If it has :math:`r < \infty`, the second sum tends to at most :math:`- n (r - q)`. :math:`\blacksquare`
 
-The hypothesis is that *no one age explains every row*. If one does, the likelihood tends to a limit as :math:`b \to \infty` at a fixed :math:`\Lambda` there, and its slope to 0: no end is shown for such rows.
+The hypothesis is that *no one age explains every row*. If one does, the likelihood tends to a limit as :math:`b \to \infty` at a fixed :math:`\Lambda` there, and its slope to 0: no end is shown here for such rows. :doc:`turning_count`, Theorem 6, shows one.
 
 **Theorem 17.** *(Small* :math:`b`.) *Let some row have* :math:`l = - \infty` *and* :math:`p > - \infty`; *call these* :math:`R`. *Let* :math:`B |y| \le \frac12` *for every finite end y in the data, and with* :math:`x^+ = \max(x, 0)`, :math:`x^- = \max(-x, 0)` *put*
 
@@ -982,7 +982,7 @@ clear. For a range :math:`z_1 \le u b (q - p) e^{b q^+} \le z`, (i), and :math:`
 The numbers do not fall as :math:`B` grows, so :math:`G > 0` at every :math:`b \le B`. As :math:`B \to 0` those of (1) to (4) go to 0 and those of (5) to :math:`-1`. :math:`\blacksquare`
 
 *Where every window starts somewhere* (:math:`l > - \infty` in every row) all is smooth at :math:`b = 0`, and the count begins there. *Not covered* are rows of which none is of :math:`R` though some have :math:`l = - \infty`, and those without a row of the kind (5): units looked at once, say, and others known only within windows with two ends. There the likelihood has
-a limit as :math:`b \to 0`, and the sign of its slope is a question of the next order in :math:`b`.
+a limit as :math:`b \to 0`, and the sign of its slope is a question of the next order in :math:`b`: that is Theorem 5 of :doc:`turning_count`.
 
 **Theorem 18.** *(A strip.) Let* :math:`[b_1, b_2]` *be a strip,* :math:`m` *in it,* :math:`c(b) = c_0 + \varphi (b - m)` *any line for* :math:`\log k`, *and* :math:`x = k / e^{c(b)}`.
 
@@ -1059,7 +1059,7 @@ What is open
 ------------
 
 - *A Gompertz with units found failed, intervals or running units in a window that ends.* Theorems 1, 2, 16 and 18 hold for it, with :math:`b` of any sign in the last. An end on the side of :math:`b < 0` is **not
-  proven**, as it is not for a Weibull on the rows that Theorem 17 leaves out, or on rows that one age explains.
+  proven**, as it is for a Weibull on the rows that Theorem 17 leaves out, and on rows that one age explains, in :doc:`turning_count`.
 - *The Normal, the LogNormal and the Gamma.* Theorems 1 and 2 hold, and steps can be checked in the same way with Theorem 1 (c). What is missing is the like of Theorem 4 (b): a proven end on each
   side beyond which the curve has no zero.
 - Whether a Weibull can have two peaks on failures with one right truncation, or on failures through any windows: **not known**.

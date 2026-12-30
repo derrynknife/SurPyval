@@ -108,7 +108,8 @@ Checked by Lean, for any data of the kind named:
      - Any censoring, any truncation
      - When there is more than one peak; what two equally high peaks must satisfy; and,
        for two groups that were each inspected once, exactly which data have two
-       (:doc:`proofs/equal_peaks`)
+       (:doc:`proofs/equal_peaks`). Of the exact count of the peaks, some of the steps
+       (:doc:`proofs/turning_count`)
    * - Gompertz with ``solve=True``
      - Any censoring, any truncation
      - The same limits, over a strip of shapes and for hazards that fall steeply

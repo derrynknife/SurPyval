@@ -315,6 +315,19 @@ v0.37 (unreleased)
   data fit both equally well, where it called the fit the better. Three or more are all
   named. When the likelihood has more than one peak, and when they are equally high, is
   worked out in :doc:`/proofs/equal_peaks`, and proven in Lean.
+- **The exact number of peaks, where the answer was "not known".** ``count_optima()``
+  counts the peaks of a Weibull, Gumbel or GumbelLEV by going round them: with the shape
+  as a complex number, the slope of the likelihood turns once for each point where it is
+  0. That is a whole number and it misses none, however near to each other they are. It
+  also counts now on data that it gave up on before, such as units that were all inspected
+  once at the same age, or that were only seen because they failed. It can still say that it
+  does not know, where the last digit of the data decides. The proof is in
+  :doc:`/proofs/turning_count`.
+- **``fit(..., solve=True)`` counts the peaks too**, for a Weibull, Gumbel or GumbelLEV. It
+  listed the lower ones that it happened to see. One that it had not seen is now worked out
+  and listed with the others, in ``model.other_peaks`` and ``model.solution.compare()``, and
+  is warned of if the data do not rule it out. Such a fit takes longer, by up to a few
+  seconds.
 - ``ExponentialPH`` and other regressions on truncated data could stop at the lower of two
   peaks although a higher one had been found; the fit was called a ``"local maximum"`` and
   only named the ``init`` to try. Where the rows prove that there is a best answer (for

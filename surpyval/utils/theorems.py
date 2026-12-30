@@ -70,6 +70,7 @@ _READ = {
         "1-21, 4a, 7a, 7b, 7c, 7d, 7e, 8a, 9a; Lemma 1-3, E1-E2; Corollary 1-3"
     ),
     "proofs/truncated_regressions": "1-21; Lemma 1-21; Corollary 1-13",
+    "proofs/turning_count": "1-7; Lemma 1-4",
     "proofs/uniform_any": "1-10; Lemma 1",
     "proofs/weibull_direct_any": "1-4; Lemma 1-2",
     "proofs/weibull_direct_late": "1-9; Lemma 1-2",
@@ -379,6 +380,37 @@ _LEAN: "dict[str, dict[str, tuple[InLean, ...]]]" = {
         ),
         "Theorem 5": (_in_lean("level_tie_iff EqualPeaks.level"),),
         "Theorem 6": (_in_lean("tie_lasts tie_breaks ties_countable"),),
+    },
+    "proofs/turning_count": {
+        "Theorem 1": (
+            _in_lean(
+                "ring_count ring_count_tendsto",
+                but="functions that are not polynomials, and how fast the "
+                "error falls",
+            ),
+        ),
+        "Theorem 4": (
+            _in_lean(
+                "brackets_hold_one",
+                but="that a bracket holds a level point, that a ring's N is "
+                "the number of them, that the rings and what is left reach "
+                "from end to end, and which brackets are peaks",
+            ),
+        ),
+        "Theorem 5": (
+            _in_lean(
+                "first_by_start no_flat_between",
+                but="(d); how the slope follows from the sums; (b) and (c) "
+                "are for one shape at a time; a Gumbel or GumbelLEV",
+            ),
+        ),
+        "Theorem 7": (
+            _in_lean(
+                "no_flat_between",
+                but="(a), (c) and (d); (b) is for one shape at a time; a "
+                "Gumbel or GumbelLEV",
+            ),
+        ),
     },
     "proofs/ph_one_curve": {
         "Theorem 1": (
