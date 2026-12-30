@@ -139,10 +139,9 @@ def share(x: Iv) -> Iv:
 
 
 def _between(lo: "Iv | float", hi: "Iv | float") -> Iv:
-    """All from the least of the one to the most of the other."""
-    low = lo.lo if isinstance(lo, Iv) else np.asarray(lo)
-    high = hi.hi if isinstance(hi, Iv) else np.asarray(hi)
-    return Iv(np.minimum(low, high), np.maximum(low, high))
+    """All that is in the one or the other, or between them."""
+    one, other = (x if isinstance(x, Iv) else Iv(x) for x in (lo, hi))
+    return Iv(np.minimum(one.lo, other.lo), np.maximum(one.hi, other.hi))
 
 
 def _best_between(slope: "Callable[[Iv], Iv]") -> "Iv | None":
@@ -367,10 +366,12 @@ def _none_ran_from_0(some: Pieces, near: _Near, B: float) -> bool:
 class _Far(NamedTuple):
     """For all ``b`` from ``B`` on, with the slowest of the exponentials
     ``e^{-b (to - since)}``, that of two ages ``slowest``, taken out: the
-    slope of the curve is a sum of these, each with a factor that stays."""
+    slope of the curve is a sum of these, each with a factor that stays.
+    ``apart`` is what a gap between two ages can be off by."""
 
     B: float
     slowest: "tuple[float, float]"
+    apart: float
 
     @property
     def d0(self) -> float:
@@ -383,7 +384,7 @@ class _Far(NamedTuple):
         same = (to == self.slowest[0]) & (since == self.slowest[1])
         there = np.isfinite(since)
         gap = to - np.where(there, since, 0.0) - self.d0
-        out = iv_exp(-(Iv(self.B) * Iv(np.maximum(gap - _APART, 0.0))))
+        out = iv_exp(-(Iv(self.B) * Iv(np.maximum(gap - self.apart, 0.0))))
         high = np.where(there, np.where(same, 1.0, out.hi), 0.0)
         return Iv(np.where(same, 1.0, 0.0), high)
 
@@ -391,12 +392,23 @@ class _Far(NamedTuple):
         """``x / (e^{b x} - 1)`` for ``x = to - since``."""
         there = np.isfinite(since)
         v = to - np.where(there, since, to - 1.0)
-        x = Iv(v - _APART, v + _APART)
+        x = Iv(v - self.apart, v + self.apart)
         return (
             x
             * self.fades(to, since)
-            * _grown(np.maximum(v - _APART, 0), self.B)
+            * _grown(np.maximum(v - self.apart, 0), self.B)
         )
+
+
+def _off_by(some: Pieces) -> float:
+    """What the gap between two ages of the pieces can be off by: the last
+    digits, and what it differs by from the length of a piece, which is worked
+    out from the ages themselves (more, if these are all but the same)."""
+    there = np.isfinite(some.length)
+    start, end = some.start[there], some.end[there]
+    size = np.max(np.abs(np.concatenate([start, some.end])), initial=1.0)
+    off = np.max(np.abs(end - start - some.length[there]), initial=0.0)
+    return float(4e-16 * size + 2.0 * off)
 
 
 def _grown(d: Array, B: float) -> Iv:
@@ -428,11 +440,11 @@ def none_far_out(curve: Curve, B: float) -> bool:
     y, d, failed = some.end, some.length, some.failed
     fin = np.isfinite(d)
     v = np.where(fin, d, 1.0)
-    before = P - y
+    before, since = P - y, Iv(P) - Iv(y)
     early, beyond = before > 0, before < 0
     whole = Iv((Iv(1.0) / _grown(v, B)).lo, np.ones(len(d)))
     whole = choose(fin, whole, Iv(np.ones(len(d))))
-    fade = iv_exp(-(Iv(B) * Iv(np.where(early, before, 0.0))))
+    fade = iv_exp(-(Iv(B) * choose(early, since, Iv(np.zeros(len(y))))))
     # The hazard over a stretch that ends by P, in units of that up to P; and
     # the least of one that ends beyond it
     size = whole * Iv(np.where(early, 0.0, 1.0), np.minimum(fade.hi, 1.0))
@@ -472,10 +484,10 @@ def none_far_out(curve: Curve, B: float) -> bool:
     pairs = np.unique(pairs[np.isfinite(pairs[:, 1])], axis=0)
     if not len(pairs):
         return False
-    apart = pairs[:, 0] - pairs[:, 1]
+    gaps, apart = pairs[:, 0] - pairs[:, 1], _off_by(some)
     known = set()
-    for pair in pairs[apart <= np.min(apart) + _TIED]:
-        far_on = _Far(B, (float(pair[0]), float(pair[1])))
+    for pair in pairs[gaps <= np.min(gaps) + max(_TIED, 4.0 * apart)]:
+        far_on = _Far(B, (float(pair[0]), float(pair[1])), apart)
         late = _beyond(far_on, n[beyond], -before[beyond], rate, least[beyond])
         if late is None:
             return False
@@ -484,8 +496,8 @@ def none_far_out(curve: Curve, B: float) -> bool:
 
 
 #: Two gaps between ages that differ by less can be the same, to within
-#: rounding, or either the longer one; and what a gap can be off by
-_TIED, _APART = 1e-12, 4e-16
+#: rounding, or either the longer one
+_TIED = 1e-12
 
 
 def _far_sign(
@@ -497,7 +509,7 @@ def _far_sign(
     y, start, n = some.end, some.start, some.weight
     at_P, early = y == P, y < P
     ran, gone = early & ~some.failed, early & some.failed
-    before = P - y
+    before, apart = P - y, far_on.apart
     of_P = np.unique(start[at_P])
     for held in of_P if np.isneginf(of_P[0]) else [-np.inf, *of_P]:
         # (the hazard held is that from this age to P)
@@ -514,10 +526,10 @@ def _far_sign(
             ends = far_on.ends(P, np.array([since]))
             total = total + (weight * (ends - own)).sum()
         if ran.any():
-            a = Iv(before[ran] - _APART, before[ran] + _APART)
+            a = Iv(before[ran] - apart, before[ran] + apart)
             there = np.isfinite(start[ran])
             span = P - np.where(there, start[ran], P)
-            c = Iv(span - _APART, span + _APART)
+            c = Iv(span - apart, span + apart)
             stops = a * far_on.fades(P, y[ran])
             starts = c * far_on.fades(P, start[ran])
             each = rate * (stops - starts) + w[ran] * own
@@ -525,7 +537,7 @@ def _far_sign(
         if gone.any():
             each = eta(w[gone]) * far_on.ends(y[gone], start[gone])
             tail = far_on.fades(P, start[gone])
-            room = Iv(before[gone] + _APART) + Iv(0.0, float(own.hi[0]))
+            room = Iv(before[gone] + apart) + Iv(0.0, float(own.hi[0]))
             off = Iv(0.5 * np.abs(n[gone])) * rate * tail * room
             most = float(off.sum().hi)
             total = total + (Iv(n[gone]) * each).sum() + Iv(-most, most)
@@ -546,34 +558,38 @@ def _only_beyond(
     if not beyond.any():
         return False
     n, y, start = (x[beyond] for x in (some.weight, some.end, some.start))
-    first = np.min(y)
-    up_to, later = first - P, y - first
+    first, off = np.min(y), _off_by(some)
+    up_to, later = Iv(first) - Iv(P), Iv(y) - Iv(first)
     there = np.isfinite(start)
     d = np.where(there, y - np.where(there, start, 0.0), 1.0)
-    whole = Iv((-iv_expm1(-(Iv(B) * Iv(d)))).lo, np.ones(len(y)))
+    least_d = Iv(np.maximum(d - off, 0.0))
+    whole = Iv((-iv_expm1(-(Iv(B) * least_d))).lo, np.ones(len(y)))
     whole = choose(there, whole, Iv(np.ones(len(y))))
     w = (rate * least[beyond]).lo
-    grows = (whole * iv_exp(Iv(B) * Iv(later * (1.0 - 1e-12)))).lo
-    x = Iv(rate.lo) * iv_exp(Iv(B) * Iv(up_to))
-    if np.any(w < 1.0) or x.lo < 1.0 or np.any(grows[later > 0] < 1.0):
+    grows = (whole * iv_exp(Iv(B) * later)).lo
+    x = Iv(rate.lo) * iv_exp(Iv(B) * up_to)
+    if np.any(w < 1.0) or x.lo < 1.0 or np.any(grows[y > first] < 1.0):
         # (from there on what is taken for the later ones falls)
         return False
 
     def rest(end: Any, since: Array) -> Iv:
         """``d / (e^{b d} - 1)`` for the length ``d``, from ``B`` on."""
         there = np.isfinite(since)
-        d = Iv(np.where(there, end - np.where(there, since, 0.0), 1.0))
-        most = (d / iv_expm1(Iv(B) * d)).hi * (1.0 + 1e-12)
+        d = np.where(there, end - np.where(there, since, 0.0), 1.0) - off
+        x = Iv(np.where(d > 0, d, 1.0))
+        most = (x / iv_expm1(Iv(B) * x)).hi * (1.0 + 1e-12)
+        # (at the length 0 it is 1 / b)
+        most = np.where(d > 0, most, (Iv(1.0) / Iv(B)).hi)
         return Iv(np.zeros(len(since)), np.where(there, most, 0.0))
 
     # How much more hazard there is before the last start than before each
     last = float(np.max(start[y == first]))
     more = Iv(np.zeros(len(y)))
     if np.isfinite(last):
-        apart = np.where(there, last - np.where(there, start, 0.0), 1.0)
+        apart = np.where(there, last - np.where(there, start, 0.0) - off, 1.0)
         some_ = -iv_expm1(-(Iv(B) * Iv(np.maximum(apart, 0.0))))
         some_ = choose(there, some_, Iv(np.ones(len(y))))
-        size = iv_exp(Iv(B) * Iv(last - P))
+        size = iv_exp(Iv(B) * (Iv(last) - Iv(P)))
         if last > P:
             more = Iv((some_ * size).lo, np.full(len(y), np.inf))
         elif last == P:
@@ -583,8 +599,8 @@ def _only_beyond(
         more = choose(start == last, Iv(np.zeros(len(y))), more)
     held = rest(P, some.start[some.end == P][:1])
     over = Iv(np.ones(len(y)), (Iv(1.0) / -iv_expm1(-Iv(w))).hi)
-    away = Iv(y - P - _APART, y - P + _APART) + rest(y, start) - held
-    fades = iv_exp(Iv(B) * Iv(later) - x * (Iv(grows) - 1.0))
+    away = Iv(y - P - off, y - P + off) + rest(y, start) - held
+    fades = iv_exp(Iv(B) * later - x * (Iv(grows) - 1.0))
     each = whole * iv_exp(-(rate * more)) * over * away
     small = Iv(np.abs(n)) * over * away * fades
     each = choose(y == first, each * n, _between(-small, small))

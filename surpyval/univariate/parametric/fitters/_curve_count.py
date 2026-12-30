@@ -471,6 +471,40 @@ def _first(curve: Curve, near: "list[float]") -> "tuple[float, float] | str":
     return "slopes close to 0 are not ruled out"
 
 
+def in_whole_numbers(n: Array) -> "Array | None":
+    """The weights ``n`` times what makes whole numbers of them, whose sums
+    are exact: a slope is 0 where they add up to 0, and the sign of a sum that
+    is not is known. The peaks are the same. Weights with up to nine decimals
+    are taken as they are written; others to within 1e-15 of what they add up
+    to. ``None`` where that says little of the smallest.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> from surpyval.univariate.parametric.fitters._curve_count import (
+    ...     in_whole_numbers,
+    ... )
+    >>> in_whole_numbers(np.array([0.1, 2.0, 0.25]))
+    array([ 10., 200.,  25.])
+    """
+    total = float(np.sum(n))
+    if not (total > 0 and np.isfinite(total)):
+        return None
+    for places in range(10):
+        whole = np.round(n * 10.0**places)
+        if total * 10.0**places > _MOST_WHOLE:
+            break
+        if np.all(whole / 10.0**places == n):
+            return whole
+    whole = np.round(n * 2.0 ** np.floor(np.log2(_MOST_WHOLE / total)))
+    return whole if np.all((whole >= _LEAST_WHOLE) | (n == 0)) else None
+
+
+#: What whole weights add up to at most, so that all sums of them are exact,
+#: and the least that says what a weight is to six digits
+_MOST_WHOLE, _LEAST_WHOLE = 2.0**50, 1e6
+
+
 def count(curve: Curve, near: "list[float]", most: int) -> Counted:
     """The number of peaks of the curve; ``near`` are the ``b`` of those that a
     search found, for the first strips, and ``most`` the work allowed, in
@@ -488,6 +522,10 @@ def count(curve: Curve, near: "list[float]", most: int) -> Counted:
         # (the theorems are of failures after the start of their windows, as
         # the ages run here: a GumbelLEV's are turned round)
         return Counted(None, "a failure is at the end of its own window", 0)
+    whole = in_whole_numbers(curve.n)
+    if whole is None:
+        return Counted(None, "some weights are too small beside others", 0)
+    curve = curve._replace(n=whole)
     ends = _first(curve, near)
     if isinstance(ends, str):
         return Counted(None, ends, 0)
@@ -553,7 +591,7 @@ def _by_strips(
     with strips (Theorem 18); those of the peaks known, ``near``, are inside
     them."""
     low, high = ends
-    start = low if low > 0 else min([1e-3, *(0.1 * b for b in near)])
+    start = low if low > 0 else min(1e-3, 0.5 * high, *(0.1 * b for b in near))
     inside = [b for b in near if start < b < high]
     middle = 1.0 if start < 1.0 < high else float(np.sqrt(start * high))
     edges = np.concatenate(

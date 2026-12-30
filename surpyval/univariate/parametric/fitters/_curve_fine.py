@@ -288,7 +288,7 @@ def _look(some: Pieces, lo: Array, hi: Array, f: Array) -> Any:
     tau = np.where(long > 0, (first - last) / np.where(long > 0, long, 1), 0)
     strips = _Strips(some, lo, hi, best, tau)
     reach = _REACH * np.abs(0.5 * (first + last) - best) + _LEAST
-    at, step = strips.at_middle(), Iv(lo - middle, hi - middle)
+    at, step = strips.at_middle(), Iv(lo, hi) - Iv(middle)
     for _ in range(_TRIES):
         # The best log of k is within `off` of the line
         over = strips.over(reach)
@@ -332,7 +332,9 @@ def _any_k(some: Pieces, lo: Array, hi: Array, f: Array) -> Any:
         first, last = (0.5 * (below[j] + above[j])[at] for j in (0, 1))
         tau = (first - last) / (hi - lo)[at]
         strips = _Strips(some, lo[at], hi[at], 0.5 * (first + last), tau)
-        reach = 0.5 * np.maximum(*apart)[at] * (1 + 1e-9) + 1e-9
+        # (and what the logs of k are rounded by)
+        off = 1e-9 + 1e-15 * (np.abs(first) + np.abs(last))
+        reach = 0.5 * np.maximum(*apart)[at] * (1 + 1e-9) + off
         sign[at] = _sign(strips.over(reach).f)
     return sign, 0, sign != 0
 

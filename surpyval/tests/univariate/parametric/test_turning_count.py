@@ -428,3 +428,65 @@ def test_the_families_of_one_curve_agree(name):
 def test_the_count_of_a_fit_says_what_it_rests_on():
     count = _quietly(sp.Weibull.fit, **THREE).solution.count_optima()
     assert count.number == 3 and "turning_count" in count.theorem
+
+
+def _inspected(share):
+    """Units inspected at one age, and some that failed far earlier in windows
+    that end. In whole numbers the weights add up to 0 at one age; in tenths
+    of them the last digits do not."""
+    age = [float(np.exp(y)) for y in (0.1, 0.075, 0.5, -0.5)]
+    late, later, last, first = age
+    rows = [
+        (last, last, 1, later, inf, 10),
+        (last, last, -1, later, inf, 20),
+        (last, last, 1, late, inf, 11),
+        (last, last, -1, late, inf, 10),
+        (last, last, 1, 0.0, inf, 20),
+        (last, last, -1, 0.0, inf, 10),
+    ]
+    ends = np.exp([-0.495, -0.49, -0.48, -0.47, -0.46])
+    for end, start, n in zip(
+        ends, [0.0, 0.0, first, 0.0, first], [10, 15, 19, 1, 3]
+    ):
+        rows.append((float(end), 1.0, 2, start, 1.0, n))
+    x0, x1, c, tl, tr, n = (np.array(v) for v in zip(*rows))
+    return dict(x=np.column_stack([x0, x1]), c=c, tl=tl, tr=tr, w=n * share)
+
+
+@pytest.mark.parametrize("share", [0.1, 0.3, 1 / 3])
+def test_weights_count_as_whole_numbers_do(share):
+    # The sum of the weights at an age is 0, and not some 1e-16
+    whole, part = (
+        cc.count(_curve(**_inspected(v)), [], MOST) for v in (1.0, share)
+    )
+    assert (whole.number, part.number) == (1, 1)
+
+
+def test_the_weights_are_made_whole():
+    n = np.array([0.1, 0.2, 0.7])
+    np.testing.assert_array_equal(cc.in_whole_numbers(n), [1, 2, 7])
+    n = np.array([1 / 3, 2 / 3, np.pi])
+    whole = cc.in_whole_numbers(n)
+    assert np.all(whole == np.round(whole)) and whole.sum() <= 2.0**50
+    # (a power of 2 times the weights, each to the nearest whole number: that
+    # is half of one in 2**49 at most, of what they add up to)
+    size = 2.0 ** np.round(np.log2(whole.sum() / n.sum()))
+    assert np.all(np.abs(whole / size - n) <= 2.0**-50 * n.sum())
+    # One that is lost beside the others
+    assert cc.in_whole_numbers(np.array([1 / 3, 1e-14])) is None
+
+
+def test_what_is_between_two_ranges_holds_both():
+    one, other = ends.Iv(np.array([1.0]), np.array([9.0])), ends.Iv(
+        np.array([2.0])
+    )
+    for a, b in ((one, other), (other, one)):
+        x = ends._between(a, b)
+        assert (x.lo[0], x.hi[0]) == (1.0, 9.0)
+
+
+@pytest.mark.parametrize("high", [1e-4, 5e-4, 1e-2])
+def test_strips_up_to_a_small_shape(high):
+    curve = _curve(x=[4, 7, 9, 12, 15], tl=[1, 2, 1, 3, 2])
+    counted = cc._by_strips(curve, cc.side_of(curve), (0.0, high), [], MOST)
+    assert counted.number == 0
