@@ -399,8 +399,8 @@ _LEAN: "dict[str, dict[str, tuple[InLean, ...]]]" = {
         "Theorem 5": (
             _in_lean(
                 "first_by_start no_flat_between",
-                but="(d); how the slope follows from the sums; (b) and (c) are "
-                "for one shape at a time; a Gumbel or GumbelLEV",
+                but="(d); how the slope follows from the sums; (b) and (c) "
+                "are for one shape at a time; a Gumbel or GumbelLEV",
             ),
         ),
         "Theorem 7": (
