@@ -79,7 +79,7 @@ def test_least_squares_with_a_window_and_ages_enough(window):
         dict(x=[INF, INF], c=[-1, 0]),
         dict(x=[-5, 12], c=[0, 1]),
         dict(x=[0, 12], c=[0, 1]),
-        dict(x=[10, 10, 12], c=[0, 0, 1], tl=[-INF, 2, 2]),
+        dict(x=[10, 10], tl=[-INF, 2]),
     ],
 )
 @pytest.mark.parametrize("own", [False, True])
@@ -114,7 +114,8 @@ def test_with_every_parameter_held_there_is_nothing_to_prove():
     "how, data, known",
     [
         ("MPS", dict(x=[10, 10, 12], c=[0, 0, 1]), True),
-        ("MPS", dict(x=[10, 10, 12], c=[0, 0, 1], tl=[1, 1, 2]), False),
+        ("MPS", dict(x=[10, 10, 12], c=[0, 0, 1], tl=[1, 1, 2]), True),
+        ("MPS", dict(x=[10, 10], tl=[1, 2]), False),
         ("MPS", dict(x=[[8, 10], [10, 10]], c=[2, 0]), False),
         ("MSE", dict(x=[3, 5, 8]), True),
         ("MSE", dict(x=[3, 5, 8], tl=1), False),
@@ -124,6 +125,12 @@ def test_with_every_parameter_held_there_is_nothing_to_prove():
 def test_nothing_is_known_of_data_that_the_method_refuses(how, data, known):
     data = sp.SurpyvalData(**data)
     assert data_have_one(sp.Weibull, data, how, False, None) is known
+
+
+def test_two_ties_and_a_late_unit_still_running_have_a_best_answer():
+    """The count refused them, and spacings with windows of their own."""
+    data = dict(x=[10, 10, 12], c=[0, 0, 1], tl=[-INF, 2, 2])
+    assert sp.Weibull.fit(**data, how="MPS").maximum == "verified"
 
 
 def test_more_data_than_before_are_still_fitted():
@@ -142,6 +149,7 @@ def test_a_unit_still_running_where_its_window_opens():
         rows["x"] = np.r_[2.0, rows["x"]]
         rows["c"] = np.r_[1, rows["c"]]
         rows["n"] = np.r_[1.0, rows["n"]]
+        rows["t"] = np.r_[rows["t"][:1], rows["t"]]
         again = model.maximum_check()
         assert (again.status, again.gap) == (found.status, found.gap)
     model = sp.Weibull.fit([0.0, 3, 5, 8], c=[1, 0, 0, 1], how="MPS")

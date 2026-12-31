@@ -237,14 +237,44 @@ def test_a_higher_answer_without_a_verdict_is_given_with_the_warning(
         assert "did not reach a verified" in str(said[0].message)
 
 
-@pytest.mark.parametrize("law", ["Weibull", "Normal", "Gamma", "Exponential"])
-def test_a_failure_at_the_end_of_the_window_is_searched_as_before(law):
-    """The last spacing is then 0 for every law. The made up rows have a unit
-    running at the window's end, which is refused as data."""
-    with pytest.warns(UserWarning, match="MPS FAILED|did not reach|No finite"):
-        model = getattr(sp, law).fit([4, 7, 9, 12], how="MPS", tr=12.0)
-    assert model.optimizer != "every peak" and model.maximum_gap is None
-    assert model.maximum_check().status != "proven"
+@pytest.mark.parametrize("law", ["Weibull", "Normal", "Gamma"])
+def test_a_failure_at_the_end_of_the_window_has_no_gap_after_it(law):
+    """That gap would be 0 for every law, and no fit could be told from any
+    other: each ended with "MPS FAILED". It is left out, and the other gaps
+    are as they were."""
+    dist = getattr(sp, law)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        model = dist.fit([4, 7, 9, 12], how="MPS", tr=12.0)
+    if law != "Gamma":
+        assert model.maximum == "verified"
+
+    def product(params):
+        by = dist.ff(np.array([4.0, 7.0, 9.0, 12.0]), *params)
+        low = 0.0 if law != "Normal" else -np.inf
+        first = by[0] - dist.ff(low, *params)
+        return np.log(np.r_[first, np.diff(by)] / by[-1]).sum()
+
+    best = product(model.params)
+    assert -4 * model.res.fun == pytest.approx(best, abs=1e-9)
+    for i in range(8):
+        turn = np.array([np.cos(i * np.pi / 4), np.sin(i * np.pi / 4)])
+        assert product(model.params * (1.0 + 1e-3 * turn)) < best
+
+
+@pytest.mark.parametrize("law", ["Exponential", "Rayleigh"])
+def test_a_hazard_that_falls_to_nothing_is_told(law):
+    """The search ended at a rate of 1e-6 in silence, where the product is as
+    level as at a peak."""
+    dist = getattr(sp, law)
+    x, tr = ([4, 7, 9, 12], 12.5) if law == "Exponential" else ([9, 11], 11.2)
+    said = "No finite maximum.*keeps increasing"
+    with pytest.warns(UserWarning, match=said):
+        model = dist.fit(x, how="MPS", tr=tr)
+    assert model.maximum == "no finite maximum"
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        assert dist.fit([1, 2, 3, 7], how="MPS", tr=8).maximum_check().status
 
 
 def test_failures_that_can_all_gather_at_one_age():

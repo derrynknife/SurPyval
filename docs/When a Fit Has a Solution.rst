@@ -456,7 +456,8 @@ have a solution: a Hypoexponential of two stages on a unit that failed between 2
 and 5 and others still running at 3, 4 and 6, say. And it lets some through that
 have none. It is still used for:
 
-- every family with ``how="MPS"``, ``"MSE"`` and ``"MOM"``;
+- every family with ``how="MPS"``, ``"MSE"`` and ``"MOM"``, unless the data are
+  shown to have a best answer, as a ``Weibull``'s and most others' are by ``"MPS"``;
 - GeneralizedF and Beta4, and an ExpoWeibull with a window or an option; a
   GeneralizedGamma with censored rows or an ExpoWeibull without them, where
   nothing is shown of the data and the search ends at no peak; a Hypoexponential with units found failed, intervals or

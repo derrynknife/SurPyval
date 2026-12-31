@@ -63,9 +63,15 @@ class TestMPSTruncation:
 
 
 class TestMPSValidation:
-    def test_interval_censored_raises_clearly(self):
-        with pytest.raises(ValueError, match="interval-censored"):
-            Weibull.fit(x=[[1, 2], [2, 4], [3, 5]], how="MPS")
+    def test_intervals_alone_have_no_gaps(self):
+        # They were refused (#268). What is left of the measure is the
+        # likelihood.
+        x = [[1, 2], [2, 4], [3, 5]]
+        by_spacings = Weibull.fit(x=x, how="MPS")
+        by_likelihood = Weibull.fit(x=x)
+        np.testing.assert_allclose(
+            by_spacings.params, by_likelihood.params, rtol=1e-4
+        )
 
     def test_plain_fit_unchanged(self):
         np.random.seed(15)
@@ -94,25 +100,6 @@ class TestRound2FollowUps:
             2.0,
         )
         assert np.isinf(v)
-
-
-# ---------------------------------------------------------------------------
-# MPS error messages.
-# ---------------------------------------------------------------------------
-
-
-def test_mps_truncation_messages_have_no_space_run():
-    x = [1.0, 2.0, 3.0, 4.0, 5.0]
-    with pytest.raises(ValueError) as err:
-        surv.Weibull.fit(x, how="MPS", tl=[0, 0, 0.5, 0, 0])
-    assert "  " not in str(err.value)
-    assert str(err.value) == (
-        "Left truncated value can only be single number when using MPS: one "
-        "tl for every row. Use how='MLE', which takes one per row."
-    )
-    with pytest.raises(ValueError) as err:
-        surv.Weibull.fit(x, how="MPS", tr=[10, 10, 10, 10, 9])
-    assert "  " not in str(err.value)
 
 
 # ---------------------------------------------------------------------------

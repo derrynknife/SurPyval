@@ -358,14 +358,18 @@ def test_559_data_with_no_finite_bound_is_refused_as_before():
         Exponential.fit(X_559, c=-ONES)
 
 
-def test_559_mps_still_refuses_data_with_no_failure():
-    # Maximum product of spacings has no spacing without an exact value;
-    # on these rows its objective ran a Weibull to beta = 23.9.
-    match = "Cannot have only right censored data"
-    with pytest.raises(ValueError, match=match):
-        Weibull.fit(X_559, c=ONES, tr=9.0, how="MPS")
-    with pytest.raises(ValueError, match="Cannot have only left censored"):
-        Weibull.fit(XM_559, c=-ONES, tl=0.5, how="MPS")
+@pytest.mark.parametrize("side", ["right", "left"])
+def test_559_mps_still_refuses_data_with_no_failure(side):
+    # Without an exact value there is no gap between failures, and the
+    # product of spacings is the likelihood of the rows, which has no maximum
+    # on these (it ran a Weibull to beta = 23.9): it is refused for the
+    # reason that maximum likelihood gives, which reads them as intervals.
+    for rows in _559_forms(side):
+        with pytest.raises(ValueError, match="has no maximum") as want:
+            Weibull.fit(**rows)
+        with pytest.raises(ValueError) as got:
+            Weibull.fit(how="MPS", **rows)
+        assert str(got.value) == str(want.value)
 
 
 def test_559_turnbull_probability_plot_fits_as_the_intervals_do():

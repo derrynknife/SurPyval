@@ -885,8 +885,7 @@ Which, obviously, gives the same result. This shows the flexibility of the surpy
     assert np.allclose(model.params, _tl_tr.params)
 
 Truncation needs a method that models it. Maximum likelihood handles any
-truncation; MPS handles a single window shared by every observation (scalar
-``tl`` and ``tr``); probability plotting handles it only through the
+truncation, and so does MPS; probability plotting handles it only through the
 non-parametric estimate, with the limitation shown at the end of the section
 on alternate estimation methods below; and MSE and MOM do not accept
 truncated data at all.
@@ -1402,9 +1401,8 @@ takes the plotting-position ``heuristic`` (any of those listed in
 :doc:`Parametric Estimation`, or ``'Fleming-Harrington'``, the default,
 ``'Kaplan-Meier'``, ``'Nelson-Aalen'``, ``'Turnbull'`` and ``'Filliben'``) and the
 regression direction ``rr``. MSE, MPP and MLE accept censored data (MPP
-needs ``heuristic='Turnbull'`` for left- or interval-censored data); MPS
-accepts right- and left-censored but not interval-censored data; MOM needs
-exact observations. Here the four that accept censoring fit the same
+needs ``heuristic='Turnbull'`` for left- or interval-censored data), and so
+does MPS; MOM needs exact observations. Here the four that accept censoring fit the same
 right-censored sample (the data were simulated with ``alpha = 10`` and
 ``beta = 2``), and MOM declines:
 

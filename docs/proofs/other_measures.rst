@@ -671,8 +671,14 @@ them at :math:`x_j`. The measure is the sum of
 - :math:`\log F(x_1)`, :math:`\log \{ F(x_{j+1}) - F(x_j) \}` for :math:`j < k`,
   and :math:`\log \{ 1 - F(x_k) \}`;
 - :math:`(n_j - 1) \log f(x_j)`;
-- :math:`\log \{ 1 - F \}` for each unit still running and :math:`\log F` for
-  each found failed.
+- :math:`\log \{ 1 - F \}` for each unit still running, :math:`\log F` for
+  each found failed, and :math:`\log \{ F(q) - F(p) \}` for each known to have
+  failed between the ages :math:`p < q`, a *range*. (One from the start of the
+  support is a unit found failed at :math:`q`, and one without an end a unit
+  still running at :math:`p`.)
+
+Units seen in windows are in Theorem 6 of
+:doc:`/proofs/direct_moments_and_spacings`.
 
 **Theorem 6.** *This is the log-likelihood of made-up rows: one unit found
 failed at* :math:`x_1`, *one that failed between each two neighbours, one still
@@ -693,10 +699,11 @@ Without an offset
 **Theorem 7.** *For the seven families, with some exact failure:*
 
 1. *With failures at two different ages there is exactly one best answer.*
-2. *With two or more failures, all at one age* :math:`x`, *there is one if some
-   unit was found failed before* :math:`x` *or was still running after it.
-   Otherwise there is none.*
-3. *With one failure, at* :math:`x`, *let* :math:`\bar u` *be the mean*
+2. *With all the failures at one age* :math:`x`, *and two or more of them or
+   some range, there is one if some unit was found failed before* :math:`x`,
+   *was still running after it, or failed in a range that is all before*
+   :math:`x` *or all after it. Otherwise there is none.*
+3. *With one failure, at* :math:`x`, *and no range, let* :math:`\bar u` *be the mean*
    :math:`y` *of the failure and the units found failed, and* :math:`\bar v`
    *that of the failure and the units still running. There is exactly one best
    answer if some unit was found failed before* :math:`x` *or still running
@@ -707,8 +714,10 @@ Without an offset
 explains every row is at most :math:`x_1`, for the unit found failed there, and
 at least :math:`x_k`, for the one still running. There is none, and Theorem 2 of
 the likelihood page applies. *2.* The rows have an exact failure at :math:`x`,
-so :math:`x` is the only time that could explain them all. It does unless some
-unit was found failed before it or was still running after it. Theorem 2 again.
+or a range with two finite ends, so that Theorem 2 applies again. One made-up
+row was found failed at :math:`x` and one was still running there, so
+:math:`x` is the only time that could explain them all. It does unless there is
+a unit of the kinds named, whose row it does not explain.
 *3.* Every row is found failed or still running, with one of each at :math:`x`.
 A time that explains them can only be :math:`x`, and Theorem 3 of the likelihood
 page applies: if :math:`x` does not explain every row the condition is on the
@@ -865,19 +874,21 @@ A Weibull, LogNormal or LogLogistic with an offset
 
 Now :math:`z = \alpha + \beta \log(x - \gamma)`, where :math:`\beta > 0` is the
 slope. Let :math:`t_0` be the earliest age by which some unit is known to have
-failed, so that :math:`\gamma < t_0 \le x_1`.
+failed, of the failures, the units found failed and the later ends of the
+ranges, so that :math:`\gamma < t_0 \le x_1`.
 
 **Theorem 11.** *If two or more units failed at the first age* :math:`x_1` *and
-none was found failed before it, the measure has no upper limit, and there is no
-best answer.*
+none is known to have failed by an age before it, the measure has no upper limit,
+and there is no best answer.*
 
 *Proof.* Let :math:`x_1 - \gamma = \varepsilon \to 0` with
 :math:`L = |\log \varepsilon|`, :math:`\beta = 1 / L` and :math:`\alpha = 0`.
 Then :math:`z` is -1 at :math:`x_1` and tends to 0 at every later age. The
 chance of failure by :math:`x_1` is fixed, and that between :math:`x_1` and
 :math:`x_2` and that of lasting past :math:`x_k` tend to numbers above 0. The
-other spacings, and the densities at later ties, are at least a constant over
-:math:`L`. So the measure is at least :math:`-C \log L - C`, with a constant
+other spacings, the ranges that start after :math:`x_1`, and the densities at
+later ties, are at least a constant over :math:`L`. The chance of a range that
+starts at :math:`x_1` or before it tends to a number above 0. So the measure is at least :math:`-C \log L - C`, with a constant
 :math:`C`, and the ties at :math:`x_1`. Each of these adds :math:`\log \{
 \varphi(-1) \beta / \varepsilon \} = L - \log L + \log \varphi(-1)`. :math:`L`
 beats its logarithm. (If :math:`x_1` is the only age of failure the same holds,
@@ -887,12 +898,16 @@ As in the section on plots put :math:`s = 1 / (m - \gamma)` and
 :math:`z = a + b \, y_s(x - m)`, so that :math:`\beta = b / s`. At
 :math:`s = 0`, :math:`z = a + b (x - m)`: a Gumbel, a Normal or a Logistic, the
 *limit laws*. By Theorem 7 the best of them exists if there are failures at two
-ages. Let :math:`M_0` be its measure.
+ages, and it says when otherwise. Let :math:`M_0` be its measure.
 
-**Theorem 12.** *Let there be failures at two different ages or more, and three
-different ages among those of the failures and* :math:`t_0`. *Let the case of
-Theorem 11 not hold. Then there is a best answer if and only if some member's
-measure is at least* :math:`M_0`.
+**Theorem 12.** *Let the best limit law exist, and let some unit be known to have
+failed between two ages* :math:`p < q` *that are both later than* :math:`t_0`:
+*a range, or the one between two neighbouring failures. Let the case of Theorem
+11 not hold. Then there is a best answer if and only if some member's measure is
+at least* :math:`M_0`.
+
+(There is such a unit if there are three different ages among those of the
+failures and :math:`t_0`.)
 
 *Proof.* Take members whose measure tends to its least upper bound over the
 members, which is at least :math:`M_0`, as members come as near to the best
@@ -917,28 +932,31 @@ grew without limit on a part of the sequence. The ties add at most
 :math:`C + C \log \Delta`. Either :math:`z(x_j) \ge \Delta / 2`, and the chance
 of lasting past :math:`x_k` is at most :math:`C e^{-B \Delta / 2}` by Lemma 2.
 Or :math:`z(t') \le -\Delta / 2`, and so is the chance of failure by :math:`t'`,
-which bounds that of the first row, or of the unit found failed at :math:`t_0`.
+which bounds that of the first row, or of the unit known to have failed by
+:math:`t_0`.
 A line beats a logarithm, and the measure would go to :math:`-\infty`. So the
 tied densities are bounded, every term is bounded above, and as the sum is
 bounded below so is each term.
 
-*(ii)* So :math:`-C \le z(t_0) < z(x_1) < \dots < z(x_k) \le C` (without the
-first where :math:`t_0 = x_1`), and the :math:`z` of two neighbouring failures
-are at least :math:`\delta` apart, as :math:`\varphi` is bounded.
+*(ii)* So :math:`-C \le z(t_0) < z(p) \le C`: a unit is known to have failed by
+:math:`t_0`, and the one between :math:`p` and :math:`q` lasted past :math:`p`.
+And :math:`z(q) - z(p) \ge \delta`, as :math:`\varphi` is bounded.
 
 *(iii) The offset stays away from* :math:`t_0`. Otherwise
 :math:`\log(t_0 - \gamma) \to -\infty` on a part of the sequence, while
-:math:`\beta \{ \log(x_k - \gamma) - \log(t_0 - \gamma) \} \le 2 C`. So
-:math:`\beta \to 0`. There are two failures at different ages later than
-:math:`t_0`, and their :math:`z` would come together, against (ii).
+:math:`\beta \{ \log(p - \gamma) - \log(t_0 - \gamma) \} \le 2 C`. So
+:math:`\beta \to 0`, and :math:`z(p)` and :math:`z(q)` would come together,
+against (ii).
 
 *(iv)* Go to a part of the sequence on which :math:`\gamma` tends to some
 :math:`\gamma^* < t_0`, or to :math:`-\infty`. In both, :math:`s` has a limit,
-:math:`b = \{ z(x_k) - z(x_1) \} / \{ y_s(x_k - m) - y_s(x_1 - m) \}` is between
-two numbers above 0, and :math:`a` is bounded. So on a part of it
+:math:`b = \{ z(p) - z(t_0) \} / \{ y_s(p - m) - y_s(t_0 - m) \}` is at most some
+number, :math:`b = \{ z(q) - z(p) \} / \{ y_s(q - m) - y_s(p - m) \}` is at least
+some number above 0, and :math:`a` is bounded. So on a part of it
 :math:`(a, b, s)` tends to a member, or to a limit law, and the measure is
 continuous there (a unit still running at or before the offset adds 0, and near
-it next to 0). So the least upper bound is some member's measure, or a limit
+it next to 0; the chance of a range that starts at or before the offset is that
+of failure by its later end, and near it next to that). So the least upper bound is some member's measure, or a limit
 law's, which is at most :math:`M_0`.
 
 If it is a member's, that member is the best, and is at least :math:`M_0`. If it
@@ -948,7 +966,16 @@ A condition that can be worked out from the best limit law alone, and is
 *enough*: the slope of the measure in :math:`s` at that law is above 0. For then
 some member is above it.
 
-With fewer than three such ages the question is left open here.
+Without such a unit the question is left open here. (With one failure at an age
+after :math:`t_0` and none later, an offset that closes on :math:`t_0` can be
+better than all others.)
+
+**Corners.** The measure is smooth but for the offsets at which :math:`\gamma`
+passes the age of a unit still running or the earlier end of a range. There it
+can have a corner, and the best offset can be such an age: before it the chance of
+failure by it is lost to the range, and from there on that chance is 0. With
+:math:`\beta < 1` it falls to 0 as steeply as can be. No slope is 0 at such a
+best answer.
 
 **How many peaks.** For a given :math:`s` the measure is strictly concave in
 :math:`(a, b)`, by Theorem 1 of the likelihood page, so every peak lies on the
@@ -965,7 +992,7 @@ answer.
 :math:`U(a, b, t)`, *concave where* :math:`b > 0` *and* :math:`t \ge 0`, *that
 is at least the measure at every member with* :math:`s` *in the piece. At*
 :math:`t = 0` *it is the measure at* :math:`s = l`, *if no offset of the piece
-is at or past the age of a unit still running.*
+is at or past the age of a unit still running, or the earlier end of a range.*
 
 *Proof.* On the piece :math:`0 \le t \le b`. (Where a linear function below that
 bounds a width or a slope is not above 0, :math:`U` is :math:`-\infty`. The
@@ -996,14 +1023,27 @@ convex set of one of its variables, given the others, is concave in the others.
 For a tie do the same with :math:`h(z)`, and add the log of the linear slope. A
 unit found failed is bounded by the upper function, a unit still running by the
 lower one, and one that some offset of the piece reaches by 0, on the whole
-piece. Each is concave and at least the row. Where the bounds meet, at
-:math:`t = 0`, each is equal to its row, but for those counted as 0, which are
-above theirs. :math:`\blacksquare`
+piece. A range whose earlier end some offset of the piece reaches is bounded,
+on the whole piece, by the chance of failure by its later end, as a unit found
+failed there. One that starts before :math:`t_0` and is not reached can also be
+bounded with its two ends apart, by :math:`\log \{ \Phi(u) - \Phi(v) \}` with the
+upper function :math:`u` of its later end and the lower function :math:`v` of its
+earlier one: the chance rises with the one and falls with the other, and Lemma 1
+says that this is concave. (Near a corner the width of such a range has no
+useful chord.) Each is concave and at least the row. Where the bounds meet, at
+:math:`t = 0`, each is equal to its row, but for those that some offset of the
+piece reaches, which are above theirs. :math:`\blacksquare`
 
 *The last piece*, up to :math:`s = 1 / (m - t_0)`, has no chord for an age at
 :math:`t_0`. If :math:`t_0 = x_1`, the first two spacings are bounded by the
 chances of failure by :math:`x_1` and by :math:`x_2`, for which upper functions
-are at hand. (The one of :math:`x_1` is its tangent, as :math:`x_1 < m`.)
+are at hand. (The one of :math:`x_1` is its tangent, as :math:`x_1 < m`.) With
+failures at :math:`x_1` alone it is the first and the last, and the last is
+bounded by 0. If :math:`t_0` is the later end of a range, some offset of the piece
+reaches its earlier one.
+
+*Corners.* A piece with a corner inside is cut there, before it is halved. Then
+the corner itself is met as the start of a piece, where the ceiling is the measure.
 
 *The number.* Inside the piece :math:`0 \le t \le b`. So :math:`\kappa_0 t +
 \kappa_1 (b - t) + \kappa_2 t (b - t) / b`, with the :math:`\kappa \ge 0`, is
@@ -1016,7 +1056,8 @@ left, no member is better than the best one met by more than that, and if that
 one is above :math:`M_0` Theorem 12 gives existence.
 
 **Theorem 14.** (That there is none.) *Let no offset of the first piece, from*
-:math:`s = 0`, *be at or past the age of a unit still running, and let*
+:math:`s = 0`, *be at or past the age of a unit still running or the earlier end of
+a range, and let*
 :math:`(a_0, b_0)` *be the best limit law. If the slope of* :math:`U` *in*
 :math:`t` *at* :math:`(a_0, b_0, 0)` *is below 0, every member with* :math:`s`
 *in the piece has a measure below* :math:`M_0`. *With every other piece's
@@ -1025,7 +1066,8 @@ ceiling below* :math:`M_0` *there is no best answer.*
 *Proof.* At :math:`t = 0`, :math:`U` is the limit laws' measure, whose slope in
 :math:`(a, b)` is 0 at the best. In a direction with :math:`t` rising, a row
 whose value rises with its place moves with the upper linear function, and one
-whose value falls with the lower one. So the slope of :math:`U` in the direction
+whose value falls with the lower one. (A range taken by its two ends apart moves
+with both.) So the slope of :math:`U` in the direction
 :math:`(\dot a, \dot b, \dot t)`, :math:`\dot t \ge 0`, is linear in it, and is
 :math:`g \, \dot t` with :math:`g < 0`. A concave function rises from a point no
 faster than its slope there: :math:`U \le M_0 + g t`, and members have
@@ -1043,7 +1085,8 @@ very best. The next theorem bounds it from slopes taken near by.
    *with* :math:`g_j^{\mathsf T} (\theta - p_j) \ge 0` *for each* :math:`j`.
 2. *Put each range and each tied failure on one of its two linear functions: the
    upper one if its value rises with its place at* :math:`\theta^*`, *the lower
-   one if it falls. Let* :math:`V` *be the sum so made. Then for any* :math:`q`
+   one if it falls. (A range taken by its two ends apart stays as it is.) Let*
+   :math:`V` *be the sum so made. Then for any* :math:`q`
    *and any* :math:`\tau > 0` *for which* :math:`V` *is finite at*
    :math:`(q, -\tau)`
 
@@ -1090,7 +1133,7 @@ of :math:`10^{-15}` for each unit in the data. "None" is said only where the
 bound on it is below :math:`-10^{-9}` for each unit, a million times more, and
 where every other piece's ceiling is below :math:`M_0` by as much. Closer than
 that the answer is "not known". A first piece whose offsets reach a unit still
-running is halved until they do not. **Not proven:** the size of the rounding,
+running, or the earlier end of a range, is halved until they do not. **Not proven:** the size of the rounding,
 which is an estimate and no enclosure.
 
 
@@ -1643,10 +1686,12 @@ of. Any other fit says "argued", or "not known".
 - *Weights* that are not counts: none. These methods and regressions refuse
   them.
 - *A window* (``t``, ``tl``, ``tr``): Theorem 25 for the Exponential and the
-  Rayleigh, and none for a Uniform or any other family by spacings; and the
+  Rayleigh, one for all units, and none for a Uniform or any other family by
+  spacings; and the
   plots of Theorems 1 to 3, which take the plotted positions as they are given.
   Moments and least squares refuse it.
 - *An offset*: Theorems 2, 3, 5, 10 to 15, 30 and 31.
+- *Ranges* (interval censoring) by spacings: Theorems 6 to 8 and 10 to 15.
 - *A sample from a member of the family*: Theorems 27, 29, 32 and 33, for the plans that they name. They say nothing of one
   fit in hand. Theorem 28 is about any plot.
 - *A parameter held at a value*: only that a fit by spacings is the best on what
@@ -1665,8 +1710,8 @@ What is not proven here
 - *Moments:* that the search has no other low point; how far the parameters are
   from the solution when the moments nearly match; a fixed parameter; the
   families with three parameters or more.
-- *Spacings:* the most peaks over the offsets; data with fewer than three ages
-  and an offset; a bound on rounding in the ceilings; any family in a window but
+- *Spacings:* the most peaks over the offsets; data with an offset of which no
+  unit failed between two ages later than :math:`t_0`; a bound on rounding in the ceilings; any family in a window but
   the Exponential and the Rayleigh; when there is a best answer with a parameter
   held at a value; the BirnbaumSaunders, Gamma, Beta and Gompertz, which are
   left to their likelihood; the families with three parameters or more.

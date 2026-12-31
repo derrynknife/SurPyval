@@ -14,6 +14,10 @@ from scipy.optimize import approx_fprime
 
 import surpyval as sp
 from surpyval.univariate.parametric.fitters import Gradient, identity, mps
+from surpyval.univariate.parametric.fitters.spacings_in_a_window import (
+    Measured,
+    measured,
+)
 
 #: An Exponential given by its cumulative hazard
 _LINE = sp.CustomDistribution(
@@ -76,12 +80,28 @@ def test_the_value_and_slope_the_search_is_given(name, params, gamma):
     dist = _dist(name)
     x = np.array([1.0, 2.0, 4.5, 6.0, 9.0, 11.0, 13.0])
     c = np.array([1, 1, 0, 0, 0, 0, 0])
-    args = (dist, x, identity, identity, c, np.ones(7, dtype=int))
-    args = (*args, -np.inf, np.inf, True)
+    whole = np.tile([-np.inf, np.inf], (7, 1))
+    spaced = Measured(x, c, np.ones(7, dtype=int), whole)
+    args = (dist, spaced, identity, identity, True)
     at = np.array([gamma, *params])
     value, slope = Gradient(mps.mps_fun).value_and_grad(at, *args)
     by_hand = _spacings(lambda a: dist.ff(a, *params), x - gamma, c)
     assert value == pytest.approx(by_hand, abs=1e-9)
+    differences = approx_fprime(at, lambda v: mps.mps_fun(v, *args), 1e-7)
+    assert slope == pytest.approx(differences, abs=1e-4)
+    # By the made up rows it is the same, with units found failed between two
+    # ages as well: from before the offset, across it and after it
+    whole = np.tile([-np.inf, np.inf], (10, 1))
+    ends = np.column_stack([np.r_[x, 0.2, 2.5, 5.0], np.r_[x, 5.0, 4.4, 8.0]])
+    spaced = Measured(ends, np.r_[c, 2, 2, 2], np.ones(10, dtype=int), whole)
+    args = (dist, spaced, identity, identity, True)
+    value, slope = Gradient(mps.mps_fun).value_and_grad(at, *args)
+    by = [
+        0.0 if a <= gamma else float(dist.ff(a - gamma, *params))
+        for a in ends[7:].ravel()
+    ]
+    more = np.log(np.diff(np.reshape(by, (3, 2))))
+    assert 10 * value == pytest.approx(7 * by_hand - more.sum(), abs=1e-9)
     differences = approx_fprime(at, lambda v: mps.mps_fun(v, *args), 1e-7)
     assert slope == pytest.approx(differences, abs=1e-4)
 
@@ -162,8 +182,8 @@ def test_a_start_with_room_is_kept():
     init = np.array(model.fitting_info["init"])
     info = model.fitting_info
     data = model.data
-    args = (sp.Weibull, data["x"], info["inv_trans"], info["const"])
-    args = (*args, data["c"], data["n"], -np.inf, np.inf, False)
+    args = (sp.Weibull, measured(sp.Weibull, data), info["inv_trans"])
+    args = (*args, info["const"], False)
     assert mps._finite_start(model, args, init) is init
 
 

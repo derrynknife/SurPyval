@@ -111,8 +111,8 @@ reasons for every entry are given there.
      - bounds of a Uniform with censored values
    * - MPS
      - maximise the geometric mean of the CDF spacings
-     - right and left (no interval)
-     - one common window (scalar ``tl`` / ``tr``)
+     - all (with no exact failure it is the likelihood)
+     - any, per observation
      - offset, ``fixed``
      - the discrete distributions
 
@@ -2200,35 +2200,97 @@ Why bother, when MLE already works so well? The answer is those two *end* spacin
 Censoring, ties and truncation
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Censoring, ties and truncation are folded in with the same reasoning used for the likelihood. A right- or left-censored point contributes its survival :math:`R(x \mid \theta)` or CDF :math:`F(x \mid \theta)` — all we know is that the true value lies beyond the one we saw — and repeated (tied) observations contribute density terms, so exact ties do not collapse a spacing to zero. Left and right truncation are handled by renormalising the spacings over the observation window: every CDF value is rescaled as :math:`\left(F(x) - F(t_{l})\right) / \left(F(t_{r}) - F(t_{l})\right)` before the gaps are taken, so the spacings again run over a unit interval, now *conditional* on the observation having fallen inside the window. This renormalisation is what lets surpyval fit right-truncated data with MPS, which the plotting-based estimators handle only through the Turnbull estimate and MSE and MOM do not handle at all.
+Censoring, ties and truncation are folded in with the same reasoning used for the likelihood.
 
-Written out in full, with :math:`W = F(t_{r}) - F(t_{l})` the probability of
-the window, SurPyval minimises
+- **Censoring.** A unit whose age at failure is not known has no gap to a
+  neighbour, but it has a probability: :math:`R(x)` for one still running at
+  :math:`x`, :math:`F(x)` for one found failed at :math:`x`, and
+  :math:`F(x_{r}) - F(x_{l})` for one that failed between two ages. That
+  probability is its factor in the product, as in the likelihood.
+- **Ties.** Units that failed at the same age leave no gap between them. The
+  first of them has the gap; each other adds its density, so exact ties do not
+  collapse a spacing to zero.
+- **Truncation.** Every factor is conditional on what could have been seen: it
+  is divided by the probability :math:`W_{i} = F(t_{r,i}) - F(t_{l,i})` of the
+  window of its own unit.
+
+Written out in full, SurPyval minimises
 
 .. math::
 
     -\frac{1}{N}\left[
-      \sum_{i=1}^{m+1} \ln D_{i}
-      + \sum_{\text{tied } x_{j}} (n_{j} - 1) \ln \frac{f(x_{j})}{W}
-      + \sum_{c_{i} = 1} n_{i} \ln \frac{F(t_{r}) - F(x_{i})}{W}
-      + \sum_{c_{i} = -1} n_{i} \ln \frac{F(x_{i}) - F(t_{l})}{W}
+      \sum_{j=1}^{m} \ln \frac{F(x_{j}) - F(\max(x_{j-1}, t_{l,j}))}{W_{j}}
+      + \ln \frac{F(t_{r,m}) - F(x_{m})}{W_{m}}
+      + \sum_{\text{tied}} \ln \frac{f(x_{i})}{W_{i}}
+      + \sum_{c_{i} \neq 0} \ln \frac{P_{i}}{W_{i}}
     \right],
 
-where the :math:`m + 1` normalised spacings are taken over the :math:`m`
-distinct observed failure times. It is a single sum, so every unit carries the
-same weight whatever kind of observation it is; dividing by :math:`N` only
-scales the objective. With an offset, the data and the truncation bounds are
-shifted together.
+where :math:`x_{1} < \dots < x_{m}` are the different ages at which a unit is
+known to have failed (:math:`F(x_{0}) = 0`), :math:`P_{i}` is the probability
+of what is known of a censored unit, inside its window, and each unit counts
+``n`` times. With one window for every unit this is the usual definition: the
+first two terms are the :math:`m + 1` spacings, over the window. With windows
+of their own the gap before a failure is cut where that unit came under
+observation, since it could not have been seen to fail earlier. Of units that
+failed at the same age the first to enter has the gap, and of those the one
+seen the longest. There is no last gap where the last failure is at the very
+end of its unit's window. It is a single sum, so every unit carries the same
+weight whatever kind of observation it is; dividing by :math:`N` only scales
+the objective. With an offset, the data and the truncation bounds are shifted
+together.
 
-The construction also sets MPS's limits. Spacings need one ordering of the
-data within one window, so the truncation must be common to every observation
-(scalar ``tl`` and ``tr``, not per-unit entry times), and there is no spacing
-for an interval, so interval-censored data must use MLE (or MPP with the
-Turnbull heuristic). Spacings are increments of a continuous CDF, so MPS is not
-available for discrete distributions. And MPS has no likelihood curvature to
-offer, so the bounds of an MPS fit are the case bootstrap's
-(``method='bootstrap'`` or ``'bca'``); its ``neg_ll`` and
-information criteria are still available.
+.. jupyter-execute::
+
+    # Two failures, one unit still running, and two found failed between
+    # inspections; the second and the last came under observation late
+    model = surv.Weibull.fit(
+        x=[[4, 4], [9, 9], [11, 11], [2, 6], [8, 12]],
+        c=[0, 0, 1, 2, 2],
+        tl=[0, 3, 0, 0, 5],
+        how="MPS",
+    )
+    print(model.params.round(3), model.maximum)
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    def _F(a):
+        return model.ff(a) if a > 0 else 0.0
+
+    _product = (
+        np.log(_F(4))
+        + np.log((_F(9) - _F(4)) / (1 - _F(3)))
+        + np.log((1 - _F(9)) / (1 - _F(3)))
+        + np.log(1 - _F(11))
+        + np.log(_F(6) - _F(2))
+        + np.log((_F(12) - _F(8)) / (1 - _F(5)))
+    )
+    from surpyval.univariate.parametric.fitters.spacings_in_a_window import (
+        measured as _measured,
+    )
+    _data = {k: model.data[k] for k in ("x", "c", "n", "t")}
+    _spaced = _measured(surv.Weibull, _data)
+    assert np.isclose(
+        -_spaced.total * _spaced.objective(surv.Weibull, model.params),
+        _product,
+    )
+    assert model.maximum == "verified"
+
+With no unit whose age at failure is known there are no gaps, and the product
+*is* the likelihood: the fit is the maximum likelihood fit, and is refused
+where that one is. The more units are known by an interval alone, the nearer
+the two fits.
+
+The construction also sets MPS's limits. Spacings are increments of a
+continuous CDF, so MPS is not available for discrete distributions. And MPS has
+no likelihood curvature to offer, so the bounds of an MPS fit are the case
+bootstrap's (``method='bootstrap'`` or ``'bca'``); its ``neg_ll`` and
+information criteria are still available. On small samples it puts the shape of
+a Weibull too low, where maximum likelihood puts it too high: over 1500
+simulated samples of 20 exact failures, by 6% low and 8% high on average, with
+the typical error of the two about the same (19% and 22%), and with 100
+failures by 2% each way.
 
 For a Weibull, LogNormal, LogLogistic, Normal, Logistic, Gumbel or GumbelLEV
 without an offset, a window or a fixed parameter there is no search. The log of
@@ -2236,7 +2298,7 @@ the product has one peak, and curves down everywhere on the way to it, so that
 Newton's steps lead there from any start. ``model.optimizer`` is then
 ``"direct"``, ``model.maximum`` is ``"verified"``, and ``model.maximum_gap`` is
 the most by which the log of the product can be higher at any other parameters.
-In a window (``tl``, ``tr``) there can be more than one peak. Those of a Weibull,
+In a window (``tl``, ``tr``), and with intervals, there can be more than one peak. Those of a Weibull,
 Gumbel, GumbelLEV, Normal, LogNormal, Logistic and LogLogistic are looked for, as
 those of a likelihood in windows are, and the fit is the highest: ``model.maximum`` is ``"verified"``
 where that is shown, and ``model.other_peaks`` has the others.

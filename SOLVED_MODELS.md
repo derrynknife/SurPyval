@@ -75,7 +75,7 @@ that of the search. The model says which it was.
 
 | Model | Way | Solved for | Worked out in | In Lean |
 | --- | --- | --- | --- | --- |
-| Weibull, Gumbel, GumbelLEV, Normal, LogNormal, Logistic, LogLogistic | `how="MPS"` | Failures, running, found failed; no windows | [direct_moments_and_spacings](docs/proofs/direct_moments_and_spacings.rst) | No |
+| Weibull, Gumbel, GumbelLEV, Normal, LogNormal, Logistic, LogLogistic | `how="MPS"` | Failures, running, found failed, intervals; no windows | [direct_moments_and_spacings](docs/proofs/direct_moments_and_spacings.rst) | No |
 | Weibull, LogLogistic | `how="MOM"` | Failures | [direct_moments_and_spacings](docs/proofs/direct_moments_and_spacings.rst) | No |
 | `WeibullPH`, `WeibullAFT` | `how="MOM"`, `how="MPS"` | Failures | [regressions_by_moments](docs/proofs/regressions_by_moments.rst) | No |
 | `LogNormalAFT`, `AFT(LogLogistic)` | `how="MOM"`, `how="MPS"` | Failures | [regressions_by_moments_two_laws](docs/proofs/regressions_by_moments_two_laws.rst) | No |

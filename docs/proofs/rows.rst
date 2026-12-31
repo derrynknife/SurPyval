@@ -280,7 +280,7 @@ The other measures
      - same, at the new ages
    * - Spacings (``MPS``)
      - same
-     - refused: one window for all
+     - same: the stays of a life are joined first
      - no rule
      - same, but for ties
    * - Plotted points (``MPP``, ``MSE``)
@@ -625,7 +625,9 @@ a count or a verdict.
    :widths: 40 60
 
    * - ``univariate/parametric/optimised_fit.py``
-     - ``neg_mean_D`` (``MPS``)
+     - ``neg_mean_D`` (``MPS`` with one window, or none, and no intervals)
+   * - ``univariate/parametric/fitters/spacings_in_a_window.py``
+     - ``measured`` (``MPS``: the rows made up from the data)
    * - ``univariate/parametric/_fit_inputs.py``
      - ``_rows_as_read``, ``_row_sets``, ``_point_mass_region``, ``_check_inside_support``, ``_initial_guess``
    * - ``univariate/parametric/_maximum_exists.py``
@@ -822,8 +824,8 @@ no others.
      - ``_check_truncation_bounds``, ``_one_sided_rows``
      - running at its ``tl``; a range from :math:`-\infty` to :math:`\infty`
    * - ``parametric/_fit_inputs.py``
-     - ``_check_censoring_for_method``, ``_check_mps_data``
-     - moments: running at 0; spacings, least squares: a range or a window of its own
+     - ``_check_censoring_for_method``
+     - moments: running at 0; least squares: a window
    * - ``parametric/_exact.py``
      - ``_chi2_design``, ``_complete``, ``_lawless_rows``, ``_poisson_design``
      - running at 0, beside complete data

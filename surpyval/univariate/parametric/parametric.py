@@ -2011,8 +2011,9 @@ class Parametric(
         there is none. The fit warns of a peak that the data cannot tell from
         its own. To compare what they say of the life, call
         ``model.solution.compare()``; for anything else ask a model of the
-        other's parameters, as below. For a fit by ``how="MPS"`` in a window
-        they are those of the product of spacings.
+        other's parameters, as below. For a fit by ``how="MPS"`` to units
+        seen in windows (``tl``, ``tr``) they are those of the product of
+        spacings.
 
         Examples
         --------
