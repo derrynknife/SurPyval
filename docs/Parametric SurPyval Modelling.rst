@@ -896,43 +896,65 @@ Offsets
 
 Another common feature in survival analysis is a requirement to fit a distribution with an offset. These distributions are sometimes referred to as the two-parameter (e.g. two parameter exponential) three parameter, (e.g., the three parameter Weibull), or four parameter (e.g four parameter Exponentiated Weibull distribution). SurPyval however just uses an ``offset`` to increase the numbers of parameters and allow the distribution to be shifted.
 
-Using data from Weibull's original paper for the strength of Bofors steel shows when this might be necessary.
+Using data from Weibull's original paper for the strength of Bofors steel shows when this might be necessary. Weibull tested 389 specimens and counted how many had yielded by each strength. So each specimen is known to have yielded in a range: above one strength in the table, and by the next. Those ranges are what to fit (see `Intervally Censored`_), with ``-np.inf`` as the start of the first one:
 
 .. jupyter-execute::
 
+    import numpy as np
     import surpyval as surv
     from surpyval.datasets import load_bofors_steel
 
     df = load_bofors_steel()
-    x = df['x']
+    xr = df['x']
+    xl = df['x'].shift(fill_value=-np.inf)
     n = df['n']
 
-    model = surv.Weibull.fit(x=x, n=n)
+    model = surv.Weibull.fit(xl=xl, xr=xr, n=n)
     print(model.params)
 
 .. jupyter-execute::
 
-    model.plot()
+    model.plot(heuristic="Turnbull")
 
 The above plot does not look to be a good fit. However, if we use an offset we can use the three parameter Weibull distribution to attempt to get a better fit. Using offset values with surpyval is very easy:
 
 .. jupyter-execute::
 
-    import surpyval as surv
-    from surpyval.datasets import load_bofors_steel
-
-    df = load_bofors_steel()
-    x = df['x']
-    n = df['n']
-
-    model = surv.Weibull.fit(x=x, n=n, offset=True)
+    model = surv.Weibull.fit(xl=xl, xr=xr, n=n, offset=True, solve=True)
     print(model)
 
 .. jupyter-execute::
 
-    model.plot()
+    model.plot(heuristic="Turnbull")
 
-This is evidently a much better fit! The offset value for an offset distribution is saved as :code:`gamma` in the model object, and every method of the model -- ``sf``, ``qf``, ``mean`` and the rest -- includes the shift. Offsets can be used for any continuous distribution whose support is the half real line :math:`(0, \infty)`: those marked in the table at the top of this page, and a custom distribution declared on that support. For example:
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    assert np.allclose([model.gamma, *model.params], [38.640, 7.645, 2.923], atol=1e-3)
+    assert model.maximum == "verified"
+
+This is evidently a much better fit! It is also close to Weibull's own: an offset of 38.57, a scale of 7.74 and a shape of 2.934. With ``solve=True`` SurPyval counts the peaks of the likelihood as well, and here proves that no other Weibull with an offset fits these data better (``model.maximum`` is ``"verified"``).
+
+If each specimen is taken to have yielded at exactly the strength in the table, the answer is another one, and so is what can be proven of it:
+
+.. jupyter-execute::
+
+    exact = surv.Weibull.fit(x=df['x'], n=n, offset=True, solve=True)
+    print(round(exact.gamma, 2), exact.params.round(2))
+    print(exact.maximum_check().status, 'for', exact.maximum_check().region)
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    assert np.allclose([exact.gamma, *exact.params], [39.766, 7.142, 2.620], atol=1e-3)
+    assert exact.maximum == "local maximum"
+    assert exact.maximum_check().region.endswith("(beta) of 1 or more")
+
+With a failure at an exactly known value there is always a second way for the likelihood to grow. Move the offset up against the lowest value and let the shape be below 1: the density at that value goes to infinity, and the likelihood with it, however badly the rest of the data are described. That is no use as a fit. Here the offset would have to be within 10\ :sup:`-30` of 40.8 before it did better than the peak, closer than a computer's numbers can be. So the fit is the peak, and what is proven is that it is the best with a shape of 1 or more. Data given as ranges do not have this trouble, as a range has no density to go to infinity.
+
+The offset value for an offset distribution is saved as :code:`gamma` in the model object, and every method of the model -- ``sf``, ``qf``, ``mean`` and the rest -- includes the shift. Offsets can be used for any continuous distribution whose support is the half real line :math:`(0, \infty)`: those marked in the table at the top of this page, and a custom distribution declared on that support. For example:
 
 .. jupyter-execute::
 

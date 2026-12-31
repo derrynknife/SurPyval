@@ -119,20 +119,23 @@ needs mpmath, an optional extra: `pip install surpyval[precision]`.
 If you're familiar with survival analysis, and Weibull plotting, the following is a quick start. If you are new to the subject, start with [Survival Analysis from Scratch](https://surpyval.readthedocs.io/en/latest/Survival%20Analysis%20from%20Scratch.html) in the documentation.
 
 ```python
+import numpy as np
 from surpyval import Weibull
 from surpyval.datasets import load_bofors_steel
 
-# Fetch some data that comes with SurPyval
+# Fetch some data that comes with SurPyval: how many of 389 specimens of
+# steel had yielded by each strength, but not by the one before
 data = load_bofors_steel()
 
-x = data['x']
+xr = data['x']
+xl = data['x'].shift(fill_value=-np.inf)
 n = data['n']
 
-model = Weibull.fit(x=x, n=n, offset=True)
-model.plot();
+model = Weibull.fit(xl=xl, xr=xr, n=n, offset=True)
+model.plot(heuristic="Turnbull");
 ```
 
-![Weibull Data and Distribution](docs/images/weibull_plot.png)
+![Weibull Data and Distribution](docs/images/weibull_plot_ranges.png)
 
 # Documentation
 
