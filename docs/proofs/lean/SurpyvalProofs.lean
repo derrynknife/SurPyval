@@ -117,3 +117,11 @@ import SurpyvalProofs.CutOffGroups
 import SurpyvalProofs.FiveShapes
 import SurpyvalProofs.EqualPeaks
 import SurpyvalProofs.TurningCount
+import SurpyvalProofs.OffsetRows
+import SurpyvalProofs.OffsetHazards
+import SurpyvalProofs.OffsetBest
+import SurpyvalProofs.OffsetNoLimit
+import SurpyvalProofs.OffsetAnyShape
+import SurpyvalProofs.OffsetLateEntry
+import SurpyvalProofs.OffsetCells
+import SurpyvalProofs.OffsetCount

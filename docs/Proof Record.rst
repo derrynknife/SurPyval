@@ -1220,7 +1220,7 @@ One sample, with an option
 
 - **With an offset: Weibull** (Any censoring, without windows; no unit known to have failed before the first failure at a known age)
 
-  - *There is none where:* (*worked out, not checked by Lean*: :doc:`Theorem 5 </proofs/offsets_mixtures>`) The first failure is at a known age, and no unit is known to have failed before it. For a peak: hold the offset at a value and fit the rest. There is a peak exactly where, at some offset before the first failure, that likelihood changes from rising to falling as the offset is moved later. That is exact, and worked out for the data: no simpler rule is known. Failures at 14.197, 15, 17, 18, 20, 21, 22, 25, 26 and 30 leave a peak, and with 14.198 for the first of them none. Data shown to leave none are refused, after a search that ended without a peak.
+  - *There is none where:* (*proven*: :doc:`Theorem 5 </proofs/offsets_mixtures>`) The first failure is at a known age, and no unit is known to have failed before it. For a peak: hold the offset at a value and fit the rest. There is a peak exactly where, at some offset before the first failure, that likelihood changes from rising to falling as the offset is moved later. That is exact, and worked out for the data: no simpler rule is known. Failures at 14.197, 15, 17, 18, 20, 21, 22, 25, 26 and 30 leave a peak, and with 14.198 for the first of them none. Data shown to leave none are refused, after a search that ended without a peak.
   - *Rounding:* the numbers that the fit's ceiling rests on are enclosed by interval arithmetic.
   - *Still refused by a count:* those whose peaks are not settled
   - *Just short:* ``sp.Weibull.fit([11.02, 11.37, 11.87, 13.42, 13.74, 14.09, 14.39, 15.0], offset=True)``
@@ -1232,7 +1232,7 @@ One sample, with an option
 
 - **With an offset: Weibull** (Failures and units running, with late entry)
 
-  - *There is none where:* (*worked out, not checked by Lean*: :doc:`Theorem 5 </proofs/offsets_mixtures>`) There is none on any such data: the first failure is at a known age.
+  - *There is none where:* (*proven*: :doc:`Theorem 5 </proofs/offsets_mixtures>`) There is none on any such data: the first failure is at a known age.
   - *Rounding:* the numbers that the fit's ceiling rests on are enclosed by interval arithmetic.
   - *Still refused by a count:* those whose peaks are not settled, or that have none with a shape of 1 or more
 
@@ -1308,6 +1308,22 @@ One sample, with an option
 
   - *There is none where:* (*argued*) One failure time explains every row.
   - *Just short:* ``sp.RoystonParmar.fit([5, 5, 5])``, ``sp.RoystonParmar.fit([5, 6, 3], c=[0, -1, 1])``
+
+*What Lean has checked*
+
+- **With an offset: Weibull** (Any censoring, without windows; no unit known to have failed before the first failure at a known age)
+
+  - *Is the fit in hand it?* In part only. Lean has the guarantee (``offset_guarantee``): no offset Weibull with a shape of 1 or more is above a fit that is at least as high as every peak, every Exponential with an offset and every Gumbel. It has too that the peaks are counted by the cells (``offset_peaks_counted``, ``offset_peaks_counted_borders``). That the cells of the data are as that count asks, and how high the peaks, the best Exponential and the best Gumbel are, is worked out with enclosures, by bounds that Lean does not have.
+  - *Which data have none?* ``offset_no_limit``
+
+- **With an offset: Weibull** (Any censoring, without windows; a unit known to have failed before the first failure at a known age, as on inspection data)
+
+  - *Is the fit in hand it?* In part only. Lean has the guarantee (``any_shape_guarantee``), where a unit failed later than the first age by which one is known to have failed (at a known age, or in a range that starts after it): no offset Weibull of any shape is above a fit that is at least as high as every peak and every Gumbel. It has too that the peaks are counted by the cells (``offset_peaks_counted``, ``offset_peaks_counted_borders``). That the cells of the data are as that count asks, and how high the peaks and the best Gumbel are, is worked out with enclosures, by bounds that Lean does not have.
+
+- **With an offset: Weibull** (Failures and units running, with late entry)
+
+  - *Is the fit in hand it?* In part only. Lean has the guarantee (``offset_guarantee``): no offset Weibull with a shape of 1 or more is above a fit that is at least as high as every peak with a shape above 1, every Exponential with an offset and every Gumbel. That every such peak was found, and how high the peaks, the best Exponential and the best Gumbel are, is worked out with enclosures, by bounds that Lean does not have.
+  - *Which data have none?* ``offset_no_limit``
 
 Parametric regression
 ---------------------

@@ -412,7 +412,9 @@ v0.37 (unreleased)
   had failed by an age before any failure at a known one, there is a best answer over every
   shape, and the fit is proven to be it (``"verified"``). ``solution.count_optima()`` counts
   the peaks of an offset ``Weibull``, ``LogNormal`` or ``LogLogistic`` fit on such data. The proof
-  is in :doc:`/proofs/offsets_mixtures`.
+  is in :doc:`/proofs/offsets_mixtures`. Lean has checked that a fit
+  which is as high as every peak and every such ``Exponential`` and ``Gumbel`` is the best, and
+  not the bounds by which the peaks are found.
 - **An offset: data that leave no peak are refused.** Where a ``Weibull``, ``LogNormal``,
   ``LogLogistic`` or ``Gamma`` is proven to have no peak at any offset, ``fit`` raises
   ``NoFiniteMaximumError`` with what to fit instead: for a ``Weibull`` it names the
