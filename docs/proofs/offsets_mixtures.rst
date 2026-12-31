@@ -6,15 +6,13 @@ Proofs: Offsets, a Known Hazard Ratio, Mixtures and a Cured Share
 .. What Lean has, written by scripts/proof_record.py: edit LEAN in
    surpyval/utils/theorems.py
 
-**Checked by Lean in part.** In Lean: Theorem 8a. In Lean with limits: Theorem 1 (for
-``Weibull``, left out: (b)); Theorem 5 (for ``Weibull``); Theorem 10a (left out: (a),
-(b)); Theorem 10b (left out: from which offset on the likelihood falls all the way);
-Theorem 11 (for ``Weibull``, left out: Theorem 10, and how far a fit is below the
-highest peak); Theorem 11a (left out: when the Gumbels are no higher than the
-Exponentials); Theorem 11b (left out: the cells with G below 0, Theorems 9b, 10 and 10a
-and how far a fit is below the highest peak in (a)). Everything else is worked out here,
-and Lean has not checked it, also where this page calls it proven. :doc:`/What Is
-Proven` says what the difference is.
+**Checked by Lean in part.** In Lean: Theorems 8a, 11a and 11b. In Lean with limits:
+Theorem 1 (for ``Weibull``, left out: (b)); Theorem 2a (for ``Exponential``); Theorem 5
+(for ``Weibull``); Theorem 8 (for ``Weibull``); Theorem 9 (for ``Weibull``); Theorem 9a
+(for ``Weibull``); Theorem 9b (for ``Weibull``); Theorem 10 (for ``Weibull``); Theorem
+10a (for ``Weibull``); Theorem 10b (for ``Weibull``); Theorem 11 (for ``Weibull``).
+Everything else is worked out here, and Lean has not checked it, also where this page
+calls it proven. :doc:`/What Is Proven` says what the difference is.
 
 .. (the end of what Lean has)
 
@@ -701,8 +699,8 @@ cell.
 **Theorem 10.** (The corner.) *Let* :math:`n_1` *be the count of the failures at*
 :math:`x_1`, *to which units found failed by* :math:`x_1` *do not count, and* :math:`A \ge 0` *at least the slope in* :math:`e`, *for* :math:`0 < e
 \le e_1 < 1/3`, *of the profile without the terms named in the proof. If* :math:`e_1 R -
-n_1 + e_1^2 A < 0`, *the likelihood rises all the way from* :math:`e_1` *to the first
-failure.*
+n_1 + e_1^2 A < 0`, *and the offset at* :math:`e_1` *is past every earlier age, the likelihood rises all the way
+from there to the first failure.*
 
 *Proof.* The chart's :math:`b` is that of the family times :math:`1 / e`. So
 :math:`\log b` of each failure gives :math:`R \log e` beside the chart's own, and
@@ -1131,8 +1129,8 @@ with* :math:`\gamma < x_1` *and* :math:`\beta \ge 1` *is finite, and is the high
 
 *So no Weibull with an offset and a shape of 1 or more is above a law that is at least as high as every
 peak, (ii) and (iii). On exact failures and running units (ii) is* :math:`R (\log(R / S) - 1)`, :math:`S = \sum n_i ((x_i -
-x_1)_+ - (l_i - x_1)_+)`. *If all of them were there from the start every peak has* :math:`\beta > 1`; *if not, and* :math:`G` *of Theorem 8a is
-below 0 at* :math:`s = 0`, *(iii) is at most (ii).*
+x_1)_+ - (l_i - x_1)_+)`. *If all of them were there from the start every peak has* :math:`\beta > 1`; *if* :math:`G` *of Theorem 8a is
+below 0 at* :math:`s = 0`, *which takes that all of them entered late, (iii) is at most (ii).*
 
 *Proof.* Ages are measured from :math:`x_1`, as :math:`d = t - x_1`. A unit was *watched* from its entry
 :math:`l_i` to :math:`x_i`, the age of an exact failure or running unit, or the start :math:`p_i` of an

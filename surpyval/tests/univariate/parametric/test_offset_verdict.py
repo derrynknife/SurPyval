@@ -30,6 +30,19 @@ def test_data_without_a_peak_are_refused(name):
     assert model.maximum == "no finite maximum"
 
 
+def test_a_refusal_is_of_the_family_that_was_asked_for():
+    # An Exponential with an offset is compared with too, and its own fit
+    # refuses these data by the count of the ages at which units failed: a
+    # Weibull's refusal had that text, about an Exponential
+    for x, c in (([5, 5, 7], [0, -1, 1]), ([5, 5, 5, 9], [0, 0, -1, 1])):
+        for options in ({}, {"solve": True}):
+            with pytest.raises(NoFiniteMaximumError) as refused:
+                surv.Weibull.fit(x, c=c, offset=True, **options)
+            said = str(refused.value)
+            assert said.startswith("The Weibull likelihood has no maximum")
+            assert "proven to have no peak" in said and "how='MPS'" in said
+
+
 def test_a_tail_to_the_left_is_sent_to_the_limit():
     x = [1, 14, 17, 18, 19, 19.5, 20, 20.2]
     for dist in (surv.LogNormal, surv.Gamma):

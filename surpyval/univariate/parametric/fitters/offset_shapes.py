@@ -38,6 +38,7 @@ from typing import Any, NamedTuple
 import numpy as np
 
 from surpyval.utils.enclosures import iv_log, trusted
+from surpyval.utils.no_maximum import NoFiniteMaximumError
 
 from .concave import family_of
 from .offset_profile import _Data, _read, far_out
@@ -111,8 +112,13 @@ def _fitted_exponential(data: Any) -> Edge:
     from surpyval.utils.warnings import ignoring_warnings
     from surpyval.utils.weights import mean_weight
 
-    with quiet_maximum_warnings(), ignoring_warnings():
-        model = Exponential._fit_from_surpyval_data(data, offset=True)
+    try:
+        with quiet_maximum_warnings(), ignoring_warnings():
+            model = Exponential._fit_from_surpyval_data(data, offset=True)
+    except NoFiniteMaximumError:
+        # (its own fit refuses some data that have a best one, by the count of
+        # the ages at which units are known to have failed)
+        return Edge("Exponential", -np.inf, np.inf)
     if model.maximum != "verified" or model.maximum_gap is None:
         return Edge("Exponential", -np.inf, np.inf)
     # (a model states both with the weights as given, and here they are scaled

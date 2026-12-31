@@ -110,6 +110,14 @@ Checked by Lean, for any data of the kind named:
        for two groups that were each inspected once, exactly which data have two
        (:doc:`proofs/equal_peaks`). Of the exact count of the peaks, some of the steps
        (:doc:`proofs/turning_count`)
+   * - Weibull with an offset
+     - Any censoring without truncation; or failures and units still running, entered late
+       or not
+     - That there is no best one of every shape if the first failure is at a known age. The
+       rule by which all peaks of the likelihood are found, and how high each can be; and so
+       how much better than the fit any other offset, scale and shape can be, with a shape
+       (beta) of 1 or more. Where the first failure is known by an age alone the same holds
+       over every shape
    * - Gompertz with ``solve=True``
      - Any censoring, any truncation
      - The same limits, over a strip of shapes and for hazards that fall steeply
