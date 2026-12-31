@@ -108,7 +108,7 @@ lemma poly_guess_scaled (p : Polynomial ℝ) {D : Set ℂ} {β : ℂ → ℂ} (a
 
 /-- **A ring, all of it at once.** The rows are any rows, the ellipse and the guess are a `Chart`, and what Theorem 2 asks for was checked on the ellipse (`Good`). Then there is one best scale at each shape inside, near the guess; and for the slope `H` of the curve along the ellipse:
 it goes round once with `H (-θ) = - conj (H θ)`, so that its turns can be had from finitely many values (`turns_by_arcs`); it is near the same slope for the guess; and if it turns `N + 1` times, and `N` pairs of neighbours at least among the known points
-in the ring have slopes of different signs, then each of these pairs has exactly one level point between its two, and there is no other in the ring. -/
+in the ring have slopes of different signs, then each of these pairs has exactly one level point between its two, a simple one, and there is no other in the ring. -/
 theorem page_ring {rows : List Row} (legal : ∀ row ∈ rows, row.Legal) (hs' : ∃ row ∈ rows, row.Says) {μ h s : ℝ} (hh : 0 < h) (hs : 0 < s) {β κ : ℂ → ℂ} (C : Chart (inRing μ h s) (ring μ h s) β κ) {r : ℝ}
     (G : Good rows (ring μ h s) β κ r) :
     ∃ (u : ℂ → ℂ) (H : ℝ → ℂ),
@@ -120,12 +120,13 @@ theorem page_ring {rows : List Row} (legal : ∀ row ∈ rows, row.Legal) (hs' :
       (∀ θ M, (∀ w : ℂ, ‖w‖ ≤ ‖u (ring μ h s θ)‖ →
           ‖cAlongMoves rows (deriv κ (ring μ h s θ) * ringMoves h s θ) (deriv β (ring μ h s θ) * ringMoves h s θ) (β (ring μ h s θ)) (exp (κ (ring μ h s θ) + w))‖ ≤ M) →
         ‖H θ - cAlong rows (deriv κ (ring μ h s θ) * ringMoves h s θ) (deriv β (ring μ h s θ) * ringMoves h s θ) (β (ring μ h s θ)) (exp (κ (ring μ h s θ)))‖ ≤ M * ‖u (ring μ h s θ)‖) ∧
-      ((∀ θ, H θ ≠ 0) → ∃ (Z : Finset ℂ) (order : ℂ → ℕ), (∀ v, v ∈ Z ↔ v ∈ inRing μ h s ∧ cAlong rows 0 1 (β v) (exp (κ v + u v)) = 0) ∧ (∀ v ∈ Z, 1 ≤ order v) ∧ Turns H ((∑ v ∈ Z, order v : ℕ) + 1)) ∧
+      ((∀ θ, H θ ≠ 0) → ∃ Z : Finset ℂ, (∀ v, v ∈ Z ↔ v ∈ inRing μ h s ∧ cAlong rows 0 1 (β v) (exp (κ v + u v)) = 0) ∧ (∀ v ∈ Z, 1 ≤ analyticOrderNatAt (fun v => cAlong rows 0 1 (β v) (exp (κ v + u v))) v) ∧
+        Turns H ((∑ v ∈ Z, analyticOrderNatAt (fun v => cAlong rows 0 1 (β v) (exp (κ v + u v))) v : ℕ) + 1)) ∧
       ((∀ θ, H θ ≠ 0) → ∀ N : ℕ, Turns H (N + 1) → ∀ (e : ℕ → ℝ) (n : ℕ), (∀ i < n, e i < e (i + 1)) → ∀ B : Finset ℕ,
         (∀ i ∈ B, i < n ∧ e i ∈ shapesIn (inRing μ h s) β ∧ e (i + 1) ∈ shapesIn (inRing μ h s) β) →
         (∀ i ∈ B, (Rising rows (e i) ∧ Falling rows (e (i + 1))) ∨ (Falling rows (e i) ∧ Rising rows (e (i + 1)))) → N ≤ B.card →
         N = B.card ∧ (∀ i ∈ B, OneLevel rows (e i) (e (i + 1))) ∧ (∀ b ∈ shapesIn (inRing μ h s) β, HasBest rows b) ∧
-          ∀ b ∈ shapesIn (inRing μ h s) β, LevelAt rows b → ∃ i ∈ B, b ∈ Ioo (e i) (e (i + 1))) := by
+          (∀ b ∈ shapesIn (inRing μ h s) β, LevelAt rows b → ∃ i ∈ B, b ∈ Ioo (e i) (e (i + 1))) ∧ ∀ v ∈ inRing μ h s, cAlong rows 0 1 (β v) (exp (κ v + u v)) = 0 → analyticOrderNatAt (fun v => cAlong rows 0 1 (β v) (exp (κ v + u v))) v = 1) := by
   obtain ⟨u, au, hu, mu, real, closer⟩ := best_scale legal C G
   have hu' := fun v hv => (⟨(hu v hv).1, (hu v hv).2.1⟩ : ‖u v‖ < r ∧ cRate rows (β v) (exp (κ v + u v)) = 0)
   have once := ringMoves_once hh hs
@@ -142,3 +143,5 @@ theorem page_ring {rows : List Row} (legal : ∀ row ∈ rows, row.Legal) (hs' :
   · simp only [H, (ring_round μ h s θ).1, (ring_round μ h s θ).2]
 
 end Surpyval.RingTurns
+
+#print axioms Surpyval.RingTurns.page_ring

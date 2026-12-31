@@ -327,3 +327,6 @@ theorem gumbelLEV_peaks (rows : List GumbelRow) :
   simpa [Prod.ext_iff] using e
 
 end Surpyval
+
+#print axioms Surpyval.gumbel_peaks
+#print axioms Surpyval.gumbelLEV_peaks

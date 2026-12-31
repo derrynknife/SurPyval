@@ -466,7 +466,16 @@ What was tried and found: [`notes/weibull_direct_regressions.md`](notes/weibull_
   spread, and its curve is concave all along (`Sample.path_falls`). The mirror image (units found failed, seen up to the same age) and Theorem 7b are not in Lean.
 - `SurpyvalProofs/TwoGroups.lean`, `CutOffGroups.lean`, `FiveShapes.lean`, `EqualPeaks.lean`: **`equal_peaks.rst`**: Theorem 1, Theorem 2,
   Theorem 4, and Theorems 5 and 6. (Its Theorem 3 is in `LateEntry.lean` and `NoWindows.lean`.) `reachLog_top` and `cutCeiling_eq` show that the ceiling `C` is reached.
-- `SurpyvalProofs/TurningCount.lean`: **`turning_count.rst`**, in part: Theorem 1 for a polynomial (`ring_count`, `ring_count_tendsto`); of Theorem 3 only that the turns from arc to arc add up (`turn_adds`); of Theorem 4 only the last step (`brackets_hold_one`); and the step from the signs to the claim in Theorems 5 (b), (c) and 7 (b) (`no_flat_between`). Theorem 5 (a) is `first_by_start` of `StripKinds.lean`. **Not in Lean:** the argument principle, which Mathlib does not have, and with it Theorems 2 and 3; and Theorems 5 (d), 6 and 7 (a), (c) and (d) and the four lemmas.
+- **`turning_count.rst`, all of it**, theorem by theorem in `notes/turning_count.md`:
+  - `SurpyvalProofs/RingTurns.lean`: the argument principle, which Mathlib does not have, for a loop that holds a convex stretch of the plane: a function turns round 0 as often as it has zeros inside, each as often as it counts (`turns_eq_zeros`). `RingArcs.lean`: the turns are known from finitely many values (`turns_by_arcs`). `RingMeans.lean` and
+    `TurningCount.lean`: Theorem 1 (`ring_limit`, `ring_count`).
+  - `RingZero.lean`, `RingRows.lean`, `RingCount.lean`, `RingLevel.lean` and `RingPage.lean`: Theorems 2 to 4. `page_ring` says at once what a ring gives that was checked on its edge, and `peaks_in_rings` and `peaks_by_rings` count the peaks from ring to ring.
+  - `EtaSigma.lean`, `RingBounds.lean` and `RingSmall.lean`: Lemmas 1 to 3 (`eta_sigma`, `shape_bounds`, `eta_bounds`, `eta_small`).
+  - `Pieces.lean` and `PiecesRare.lean`: the rows taken apart into pieces, and Theorem 5, the shapes near 0 (`no_best_small`, `no_level_small`, `no_level_small_rate`, `no_level_small_rare`). `LatePieces.lean`: Theorem 6, the very large ones (`no_level_large`, `no_level_large_first`).
+  - `FineStrips.lean`: Lemma 4 and Theorem 7 (`fine_strip`, `no_level_between`, `fine_strip_small`, `peaks_by_fine_strips`). `Brackets.lean`: the peaks counted from stretches with one level point each (`peaks_by_brackets`).
+  - `GumbelRows.lean`: the peaks of a Gumbel and of a GumbelLEV are those of a Weibull on other ages (`gumbel_peaks`, `gumbelLEV_peaks`), so that all of this holds for them.
+
+  **Not in Lean:** the program, its rounding, and the bounds that it works out for a set of data.
 - `SurpyvalProofs/OneNumber.lean`: **Theorem 19 of `counting_peaks.rst`**, for a Weibull with any shape that is held, and so for the Exponential and the Rayleigh.
 - `SurpyvalProofs/UnitsStrip.lean`, `units_strip`: such a strip for the 200 units, with the numbers it asks for.
 - `SurpyvalProofs/SmallShapes.lean`: **Theorem 17 of `counting_peaks.rst`**, for any rows: each row gets one number from `B` (`Row.smallCost`), and if they add up to less than 0 the two slopes are 0 together at no shape up to `B` (`no_flat_small`). There is such a `B` if and only if some row is of the

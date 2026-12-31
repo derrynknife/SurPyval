@@ -541,3 +541,6 @@ theorem one_zero_inside (E : Loop D γ) {Φ : ℂ → ℂ → ℂ} {B : ℂ → 
 end inside
 
 end Surpyval.RingTurns
+
+#print axioms Surpyval.RingTurns.turns_eq_zeros
+#print axioms Surpyval.RingTurns.one_zero_inside

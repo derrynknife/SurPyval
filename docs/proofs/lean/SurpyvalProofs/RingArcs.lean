@@ -187,3 +187,5 @@ theorem turns_by_arcs {H : ℝ → ℂ} (cH : Continuous H) (round : ∀ θ, H (
   linarith
 
 end Surpyval.RingTurns
+
+#print axioms Surpyval.RingTurns.turns_by_arcs

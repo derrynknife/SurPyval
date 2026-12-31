@@ -251,3 +251,5 @@ theorem ring_limit {G : ℂ → ℂ} {ρ R₁ R₂ : ℝ} (hG : AnalyticOnNhd �
   exact hC N hN
 
 end Surpyval.RingTurns
+
+#print axioms Surpyval.RingTurns.ring_limit

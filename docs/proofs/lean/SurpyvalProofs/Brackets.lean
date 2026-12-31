@@ -300,3 +300,6 @@ theorem peaks_by_brackets (e φ : ℕ → ℝ) {n : ℕ} (hn : 0 < n) (order : �
 end Count
 
 end Surpyval
+
+#print axioms Surpyval.peaks_in_stretches
+#print axioms Surpyval.peaks_by_brackets

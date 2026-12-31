@@ -37,7 +37,7 @@ open scoped Real ComplexConjugate
 /-- The shapes of a ring: those on the axis inside. -/
 def shapesIn (D : Set ℂ) (β : ℂ → ℂ) : Set ℝ := {b | ∃ x : ℝ, (x : ℂ) ∈ D ∧ (β x).re = b}
 
-/-- **Theorem 4, one ring.** The count of the ring says that it has `N` level points. The known points `e 0 < e 1 < ... < e n` have at least `N` pairs `i` of neighbours in the ring with slopes of different signs. Then there is exactly one level point between the two of each pair, and there is no other in the ring. -/
+/-- **Theorem 4, one ring.** The count of the ring says that it has `N` level points. The known points `e 0 < e 1 < ... < e n` have at least `N` pairs `i` of neighbours in the ring with slopes of different signs. Then there is exactly one level point between the two of each pair, a simple one, and there is no other in the ring. -/
 theorem ring_settles {rows : List Row} (h : ∀ row ∈ rows, row.Legal) (hs : ∃ row ∈ rows, row.Says) {D : Set ℂ} {γ : ℝ → ℂ} {β κ : ℂ → ℂ} (C : Chart D γ β κ) {r : ℝ} (G : Good rows γ β κ r)
     {u : ℂ → ℂ} (au : AnalyticOnNhd ℂ u D) (hu : ∀ v ∈ D, ‖u v‖ < r ∧ cRate rows (β v) (exp (κ v + u v)) = 0)
     (real : ∀ x : ℝ, (x : ℂ) ∈ D → β x = ((β x).re : ℂ) ∧ 0 < (β x).re ∧ κ x + u x = ((κ x + u x).re : ℂ) ∧ rateSum rows (β x).re (Real.exp (κ x + u x).re) = 0)
@@ -46,9 +46,10 @@ theorem ring_settles {rows : List Row} (h : ∀ row ∈ rows, row.Legal) (hs : �
     (e : ℕ → ℝ) {n : ℕ} (order : ∀ i < n, e i < e (i + 1)) (B : Finset ℕ) (hB : ∀ i ∈ B, i < n ∧ e i ∈ shapesIn D β ∧ e (i + 1) ∈ shapesIn D β)
     (change : ∀ i ∈ B, (Rising rows (e i) ∧ Falling rows (e (i + 1))) ∨ (Falling rows (e i) ∧ Rising rows (e (i + 1)))) (enough : N ≤ B.card) :
     N = B.card ∧ (∀ i ∈ B, OneLevel rows (e i) (e (i + 1))) ∧ (∀ b ∈ shapesIn D β, HasBest rows b) ∧
-      ∀ b ∈ shapesIn D β, LevelAt rows b → ∃ i ∈ B, b ∈ Ioo (e i) (e (i + 1)) := by
+      (∀ b ∈ shapesIn D β, LevelAt rows b → ∃ i ∈ B, b ∈ Ioo (e i) (e (i + 1))) ∧ ∀ v ∈ D, cAlong rows 0 1 (β v) (exp (κ v + u v)) = 0 → analyticOrderNatAt (fun v => cAlong rows 0 1 (β v) (exp (κ v + u v))) v = 1 := by
   obtain ⟨ag, cnt, -, -⟩ := ring_counts h C G au hu once H hH
-  obtain ⟨Z, m, hZ, one, T⟩ := cnt H0
+  obtain ⟨Z, hZ, one, T⟩ := cnt H0
+  set m : ℂ → ℕ := fun v => analyticOrderNatAt (fun v => cAlong rows 0 1 (β v) (exp (κ v + u v))) v with hm
   have eN : ∑ v ∈ Z, m v = N := by have := T.unique count; push_cast at this; exact_mod_cast add_right_cancel this
   set g : ℝ → ℝ := fun x => lineSum rows 0 (β x).re (Real.exp (κ x + u x).re) with hg
   have gc : ∀ x : ℝ, (x : ℂ) ∈ D → cAlong rows 0 1 (β x) (exp (κ x + u x)) = (g x : ℝ) := fun x hx => by
@@ -123,11 +124,11 @@ theorem ring_settles {rows : List Row} (h : ∀ row ∈ rows, row.Legal) (hs : �
     · rw [← ey]
       refine C.rises z y hzD hy (lt_of_le_of_ne hz.2 fun k => ?_)
       rw [k] at gz; rcases sx with s | s <;> linarith [s.2]
-  obtain ⟨all, uni, -, every⟩ := Turning.brackets_hold_one one apart holds (by rw [eN]; exact enough)
+  obtain ⟨all, uni, simple, every⟩ := Turning.brackets_hold_one one apart holds (by rw [eN]; exact enough)
   have best : ∀ b ∈ shapesIn D β, HasBest rows b := by
     rintro b ⟨x, hx, rfl⟩
     exact ⟨_, Real.exp_pos _, (real x hx).2.2.2⟩
-  refine ⟨eN ▸ all, fun i hi => ?_, best, ?_⟩
+  refine ⟨eN ▸ all, fun i hi => ?_, best, ?_, fun v hv z => simple v ((hZ v).mpr ⟨hv, z⟩)⟩
   · obtain ⟨hin, ⟨x, hx, ex⟩, ⟨y, hy, ey⟩⟩ := hB i hi
     have lt := order i hin
     have xy : x ≤ y := by
@@ -227,3 +228,7 @@ theorem peaks_by_rings (e φ : ℕ → ℝ) {n : ℕ} (hn : 0 < n) (order : ∀ 
 end ends
 
 end Surpyval
+
+#print axioms Surpyval.RingTurns.ring_settles
+#print axioms Surpyval.peaks_in_rings
+#print axioms Surpyval.peaks_by_rings

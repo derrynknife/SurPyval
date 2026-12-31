@@ -136,3 +136,6 @@ theorem zero_analytic (E : Loop D γ) {Φ : ℂ × ℂ → ℂ} {B : ℂ → ℂ
 end zero
 
 end Surpyval.RingTurns
+
+#print axioms Surpyval.RingTurns.near_tangent
+#print axioms Surpyval.RingTurns.zero_analytic

@@ -139,12 +139,13 @@ theorem best_scale : ∃ u : ℂ → ℂ, AnalyticOnNhd ℂ u D ∧
     rw [← (hu v hv).2.2 w (a.le.trans hr') b]; exact a
 
 /-- **Theorem 3: the count.** `γ'` is the slope of the loop in `θ`, and all that is used of it is that it turns round 0 once (`hasDeriv_ring`, `ringMoves_once`). `H` is the slope of the curve along the loop. If it is not 0 on the loop, then it turns round 0 once more than there are level points inside, each as often as it counts
-(`Z` holds them, and `order` says how often each counts; a level point is a place with `ℓ_b = 0` at the best scale). `H` can be had from the guess: it is near `H'`, the same slope for the guess, by what is said last. -/
+(`Z` holds them, and the order of the zero says how often each counts; a level point is a place with `ℓ_b = 0` at the best scale). `H` can be had from the guess: it is near `H'`, the same slope for the guess, by what is said last. -/
 theorem ring_counts {u : ℂ → ℂ} (au : AnalyticOnNhd ℂ u D) (hu : ∀ v ∈ D, ‖u v‖ < r ∧ cRate rows (β v) (exp (κ v + u v)) = 0)
     {γ' : ℝ → ℂ} (once : Turns γ' 1) (H : ℝ → ℂ)
     (hH : ∀ θ, H θ = γ' θ * (deriv β (γ θ) * cAlong rows 0 1 (β (γ θ)) (exp (κ (γ θ) + u (γ θ))))) :
     AnalyticOnNhd ℂ (fun v => cAlong rows 0 1 (β v) (exp (κ v + u v))) D ∧
-    ((∀ θ, H θ ≠ 0) → ∃ (Z : Finset ℂ) (order : ℂ → ℕ), (∀ v, v ∈ Z ↔ v ∈ D ∧ cAlong rows 0 1 (β v) (exp (κ v + u v)) = 0) ∧ (∀ v ∈ Z, 1 ≤ order v) ∧ Turns H ((∑ v ∈ Z, order v : ℕ) + 1)) ∧
+    ((∀ θ, H θ ≠ 0) → ∃ Z : Finset ℂ, (∀ v, v ∈ Z ↔ v ∈ D ∧ cAlong rows 0 1 (β v) (exp (κ v + u v)) = 0) ∧ (∀ v ∈ Z, 1 ≤ analyticOrderNatAt (fun v => cAlong rows 0 1 (β v) (exp (κ v + u v))) v) ∧
+      Turns H ((∑ v ∈ Z, analyticOrderNatAt (fun v => cAlong rows 0 1 (β v) (exp (κ v + u v))) v : ℕ) + 1)) ∧
     (∀ θ, H θ = cAlong rows (deriv κ (γ θ) * γ' θ) (deriv β (γ θ) * γ' θ) (β (γ θ)) (exp (κ (γ θ) + u (γ θ)))) ∧
     ∀ θ M, (∀ w : ℂ, ‖w‖ ≤ ‖u (γ θ)‖ → ‖cAlongMoves rows (deriv κ (γ θ) * γ' θ) (deriv β (γ θ) * γ' θ) (β (γ θ)) (exp (κ (γ θ) + w))‖ ≤ M) →
       ‖H θ - cAlong rows (deriv κ (γ θ) * γ' θ) (deriv β (γ θ) * γ' θ) (β (γ θ)) (exp (κ (γ θ)))‖ ≤ M * ‖u (γ θ)‖ := by
@@ -157,8 +158,15 @@ theorem ring_counts {u : ℂ → ℂ} (au : AnalyticOnNhd ℂ u D) (hu : ∀ v �
   · have af : AnalyticOnNhd ℂ (fun v => deriv β v * cAlong rows 0 1 (β v) (exp (κ v + u v))) D := fun v hv => (C.shape v hv).deriv.mul (ag v hv)
     have e0 : ∀ θ, deriv β (γ θ) * cAlong rows 0 1 (β (γ θ)) (exp (κ (γ θ) + u (γ θ))) ≠ 0 := fun θ e => h0 θ (by rw [hH, e, mul_zero])
     obtain ⟨Z, hZ, one, T⟩ := turns_eq_zeros C.loop af e0
-    refine ⟨Z, _, fun v => (hZ v).trans (and_congr_right fun hv => by simp [C.steep v hv]), one, ?_⟩
+    have ord : ∀ v ∈ Z, analyticOrderNatAt (fun v => deriv β v * cAlong rows 0 1 (β v) (exp (κ v + u v))) v = analyticOrderNatAt (fun v => cAlong rows 0 1 (β v) (exp (κ v + u v))) v := fun v hv => by
+      have hv := ((hZ v).mp hv).1
+      have z : analyticOrderAt (deriv β) v = 0 := (C.shape v hv).deriv.analyticOrderAt_eq_zero.mpr (C.steep v hv)
+      have m := analyticOrderAt_mul (C.shape v hv).deriv (ag v hv)
+      rw [z, zero_add] at m
+      exact congrArg ENat.toNat m
+    refine ⟨Z, fun v => (hZ v).trans (and_congr_right fun hv => by simp [C.steep v hv]), fun v hv => ord v hv ▸ one v hv, ?_⟩
     have := once.mul T
+    rw [Finset.sum_congr rfl ord] at this
     rw [show (fun θ => γ' θ * (deriv β (γ θ) * cAlong rows 0 1 (β (γ θ)) (exp (κ (γ θ) + u (γ θ))))) = H from funext fun θ => (hH θ).symm] at this
     rwa [add_comm] at this
   · rw [hH']
@@ -241,3 +249,6 @@ lemma ring_round (μ h s θ : ℝ) : ring μ h s (θ + 2 * π) = ring μ h s θ 
   · rw [sinh, sinh, x1, x2]
 
 end Surpyval.RingTurns
+
+#print axioms Surpyval.RingTurns.best_scale
+#print axioms Surpyval.RingTurns.ring_counts
