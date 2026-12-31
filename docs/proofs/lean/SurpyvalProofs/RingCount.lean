@@ -5,7 +5,7 @@ import SurpyvalProofs.RingArcs
 /-!
 # A ring of shapes
 
-Theorems 2 and 3 of `docs/proofs/turning_count.rst` for any rows. A `Ring` is a loop `γ` in a complex variable `v` with the shape `β v` and a guess `κ v` of the log of the best scale. On the loop alone it is checked that the guess is good (`Ring.good`).
+Theorems 2 and 3 of `docs/proofs/turning_count.rst` for any rows. A `Chart` is a loop `γ` in a complex variable `v` with the shape `β v` and a guess `κ v` of the log of the best scale. On the loop alone it is checked that the guess is good (`Good`).
 Then at every shape inside there is one best scale near the guess (`best_scale`), and the slope of the curve times the slope along the loop turns round 0 once more than there are level points inside (`ring_counts`).
 -/
 
@@ -138,7 +138,7 @@ theorem best_scale : ∃ u : ℂ → ℂ, AnalyticOnNhd ℂ u D ∧
       (fun w hw => (joint v hv w ((mem_closedBall_zero_iff.mp hw).trans hr')).comp_of_eq (f := fun u : ℂ => (v, u)) (analyticAt_const.prod analyticAt_id) rfl) fun w hw => guess_good h C G hv hr' hT hc hw
     rw [← (hu v hv).2.2 w (a.le.trans hr') b]; exact a
 
-/-- **Theorem 3: the count.** `γ'` is the slope of the loop in `θ`, and all that is used of it is that it turns round 0 once (`hasDeriv_ring`, `ringMoves_once`). `H` is the slope of the curve along the loop. If it is not 0 on the loop, then it turns round 0 once more than there are level points inside, each as often as it counts
+/-- **Theorem 3: the count.** `γ'` is the slope of the loop in `θ`, and all that is used of it is that it turns round 0 once (`hasDeriv_ring`, `ringMoves_once`). `H` is given by the formula for the slope of the curve along the loop (`page_ring` in `RingPage.lean` has that it is the slope of the log-likelihood). If it is not 0 on the loop, then it turns round 0 once more than there are level points inside, each as often as it counts
 (`Z` holds them, and the order of the zero says how often each counts; a level point is a place with `ℓ_b = 0` at the best scale). `H` can be had from the guess: it is near `H'`, the same slope for the guess, by what is said last. -/
 theorem ring_counts {u : ℂ → ℂ} (au : AnalyticOnNhd ℂ u D) (hu : ∀ v ∈ D, ‖u v‖ < r ∧ cRate rows (β v) (exp (κ v + u v)) = 0)
     {γ' : ℝ → ℂ} (once : Turns γ' 1) (H : ℝ → ℂ)

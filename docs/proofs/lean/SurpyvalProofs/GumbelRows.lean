@@ -102,7 +102,7 @@ variable {m s : ℝ} (hs : 0 < s)
 include hs
 
 omit hs in
-lemma surv_exp (y : ℝ) : surv (exp m) (1 / s) (exp y) = gumbelSurv m s y := by
+lemma gumbelSurv_exp (y : ℝ) : surv (exp m) (1 / s) (exp y) = gumbelSurv m s y := by
   unfold surv gumbelSurv
   rw [← exp_sub, ← exp_mul]; congr 3; ring
 
@@ -112,14 +112,14 @@ lemma between_exp (p : WithBot ℝ) (q : WithTop ℝ) :
   induction p with
   | bot => induction q with
     | top => simp only [between, gumbelBetween, startExp, endExp, z, sub_zero]
-    | coe q => simp only [between, gumbelBetween, startExp, endExp, z, surv_exp]
+    | coe q => simp only [between, gumbelBetween, startExp, endExp, z, gumbelSurv_exp]
   | coe p => induction q with
-    | top => simp only [between, gumbelBetween, startExp, endExp, surv_exp, sub_zero]
-    | coe q => simp only [between, gumbelBetween, startExp, endExp, surv_exp]
+    | top => simp only [between, gumbelBetween, startExp, endExp, gumbelSurv_exp, sub_zero]
+    | coe q => simp only [between, gumbelBetween, startExp, endExp, gumbelSurv_exp]
 
 lemma dens_exp (y : ℝ) : log (gumbelDf m s y) = log (dens (exp m) (1 / s) (exp y)) + y := by
   have e : gumbelDf m s y = dens (exp m) (1 / s) (exp y) * exp y := by
-    have := surv_exp (m := m) (s := s) y
+    have := gumbelSurv_exp (m := m) (s := s) y
     unfold surv gumbelSurv at this
     unfold gumbelDf dens
     rw [this, ← exp_sub, ← exp_mul, div_eq_mul_inv (1 / s) (exp m), ← exp_neg, mul_assoc, mul_assoc, mul_assoc, ← exp_add, ← exp_add, ← exp_add]
@@ -303,18 +303,24 @@ theorem gumbelLEV_logLik (rows : List GumbelRow) (m s : ℝ) : levLogLik rows m 
   | failedBy x => exact (levBetween_flip m s l x).symm
   | failedBetween a b => exact (levBetween_flip m s a b).symm
 
-/-- So its peaks are as many as those of the Gumbel on minus the ages, and of the Weibull. -/
+lemma isLevPeak_flip (rows : List GumbelRow) (m s : ℝ) : IsLevPeak rows m s ↔ IsGumbelPeak (rows.map GumbelRow.flip) (-m) s := by
+  refine and_congr_right fun _ => ?_
+  have H : (𝓝 (-m, s) : Filter (ℝ × ℝ)) = Filter.map (fun p : ℝ × ℝ => (-p.1, p.2)) (𝓝 (m, s)) :=
+    (((Homeomorph.neg ℝ).prodCongr (Homeomorph.refl ℝ)).map_nhds_eq (m, s)).symm
+  rw [H, Filter.eventually_map]
+  refine eventually_congr (Eventually.of_forall fun p => ?_)
+  rw [gumbelLEV_logLik, gumbelLEV_logLik]
+  simp [Prod.ext_iff]
+
+/-- **The peaks of a GumbelLEV** are one to one with those of the Weibull at the ages `exp (-y)`, with `alpha = exp (-mu)` and `beta = 1 / sigma`. -/
+theorem isLevPeak_iff (rows : List GumbelRow) {m s : ℝ} (hs : 0 < s) : IsLevPeak rows m s ↔ IsPeak ((rows.map GumbelRow.flip).map GumbelRow.toRow) (exp (-m)) (1 / s) :=
+  (isLevPeak_flip rows m s).trans (isGumbelPeak_iff _ hs)
+
+/-- So there are as many. -/
 theorem gumbelLEV_peaks (rows : List GumbelRow) :
     {p : ℝ × ℝ | IsLevPeak rows p.1 p.2}.encard = {p : ℝ × ℝ | IsPeak ((rows.map GumbelRow.flip).map GumbelRow.toRow) p.1 p.2}.encard := by
   rw [← gumbel_peaks]
-  have iff : ∀ m s : ℝ, IsLevPeak rows m s ↔ IsGumbelPeak (rows.map GumbelRow.flip) (-m) s := fun m s => by
-    refine and_congr_right fun _ => ?_
-    have H : (𝓝 (-m, s) : Filter (ℝ × ℝ)) = Filter.map (fun p : ℝ × ℝ => (-p.1, p.2)) (𝓝 (m, s)) :=
-      (((Homeomorph.neg ℝ).prodCongr (Homeomorph.refl ℝ)).map_nhds_eq (m, s)).symm
-    rw [H, Filter.eventually_map]
-    refine eventually_congr (Eventually.of_forall fun p => ?_)
-    rw [gumbelLEV_logLik, gumbelLEV_logLik]
-    simp [Prod.ext_iff]
+  have iff := isLevPeak_flip rows
   have im : {p : ℝ × ℝ | IsGumbelPeak (rows.map GumbelRow.flip) p.1 p.2} = (fun p : ℝ × ℝ => (-p.1, p.2)) '' {p : ℝ × ℝ | IsLevPeak rows p.1 p.2} := by
     ext q; constructor
     · intro hq
@@ -328,5 +334,7 @@ theorem gumbelLEV_peaks (rows : List GumbelRow) :
 
 end Surpyval
 
+#print axioms Surpyval.isGumbelPeak_iff
 #print axioms Surpyval.gumbel_peaks
+#print axioms Surpyval.isLevPeak_iff
 #print axioms Surpyval.gumbelLEV_peaks

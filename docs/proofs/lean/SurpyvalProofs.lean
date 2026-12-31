@@ -124,6 +124,7 @@ import SurpyvalProofs.RingZero
 import SurpyvalProofs.RingRows
 import SurpyvalProofs.RingCount
 import SurpyvalProofs.RingLevel
+import SurpyvalProofs.RingLik
 import SurpyvalProofs.RingPage
 import SurpyvalProofs.RingMeans
 import SurpyvalProofs.RingBounds

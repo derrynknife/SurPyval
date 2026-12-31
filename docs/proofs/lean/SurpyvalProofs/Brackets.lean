@@ -4,14 +4,14 @@ import SurpyvalProofs.StripKinds
 # Counting the peaks by brackets
 
 What the last lines of Theorem 4 and of Theorem 7 (d) of `docs/proofs/turning_count.rst` rest on. The shapes between the two ends are cut into stretches. On each there is no level
-point, or just one (`OneLevel`), however that is shown: by a ring, by a strip, or by one of the older kinds. Then the peaks are the stretches on which the slope of the curve goes from above 0 to below 0 (`peaks_by_brackets`).
+point, or at most one, with a known sign of the slope at both ends (`OneLevel`), however that is shown: by a ring, by a strip, or by one of the older kinds. Then the peaks are the stretches on which the slope of the curve goes from above 0 to below 0 (`peaks_by_brackets`).
 -/
 
 open Real Set Filter Topology
 
 namespace Surpyval
 
-/-- A stretch of shapes with a best rate at each, one level point, and none at the ends. -/
+/-- A stretch of shapes with a best rate at each, at most one level point, and none at the ends. (With slopes of different signs at the ends there is one: `level_between`, `ring_settles`.) -/
 structure OneLevel (rows : List Row) (u v : ℝ) : Prop where
   start : 0 < u
   wide : u < v
@@ -65,7 +65,7 @@ lemma bend_pos {b c : ℝ} (hb : 0 < b) (h0 : rateSum rows b (exp c) = 0) : 0 < 
   have := mul_pos (pos c) (pos c)
   nlinarith
 
-/-- **One stretch.** With one level point on it, it has one peak if the slope of the curve goes from above 0 to below 0, and otherwise none. -/
+/-- **One stretch.** With at most one level point on it (`OneLevel`), it has one peak if the slope of the curve goes from above 0 to below 0, and otherwise none. -/
 theorem peaks_on_one_level {φ u v : ℝ} (hC : OneLevel rows u v) :
     (GoesOver rows φ u v → ∃ alpha beta, IsPeak rows alpha beta ∧ beta ∈ Ioo u v ∧ ∀ a b, IsPeak rows a b → b ∈ Icc u v → a = alpha ∧ b = beta) ∧
     (¬GoesOver rows φ u v → ∀ alpha beta, IsPeak rows alpha beta → beta ∉ Icc u v) := by

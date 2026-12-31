@@ -5,7 +5,7 @@ import SurpyvalProofs.Brackets
 # From end to end
 
 Theorem 4 of `docs/proofs/turning_count.rst`: where a ring holds at least as many changes of the sign of the slope as its count says that it has level points, each change holds exactly one and there is no other (`ring_settles`). Then the peaks are the changes from above 0 to below 0
-(`peaks_by_rings`). Last, the loop and the variable of the page are as they have to be (`page_chart`, `page_chart_right`).
+(`peaks_in_rings`, `peaks_by_rings`).
 -/
 
 open Set Filter Topology
@@ -45,7 +45,7 @@ theorem ring_settles {rows : List Row} (h : ∀ row ∈ rows, row.Legal) (hs : �
     (H0 : ∀ θ, H θ ≠ 0) {N : ℕ} (count : Turns H (N + 1))
     (e : ℕ → ℝ) {n : ℕ} (order : ∀ i < n, e i < e (i + 1)) (B : Finset ℕ) (hB : ∀ i ∈ B, i < n ∧ e i ∈ shapesIn D β ∧ e (i + 1) ∈ shapesIn D β)
     (change : ∀ i ∈ B, (Rising rows (e i) ∧ Falling rows (e (i + 1))) ∨ (Falling rows (e i) ∧ Rising rows (e (i + 1)))) (enough : N ≤ B.card) :
-    N = B.card ∧ (∀ i ∈ B, OneLevel rows (e i) (e (i + 1))) ∧ (∀ b ∈ shapesIn D β, HasBest rows b) ∧
+    N = B.card ∧ (∀ i ∈ B, OneLevel rows (e i) (e (i + 1)) ∧ ∃! b, b ∈ Ioo (e i) (e (i + 1)) ∧ LevelAt rows b) ∧ (∀ b ∈ shapesIn D β, HasBest rows b) ∧
       (∀ b ∈ shapesIn D β, LevelAt rows b → ∃ i ∈ B, b ∈ Ioo (e i) (e (i + 1))) ∧ ∀ v ∈ D, cAlong rows 0 1 (β v) (exp (κ v + u v)) = 0 → analyticOrderNatAt (fun v => cAlong rows 0 1 (β v) (exp (κ v + u v))) v = 1 := by
   obtain ⟨ag, cnt, -, -⟩ := ring_counts h C G au hu once H hH
   obtain ⟨Z, hZ, one, T⟩ := cnt H0
@@ -142,13 +142,20 @@ theorem ring_settles {rows : List Row} (h : ∀ row ∈ rows, row.Legal) (hs : �
       refine ⟨z, ez, zero z hz (by rw [ez]; exact l), z, rfl, ?_⟩
       rw [ez]
       exact ⟨lt_of_le_of_ne hb.1 fun k => (ne i hi).1 (k ▸ l), lt_of_le_of_ne hb.2 fun k => (ne i hi).2 (k ▸ l)⟩
-    refine ⟨by rw [← ex]; exact (real x hx).2.1, lt, fun b hb => ?_, fun b hb b' hb' l l' => ?_, fun k hk f => (ne i hi).1 ⟨k, hk, f⟩, fun k hk f => (ne i hi).2 ⟨k, hk, f⟩⟩
-    · obtain ⟨z, hz, ez⟩ := cover b hb
-      exact best b ⟨z, hz, ez⟩
-    · obtain ⟨z, ez, z1, z2⟩ := inside b hb l
+    have only : ∀ b ∈ Icc (e i) (e (i + 1)), ∀ b' ∈ Icc (e i) (e (i + 1)), LevelAt rows b → LevelAt rows b' → b = b' := fun b hb b' hb' l l' => by
+      obtain ⟨z, ez, z1, z2⟩ := inside b hb l
       obtain ⟨z', ez', z1', z2'⟩ := inside b' hb' l'
       have := (uni i hi).unique ⟨z1, z2⟩ ⟨z1', z2'⟩
       rw [← ez, ← ez', ofReal_injective this]
+    refine ⟨⟨by rw [← ex]; exact (real x hx).2.1, lt, fun b hb => ?_, only, fun k hk f => (ne i hi).1 ⟨k, hk, f⟩, fun k hk f => (ne i hi).2 ⟨k, hk, f⟩⟩, ?_⟩
+    · obtain ⟨z, hz, ez⟩ := cover b hb
+      exact best b ⟨z, hz, ez⟩
+    · obtain ⟨v, hv, z, rfl, hz⟩ := holds i hi
+      obtain ⟨hzD, e0⟩ := (hZ z).mp hv
+      refine ⟨(β z).re, ⟨hz, _, Real.exp_pos _, (flat_iff 0).mpr ⟨(real z hzD).2.2.2, ?_⟩⟩, fun b hb => (only _ ⟨hz.1.le, hz.2.le⟩ b ⟨hb.1.1.le, hb.1.2.le⟩ ?_ hb.2).symm⟩
+      · rw [gc z hzD] at e0; exact_mod_cast e0
+      · refine ⟨_, Real.exp_pos _, (flat_iff 0).mpr ⟨(real z hzD).2.2.2, ?_⟩⟩
+        rw [gc z hzD] at e0; exact_mod_cast e0
   · rintro b ⟨x, hx, rfl⟩ l
     obtain ⟨i, hi, y, exy, k⟩ := every x (zero x hx l)
     rw [← ofReal_injective exy] at k

@@ -121,7 +121,44 @@ lemma axis_end {H Z : ℂ} (h : ‖H - Z‖ < ‖Z‖) (hH : H.re = 0) : (Z / H)
       push_cast; field_simp
     rw [e, Complex.arg_ofReal_mul q _]
 
-/-- **(2): the turns from finitely many values.** `H` goes round once, with `H (-θ) = - conj (H θ)`, so it is imaginary at `0` and `π`. The way from `0` to `π` is
+/-- **Theorem 3: half turns.** `H` is not 0, comes back to its start after `2 π`, and `H (-θ) = - conj (H θ)`. Then it is imaginary at `0` and `π`. And it turns round 0 `n` times if and only if its argument, followed from `0` to `π`, grows by `n` half turns (`L` is a log of `H` that is continuous, and its imaginary part the argument). -/
+theorem half_turns {H : ℝ → ℂ} (round : ∀ θ, H (θ + 2 * π) = H θ) (mirror : ∀ θ, H (-θ) = -conj (H θ)) {L : ℝ → ℂ} (cL : Continuous L) (eL : ∀ θ, exp (L θ) = H θ) :
+    (H 0).re = 0 ∧ (H π).re = 0 ∧ L (2 * π) - L 0 = 2 * ((L π).im - (L 0).im : ℝ) * I ∧ (∃ n : ℤ, (L π).im - (L 0).im = π * n) ∧ ∀ n : ℤ, Turns H n ↔ (L π).im - (L 0).im = π * n := by
+  have re0 : (H 0).re = 0 := by have := congrArg Complex.re (mirror 0); simp at this; linarith
+  have re1 : (H π).re = 0 := by
+    have a := mirror π
+    have b := round (-π)
+    rw [show -π + 2 * π = π by ring, a] at b
+    have := congrArg Complex.re b; simp at this; linarith
+  have a := logs_differ (L := fun θ => L (θ + 2 * π)) (L' := L) (by fun_prop) cL (fun θ => by simp only [eL, round]) (-π) 0
+  have b := logs_differ (L := fun θ => conj (L (-θ)) + π * I) (L' := L) (by fun_prop) cL
+    (fun θ => by rw [exp_add, exp_pi_mul_I, exp_conj, eL, eL, mirror]; simp) π 0
+  simp only [show -π + 2 * π = π by ring, zero_add, neg_zero] at a b
+  have full : L (2 * π) - L 0 = 2 * ((L π).im - (L 0).im : ℝ) * I := by
+    have b' := congrArg conj b
+    simp only [map_sub, map_add, conj_conj, map_mul, conj_ofReal, conj_I] at b'
+    have i0 := sub_conj (L 0)
+    have i1 := sub_conj (L π)
+    push_cast at i0 i1 ⊢
+    linear_combination -a - b' + i1 - i0
+  have grow : ∀ n : ℤ, L (2 * π) - L 0 = n * (2 * π * I) ↔ (L π).im - (L 0).im = π * n := fun n => by
+    rw [full]
+    constructor
+    · intro e
+      have := congrArg Complex.im e
+      simp at this
+      linarith
+    · intro e; rw [e]; push_cast; ring
+  obtain ⟨n, hn⟩ : ∃ n : ℤ, L (2 * π) - L 0 = n * (2 * π * I) := by
+    refine exp_eq_one_iff.mp ?_
+    have := round 0
+    rw [zero_add] at this
+    rw [exp_sub, eL, eL, this, div_self (by rw [← eL]; exact exp_ne_zero _)]
+  have T : Turns H n := ⟨L, cL, eL, hn⟩
+  refine ⟨re0, re1, full, ⟨n, (grow n).mp hn⟩, fun m => ⟨fun Tm => ?_, fun e => ⟨L, cL, eL, (grow m).mpr e⟩⟩⟩
+  rw [Tm.unique T]; exact (grow n).mp hn
+
+/-- **(2): the turns from finitely many values.** `H` comes back to its start after `2 π`, and `H (-θ) = - conj (H θ)`, so it is imaginary at `0` and `π`. The way from `0` to `π` is
 cut at the `t i`, and on each arc `H` is nearer to a line than the line is to 0. The sum of the principal values, over the ends of the lines from the first to the last, with the points of the
 imaginary axis next to these, is `π` times a whole number `n`, and `H` turns round 0 `n` times. -/
 theorem turns_by_arcs {H : ℝ → ℂ} (cH : Continuous H) (round : ∀ θ, H (θ + 2 * π) = H θ) (mirror : ∀ θ, H (-θ) = -conj (H θ)) (t : ℕ → ℝ) (C S : ℕ → ℂ) (m : ℕ)
@@ -153,39 +190,16 @@ theorem turns_by_arcs {H : ℝ → ℂ} (cH : Continuous H) (round : ∀ θ, H (
   obtain ⟨L, cL, eL⟩ := log_along cH H0
   have way := all_arcs cH cL eL t C S m order near
   rw [t0, t1] at way
-  have re0 : (H 0).re = 0 := by have := congrArg Complex.re (mirror 0); simp at this; linarith
-  have re1 : (H π).re = 0 := by
-    have a := mirror π
-    have b := round (-π)
-    rw [show -π + 2 * π = π by ring, a] at b
-    have := congrArg Complex.re b; simp at this; linarith
+  obtain ⟨re0, re1, -, ⟨n, hn⟩, turns⟩ := half_turns round mirror cL eL
   have e0 := (axis_end (near 0 (Nat.zero_le _) 0 (by rw [← t0]; exact ⟨le_rfl, order 0 (Nat.zero_le _)⟩)) re0).1
   have e1 := (axis_end (near m le_rfl π (by rw [← t1]; exact ⟨order m le_rfl, le_rfl⟩)) re1).2
   rw [e0, e1] at way
   simp only [ofReal_zero, zero_mul, add_zero] at way
-  -- the other half
-  have a := logs_differ (L := fun θ => L (θ + 2 * π)) (L' := L) (by fun_prop) cL (fun θ => by simp only [eL, round]) (-π) 0
-  have b := logs_differ (L := fun θ => conj (L (-θ)) + π * I) (L' := L) (by fun_prop) cL
-    (fun θ => by rw [exp_add, exp_pi_mul_I, exp_conj, eL, eL, mirror]; simp) π 0
-  simp only [show -π + 2 * π = π by ring, zero_add, neg_zero] at a b
-  have full : L (2 * π) - L 0 = 2 * ((L π).im - (L 0).im : ℝ) * I := by
-    have b' := congrArg conj b
-    simp only [map_sub, map_add, conj_conj, map_mul, conj_ofReal, conj_I] at b'
-    have i0 := sub_conj (L 0)
-    have i1 := sub_conj (L π)
-    push_cast at i0 i1 ⊢
-    linear_combination -a - b' + i1 - i0
-  obtain ⟨n, hn⟩ : ∃ n : ℤ, L (2 * π) - L 0 = n * (2 * π * I) := by
-    refine exp_eq_one_iff.mp ?_
-    have := round 0
-    rw [zero_add] at this
-    rw [exp_sub, eL, eL, this, div_self (H0 0)]
-  refine ⟨n, ?_, L, cL, eL, hn⟩
+  refine ⟨n, ?_, (turns n).mpr hn⟩
   rw [sub_im] at way
-  have := congrArg Complex.im (full.symm.trans hn)
-  simp at this
   linarith
 
 end Surpyval.RingTurns
 
+#print axioms Surpyval.RingTurns.half_turns
 #print axioms Surpyval.RingTurns.turns_by_arcs

@@ -3,7 +3,7 @@ import SurpyvalProofs.RingPage
 /-!
 # The bounds on an arc
 
-**Lemma 2** (`shape_bounds`) and **Lemma 3** (`eta_bounds`, `eta_small`) of `docs/proofs/turning_count.rst`: bounds of the derivatives of the shape `b = log (1 + e ^ v)` in `v`, and of those of `η` in the log of its argument, at complex places.
+**Lemma 2** (`ring_shape_bounds`) and **Lemma 3** (`eta_bounds`, `eta_small`) of `docs/proofs/turning_count.rst`: bounds of the derivatives of the shape `b = log (1 + e ^ v)` in `v`, and of those of `η` in the log of its argument, at complex places.
 -/
 
 open Set Filter Topology Complex
@@ -62,7 +62,7 @@ lemma kappa_below {v : ℂ} {ϰ : ℝ} (h : Kappa v ϰ) : 0 < ϰ ∧ ϰ ≤ 1 �
     rw [div_mul_eq_mul_div, div_le_iff₀ (by linarith)]; nlinarith
 
 /-- **Lemma 2.** The derivatives of the shape are the four functions, also where the shape is continued past the height `π`, and they are bounded so. -/
-theorem shape_bounds {v : ℂ} {ϰ : ℝ} (h : Kappa v ϰ) :
+theorem ring_shape_bounds {v : ℂ} {ϰ : ℝ} (h : Kappa v ϰ) :
     ((|v.im| < π → HasDerivAt shapeAt (shape1 v) v) ∧ (0 < v.re → HasDerivAt shapeRight (shape1 v) v) ∧ HasDerivAt shape1 (shape2 v) v ∧ HasDerivAt shape2 (shape3 v) v ∧ HasDerivAt shape3 (shape4 v) v) ∧
     ‖shape1 v‖ ≤ halfWay v.re / ϰ ∧ ‖shape2 v‖ ≤ halfWay v.re * (1 - halfWay v.re) / ϰ ^ 2 ∧ ‖shape3 v‖ ≤ halfWay v.re * (1 - halfWay v.re) / ϰ ^ 2 / ϰ ∧ ‖shape4 v‖ ≤ 2 * (halfWay v.re * (1 - halfWay v.re) / ϰ ^ 2) / ϰ ^ 2 := by
   obtain ⟨k0, k1, low⟩ := kappa_below h
@@ -254,5 +254,5 @@ theorem eta_bounds {w : ℂ} (w0 : w ≠ 0) :
 
 end Surpyval.RingTurns
 
-#print axioms Surpyval.RingTurns.shape_bounds
+#print axioms Surpyval.RingTurns.ring_shape_bounds
 #print axioms Surpyval.RingTurns.eta_bounds

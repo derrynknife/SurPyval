@@ -4,14 +4,14 @@ import SurpyvalProofs.FineStrips
 # Very large shapes, where one age explains every row
 
 **Theorem 6** of `docs/proofs/turning_count.rst`. `P` is the last age to which a unit was seen to run, and it explains every row (`OneAge`). `w = k P ^ b / b` is held, the hazard from no start up to `P`, and `H` is a piece that ends at `P`, whose mean age is the page's `τ`.
-The page's list of what the pieces add to the slope is `late_list`; (a) is `late_most` and `no_level_large`, and (b) is `late_sign` and `no_level_large_first`.
+The page's list of what the pieces add to the slope is `late_list`; (a) is `late_piece_most` and `no_level_large`, and (b) is `late_sign` and `no_level_large_first`.
 -/
 
 open Real Set Filter Topology
 
 namespace Surpyval
 
-/-- **An age `P` explains every row**: the last age to which a unit was seen to run, after it came in, is `P`; there are no failures at known ages; and a unit found failed by an age `q < P` was so in a window that ends at `q`. -/
+/-- **An age `P` explains every row**: no unit was seen to run past `P` after it came in (on the page `P` is the last such age, which the theorems do not need); there are no failures at known ages; and a unit found failed by an age `q < P` was so in a window that ends at `q`. -/
 structure OneAge (rows : List Row) (P : ℝ) : Prop where
   pos : 0 < P
   reach : ∀ row ∈ rows, row.l < row.aliveAt → row.aliveAt ≤ P
@@ -269,7 +269,7 @@ lemma late_grows {J : Piece} (hJ : J.Fine) {P B b w₁ w : ℝ} (P0 : 0 < P) (hB
     _ ≤ _ := by rw [up]; nlinarith [mul_le_mul_of_nonneg_left dn (hw₁.le.trans hw)]
 
 /-- **Theorem 6 (a), the late pieces.** Let `z ≥ 1 + x₀ / (e - P)` at `b = B` and `w = w₁`. Then for all `b ≥ B` and `w ≥ w₁` the piece adds to `e ^ (b x₀) g` at most `1.6 |W| z_B e ^ (B x₀ - z_B) (e - P + 1 / B)`. -/
-theorem late_most {J H : Piece} (hJ : J.Fine) (hH : H.Fine) {P B b w₁ w x₀ : ℝ} (P0 : 0 < P) (hB : 0 < B) (hb : B ≤ b) (hw₁ : 0 < w₁) (hw : w₁ ≤ w) (x0 : 0 ≤ x₀)
+theorem late_piece_most {J H : Piece} (hJ : J.Fine) (hH : H.Fine) {P B b w₁ w x₀ : ℝ} (P0 : 0 < P) (hB : 0 < B) (hb : B ≤ b) (hw₁ : 0 < w₁) (hw : w₁ ≤ w) (x0 : 0 ≤ x₀)
     (large : P < J.e → 1 + x₀ / (log J.e - log P) ≤ J.hazB P B w₁) : exp (b * x₀) * |J.late H P b w| ≤ J.lateMost P B w₁ x₀ := by
   unfold Piece.late Piece.lateMost
   split_ifs with late
@@ -347,7 +347,7 @@ theorem no_level_large {B w₁ w₂ x₀ : ℝ} (hB : 0 < B) (h1 : 0 < w₁) (h2
   rw [e, zero_sub, abs_neg] at lst
   have most : exp (b * x₀) * |sumP (pieces rows) fun J => J.late H P b w| ≤ sumP (pieces rows) fun J => J.lateMost P B w₁ x₀ := by
     calc _ ≤ exp (b * x₀) * sumP (pieces rows) fun J => |J.late H P b w| := mul_le_mul_of_nonneg_left (sumP_abs _ _) (exp_pos _).le
-      _ ≤ _ := by rw [← sumP_scaled]; exact sumP_le fun J hJ => late_most (pieces_fine h J hJ) hH hP.pos hB hb h1 hw.1 x0 (large J hJ)
+      _ ≤ _ := by rw [← sumP_scaled]; exact sumP_le fun J hJ => late_piece_most (pieces_fine h J hJ) hH hP.pos hB hb h1 hw.1 x0 (large J hJ)
   have p := exp_pos (b * x₀)
   have a := abs_le.mp lst
   have c := abs_le.mp (le_refl |sumP (pieces rows) fun J => J.late H P b w|)
@@ -540,7 +540,7 @@ end First
 end Surpyval
 
 #print axioms Surpyval.late_list
-#print axioms Surpyval.late_most
+#print axioms Surpyval.late_piece_most
 #print axioms Surpyval.no_level_large
 #print axioms Surpyval.late_sign
 #print axioms Surpyval.no_level_large_first

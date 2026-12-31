@@ -250,8 +250,8 @@ lemma turns_parts : ∀ j < 4, ∀ w : ℂ, w ≠ 0 → ‖w‖ < 1.001 → turn
     unfold turnD at this ⊢
     rw [this.deriv, ← e]; ring
 
-/-- **Lemma 3, the rest.** For `|w| ≤ 1` the sizes of `η - 1` and of `D ^ j η`, `j = 1, …, 4`, are at most `|w| (1 / 2 + c_j |w|)`. -/
-theorem eta_small {w : ℂ} (w0 : w ≠ 0) (hw : ‖w‖ ≤ 1) :
+/-- **Lemma 3, the rest**, away from 0. For `|w| ≤ 1` the sizes of `η - 1` and of `D ^ j η`, `j = 1, …, 4`, are at most `|w| (1 / 2 + c_j |w|)`. -/
+lemma eta_small_off {w : ℂ} (w0 : w ≠ 0) (hw : ‖w‖ ≤ 1) :
     ‖cEta w - 1‖ ≤ ‖w‖ * (1 / 2 + 0.0848 * ‖w‖) ∧ ‖turnD cEta w‖ ≤ ‖w‖ * (1 / 2 + 0.1725 * ‖w‖) ∧ ‖turnD^[2] cEta w‖ ≤ ‖w‖ * (1 / 2 + 0.357 * ‖w‖) ∧
     ‖turnD^[3] cEta w‖ ≤ ‖w‖ * (1 / 2 + 0.764 * ‖w‖) ∧ ‖turnD^[4] cEta w‖ ≤ ‖w‖ * (1 / 2 + 1.736 * ‖w‖) := by
   have hw' : ‖w‖ < 1.001 := by linarith
@@ -270,6 +270,36 @@ theorem eta_small {w : ℂ} (w0 : w ≠ 0) (hw : ‖w‖ ≤ 1) :
   · rw [turns_parts 1 (by norm_num) w w0 hw']; exact key 2 (by norm_num) _ (by norm_num [poleA, poleB, poleC])
   · rw [turns_parts 2 (by norm_num) w w0 hw']; exact key 3 (by norm_num) _ (by norm_num [poleA, poleB, poleC])
   · rw [turns_parts 3 (by norm_num) w w0 hw']; exact key 4 (by norm_num) _ (by norm_num [poleA, poleB, poleC])
+
+/-- `η` with its value 1 at 0, where the formula of `cEta` has none; and `D η`, `D ^ 2 η`, ..., from `D η = η (1 - w - η)`. -/
+noncomputable def etaWhole (w : ℂ) : ℂ := if w = 0 then 1 else cEta w
+
+/-- Off 0 the two are the same near a place, and so are their slopes. -/
+lemma turns_whole (j : ℕ) : ∀ w : ℂ, w ≠ 0 → turnD^[j] etaWhole w = turnD^[j] cEta w := by
+  induction j with
+  | zero => exact fun w hw => ite_eq_right hw
+  | succ j ih =>
+    intro w hw
+    rw [Function.iterate_succ_apply', Function.iterate_succ_apply']
+    unfold turnD at ih ⊢
+    have near : ∀ᶠ x in 𝓝 w, x ≠ 0 := isOpen_ne.mem_nhds hw
+    rw [Filter.EventuallyEq.deriv_eq (near.mono fun x hx => ih x hx)]
+
+/-- **Lemma 3, the rest.** For `|w| ≤ 1`, 0 too, the sizes of `η - 1` and of `D ^ j η`, `j = 1, …, 4`, are at most `|w| (1 / 2 + c_j |w|)`. -/
+theorem eta_small {w : ℂ} (hw : ‖w‖ ≤ 1) :
+    ‖etaWhole w - 1‖ ≤ ‖w‖ * (1 / 2 + 0.0848 * ‖w‖) ∧ ‖turnD etaWhole w‖ ≤ ‖w‖ * (1 / 2 + 0.1725 * ‖w‖) ∧ ‖turnD^[2] etaWhole w‖ ≤ ‖w‖ * (1 / 2 + 0.357 * ‖w‖) ∧
+    ‖turnD^[3] etaWhole w‖ ≤ ‖w‖ * (1 / 2 + 0.764 * ‖w‖) ∧ ‖turnD^[4] etaWhole w‖ ≤ ‖w‖ * (1 / 2 + 1.736 * ‖w‖) := by
+  by_cases w0 : w = 0
+  · have z : ∀ f : ℂ → ℂ, turnD f 0 = 0 := fun f => by unfold turnD; rw [zero_mul]
+    subst w0
+    refine ⟨by simp [etaWhole], ?_, ?_, ?_, ?_⟩
+    · rw [z]; simp
+    all_goals rw [Function.iterate_succ_apply', z]; simp
+  · have e := turns_whole
+    have e1 := e 1 w w0
+    simp only [Function.iterate_one] at e1
+    rw [show etaWhole w = cEta w from ite_eq_right w0, e1, e 2 w w0, e 3 w w0, e 4 w w0]
+    exact eta_small_off w0 hw
 
 end Surpyval.RingTurns
 

@@ -209,15 +209,54 @@ lemma curve_held {u v b φ : ℝ} {K : ℝ → ℝ} (hu : 0 < u) (hK : ∀ b ∈
   have : rateTo rows φ b (K b) = (-c' - φ) * rateC rows b (K b) := by linarith
   rw [this]; field_simp; ring
 
+omit hH in
+/-- Next to a shape with a best rate there is one too, on both sides. -/
+lemma best_beside {a c : ℝ} (a0 : 0 < a) (e : rateSum rows a (exp c) = 0) : ∃ u v, 0 < u ∧ a ∈ Ioo u v ∧ ∀ b ∈ Icc u v, ∃ c, rateSum rows b (exp c) = 0 := by
+  have cont : ∀ c, ContinuousAt (fun b => rateSum rows b (exp c)) a := fun c => (path_slopes h (hasDerivAt_const a c) a0).2.2.continuousAt
+  have s := best_rate h hs a0 e
+  have near : ∀ᶠ b in 𝓝 a, 0 < b ∧ 0 < rateSum rows b (exp (c - 1)) ∧ rateSum rows b (exp (c + 1)) < 0 :=
+    (lt_mem_nhds a0).and (((cont (c - 1)).eventually (lt_mem_nhds (s.2.1 _ (by linarith)))).and ((cont (c + 1)).eventually (gt_mem_nhds (s.2.2 _ (by linarith)))))
+  obtain ⟨ε, ε0, sub⟩ := Metric.eventually_nhds_iff_ball.mp near
+  have k : ∀ b ∈ Icc (a - ε / 2) (a + ε / 2), 0 < b ∧ 0 < rateSum rows b (exp (c - 1)) ∧ rateSum rows b (exp (c + 1)) < 0 := fun b hb =>
+    sub b (by rw [Metric.mem_ball, Real.dist_eq, abs_lt]; exact ⟨by linarith [hb.1], by linarith [hb.2]⟩)
+  refine ⟨a - ε / 2, a + ε / 2, (k _ ⟨le_rfl, by linarith⟩).1, ⟨by linarith, by linarith⟩, fun b hb => ?_⟩
+  obtain ⟨b0, h1, h2⟩ := k b hb
+  have cc : Continuous fun c => rateSum rows b (exp c) := continuous_iff_continuousAt.mpr fun c => (held_inC h ⟨0, 1, 0, true⟩ b0 c).1.continuousAt
+  obtain ⟨x, -, hx⟩ := intermediate_value_Icc' (by linarith : c - 1 ≤ c + 1) cc.continuousOn ⟨h2.le, h1.le⟩
+  exact ⟨x, hx⟩
+
+/-- The same slope at the ends of the stretch. -/
+lemma curve_held_ends {u v b φ : ℝ} {K : ℝ → ℝ} (hu : 0 < u) (hK : ∀ b ∈ Icc u v, rateSum rows b (exp (K b)) = 0) (hb : b ∈ Icc u v) (ne : rateC rows b (K b) ≠ 0) :
+    HasDerivWithinAt (fun b => lineSum rows 0 b (exp (K b))) (heldTo rows H φ b (K b) + heldC rows H b (K b) / -rateC rows b (K b) * rateTo rows φ b (K b)) (Icc u v) b := by
+  obtain ⟨u', v', u0, hb', ex⟩ := best_beside h hs (hu.trans_le hb.1) (hK b hb)
+  have ex' : ∀ x, ∃ c, x ∈ Icc u' v' → rateSum rows x (exp c) = 0 := fun x => by
+    by_cases hx : x ∈ Icc u' v'
+    · obtain ⟨c, hc⟩ := ex x hx; exact ⟨c, fun _ => hc⟩
+    · exact ⟨0, fun k => absurd k hx⟩
+  choose M hM using ex'
+  -- the best rate is one
+  have same : ∀ x ∈ Icc u v, x ∈ Icc u' v' → M x = K x := fun x hx hx' => by
+    have t := best_rate h hs (u0.trans_le hx'.1) (hK x hx)
+    by_contra hne
+    rcases lt_or_gt_of_ne hne with lt | lt
+    · exact (t.2.1 _ lt).ne' (hM x hx')
+    · exact (t.2.2 _ lt).ne (hM x hx')
+  have e := same b hb ⟨hb'.1.le, hb'.2.le⟩
+  have d := curve_held h hs hH (φ := φ) u0 hM hb' (by rw [e]; exact ne)
+  rw [e] at d
+  refine d.hasDerivWithinAt.congr_of_eventuallyEq ?_ (by show _ = _; simp only [e])
+  filter_upwards [self_mem_nhdsWithin, mem_nhdsWithin_of_mem_nhds (Icc_mem_nhds hb'.1 hb'.2)] with x h1 h2
+  rw [same x h1 h2]
+
 /-- **Theorem 7 (a).** On a fine strip each shape has a best scale, just one, with its log rate `K b` within `ω` of the line. Let `FT` and `FC` be ranges of `F_{→b}` and `F_c`, let `Γ` hold every quotient of a value of `F_c` and one of `- ℓ_cc`, and `Θ` hold `F_{→b} + γ ℓ_{c→b}` for all `γ` in `Γ`.
-Then the slope `g` of the curve is in both ranges of the page all over the strip, and `g'` is in `Θ`. -/
+Then the slope `g` of the curve is in both ranges of the page all over the strip, and `g'` is in `Θ` (at an end of the strip, the slope from within). -/
 theorem fine_strip {b₁ b₂ b' c₀ φ μ ω R : ℝ} (S : FineStrip rows b₁ b₂ b' c₀ φ μ ω R) {FT FC Γ Θ : Set ℝ} (hFT : RangeOver (heldTo rows H φ) b₁ b₂ b' c₀ φ R FT) (hFC : RangeOver (heldC rows H) b₁ b₂ b' c₀ φ R FC)
     (hΓ : ∀ b ∈ Icc b₁ b₂, ∀ c, |c - (c₀ - φ * (b - b'))| ≤ R → RangeOver (fun x y => heldC rows H b c / -rateC rows x y) b₁ b₂ b' c₀ φ R Γ)
     (hΘ : ∀ γ ∈ Γ, RangeOver (fun b c => heldTo rows H φ b c + γ * rateTo rows φ b c) b₁ b₂ b' c₀ φ R Θ) :
     ∃ K : ℝ → ℝ, (∀ b ∈ Icc b₁ b₂, |K b - (c₀ - φ * (b - b'))| ≤ ω ∧ rateSum rows b (exp (K b)) = 0 ∧ ∀ k, 0 < k → rateSum rows b k = 0 → k = exp (K b)) ∧
       (∀ b ∈ Icc b₁ b₂, ∃ x ∈ FT, ∃ y ∈ FC, ∃ t ∈ Icc (-ω) ω, lineSum rows 0 b (exp (K b)) = heldAt rows H b' c₀ + x * (b - b') + y * t) ∧
       (∀ b ∈ Icc b₁ b₂, ∃ γ ∈ Γ, ∃ θ ∈ Θ, lineSum rows 0 b (exp (K b)) = heldAt rows H b' c₀ + γ * rateSum rows b' (exp c₀) + θ * (b - b')) ∧
-      ∀ b ∈ Ioo b₁ b₂, ∃ θ ∈ Θ, HasDerivAt (fun b => lineSum rows 0 b (exp (K b))) θ b := by
+      ∀ b ∈ Icc b₁ b₂, ∃ θ ∈ Θ, HasDerivWithinAt (fun b => lineSum rows 0 b (exp (K b))) θ (Icc b₁ b₂) b := by
   obtain ⟨start, inside, mu, room, steep, small⟩ := S
   have pos : ∀ b ∈ Icc b₁ b₂, 0 < b := fun b hb => start.trans_le hb.1
   have ω0 : 0 ≤ ω := by have := (abs_nonneg _).trans (small b' inside); by_contra hc; nlinarith
@@ -255,7 +294,8 @@ theorem fine_strip {b₁ b₂ b' c₀ φ μ ω R : ℝ} (S : FineStrip rows b₁
   have der : ∀ b ∈ Ioo b₁ b₂, ∃ θ ∈ Θ, HasDerivAt (fun b => lineSum rows 0 b (exp (K b))) θ b := fun b hb => by
     have hb' : b ∈ Icc b₁ b₂ := ⟨hb.1.le, hb.2.le⟩
     exact ⟨_, hΘ _ (hΓ b hb' _ (near b hb') b hb' _ (near b hb')) b hb' _ (near b hb'), curve_held h hs hH start flat hb (neC b hb' _ (near b hb'))⟩
-  refine ⟨K, fun b hb => ⟨(hK b hb).1, flat b hb, fun k hk e => ?_⟩, fun b hb => ?_, fun b hb => ?_, der⟩
+  refine ⟨K, fun b hb => ⟨(hK b hb).1, flat b hb, fun k hk e => ?_⟩, fun b hb => ?_, fun b hb => ?_, fun b hb =>
+    ⟨_, hΘ _ (hΓ b hb _ (near b hb) b hb _ (near b hb)) b hb _ (near b hb), curve_held_ends h hs hH start flat hb (neC b hb _ (near b hb))⟩⟩
   · by_contra hne
     have hc : log k ≠ K b := fun e => hne (by rw [← e, exp_log hk])
     have t := best_rate h hs (pos b hb) (flat b hb)
@@ -523,8 +563,8 @@ lemma settled_one {u v : ℝ} (huv : u < v) (S : SettledStrip rows u v) : OneLev
   have zero : ∀ b ∈ Icc u v, (∃ k, 0 < k ∧ FlatAt rows b k) → lineSum rows 0 b (exp (K b)) = 0 := fun b hb ⟨k, hk, f⟩ => by rw [← (best b hb).2.2 k hk f.1]; exact f.2 0
   have apart : ∀ a ∈ Icc u v, ∀ b ∈ Icc u v, a < b → (∃ k, 0 < k ∧ FlatAt rows a k) → (∃ k, 0 < k ∧ FlatAt rows b k) → False := fun a ha b hb lt fa fb => by
     obtain ⟨z, hz, e⟩ := exists_deriv_eq_zero lt (cont.mono (Icc_subset_Icc ha.1 hb.2)) ((zero a ha fa).trans (zero b hb fb).symm)
-    obtain ⟨θ, hθ, d⟩ := der z ⟨ha.1.trans_lt hz.1, hz.2.trans_le hb.2⟩
-    rw [d.deriv] at e; exact no (e ▸ hθ)
+    obtain ⟨θ, hθ, d⟩ := der z ⟨ha.1.trans hz.1.le, hz.2.le.trans hb.2⟩
+    rw [(d.hasDerivAt (Icc_mem_nhds (ha.1.trans_lt hz.1) (hz.2.trans_le hb.2))).deriv] at e; exact no (e ▸ hθ)
   refine ⟨start, huv, fun b hb => ⟨_, exp_pos _, (best b hb).2.1⟩, fun a ha b hb fa fb => ?_, fun k hk f => lu ⟨k, hk, f⟩, fun k hk f => lv ⟨k, hk, f⟩⟩
   rcases lt_trichotomy a b with lt | e | lt
   · exact (apart a ha b hb lt fa fb).elim
