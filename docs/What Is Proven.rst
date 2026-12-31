@@ -108,7 +108,10 @@ Checked by Lean, for any data of the kind named:
      - Any censoring, any truncation
      - When there is more than one peak; what two equally high peaks must satisfy; and,
        for two groups that were each inspected once, exactly which data have two
-       (:doc:`proofs/equal_peaks`). Of the exact count of the peaks, some of the steps
+       (:doc:`proofs/equal_peaks`)
+   * - Weibull, Gumbel, GumbelLEV
+     - Any censoring, any truncation
+     - The rules by which the exact number of peaks is counted
        (:doc:`proofs/turning_count`)
    * - Weibull with an offset
      - Any censoring without truncation; or failures and units still running, entered late

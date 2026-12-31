@@ -6,15 +6,8 @@ Counting the Peaks by Going Round Them
 .. What Lean has, written by scripts/proof_record.py: edit LEAN in
    surpyval/utils/theorems.py
 
-**Checked by Lean in part.** In Lean with limits: Theorem 1 (left out: functions that
-are not polynomials, and how fast the error falls); Theorem 4 (left out: that a bracket
-holds a level point, that a ring's N is the number of them, that the rings and what is
-left reach from end to end, and which brackets are peaks); Theorem 5 (left out: (d); how
-the slope follows from the sums; (b) and (c) are for one shape at a time; a Gumbel or
-GumbelLEV); Theorem 7 (left out: (a), (c) and (d); (b) is for one shape at a time; a
-Gumbel or GumbelLEV). Everything else is worked out here, and Lean has not checked it,
-also where this page calls it proven. :doc:`/What Is Proven` says what the difference
-is.
+**Checked by Lean:** every theorem of this page. :doc:`/What Is Proven` says what that
+means.
 
 .. (the end of what Lean has)
 
@@ -121,7 +114,7 @@ By (c) :math:`\mathcal B \ne 0` on :math:`\Gamma`, and by (d) it is not 0 in :ma
 all of* :math:`D`. Now hold :math:`v \in D` and let :math:`u` go once round :math:`|u| = r`. :math:`\Phi(v, u) / (\mathcal B(v) u)` stays within a distance below 1 of 1, so it does not turn round 0, and :math:`\Phi(v, u)` turns as often as :math:`u`, once. So :math:`\Phi(v, \cdot)` has one zero in :math:`|u| < r`, a simple one. It is analytic in :math:`v` by the theorem on implicit functions. For a real :math:`v` the
 conjugate of the zero is one too, so it is real, and there is only one real :math:`f` at which :math:`\ell_f = 0`: the best. The last sentence is the argument on :math:`|u| = r'` at that one :math:`v`. :math:`\blacksquare`
 
-**Theorem 3.** *(The count.) In the setting of Theorem 2 let* :math:`\mathcal L(v) = \ell(b(v), \varphi(v) + u(v))` *and* :math:`H(\theta) = \frac{d}{d \theta} \mathcal L(v(\theta))`. *If H is not 0 on* :math:`\Gamma`, *the number of level points in the ring, real ones and others, each as often as it counts, is*
+**Theorem 3.** *(The count.) In the setting of Theorem 2 let* :math:`\mathcal L(v) = \ell(b(v), \varphi(v) + u(v))`, *continued from the axis, and* :math:`H(\theta) = \frac{d}{d \theta} \mathcal L(v(\theta))`. *If H is not 0 on* :math:`\Gamma`, *the number of level points in the ring, real ones and others, each as often as it counts, is*
 
 .. math:: \big( \text{the number of times that H turns round 0 as } \theta \text{ goes from 0 to } 2 \pi \big) - 1 .
 
@@ -161,7 +154,7 @@ So a level point that no point of the axis gives away is not lost: then the brac
 *Proof.* :math:`|1 + e^v|^2 = (1 + e^x)^2 - 4 e^x \sin^2 (y / 2) \ge (1 + e^x)^2 \cos^2 (y / 2)`, as :math:`4 e^x \le (1 + e^x)^2`; and :math:`|1 + e^v| \ge e^x - 1 = (1 + e^x) \tanh (x / 2)`. So :math:`|1 + e^v| \ge \varkappa (1 + e^x)`. With :math:`\varsigma = \varsigma(v)`, :math:`b' = \varsigma`, :math:`b'' = \varsigma (1 - \varsigma)`, :math:`b''' = b'' (1 - 2 \varsigma)` and
 :math:`b'''' = b'' (1 - 6 \varsigma (1 - \varsigma))`. :math:`1 - 2 \varsigma = (1 - e^v) / (1 + e^v) =: - t` has a size of at most :math:`1 / \varkappa`, and :math:`1 - 6 \varsigma (1 - \varsigma) = (3 t^2 - 1) / 2` one of at most :math:`(3 / \varkappa^2 + 1) / 2 \le 2 / \varkappa^2`. :math:`\blacksquare`
 
-**Lemma 3.** *Let w be complex,* :math:`D = w \, d / dw` *and* :math:`q = 1 - w - \eta(w)`. *Then* :math:`D \eta = \eta q` *and* :math:`D q = - w - D \eta`. *If* :math:`|\arg w| \le Y < \frac \pi 2` *and* :math:`t = |w| \cos Y`, :math:`|\eta| \le \frac{t}{(e^t - 1) \cos Y}` *and* :math:`|q| \le |w| / \cos Y`. *If* :math:`|w| \le 1`,
+**Lemma 3.** *Let w be complex, not 0 and none of the poles* :math:`\pm 2 \pi i, \pm 4 \pi i, \ldots` *of* :math:`\eta`, :math:`D = w \, d / dw` *and* :math:`q = 1 - w - \eta(w)`. *Then* :math:`D \eta = \eta q` *and* :math:`D q = - w - D \eta`. *If* :math:`|\arg w| \le Y < \frac \pi 2` *and* :math:`t = |w| \cos Y`, :math:`|\eta| \le \frac{t}{(e^t - 1) \cos Y}` *and* :math:`|q| \le |w| / \cos Y`. *If* :math:`|w| \le 1`, *0 too with* :math:`\eta(0) = 1`,
 :math:`|\eta - 1|` *and* :math:`|D^j \eta|`, :math:`j = 1, \ldots, 4`, *are at most* :math:`|w| (\frac12 + c_j |w|)` *with* :math:`c_0, \ldots, c_4 = 0.0848, 0.1725, 0.357, 0.764, 1.736`.
 
 *Proof.* The first two are Lemma 1. :math:`|e^w - 1| \ge e^{\operatorname{Re} w} - 1` and :math:`\operatorname{Re} w \ge t`. :math:`q = - w \, (1 - \sigma(w))`, and :math:`1 - \sigma(w) = \frac12 + \sum_{j \ge 1} \frac{2 w}{w^2 + 4 \pi^2 j^2}`. Each term is :math:`2 / (w + 4 \pi^2 j^2 / w)`, where both parts of the bottom are turned by at most :math:`Y`, so it is at most what it is at :math:`|w|`,
@@ -189,7 +182,7 @@ where :math:`N = X + \sum W` over the pieces with a start that were failed in, a
 *(c) The same with k in the place of u, and* :math:`\ell_b = \sum W \psi m + A` *in the place of G.*
 
 *(d) Let no piece from the start be run through, and* :math:`N = 0`. *Let* :math:`\kappa > 0` *be such that* :math:`T = \sum_{s > - \infty} W E \, (\sigma(k E) \text{ or } 1) > 0`, *with* :math:`\sigma` *for a piece failed in, for all* :math:`b \le B` *and* :math:`0 < k \le \kappa`, *and* :math:`\ell_c < 0` *at* :math:`\kappa`. *Let U be the units known to have failed by* :math:`q < \infty`
-*in a window without an end. Let* :math:`u_0 > 0` *with* :math:`\sum_U n \, \eta(u_0 e^{B q^+}) > u_0 B \, T` *for these b and k. Let* :math:`y^+` *be the largest end of a piece from the start, or 0 if that is larger, and* :math:`T_1 = \sum_{s > - \infty} W E m \, (\sigma(k E) \text{ or } 1)`. *If for these b and k*
+*in a window without an end. Let* :math:`u_0 > 0` *with* :math:`\sum_U n \, \eta(u_0 e^{B q^+}) > u_0 B \, T` *for these b and k, where* :math:`q^+ = \max(q, 0)`. *Let* :math:`y^+` *be the largest end of a piece from the start, or 0 if that is larger, and* :math:`T_1 = \sum_{s > - \infty} W E m \, (\sigma(k E) \text{ or } 1)`. *If for these b and k*
 
 .. math:: R = T (1 - b y^+) + b \, T_1 > 0 \qquad \text{and} \qquad \sum_{s > -\infty, \text{ failed in}} W m + A \; < \; u_0 \, R ,
 
