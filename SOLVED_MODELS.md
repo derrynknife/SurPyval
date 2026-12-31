@@ -98,7 +98,7 @@ These are not about a solved fit. The full list, with every statement and what i
 | Model | What is checked | Lean theorems |
 | --- | --- | --- |
 | Weibull, LogNormal, LogLogistic, DiscreteWeibull, Normal, Logistic, Gumbel, GumbelLEV; any censoring, any weights, no windows | One peak at most, a peak is the best answer, exactly when there is one, a climb gets to it, and how much better anything can be than a fit in hand | `family_only_peak`, `family_best_iff`, `family_looked_iff`, `family_climb`, `family_gap` |
-| Weibull, any data | The peaks are those of one curve in the shape; there is no limit to how many; how to count them | `peaks_of_curve`, `many_peaks`, `peaks_counted_page` |
+| Weibull, any data | The peaks are those of one curve in the shape; there is no limit to how many; how to count them | `peaks_of_curve`, `many_peaks`, `peaks_counted_page`, `peaks_by_rings` |
 | Exponential, Rayleigh, any data | One peak at most | `one_scale_top` |
 | `WeibullPH` with windows | When there is a best answer | `ph_best_iff_from_start`, `ph_best_iff_late`, `ph_best_iff_reaches_every_limit` |
 | LogLogistic and Logistic, one entry age for all | One peak at most, and it is the best answer | `loglogistic_flat_best`, `loglogistic_top_best` |

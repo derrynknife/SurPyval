@@ -1,6 +1,6 @@
 # turning_count.rst: the peaks counted by going round them
 
-Read: not yet
+Read: READY at 0a9fa7fd0
 
 **The data, in every theorem about rows**, are any rows of the package for a Weibull (`Row`, `Row.Legal` in `CurvePeaks.lean` and the files it rests on): units failed at a known age, still running, failed by an age or failed between two, with weights above 0 (the page has whole numbers), each with a window from an age it was followed from (or the start) to an
 age it had to fail by (or none). At least one row says something (`Row.Says`). For the Gumbel and the GumbelLEV `isGumbelPeak_iff` and `isLevPeak_iff` (`GumbelRows.lean`) say that their peaks are one to one with those of a Weibull's rows on the ages `e ^ y` and `e ^ (- y)`, at the shape `1 / sigma`, and `gumbel_peaks` and `gumbelLEV_peaks` that there are as many, so each theorem holds for them too. (For a GumbelLEV a failure at the very end of its window is left out, as on the page.)

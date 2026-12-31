@@ -322,7 +322,7 @@ v0.37 (unreleased)
   also counts now on data that it gave up on before, such as units that were all inspected
   once at the same age, or that were only seen because they failed. It can still say that it
   does not know, where the last digit of the data decides. The proof is in
-  :doc:`/proofs/turning_count`.
+  :doc:`/proofs/turning_count`, and every theorem of it is proven in Lean.
 - **``fit(..., solve=True)`` counts the peaks too**, for a Weibull, Gumbel or GumbelLEV. It
   listed the lower ones that it happened to see. One that it had not seen is now worked out
   and listed with the others, in ``model.other_peaks`` and ``model.solution.compare()``, and

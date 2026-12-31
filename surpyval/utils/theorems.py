@@ -466,37 +466,6 @@ _LEAN: "dict[str, dict[str, tuple[InLean, ...]]]" = {
         "Theorem 5": (_in_lean("level_tie_iff EqualPeaks.level"),),
         "Theorem 6": (_in_lean("tie_lasts tie_breaks ties_countable"),),
     },
-    "proofs/turning_count": {
-        "Theorem 1": (
-            _in_lean(
-                "ring_count ring_count_tendsto",
-                but="functions that are not polynomials, and how fast the "
-                "error falls",
-            ),
-        ),
-        "Theorem 4": (
-            _in_lean(
-                "brackets_hold_one",
-                but="that a bracket holds a level point, that a ring's N is "
-                "the number of them, that the rings and what is left reach "
-                "from end to end, and which brackets are peaks",
-            ),
-        ),
-        "Theorem 5": (
-            _in_lean(
-                "first_by_start no_flat_between",
-                but="(d); how the slope follows from the sums; (b) and (c) "
-                "are for one shape at a time; a Gumbel or GumbelLEV",
-            ),
-        ),
-        "Theorem 7": (
-            _in_lean(
-                "no_flat_between",
-                but="(a), (c) and (d); (b) is for one shape at a time; a "
-                "Gumbel or GumbelLEV",
-            ),
-        ),
-    },
     "proofs/ph_one_curve": {
         "Theorem 1": (
             _in_lean("isPeak_iff_highCurve peaks_bijOn_highCurve", but="(c)"),
@@ -784,6 +753,66 @@ _FROM_NOTES: "dict[str, dict[str, tuple[InLean, ...]]]" = {
         "Theorem 4": (
             _in_lean(
                 "logisticPO_verified loglogisticPO_verified",
+            ),
+        ),
+    },
+    "proofs/turning_count": {
+        "Theorem 1": (
+            _in_lean(
+                "ring_limit ring_count",
+            ),
+        ),
+        "Lemma 1": (
+            _in_lean(
+                "eta_sigma",
+            ),
+        ),
+        "Theorem 2": (
+            _in_lean(
+                "best_scale page_ring page_setting",
+            ),
+        ),
+        "Theorem 3": (
+            _in_lean(
+                "ring_counts page_ring lik_along half_turns turns_by_arcs",
+            ),
+        ),
+        "Theorem 4": (
+            _in_lean(
+                "page_ring peaks_in_rings peaks_by_rings",
+            ),
+        ),
+        "Lemma 2": (
+            _in_lean(
+                "ring_shape_bounds",
+            ),
+        ),
+        "Lemma 3": (
+            _in_lean(
+                "eta_bounds eta_small",
+            ),
+        ),
+        "Theorem 5": (
+            _in_lean(
+                "no_best_small no_level_small no_level_small_rate "
+                "no_level_small_rare",
+            ),
+        ),
+        "Theorem 6": (
+            _in_lean(
+                "late_piece_most no_level_large late_sign "
+                "no_level_large_first",
+            ),
+        ),
+        "Lemma 4": (
+            _in_lean(
+                "held_gaps held_small held_slopes",
+            ),
+        ),
+        "Theorem 7": (
+            _in_lean(
+                "fine_strip no_level_between fine_strip_small gone_balance "
+                "peaks_by_fine_strips",
             ),
         ),
     },
