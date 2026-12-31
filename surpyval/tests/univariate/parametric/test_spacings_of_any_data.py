@@ -457,3 +457,70 @@ def test_the_true_law_is_found(dist):
     ends = np.column_stack([low, np.where(seen, low + 2.0, x)])
     model = dist.fit(ends, c=np.where(seen, 2, 0), tl=entry, how="MPS")
     np.testing.assert_allclose(model.params, truth, rtol=0.04)
+
+
+# -- what a reader of the pages found ----------------------------------------
+
+
+OFFSETS = [sp.Weibull, sp.LogNormal, sp.LogLogistic, sp.Exponential, sp.Gamma]
+
+
+@pytest.mark.parametrize("dist", OFFSETS, ids=lambda d: d.name)
+def test_an_offset_without_a_failure_at_a_known_age(dist):
+    # (it raised numpy's "zero-size array to reduction operation maximum")
+    x, c = [3, 8, 10, 1, 6, 2], [-1, -1, -1, 1, 1, 1]
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        model = dist.fit(x, c, how="MPS", offset=True)
+    assert np.all(np.isfinite(model.params))
+    if dist is not sp.Exponential:
+        # The offset closes on an age, and the search stops on the way
+        assert caught
+        return
+    # An Exponential has one best answer, that of the likelihood
+    likely = dist.fit(x, c, offset=True)
+    assert not caught
+    assert model.neg_ll() == pytest.approx(likely.neg_ll(), rel=1e-9)
+    assert model.maximum == "verified"
+
+
+@pytest.mark.parametrize(
+    "dist", [sp.Weibull, sp.LogNormal], ids=lambda d: d.name
+)
+def test_ranges_that_all_meet_at_one_age_have_no_best_answer(dist):
+    x = {
+        "xl": [10, 10, 6, -np.inf, 11, 7],
+        "xr": [14, 14, 11, 12, np.inf, np.inf],
+    }
+    with pytest.warns(UserWarning, match="No finite maximum.*at 11"):
+        model = dist.fit(**x, how="MPS", offset=True)
+    assert model.maximum == "no finite maximum"
+
+
+def test_an_offset_that_the_data_do_not_settle_is_always_told():
+    # The search ends at a peak, and holding the offset at 3.21 spaces the
+    # data better
+    x = {
+        "xl": [3.31, 1.4, 1.4, 0.12, -np.inf, 3.21, 3.21, 3.21, 9.2, 9.2],
+        "xr": [3.31, 9.2, 9.2, 60.97, 16.49] + [np.inf] * 5,
+    }
+    with pytest.warns(UserWarning, match="do not settle an offset"):
+        model = sp.LogLogistic.fit(**x, how="MPS", offset=True)
+    why = str(model.maximum_check())
+    assert "no unit is known to have failed between two ages" in why
+
+
+def test_one_failure_at_the_end_of_its_window_says_nothing():
+    with pytest.raises(NoFiniteMaximumError, match="say nothing about"):
+        sp.Exponential.fit([13], tr=13, how="MPS")
+
+
+def test_lives_in_several_rows_are_joined_where_every_entry_is_an_end():
+    whole = sp.Weibull.fit([1, 8, 10, 12], how="MPS").params
+    split = sp.Weibull.fit(
+        [1, 4, 8, 10, 12],
+        c=[0, 1, 0, 0, 0],
+        tl=[0, 0, 4, 0, 0],
+        how="MPS",
+    ).params
+    assert np.allclose(whole, split, rtol=1e-8)

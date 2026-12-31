@@ -280,7 +280,7 @@ The other measures
      - same, at the new ages
    * - Spacings (``MPS``)
      - same
-     - same: the stays of a life are joined first
+     - same where every late entry is at the end of a stay: the stays are joined first
      - no rule
      - same, but for ties
    * - Plotted points (``MPP``, ``MSE``)

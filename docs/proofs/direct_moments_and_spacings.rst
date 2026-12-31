@@ -22,8 +22,8 @@ difference is.
   whatever the ages are (Theorems 1 and 3). The scale is a formula. Nothing has
   to be guarded, and there is nothing to wait for.
 - **Spacings.** For seven families, on data with failures at two different ages (or
-  two at one age, or some range, and a unit that did not fail at that age), the
-  measure has one peak, and curves down strictly in every direction at every
+  two at one age, or some range, and a unit that is known to have failed before that
+  age or after it), the measure has one peak, and curves down strictly in every direction at every
   point. So Newton's steps, halved where
   they overshoot, reach that peak from any start (Theorem 5). How far the
   measure can still rise at the end is worked out there. How many steps it takes
@@ -542,7 +542,7 @@ speed at which its map :math:`T` starts to move the points of the interval.
 **Theorem 5.** *Let there be, for one of the seven families, failures at two
 different ages; or failures at one age* :math:`x`, *two or more of them or some
 range, and a unit found failed before* :math:`x`, *still running after it, or in a
-range all before it or all after it. Then the matrix of second slopes of* :math:`\ell`
+range that ends before it or starts after it. Then the matrix of second slopes of* :math:`\ell`
 *has both eigenvalues below 0 at every* :math:`(a, b)` *with* :math:`b > 0`.
 *Take from any start the steps*
 
@@ -644,6 +644,13 @@ unit's window:
 
 With one window for all this is the measure above. The choice of the unit that has
 the gap makes the measure the same whatever the order of the rows.
+
+*A life in several rows.* A row that comes under observation at the very age at which
+another was last seen running is read as the same unit going on, if that is so of every
+row that starts late: then no window is left, and the measure is that of the joined
+lives. (The likelihood is the same either way. The spacings are not: the gap of a unit
+that came late starts no earlier than it came.) One late start that meets no such end
+and all the rows are taken as they are.
 
 **Theorem 6.** *The log of the product of spacings in windows is the log-likelihood
 of made-up rows: one that failed in* :math:`(p_j, x_j]` *for each* :math:`j`,

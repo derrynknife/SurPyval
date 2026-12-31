@@ -12,12 +12,15 @@ from scipy.optimize import OptimizeResult
 
 import surpyval.utils.boxed_numpy as np
 from surpyval.univariate.parametric.fitters.direct_shape import by_a_search
+from surpyval.utils.aliases import is_own
 from surpyval.utils.maximum_check import MaximumCheck
 from surpyval.utils.no_maximum import (
+    NoFiniteMaximumError,
     estimates_only_active,
     quiet_maximum_warnings,
     warn_no_maximum,
 )
+from surpyval.utils.silent_rows import says_nothing
 from surpyval.utils.warnings import ignoring_warnings
 
 from . import (
@@ -777,6 +780,7 @@ def mps(model: "Parametric") -> Any:
     model.fitting_info["spaced"] = measured(
         model.dist, model.data, bool(model.offset)
     )
+    _refuse_empty_windows(model)
     direct = _without_a_search(model)
     if direct is not None:
         return direct
@@ -885,6 +889,7 @@ def mps(model: "Parametric") -> Any:
             if was and over.there_is is not False:
                 # (a peak, which the ceiling did not settle)
                 res.success = verified = True
+    gathers, few = _gathers(model), _too_few_for_an_offset(model)
     # (one that is not verified is warned of below in any case)
     passes = verified and gap is None and not over.there_is
     wrong = runs_off.by_a_far_offset(res, params) if passes else ""
@@ -923,13 +928,26 @@ def mps(model: "Parametric") -> Any:
             "the data do not tell the distribution from that law, seen "
             "through their window: it needs more failures, or a wider window",
         )
-    elif not verified and _too_few_for_an_offset(model):
+    elif gathers is not None:
+        warn_no_maximum(
+            f"every unit failed in a range of ages that ends at {gathers:g}, "
+            f"starts there or contains it, so the {dist.name}'s product of "
+            "spacings keeps increasing towards the law with all of its mass "
+            "there, which none of its members reaches",
+            "The reported parameters are where the search stopped and are "
+            "meaningless",
+            "a fit needs a unit whose age at failure is known, or ranges that "
+            "do not all meet at one age",
+        )
+    elif over.there_is is None and gap is None and few:
         from surpyval.utils.warnings import caller_stacklevel
 
         warnings.warn(
-            "The data do not settle an offset: with fewer than three "
-            "different failure ages, several offsets can space the failures "
-            "equally well, or one closing on the first of them best of all. "
+            "The data do not settle an offset: no unit is known to have "
+            "failed between two ages later than the first failure, as with "
+            "failures at fewer than three different ages. Several offsets can "
+            "then space the failures equally well, or one closing on the "
+            "first of them, or falling without end, best of all. "
             "The parameters returned are where the search stopped. Hold the "
             "offset at a value you know, fixed={'gamma': value}, fit without "
             "offset=True, or provide more distinct failure times.",
@@ -974,10 +992,28 @@ def mps(model: "Parametric") -> Any:
     if proof is not None:
         by_ceiling = over.there_is is False
         results["_proof"] = _by_theorem(model, proof, by_ceiling)
-    if towards is not None:
+    if towards is not None or gathers is not None:
         results["maximum"] = "no finite maximum"
     results["_other_peaks"] = others
     return results
+
+
+def _refuse_empty_windows(model: "Parametric") -> None:
+    """Refuse units whose every spacing is the whole of their window, as that
+    of one failure at the very end of its: its chance is 1 under every law."""
+    spaced = model.fitting_info["spaced"]
+    if spaced.seen_whole:
+        return
+    rows = spaced.rows
+    x, c, n, t = rows.to_xcnt()
+    if np.all(says_nothing(x, c, t, model.dist, bool(model.offset))):
+        raise NoFiniteMaximumError(
+            "These data say nothing about the parameters: the spacing of "
+            "each unit is as wide as its window (tl, tr), as that of one "
+            "failure at the very end of it is, so its chance is 1 under "
+            f"every {model.dist.name}. Give a window that ends after the "
+            "last failure, or failures at more ages"
+        )
 
 
 def _too_few_for_an_offset(model: "Parametric") -> bool:
@@ -986,6 +1022,21 @@ def _too_few_for_an_offset(model: "Parametric") -> bool:
     if not model.offset or len(model.fitting_info["fixed_idx"]):
         return False
     return too_few_ages(model.dist, _rows_of(model))
+
+
+def _gathers(model: "Parametric") -> "float | None":
+    """The age that every row's range of ages reaches or contains, where no
+    unit's age at failure is known and the offset is free: the product is the
+    likelihood of the rows, and it rises for ever as the law gathers there, as
+    the fit by maximum likelihood says (``_abutting_limit``). (Without an
+    offset such data are refused before the fit.)"""
+    dist, spaced = model.dist, model.fitting_info["spaced"]
+    if not model.offset or len(model.fitting_info["fixed_idx"]):
+        return None
+    if not (spaced.seen_whole and is_own(dist)) or np.any(spaced.c == 0):
+        return None
+    found = dist._abutting_limit(model.surv_data, True)
+    return None if found is None else float(found[0])
 
 
 def _what_is_proven(
