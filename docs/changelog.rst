@@ -20,6 +20,7 @@ v0.37 (unreleased)
   ``SOLVED_MODELS.md`` in the source repository has each solved model beside the page it
   is worked out on and its Lean theorems.
 - **Proofs that a machine has checked.** The proofs about the best answer of a Weibull,
+  with any censoring and truncation,
   many of those for other distributions and Weibull regressions, and most of those for
   ``KaplanMeier``, ``Turnbull``, ``NelsonAalen``, ``FlemingHarrington`` and the
   Aalen-Johansen estimate are also written in Lean, a program that checks every step. They

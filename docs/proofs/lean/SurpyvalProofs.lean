@@ -155,3 +155,10 @@ import SurpyvalProofs.OffsetPassing
 import SurpyvalProofs.OffsetKinks
 import SurpyvalProofs.OffsetKinkCells
 import SurpyvalProofs.OffsetVerified
+import SurpyvalProofs.TruncatedLaws
+import SurpyvalProofs.TruncatedLimits
+import SurpyvalProofs.TruncatedBest
+import SurpyvalProofs.TruncatedTouch
+import SurpyvalProofs.TruncatedBeside
+import SurpyvalProofs.TruncatedCurves
+import SurpyvalProofs.TruncatedWeibull

@@ -1406,6 +1406,8 @@ fit = [
 ]
 
 [row.lean]
+existence = ["best_of_four"]
+none = ["none_at_one_age", "none_if_touch", "none_if_spread_out"]
 peaks = ["many_peaks"]
 fit = [
     "ceiling_over_strip",
