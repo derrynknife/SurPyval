@@ -39,6 +39,7 @@ import SurpyvalProofs.NormalHazard
 import SurpyvalProofs.LateNormal
 import SurpyvalProofs.Plotting
 import SurpyvalProofs.PlotPivot
+import SurpyvalProofs.PlotPieces
 import SurpyvalProofs.CompleteWeibull
 import SurpyvalProofs.LimitRows
 import SurpyvalProofs.EveryLimit

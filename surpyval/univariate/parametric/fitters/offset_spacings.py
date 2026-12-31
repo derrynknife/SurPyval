@@ -229,6 +229,16 @@ class _Offsets:
     def s(self, e: Any) -> Any:
         return (1.0 - e) / self.D
 
+    def length(self, e: Any, f: Any) -> Any:
+        """The length in ``s`` of the piece from ``e`` down to ``f``. (Not the
+        difference of two ``s``: next to the end that is 0 in floats.)"""
+        return (e - f) / self.D
+
+    def offset(self, e: float) -> float:
+        """The offset at ``e < 1``, a float below the end of the range."""
+        below = float(np.nextafter(self.end, -np.inf))
+        return min(float(self.end - self.D * e / (1.0 - e)), below)
+
     def y(self, x: _Array, e: Any) -> _Array:
         d, s = x - self.middle, self.s(e)
         small = np.abs(s * d) < 0.5
@@ -262,7 +272,7 @@ class _Offsets:
     def _between(self, x: _Array, e: float, f: float) -> "tuple[_Array, ...]":
         """The linear functions below and above ``z`` at ages ``x``, on the
         piece from ``e`` down to ``f`` (``f = 0`` is the end)."""
-        one, h = np.ones(x.size), self.s(f) - self.s(e)
+        one, h = np.ones(x.size), self.length(e, f)
         y = self.y(x, e)
         tangent = np.column_stack([one, y, self.dy(x, e) * h])
         if h == 0:
@@ -572,7 +582,7 @@ class _Offsets:
         s = self.s(e)
         beta = v[1] / s
         alpha = v[0] + beta * np.log(s)
-        return np.r_[self.middle - 1.0 / s, self.back(alpha, beta)]
+        return np.r_[self.offset(e), self.back(alpha, beta)]
 
 
 def _proven(at: Any, begin: _Array, inside: Any) -> "tuple | None":

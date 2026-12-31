@@ -190,6 +190,7 @@ _EXACT = replace(
     theorem="proofs/other_measures: Theorem 1",
 )
 _WITH_OFFSET = "proofs/other_measures: Theorem 2"
+_AT_THE_FIT = "proofs/other_measures: Theorem 3"
 
 
 def _best_offset(
@@ -197,8 +198,8 @@ def _best_offset(
 ) -> "tuple[float, MaximumCheck | None]":
     """The offset with the straightest plot, and what is proven of it:
     ``gamma``, or the better one that a look over every offset meets
-    (``plot_proof``). Where the plot is straighter the lower the offset there
-    is none, which is said."""
+    (``plot_proof``). Where no plot is as straight as that of the ages
+    themselves there is none, which is said."""
     found = straightest(dist, x, y, gamma, cap)
     if found is not None and found.exists and found.better is not None:
         gamma = found.better
@@ -208,15 +209,18 @@ def _best_offset(
     if found.exists is False:
         _warn_no_best_offset(dist, gamma)
         none = MaximumCheck.none(found.reason)
-        return gamma, replace(none, theorem=_WITH_OFFSET)
+        return gamma, replace(none, theorem=_AT_THE_FIT)
     if found.short_by is None or found.better is not None:
         # (a second look that still meets a better one settles nothing)
         said = MaximumCheck.exists(found.reason)
         return gamma, replace(said, theorem=_WITH_OFFSET)
-    why = "by a ceiling on the correlation over every offset"
+    why = (
+        "no offset gives a plot whose correlation is higher than the fit's by "
+        "more than the gap, by a ceiling on it over every offset"
+    )
     return gamma, replace(
         MaximumCheck.proven(found.short_by, why),
-        theorem="proofs/other_measures: Theorem 3",
+        theorem=_AT_THE_FIT,
         exists_theorem=_WITH_OFFSET,
     )
 
@@ -230,8 +234,8 @@ def _warn_no_best_offset(dist: Any, gamma: float) -> None:
     )
     warnings.warn(
         f"No best probability plot was found: the {dist.name}'s plot is "
-        "straighter the further gamma falls below the data, towards that of "
-        f"a {limit.name}, which no {dist.name} reaches. The reported gamma "
+        f"never as straight as that of a {limit.name}, which it only comes "
+        "nearer to as gamma falls further below the data. The reported gamma "
         f"({gamma:.4g}) and the other parameters are where the search "
         f"stopped; {advice}, or fit without the offset.",
         UserWarning,

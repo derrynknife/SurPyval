@@ -92,6 +92,41 @@ def test_a_ceiling_is_above_the_offsets_of_its_piece():
             assert np.all(paper.at(inner) <= top + 1e-12)
 
 
+@pytest.mark.parametrize(
+    "x, y, e, f",
+    [
+        ([0, 8e-25, 1, 2], [0, 0, 0.2, 0.2], 5e-17, 5e-24),
+        ([0, 2e-25, 5e-18, 1, 2], [-0.8, -0.8, -0.4, -0.1, 0.2], 4e-17, 1e-24),
+    ],
+)
+def test_a_ceiling_next_to_the_first_age(x, y, e, f):
+    # Here 1 - e and 1 - f are the same float. The length of the piece was
+    # their difference, 0, and the ceiling was below offsets of the piece
+    x, y = np.array(x, dtype=float), np.array(y, dtype=float)
+    paper = plot_proof._Paper(x, y, np.inf)
+    top = paper.ceilings(np.array([e]), np.array([f]))[0]
+    assert np.all(paper.at(np.geomspace(e, f, 500)) <= top + 1e-12)
+    found = straightest(sp.Weibull, x, y, -1.0)
+    own = _correlation(x, y, [-1.0])[0]
+    every = np.r_[
+        np.linspace(0.999, 0.01, 500), np.geomspace(0.01, 1e-60, 3000)
+    ]
+    assert paper.at(every).max() <= own + found.short_by + 1e-12
+
+
+@pytest.mark.parametrize("x", [[0, 1e-8, 1], [1, 1.00000001, 2]])
+@pytest.mark.parametrize("name", FAMILIES)
+def test_the_offset_is_never_the_first_age(name, x):
+    # Rounding put the best offset, closer to the first failure than a float
+    # can tell from it, at that failure itself
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        model = getattr(sp, name).fit(x, how="MPP", offset=True)
+    assert model.gamma < x[0]
+    assert np.all(np.isfinite(model.params))
+    assert model.maximum_exists
+
+
 def test_the_scale_of_the_offsets_is_the_offsets():
     x, y = _points(9)
     paper = plot_proof._Paper(x, y, np.inf)
@@ -143,6 +178,31 @@ def test_an_earlier_unit_found_failed_holds_the_offset():
     # nothing is claimed
     assert best > 1.0
     assert held.exists is None
+
+
+def test_a_cap_before_the_first_plotted_age():
+    # Next to the end the two ends of a piece are the same floats, and the
+    # ceiling came back as 1: nothing was settled, however short the piece
+    y = np.arange(5.0)
+    best = straightest(sp.Weibull, 5.0 + np.exp(y / 2.0), y, 5.0, cap=5.5)
+    assert best.exists and best.short_by < 1e-7
+    none = straightest(sp.Weibull, np.log1p(y), y, -9.0, cap=-0.1)
+    assert none.exists is False
+    x = [4.4, 5.3, 5.9, 7, 10.2, 10.7, 11.4, 14.5, 22]
+    c = [0, 1, 1, 0, 1, 0, 1, 0, 0]
+    model = sp.Weibull.fit(x, c=c, how="MPP", offset=True, heuristic="Modal")
+    assert model.maximum_check().status == "proven"
+
+
+def test_none_can_have_a_lower_peak():
+    # The correlation falls from that of the ages themselves, and has a peak
+    # nearer the first age all the same
+    x = np.array([2.3, 2.5, 16.2, 18.0, 22.6, 23.9])
+    y = sp.Weibull.mpp_y_transform((np.arange(1, 7) - 0.3) / 6.4)
+    r = _correlation(x, y, x[0] - np.geomspace(1e5, 1e-3, 400))
+    turns = np.diff(np.sign(np.diff(r)))
+    assert np.any(turns < 0) and r.max() < np.corrcoef(x, y)[0, 1]
+    assert straightest(sp.Weibull, x, y, 0.0).exists is False
 
 
 def test_a_line_and_how_far_it_is_above_the_least():

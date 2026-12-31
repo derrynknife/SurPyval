@@ -3806,7 +3806,7 @@ Other measures
      - Exact condition, *worked out, not checked by Lean*: :doc:`Theorem 2 </proofs/other_measures>`
      - More than one, the most not known, *argued*
      - Open
-     - At the fit, *worked out, not checked by Lean*: :doc:`Theorem 3 </proofs/other_measures>` (where there is a best offset, but for a plot whose best is past the age of a unit found failed earlier)
+     - At the fit, *proven*: :doc:`Theorem 3 </proofs/other_measures>` (where there is a best offset, but for a plot whose best is past the age of a unit found failed earlier)
      - ``univariate/parametric/fitters/plot_proof.py``
    * - ``AdditiveHazards``
      - Any that it takes, without a penalty
@@ -4115,7 +4115,8 @@ Other measures
 
 - **Weibull, LogNormal, LogLogistic, with how="MPP" and an offset** (Any that it takes)
 
-  - *Is there a best answer?* In part only. Lean has it for failures at three different ages or more (``offset_best_iff_first``, ``offset_best_iff_before``), and not that three are needed.
+  - *Is there a best answer?* In part only. Lean has it for failures at three different ages or more (``offset_best_iff_first``, ``offset_best_iff_before``), and not that three are needed. It has the rule by which a plot is known to have none (``offset_none``).
+  - *Is the fit in hand it?* ``offset_fit_proven_first``, ``offset_fit_proven_before``, ``offset_fit_within``
 
 Models that maximise nothing
 ----------------------------
