@@ -738,6 +738,9 @@ v0.37 (unreleased)
 
 **Fixed.**
 
+- **The Bofors steel data are ranges.** Weibull counted how many specimens had yielded by each
+  strength, and the description of ``load_bofors_steel`` said that every value is exact. It and the
+  examples now fit the ranges, and the fit with an offset is close to the one in Weibull's paper.
 - **Installing SurPyval installs** ``surpyval`` **alone.** The wheel also put the folders
   ``docs``, ``research``, ``scripts`` and ``stubs`` of the source repository into
   site-packages, where ``import scripts`` or ``import docs`` found them (#2527).

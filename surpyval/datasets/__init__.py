@@ -69,11 +69,14 @@ def load_bearing_failures() -> pd.DataFrame:
 def load_bofors_steel() -> pd.DataFrame:
     """
     Returns a Pandas DataFrame containing the data of
-    the tensile strength of Bofors Steel from [2]_.
+    the yield strength of Bofors Steel from [2]_, in kg/mm².
 
-    Grouped data in ten rows: ``x`` is the strength and ``n`` the number
-    of specimens with that strength, so pass the columns as ``x`` and
-    ``n``. Every value is an exact observation.
+    Grouped data in ten rows, of 389 specimens. Weibull counted how many
+    had yielded by each strength, so what is known of a specimen is a
+    range: ``n`` of them yielded by the strength ``x``, and not by the
+    ``x`` of the row before. Pass the two ends of each range, as in the
+    example. With ``x`` and ``n`` alone every specimen is taken to have
+    yielded at exactly ``x``, and the fit is another one.
 
     First 5 rows of the dataset:
 
@@ -98,6 +101,21 @@ def load_bofors_steel() -> pd.DataFrame:
         * - 4
           - 45.900
           - 63
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import surpyval
+    >>> from surpyval.datasets import load_bofors_steel
+    >>> df = load_bofors_steel()
+    >>> above = df["x"].shift(fill_value=-np.inf)
+    >>> model = surpyval.Weibull.fit(
+    ...     xl=above, xr=df["x"], n=df["n"], offset=True
+    ... )
+    >>> print(round(model.gamma, 2), model.params.round(2))
+    38.64 [7.64 2.92]
+
+    (Weibull has 38.57, 7.74 and 2.934 in the paper.)
 
     References
     ----------

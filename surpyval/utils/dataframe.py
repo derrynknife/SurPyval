@@ -446,26 +446,16 @@ class UnivariateDataFrameMixin:
 
         Examples
         --------
+        >>> import numpy as np
         >>> import surpyval as surv
         >>> from surpyval.datasets import load_bofors_steel
         >>> df = load_bofors_steel()
+        >>> df['above'] = df['x'].shift(fill_value=-np.inf)
         >>> model = surv.Weibull.fit_from_df(
-        ...     df, x_col='x', n_col='n', offset=True
+        ...     df, xl_col='above', xr_col='x', n_col='n', offset=True
         ... )
-        >>> print(model)
-        Parametric SurPyval Model
-        =========================
-        Distribution        : Weibull
-        Fitted by           : MLE
-        Maximum             : local. With an offset the likelihood has no
-                              highest point. These are the sensible estimates,
-                              and nothing is wrong with your data. how="MPS"
-                              has a highest point, where the data allow it.
-        Data                : 389 units: 389 events at 10 unique times
-        Offset (gamma)      : 39.76557772434183
-        Parameters          :
-             alpha: 7.141983615103902
-              beta: 2.62047590823775
+        >>> print(round(model.gamma, 2), model.params.round(2))
+        38.64 [7.64 2.92]
         >>> km = surv.KaplanMeier.fit_from_df(df, x_col='x', n_col='n')
         >>> km.sf([45, 48]).round(4)
         array([0.5861, 0.2571])
