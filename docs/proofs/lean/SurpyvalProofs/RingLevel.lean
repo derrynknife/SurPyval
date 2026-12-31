@@ -177,34 +177,52 @@ lemma level_between {φ u v : ℝ} (hu : 0 < u) (huv : u ≤ v) (best : ∀ b �
   obtain ⟨x, hx, e⟩ := intermediate_value_Icc' huv cont ⟨b.le, a.le⟩
   exact ⟨x, hx, _, Real.exp_pos _, (flat_iff φ).mpr ⟨hK x hx, e⟩⟩
 
-/-- **Theorem 4: from end to end.** The points `e 0 < e 1 < ... < e n` are given, and a set `A` of shapes, all those in the rings, on which every level point is between two neighbours `e i`, `e (i + 1)` that hold no other (`ring_settles`). Each stretch between neighbours is in `A`, or has no level point, or is a strip of `CurvePeaks`; and there is
-no level point before `e 0` or after `e n`. Then there are exactly as many peaks as stretches of the first and the last kind on which the slope goes from above 0 to below 0. -/
-theorem peaks_by_rings (e φ : ℕ → ℝ) {n : ℕ} (hn : 0 < n) (order : ∀ i < n, e i < e (i + 1)) (start : 0 < e 0) (small : ∀ b k, 0 < b → b < e 0 → 0 < k → ¬FlatAt rows b k) (large : ∀ b k, e n < b → 0 < k → ¬FlatAt rows b k)
-    (A : Set ℝ) (best : ∀ b ∈ A, HasBest rows b) (settled : ∀ b ∈ A, LevelAt rows b → ∃ i < n, b ∈ Ioo (e i) (e (i + 1)) ∧ OneLevel rows (e i) (e (i + 1)))
-    (strips : ∀ i < n, Icc (e i) (e (i + 1)) ⊆ A ∨ FirstKind rows (e i) (e (i + 1)) ∨ CurvedStrip rows (φ i) (e i) (e (i + 1))) :
-    {p : ℝ × ℝ | IsPeak rows p.1 p.2}.encard =
-      {i | i < n ∧ (Icc (e i) (e (i + 1)) ⊆ A ∨ CurvedStrip rows (φ i) (e i) (e (i + 1))) ∧ GoesOver rows (φ i) (e i) (e (i + 1))}.encard := by
-  have up : ∀ i j, i ≤ j → j ≤ n → e i ≤ e j := fun i j hij => by
+/-- **Theorem 4: from one end to another.** Points `e 0 < e 1 < ... < e N` are known, and a set `A` of shapes, all those in the rings, on which every level point is between two neighbours `e i`, `e (i + 1)` that hold no other (`ring_settles`). The stretch in question is from `e m` to `e n`; the rings can reach beyond it. Each stretch between neighbours there is in `A`,
+or has no level point, or is a strip of `CurvePeaks`. Then there are exactly as many peaks with a shape from `e m` to `e n` as stretches of the first and the last kind on which the slope goes from above 0 to below 0. -/
+theorem peaks_in_rings (e φ : ℕ → ℝ) {m n N : ℕ} (hn : m < n) (hN : n ≤ N) (order : ∀ i < N, e i < e (i + 1)) (start : 0 < e m)
+    (A : Set ℝ) (best : ∀ b ∈ A, HasBest rows b) (settled : ∀ b ∈ A, LevelAt rows b → ∃ i < N, b ∈ Ioo (e i) (e (i + 1)) ∧ OneLevel rows (e i) (e (i + 1)))
+    (strips : ∀ i, m ≤ i → i < n → Icc (e i) (e (i + 1)) ⊆ A ∨ FirstKind rows (e i) (e (i + 1)) ∨ CurvedStrip rows (φ i) (e i) (e (i + 1))) :
+    {p : ℝ × ℝ | IsPeak rows p.1 p.2 ∧ p.2 ∈ Icc (e m) (e n)}.encard =
+      {i | m ≤ i ∧ i < n ∧ (Icc (e i) (e (i + 1)) ⊆ A ∨ CurvedStrip rows (φ i) (e i) (e (i + 1))) ∧ GoesOver rows (φ i) (e i) (e (i + 1))}.encard := by
+  have up : ∀ i j, i ≤ j → j ≤ N → e i ≤ e j := fun i j hij => by
     induction j, hij using Nat.le_induction with
     | base => exact fun _ => le_rfl
     | succ j _ ih => exact fun hj => (ih (by omega)).trans (order j (by omega)).le
   -- a stretch in the rings with a level point holds one
-  have single : ∀ i < n, Icc (e i) (e (i + 1)) ⊆ A → ∀ b ∈ Icc (e i) (e (i + 1)), LevelAt rows b → OneLevel rows (e i) (e (i + 1)) := fun i hi sub b hb l => by
+  have single : ∀ i < N, Icc (e i) (e (i + 1)) ⊆ A → ∀ b ∈ Icc (e i) (e (i + 1)), LevelAt rows b → OneLevel rows (e i) (e (i + 1)) := fun i hi sub b hb l => by
     obtain ⟨j, hj, k, o⟩ := settled b (sub hb) l
     rcases lt_trichotomy i j with c | c | c
     · have := up (i + 1) j c hj.le; linarith [hb.2, k.1]
     · rw [c]; exact o
     · have := up (j + 1) i c hi.le; linarith [hb.1, k.2]
-  refine peaks_by_stretches h e hn order small large _ (fun i hi g => ?_) fun i hi hno alpha beta hp hb => ?_
-  · rcases g.1 with k | k
-    · obtain ⟨b, hb, l⟩ := level_between h hs (start.trans_le (up 0 i (Nat.zero_le _) hi.le)) (order i hi).le (fun b hb => best b (k hb)) g.2
+  refine peaks_in_stretches e hn (fun i _ hi => order i (hi.trans_le hN)) _ (fun i hm hi g => ?_) fun i hm hi hno alpha beta hp hb => ?_
+  · have hi := hi.trans_le hN
+    rcases g.1 with k | k
+    · obtain ⟨b, hb, l⟩ := level_between h hs (start.trans_le (up m i hm hi.le)) (order i hi).le (fun b hb => best b (k hb)) g.2
       exact (peaks_on_one_level h hs (single i hi k b hb l)).1 g.2
     · exact (peaks_on_strip h hs k).1 g.2
   · have l : LevelAt rows beta := ⟨_, mul_pos hp.2.1 (Real.rpow_pos_of_pos hp.1 _), peak_flatAt h hp⟩
-    rcases strips i hi with k | k | k
-    · exact (peaks_on_one_level h hs (single i hi k beta hb l)).2 (fun g => hno ⟨Or.inl k, g⟩) _ _ hp hb
+    rcases strips i hm hi with k | k | k
+    · exact (peaks_on_one_level h hs (single i (hi.trans_le hN) k beta hb l)).2 (fun g => hno ⟨Or.inl k, g⟩) _ _ hp hb
     · obtain ⟨q, hq, f⟩ := l; exact k beta hb q hq f
     · exact (peaks_on_strip h hs k).2 (fun g => hno ⟨Or.inr k, g⟩) _ _ hp hb
+
+/-- **All the peaks**: with no level point before `e 0` or after `e n` there is no other. -/
+theorem peaks_by_rings (e φ : ℕ → ℝ) {n : ℕ} (hn : 0 < n) (order : ∀ i < n, e i < e (i + 1)) (start : 0 < e 0) (small : ∀ b k, 0 < b → b < e 0 → 0 < k → ¬FlatAt rows b k) (large : ∀ b k, e n < b → 0 < k → ¬FlatAt rows b k)
+    (A : Set ℝ) (best : ∀ b ∈ A, HasBest rows b) (settled : ∀ b ∈ A, LevelAt rows b → ∃ i < n, b ∈ Ioo (e i) (e (i + 1)) ∧ OneLevel rows (e i) (e (i + 1)))
+    (strips : ∀ i < n, Icc (e i) (e (i + 1)) ⊆ A ∨ FirstKind rows (e i) (e (i + 1)) ∨ CurvedStrip rows (φ i) (e i) (e (i + 1))) :
+    {p : ℝ × ℝ | IsPeak rows p.1 p.2}.encard =
+      {i | i < n ∧ (Icc (e i) (e (i + 1)) ⊆ A ∨ CurvedStrip rows (φ i) (e i) (e (i + 1))) ∧ GoesOver rows (φ i) (e i) (e (i + 1))}.encard := by
+  have := peaks_in_rings h hs e φ hn le_rfl order start A best settled fun i _ => strips i
+  simp only [Nat.zero_le, true_and] at this
+  rw [← this]
+  congr 1
+  ext q
+  refine ⟨fun hq => ⟨hq, ?_⟩, fun hq => hq.1⟩
+  have hq : IsPeak rows q.1 q.2 := hq
+  have flat := peak_flatAt h hq
+  have k0 : 0 < q.2 * q.1 ^ (-q.2) := mul_pos hq.2.1 (Real.rpow_pos_of_pos hq.1 _)
+  exact ⟨by by_contra hc; exact small _ _ hq.2.1 (not_le.mp hc) k0 flat, by by_contra hc; exact large _ _ (not_le.mp hc) k0 flat⟩
 
 end ends
 

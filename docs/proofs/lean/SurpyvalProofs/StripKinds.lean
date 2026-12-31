@@ -305,10 +305,8 @@ theorem third_is_curved {φ u v L R : ℝ} (hs : ∃ row ∈ rows, row.Says) (hu
       have := end_sign h hs HR hk h0 φ
       by_contra hc; nlinarith [not_lt.mp hc]
 
-/-- **Theorem 18 (d), the first half.** Every row known to have failed has a window that ends, and `σ < 0` all over the strip. -/
-theorem first_by_start {u v : ℝ} (hu : 0 < u) (win : ∀ row ∈ rows, row.Gone → row.r ≠ ⊤) (neg : ∀ b ∈ Icc u v, startSlope rows b < 0) : FirstKind rows u v := by
-  rintro b hb k hk ⟨h0, -⟩
-  have b0 := hu.trans_le hb.1
+/-- Every row known to have failed has a window that ends. Then at every scale the slope in `log k` is at most `k σ`, by the concavity. -/
+lemma rate_below_start {b k : ℝ} (b0 : 0 < b) (hk : 0 < k) (win : ∀ row ∈ rows, row.Gone → row.r ≠ ⊤) : rateSum rows b k ≤ k * startSlope rows b := by
   have shut : ∀ row ∈ rows, ¬row.FailedOpen := fun row hr ⟨e, g⟩ => win row hr g e
   have bal : sumRows rows (Row.balance b) = b * startSlope rows b := by
     unfold startSlope
@@ -334,16 +332,22 @@ theorem first_by_start {u v : ℝ} (hu : 0 < u) (win : ∀ row ∈ rows, row.Gon
         | coe q => simp only [h1, gEnd_coe]; field_simp; ring
   have near := tendsto_sumRows (U := 𝓝[>] (0:ℝ)) (F := fun row x => row.inRate b (x * b) / x) fun row hr => row_near (h row hr) b0 (shut row hr)
   have x0 : 0 < k / b := div_pos hk b0
-  have flat : (sumRows rows fun row => row.inRate b (k / b * b) / (k / b)) = 0 := by
+  have flat : (sumRows rows fun row => row.inRate b (k / b * b) / (k / b)) = rateSum rows b k / (k / b) := by
     rw [div_mul_cancel₀ _ b0.ne']
-    have : (sumRows rows fun row => row.inRate b k / (k / b)) = rateSum rows b k / (k / b) := by
-      unfold sumRows rateSum sumRows; simp only [div_eq_mul_inv]; rw [List.sum_map_mul_right]
-    rw [this, show rateSum rows b k = 0 from h0, zero_div]
-  have : 0 ≤ sumRows rows (Row.balance b) := by
+    unfold sumRows rateSum sumRows; simp only [div_eq_mul_inv]; rw [List.sum_map_mul_right]
+  have : rateSum rows b k / (k / b) ≤ sumRows rows (Row.balance b) := by
     refine ge_of_tendsto near ?_
     filter_upwards [Ioo_mem_nhdsGT x0] with y hy
     rw [← flat]; exact slope_anti h b0 hy.1 hy.2.le
-  rw [bal] at this
+  rw [bal, div_le_iff₀ x0] at this
+  calc rateSum rows b k ≤ _ := this
+    _ = _ := by have := b0.ne'; field_simp
+
+/-- **Theorem 18 (d), the first half.** Every row known to have failed has a window that ends, and `σ < 0` all over the strip. -/
+theorem first_by_start {u v : ℝ} (hu : 0 < u) (win : ∀ row ∈ rows, row.Gone → row.r ≠ ⊤) (neg : ∀ b ∈ Icc u v, startSlope rows b < 0) : FirstKind rows u v := by
+  rintro b hb k hk ⟨h0, -⟩
+  have := rate_below_start h (hu.trans_le hb.1) hk win
+  rw [show rateSum rows b k = 0 from h0] at this
   nlinarith [neg b hb]
 
 /-- **Theorem 18 (d), the second half.** At the rate `K b`, any function of the shape, the slope in `log k` is below 0, and up to it the slope with the hazard at the age `e ^ τ` held is not 0. -/

@@ -209,67 +209,78 @@ theorem peaks_on_one_level {φ u v : ℝ} (hC : OneLevel rows u v) :
         exact up x ⟨(hi.1.trans hx.1).le, (hx.2.trans hb2.2).le⟩ hx.1
       exact lt_asymm (less hb3.ne') (m ⟨le_rfl, hb3.le⟩ ⟨hb3.le, le_rfl⟩ hb3)
 
+omit h hs in
+/-- **The peaks are the stretches that go over**, from one point to another. The shapes from `e m` to `e n` are cut into stretches, and `G` says of each whether it holds a peak. If it does there is one, inside; if not there is none. Then there are as many peaks with a shape from `e m` to `e n` as there are stretches with `G`. -/
+theorem peaks_in_stretches (e : ℕ → ℝ) {m n : ℕ} (hn : m < n) (order : ∀ i, m ≤ i → i < n → e i < e (i + 1))
+    (G : ℕ → Prop) (goes : ∀ i, m ≤ i → i < n → G i → ∃ alpha beta, IsPeak rows alpha beta ∧ beta ∈ Ioo (e i) (e (i + 1)) ∧ ∀ a b, IsPeak rows a b → b ∈ Icc (e i) (e (i + 1)) → a = alpha ∧ b = beta)
+    (none : ∀ i, m ≤ i → i < n → ¬G i → ∀ alpha beta, IsPeak rows alpha beta → beta ∉ Icc (e i) (e (i + 1))) :
+    {p : ℝ × ℝ | IsPeak rows p.1 p.2 ∧ p.2 ∈ Icc (e m) (e n)}.encard = {i | m ≤ i ∧ i < n ∧ G i}.encard := by
+  classical
+  have up : ∀ i j, m ≤ i → i ≤ j → j ≤ n → e i ≤ e j := fun i j hi hij => by
+    induction j, hij using Nat.le_induction with
+    | base => exact fun _ => le_rfl
+    | succ j _ ih => exact fun hj => (ih (by omega)).trans (order j (by omega) (by omega)).le
+  have ex : ∀ i, ∃ p : ℝ × ℝ, i ∈ {i | m ≤ i ∧ i < n ∧ G i} →
+      IsPeak rows p.1 p.2 ∧ p.2 ∈ Ioo (e i) (e (i + 1)) ∧ ∀ a b, IsPeak rows a b → b ∈ Icc (e i) (e (i + 1)) → a = p.1 ∧ b = p.2 := fun i => by
+    by_cases hi : i ∈ {i | m ≤ i ∧ i < n ∧ G i}
+    · obtain ⟨a, b, h1, h2, h3⟩ := goes i hi.1 hi.2.1 hi.2.2
+      exact ⟨(a, b), fun _ => ⟨h1, h2, h3⟩⟩
+    · exact ⟨(0, 0), fun h => absurd h hi⟩
+  choose p hp using ex
+  have im : {p : ℝ × ℝ | IsPeak rows p.1 p.2 ∧ p.2 ∈ Icc (e m) (e n)} = p '' {i | m ≤ i ∧ i < n ∧ G i} := by
+    ext q
+    constructor
+    · rintro ⟨hq, lo, hi⟩
+      have find : ∀ k, m ≤ k → k ≤ n → q.2 ≤ e k → (∃ i, m ≤ i ∧ i < k ∧ q.2 ∈ Icc (e i) (e (i + 1))) ∨ q.2 = e m := fun k hk => by
+        induction k, hk using Nat.le_induction with
+        | base => exact fun _ hm => Or.inr (le_antisymm hm lo)
+        | succ k hk ih =>
+          intro hm hq'
+          rcases le_total q.2 (e k) with c | c
+          · rcases ih (by omega) c with ⟨i, h0, hi, k⟩ | k
+            · exact Or.inl ⟨i, h0, by omega, k⟩
+            · exact Or.inr k
+          · exact Or.inl ⟨k, hk, by omega, c, hq'⟩
+      obtain ⟨i, h0, hin, hi⟩ : ∃ i, m ≤ i ∧ i < n ∧ q.2 ∈ Icc (e i) (e (i + 1)) := by
+        rcases find n hn.le le_rfl hi with k | k
+        · exact k
+        · exact ⟨m, le_rfl, hn, k.ge, k.le.trans (order m le_rfl hn).le⟩
+      have hG : G i := by by_contra hc; exact none i h0 hin hc _ _ hq hi
+      refine ⟨i, ⟨h0, hin, hG⟩, ?_⟩
+      obtain ⟨e1, e2⟩ := (hp i ⟨h0, hin, hG⟩).2.2 _ _ hq hi
+      exact (Prod.ext e1 e2).symm
+    · rintro ⟨i, hi, rfl⟩
+      have := (hp i hi).2.1
+      exact ⟨(hp i hi).1, (up m i le_rfl hi.1 hi.2.1.le).trans this.1.le, this.2.le.trans (up (i + 1) n (by have := hi.1; omega) hi.2.1 le_rfl)⟩
+  have inj : InjOn p {i | m ≤ i ∧ i < n ∧ G i} := by
+    have apart : ∀ i j, i < j → j < n → i ∈ {i | m ≤ i ∧ i < n ∧ G i} → j ∈ {i | m ≤ i ∧ i < n ∧ G i} → p i ≠ p j := fun i j hij hj hi hj' e' => by
+      have h1 := (hp i hi).2.1.2
+      have h2 := (hp j hj').2.1.1
+      have h3 := up (i + 1) j (by have := hi.1; omega) hij hj.le
+      rw [e'] at h1; linarith
+    intro i hi j hj e'
+    rcases lt_trichotomy i j with k | k | k
+    · exact absurd e' (apart i j k hj.2.1 hi hj)
+    · exact k
+    · exact absurd e'.symm (apart j i k hi.2.1 hj hi)
+  rw [im, inj.encard_image]
+
 omit hs in
-/-- **The peaks are the stretches that go over.** The shapes from `e 0` to `e n` are cut into `n` stretches, and `G` says of each whether it holds a peak. If it does there is one, inside; if not there is none; and there is none
-before `e 0` or after `e n`. Then there are as many peaks as there are stretches with `G`. -/
+/-- With no level point before the first end or after the last, these are all the peaks. -/
 theorem peaks_by_stretches (e : ℕ → ℝ) {n : ℕ} (hn : 0 < n) (order : ∀ i < n, e i < e (i + 1)) (small : ∀ b k, 0 < b → b < e 0 → 0 < k → ¬FlatAt rows b k) (large : ∀ b k, e n < b → 0 < k → ¬FlatAt rows b k)
     (G : ℕ → Prop) (goes : ∀ i < n, G i → ∃ alpha beta, IsPeak rows alpha beta ∧ beta ∈ Ioo (e i) (e (i + 1)) ∧ ∀ a b, IsPeak rows a b → b ∈ Icc (e i) (e (i + 1)) → a = alpha ∧ b = beta)
     (none : ∀ i < n, ¬G i → ∀ alpha beta, IsPeak rows alpha beta → beta ∉ Icc (e i) (e (i + 1))) :
     {p : ℝ × ℝ | IsPeak rows p.1 p.2}.encard = {i | i < n ∧ G i}.encard := by
-  classical
-  have ex : ∀ i, ∃ p : ℝ × ℝ, i ∈ {i | i < n ∧ G i} →
-      IsPeak rows p.1 p.2 ∧ p.2 ∈ Ioo (e i) (e (i + 1)) ∧ ∀ a b, IsPeak rows a b → b ∈ Icc (e i) (e (i + 1)) → a = p.1 ∧ b = p.2 := fun i => by
-    by_cases hi : i ∈ {i | i < n ∧ G i}
-    · obtain ⟨a, b, h1, h2, h3⟩ := goes i hi.1 hi.2
-      exact ⟨(a, b), fun _ => ⟨h1, h2, h3⟩⟩
-    · exact ⟨(0, 0), fun h => absurd h hi⟩
-  choose p hp using ex
-  have im : {p : ℝ × ℝ | IsPeak rows p.1 p.2} = p '' {i | i < n ∧ G i} := by
-    ext q
-    constructor
-    · intro hq
-      have hq : IsPeak rows q.1 q.2 := hq
-      have flat := peak_flatAt h hq
-      have k0 : 0 < q.2 * q.1 ^ (-q.2) := mul_pos hq.2.1 (rpow_pos_of_pos hq.1 _)
-      have lo : e 0 ≤ q.2 := by by_contra hc; exact small _ _ hq.2.1 (not_le.mp hc) k0 flat
-      have hi : q.2 ≤ e n := by by_contra hc; exact large _ _ (not_le.mp hc) k0 flat
-      have find : ∀ m ≤ n, q.2 ≤ e m → (∃ i < m, q.2 ∈ Icc (e i) (e (i + 1))) ∨ q.2 = e 0 := fun m => by
-        induction m with
-        | zero => exact fun _ hm => Or.inr (le_antisymm hm lo)
-        | succ m ih =>
-          intro hm hq'
-          rcases le_total q.2 (e m) with c | c
-          · rcases ih (by omega) c with ⟨i, hi, k⟩ | k
-            · exact Or.inl ⟨i, by omega, k⟩
-            · exact Or.inr k
-          · exact Or.inl ⟨m, by omega, c, hq'⟩
-      have : ∃ i < n, q.2 ∈ Icc (e i) (e (i + 1)) := by
-        rcases find n le_rfl hi with k | k
-        · exact k
-        · exact ⟨0, hn, k.ge, k.le.trans (order 0 hn).le⟩
-      obtain ⟨i, hin, hi⟩ := this
-      have hG : G i := by by_contra hc; exact none i hin hc _ _ hq hi
-      refine ⟨i, ⟨hin, hG⟩, ?_⟩
-      obtain ⟨e1, e2⟩ := (hp i ⟨hin, hG⟩).2.2 _ _ hq hi
-      exact (Prod.ext e1 e2).symm
-    · rintro ⟨i, hi, rfl⟩
-      exact (hp i hi).1
-  have inj : InjOn p {i | i < n ∧ G i} := by
-    have up : ∀ i j, i ≤ j → j ≤ n → e i ≤ e j := fun i j hij => by
-      induction j, hij using Nat.le_induction with
-      | base => exact fun _ => le_rfl
-      | succ j _ ih => exact fun hj => (ih (by omega)).trans (order j (by omega)).le
-    have apart : ∀ i j, i < j → j < n → i ∈ {i | i < n ∧ G i} → j ∈ {i | i < n ∧ G i} → p i ≠ p j := fun i j hij hj hi hj' e' => by
-      have h1 := (hp i hi).2.1.2
-      have h2 := (hp j hj').2.1.1
-      have h3 := up (i + 1) j hij hj.le
-      rw [e'] at h1; linarith
-    intro i hi j hj e'
-    rcases lt_trichotomy i j with k | k | k
-    · exact absurd e' (apart i j k hj.1 hi hj)
-    · exact k
-    · exact absurd e'.symm (apart j i k hi.1 hj hi)
-  rw [im, inj.encard_image]
+  have := peaks_in_stretches e hn (fun i _ => order i) G (fun i _ => goes i) fun i _ => none i
+  simp only [Nat.zero_le, true_and] at this
+  rw [← this]
+  congr 1
+  ext q
+  refine ⟨fun hq => ⟨hq, ?_⟩, fun hq => hq.1⟩
+  have hq : IsPeak rows q.1 q.2 := hq
+  have flat := peak_flatAt h hq
+  have k0 : 0 < q.2 * q.1 ^ (-q.2) := mul_pos hq.2.1 (rpow_pos_of_pos hq.1 _)
+  exact ⟨by by_contra hc; exact small _ _ hq.2.1 (not_le.mp hc) k0 flat, by by_contra hc; exact large _ _ (not_le.mp hc) k0 flat⟩
 
 /-- **The peaks by brackets.** Each stretch between two ends has no level point, or one, or is a strip of the third kind of `CurvePeaks`; and there is none before the first end or after the last. Then there are exactly as many peaks
 as stretches of the last two sorts on which the slope of the curve goes from above 0 to below 0. -/
