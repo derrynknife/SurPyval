@@ -7,7 +7,8 @@ Each page of theorems that is in Lean has a note,
 Lean theorems that say it, their files, and what they leave out. A note counts
 only with the line ``Read: READY at <commit>``, which says that somebody who
 did not write it has compared the statements with the page and the package.
-Steps::
+A note of some of the page's families has their names on a line
+``Families: Weibull``, and is called ``<page>_<part>.md``. Steps::
 
     python scripts/lean_notes.py           # write the entries, and tell
     python scripts/lean_notes.py --check   # fail if there is anything to do
@@ -35,6 +36,7 @@ LIST = ROOT / "surpyval" / "utils" / "theorems.py"
 BEGIN = "    # (written by scripts/lean_notes.py from the notes: begin)\n"
 END = "    # (end: written by scripts/lean_notes.py)\n"
 READY = re.compile(r"(?m)^\W*Read:\W+READY at (?P<commit>[0-9a-f]{7,40})\b")
+FAMILIES = re.compile(r"(?m)^\W*Families:\W+(?P<names>[\w (),]+?)[*.\s]*$")
 #: The name of a theorem at the start of a cell, and a part of it
 NAME = re.compile(
     r"\W*(?P<name>(?:Theorem|Lemma|Corollary|Proposition) "
@@ -180,6 +182,12 @@ def page_of(note: Path) -> Path:
     return docs / "proofs" / f"{name}.rst"
 
 
+def families(text: str) -> str:
+    """The families that a note is of; none where it is of all."""
+    named = FAMILIES.search(text)
+    return " ".join(re.split(r",\s*", named["names"])) if named else ""
+
+
 def read(note: Path) -> tuple[dict[str, tuple[list[str], str]], list[str]]:
     """The entries of a page from its ``note``, and what is wrong with it."""
     page, text = note.stem, note.read_text(encoding="utf-8")
@@ -242,21 +250,25 @@ def _quoted(text: str, indent: str) -> list[str]:
     return out
 
 
-def block(pages: dict[str, list[dict[str, tuple[list[str], str]]]]) -> str:
-    """The entries as Python."""
+def block(
+    pages: "dict[str, list[tuple[str, dict[str, tuple[list[str], str]]]]]",
+) -> str:
+    """The entries as Python, those of each note after its families."""
     out = [BEGIN]
     for page, notes in sorted(pages.items()):
         # (a page with two notes has an entry of each)
         theorems: dict[str, list] = {}
-        for note in notes:
+        for of, note in notes:
             for name, found in note.items():
-                theorems.setdefault(name, []).append(found)
+                theorems.setdefault(name, []).append((of, *found))
         out.append(f"    {json.dumps(page)}: {{\n")
         for name, each in theorems.items():
             out.append(f"        {json.dumps(name)}: (\n")
-            for by, left in each:
+            for of, by, left in each:
                 out.append("            _in_lean(\n")
                 out.append("\n".join(_quoted(" ".join(by), " " * 16)) + ",\n")
+                if of:
+                    out.append(f"                of={json.dumps(of)},\n")
                 if left:
                     said = "\n".join(_quoted(left, " " * 20))
                     out.append(f"                but=(\n{said}\n")
@@ -271,7 +283,8 @@ def main(argv: "list[str] | None" = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true")
     asked = parser.parse_args(argv)
-    pages: dict[str, list[dict[str, tuple[list[str], str]]]] = {}
+    pages: "dict[str, list[tuple[str, dict[str, tuple[list[str], str]]]]]"
+    pages = {}
     told: list[str] = []
     for note in sorted((LEAN / "notes").glob("*.md")):
         found, wrong = read(note)
@@ -279,7 +292,8 @@ def main(argv: "list[str] | None" = None) -> int:
         if found:
             at = page_of(note).relative_to(ROOT / "docs")
             page = at.with_suffix("").as_posix()
-            pages.setdefault(page, []).append(found)
+            of = families(note.read_text(encoding="utf-8"))
+            pages.setdefault(page, []).append((of, found))
     old = LIST.read_text(encoding="utf-8")
     before, rest = old.split(BEGIN)
     new = before + block(pages) + rest.split(END, 1)[1]

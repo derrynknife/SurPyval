@@ -106,6 +106,13 @@ Checked by Lean, for any data of the kind named:
        of several peaks is known
    * - Weibull
      - Any censoring, any truncation
+     - Which data have a best answer: comparisons of the ages say that there is one, or
+       that there is none, and for all other data there is one exactly if some Weibull is as
+       likely as a number that is worked out from the data. A fit that is proves that there
+       is one; that none is, is left to a search that Lean has not checked
+       (:doc:`proofs/truncated`)
+   * - Weibull
+     - Any censoring, any truncation
      - When there is more than one peak; what two equally high peaks must satisfy; and,
        for two groups that were each inspected once, exactly which data have two
        (:doc:`proofs/equal_peaks`)

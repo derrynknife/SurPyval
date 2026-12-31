@@ -32,6 +32,11 @@ nor a Normal with a `Power` life, nor a LogNormal with a `Linear` one.
 | There is a single best answer exactly if, besides, the units found failed have the higher mean log age. | Units found failed and units still running only, no truncation | `best_iff_only_censored` | `Existence.lean` |
 | There is a best answer exactly if no one age explains every row. | Failures at known ages and units still running, late entry, some unit watched from the start | `best_iff_from_start` | `LateEntry.lean` |
 | There is one exactly if, besides, the mean log age of the failures is later than the middle of the time watched. | The same, but every unit came late | `best_iff_late` | `LateEntry.lean` |
+| **Which truncated data have a best answer.** Comparisons of the ages say that there is one, or that there is none; for all other data there is one exactly if some Weibull is at least as likely as a number that is worked out from the rows. | Any rows, any truncation; some row says something | `truncated_weibull` | `TruncatedWeibull.lean` |
+| That number is the least that Weibulls near no Weibull at all end below, and some come as near to it as one likes. | The same | `ends_at_most_number`, `ends_at_number` | `TruncatedBest.lean` |
+| A Weibull at least as likely as the number proves that there is a best answer. | Any rows, any truncation | `best_of_reaches` | `TruncatedBest.lean` |
+| Four things that can be read off the rows are enough for a best answer; they hold exactly if the number is minus infinity. | Any rows, any truncation | `best_of_four`, `number_bot_iff` | `TruncatedBest.lean` |
+| There is none if one age explains every row (with a failure at a known age, or some room about the age); if the ranges only touch at one age, in windows that nest; or if a law spread ever wider explains every row. | Any rows, any truncation; some row says something | `none_at_one_age`, `none_if_touch`, `none_if_spread_out` | `TruncatedBest.lean`, `TruncatedTouch.lean` |
 | If one Weibull is more likely than all with either of two shapes, and its shape is between them, there is a peak between them. | Any rows, any truncation, if every shape has a best scale | `exists_peak_between` | `Between.lean` |
 | There is no limit to the number of peaks: for every `K` some data give at least `K`. | Units found failed and units still running, some in windows closed on both sides | `many_peaks` | `ManyPeaks.lean` |
 | 200 given units have at least three peaks. | The table of Theorem 7 of `counting_peaks.rst` | `three_peaks` | `ThreePeaks.lean` |
@@ -573,6 +578,8 @@ What was tried and found: [`notes/weibull_direct_regressions.md`](notes/weibull_
 - `SurpyvalProofs/EveryLimit.lean`: **every limit of the likelihood of a Weibull regression**, Theorem 18 of `truncated_regressions.rst`, with its Lemma 20 (`way_behind`), and from it Theorems 14
   and 16, the first part of Corollary 9, and Corollary 11 (a). `atRow r k` is the page's `x' k`. The three ways are `IsRareWay`, `IsFlatWay` and `IsSteepWay`, and their limits `rareLimit`,
   `flatLimit` and `steepLimit`. For one sample, without covariates, the regression has none (`p = 0`).
+- `SurpyvalProofs/TruncatedLaws.lean`, `TruncatedLimits.lean`, `TruncatedBest.lean`, `TruncatedTouch.lean`, `TruncatedBeside.lean`, `TruncatedCurves.lean` and `TruncatedWeibull.lean`: Theorems 1 to
+  6 of `truncated.rst` with its corollaries, for the Weibull. `numberToBeat` is the page's `B`. `notes/truncated_weibull.md` has them one by one, and how the statements read.
 - `SurpyvalProofs/NormalHazard.lean`: the hazard of the normal law. It rises at a rate between 0 and 1, its log is concave, and it is convex
   (Sampford's inequality); and what it is far out.
 - `SurpyvalProofs/LateNormal.lean`: Theorem 7 of `truncated.rst` for the LogNormal, with Corollary 2, on the rows of `LateEntry.lean`
