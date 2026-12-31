@@ -334,6 +334,46 @@ _LEAN: "dict[str, dict[str, tuple[InLean, ...]]]" = {
             _in_lean("reliability_limits nelson_aalen_limit_larger"),
         ),
     },
+    "proofs/offsets_mixtures": {
+        "Theorem 1": (_in_lean("offsetLogLik_less", _ONE, "(b)"),),
+        "Theorem 5": (
+            _in_lean("offset_no_limit offset_climbs offset_no_best", _ONE),
+        ),
+        "Theorem 8a": (
+            _in_lean("offset_stationary_is_best offset_stationary_side"),
+        ),
+        "Theorem 10a": (_in_lean("offset_peak_side", but="(a), (b)"),),
+        "Theorem 10b": (
+            _in_lean(
+                "any_shape_falls",
+                but="from which offset on the likelihood falls all the way",
+            ),
+        ),
+        "Theorem 11": (
+            _in_lean(
+                "cells_counted cell_holds_one offset_peaks_counted "
+                "offset_profile_peaks",
+                _ONE,
+                "Theorem 10, and how far a fit is below the highest peak",
+            ),
+        ),
+        "Theorem 11a": (
+            _in_lean(
+                "offset_guarantee offset_upper_limit offset_best_exists "
+                "offset_exponentials offset_guarantee_followed "
+                "offset_peak_shape",
+                but="when the Gumbels are no higher than the Exponentials",
+            ),
+        ),
+        "Theorem 11b": (
+            _in_lean(
+                "offset_peaks_counted_borders any_shape_guarantee "
+                "any_shape_upper_limit any_shape_best_exists",
+                but="the cells with G below 0, Theorems 9b, 10 and 10a and "
+                "how far a fit is below the highest peak in (a)",
+            ),
+        ),
+    },
     "proofs/other_measures": {
         "Theorem 1": (
             _in_lean(

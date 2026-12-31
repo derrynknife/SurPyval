@@ -292,6 +292,8 @@ def test_a_row_is_proven_for_every_model_that_it_names():
     """A Lean theorem about some families proves nothing of another."""
     for row in ROWS:
         models = re.sub(r", with .*", "", row["models"]).replace("`", "")
+        # (the theorems named are about the option)
+        models = models.removeprefix("With an offset: ")
         for statement, names in row.get("lean", {}).items():
             entries = [
                 each

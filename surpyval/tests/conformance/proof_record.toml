@@ -2168,6 +2168,12 @@ fit = [
     "proofs/offsets_mixtures: Theorem 11b",
 ]
 
+[row.lean]
+none = ["offset_no_limit"]
+
+[row.lean_part]
+fit = "Lean has the guarantee (``offset_guarantee``): no offset Weibull with a shape of 1 or more is above a fit that is at least as high as every peak, every Exponential with an offset and every Gumbel. It has too that the peaks are counted by the cells (``offset_peaks_counted``, ``offset_peaks_counted_borders``). That the cells of the data are as that count asks, and how high the peaks, the best Exponential and the best Gumbel are, is worked out with enclosures, by bounds that Lean does not have."
+
 [[row]]
 section = "One sample, with an option"
 models = "With an offset: Weibull"
@@ -2207,6 +2213,9 @@ fit = [
     "proofs/offsets_mixtures: Theorem 11",
     "proofs/offsets_mixtures: Theorem 11b",
 ]
+
+[row.lean_part]
+fit = "Lean has the guarantee (``any_shape_guarantee``), where a unit failed later than the first age by which one is known to have failed (at a known age, or in a range that starts after it): no offset Weibull of any shape is above a fit that is at least as high as every peak and every Gumbel. It has too that the peaks are counted by the cells (``offset_peaks_counted``, ``offset_peaks_counted_borders``). That the cells of the data are as that count asks, and how high the peaks and the best Gumbel are, is worked out with enclosures, by bounds that Lean does not have."
 
 [[row]]
 section = "One sample, with an option"
@@ -2249,6 +2258,12 @@ fit = [
     "proofs/offsets_mixtures: Theorem 11a",
     "proofs/offsets_mixtures: Theorem 11b",
 ]
+
+[row.lean]
+none = ["offset_no_limit"]
+
+[row.lean_part]
+fit = "Lean has the guarantee (``offset_guarantee``): no offset Weibull with a shape of 1 or more is above a fit that is at least as high as every peak with a shape above 1, every Exponential with an offset and every Gumbel. That every such peak was found, and how high the peaks, the best Exponential and the best Gumbel are, is worked out with enclosures, by bounds that Lean does not have."
 
 [[row]]
 section = "One sample, with an option"

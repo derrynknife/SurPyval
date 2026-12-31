@@ -6,9 +6,15 @@ Proofs: Offsets, a Known Hazard Ratio, Mixtures and a Cured Share
 .. What Lean has, written by scripts/proof_record.py: edit LEAN in
    surpyval/utils/theorems.py
 
-**Not checked by Lean.** What this page shows is worked out here, and Lean has not
-checked it, also where this page calls it proven. :doc:`/What Is Proven` says what the
-difference is.
+**Checked by Lean in part.** In Lean: Theorem 8a. In Lean with limits: Theorem 1 (for
+``Weibull``, left out: (b)); Theorem 5 (for ``Weibull``); Theorem 10a (left out: (a),
+(b)); Theorem 10b (left out: from which offset on the likelihood falls all the way);
+Theorem 11 (for ``Weibull``, left out: Theorem 10, and how far a fit is below the
+highest peak); Theorem 11a (left out: when the Gumbels are no higher than the
+Exponentials); Theorem 11b (left out: the cells with G below 0, Theorems 9b, 10 and 10a
+and how far a fit is below the highest peak in (a)). Everything else is worked out here,
+and Lean has not checked it, also where this page calls it proven. :doc:`/What Is
+Proven` says what the difference is.
 
 .. (the end of what Lean has)
 
