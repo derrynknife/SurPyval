@@ -41,6 +41,43 @@ lemma taylor_two {F F1 F2 : ℂ → ℂ} {r T : ℝ} (d1 : ∀ u, ‖u‖ ≤ r 
         _ = _ := by ring) (right_mem_Icc.mpr zero_le_one)
   simpa using this
 
+/-- The same along a real line: on an arc of the half length `ε` about `θ₀` a function is within `ε ^ 2 M / 2` of its tangent. -/
+lemma near_tangent {F F1 F2 : ℝ → ℂ} {θ₀ ε M : ℝ} (d1 : ∀ θ, |θ - θ₀| ≤ ε → HasDerivAt F (F1 θ) θ) (d2 : ∀ θ, |θ - θ₀| ≤ ε → HasDerivAt F1 (F2 θ) θ) (hM : ∀ θ, |θ - θ₀| ≤ ε → ‖F2 θ‖ ≤ M) {θ : ℝ} (hθ : |θ - θ₀| ≤ ε) :
+    ‖F θ - (F θ₀ + (θ - θ₀ : ℝ) * F1 θ₀)‖ ≤ 1 / 2 * ε ^ 2 * M := by
+  have e0 : 0 ≤ ε := (abs_nonneg _).trans hθ
+  have M0 : 0 ≤ M := (norm_nonneg _).trans (hM θ₀ (by simpa using e0))
+  have one : ∀ x, |x - θ₀| ≤ |θ - θ₀| → ‖F1 x - F1 θ₀‖ ≤ M * |x - θ₀| := fun x hx => by
+    have cv : Convex ℝ (Metric.closedBall θ₀ |θ - θ₀|) := convex_closedBall _ _
+    have := cv.norm_image_sub_le_of_norm_hasDerivWithin_le (f := F1) (f' := F2) (C := M) (x := θ₀) (y := x)
+      (fun y hy => (d2 y ((Metric.mem_closedBall.mp hy).trans hθ)).hasDerivWithinAt) (fun y hy => hM y ((Metric.mem_closedBall.mp hy).trans hθ)) (Metric.mem_closedBall_self (abs_nonneg _)) (Metric.mem_closedBall.mpr hx)
+    simpa using this
+  set δ := θ - θ₀ with hδ
+  have inside : ∀ t ∈ Icc (0:ℝ) 1, |θ₀ + t * δ - θ₀| ≤ |δ| := fun t ht => by
+    rw [add_sub_cancel_left, abs_mul, abs_of_nonneg ht.1]; exact mul_le_of_le_one_left (abs_nonneg _) ht.2
+  have dg : ∀ t ∈ Icc (0:ℝ) 1, HasDerivAt (fun t : ℝ => F (θ₀ + t * δ) - F θ₀ - (t * δ : ℝ) * F1 θ₀) (δ * (F1 (θ₀ + t * δ) - F1 θ₀)) t := fun t ht => by
+    have dl : HasDerivAt (fun t : ℝ => θ₀ + t * δ) δ t := by simpa using ((hasDerivAt_id t).mul_const δ).const_add θ₀
+    have dm : HasDerivAt (fun t : ℝ => ((t * δ : ℝ) : ℂ)) (δ : ℂ) t := by simpa using ((hasDerivAt_id t).mul_const δ).ofReal_comp
+    have a := (d1 _ ((inside t ht).trans hθ)).scomp t dl
+    refine ((a.sub_const (F θ₀)).sub (dm.mul_const (F1 θ₀))).congr_deriv ?_
+    rw [real_smul]; ring
+  have db : ∀ t : ℝ, HasDerivAt (fun t : ℝ => 1 / 2 * M * δ ^ 2 * t ^ 2) (M * δ ^ 2 * t) t := fun t =>
+    ((hasDerivAt_pow 2 t).const_mul (1 / 2 * M * δ ^ 2)).congr_deriv (by norm_num; ring)
+  have := image_norm_le_of_norm_deriv_right_le_deriv_boundary (a := 0) (b := 1) (f := fun t : ℝ => F (θ₀ + t * δ) - F θ₀ - (t * δ : ℝ) * F1 θ₀) (fun t ht => (dg t ht).continuousAt.continuousWithinAt)
+    (fun t ht => (dg t ⟨ht.1, ht.2.le⟩).hasDerivWithinAt) (B := fun t : ℝ => 1 / 2 * M * δ ^ 2 * t ^ 2) (by simp) db
+    (fun t ht => by
+      have := one _ (inside t ⟨ht.1, ht.2.le⟩)
+      rw [add_sub_cancel_left, abs_mul, abs_of_nonneg ht.1] at this
+      rw [norm_mul, norm_real, Real.norm_eq_abs]
+      calc _ ≤ |δ| * (M * (t * |δ|)) := mul_le_mul_of_nonneg_left this (abs_nonneg _)
+        _ = M * |δ| ^ 2 * t := by ring
+        _ = _ := by rw [sq_abs]) (right_mem_Icc.mpr zero_le_one)
+  simp only [one_mul, one_pow, mul_one] at this
+  rw [show θ₀ + δ = θ by rw [hδ]; ring] at this
+  rw [← sub_sub]
+  refine this.trans ?_
+  have : δ ^ 2 ≤ ε ^ 2 := by rw [← sq_abs]; exact pow_le_pow_left₀ (abs_nonneg _) hθ 2
+  nlinarith
+
 section zero
 
 variable {D : Set ℂ} {γ : ℝ → ℂ}
