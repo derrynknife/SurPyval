@@ -28,7 +28,8 @@ The best Exponential
 Without units found failed its offset is at the first failure and its rate is
 the ``R`` failures over the total time ``S`` from there (:mod:`.offset_proof`):
 its log-likelihood is ``R (log(R / S) - 1)``. With such units it is fitted, and
-the fit says how far from the best it can be.
+what is proven is the most that any is above that fit
+(:mod:`.offset_exponential`).
 """
 
 from __future__ import annotations
@@ -41,6 +42,7 @@ from surpyval.utils.enclosures import iv_log, trusted
 from surpyval.utils.no_maximum import NoFiniteMaximumError
 
 from .concave import family_of
+from .offset_exponential import highest_exponential
 from .offset_profile import _Data, _read, far_out
 
 #: What the best of these laws is compared with
@@ -107,24 +109,18 @@ def _exponential(known: _Data, data: Any) -> Edge:
 def _fitted_exponential(data: Any) -> Edge:
     # (imported here: it imports the fitters)
     from surpyval import Exponential
-    from surpyval.univariate.parametric._weighted import searched_neg_ll
     from surpyval.utils.no_maximum import quiet_maximum_warnings
     from surpyval.utils.warnings import ignoring_warnings
-    from surpyval.utils.weights import mean_weight
 
+    found = None
     try:
         with quiet_maximum_warnings(), ignoring_warnings():
             model = Exponential._fit_from_surpyval_data(data, offset=True)
+        found = highest_exponential(
+            data, float(model.gamma), float(model.params[0])
+        )
     except NoFiniteMaximumError:
         # (its own fit refuses some data that have a best one, by the count of
         # the ages at which units are known to have failed)
-        return Edge("Exponential", -np.inf, np.inf)
-    if model.maximum != "verified" or model.maximum_gap is None:
-        return Edge("Exponential", -np.inf, np.inf)
-    # (a model states both with the weights as given, and here they are scaled
-    # to a mean of 1)
-    top = -searched_neg_ll(model)
-    gap = float(model.maximum_gap) / mean_weight(data.n, data.w)
-    # (and the rounding of a sum of so many terms)
-    gap += 1e-12 * max(1.0, abs(top), data.n.sum())
-    return Edge("Exponential", top - gap, top + gap)
+        pass
+    return Edge("Exponential", *(found or (-np.inf, np.inf)))

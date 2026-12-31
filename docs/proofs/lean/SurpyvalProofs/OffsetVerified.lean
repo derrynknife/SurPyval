@@ -17,8 +17,7 @@ more than so much better than this one*. The data are the rows of `OffsetRows.le
 
 **What is assumed.** Only inequalities between numbers that the package works out for the data at hand and checks, as they are written in `CellNumbers.Checks`, `SettledCell`, `TopBelow`, `LastStretch`,
 `GumbelsBelow`, `ExponentialsBelow` and, for an age that is passed, `KinkNumbers` of `OffsetKinkCells.lean`. Whether the numbers of given data satisfy them is for the package to work out: here they are
-real numbers, and the package has them as intervals that hold them. One group is not held so there: the slopes around the best Exponential (`SlopesChecked`) are ordinary computed numbers, and the package
-takes it for granted that each is within `ρ` of the true one (`near0`, `near`).
+real numbers, and the package has them as intervals that hold them.
 
 **A cell** (`CellNumbers`) is a stretch of offsets in one of the two charts (`OffsetChart`), with the line that it is looked at along and the numbers `m`, `k`, `B1`, `B2`, `f`, `r` of Theorem 8. It is
 settled (`SettledCell`) in one of three ways: the slope of the profile keeps its sign; the slope only rises or only falls, and its sign is known at the two ends; or the offset passes ages on the cell
@@ -1679,7 +1678,8 @@ open FirstPageCeiling (Params RegularSimplex zero_is_mix)
 
 /-- **What is worked out and checked of the slopes around a fit**, of a function of `d` numbers whose `slopes` are given, `D` being the set that the numbers can be in. `x0` is the fit; `S` puts steps in
 units of the standard errors; `G0` is the slope found at the fit in these units, and `G j` that at the point `G0 + η e j`, for the corners `e j` of a simplex around the end of the next step. `check` is the
-test that is made of them, and `ρ` is what is allowed for the error in a slope: that each is no more than this from a true one (`near0`, `near`) is taken for granted, and not tested. -/
+test that is made of them, and `ρ` is what is allowed for the error in a slope: each is no more than this from a true one (`near0`, `near`). The package has the true slopes in intervals, `G0` and `G j` are
+the middles of these, and `ρ` is the most that one reaches from its middle. -/
 structure SlopesChecked {d : ℕ} (D : Set (Params d)) (slopes : Params d → Params d → Prop) (x0 : Params d) (S : Params d ≃L[ℝ] Params d) (e : Fin (d + 1) → Params d) (η ρ : ℝ)
     (G0 : Params d) (G : Fin (d + 1) → Params d) : Prop where
   simplex : RegularSimplex e
@@ -1749,21 +1749,14 @@ that towards an earlier offset, or that towards a later one, or any number betwe
 def exponentialSlopes (rows : List OffsetRow) (θ g : Params 2) : Prop :=
   ∃ M ∈ Icc (expLater rows (θ 0 / θ 1) (θ 1)) (expEarlier rows (θ 0 / θ 1) (θ 1)), g = !₂[M, expE rows (θ 0 / θ 1) (θ 1) - θ 0 / θ 1 * M]
 
-/-- The slope in the rate alone, with the offset held at `x1`. -/
-def rateSlope (rows : List OffsetRow) (x1 : ℝ) (θ g : Params 1) : Prop := g = !₂[expE rows x1 (θ 0)]
-
 /-- **A number that no Exponential with an offset before `x1` is above.** Where the rows are failures at known ages and units still running it is the formula `bestExponential` (Theorem 11a). Where some
-are found failed by an age or between two it is the log-likelihood of the fit, by the search, and its gap, from the numbers that the package checks. There are three ways, by where the best offset is:
+are found failed by an age or between two it is the log-likelihood of the fit, by the search, and its gap, from the numbers that the package checks. There are two ways, by where the best offset is:
 
-* `fromFirst`: every range starts at `x1` or later, and nobody was found failed by an age alone. The best offset is `x1` (Theorem 2 (b)), and `b` is the best rate, with the slopes at two rates next to it;
 * `inside`: the best offset found, `m / b`, is before `x1`, with the slopes at three points around it (Theorem 6);
 * `kink`: the best offset `k` is an age of the data (Theorem 2a). `b1` and `b2` are rates to the two sides of the fit's rate `b`: the slope in the rate is above 0 at the first and below 0 at the
   second, the one towards an earlier offset is not below 0, and that towards a later one is not above 0, or there is no later one, as a unit failed at the age `k`. -/
 inductive ExponentialsBelow (rows : List OffsetRow) (x1 top : ℝ) : Prop
   | formula (kinds : ∀ row ∈ rows, ∃ x, row.seen = .failedAt x ∨ row.seen = .running x) (high : bestExponential rows x1 ≤ top)
-  | fromFirst {x0 : Params 1} {S : Params 1 ≃L[ℝ] Params 1} {e : Fin 2 → Params 1} {η ρ : ℝ} {G0 : Params 1} {G : Fin 2 → Params 1}
-      (ranges : ∀ row ∈ rows, (∀ q, row.seen ≠ .failedBy q) ∧ ∀ p q, row.seen = .failedBetween p q → x1 ≤ p) (checked : SlopesChecked {θ | 0 < θ 0} (rateSlope rows x1) x0 S e η ρ G0 G)
-      (high : lawLogLik rows (offsetExponential x1 (x0 0)) + FirstPageCeiling.gap e η ρ G0 G ≤ top)
   | inside {x0 : Params 2} {S : Params 2 ≃L[ℝ] Params 2} {e : Fin 3 → Params 2} {η ρ : ℝ} {G0 : Params 2} {G : Fin 3 → Params 2}
       (checked : SlopesChecked (ratesBefore x1) (exponentialSlopes rows) x0 S e η ρ G0 G)
       (high : lawLogLik rows (offsetExponential (x0 0 / x0 1) (x0 1)) + FirstPageCeiling.gap e η ρ G0 G ≤ top)
@@ -1802,25 +1795,6 @@ theorem ExponentialsBelow.exponentials {top : ℝ} (E : ExponentialsBelow rows x
   intro gamma rate hg hrate
   cases E with
   | formula kinds high => exact ((offset_exponentials H.legal H.noEnd kinds failed_from exact later).1 gamma rate hg.le hrate).trans high
-  | @fromFirst x0 S e η ρ G0 G ranges checked high =>
-    have hk : ∀ row ∈ rows, row.UpTo x1 := fun row hrow => by
-      have h1 := failed_from row hrow
-      have h2 := ranges row hrow
-      have h3 := (H.legal row hrow).2
-      unfold OffsetRow.UpTo
-      revert h1 h2 h3
-      cases row.seen <;> intro h1 h2 h3 <;> simp only
-      · exact h1 _ rfl
-      · exact (h2.1 _ rfl).elim
-      · exact (h2.2 _ _ rfl).trans_lt h3.2.1
-    refine (exponential_first_offset H.legal hl H.noEnd hk ranges gamma rate hg.le hrate).trans (le_trans ?_ high)
-    have planes : ∀ z ∈ {θ : Params 1 | 0 < θ 0}, ∀ g, rateSlope rows x1 z g → ∀ θ ∈ {θ : Params 1 | 0 < θ 0},
-        lawLogLik rows (offsetExponential x1 (θ 0)) ≤ lawLogLik rows (offsetExponential x1 (z 0)) + inner ℝ g (θ - z) := by
-      rintro z hz g rfl θ hθ
-      have p := (exponential_planes H.legal hl H.noEnd hk hz hk hθ).1
-      simpa [PiLp.inner_apply, mul_comm] using p
-    have k := checked.high (f := fun θ => lawLogLik rows (offsetExponential x1 (θ 0))) one_pos planes (!₂[rate] : Params 1) (by simpa using hrate)
-    simpa using k
   | @inside x0 S e η ρ G0 G checked high =>
     have k := checked.high (f := fun θ => lawLogLik rows (offsetExponential (θ 0 / θ 1) (θ 1))) two_pos (exponential_below_plane H hl) !₂[rate * gamma, rate]
       ⟨hrate, by simpa [mul_comm] using mul_lt_mul_of_pos_left hg hrate⟩

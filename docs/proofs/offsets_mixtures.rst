@@ -1240,7 +1240,7 @@ failures add :math:`\log \beta` each less a constant, a running unit at least -1
 :math:`x_1` or before, or at its unit's entry, has a chance that stays above a positive number.
 
 With Theorems 11 and 11b this is a check on the data in hand, for the rows of those theorems. There the peaks are known, each with a bound on its height; (ii)
-is the formula above, or for units found failed and intervals the Exponential of Theorem 2 (c), which Theorem 2a or P.Theorem 5 proves; and
+is the formula above, or for units found failed and intervals the Exponential of Theorem 2 (c), which Theorem 2a or P.Theorem 6 proves; and
 (iii) is the point :math:`s = 0` of the far chart, where Theorem 11's :math:`f^2 / (2 m)` bounds how far the point found is
 below the best. Where the highest peak is above both, *no Weibull with an offset and a shape of 1 or more fits better*. If its
 own shape is 1 or more it is the best of these, and ``fit(..., offset=True, solve=True)`` and ``model.maximum_check()`` say
@@ -1568,13 +1568,14 @@ best Exponential with an offset and the best Gumbel in Theorem 11a, and in
 Theorem 12 a bound at both ends of the range. None of them is the best that a search found, but for two in
 Theorem 11a, which are the best that Newton's method finds, each with a proven bound on how far below the
 best it can be: the Gumbel, by Theorem 11's :math:`f^2 / (2 m)`, and the Exponential on units found failed and intervals, a
-fit, by Theorem 2a or P.Theorem 5.
+fit, by Theorem 2a or P.Theorem 6.
 
 Rounding
 --------
 
 Theorems 2a, 4, 8 to 12, with 8a to 11b, and the slope and height of a Gamma or InverseGaussian use numbers that
-are worked out by a computer. Each is enclosed: every step gives a range that holds the exact
+are worked out by a computer. (So does the best Exponential of Theorem 11a on units found failed and intervals: its height, its
+slopes, and with them the :math:`\rho` of P.Theorem 6.) Each is enclosed: every step gives a range that holds the exact
 result, from the ages and counts as they are stored in double precision. For :math:`+, -, \times,
 /` the two neighbours of the rounded result are taken, and for a sum of :math:`n` terms :math:`(n +
 8)` units of the last place of the sum of their sizes. *What is assumed, and not proven,* is that
@@ -1588,11 +1589,9 @@ where ranges grow too wide for a sign, no sign is claimed.
 A point like :math:`t_0`, :math:`S` or :math:`T` in Theorem 8 needs no such care: the theorem holds
 for whatever numbers they are.
 
-**Not proven:** Theorem 16, and the uses of P.Theorem 5 in Theorem 2 (so also for the Exponential in Theorem 11a on
-units found failed or intervals, whose height is a plain sum too, with an allowance of :math:`10^{-12}` of its size) and
-in Theorem 18, allow for
-rounding by 64 units in the last place of the sizes of the terms. That is an allowance and not a
-bound.
+**Not proven:** Theorem 16 allows for rounding by 64 units in the last place of the sizes of the terms. The uses of P.Theorem 6
+in Theorem 2, for the fit of an Exponential or Rayleigh with an offset itself, and in Theorem 18 take it that no slope is off by more than
+:math:`\rho = \eta / (4 d)`, some 1e-5 standard errors. Both are allowances and not bounds.
 
 What is not proven here
 -----------------------

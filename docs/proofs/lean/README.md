@@ -604,8 +604,7 @@ What was tried and found: [`notes/weibull_direct_regressions.md`](notes/weibull_
 - `SurpyvalProofs/OffsetCorner.lean`: Theorem 10.
 - `SurpyvalProofs/OffsetLimits.lean`: the cells of Theorem 8a, the last sentence of Theorem 11a, and how high the best Exponential with an offset and the best Gumbel can be.
 - `SurpyvalProofs/OffsetVerified.lean`: **Theorems 11 and 11b of that page for the data at hand**, all of the above together. A `CellNumbers` is one cell with its numbers, `SettledCell` says that they settle it, and `Covered` that the cells cover all offsets. Every condition is an inequality between numbers, for real numbers: SurPyval has them as
-  intervals that hold them, but for the slopes of an Exponential fitted to ranges or units found failed (`ExponentialsBelow.fromFirst`, `inside`), which are plain numbers with an allowance for rounding.
-  That it works them out rightly, its rounding and its search are not covered. An independent reader worked out all conditions again by these definitions on cells that SurPyval had used.
+  intervals that hold them. That it works them out rightly, its rounding and its search are not covered. As a check, and no part of a proof, an independent reader worked out all conditions again by these definitions, to 60 digits and not with SurPyval, for the cells of 180 data sets that it calls proven: all of them held.
 
 As a check of the definitions, and no part of a proof, the conditions were worked out in Python and compared with what SurPyval's `fit`
 does. It refused exactly the data that have no best answer by these theorems, on 300 random samples for `LateEntry.lean`, 300 for `LateNormal.lean`, 400 for

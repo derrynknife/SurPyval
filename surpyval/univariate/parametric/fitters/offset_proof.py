@@ -63,8 +63,8 @@ censoring without windows. Two cases are left.
   is otherwise above 0. So they are a closed and bounded set, on which the
   log-likelihood is continuous, and there is a maximum.
 
-The slopes are ranges that hold the exact numbers, whatever the rounding
-(:mod:`surpyval.utils.enclosures`).
+The slopes on the edge and at a kink are ranges that hold the exact numbers,
+whatever the rounding (:mod:`.offset_exponential`).
 
 Open: windows with units found failed by an age (Exponential), windows at all
 (Rayleigh), any but exact failures and running units (Gompertz), and any but
@@ -74,24 +74,17 @@ exact failures (InverseGaussian).
 from __future__ import annotations
 
 import copy
-import functools
-from typing import Any, NamedTuple
+from typing import Any
 
 import numpy as np
 import numpy.typing as npt
 
 import surpyval.utils.boxed_numpy as anp
-from surpyval.utils.enclosures import Iv, iv_expm1, trusted
-from surpyval.utils.maximum_proof import PROVEN_WITHIN, not_below_rounding
+from surpyval.utils.maximum_proof import not_below_rounding
 
 from .concave import coordinates, family_of, flat_of, kinds_of_data, prove_in
+from .offset_exponential import on_an_age
 from .offset_formula import prove_formula
-
-#: How far from the fit the two rates at a kink are, in standard errors
-_APART = 1e-4
-
-#: The most Newton steps to the best rate there
-_STEPS = 20
 
 
 def seen_from(data: Any, gamma: float) -> "Any | None":
@@ -209,13 +202,15 @@ def prove_offset(
         return None
     at = float(kinks[np.argmin(np.abs(kinks - gamma))])
     with np.errstate(all="ignore"):
-        found = _on_a_kink(data, at, float(params[0]))
+        found = on_an_age(data, at, float(params[0]))
     if found is None:
         return None
+    rate, short = found
+    terms = data.x_o.size + data.x_r.size + data.x_l.size + data.x_il.size
     return (
         at,
-        params if found[0] == params[0] else np.array([found[0]]),
-        found[1],
+        params if rate == params[0] else np.array([rate]),
+        not_below_rounding(short, float(terms)),
     )
 
 
@@ -247,113 +242,3 @@ def _inside(
     if proven is None or not proven[0].holds or proven[0].short_by is None:
         return None
     return float(proven[1][0]), proven[1][1:], proven[0].short_by
-
-
-class _Slopes(NamedTuple):
-    """The slopes of an Exponential's log-likelihood at an offset held at
-    ``at`` (``m = b at``), as ranges that hold the exact numbers."""
-
-    #: Along the edge, with ``b``
-    along: Iv
-    #: With ``m`` alone, towards an earlier offset and a later one. (None goes
-    #: past an exact failure.)
-    earlier: Iv
-    later: Iv
-
-
-def _slopes_at(data: Any, at: float, b: float) -> _Slopes:
-    """:class:`_Slopes` at the rate ``b``. A row's slope in ``z = b x - m``
-    is moved by ``x - at`` with ``b`` and by -1 with ``m``."""
-
-    def total(*terms: Iv) -> Iv:
-        return functools.reduce(lambda a, b: a + b, (t.sum() for t in terms))
-
-    n_o, n_r, n_l, n_i = (
-        Iv(np.asarray(n, dtype=float))
-        for n in (data.n_o, data.n_r, data.n_l, data.n_i)
-    )
-    failed, running, by, low, high = (
-        Iv(np.asarray(v, dtype=float)) - at
-        for v in (data.x_o, data.x_r, data.x_l, data.x_il, data.x_ir)
-    )
-    # (from an age before the offset, an interval is "failed by its end")
-    start = low.clip(low=0.0)
-    wide = high - start
-    along = total(
-        n_o / b,
-        -n_o * failed,
-        -n_r * running.clip(low=0.0),
-        n_l * by / iv_expm1(b * by),
-        -n_i * start,
-        n_i * wide / iv_expm1(b * wide),
-    )
-    sides = []
-    for later in (False, True):
-        # One that stopped before the offset says nothing
-        after = np.greater if later else np.greater_equal
-        seen, whole = after(data.x_r, at), after(data.x_il, at)
-        sides.append(
-            total(
-                n_o,
-                n_r * np.where(seen, 1.0, 0.0),
-                -n_l / iv_expm1(b * by),
-                n_i[whole],
-                -n_i[~whole] / iv_expm1(b * high[~whole]),
-            )
-        )
-    if np.any(data.x_o <= at):
-        sides[1] = Iv(-np.inf, -np.inf)
-    return _Slopes(along, *sides)
-
-
-def _on_a_kink(
-    data: Any, at: float, rate: float
-) -> "tuple[float, float] | None":
-    """The best rate of an Exponential whose offset is held at ``at``, from a
-    ``rate`` near it, and the most that the log-likelihood is above its value
-    there at any offset and rate; ``None`` where that is not proven to be next
-    to a maximum."""
-    if np.any(np.r_[data.x_l, data.x_ir] <= at) or np.any(data.x_o < at):
-        return None
-    given, bend = rate, 0.0
-    for step in range(_STEPS):
-        if not (np.isfinite(rate) and rate > 0):
-            return None
-        near = 1e-3 * rate
-        E0 = float(_slopes_at(data, at, rate).along.mid)
-        bend = (
-            float(_slopes_at(data, at, rate - near).along.mid)
-            - float(_slopes_at(data, at, rate + near).along.mid)
-        ) / (2.0 * near)
-        if not (np.isfinite(bend) and bend > 0):
-            return None
-        if abs(E0) <= 1e-4 * np.sqrt(bend):
-            break
-        # (by the log of the rate, which does not pass 0)
-        rate = rate * float(np.exp(np.clip(E0 / (bend * rate), -1.0, 1.0)))
-    else:
-        return None
-    rate = given if step == 0 else rate
-    apart = max(_APART / np.sqrt(bend), 3.0 * abs(E0) / bend)
-    rates = np.array([rate - apart, rate + apart])
-    if not rates[0] > 0:
-        return None
-    if not trusted():
-        return None
-    # (each slope has its sign in spite of all rounding)
-    first, last = (_slopes_at(data, at, float(v)) for v in rates)
-    if not (first.along.lo > 0 and last.along.hi < 0):
-        return None
-    for one in (first, last):
-        if not (one.earlier.lo > 0 and one.later.hi < 0):
-            return None
-    # At the fit's rate the mix of the planes is above the log-likelihood by at
-    # most ``w1 (E1 - e) + w2 (e - E2)`` times the way to the two, ``e`` its
-    # slope there, between ``E1`` and ``E2``: ``2 E1 |E2| / (E1 + |E2|) +
-    # |e|``, at most 3/2 of ``E1 - E2``
-    way = max((Iv(rate) - rates[0]).hi, (Iv(rates[1]) - rate).hi)
-    short = float((1.5 * (Iv(first.along.hi) - Iv(last.along.lo)) * way).hi)
-    if not (np.isfinite(short) and short <= PROVEN_WITHIN):
-        return None
-    terms = data.x_o.size + data.x_r.size + data.x_l.size + data.x_il.size
-    return rate, not_below_rounding(short, float(terms))

@@ -1015,7 +1015,7 @@ One sample, with an option
      - No limit, *worked out, not checked by Lean*: :doc:`Theorem 7a </proofs/offsets_mixtures>`, :doc:`Theorem 7 </proofs/offsets_mixtures>`
      - No, *worked out, not checked by Lean*: :doc:`Theorem 5 </proofs/offsets_mixtures>`
      - On request, the best of all offset Weibulls with a shape (beta) of 1 or more: whether the fit is that, where a peak is shown. (With a shape below 1 the likelihood has no highest point.) With the option solve=True the fit asks for it itself, *proven*: :doc:`Theorem 2 </proofs/offsets_mixtures>`, :doc:`Theorem 2a </proofs/offsets_mixtures>`, :doc:`Theorem 8 </proofs/offsets_mixtures>`, :doc:`Theorem 9 </proofs/offsets_mixtures>`, :doc:`Theorem 9a </proofs/offsets_mixtures>`, :doc:`Theorem 9b </proofs/offsets_mixtures>`, :doc:`Theorem 10 </proofs/offsets_mixtures>`, :doc:`Theorem 10a </proofs/offsets_mixtures>`, :doc:`Theorem 11 </proofs/offsets_mixtures>`, :doc:`Theorem 11a </proofs/offsets_mixtures>`, :doc:`Theorem 11b </proofs/offsets_mixtures>` (a peak: for data with any censoring. Not settled for every sample: where a unit stopped being watched just before the first failure, or at it, the peak can stay open)
-     - ``univariate/parametric/fitters/no_ceiling.py``, ``univariate/parametric/fitters/offset_verdict.py``, ``univariate/parametric/fitters/offset_shapes.py``, ``univariate/parametric/fitters/offset_profile.py``, ``univariate/parametric/fitters/offset_cells.py``, ``univariate/parametric/fitters/offset_pairs.py``, ``univariate/parametric/fitters/offset_kinks.py``, :doc:`Parametric Estimation`
+     - ``univariate/parametric/fitters/no_ceiling.py``, ``univariate/parametric/fitters/offset_verdict.py``, ``univariate/parametric/fitters/offset_shapes.py``, ``univariate/parametric/fitters/offset_exponential.py``, ``univariate/parametric/fitters/offset_profile.py``, ``univariate/parametric/fitters/offset_cells.py``, ``univariate/parametric/fitters/offset_pairs.py``, ``univariate/parametric/fitters/offset_kinks.py``, :doc:`Parametric Estimation`
    * - With an offset: Weibull
      - Any censoring, without windows; a unit known to have failed before the first failure at a known age, as on inspection data
      - Likelihood
@@ -1063,7 +1063,7 @@ One sample, with an option
      - Open
      - Open
      - At the fit, *worked out, not checked by Lean*: :doc:`Theorem 2 </proofs/offsets_mixtures>`, :doc:`Theorem 5 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 6 </Proofs That a Fit Has a Solution>`
-     - ``univariate/parametric/_maximum_exists.py``, ``univariate/parametric/fitters/offset_proof.py``
+     - ``univariate/parametric/_maximum_exists.py``, ``univariate/parametric/fitters/offset_proof.py``, ``univariate/parametric/fitters/offset_exponential.py``
    * - With an offset: Gompertz
      - Failures and right censored rows
      - Likelihood

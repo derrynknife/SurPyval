@@ -2132,6 +2132,7 @@ where = [
     "univariate/parametric/fitters/no_ceiling.py",
     "univariate/parametric/fitters/offset_verdict.py",
     "univariate/parametric/fitters/offset_shapes.py",
+    "univariate/parametric/fitters/offset_exponential.py",
     "univariate/parametric/fitters/offset_profile.py",
     "univariate/parametric/fitters/offset_cells.py",
     "univariate/parametric/fitters/offset_pairs.py",
@@ -2348,6 +2349,7 @@ proven = "yes"
 where = [
     "univariate/parametric/_maximum_exists.py",
     "univariate/parametric/fitters/offset_proof.py",
+    "univariate/parametric/fitters/offset_exponential.py",
 ]
 cases = ["Exponential[offset]"]
 examples = ['sp.Rayleigh.fit(X, c=C, offset=True)']
