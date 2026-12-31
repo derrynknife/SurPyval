@@ -1,6 +1,7 @@
 import numpy as np
 import pytest
 
+import surpyval as surv
 from surpyval.tests._helpers import no_warnings
 from surpyval.univariate.nonparametric.plotting_positions import (
     plotting_positions,
@@ -203,3 +204,19 @@ def test_estimator_positions_are_those_of_the_risk_sets_bit_for_bit(
     np.testing.assert_array_equal(r, r_ref)
     np.testing.assert_array_equal(d, d_ref)
     np.testing.assert_array_equal(F, 1 - ESTIMATOR_FUNCS[heuristic](r, d))
+
+
+def test_turnbull_has_no_failure_where_nobody_failed():
+    # On truncated data the estimate's steps left 1.6e-9 of a failure at 3.1,
+    # where a unit is still running. Plotted, that point turned the line of a
+    # Weibull from a shape of 1.6 to one of 7.8
+    x, c = [3.1, 39.4, 18.7, 13.8, 9.2], [1, 0, 0, 0, -1]
+    tr = [np.inf, np.inf, 23.7, np.inf, np.inf]
+    t = np.column_stack([np.full(5, -np.inf), tr])
+    at, _, d, F = plotting_positions(x=x, c=c, t=t, heuristic="Turnbull")
+    assert set(at[d > 0]) == {9.2, 13.8, 18.7, 39.4}
+    assert np.all(F[at < 9.2] == 0)
+    model = surv.Weibull.fit(x, c=c, tr=tr, how="MPP", heuristic="Turnbull")
+    log_x, y = np.log(at[d > 0]), np.log(-np.log1p(-F[d > 0]))
+    assert model.beta == pytest.approx(np.polyfit(log_x, y, 1)[0], rel=1e-9)
+    assert 1.6 < model.beta < 1.7

@@ -386,6 +386,14 @@ _LEAN: "dict[str, dict[str, tuple[InLean, ...]]]" = {
                 "offset_best_of_bend"
             ),
         ),
+        "Theorem 3": (
+            _in_lean(
+                "offset_piece_ceiling ages_piece_ceiling offset_last_ceiling "
+                "offset_ceiling_of_pieces offset_ceiling_of_cuts "
+                "offset_fit_within offset_fit_proven_first "
+                "offset_fit_proven_before first_piece_falls offset_none"
+            ),
+        ),
         "Theorem 27": (
             _in_lean(
                 "pivot pivot_ratios pivot_weibull pivot_ray",

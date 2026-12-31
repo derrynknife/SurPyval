@@ -6,7 +6,7 @@ Proofs for the Measures Other Than the Likelihood
 .. What Lean has, written by scripts/proof_record.py: edit LEAN in
    surpyval/utils/theorems.py
 
-**Checked by Lean in part.** In Lean: Theorems 1, 2, 28 and 30. In Lean with limits:
+**Checked by Lean in part.** In Lean: Theorems 1, 2, 3, 28 and 30. In Lean with limits:
 Theorem 27 (left out: its second half). Everything else is worked out here, and Lean has
 not checked it, also where this page calls it proven. :doc:`/What Is Proven` says what
 the difference is.
@@ -114,10 +114,10 @@ With an offset
 For a Weibull, LogNormal or LogLogistic :math:`X_i = \log(x_i - \gamma)`. The
 fit takes the offset :math:`\gamma` at which the correlation :math:`r(\gamma)`
 of :math:`X` and :math:`Y` is highest, and then the line of Theorem 1. The
-offset has to be below :math:`E`, the earliest age by which some unit is known
-to have failed. So :math:`E = x_1`, the first plotted age, or is less.
+offset has to be below :math:`E`, the earlier of :math:`x_1`, the first plotted age, and the
+first age by which some unit is known to have failed. So :math:`E = x_1` or is less.
 
-Let :math:`m > E` be one of the ages, :math:`d_i = x_i - m` and
+Let :math:`m` be any number above :math:`E`, :math:`d_i = x_i - m` and
 :math:`s = 1 / (m - \gamma)`. Then
 :math:`(\log(x_i - \gamma) - \log(m - \gamma)) / s` is
 
@@ -197,7 +197,8 @@ offset of -67.1, 0.94243 at -0.436 and 0.94699 at 0.392, with 0.93322 and
 climb can stop at a lower peak.
 
 **Theorem 3.** (The fit in hand.) *Take a piece* :math:`[s_0, s_1]` *of the*
-:math:`s`, *of length* :math:`T`. *Let* :math:`A` *be* :math:`u(s_0)` *and*
+:math:`s`, *of length* :math:`T`, *with* :math:`s_1` *before the end if* :math:`E = x_1`.
+*Let* :math:`A` *be* :math:`u(s_0)` *and*
 :math:`B` *be* :math:`u(s_1) - u(s_0)`, *each about its mean. Let* :math:`R`
 *have the elements* :math:`\frac{T}{4} | y'_{s_1}(d_i) - y'_{s_0}(d_i) |`, *as
 they are: no mean is taken from* :math:`R`, *and* :math:`|R|` *is its plain
@@ -227,6 +228,10 @@ difference, so it is at most :math:`|R|` long. (About its mean :math:`R` would
 be shorter, and would not do.) A vector of length :math:`\ell` or more that is
 moved by at most :math:`|R|` turns by at most :math:`\arcsin(|R| / \ell)`.
 Angles add up. :math:`\blacksquare`
+
+(Lean has this for the ceilings by the code's formulas, and what follows on this page: the
+last piece, the pieces together and that there is none. Outside it are the program that
+cuts the pieces, and rounding.)
 
 The angle :math:`\theta` has a formula. With :math:`p, b` the products of
 :math:`A, B` with :math:`Y / |Y|`, and :math:`q, \rho, t` those of :math:`A`
@@ -260,10 +265,17 @@ changes by at most :math:`d_2 U^2 + 2 d_1 U V`, and so does the second. If
 is below :math:`r_0` there. With every other piece's ceiling below :math:`r_0`,
 no offset is best.
 
+*Best* is the highest correlation. With *y on x* the line at that offset has the least sum
+of squares of all lines and offsets too, as it is :math:`(1 - r^2)` times that of :math:`Y`
+about its mean. With *x on y* it need not have: that sum is of the
+size of the spread of :math:`X`, and tends to 0 as the offset falls below the ages.
+
 **Not proven:** how far rounding can move these ceilings. They are worked out
 from sums of numbers with some 15 correct digits, so that it is of the order of
 :math:`10^{-15}`. The code says that there is none only where they are below
-:math:`r_0` by more than :math:`10^{-11}`.
+:math:`r_0` by more than :math:`10^{-11}`. The correlation of the fit itself is less exact
+where the offset is far below the ages: in trials it was off by up to :math:`10^{-11}`, which is
+little beside :math:`5 \cdot 10^{-8}`.
 
 The line and the truth
 ~~~~~~~~~~~~~~~~~~~~~~

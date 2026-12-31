@@ -159,7 +159,7 @@ class _Paper:
         u1 = over.y(x, f[:, None])
         d0 = over.dy(x, e[:, None])
         d1 = over.dy(x, f[:, None])
-        length = over.s(f) - over.s(e)
+        length = over.length(e, f)
         R = 0.25 * length[:, None] * np.abs(d1 - d0)
         B = u1 - u0
         if np.any(open_end):
@@ -176,7 +176,8 @@ class _Paper:
         turn = np.clip((p * r - b * q) / (b * r - p * t), 0.0, most)
         far = np.where(open_end, b / np.sqrt(t), on_line(np.ones(e.size)))
         top = np.fmax(np.fmax(on_line(np.zeros(e.size)), far), on_line(turn))
-        near = np.clip(-r / t, 0.0, most)
+        # (next to the end both ends of a piece can be the same floats)
+        near = np.where(t > 0, np.clip(-r / t, 0.0, most), 0.0)
         least = np.sqrt(np.maximum(q + 2.0 * near * r + near * near * t, 0.0))
         off = np.sqrt(np.sum(R * R, axis=1))
         angle = np.arccos(np.clip(top, -1.0, 1.0))
@@ -226,7 +227,8 @@ def straightest(
     >>> found.exists, found.short_by < 1e-7, found.better
     (True, True, None)
 
-    A plot that bends the other way is straighter the lower the offset:
+    One that bends the other way can be straightest against the ages
+    themselves, which no offset reaches:
 
     >>> x = np.log(np.array([1.0, 2.0, 3.0, 4.0]))
     >>> straightest(sp.Weibull, x, [1.0, 2.0, 3.0, 4.0], -50.0).exists
@@ -308,14 +310,15 @@ def _search(paper: _Paper, gamma: float, most: int) -> Straightest:
     if none:
         return Straightest(
             False,
-            "the plot is straighter the further the offset falls below the "
-            "ages, towards the paper of the ages themselves",
+            "no offset gives a plot as straight as that of the ages "
+            "themselves, which it comes as near to as you like as the offset "
+            "falls below them",
         )
     exists = True if best > max(limit, end) + 1e-12 else None
     short = max(best - own, 0.0) + 0.5 * PROVEN_WITHIN
     better = None
     if best > own + PROVEN_WITHIN:
-        better = float(over.middle - 1.0 / over.s(where))
+        better = over.offset(where)
     return Straightest(exists, "", short, better)
 
 

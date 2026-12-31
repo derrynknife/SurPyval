@@ -7231,8 +7231,11 @@ peaks = "more than one"
 existence = ["proofs/other_measures: Theorem 2"]
 fit = ["proofs/other_measures: Theorem 3"]
 
+[row.lean]
+fit = ["offset_fit_proven_first", "offset_fit_proven_before", "offset_fit_within"]
+
 [row.lean_part]
-existence = "Lean has it for failures at three different ages or more (``offset_best_iff_first``, ``offset_best_iff_before``), and not that three are needed."
+existence = "Lean has it for failures at three different ages or more (``offset_best_iff_first``, ``offset_best_iff_before``), and not that three are needed. It has the rule by which a plot is known to have none (``offset_none``)."
 
 [[row]]
 section = "Other measures"

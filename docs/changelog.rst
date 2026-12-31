@@ -1281,6 +1281,11 @@ v0.37 (unreleased)
 - ``how="MPP"`` with an offset looks over every offset: it takes a better one where the
   search had missed it, and warns of a plot that is straighter the lower the offset
   (#2405).
+- **A probability plot of truncated data with** ``heuristic="Turnbull"`` **has no points where
+  nobody failed.** The estimate left about 1e-9 of a failure at such ages, for example at
+  that of a unit still running, and each was plotted. One before the first failure could turn
+  the line: of five units, one of them right-truncated, a ``Weibull`` had the shape
+  7.8 where it is 1.6 without that point. ``plotting_positions`` and ``plot()`` had them too.
 - ``how="MPP"`` with ``on_d_is_0=True`` and failures at one age is refused for a family with
   two parameters to find, as it is without that option. The fit was meaningless and silent:
   a ``Normal`` came back with a ``sigma`` of -5e15 (#2350).

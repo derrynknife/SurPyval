@@ -133,6 +133,12 @@ Checked by Lean, for any data of the kind named:
    * - Probability plot, ``how="MPP"``, without an offset
      - Points that rise with age
      - That one line is the best by least squares, and that it rises
+   * - Probability plot, ``how="MPP"``, of a Weibull, LogNormal or LogLogistic with an
+       offset
+     - Points that rise with age, at three different ages or more
+     - Which plots have a best offset, the one with the highest correlation; the rule for how
+       much higher that of any other offset can be than the fit's; and the rule by which a
+       plot is known to have no best offset
 
 *Any censoring* is any mix of failures at known ages, units still running, units found
 failed, and failures between two ages. *Any truncation* is any late entry and any end of
