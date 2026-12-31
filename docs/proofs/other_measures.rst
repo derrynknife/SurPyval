@@ -701,8 +701,9 @@ Without an offset
 1. *With failures at two different ages there is exactly one best answer.*
 2. *With all the failures at one age* :math:`x`, *and two or more of them or
    some range, there is one if some unit was found failed before* :math:`x`,
-   *was still running after it, or failed in a range that is all before*
-   :math:`x` *or all after it. Otherwise there is none.*
+   *was still running after it, or failed in a range that ends before*
+   :math:`x` *or starts after it. Otherwise there is none: a range that only
+   touches* :math:`x`, *as one from* :math:`x` *on, does not count.*
 3. *With one failure, at* :math:`x`, *and no range, let* :math:`\bar u` *be the mean*
    :math:`y` *of the failure and the units found failed, and* :math:`\bar v`
    *that of the failure and the units still running. There is exactly one best
@@ -779,8 +780,8 @@ a whole line of them if :math:`N = 1`.
 **Theorem 25.** (A window.) *Let the ages of an Exponential or a Rayleigh be
 seen only between* :math:`t_l` *and* :math:`t_r`. *Let* :math:`y` *be the age,
 or half its square, and* :math:`y_l < y_r \le \infty` *its values at the two
-ends, and let there be some exact failure inside. The measure has one peak at
-most. If* :math:`y_r = \infty` *there is exactly one best answer. If not, there
+ends, and let there be some exact failure before* :math:`t_r`. *The measure has
+one peak at most. If* :math:`y_r = \infty` *there is exactly one best answer. If not, there
 is exactly one if the mean, over the made-up rows, of the middle of the range
 of* :math:`y` *that each row allows is below* :math:`(y_l + y_r) / 2`, *and none
 otherwise.*
@@ -803,7 +804,8 @@ failure is a range with finite ends, so the sum is strictly concave.
 
 As :math:`\lambda \to \infty` it goes to :math:`-\infty`: a range adds
 :math:`-\lambda (p - y_l)` or less but for something that goes to 0, and the
-made-up row still running at the last failure has :math:`p > y_l`; the exact
+made-up row still running at the last failure has :math:`p > y_l`, or, where that
+failure is at :math:`t_r` and has no such row, the range that ends there has; the exact
 failures add no more than multiples of :math:`\log \lambda`. As
 :math:`\lambda \to 0` with :math:`y_r = \infty`, a range with two finite ends
 has a chance that goes to 0, and the row of the first failure is one; nothing
@@ -839,7 +841,10 @@ of :math:`z` has the density :math:`e^{-z}`, or :math:`z e^{-z^2 / 2}`, on
 :math:`z > 0` at the first age :math:`t_0` by which some unit is known to have
 failed. That is a convex set of :math:`(a, b)`. On it every row is concave, by
 the first part of the proof of Lemma 1 of the likelihood page, and so is a unit
-still running, which adds :math:`-\max(z, 0)`, or minus half its square.
+still running, which adds :math:`-\max(z, 0)`, or minus half its square. So is a
+range that starts before the offset: that part of the proof holds as well for the
+density continued by 0 to :math:`z \le 0`, whose log, :math:`-\infty` there, is
+concave on the whole line.
 
 *There is a highest point.* Take a sequence that leaves every closed and bounded
 set of these parameters. Let :math:`z_1` and :math:`z_k` belong to the first and
@@ -867,7 +872,8 @@ in hand** there: for any :math:`0 \le \lambda \le 1`,
 :math:`-\max(z, 0) \le -\lambda z`, and the two are equal at :math:`z = 0`. With
 :math:`-\lambda z` in its place the measure is no lower anywhere, smooth and
 concave. For the :math:`\lambda` that makes its slope 0 at the fit, the fit is
-its highest point, and so the measure's.
+its highest point, and so the measure's. **Not shown here:** the same where the
+best offset is the earlier end of a range.
 
 A Weibull, LogNormal or LogLogistic with an offset
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -974,8 +980,8 @@ better than all others.)
 passes the age of a unit still running or the earlier end of a range. There it
 can have a corner, and the best offset can be such an age: before it the chance of
 failure by it is lost to the range, and from there on that chance is 0. With
-:math:`\beta < 1` it falls to 0 as steeply as can be. No slope is 0 at such a
-best answer.
+:math:`\beta < 1` it falls to 0 as steeply as can be. The slope in the offset need
+not be 0 at such a best answer, nor be there at all.
 
 **How many peaks.** For a given :math:`s` the measure is strictly concave in
 :math:`(a, b)`, by Theorem 1 of the likelihood page, so every peak lies on the
@@ -991,8 +997,9 @@ answer.
 :math:`s` *and write* :math:`t = b (s - l) / (h - l)`. *There is a function*
 :math:`U(a, b, t)`, *concave where* :math:`b > 0` *and* :math:`t \ge 0`, *that
 is at least the measure at every member with* :math:`s` *in the piece. At*
-:math:`t = 0` *it is the measure at* :math:`s = l`, *if no offset of the piece
-is at or past the age of a unit still running, or the earlier end of a range.*
+:math:`t = 0` *it is the measure at* :math:`s = l`, *if no offset of the piece is
+at or past the age of a unit still running, or the earlier end of a range, but for
+those that the offset at* :math:`s = l` *has reached already.*
 
 *Proof.* On the piece :math:`0 \le t \le b`. (Where a linear function below that
 bounds a width or a slope is not above 0, :math:`U` is :math:`-\infty`. The
@@ -1032,7 +1039,9 @@ earlier one: the chance rises with the one and falls with the other, and Lemma 1
 says that this is concave. (Near a corner the width of such a range has no
 useful chord.) Each is concave and at least the row. Where the bounds meet, at
 :math:`t = 0`, each is equal to its row, but for those that some offset of the
-piece reaches, which are above theirs. :math:`\blacksquare`
+piece reaches, which are above theirs. If the offset at :math:`s = l` has reached
+such an age already, the unit still running has a chance of 1 there and the range
+that of failure by its later end, which are the bounds. :math:`\blacksquare`
 
 *The last piece*, up to :math:`s = 1 / (m - t_0)`, has no chord for an age at
 :math:`t_0`. If :math:`t_0 = x_1`, the first two spacings are bounded by the
@@ -1040,10 +1049,13 @@ chances of failure by :math:`x_1` and by :math:`x_2`, for which upper functions
 are at hand. (The one of :math:`x_1` is its tangent, as :math:`x_1 < m`.) With
 failures at :math:`x_1` alone it is the first and the last, and the last is
 bounded by 0. If :math:`t_0` is the later end of a range, some offset of the piece
-reaches its earlier one.
+reaches its earlier one. A unit still running at :math:`t_0`, and a range that starts
+there, are taken as reached: the one is bounded by 0, and the other by the chance of
+failure by its later end.
 
 *Corners.* A piece with a corner inside is cut there, before it is halved. Then
-the corner itself is met as the start of a piece, where the ceiling is the measure.
+the corner itself is met as the start of a piece, where the ceiling is the measure
+if the piece ends before the next corner.
 
 *The number.* Inside the piece :math:`0 \le t \le b`. So :math:`\kappa_0 t +
 \kappa_1 (b - t) + \kappa_2 t (b - t) / b`, with the :math:`\kappa \ge 0`, is

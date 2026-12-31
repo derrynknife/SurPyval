@@ -7,9 +7,13 @@ Proofs for Fits to Truncated Data
    surpyval/utils/theorems.py
 
 **Checked by Lean in part.** In Lean with limits: Theorem 7 (for ``Weibull``; for
-``LogNormal``); Theorem 7a (for ``Logistic``, ``LogLogistic``). Everything else is
-worked out here, and Lean has not checked it, also where this page calls it proven.
-:doc:`/What Is Proven` says what the difference is.
+``LogNormal``); Theorem 7a (for ``Logistic``, ``LogLogistic``); Theorem 1 (for
+``Weibull``); Theorem 2 (for ``Weibull``); Theorem 3 (for ``Weibull``); Theorem 4 (for
+``Weibull``); Theorem 4a (for ``Weibull``); Theorem 5 (for ``Weibull``); Corollary 1
+(for ``Weibull``); Corollary 2 (for ``Weibull``); Corollary 3 (for ``Weibull``); Theorem
+6 (for ``Weibull``). Everything else is worked out here, and Lean has not checked it,
+also where this page calls it proven. :doc:`/What Is Proven` says what the difference
+is.
 
 .. (the end of what Lean has)
 
@@ -408,8 +412,8 @@ of all ranges that end at* :math:`c` *inside theirs, and starts no earlier and
 ends no earlier than those of all ranges that start at* :math:`c` *inside theirs,
 with* :math:`l^* < c < r^*`. *Then no member is above* :math:`T`. *There is no
 highest point, unless every row fills one of the two sides of* :math:`c` *in that
-one window. Then every member that gives them the shares* :math:`u` *and*
-:math:`v` *is a highest point, and there is a whole curve of them.*
+one window. Then every member that gives them the shares* :math:`u / (u + v)`
+*and* :math:`v / (u + v)` *is a highest point, and there is a whole curve of them.*
 
 *Proof.* For :math:`e \ge 0` and :math:`x \le y`, :math:`(x - e) / (y - e) \le x /
 y`. So the chance of :math:`(l, c]` in the window :math:`(l, r]` only rises when
@@ -448,8 +452,9 @@ is a highest point.*
 
 *Proof.* The first rules out the law that falls, the second the one that rises,
 the third the flat one, and the fourth :math:`T`. So :math:`B = -\infty`, and
-Theorem 2 applies. (Each of the four is needed for :math:`B = -\infty`: without it
-the limit that it rules out has a finite value.) :math:`\blacksquare`
+Theorem 2 applies. (Without one of the first three the limit that it rules out has
+a finite value. Without the fourth, :math:`T` has one where the ranges only touch at an
+age; elsewhere Theorem 3 says that there is no highest point.) :math:`\blacksquare`
 
 One unit can do several of these. So the condition is exact on some kinds of data. For a
 GumbelLEV the condition on failures at the end of their own windows stays in each.

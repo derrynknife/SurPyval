@@ -722,8 +722,9 @@ def _no_answer(dist: Any, rows: Spacings) -> "Verdict | None":
     if too_few_ages(dist, rows):
         return Verdict(
             None,
-            "fewer than three different ages: several offsets can space "
-            "them equally well",
+            "no unit is known to have failed between two ages later than the "
+            "first failure: several offsets can space the data equally well, "
+            "or none be the best",
         )
     return None
 

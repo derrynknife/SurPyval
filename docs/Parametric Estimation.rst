@@ -2278,9 +2278,14 @@ together.
     assert model.maximum == "verified"
 
 With no unit whose age at failure is known there are no gaps, and the product
-*is* the likelihood: the fit is the maximum likelihood fit, and is refused
-where that one is. The more units are known by an interval alone, the nearer
-the two fits.
+*is* the likelihood: the fit is the maximum likelihood fit, and without an offset
+it is refused where that one is. The more units are known by an interval alone, the
+nearer the two fits.
+
+A life kept in several rows, each entering (``tl``) at the age at which the one before
+ended still running, is joined first, if every late entry is at such an age: the fit is
+that of the whole lives. If some unit entered late at another age the rows are taken as
+they are, and splitting a life then changes the fit, as its gap starts at its last entry.
 
 The construction also sets MPS's limits. Spacings are increments of a
 continuous CDF, so MPS is not available for discrete distributions. And MPS has
@@ -2298,7 +2303,7 @@ the product has one peak, and curves down everywhere on the way to it, so that
 Newton's steps lead there from any start. ``model.optimizer`` is then
 ``"direct"``, ``model.maximum`` is ``"verified"``, and ``model.maximum_gap`` is
 the most by which the log of the product can be higher at any other parameters.
-In a window (``tl``, ``tr``), and with intervals, there can be more than one peak. Those of a Weibull,
+In a window (``tl``, ``tr``) there can be more than one peak. Those of a Weibull,
 Gumbel, GumbelLEV, Normal, LogNormal, Logistic and LogLogistic are looked for, as
 those of a likelihood in windows are, and the fit is the highest: ``model.maximum`` is ``"verified"``
 where that is shown, and ``model.other_peaks`` has the others.

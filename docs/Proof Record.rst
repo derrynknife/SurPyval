@@ -32,8 +32,8 @@ The models of the conformance suite, on the data that each is registered with. T
      - Argued
      - Open
    * - Is there a best answer?
-     - 27
-     - 169
+     - 28
+     - 168
      - 59
      - 46
    * - How many peaks?
@@ -398,7 +398,7 @@ One sample, by maximum likelihood
    * - Weibull
      - With truncation, other than above
      - Likelihood
-     - Enough, *worked out, not checked by Lean*: :doc:`Theorem 5 </proofs/truncated>`
+     - Enough, *proven*: :doc:`Theorem 5 </proofs/truncated>`
      - No limit, on units found failed or still running, with windows shut at both ends among them, *proven*: :doc:`Theorem 8 </proofs/counting_peaks>`
      - Open
      - At the fit; on request: any, *proven*: :doc:`Theorem 10a </proofs/counting_peaks>`, :doc:`Theorem 10b </proofs/counting_peaks>`, :doc:`Theorem 11 </proofs/counting_peaks>` (up to about 100 different rows, where the ceiling over all the other laws comes out below the fit)
@@ -732,8 +732,8 @@ One sample, by maximum likelihood
 
 - **Weibull** (With truncation, other than above)
 
-  - *Enough:* (*worked out, not checked by Lean*: :doc:`Theorem 5 </proofs/truncated>`) Four things: some unit with no left truncation is known to have been running at some age; some unit with no right truncation is known to have failed by some age; some unit is known to have been running at one age and to have failed by another (an exact failure is), in a window open on one side at least; and no single failure time explains every row. (An interval that starts where its own window does only says that the unit failed by its end, and one that ends where its window does only that it was running at its start.) Where the first three are not all so there can still be a maximum: the fit has to be more likely than the best law that the family tends to.
-  - *There is none where:* (*worked out, not checked by Lean*: :doc:`Theorem 3 </proofs/truncated>`, :doc:`Theorem 4 </proofs/truncated>`, :doc:`Theorem 4a </proofs/truncated>`) One failure time explains every row, with an exact failure at it or some room about it (ranges that only touch at a time settle nothing under a window); or no unit is known to have failed between two ages, no window has both ends, and the units without a window all had failed, or were all running; or ranges only touch at one age and one window does at least as well as each of theirs. Data for which the fit is below the best law that the family tends to can have none as well: ``maximum_check()`` finds that out.
+  - *Enough:* (*proven*: :doc:`Theorem 5 </proofs/truncated>`) Four things: some unit with no left truncation is known to have been running at some age; some unit with no right truncation is known to have failed by some age; some unit is known to have been running at one age and to have failed by another (an exact failure is), in a window open on one side at least; and no single failure time explains every row. (An interval that starts where its own window does only says that the unit failed by its end, and one that ends where its window does only that it was running at its start.) Where the first three are not all so there can still be a maximum: the fit has to be more likely than the best law that the family tends to.
+  - *There is none where:* (*proven*: :doc:`Theorem 3 </proofs/truncated>`, :doc:`Theorem 4 </proofs/truncated>`, :doc:`Theorem 4a </proofs/truncated>`) One failure time explains every row, with an exact failure at it or some room about it (ranges that only touch at a time settle nothing under a window); or no unit is known to have failed between two ages, no window has both ends, and the units without a window all had failed, or were all running; or ranges only touch at one age and one window does at least as well as each of theirs. Data for which the fit is below the best law that the family tends to can have none as well: ``maximum_check()`` finds that out.
   - *Just enough:* ``sp.Weibull.fit([6, 6, 3, 2, 2, 4, 5], c=[-1, -1, -1, 1, 1, 1, 1], tl=[0] * 6 + [1])``, ``sp.Weibull.fit([[3, 3], [2, 2], [3, 3], [2, 8]], c=[-1, -1, -1, 2], n=[3, 1, 2, 3], tl=[0, 0, 0, 1], tr=[8, 6, 6, float('inf')])``
   - *Just short:* ``sp.Weibull.fit([[3, 4], [2, 2], [2, 2]], c=[2, 0, 0], tl=[3, 0, 0])``
 
@@ -856,8 +856,10 @@ One sample, by maximum likelihood
 
 - **Weibull** (With truncation, other than above)
 
+  - *Is there a best answer?* ``best_of_four``
   - *How many peaks?* ``many_peaks``
   - *Is the fit in hand it?* ``ceiling_over_strip``, ``ceiling_small_shapes``, ``ceiling_from_worse_rows``, ``ceiling_large_shapes``, ``walk_covers``
+  - *Which data have none?* ``none_at_one_age``, ``none_if_touch``, ``none_if_spread_out``
 
 - **Weibull, with solve=True** (With truncation, any censoring)
 
@@ -3949,7 +3951,7 @@ Other measures
 
 - **Weibull, LogNormal, LogLogistic, Normal, Logistic, Gumbel, GumbelLEV, with how="MPS"** (Failures at two different ages or more, and any censored units, with no window)
 
-  - *Exactly when:* (*worked out, not checked by Lean*: :doc:`Theorem 6 </proofs/other_measures>`, :doc:`Theorem 7 </proofs/other_measures>`, :doc:`Theorem 2 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 3 </Proofs That a Fit Has a Solution>`) Failures at two different ages. Or failures at one age alone, with a unit found failed before that age, still running after it, or failed in an interval all before it or all after it. Without an exact failure: that no one age explains every unit. Where there is no interval and a single failure, or no exact failure at all and some unit found failed is younger than some still running, the units found failed must also have a higher mean log age than those still running (a single failure counts among both): the mean age itself for the Normal, Logistic, Gumbel and GumbelLEV. (With every row at one age and no two failures tied, a single failure for example, a whole line of answers are equally good, and the fit is refused.)
+  - *Exactly when:* (*worked out, not checked by Lean*: :doc:`Theorem 6 </proofs/other_measures>`, :doc:`Theorem 7 </proofs/other_measures>`, :doc:`Theorem 2 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 3 </Proofs That a Fit Has a Solution>`) Failures at two different ages. Or failures at one age alone, with a unit found failed before that age, still running after it, or failed in an interval that ends before it or starts after it. Without an exact failure: that no one age explains every unit. Where there is no interval and a single failure, or no exact failure at all and some unit found failed is younger than some still running, the units found failed must also have a higher mean log age than those still running (a single failure counts among both): the mean age itself for the Normal, Logistic, Gumbel and GumbelLEV. (With every row at one age and no two failures tied, a single failure for example, a whole line of answers are equally good, and the fit is refused.)
   - *Just enough:* ``sp.Weibull.fit([4, 5], how="MPS")``
   - *Just short:* ``sp.Weibull.fit([4, 5], c=[0, -1], how="MPS")``
 

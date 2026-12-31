@@ -171,3 +171,10 @@ import SurpyvalProofs.MeasureSquares
 import SurpyvalProofs.MeasureSquaresBend
 import SurpyvalProofs.MeasureSquaresCells
 import SurpyvalProofs.MeasureSquaresData
+import SurpyvalProofs.TruncatedLaws
+import SurpyvalProofs.TruncatedLimits
+import SurpyvalProofs.TruncatedBest
+import SurpyvalProofs.TruncatedTouch
+import SurpyvalProofs.TruncatedBeside
+import SurpyvalProofs.TruncatedCurves
+import SurpyvalProofs.TruncatedWeibull

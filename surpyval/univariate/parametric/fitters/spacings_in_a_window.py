@@ -183,9 +183,11 @@ class Measured:
     @cached_property
     def plain(self) -> bool:
         """Whether the family's own product (``neg_mean_D``) is of such rows:
-        one window, no range, and room for a gap after the last failure."""
+        one window, no range, some failure at a known age, and room for a gap
+        after the last."""
         return bool(
             self.x.ndim == 1
+            and np.any(self.c == 0)
             and self.shared
             and np.all(self.x[self.c == 0] < self.window[1])
         )
