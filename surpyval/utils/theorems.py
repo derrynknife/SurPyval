@@ -756,6 +756,70 @@ _FROM_NOTES: "dict[str, dict[str, tuple[InLean, ...]]]" = {
             ),
         ),
     },
+    "proofs/truncated": {
+        "Theorem 1": (
+            _in_lean(
+                "ends_at_most_number ends_at_number",
+                of="Weibull",
+            ),
+        ),
+        "Theorem 2": (
+            _in_lean(
+                "best_iff_reaches_number number_bot_iff best_of_four "
+                "best_of_reaches below_is_not_best",
+                of="Weibull",
+            ),
+        ),
+        "Theorem 3": (
+            _in_lean(
+                "none_at_one_age no_limit_at_one_age near_zero_at_one_age",
+                of="Weibull",
+            ),
+        ),
+        "Theorem 4": (
+            _in_lean(
+                "touch_bound none_if_touch level_if_filled",
+                of="Weibull",
+            ),
+        ),
+        "Theorem 4a": (
+            _in_lean(
+                "none_if_spread_out",
+                of="Weibull",
+            ),
+        ),
+        "Theorem 5": (
+            _in_lean(
+                "best_of_four number_bot_iff",
+                of="Weibull",
+            ),
+        ),
+        "Corollary 1": (
+            _in_lean(
+                "best_iff_one_free_failure best_of_one_free_range",
+                of="Weibull",
+            ),
+        ),
+        "Corollary 2": (
+            _in_lean(
+                "best_iff_late_any",
+                of="Weibull",
+            ),
+        ),
+        "Corollary 3": (
+            _in_lean(
+                "best_iff_right_any",
+                of="Weibull",
+            ),
+        ),
+        "Theorem 6": (
+            _in_lean(
+                "best_beside_fall best_beside_rise best_beside_flat "
+                "best_beside_flat_closed",
+                of="Weibull",
+            ),
+        ),
+    },
     "proofs/turning_count": {
         "Theorem 1": (
             _in_lean(

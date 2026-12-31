@@ -7,9 +7,13 @@ Proofs for Fits to Truncated Data
    surpyval/utils/theorems.py
 
 **Checked by Lean in part.** In Lean with limits: Theorem 7 (for ``Weibull``; for
-``LogNormal``); Theorem 7a (for ``Logistic``, ``LogLogistic``). Everything else is
-worked out here, and Lean has not checked it, also where this page calls it proven.
-:doc:`/What Is Proven` says what the difference is.
+``LogNormal``); Theorem 7a (for ``Logistic``, ``LogLogistic``); Theorem 1 (for
+``Weibull``); Theorem 2 (for ``Weibull``); Theorem 3 (for ``Weibull``); Theorem 4 (for
+``Weibull``); Theorem 4a (for ``Weibull``); Theorem 5 (for ``Weibull``); Corollary 1
+(for ``Weibull``); Corollary 2 (for ``Weibull``); Corollary 3 (for ``Weibull``); Theorem
+6 (for ``Weibull``). Everything else is worked out here, and Lean has not checked it,
+also where this page calls it proven. :doc:`/What Is Proven` says what the difference
+is.
 
 .. (the end of what Lean has)
 
