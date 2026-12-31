@@ -1,10 +1,13 @@
 """Which written theorems Lean has checked, and which somebody has read.
 
-A claim about a best answer is called *proven* only by a theorem whose proof
-is written out in the documentation and has been read by somebody who did not
-write it. ``model.maximum_check()`` and the proof record (``docs/Proof
-Record.rst``) both ask this list. A theorem is named as ``"page: Theorem 2"``,
-the page by its path under ``docs`` without ``.rst``.
+A new claim about a best answer is called *proven* only by a theorem that Lean
+has checked (the maintainer's rule of 31 December 2026). Older ones rest on a
+theorem whose proof is written out in the documentation and has been read by
+somebody who did not write it. They keep the word while they are put into
+Lean; ``tests/conformance/waiting_for_lean.toml`` lists them.
+``model.maximum_check()`` and the proof record (``docs/Proof Record.rst``) both
+ask this list. A theorem is named as ``"page: Theorem 2"``, the page by its
+path under ``docs`` without ``.rst``.
 """
 
 import re
@@ -13,7 +16,9 @@ from typing import NamedTuple
 
 #: The theorems whose proofs somebody who did not write them has read, as
 #: they now stand, and found to hold, a line for each page. A theorem or a
-#: proof that is changed comes off until it is read again. A page can be here
+#: proof that is changed comes off until it is read again. A new one goes here
+#: only with its entry in ``LEAN``: this is what the package calls proven, and
+#: only what Lean has checked is newly called so. A page can be here
 #: before its file is: ``python scripts/proof_record.py --pages`` names those
 #: that are missing.
 _READ = {

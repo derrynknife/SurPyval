@@ -22,7 +22,13 @@ from surpyval.tests.conformance.registry import CASES, fitted
 from surpyval.univariate.parametric._fit_inputs import FitInputsMixin
 from surpyval.utils.maximum_check import MEASURES, MaximumCheck, measure_of
 from surpyval.utils.no_maximum import NoFiniteMaximumError
-from surpyval.utils.theorems import LEAN, READ, InLean, theorems_in
+from surpyval.utils.theorems import (
+    LEAN,
+    READ,
+    InLean,
+    _expanded,
+    theorems_in,
+)
 
 HERE = Path(__file__).resolve().parent
 PACKAGE = HERE.parent.parent
@@ -267,6 +273,34 @@ def test_what_lean_has_is_in_its_files():
         # (one name for two theorems says which)
         assert file in there if file else len(there) == 1, (name, there)
     assert set(LEAN) <= READ
+
+
+def test_only_what_lean_has_is_newly_called_proven():
+    """The package calls proven what rests on ``READ``. A theorem that joins
+    it is one that Lean has the whole of. Those that were there before are in
+    ``waiting_for_lean.toml``, and come off it as Lean gets them."""
+    listed = tomllib.loads(
+        (HERE / "waiting_for_lean.toml").read_text(encoding="utf-8")
+    )
+    nothing, part = (
+        {n for page, t in listed[kind].items() for n in _expanded(page, t)}
+        for kind in ("not_in_lean", "part_in_lean")
+    )
+    whole = {
+        name
+        for name, entries in LEAN.items()
+        if any(not each.of and not each.but for each in entries)
+    }
+    new = READ - whole - nothing - part
+    assert not new, (
+        f"{sorted(new)}: a theorem joins READ only once Lean has all of it. "
+        "Until then what rests on it is worked out, not proven."
+    )
+    assert part <= set(LEAN) and not nothing & set(LEAN), "in the wrong table"
+    done = (nothing | part) & whole
+    assert not done, f"take {sorted(done)} off waiting_for_lean.toml"
+    # (one whose proof was changed is off both until it is read again)
+    assert nothing | part <= READ
 
 
 @pytest.mark.skipif(
