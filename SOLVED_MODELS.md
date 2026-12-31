@@ -6,7 +6,7 @@ checked by [Lean](https://lean-lang.org). For users the same is told in
 [Proof Record](docs/Proof%20Record.rst).
 
 *Solved* means worked out by a method of its own, without a general search. *Proven* is said only of what Lean has checked. The
-rest is written out on the page named, and can be wrong. *Last checked against the code on 29 December 2026.*
+rest is written out on the page named, and can be wrong. *Last checked against the code on 31 December 2026.*
 
 **Data**
 
@@ -56,8 +56,9 @@ rest is written out on the page named, and can be wrong. *Last checked against t
 | Model | Solved for | Worked out in | In Lean | Lean theorems |
 | --- | --- | --- | --- | --- |
 | Weibull | Any censoring, any windows, weights | [solved_many_peaks](docs/proofs/solved_many_peaks.rst) | Part: every ceiling that the method uses, and that no shape is left out | `ceiling_over_strip`, `ceiling_small_shapes`, `ceiling_large_shapes`, `ceiling_from_worse_rows`, `walk_covers` |
-| Gompertz | The same | [solved_gompertz](docs/proofs/solved_gompertz.rst) | Part: the ceilings | `gompertz_ceiling_over_strip`, `gompertz_ceiling_steep_down`, `gompertz_is_weibull` |
-| Gumbel, GumbelLEV | The same | [solved_many_peaks](docs/proofs/solved_many_peaks.rst) | No | |
+| Weibull with an offset | Any censoring, no windows; or failures and running with late entry. With a failure first at a known age: the best with a shape of 1 or more | [offsets_mixtures](docs/proofs/offsets_mixtures.rst) | Yes: the rule by which all peaks are found, how high each can be, and that no other is then better | `offset_peaks_found`, `offset_fit_within_gap`, `any_shape_fit_within`, `late_peaks_found`, `late_fit_within` |
+| Gompertz | Any censoring, any windows, weights | [solved_gompertz](docs/proofs/solved_gompertz.rst) | Part: the ceilings | `gompertz_ceiling_over_strip`, `gompertz_ceiling_steep_down`, `gompertz_is_weibull` |
+| Gumbel, GumbelLEV | Any censoring, any windows, weights | [solved_many_peaks](docs/proofs/solved_many_peaks.rst) | No | |
 | ExpoWeibull, GeneralizedGamma | Any censoring, no windows, where there is a best answer clearly above the simpler laws | [larger_families](docs/proofs/larger_families.rst) | No | |
 
 It gives up after about half a minute, and where nothing is above the best law that the family only comes near to, the fit is
@@ -107,7 +108,7 @@ These are not about a solved fit. The full list, with every statement and what i
 | Turnbull with `turnbull_estimator="Kaplan-Meier"` (not the default), no truncation | There is a best answer, how much more likely any other curve can be, and that the EM brings the likelihood to the best | `exists_setBest`, `ceiling`, `turnbull_unique`, `em_rate` |
 | Aalen-Johansen (competing risks) | The best of all distributions of age and cause | `aalen_johansen_iff`, `aalen_johansen_best` |
 | Mean function from panel counts | There is a best one, and how far off a fit can be | `exists_panelBest`, `panel_ceiling`, `isotonic_panelBest` |
-| Probability plots | One line is the best by least squares, and it rises; when an offset has a best value | `line_best`, `ray_best`, `offset_best_iff_first`, `offset_best_iff_before` |
+| Probability plots | One line is the best by least squares, and it rises; when an offset has a best value, and how much better than the fit's any other can be | `line_best`, `ray_best`, `offset_best_iff_first`, `offset_best_iff_before`, `offset_fit_within`, `offset_none` |
 
 ## Not solved
 

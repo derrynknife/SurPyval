@@ -838,6 +838,7 @@ def _below(rows: _Rows, turn: _Turn, s: float, t: _Array) -> Iv:
     if whole.bend[1][0] < 0:
         along = 0.5 * slope.square() / -Iv(float(whole.bend[1][0]))
     else:
+        # (that it curves down there is known from when the stretch was found)
         along = slope * (Iv(turn.high) - turn.low)
     return along + across
 
@@ -850,7 +851,9 @@ def _across(rows: _Rows, chart: Any, s: float, t: _Array) -> "tuple[Iv, Iv]":
     parts = _Middle(rows, chart, at, at, t[None])
     r = parts.r
     some, need = _within(rows, parts, np.array([0]), r)
-    if not need[0] < r[0]:
+    # (the bend is given as endless at an age that is passed, or about to be:
+    # then ``need`` has the slopes of what those units add too)
+    if not need[0] < r[0] or not some[3, 0] < 1e300:
         return Iv(np.inf, np.inf), Iv(np.inf, np.inf)
     # (need is the slope in (a, b) over the least curvature)
     return (

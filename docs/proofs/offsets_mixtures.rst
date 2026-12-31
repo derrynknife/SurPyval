@@ -6,15 +6,13 @@ Proofs: Offsets, a Known Hazard Ratio, Mixtures and a Cured Share
 .. What Lean has, written by scripts/proof_record.py: edit LEAN in
    surpyval/utils/theorems.py
 
-**Checked by Lean in part.** In Lean: Theorem 8a. In Lean with limits: Theorem 1 (for
-``Weibull``, left out: (b)); Theorem 5 (for ``Weibull``); Theorem 10a (left out: (a),
-(b)); Theorem 10b (left out: from which offset on the likelihood falls all the way);
-Theorem 11 (for ``Weibull``, left out: Theorem 10, and how far a fit is below the
-highest peak); Theorem 11a (left out: when the Gumbels are no higher than the
-Exponentials); Theorem 11b (left out: the cells with G below 0, Theorems 9b, 10 and 10a
-and how far a fit is below the highest peak in (a)). Everything else is worked out here,
-and Lean has not checked it, also where this page calls it proven. :doc:`/What Is
-Proven` says what the difference is.
+**Checked by Lean in part.** In Lean: Theorems 8a, 11a and 11b. In Lean with limits:
+Theorem 1 (for ``Weibull``, left out: (b)); Theorem 2a (for ``Exponential``); Theorem 5
+(for ``Weibull``); Theorem 8 (for ``Weibull``); Theorem 9 (for ``Weibull``); Theorem 9a
+(for ``Weibull``); Theorem 9b (for ``Weibull``); Theorem 10 (for ``Weibull``); Theorem
+10a (for ``Weibull``); Theorem 10b (for ``Weibull``); Theorem 11 (for ``Weibull``).
+Everything else is worked out here, and Lean has not checked it, also where this page
+calls it proven. :doc:`/What Is Proven` says what the difference is.
 
 .. (the end of what Lean has)
 
@@ -225,7 +223,7 @@ the age of a running unit, and its highest point can be at such a kink or on the
 edge :math:`\gamma = x_1`. P.Theorem 4 is about smooth functions, and does not
 cover it: **not proven**.
 
-*The fit in hand* in (a) and (c). Inside the set, P.Theorem 5. On the edge or a kink:
+*The fit in hand* in (a) and (c). Inside the set, P.Theorem 6. On the edge or a kink:
 
 **Theorem 2a.** *Let* :math:`k \le x_1` *be the offset, let* :math:`b_1 < b^* <
 b_2`, *and let* :math:`E_j` *be the slope of the log-likelihood* :math:`\ell` *at*
@@ -701,8 +699,8 @@ cell.
 **Theorem 10.** (The corner.) *Let* :math:`n_1` *be the count of the failures at*
 :math:`x_1`, *to which units found failed by* :math:`x_1` *do not count, and* :math:`A \ge 0` *at least the slope in* :math:`e`, *for* :math:`0 < e
 \le e_1 < 1/3`, *of the profile without the terms named in the proof. If* :math:`e_1 R -
-n_1 + e_1^2 A < 0`, *the likelihood rises all the way from* :math:`e_1` *to the first
-failure.*
+n_1 + e_1^2 A < 0`, *and the offset at* :math:`e_1` *is past every earlier age, the likelihood rises all the way
+from there to the first failure.*
 
 *Proof.* The chart's :math:`b` is that of the family times :math:`1 / e`. So
 :math:`\log b` of each failure gives :math:`R \log e` beside the chart's own, and
@@ -1131,8 +1129,8 @@ with* :math:`\gamma < x_1` *and* :math:`\beta \ge 1` *is finite, and is the high
 
 *So no Weibull with an offset and a shape of 1 or more is above a law that is at least as high as every
 peak, (ii) and (iii). On exact failures and running units (ii) is* :math:`R (\log(R / S) - 1)`, :math:`S = \sum n_i ((x_i -
-x_1)_+ - (l_i - x_1)_+)`. *If all of them were there from the start every peak has* :math:`\beta > 1`; *if not, and* :math:`G` *of Theorem 8a is
-below 0 at* :math:`s = 0`, *(iii) is at most (ii).*
+x_1)_+ - (l_i - x_1)_+)`. *If all of them were there from the start every peak has* :math:`\beta > 1`; *if* :math:`G` *of Theorem 8a is
+below 0 at* :math:`s = 0`, *which takes that all of them entered late, (iii) is at most (ii).*
 
 *Proof.* Ages are measured from :math:`x_1`, as :math:`d = t - x_1`. A unit was *watched* from its entry
 :math:`l_i` to :math:`x_i`, the age of an exact failure or running unit, or the start :math:`p_i` of an
@@ -1242,7 +1240,7 @@ failures add :math:`\log \beta` each less a constant, a running unit at least -1
 :math:`x_1` or before, or at its unit's entry, has a chance that stays above a positive number.
 
 With Theorems 11 and 11b this is a check on the data in hand, for the rows of those theorems. There the peaks are known, each with a bound on its height; (ii)
-is the formula above, or for units found failed and intervals the Exponential of Theorem 2 (c), which Theorem 2a or P.Theorem 5 proves; and
+is the formula above, or for units found failed and intervals the Exponential of Theorem 2 (c), which Theorem 2a or P.Theorem 6 proves; and
 (iii) is the point :math:`s = 0` of the far chart, where Theorem 11's :math:`f^2 / (2 m)` bounds how far the point found is
 below the best. Where the highest peak is above both, *no Weibull with an offset and a shape of 1 or more fits better*. If its
 own shape is 1 or more it is the best of these, and ``fit(..., offset=True, solve=True)`` and ``model.maximum_check()`` say
@@ -1540,8 +1538,8 @@ argument is in the code (``regression/distributional/_one_shape.py``) and not on
 **How many peaks:** not known. (With a covariate on the share alone an Exponential can have two:
 ``test_the_higher_of_two_peaks_is_found``.) **Convergence:** not proven.
 
-*The fit in hand.* At a share of 1, Theorem 18 (c), with :math:`\max U` from P.Theorem 5, or (a)
-with P.Theorem 5 for the life. Without any covariates, the bound for a distribution with a limited
+*The fit in hand.* At a share of 1, Theorem 18 (c), with :math:`\max U` from P.Theorem 6, or (a)
+with P.Theorem 6 for the life. Without any covariates, the bound for a distribution with a limited
 share, whose proof is not on this page. With covariates in both, a numeric covariate, or a
 LogLogistic, nothing is proven.
 
@@ -1570,13 +1568,14 @@ best Exponential with an offset and the best Gumbel in Theorem 11a, and in
 Theorem 12 a bound at both ends of the range. None of them is the best that a search found, but for two in
 Theorem 11a, which are the best that Newton's method finds, each with a proven bound on how far below the
 best it can be: the Gumbel, by Theorem 11's :math:`f^2 / (2 m)`, and the Exponential on units found failed and intervals, a
-fit, by Theorem 2a or P.Theorem 5.
+fit, by Theorem 2a or P.Theorem 6.
 
 Rounding
 --------
 
 Theorems 2a, 4, 8 to 12, with 8a to 11b, and the slope and height of a Gamma or InverseGaussian use numbers that
-are worked out by a computer. Each is enclosed: every step gives a range that holds the exact
+are worked out by a computer. (So does the best Exponential of Theorem 11a on units found failed and intervals: its height, its
+slopes, and with them the :math:`\rho` of P.Theorem 6.) Each is enclosed: every step gives a range that holds the exact
 result, from the ages and counts as they are stored in double precision. For :math:`+, -, \times,
 /` the two neighbours of the rounded result are taken, and for a sum of :math:`n` terms :math:`(n +
 8)` units of the last place of the sum of their sizes. *What is assumed, and not proven,* is that
@@ -1590,11 +1589,9 @@ where ranges grow too wide for a sign, no sign is claimed.
 A point like :math:`t_0`, :math:`S` or :math:`T` in Theorem 8 needs no such care: the theorem holds
 for whatever numbers they are.
 
-**Not proven:** Theorem 16, and the uses of P.Theorem 5 in Theorem 2 (so also for the Exponential in Theorem 11a on
-units found failed or intervals, whose height is a plain sum too, with an allowance of :math:`10^{-12}` of its size) and
-in Theorem 18, allow for
-rounding by 64 units in the last place of the sizes of the terms. That is an allowance and not a
-bound.
+**Not proven:** Theorem 16 allows for rounding by 64 units in the last place of the sizes of the terms. The uses of P.Theorem 6
+in Theorem 2, for the fit of an Exponential, Rayleigh or Gompertz with an offset itself, and in Theorem 18 take it that no slope is off by more than
+:math:`\rho = \eta / (4 d)`, some 1e-5 standard errors. Both are allowances and not bounds.
 
 What is not proven here
 -----------------------

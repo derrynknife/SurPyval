@@ -336,41 +336,71 @@ _LEAN: "dict[str, dict[str, tuple[InLean, ...]]]" = {
     },
     "proofs/offsets_mixtures": {
         "Theorem 1": (_in_lean("offsetLogLik_less", _ONE, "(b)"),),
+        "Theorem 2a": (_in_lean("exponential_kink", "Exponential"),),
         "Theorem 5": (
             _in_lean("offset_no_limit offset_climbs offset_no_best", _ONE),
+        ),
+        "Theorem 8": (
+            _in_lean(
+                "cell_best cell_slope cell_bend far_cell near_cell", _ONE
+            ),
         ),
         "Theorem 8a": (
             _in_lean("offset_stationary_is_best offset_stationary_side"),
         ),
-        "Theorem 10a": (_in_lean("offset_peak_side", but="(a), (b)"),),
-        "Theorem 10b": (
+        "Theorem 9": (
             _in_lean(
-                "any_shape_falls",
-                but="from which offset on the likelihood falls all the way",
+                "far_running_passes near_running_passes far_running_rises "
+                "near_running_rises passing_best passing_rises passing_falls",
+                _ONE,
             ),
+        ),
+        "Theorem 9a": (
+            _in_lean(
+                "far_entry_passes near_entry_passes far_interval_passes "
+                "near_interval_passes far_interval_ends near_interval_ends",
+                _ONE,
+            ),
+        ),
+        "Theorem 9b": (
+            _in_lean(
+                "far_kink_at_age near_kink_at_age far_kink_before_age "
+                "near_kink_before_age",
+                _ONE,
+            ),
+        ),
+        "Theorem 10": (
+            _in_lean("rises_in_corner rises_in_checked_corner", _ONE),
+        ),
+        "Theorem 10a": (
+            _in_lean(
+                "rises_next_to_failure best_shape_below offset_peak_side",
+                _ONE,
+            ),
+        ),
+        "Theorem 10b": (
+            _in_lean("falls_next_to_first any_shape_falls", _ONE),
         ),
         "Theorem 11": (
             _in_lean(
-                "cells_counted cell_holds_one offset_peaks_counted "
-                "offset_profile_peaks",
+                "offset_peaks_found offset_fit_guaranteed "
+                "offset_fit_within_gap",
                 _ONE,
-                "Theorem 10, and how far a fit is below the highest peak",
             ),
         ),
         "Theorem 11a": (
             _in_lean(
                 "offset_guarantee offset_upper_limit offset_best_exists "
-                "offset_exponentials offset_guarantee_followed "
-                "offset_peak_shape",
-                but="when the Gumbels are no higher than the Exponentials",
+                "offset_exponentials offset_peak_shape "
+                "gumbels_below_exponentials"
             ),
         ),
         "Theorem 11b": (
             _in_lean(
-                "offset_peaks_counted_borders any_shape_guarantee "
-                "any_shape_upper_limit any_shape_best_exists",
-                but="the cells with G below 0, Theorems 9b, 10 and 10a and "
-                "how far a fit is below the highest peak in (a)",
+                "offset_peaks_found late_peaks_found any_shape_fit_guaranteed "
+                "any_shape_fit_within late_fit_guaranteed late_fit_within "
+                "any_shape_guarantee any_shape_upper_limit "
+                "any_shape_best_exists"
             ),
         ),
     },

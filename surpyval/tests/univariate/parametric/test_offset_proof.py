@@ -10,13 +10,18 @@ from scipy import stats
 from scipy.optimize import minimize
 
 import surpyval as surv
+from surpyval import SurpyvalData
 from surpyval.univariate.parametric.fitters.hazard_ratio_proof import (
     coordinates_with_ratio,
+)
+from surpyval.univariate.parametric.fitters.offset_exponential import (
+    highest_exponential,
 )
 from surpyval.univariate.parametric.fitters.offset_proof import (
     prove_offset,
     seen_from,
 )
+from surpyval.utils.no_maximum import quiet_maximum_warnings
 
 
 def _rows(rng, kind):
@@ -256,3 +261,120 @@ def test_a_ratio_that_is_not_known_to_leave_it_so():
     wald = surv.InverseGaussian
     assert coordinates_with_ratio(wald, complete, {}, 2.0) is not None
     assert coordinates_with_ratio(wald, complete, {}, 0.5) is None
+
+
+# -- the best Exponential, in spite of all rounding --------------------------
+
+
+def _best_at_50_digits(data, held, offset, rate):
+    """The highest log-likelihood of an Exponential with an offset: with the
+    offset ``held``, or free, from the slopes in it and the rate."""
+    mp = pytest.importorskip("mpmath")
+    with mp.workdps(50):
+
+        def rows(k):
+            for x, n in zip(data.x_o, data.n_o):
+                yield float(n), None, mp.mpf(float(x)) - k, None
+            for x, n in zip(data.x_r, data.n_r):
+                yield float(n), max(mp.mpf(float(x)) - k, 0), None, None
+            for x, n in zip(data.x_l, data.n_l):
+                yield float(n), 0, None, mp.mpf(float(x)) - k
+            for p, q, n in zip(data.x_il, data.x_ir, data.n_i):
+                start = max(mp.mpf(float(p)) - k, 0)
+                yield float(n), start, None, mp.mpf(float(q)) - k - start
+
+        def height(k, b):
+            total = mp.mpf(0)
+            for n, waited, exact, within in rows(k):
+                if exact is not None:
+                    total += n * (mp.log(b) - b * exact)
+                    continue
+                total -= n * b * waited
+                if within is not None:
+                    total += n * mp.log(-mp.expm1(-b * within))
+            return total
+
+        def by_rate(k, b):
+            return mp.diff(lambda v: height(k, v), b, h=mp.mpf(10) ** -18)
+
+        def by_offset(k, b):
+            return mp.diff(lambda v: height(v, b), k, h=mp.mpf(10) ** -18)
+
+        if held:
+            k = mp.mpf(offset)
+            b = mp.findroot(lambda v: by_rate(k, v), mp.mpf(rate), tol=1e-28)
+        else:
+            k, b = mp.findroot(
+                lambda k, b: [by_rate(k, b), by_offset(k, b)],
+                (mp.mpf(offset), mp.mpf(rate)),
+                tol=1e-28,
+            )
+        return height(k, b)
+
+
+def _with_ranges(kind, wide):
+    """Data whose best Exponential has its offset at the first failure, at an
+    age before it, or (with narrow ranges) between two ages."""
+    if kind == "first":
+        ages = [12, 15, 17, 18, 20, 21, 22, 25, 26, 30, 35, 40]
+        c = [0, 0, 0, 2, 0, 0, 0, 2, 0, 0, 0, 2]
+        x = [[v, v + wide] if q == 2 else v for v, q in zip(ages, c)]
+        return SurpyvalData(x, c), 12.0
+    if kind == "before":
+        x = [21, [10, 25], 11, 25, 32, [20, 20 + wide], 43, 25, 32, 10.5]
+        c = [0, 2, 0, 0, 0, 2, -1, 0, 0, 0]
+        return SurpyvalData(x, c, [2, 1, 2, 2, 1, 1, 1, 1, 2, 1]), 10.5
+    x = [19, [20, 20 + wide], [22, 22 + wide], 23, 19, 17.5]
+    data = SurpyvalData(x, [0, 2, 2, 0, -1, 1], [1, 1, 1, 1, 3, 9])
+    return data, 17.5 if wide == 5.0 else None
+
+
+@pytest.mark.parametrize("wide", [5.0, 1e-6, 1e-9, 3e-10, 1e-11])
+@pytest.mark.parametrize("kind", ["first", "before", "between"])
+def test_the_best_exponential_is_between_its_bounds(kind, wide):
+    # (A range that is narrow for its age: the difference of two survivals has
+    # few digits left, and a computed height could be past the best)
+    data, at = _with_ranges(kind, wide)
+    with quiet_maximum_warnings():
+        model = surv.Exponential._fit_from_surpyval_data(data, offset=True)
+    offset, rate = float(model.gamma), float(model.params[0])
+    least, most = highest_exponential(data, offset, rate)
+    held = at is not None
+    best = _best_at_50_digits(data, held, at if held else offset, rate)
+    assert least <= best <= most <= least + 1e-6
+
+
+@pytest.mark.parametrize("far", [1e6, 1e10])
+def test_ages_far_from_0_keep_the_bounds_on_the_best_exponential(far):
+    # Every age is a whole number of halves, and stays one
+    x = [19, [20, 25], [20, 25], 23, 19, 17.5]
+    c, n = [0, 2, 2, 0, -1, 1], [1, 1, 1, 1, 3, 9]
+    bounds = []
+    for by in (0.0, far):
+        moved = [
+            [v + by for v in a] if isinstance(a, list) else a + by for a in x
+        ]
+        # (its best offset is 17.6935, and the rate 0.4283)
+        data = SurpyvalData(moved, c, n)
+        bounds.append(highest_exponential(data, by + 17.6935, 0.4283))
+    (least, most), (far_least, far_most) = bounds
+    assert far_least <= most and least <= far_most
+    assert far_most < far_least + 1e-6
+
+
+@pytest.mark.parametrize("unit", [1e-165, 1e165])
+def test_no_bound_and_no_error_where_a_rate_squared_leaves_the_numbers(unit):
+    x = [19, [20, 25], [22, 27], 23, 19, 17.5]
+    x = [[v * unit for v in a] if isinstance(a, list) else a * unit for a in x]
+    data = SurpyvalData(x, [0, 2, 2, 0, -1, 1], [1, 1, 1, 1, 3, 9])
+    for offset in (17.7, 17.5):
+        found = highest_exponential(data, offset * unit, 0.4283 / unit)
+        assert found is None or found[0] <= found[1]
+
+
+def test_no_bound_on_the_best_exponential_from_far_away():
+    data = SurpyvalData([3, 4, [5, 9]], [0, 0, 2])
+    assert highest_exponential(data, np.nan, 0.5) is None
+    # A unit is known to have failed by the offset
+    data = SurpyvalData([3, 4, 3, 8], [0, 0, -1, 1])
+    assert highest_exponential(data, 3.0, 0.5) is None

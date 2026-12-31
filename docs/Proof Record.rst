@@ -47,8 +47,8 @@ The models of the conformance suite, on the data that each is registered with. T
      - 15
      - 216
    * - Is the fit in hand it?
-     - 19
-     - 141
+     - 20
+     - 140
      - 78
      - 63
 
@@ -1014,15 +1014,15 @@ One sample, with an option
      - None on some data, *argued*
      - No limit, *worked out, not checked by Lean*: :doc:`Theorem 7a </proofs/offsets_mixtures>`, :doc:`Theorem 7 </proofs/offsets_mixtures>`
      - No, *worked out, not checked by Lean*: :doc:`Theorem 5 </proofs/offsets_mixtures>`
-     - On request, the best of all offset Weibulls with a shape (beta) of 1 or more: whether the fit is that, where a peak is shown. (With a shape below 1 the likelihood has no highest point.) With the option solve=True the fit asks for it itself, *worked out, not checked by Lean*: :doc:`Theorem 2 </proofs/offsets_mixtures>`, :doc:`Theorem 2a </proofs/offsets_mixtures>`, :doc:`Theorem 8 </proofs/offsets_mixtures>`, :doc:`Theorem 9 </proofs/offsets_mixtures>`, :doc:`Theorem 9a </proofs/offsets_mixtures>`, :doc:`Theorem 9b </proofs/offsets_mixtures>`, :doc:`Theorem 10 </proofs/offsets_mixtures>`, :doc:`Theorem 10a </proofs/offsets_mixtures>`, :doc:`Theorem 11 </proofs/offsets_mixtures>`, :doc:`Theorem 11a </proofs/offsets_mixtures>`, :doc:`Theorem 11b </proofs/offsets_mixtures>` (a peak: for data with any censoring. Not settled for every sample: where a unit stopped being watched just before the first failure, or at it, the peak can stay open)
-     - ``univariate/parametric/fitters/no_ceiling.py``, ``univariate/parametric/fitters/offset_verdict.py``, ``univariate/parametric/fitters/offset_shapes.py``, ``univariate/parametric/fitters/offset_profile.py``, ``univariate/parametric/fitters/offset_cells.py``, ``univariate/parametric/fitters/offset_pairs.py``, ``univariate/parametric/fitters/offset_kinks.py``, :doc:`Parametric Estimation`
+     - On request, the best of all offset Weibulls with a shape (beta) of 1 or more: whether the fit is that, where a peak is shown. (With a shape below 1 the likelihood has no highest point.) With the option solve=True the fit asks for it itself, *proven*: :doc:`Theorem 2 </proofs/offsets_mixtures>`, :doc:`Theorem 2a </proofs/offsets_mixtures>`, :doc:`Theorem 8 </proofs/offsets_mixtures>`, :doc:`Theorem 9 </proofs/offsets_mixtures>`, :doc:`Theorem 9a </proofs/offsets_mixtures>`, :doc:`Theorem 9b </proofs/offsets_mixtures>`, :doc:`Theorem 10 </proofs/offsets_mixtures>`, :doc:`Theorem 10a </proofs/offsets_mixtures>`, :doc:`Theorem 11 </proofs/offsets_mixtures>`, :doc:`Theorem 11a </proofs/offsets_mixtures>`, :doc:`Theorem 11b </proofs/offsets_mixtures>` (a peak: for data with any censoring. Not settled for every sample: where a unit stopped being watched just before the first failure, or at it, the peak can stay open)
+     - ``univariate/parametric/fitters/no_ceiling.py``, ``univariate/parametric/fitters/offset_verdict.py``, ``univariate/parametric/fitters/offset_shapes.py``, ``univariate/parametric/fitters/offset_exponential.py``, ``univariate/parametric/fitters/offset_profile.py``, ``univariate/parametric/fitters/offset_cells.py``, ``univariate/parametric/fitters/offset_pairs.py``, ``univariate/parametric/fitters/offset_kinks.py``, :doc:`Parametric Estimation`
    * - With an offset: Weibull
      - Any censoring, without windows; a unit known to have failed before the first failure at a known age, as on inspection data
      - Likelihood
      - Open
      - Open
      - Open
-     - At the fit; on request: the same data, after a fit without solve=True, *worked out, not checked by Lean*: :doc:`Theorem 8 </proofs/offsets_mixtures>`, :doc:`Theorem 9 </proofs/offsets_mixtures>`, :doc:`Theorem 9a </proofs/offsets_mixtures>`, :doc:`Theorem 9b </proofs/offsets_mixtures>`, :doc:`Theorem 10a </proofs/offsets_mixtures>`, :doc:`Theorem 10b </proofs/offsets_mixtures>`, :doc:`Theorem 11 </proofs/offsets_mixtures>`, :doc:`Theorem 11b </proofs/offsets_mixtures>` (with the option solve=True, for most samples; it says so where a sample is not settled)
+     - At the fit; on request: the same data, after a fit without solve=True, *proven*: :doc:`Theorem 8 </proofs/offsets_mixtures>`, :doc:`Theorem 9 </proofs/offsets_mixtures>`, :doc:`Theorem 9a </proofs/offsets_mixtures>`, :doc:`Theorem 9b </proofs/offsets_mixtures>`, :doc:`Theorem 10a </proofs/offsets_mixtures>`, :doc:`Theorem 10b </proofs/offsets_mixtures>`, :doc:`Theorem 11 </proofs/offsets_mixtures>`, :doc:`Theorem 11b </proofs/offsets_mixtures>` (with the option solve=True, for most samples; it says so where a sample is not settled)
      - ``univariate/parametric/fitters/offset_verdict.py``, ``univariate/parametric/fitters/offset_shapes.py``, ``univariate/parametric/fitters/offset_profile.py``, ``univariate/parametric/fitters/offset_cells.py``, ``univariate/parametric/fitters/offset_pairs.py``, ``univariate/parametric/fitters/offset_kinks.py``, ``univariate/parametric/fitters/offset_ends.py``, :doc:`Parametric Estimation`
    * - With an offset: Weibull
      - Failures and units running, with late entry
@@ -1030,7 +1030,7 @@ One sample, with an option
      - None on some data, *argued*
      - Open
      - No, *worked out, not checked by Lean*: :doc:`Theorem 5 </proofs/offsets_mixtures>`
-     - On request, the best of all offset Weibulls with a shape (beta) of 1 or more: whether the fit is that, where a peak with a shape of 1 or more is shown. (With a shape below 1 the likelihood has no highest point.) With the option solve=True the fit asks for it itself, *worked out, not checked by Lean*: :doc:`Theorem 8 </proofs/offsets_mixtures>`, :doc:`Theorem 8a </proofs/offsets_mixtures>`, :doc:`Theorem 9 </proofs/offsets_mixtures>`, :doc:`Theorem 9a </proofs/offsets_mixtures>`, :doc:`Theorem 10a </proofs/offsets_mixtures>`, :doc:`Theorem 11 </proofs/offsets_mixtures>`, :doc:`Theorem 11a </proofs/offsets_mixtures>`, :doc:`Theorem 11b </proofs/offsets_mixtures>` (a peak: for a peak with a shape of 1 or more. Those with a shape below 1 are not counted)
+     - On request, the best of all offset Weibulls with a shape (beta) of 1 or more: whether the fit is that, where a peak with a shape of 1 or more is shown. (With a shape below 1 the likelihood has no highest point.) With the option solve=True the fit asks for it itself, *proven*: :doc:`Theorem 8 </proofs/offsets_mixtures>`, :doc:`Theorem 8a </proofs/offsets_mixtures>`, :doc:`Theorem 9 </proofs/offsets_mixtures>`, :doc:`Theorem 9a </proofs/offsets_mixtures>`, :doc:`Theorem 10a </proofs/offsets_mixtures>`, :doc:`Theorem 11 </proofs/offsets_mixtures>`, :doc:`Theorem 11a </proofs/offsets_mixtures>`, :doc:`Theorem 11b </proofs/offsets_mixtures>` (a peak: for a peak with a shape of 1 or more. Those with a shape below 1 are not counted)
      - ``univariate/parametric/fitters/no_ceiling.py``, ``univariate/parametric/fitters/offset_verdict.py``, ``univariate/parametric/fitters/offset_shapes.py``, ``univariate/parametric/fitters/offset_profile.py``, ``univariate/parametric/fitters/offset_cells.py``, ``univariate/parametric/fitters/offset_late.py``, :doc:`Parametric Estimation`
    * - With an offset: LogLogistic, LogNormal
      - Without windows, any censoring
@@ -1063,7 +1063,7 @@ One sample, with an option
      - Open
      - Open
      - At the fit, *worked out, not checked by Lean*: :doc:`Theorem 2 </proofs/offsets_mixtures>`, :doc:`Theorem 5 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 6 </Proofs That a Fit Has a Solution>`
-     - ``univariate/parametric/_maximum_exists.py``, ``univariate/parametric/fitters/offset_proof.py``
+     - ``univariate/parametric/_maximum_exists.py``, ``univariate/parametric/fitters/offset_proof.py``, ``univariate/parametric/fitters/offset_exponential.py``
    * - With an offset: Gompertz
      - Failures and right censored rows
      - Likelihood
@@ -1313,16 +1313,16 @@ One sample, with an option
 
 - **With an offset: Weibull** (Any censoring, without windows; no unit known to have failed before the first failure at a known age)
 
-  - *Is the fit in hand it?* In part only. Lean has the guarantee (``offset_guarantee``): no offset Weibull with a shape of 1 or more is above a fit that is at least as high as every peak, every Exponential with an offset and every Gumbel. It has too that the peaks are counted by the cells (``offset_peaks_counted``, ``offset_peaks_counted_borders``). That the cells of the data are as that count asks, and how high the peaks, the best Exponential and the best Gumbel are, is worked out with enclosures, by bounds that Lean does not have.
+  - *Is the fit in hand it?* ``offset_peaks_found``, ``offset_fit_guaranteed``, ``offset_fit_within_gap``
   - *Which data have none?* ``offset_no_limit``
 
 - **With an offset: Weibull** (Any censoring, without windows; a unit known to have failed before the first failure at a known age, as on inspection data)
 
-  - *Is the fit in hand it?* In part only. Lean has the guarantee (``any_shape_guarantee``), where a unit failed later than the first age by which one is known to have failed (at a known age, or in a range that starts after it): no offset Weibull of any shape is above a fit that is at least as high as every peak and every Gumbel. It has too that the peaks are counted by the cells (``offset_peaks_counted``, ``offset_peaks_counted_borders``). That the cells of the data are as that count asks, and how high the peaks and the best Gumbel are, is worked out with enclosures, by bounds that Lean does not have.
+  - *Is the fit in hand it?* ``offset_peaks_found``, ``any_shape_fit_guaranteed``, ``any_shape_fit_within``
 
 - **With an offset: Weibull** (Failures and units running, with late entry)
 
-  - *Is the fit in hand it?* In part only. Lean has the guarantee (``offset_guarantee``): no offset Weibull with a shape of 1 or more is above a fit that is at least as high as every peak with a shape above 1, every Exponential with an offset and every Gumbel. That every such peak was found, and how high the peaks, the best Exponential and the best Gumbel are, is worked out with enclosures, by bounds that Lean does not have.
+  - *Is the fit in hand it?* ``late_peaks_found``, ``late_fit_guaranteed``, ``late_fit_within``
   - *Which data have none?* ``offset_no_limit``
 
 Parametric regression

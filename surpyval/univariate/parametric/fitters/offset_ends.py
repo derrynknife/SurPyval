@@ -214,7 +214,9 @@ def falls_to_the_first(rows: Any, q: float) -> bool:
     def size(x: Iv, which: _Array) -> Iv:
         """The most that the log of a later age is, either way."""
         most = iv_log(choose(which, x, one)).size
-        return Iv(np.maximum(most, iv_log(1.0 + V).hi))
+        # (the latest age is the unit, but for rounding)
+        far = Iv(np.maximum(choose(which, x, one).hi, 1.0))
+        return Iv(np.maximum(most, iv_log(far + V).hi))
 
     y, y_ = size(d, after), size(high, some)
     by = (k == -1) & after

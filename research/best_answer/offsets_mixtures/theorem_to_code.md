@@ -8,7 +8,7 @@ The page is `docs/proofs/offsets_mixtures.rst`. Modules are under
 | 1, known offset | `fitters/offset_proof.seen_from` | units last seen by the offset are left out |
 | 1, hazard ratio | `fitters/hazard_ratio_proof.coordinates_with_ratio` | windows of a Normal or LogNormal are not covered |
 | 2 (b), the best offset is the first failure | `fitters/offset_proof.rises_to_the_first` | which rows: each family has its own |
-| 2a, `3/2 (E1 - E2)` times the way | `fitters/offset_proof._on_a_kink`, slopes in `_slopes_at` | which end of `E1`, `E2`; the side of `m` |
+| 2a, `3/2 (E1 - E2)` times the way | `fitters/offset_exponential.on_an_age`, slopes in `_slopes` | which end of `E1`, `E2`; the side of `m` |
 | 3, `P(s)` for a unit | `fitters/offset_formula._height_at(gamma=False)` | the count `N` and the constant are added in `formula_peak` (`per`, `ceiling`) |
 | 4 (a), the end next to the first age | `_falls_to_the_first`; `_end` asks `f < 1/3` | the sign of the least `c'` |
 | 4 (b), `K` and `K'` | `_Slope.at`, `_Slope.bend` (`gamma=False`) | factors 3/2 and 1/2 |
