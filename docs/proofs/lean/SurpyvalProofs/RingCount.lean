@@ -139,7 +139,7 @@ theorem best_scale : ∃ u : ℂ → ℂ, AnalyticOnNhd ℂ u D ∧
     rw [← (hu v hv).2.2 w (a.le.trans hr') b]; exact a
 
 /-- **Theorem 3: the count.** `γ'` is the slope of the loop in `θ`, and all that is used of it is that it turns round 0 once (`hasDeriv_ring`, `ringMoves_once`). `H` is given by the formula for the slope of the curve along the loop (`page_ring` in `RingPage.lean` has that it is the slope of the log-likelihood). If it is not 0 on the loop, then it turns round 0 once more than there are level points inside, each as often as it counts
-(`Z` holds them, and the order of the zero says how often each counts; a level point is a place with `ℓ_b = 0` at the best scale). `H` can be had from the guess: it is near `H'`, the same slope for the guess, by what is said last. -/
+(`Z` holds them, and the order of the zero says how often each counts; a level point is a place with `ℓ_b = 0` at the best scale). `H` can be had from the guess: it is near the same slope for the guess, by what is said last. -/
 theorem ring_counts {u : ℂ → ℂ} (au : AnalyticOnNhd ℂ u D) (hu : ∀ v ∈ D, ‖u v‖ < r ∧ cRate rows (β v) (exp (κ v + u v)) = 0)
     {γ' : ℝ → ℂ} (once : Turns γ' 1) (H : ℝ → ℂ)
     (hH : ∀ θ, H θ = γ' θ * (deriv β (γ θ) * cAlong rows 0 1 (β (γ θ)) (exp (κ (γ θ) + u (γ θ))))) :
