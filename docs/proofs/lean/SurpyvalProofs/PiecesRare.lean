@@ -166,10 +166,10 @@ lemma open_least {B b u u₀ : ℝ} (b0 : 0 < b) (hb : b ≤ B) (u0 : 0 < u) (hu
 variable (hs : ∃ row ∈ rows, row.Says)
 include hs
 
-/-- **Theorem 5 (d).** No piece from the start is run through, and `N = 0`. For all `b ≤ B` and `0 < k ≤ κ`: `T > 0`, the slope in `log k` is below 0 at `κ`, `∑ n η(u₀ e ^ (B q⁺)) > u₀ B T` over the units known to have failed in a window without an end, `R = T (1 - b y⁺) + b T₁ > 0`, and `∑ W m + A < u₀ R`. Here `y⁺` is at least 0 and at least every end of a piece from the start. Then no `b ≤ B` is a level point. -/
+/-- **Theorem 5 (d).** No piece from the start is run through, and `N = 0`. For all `b ≤ B` and `0 < k ≤ κ`: `T > 0`, the slope in `log k` is below 0 at `κ`, `∑ n η(u₀ e ^ (B q⁺)) > u₀ B T` over the units known to have failed in a window without an end, `R = T (1 - b y⁺) + b T₁ > 0`, and `∑ W m + A < u₀ R`. Here `y⁺` is any number that is at least every end of a piece from the start. Then no `b ≤ B` is a level point. -/
 theorem no_level_small_rare {B κ u₀ y : ℝ} (live : ∀ J ∈ pieces rows, J.s = 0 → J.gone) (N0 : heldCount rows = 0) (hκ : 0 < κ) (T0 : ∀ b ∈ Ioc 0 B, ∀ k ∈ Ioc 0 κ, 0 < lateSum rows b k)
     (down : ∀ b ∈ Ioc 0 B, rateSum rows b κ < 0) (hu : 0 < u₀) (many : ∀ b ∈ Ioc 0 B, ∀ k ∈ Ioc 0 κ, u₀ * B * lateSum rows b k < openGone rows B u₀)
-    (hy0 : 0 ≤ y) (hy : ∀ J ∈ pieces rows, J.s = 0 → log J.e ≤ y) (R0 : ∀ b ∈ Ioc 0 B, ∀ k ∈ Ioc 0 κ, 0 < lateSum rows b k * (1 - b * y) + b * lateAges rows b k)
+    (hy : ∀ J ∈ pieces rows, J.s = 0 → log J.e ≤ y) (R0 : ∀ b ∈ Ioc 0 B, ∀ k ∈ Ioc 0 κ, 0 < lateSum rows b k * (1 - b * y) + b * lateAges rows b k)
     (last : ∀ b ∈ Ioc 0 B, ∀ k ∈ Ioc 0 κ, goneAges rows b + exactAges rows < u₀ * (lateSum rows b k * (1 - b * y) + b * lateAges rows b k)) : ∀ b ∈ Ioc 0 B, ¬LevelAt rows b := by
   rintro b hb ⟨k, hk, f⟩
   have b0 := hb.1
