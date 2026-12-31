@@ -411,6 +411,10 @@ Estimation
     it says ``"verified"`` exactly where it has a ``maximum_gap``. Every
     other fit that passes the checks is ``"not proven"`` by default: a
     higher peak elsewhere, or a likelihood that has none, can pass them.
+    A new claim is called proven only where Lean has checked the theorem
+    that it rests on; older ones that rest on a proof in words keep the
+    word while they are put into Lean (``conformance/test_proof_record.py``,
+    ``conformance/waiting_for_lean.toml``).
     The word changes nothing else: bounds, tests and ``fit_best`` treat it
     as ``"verified"``. Whether there is a maximum at all is a separate
     question, answered by ``model.maximum_exists`` (*checked* by

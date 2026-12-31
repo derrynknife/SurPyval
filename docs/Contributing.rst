@@ -564,9 +564,19 @@ has compared them with it.) A claim that rests on theorems written out in the do
 Lean*, whoever has read them, and one without a theorem is *argued*. The words come from
 these names alone: a text of the record that holds "proven" fails. ``READ`` in the same
 file lists the theorems that somebody who did not write them has read; one that is changed
-comes off it. What only samples
-support is *open*. It is
-made from ``surpyval/tests/conformance/proof_record.toml``, whose top says what
+comes off it. What only samples support is *open*.
+
+The same holds for everything that SurPyval says to its users, in a message, a docstring or
+``model.maximum_check()``: **what is new is called proven only where Lean has checked it.**
+Until then say that it is worked out, and not checked by Lean. So a new theorem goes into
+``READ``, which the package asks before it says the word, only together with its entry in
+``LEAN``. The theorems that were in ``READ`` before this rule (31 December 2026) are in
+``surpyval/tests/conformance/waiting_for_lean.toml``. What rests on them is still called proven,
+while they are put into Lean one page after another. None is added to that file, and one comes off
+it once Lean has all of it; ``conformance/test_proof_record.py`` checks both.
+
+The record is made from
+``surpyval/tests/conformance/proof_record.toml``, whose top says what
 a row holds, and ``conformance/test_proof_record.py`` holds each row to what
 the registered fits say of themselves: a proof that is added, or lost, fails
 there until its row says so. A new registered case goes in a row too.

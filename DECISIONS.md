@@ -14,6 +14,16 @@ Design decisions made while working on the open issues, with the reason for each
 
 ---
 
+## 2026-12-31
+
+### What is called proven
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| Only what Lean has checked is newly called proven, in messages, docstrings, pages and the proof record. | maintainer | A proof in words can hold a mistake that its readers miss; one that Lean accepts has no gap. | done (`test_only_what_lean_has_is_newly_called_proven`) |
+| What was called proven before, on a proof in words that somebody else has read, keeps the word while its theorems are put into Lean. | maintainer | They are not known to be wrong. The aim is to prove them, not to rename them. | open (840 theorems in `waiting_for_lean.toml` on 31 Dec 2026, 64 of them in Lean in part) |
+| The order: what the most used models rest on first (Cox, the parametric regressions, then one sample with windows and the Gamma and count families), and lemmas that many pages share before those of one page. | delegated | A user meets these most, and what they need in Lean serves the later pages. | open |
+
 ## 2026-12-26
 
 ### A Weibull with an offset: what can be guaranteed (30 Dec 2026)
