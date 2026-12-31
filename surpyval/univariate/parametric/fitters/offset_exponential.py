@@ -210,6 +210,8 @@ def on_an_age(
     rows = _seen(data, at)
     if rows is None:
         return None
+    # (numpy's number: Python's own raises where its square is 0 or too large)
+    rate = np.float64(rate)
     given, bend = rate, 0.0
     for step in range(_STEPS):
         if not (np.isfinite(rate) and rate > 0):
@@ -249,7 +251,7 @@ def on_an_age(
     short = float((1.5 * (Iv(first.along.hi) - Iv(last.along.lo)) * way).hi)
     if not (np.isfinite(short) and short <= PROVEN_WITHIN):
         return None
-    return rate, short
+    return float(rate), short
 
 
 class _Point(NamedTuple):
@@ -300,7 +302,7 @@ def _between_ages(
     at any offset before the first failure and any rate; or ``None``."""
     if not trusted():
         return None
-    u, b = 0.0, rate
+    u, b = np.float64(0.0), np.float64(rate)
     for _ in range(_STEPS):
         if not (np.isfinite(u) and np.isfinite(b) and b > 0):
             return None

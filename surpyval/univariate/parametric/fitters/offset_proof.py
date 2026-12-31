@@ -63,8 +63,8 @@ censoring without windows. Two cases are left.
   is otherwise above 0. So they are a closed and bounded set, on which the
   log-likelihood is continuous, and there is a maximum.
 
-The slopes on the edge and at a kink are ranges that hold the exact numbers,
-whatever the rounding (:mod:`.offset_exponential`).
+The slopes in this second case are ranges that hold the exact numbers, whatever
+the rounding (:mod:`.offset_exponential`).
 
 Open: windows with units found failed by an age (Exponential), windows at all
 (Rayleigh), any but exact failures and running units (Gompertz), and any but

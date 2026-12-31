@@ -223,7 +223,7 @@ the age of a running unit, and its highest point can be at such a kink or on the
 edge :math:`\gamma = x_1`. P.Theorem 4 is about smooth functions, and does not
 cover it: **not proven**.
 
-*The fit in hand* in (a) and (c). Inside the set, P.Theorem 5. On the edge or a kink:
+*The fit in hand* in (a) and (c). Inside the set, P.Theorem 6. On the edge or a kink:
 
 **Theorem 2a.** *Let* :math:`k \le x_1` *be the offset, let* :math:`b_1 < b^* <
 b_2`, *and let* :math:`E_j` *be the slope of the log-likelihood* :math:`\ell` *at*
@@ -1538,8 +1538,8 @@ argument is in the code (``regression/distributional/_one_shape.py``) and not on
 **How many peaks:** not known. (With a covariate on the share alone an Exponential can have two:
 ``test_the_higher_of_two_peaks_is_found``.) **Convergence:** not proven.
 
-*The fit in hand.* At a share of 1, Theorem 18 (c), with :math:`\max U` from P.Theorem 5, or (a)
-with P.Theorem 5 for the life. Without any covariates, the bound for a distribution with a limited
+*The fit in hand.* At a share of 1, Theorem 18 (c), with :math:`\max U` from P.Theorem 6, or (a)
+with P.Theorem 6 for the life. Without any covariates, the bound for a distribution with a limited
 share, whose proof is not on this page. With covariates in both, a numeric covariate, or a
 LogLogistic, nothing is proven.
 
@@ -1590,7 +1590,7 @@ A point like :math:`t_0`, :math:`S` or :math:`T` in Theorem 8 needs no such care
 for whatever numbers they are.
 
 **Not proven:** Theorem 16 allows for rounding by 64 units in the last place of the sizes of the terms. The uses of P.Theorem 6
-in Theorem 2, for the fit of an Exponential or Rayleigh with an offset itself, and in Theorem 18 take it that no slope is off by more than
+in Theorem 2, for the fit of an Exponential, Rayleigh or Gompertz with an offset itself, and in Theorem 18 take it that no slope is off by more than
 :math:`\rho = \eta / (4 d)`, some 1e-5 standard errors. Both are allowances and not bounds.
 
 What is not proven here

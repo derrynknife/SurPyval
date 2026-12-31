@@ -314,7 +314,7 @@ def _best_at_50_digits(data, held, offset, rate):
 
 def _with_ranges(kind, wide):
     """Data whose best Exponential has its offset at the first failure, at an
-    age before it, or at none."""
+    age before it, or (with narrow ranges) between two ages."""
     if kind == "first":
         ages = [12, 15, 17, 18, 20, 21, 22, 25, 26, 30, 35, 40]
         c = [0, 0, 0, 2, 0, 0, 0, 2, 0, 0, 0, 2]
@@ -325,7 +325,8 @@ def _with_ranges(kind, wide):
         c = [0, 2, 0, 0, 0, 2, -1, 0, 0, 0]
         return SurpyvalData(x, c, [2, 1, 2, 2, 1, 1, 1, 1, 2, 1]), 10.5
     x = [19, [20, 20 + wide], [22, 22 + wide], 23, 19, 17.5]
-    return SurpyvalData(x, [0, 2, 2, 0, -1, 1], [1, 1, 1, 1, 3, 9]), None
+    data = SurpyvalData(x, [0, 2, 2, 0, -1, 1], [1, 1, 1, 1, 3, 9])
+    return data, 17.5 if wide == 5.0 else None
 
 
 @pytest.mark.parametrize("wide", [5.0, 1e-6, 1e-9, 3e-10, 1e-11])
@@ -359,6 +360,16 @@ def test_ages_far_from_0_keep_the_bounds_on_the_best_exponential(far):
     (least, most), (far_least, far_most) = bounds
     assert far_least <= most and least <= far_most
     assert far_most < far_least + 1e-6
+
+
+@pytest.mark.parametrize("unit", [1e-165, 1e165])
+def test_no_bound_and_no_error_where_a_rate_squared_leaves_the_numbers(unit):
+    x = [19, [20, 25], [22, 27], 23, 19, 17.5]
+    x = [[v * unit for v in a] if isinstance(a, list) else a * unit for a in x]
+    data = SurpyvalData(x, [0, 2, 2, 0, -1, 1], [1, 1, 1, 1, 3, 9])
+    for offset in (17.7, 17.5):
+        found = highest_exponential(data, offset * unit, 0.4283 / unit)
+        assert found is None or found[0] <= found[1]
 
 
 def test_no_bound_on_the_best_exponential_from_far_away():
