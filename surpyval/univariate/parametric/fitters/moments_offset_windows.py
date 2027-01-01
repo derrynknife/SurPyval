@@ -29,6 +29,13 @@ skewness is between ``S(c)`` and that of a limit: the Gompertz law with this
 ``c`` if it is below 1, and the Lomax law if it is above. So with ``c`` above 1
 both can be: two answers.
 
+*One window with an end* (Theorems 6 and 7). Ages can be spread wider in it than
+any offset Weibull with their mean. If they are not, every one with their mean
+and spread is skewed by more than a Gumbel with them, and by less than the one
+that starts at the first failure, if that has a shape of 1 or more. So that
+there is none can be read off three numbers, for all data but some whose
+Weibulls have a shape below 1.
+
 *Windows of their own.* The offsets are looked along, at the starts of the
 windows, between them, and where the third moment turns. That this finds all
 the answers is not proven.
@@ -63,6 +70,9 @@ _LOOKS, _LEAST = 36, 5
 #: A standard deviation over the mean is told from 1, and a skewness from a
 #: limit's, if it is further from it than this
 _TOLD = 1e-9
+#: The share of the widest spread that the Weibull given for ages with a wider
+#: one has (that with all of it has a shape of 0, or an offset without bound)
+_NEARLY = 0.99
 #: An answer's mean, spread and skewness, in standard deviations, are no
 #: further from those of the ages than this, squared and added up
 _OFF = 1e-12
@@ -158,6 +168,11 @@ def _at(seen: Ages, s: float, shape: float = 1.0) -> "list[_At]":
     """Every Weibull found with the offset of ``s`` and the mean and the
     spread of the ages."""
     windows = _windows(seen, s)
+    passed = bool(np.any(windows.end <= windows.start))
+    if passed or windows.share @ windows.start >= 1.0:
+        # (no data have this: an offset is before every age, and ages have a
+        # later mean than the starts of their windows)
+        return []
     if seen.ordered:
         if s**2 >= plain.widest(windows).spread:
             # (the ages are spread wider than any Weibull's: Theorem 38 of
@@ -394,6 +409,104 @@ def limits_of(ratio: float) -> Limits:
     return Limits(ratio, float(at_entry), limit)
 
 
+# -- one window with an end ---------------------------------------------------
+
+
+def _even(start: float, end: float) -> "tuple[float, float]":
+    """The ``c`` and the variance of the law from ``start`` to ``end`` whose
+    density goes as ``exp(c x)`` and whose mean is 0."""
+    less, more = sorted((-start, end))
+    if np.isinf(more):
+        c, spread = 1.0 / less, less**2
+    else:
+        # (the mean is ``length (1 / w - 1 / (e^w - 1))`` from the one end)
+        length, share = less + more, less / (less + more)
+
+        def off(w: float) -> float:
+            if w < 1e-2:
+                return 0.5 - w / 12.0 + w**3 / 720.0 - share
+            return 1.0 / w - 1.0 / math.expm1(min(w, 700.0)) - share
+
+        w = 0.0
+        if off(0.0) > 0:
+            w = float(optimize.brentq(off, 0.0, 2.0 / share))
+        each = 1.0 / 12.0 - w**2 / 240.0
+        if w > 1e-2:
+            each = 1.0 / w**2 - 0.25 / math.sinh(min(0.5 * w, 350.0)) ** 2
+        c, spread = w / length, each * length**2
+    return (c if -start > end else -c), spread
+
+
+def widest_of(start: float, end: float) -> float:
+    """What the variance of every offset Weibull is below whose mean is 0
+    given the window from ``start`` to ``end`` (Theorem 6).
+
+    Examples
+    --------
+    >>> from surpyval.univariate.parametric.fitters import (
+    ...     moments_offset_windows as moments,
+    ... )
+    >>> [round(moments.widest_of(*w), 4) for w in ((-1, 1), (-1, 2), (-2, 1))]
+    [0.3333, 0.8, 0.6528]
+    """
+    if -start < end:
+        return np.inf if np.isinf(end) else -start * end**2 / (2 * end - start)
+    return _even(start, end)[1]
+
+
+def _gumbel(start: float, end: float) -> "float | None":
+    """The skewness of the Gumbel with the mean 0 and the variance 1 given the
+    window; ``None`` if none was found."""
+    with np.errstate(all="ignore"):
+        # (its hazard is that of a Weibull of ``exp(x)``)
+        window = plain.Windows(
+            np.exp([start]), np.exp([end]), np.ones(1), 1.0, 1.0, True, False
+        )
+
+        def law(k: float, eta: float) -> "tuple[_Array, _Array]":
+            at = plain._inside(window, k, eta)
+            return at.logs, at.weight
+
+        def mean(eta: float, k: float) -> float:
+            x, weight = law(k, eta)
+            return float((x * weight).sum())
+
+        def held(k: float) -> "float | None":
+            low, high = -1.0, 0.0
+            for _ in range(60):
+                if mean(low, k) > 0:
+                    break
+                low, high = 2.0 * low, low
+            else:
+                return None
+            step = 1.0
+            while mean(high, k) > 0:
+                low, high, step = high, high + step, 2.0 * step
+                if step > 1e6:
+                    return None
+            return float(optimize.brentq(mean, low, high, (k,), xtol=1e-14))
+
+        def over(k: float) -> float:
+            eta = held(k)
+            if eta is None:
+                return np.nan
+            x, weight = law(k, eta)
+            return float((x**2 * weight).sum()) - 1.0
+
+        # (a window makes its spread less, and without one it is this)
+        most = math.pi / math.sqrt(6.0) * (1.0 + 1e-9)
+        c = _even(start, end)[0]
+        least = c * (1.0 + 1e-4) if c > 0 else 1e-4 / (end - start)
+        if not (least < most and over(least) > 0 > over(most)):
+            return None
+        k = float(optimize.brentq(over, least, most, xtol=1e-13))
+        eta = held(k)
+        if eta is None:
+            return None
+        x, weight = law(k, eta)
+        return float((x**3 * weight).sum())
+
+
 # -- the answers --------------------------------------------------------------
 
 
@@ -541,8 +654,31 @@ def nearest(seen: Ages) -> "Offset | None":
         # (not so far out that the numbers of the fit lose their digits)
         met = [one for run in _path(seen, 1.0 / _NOT_SO_FAR) for one in run]
         if not met:
-            return None
+            wide = _wide(seen)
+            return None if wide is None else _given_back(seen, wide)
         return _given_back(seen, min(met, key=lambda each: abs(each.over)))
+
+
+def _wide(seen: Ages) -> "_At | None":
+    """For ages that are spread wider than each Weibull with an offset looked
+    at and their mean: at the offset with the widest of them, one with the
+    mean and nearly that spread."""
+    most, best = 0.0, None
+    for s in np.unique(np.concatenate(_stretches(seen, 1.0 / _NOT_SO_FAR))):
+        windows = _windows(seen, float(s))
+        if np.any(windows.end <= windows.start):
+            continue
+        spread = plain.widest(windows).spread
+        if np.isfinite(spread) and spread / s**2 > most:
+            most, best = spread / s**2, float(s)
+    if best is None:
+        return None
+    windows = _windows(seen, best)._replace(spread=_NEARLY * most * best**2)
+    one = plain.weibull_in_windows(windows, 1.0)
+    if one is None or not plain.within_reach(one):
+        return None
+    over = _third(windows, best, one) - seen.skew
+    return _At(best, one.beta, one.alpha, over) if np.isfinite(over) else None
 
 
 # -- what is known of them ----------------------------------------------------
@@ -602,6 +738,33 @@ def _of_one_entry(seen: Ages) -> Known:
     return Known(False, _skewed(seen, f"more than {low:.3g}"), 4)
 
 
+def _none_of_one_window(seen: Ages) -> "Known | None":
+    """That no offset Weibull has the moments of ages whose one window has an
+    end, by Theorems 6 and 7; ``None`` where these do not say it."""
+    start, end = float(seen.start[0]), float(seen.end[0])
+    most = widest_of(start, end)
+    if most <= 1.0 - _TOLD:
+        return Known(
+            False,
+            f"the ages have a standard deviation of {seen.sd:.4g}, and every "
+            "offset Weibull with their mean in the window has one below "
+            f"{seen.sd * math.sqrt(most):.4g}",
+            6,
+        )
+    near = _TOLD * (1.0 + abs(seen.skew))
+    least = None
+    if _even(start, end)[1] > 1.0 + _TOLD:
+        least = _gumbel(start, end)
+    if least is not None and seen.skew < least - near:
+        return Known(False, _skewed(seen, f"more than {least:.3g}"), 7)
+    with np.errstate(all="ignore"):
+        last = _at(seen, _last(seen))
+    if last and last[0].shape >= 1.0 and last[0].over < -near:
+        top = seen.skew + last[0].over
+        return Known(False, _skewed(seen, f"less than {top:.3g}"), 7)
+    return None
+
+
 def what_is_known(seen: Ages, found: "Offset | None" = None) -> Known:
     """Whether some offset Weibull has the three moments of the ages, where
     ``found`` is one that was seen to have them.
@@ -624,7 +787,10 @@ def what_is_known(seen: Ages, found: "Offset | None" = None) -> Known:
     if alone and np.isinf(end) and -np.inf < start < seen.first:
         return _of_one_entry(seen)
     if found is None:
-        return Known(
+        none = None
+        if alone and np.isfinite(end):
+            none = _none_of_one_window(seen)
+        return none or Known(
             None, "none was found, and that there is none is not shown"
         )
     why = "has the mean, the spread and the skewness of the ages"

@@ -9,12 +9,15 @@ offset asks for the one whose ages, each given its window, have the mean, the sp
 the data.
 
 - **One window for all units.** If some Weibull with a shape of 1 or more has them, no other does, but for a
-  shape of exactly 1: then every offset before the window gives the same ages, and nothing can tell them
-  apart. With shapes below 1 there can be two: one that starts before the window and one that starts in it
-  (Theorem 3).
+  shape of exactly 1 with an offset no later than the start of the window: then every offset before the window
+  gives the same ages, and nothing can tell them
+  apart. With shapes below 1 there can be two, and no more: one that starts before the window and one that starts in it
+  (Theorems 3 and 8).
 - **One late entry for all units, and no end.** Whether there is an answer, and whether there are two, can be
-  read off three numbers: the spread of the time since the entry over its mean, the skewness, and the age of
-  the first failure (Theorem 4).
+  read off three numbers: the spread of the time since the entry over its mean, the skewness, and the time from the entry to
+  the first failure over that mean (Theorem 4).
+- **One window with an end.** Ages can be spread wider, or skewed further to either side, than those of every offset Weibull
+  in the window. Each of the three limits can be worked out, and ages past one have no answer (Theorems 6, 7 and 9).
 - **Windows of their own.** With each offset goes one Weibull with the mean and the spread, at most, if the windows
   have an order in which starts and ends both rise. The answers are where its skewness is that of the ages (Theorem 5). How many
   there can be is **not proven**.
@@ -186,7 +189,8 @@ that of the second. So *with the mean and the standard deviation held the skewne
 *One* :math:`t`. Let :math:`t \ne 1` be held, in :math:`[0, \infty)`, and :math:`w_1 < w_2 \le \infty` (below :math:`\infty` for :math:`t = 0`). The difference of the slopes above is :math:`(t - 1)` times one that is below 0. So :math:`\log Q_1' - \log Q_2'` strictly rises or strictly falls, and with the same mean :math:`Q_1 - Q_2` takes turns at two points and no more: for :math:`t > 1` first above
 0 and then below. So :math:`F_1 - F_2` is first below and then above, and the mean square of the first is below that of the second. So :math:`C(w, t)`, the standard deviation of :math:`R_{w, t}(S)` over its mean, strictly rises with
 :math:`w` for :math:`t > 1`, and for :math:`t < 1` it strictly falls. As :math:`w \to 0` :math:`R_{w, t} / (t w) \to s` (for :math:`t = 0`: :math:`R_{w, 0} / w \to s`), and :math:`C \to 1`. As :math:`w \to \infty`, for :math:`t > 0`, :math:`w^{-t} R_{w, t} \to s^t` and :math:`C \to W(t)`; and for :math:`t = 0` :math:`C \to 0`, as
-:math:`\log(1 + w s) / \log(1 + w) \to 1`. (All that is under the mean is below a multiple of :math:`(1 + s)^{2 t + 2}`.) For :math:`t = 1` is :math:`C = 1`. And :math:`C(w, \infty) = (1 - 2 w)^{-1/2}`, which rises from 1 to infinity.
+:math:`\log(1 + w s) / \log(1 + w) \to 1`. (All that is under the mean is below a multiple of :math:`(1 + s)^{2 t + 2}`, and for the mean cube, which is used below, of
+:math:`(1 + s)^{3 t + 3}`; and for all :math:`t` up to some number by the same multiple, so that :math:`t` can move as well.) For :math:`t = 1` is :math:`C = 1`. And :math:`C(w, \infty) = (1 - 2 w)^{-1/2}`, which rises from 1 to infinity.
 
 So for :math:`r < 1` just the :math:`t` with :math:`W(t) < r`, which are those below :math:`t_r`, have a :math:`w = w(t)` with :math:`C(w, t) = r`, and one each. For :math:`r > 1` they are those above :math:`t_r`. For :math:`r = 1` it is :math:`t = 1` alone, with any :math:`w`: that is part 3, as
 the skewness of :math:`S` is 2. With :math:`w` and :math:`t` the mean gives :math:`A > 0`.
@@ -227,9 +231,142 @@ offsets near :math:`\gamma`, which so have one with a shape between the two. So 
 
 *The last part.* Given its window the law of each age does not depend on the offset, as in Theorem 3. :math:`\blacksquare`
 
+One window with an end
+----------------------
+
+Let all units have the window :math:`(a, b]`, with :math:`-\infty \le a < b < \infty` but in Theorems 7 and 8, where :math:`b` can be infinite. Let :math:`a < m < b`, and write :math:`d = b - m`. For
+:math:`a \le h < m` and :math:`k = (m - h) / d > 0` let :math:`P_h` be the law on :math:`(h, b]` with the density in proportion to :math:`(x - h)^{k - 1}`. Then
+:math:`(x - h) / (b - h)` has the mean :math:`k / (k + 1)`, so :math:`P_h` has the mean :math:`m`, and with :math:`b - h = (k + 1) d` its variance and its skewness are
+
+.. math::
+
+    V_h = d^2 \frac k{k + 2} = d^2 \frac{m - h}{m - h + 2 d} , \qquad \frac{2 (1 - k)}{k + 3} \sqrt{\frac{k + 2}k} .
+
+:math:`V_h` strictly falls as :math:`h` rises. It is above all below :math:`d^2`, so for :math:`a = -\infty` let :math:`V_a = d^2`. Let :math:`T` be the law on :math:`(a, b]` with the density in proportion to :math:`e^{c x}` and with the one :math:`c` for which its mean is :math:`m`, and :math:`V_T` its variance. (The mean
+strictly rises with :math:`c`, from :math:`a` to :math:`b`. For :math:`a = -\infty` is :math:`c = 1 / d` and :math:`V_T = d^2`.)
+
+**Theorem 6.** (How wide the ages can be spread.) *Let a Weibull with an offset* :math:`\gamma < b` *have the mean* :math:`m` *given the window, and let* :math:`V` *be its variance.*
+
+1. *If* :math:`\gamma \ge a` *then* :math:`V < V_\gamma \le V_a`.
+2. *If* :math:`\gamma \le a` *then* :math:`V < V_T` *for a shape above 1,* :math:`V = V_T` *for a shape of 1, and* :math:`V > V_T` *for one below 1.*
+3. *In any case* :math:`V < \max(V_a, V_T)`. *This is* :math:`V_a` *if* :math:`m` *is before the middle of the window, and* :math:`V_T` *if it is after it.*
+
+*Proof.* *Two laws* :math:`F` *and* :math:`G` *on* :math:`(s, b]` *with the same mean.* Let the slope of :math:`\log(f / g)` be above 0 and then below, or have one sign, and not be 0 throughout. Then :math:`f / g` rises and then falls, so :math:`f - g` takes turns at three
+points at most, and is below 0 at the first of three. As :math:`F - G` is 0 at both ends it takes turns at two at most, and is below 0 at the first. As the means are the same it takes turns at two, by Theorem 1, and the variance of :math:`F` is below that of :math:`G`.
+
+*1.* The Weibull is a law on :math:`(\gamma, b]`, as :math:`P_\gamma` is. With :math:`y = x - \gamma` and :math:`k = (m - \gamma) / d` the slope of the log of the ratio of their densities, times :math:`y`, is
+:math:`\beta - k - c \beta y^\beta`, which strictly falls. So :math:`V < V_\gamma`.
+
+*2.* Here both :math:`F` and :math:`T` are laws on :math:`(a, b]`, and the slope of the log of the density of :math:`F` is :math:`r(x) = (\beta - 1) / (x - \gamma) - c \beta (x - \gamma)^{\beta - 1}`. It strictly falls if :math:`\beta > 1`, strictly rises if
+:math:`\beta < 1`, and is :math:`-c` if :math:`\beta = 1`, when :math:`F` is a law with the density of :math:`T` and the same mean, so :math:`F = T`. That of :math:`T` does not change. So this is the above with :math:`G = T`, or for :math:`\beta < 1` with :math:`F` and :math:`T` in each other's place.
+
+*3.* With :math:`\gamma \ge a` it is part 1. Let :math:`\gamma < a`, so that :math:`a` is finite. For :math:`\beta > 1` it is part 2. For :math:`\beta \le 1` the law :math:`F` is compared with :math:`P_a`: with :math:`k = (m - a) / d` the slope of the log of the ratio, times :math:`x - a`, is
+
+.. math::
+
+    (1 - k) - (1 - \beta) \frac{x - a}{x - \gamma} - c \beta \frac{x - a}{x - \gamma} (x - \gamma)^\beta ,
+
+which strictly falls, as :math:`(x - a) / (x - \gamma)` rises. So :math:`V < V_a`. Last, the slope of the log of the ratio of the densities of :math:`P_a` and :math:`T` is :math:`(k - 1) / (x - a) - c`. It strictly falls if :math:`k > 1`, and strictly rises if :math:`k < 1`; and for
+:math:`k = 1` both laws are even. So :math:`V_a < V_T` if :math:`k > 1`, which is :math:`m - a > b - m`, and :math:`V_T < V_a` if :math:`k < 1`. :math:`\blacksquare`
+
+**Theorem 7.** (The order of the skewness.) *Let* :math:`b \le \infty`, *and let two different laws given the window have the same mean and mean square.*
+
+1. *If they are Weibulls with offsets* :math:`\gamma_1 < \gamma_2 \le a`, *then* :math:`\beta_1 > \beta_2 > 1` *and the mean cube of the first is below that of the second, or* :math:`\beta_1 < \beta_2 < 1` *and it is above.*
+2. *If they are Weibulls with offsets* :math:`\gamma_1 < \gamma_2`, *and* :math:`\gamma_2 > a`, *and if not* :math:`\beta_1 < \beta_2 < 1`, *then the mean cube of the first is below that of the second.*
+3. *If the first is a Weibull with an offset and the second is a Gumbel, whose density goes as* :math:`e^{\kappa x - \mu e^{\kappa x}}` *with* :math:`\kappa, \mu > 0`, *then the mean cube of the first is above that of the second.*
+
+*Proof.* Let :math:`F_1, F_2` be the distribution functions, and :math:`D`, :math:`L` and :math:`N` as in the proof of Theorem 3. By Theorem 1 :math:`D` takes turns at three points at least.
+
+*1.* Here :math:`D` is 0 at both ends of the window. So if it takes turns at three points, :math:`L` does so at four and :math:`N` at three, and the signs of the first are: :math:`D` above 0, so :math:`L` above 0, so :math:`N` below 0; or :math:`D`, :math:`L` below 0 and :math:`N` above. By Theorem 2
+:math:`N` does not take turns at four, so :math:`D` does not at four either. And by part 3 of it the first is so only if :math:`\beta_1 > \beta_2 > 1`, and the second only if :math:`\beta_1 < \beta_2 < 1`. The rest is Theorem 1, 2, for the second case with the two laws in each other's place.
+
+*2.* In the proof of Theorem 3 it was shown that if :math:`D` takes turns at four points, or at three with the first below 0 (with :math:`\gamma_2` before them), then :math:`\beta_1 < \beta_2 < 1`. So it takes turns at three, is above 0 at the first, and Theorem 1, 2 gives the order.
+
+*3.* Let :math:`y = x - \gamma`, :math:`p = \beta - 1`, :math:`l = c \beta` and :math:`\mu' = \kappa \mu e^{\kappa \gamma}`. The slope of :math:`L` is :math:`N = p / y - l y^p - \kappa + \mu' e^{\kappa y}`, for :math:`x` after :math:`s = \max(a, \gamma)`. Let :math:`A = N e^{-\kappa y}`. Its slope times :math:`y^2 e^{\kappa y}` is, with
+:math:`z = \kappa y`,
+
+.. math::
+
+    Q = z^2 - p (1 + z) + l y^\beta (z - p) .
+
+For :math:`p \le 0` this is above 0. For :math:`p > 0` and :math:`z \le p` it is :math:`-p + (z - p) (z + l y^\beta) < 0`, and for :math:`z > p` it has the sign of :math:`z - p / (z - p) + l y^\beta`, which strictly rises. So :math:`A` strictly rises, or it falls and then rises. So :math:`N` takes turns
+at three points at most, and is above 0 at the first of three. So :math:`L` takes turns at four at most, and is below 0 at the first of four.
+
+If :math:`\gamma \le a` then :math:`D` is 0 at both ends. If it takes turns at :math:`j` points :math:`L` does at :math:`j + 1`, with the same sign at the first. So :math:`j = 3`, and :math:`D` is below 0 at the first. If :math:`\gamma > a` then :math:`D < 0` from :math:`a` to :math:`\gamma`, and at :math:`\gamma` too. Put :math:`\gamma` before the points at which :math:`D` takes turns, if it is
+above 0 at the first, and else for those no later than :math:`\gamma` (only the first can be). So :math:`D` takes turns at :math:`j \ge 3` points from :math:`\gamma` on, and is below 0 at the first. Then :math:`L` does at :math:`j`, after :math:`\gamma`, and is above 0 at the first. If :math:`j \ge 4` it would do so at four with the first above 0. So
+:math:`j = 3`, and no point was put before them. So in both cases :math:`D` takes turns at three points and no more, and is below 0 at the first. By Theorem 1, 2, with the laws in each other's place, the mean cube of the first is above. :math:`\blacksquare`
+
+**Theorem 8.** (From the start of the window on.) *Let* :math:`b \le \infty`, *and let two Weibulls with offsets* :math:`a \le \gamma_1 < \gamma_2` *have the same mean given the window.*
+
+1. *If* :math:`\beta_1 \le \beta_2` *the variance of the first is above that of the second.*
+2. *So if the variances are the same* :math:`\beta_1 > \beta_2`, *and the mean cube of the first is below that of the second.*
+
+*So with one window for all units there is at most one answer with an offset of* :math:`a` *or more, and with Theorem 3 there are at most two in all, unless one has the shape 1 and an offset of no more than* :math:`a`. *If there are two then one offset is before* :math:`a` *and the other is not, and
+both shapes are below 1.*
+
+*Proof.* *1. With one shape* :math:`\beta`. First, :math:`c_1 < c_2`. For :math:`b = \infty` the mean is :math:`\gamma_i + c_i^{-1 / \beta} \Gamma(1 + 1 / \beta)`. For :math:`b < \infty` the density of :math:`v = (X - \gamma_i) / (b - \gamma_i)` goes as :math:`v^{\beta - 1} e^{-\theta v^\beta}` from 0 to 1, with
+:math:`\theta = \theta_i = c_i (b - \gamma_i)^\beta`, and its mean :math:`M(\theta)` strictly falls in :math:`\theta`. As :math:`b - m = (b - \gamma_i) (1 - M(\theta_i))` and :math:`b - \gamma_1 > b - \gamma_2` is :math:`M(\theta_1) > M(\theta_2)`, so :math:`\theta_1 < \theta_2` and :math:`c_1 < c_2`.
+
+Take :math:`N` and :math:`A` of Theorem 2 with :math:`p_1 = p_2 = p`. By its proof :math:`A` strictly rises if :math:`p > 0`, and strictly falls if :math:`p < 0`; and it goes to :math:`l_2 - l_1 > 0` as :math:`y \to \infty`. So for :math:`p < 0` is :math:`N > 0` throughout, for :math:`p = 0` is :math:`N = l_2 - l_1 > 0`, and for
+:math:`p > 0` is :math:`N` above 0, or below and then above. So :math:`L` rises, or falls and then rises. So it never takes turns at three points with the first below 0.
+
+As in the proof of Theorem 3 is :math:`D > 0` at :math:`\gamma_2` and before it from :math:`\gamma_1` on. So where :math:`D` takes turns it is above 0 at the first, or it would take turns at one more with :math:`\gamma_2` before them. If it took turns at three, above 0 at the first, :math:`L` would take turns at three with the first below 0. So :math:`D` takes turns
+at two points, by Theorem 1, and no more, and is above 0 at the first. By Theorem 1, 1 the variance of the first law is above.
+
+*With* :math:`\beta_1 < \beta_2`. By Theorem 37 of the page on other measures, as in Theorem 5, the shapes for which a Weibull with the offset :math:`\gamma_1` has the mean :math:`m` are all those above some number. So there is one with the shape :math:`\beta_2`, and its variance is below that of the first law. And by the above it is
+above that of the second.
+
+*2.* Part 1 gives :math:`\beta_1 > \beta_2`, and Theorem 7, 2 the order.
+
+*The last part.* Two answers with offsets of :math:`a` or more would have the same mean cube. By Theorem 3, 1 two with offsets of no more than :math:`a` have the shape 1, and by its part 2 two others have shapes below 1. :math:`\blacksquare`
+
+**Theorem 9.** (Ages that no offset Weibull has.) *Let* :math:`b < \infty`, *and let a Weibull with an offset* :math:`\gamma` *have the mean* :math:`m` *and the variance* :math:`V` *given the window.*
+
+1. *Let* :math:`V < V_a`. *Then there is one* :math:`h > a` *with* :math:`V_h = V`: :math:`h = m - k d` *with* :math:`k = 2 V / (d^2 - V)`. *If* :math:`\gamma \ge a`, *or* :math:`\beta \ge 1`, *then* :math:`\gamma < h` *and the skewness is below that of* :math:`P_h`.
+2. *Let* :math:`\gamma \le a`. *If a law on* :math:`(a, b]` *with a density in proportion to* :math:`(x - h)^{-q}` *has this mean and variance, with* :math:`h < a` *and* :math:`q \ne 0`, *the skewness is below that of this law.*
+
+*So with one window for all units, the mean* :math:`m`, *the variance* :math:`V` *and the skewness* :math:`g` *of the ages have no answer in each of these cases:*
+
+- :math:`V \ge \max(V_a, V_T)`;
+- :math:`V < V_T`, *and* :math:`g` *is no more than the skewness of a Gumbel with this mean and variance given the window;*
+- :math:`V > V_T`, *and* :math:`g` *is below the skewness of the Weibull with the offset* :math:`a` *that has this mean and variance;*
+- :math:`g` *is no less than each of these: if* :math:`V < V_a`, *that of the Weibull with the offset* :math:`x_{(1)}` *that has this mean and variance, or else that of* :math:`P_h`; *and if* :math:`V` *is between* :math:`V_a` *and* :math:`V_T`, *that of a law of part 2 that has this mean and variance.*
+
+*Proof.* *1.* :math:`V_h` strictly falls in :math:`h` from :math:`V_a` to 0, and :math:`k / (k + 2) = V / d^2` gives :math:`k`. If :math:`\gamma \ge a` then :math:`V < V_\gamma` by Theorem 6, so :math:`\gamma < h`; else :math:`\gamma < a < h`. Compare the Weibull, as the law 1, with :math:`P_h`, as the law 2: the slope of the log of the ratio of their densities
+after :math:`h` is :math:`N` of Theorem 2 with :math:`\gamma_2 = h`, :math:`p_2 = k - 1` and :math:`l_2 = 0`. With :math:`t = y / (y + g)` as there
+
+.. math::
+
+    Q = p_2 (1 + p_1 t) - p_1 (1 + p_1) t^2 = (1 + p_1 t) \left( p_2 - p_1 (1 + p_1) \frac{t^2}{1 + p_1 t} \right) ,
+
+and :math:`t^2 / (1 + p_1 t)` strictly rises. If :math:`p_1 \ge 0` the last factor falls, or does not change, so :math:`A` rises and then falls, or goes one way: it never takes turns at three points with the first above 0. If :math:`p_1 < 0` then :math:`\gamma \ge a`. The density of the Weibull given the window goes as that of the power law with
+:math:`(x - \gamma)^{\beta - 1}` times :math:`e^{-c (x - \gamma)^\beta}`, which falls; so its mean :math:`m` is below that of this power law, and :math:`\beta > (m - \gamma) / d > (m - h) / d = k`. So :math:`p_2 < p_1 < 0`. The last factor rises, and at :math:`t = 1` it is :math:`p_2 - p_1 < 0`. So :math:`Q < 0`, and :math:`A` strictly falls. So in no case does :math:`N` take
+turns at three points with the first above 0. In the proof of Theorem 3 it was shown that :math:`N` does so if :math:`D` takes turns at four points, or at three with the first below 0. So it takes turns at three, is above 0 at the first, and by Theorem 1, 2 the mean cube of the Weibull is below.
+
+*2.* Both laws are on all of :math:`(a, b]`, and :math:`D` is 0 at both ends. With :math:`y = x - \gamma` and :math:`g' = \gamma - h` the slope of the log of the ratio of the densities, times :math:`y`, is
+
+.. math::
+
+    \varphi(y) = p - l y^\beta + \frac{q \, y}{y + g'} , \qquad y + g' = x - h > 0 .
+
+It is not 0 throughout. The ages of the law with :math:`q` have a density whose log has a slope :math:`-q / (x - h)` that rises if :math:`q > 0` and falls if :math:`q < 0`, so by the proof of Theorem 6 :math:`V > V_T` in the first case and :math:`V < V_T` in the second. So by Theorem 6, 2 is :math:`\beta < 1` if :math:`q > 0` and :math:`\beta > 1` if :math:`q < 0`. If :math:`q g' \le 0` then :math:`\varphi` strictly
+falls. Else its slope is :math:`\frac{q g'}{(y + g')^2} - l \beta y^{\beta - 1}`, with :math:`q g' > 0`. For :math:`q < 0` both of its terms fall, so :math:`\varphi` rises and then falls. For :math:`q > 0` it has the sign of
+
+.. math::
+
+    \log \frac{q g'}{l \beta} + (1 - \beta) \log y - 2 \log (y + g') ,
+
+which rises and then falls, and is below 0 next to :math:`y = 0`. So :math:`\varphi` falls, rises and falls, from :math:`p < 0` at :math:`y = 0`. So in each case :math:`\varphi` takes turns at three points at most, and is below 0 at the first of three. So :math:`D`, as it takes turns at three by Theorem 1, does so at no more, and is above 0 at the first. By Theorem 1, 2 the mean cube of the
+Weibull is below.
+
+*The list.* The first is Theorem 6, 3, and the second Theorem 7, 3. In the third :math:`\gamma \le a` goes with :math:`\beta < 1` by Theorem 6, 2, and Theorem 7, 1 says that the mean cube is no less than that with the offset :math:`a`; for :math:`\gamma > a` Theorem 8, 2 does. For the last let there be an answer, with the offset :math:`\gamma < x_{(1)}`. If :math:`\gamma \ge a` or :math:`\beta \ge 1`, and
+:math:`V < V_a`, its skewness is below that of :math:`P_h` by part 1; and below that of the Weibull with the offset :math:`x_{(1)}`, if that has the mean and the variance, by Theorem 7, 2, as :math:`\beta_1 < \beta_2 < 1` is ruled out by Theorem 8, 2. If :math:`\gamma \ge a` then :math:`V < V_a`, by Theorem 6, 1. What is left is :math:`\gamma < a` with :math:`\beta < 1`, so that :math:`V_T < V < V_a` by Theorem 6, or
+with :math:`\beta \ge 1` and :math:`V_a \le V \le V_T`. With :math:`\beta = 1` the law is :math:`T` with :math:`c < 0`, so its mean is before the middle of the window and :math:`V = V_T < V_a`, which is not
+left. So it is part 2. :math:`\blacksquare`
+
 *What the package does.* With one late entry for all units it reads off Theorem 4 whether there is an answer, and looks for that before the entry between two offsets with the skewness on either side, by Theorem 5; that after it is the one of Theorem 4, 4. With another single
-window it does the same up to the start of the window, and looks along the offsets after it if what it found has a shape below 1, or if it found none. With more than one window it looks along all offsets, to a million standard deviations before the mean: at the starts of the windows, at some offsets
+window it does the same up to the start of the window, and looks along the offsets after it if what it found has a shape below 1, or if it found none; and if none is found Theorem 9 says whether that is so. With more than one window it looks along all offsets, to a million standard deviations before the mean: at the starts of the windows, at some offsets
 between each two, and where the skewness turns next to that of the ages. An answer is taken if its mean, spread and skewness are those of the ages to :math:`10^{-6}` standard deviations. If there is more than one the fit gives the one with the highest likelihood, and names the others. Ages with the
 moments of an Exponential, where no offset can be told, are refused.
 
-**Not proven:** how many answers there can be with more than one window, or with one that has an end and shapes below 1, and that the look finds them all.
+**Not proven:** with more than one window, how many answers there can be, and that the look finds them all. With one window that has an end, that there is an answer wherever Theorem 9 does not say that there is none (so it was in each of the samples tried).

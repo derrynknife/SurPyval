@@ -291,3 +291,19 @@ def test_other_families_and_held_parameters_are_searched_for():
         warnings.simplefilter("ignore")
         model = sp.LogNormal.fit(x, how="MOM", offset=True, tl=10)
     assert model.maximum_check().status == "not known"
+
+
+def test_an_offset_with_every_start_past_the_mean_has_none():
+    """The look for the widest law had no end where the mean of the starts is
+    above that of the ages, which no data have."""
+    seen = moments.Ages(
+        np.array([-3.0, -0.1, 0.05, 0.7]),
+        np.full(4, NONE),
+        np.array([1, 3, 2, 5]) / 11,
+        -2.0,
+        -2.6,
+        0.0,
+        1.0,
+        True,
+    )
+    assert moments._at(seen, 1 / 2.7) == []

@@ -337,6 +337,9 @@ class Widest(NamedTuple):
 def widest(seen: Windows) -> Widest:
     """The spread that the Weibulls with the mean of the ages tend to as the
     shape falls (Theorem 38)."""
+    if seen.share @ seen.start >= 1.0:
+        # (every law in the windows has a mean above that of the starts)
+        return Widest(-np.inf, 0.0)
     endless = np.isinf(seen.end)
     from_zero = seen.start == 0
     top = np.inf
