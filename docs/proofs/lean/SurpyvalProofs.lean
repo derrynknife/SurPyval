@@ -181,3 +181,4 @@ import SurpyvalProofs.TruncatedWeibull
 import SurpyvalProofs.OffsetWindowRows
 import SurpyvalProofs.OffsetWindowChances
 import SurpyvalProofs.OffsetWindowExplained
+import SurpyvalProofs.OffsetWindowCeiling
