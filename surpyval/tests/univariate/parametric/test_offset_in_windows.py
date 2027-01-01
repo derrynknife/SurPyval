@@ -686,8 +686,9 @@ def test_a_fit_is_shown_to_be_the_best_of_these():
     assert check.status == "proven" and check.gap <= 1e-6
     assert "shape (beta) of 1 or more" in check.region
     assert "11h" in check.theorem
-    # (nobody has read these theorems yet, and the answer says so)
-    assert "written, not read yet" in repr(check)
+    # (these theorems are in Lean, and were read against the page)
+    answer = repr(check).split("Answer")[1].split("\n")[0]
+    assert answer.endswith(", proven")
     # The likelihood of shapes below 1 has no upper limit (Theorem 5)
     assert check.maximum_exists is False
 
