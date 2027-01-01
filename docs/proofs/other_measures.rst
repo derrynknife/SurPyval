@@ -1891,8 +1891,9 @@ cumulative hazard is then put at 1 by the count of the units at risk, and with :
 :math:`F_i` in :math:`\beta` is :math:`\frac 12 (h - 1) (b_i - x_i) (x_i - a_i) / (b_i - a_i) = 0` for each of the others.
 
 *Two laws that are nearly as near.* If the lowest law met is a member, and another is as low to nine digits,
-that there is a best answer is shown by the limits alone: ranges of :math:`\lambda` and of :math:`\beta`
-are halved until each even hazard and each power law is further from the points, by 1, and the best step is worked out.
+that there is a best answer is shown by the limits alone: ranges of :math:`\lambda`, of :math:`\beta`, and of
+:math:`h` at :math:`\beta = 0` where points without a start stand beside others with one,
+are halved until each even hazard, each such law and each power law is further from the points, by 1, and the best step is worked out.
 Then the fit says that there is a best answer, and how far off it can be by the bound of 3.
 
 *For the laws of part 3* the fit is searched for, and only that there is a best answer is shown:

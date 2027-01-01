@@ -71,6 +71,8 @@ import numpy.typing as npt
 from . import _line_laws as laws
 from .concave import family_of
 from .spacings_proof import _LINES
+from .squares_in_a_window import Seen
+from .windowed_edges import nearest_step
 
 _Array = npt.NDArray[np.float64]
 
@@ -598,7 +600,7 @@ class _Plane:
             logs = self._log_rhos(beta[0], beta[1], to)
             r1, r2 = self._slopes(beta[0], beta[1], to)
             rho = np.exp(logs[0]), np.exp(logs[1])
-            D = h[0] * rho[0], h[1] * rho[1]
+            D = tuple(np.where(u == 0, 0.0, u * v) for u, v in zip(h, rho))
             # t k'(t) falls from 0 to -1 and t^2 k''(t) rises from 0 to 1, and
             # so they do where rho is past the largest number
             Dk1 = _by_slope(D[1]), _by_slope(D[0])
@@ -1127,9 +1129,16 @@ def lowest(
         best = plane.squares(*now)
         if now[0] > _FAR_OUT:
             return None
-        if now[0] > 100.0 and _at_once_beside_even(points) <= best:
-            # (the laws come down to that limit ever further out)
-            return None
+        if now[0] > 100.0:
+            level = _at_once_beside_even(points)
+            if level <= best:
+                # (the laws come down to that limit ever further out: only one
+                # from another valley can be lower)
+                other = _lower_than(plane, level)
+                if other is None:
+                    return None
+                now = other
+                continue
         half, loss = _valley(plane, now)
         more = max(_MORE * best, _NOTHING)
         if not loss <= more:
@@ -1163,6 +1172,48 @@ def lowest(
         if not plane.squares(*lower) < best:
             return None
         now = lower
+
+
+def _lower_than(plane: _Plane, level: float) -> "_Array | None":
+    """The lowest of some thousands of laws, if its sum of squares is below
+    ``level``."""
+    beta = np.repeat(np.logspace(-3, 4, 57), 65)
+    by = np.tile(np.linspace(0.0, 1.0, 65), 57)
+    h = np.exp(-14.0 + by * (23.0 + np.minimum(1.3 * beta, 320.0)))
+    F = plane.chance(h, beta)
+    value = plane.least(F, F)
+    k = int(np.argmin(value))
+    if not value[k] < level * (1.0 - 1e-9) - _NOTHING:
+        return None
+    return _polished(plane, (float(h[k]), float(beta[k])))
+
+
+def _nearest_limit(points: Windowed, seen: Any) -> "tuple[float, str]":
+    """About the least sum of squares of the limits of the laws (Theorem 35),
+    and that limit, to follow "a law with"."""
+    plane = _Plane(points)
+    if points.only is not None:
+        F = plane.chance(np.zeros(1), np.full(1, points.only))
+        at_once = (1.0 - points.p) ** 2 @ points.weight + points.rest
+        return min(
+            (float(plane.least(F, F)[0]), _limit(points, 0.0, points.only)),
+            (float(at_once), "every unit failing at once"),
+        )
+    step, at = nearest_step(Seen(*seen))
+    flat, beta = _along_a_side(plane, 0)
+    even, h = _along_a_side(plane, 1)
+    who = "the units without a late entry (tl) failing at once"
+    if points.turned:
+        who = "the units without an end (tr) never failing"
+    return min(
+        (step, at.replace(" is at ", " at ")),
+        (flat, _limit(points, 0.0, beta)),
+        (even, _limit(points, h, 0.0)),
+        (
+            _at_once_beside_even(points),
+            f"{who}, and {_even(points)} for the others",
+        ),
+    )
 
 
 def _along_a_side(plane: _Plane, side: int) -> "tuple[float, float]":
@@ -1216,17 +1267,18 @@ def _off_the_limits(plane: _Plane, best: float) -> bool:
     if not _line_is_above(plane, floor, 1):
         return False
     lone = np.isneginf(points.a)
-    if np.any(lone) and not np.all(lone):
-        # (those without a start fail at once, the others evenly)
-        some = (v[~lone] for v in (p, points.weight, points.a, points.b))
-        rest = points.rest + float((1.0 - p[lone]) ** 2 @ w[lone])
-        q, v, a, b = some
-        plane = _Plane(
-            points._replace(
-                y=points.y[~lone], p=q, weight=v, a=a, b=b, rest=rest
-            )
-        )
-    return _line_is_above(plane, floor, 0)
+    if np.all(lone) or not np.any(lone):
+        return _line_is_above(plane, floor, 0)
+    # With beta at 0 those without a start have any one chance, and the others
+    # the one of no hazard; or the first fail at once, and the others evenly
+    level = plane.chance(np.ones(1), np.zeros(1))[0]
+    for some, others in ((lone, level), (~lone, np.ones(p.size))):
+        rest = points.rest + float((others - p)[~some] ** 2 @ w[~some])
+        of = {k: getattr(points, k)[some] for k in ("y", "p", "a", "b")}
+        part = points._replace(weight=w[some], rest=rest, **of)
+        if not _line_is_above(_Plane(part), floor, 0):
+            return False
+    return True
 
 
 def _line_is_above(plane: _Plane, floor: float, along: int) -> bool:
@@ -1263,19 +1315,34 @@ class Answer(NamedTuple):
     #: parameters, and the most that it can be above the least there is
     squares: float = np.inf
     short_by: float = np.inf
-    #: That limit, to follow "a law with", where it may be the least but that
-    #: was not shown: a fit that is not below it runs towards it
-    limit: str = ""
+    #: The sum of squares of a limit that may be the least, where that was not
+    #: shown, and the limit, to follow "a law with": a fit that is not below it
+    #: runs towards it
+    limit: "tuple[float, str] | None" = None
+
+
+def _even(points: Windowed) -> str:
+    """The law with ``beta`` at 0 for points with a start."""
+    if points.turned:
+        return "the same reversed hazard at every age"
+    if points.logs:
+        return "a hazard that falls as one over the age"
+    return "the same hazard at every age (an Exponential)"
 
 
 def _limit(points: Windowed, h: float, beta: float) -> str:
     """The law in the limit, to follow "a law with"."""
     if beta <= 0:
-        if points.turned:
-            return "the same reversed hazard at every age"
-        if points.logs:
-            return "a hazard that falls as one over the age"
-        return "the same hazard at every age (an Exponential)"
+        lone = np.isneginf(points.a)
+        if not np.any(lone):
+            return _even(points)
+        if np.all(lone):
+            return "every unit failing at once or never"
+        who = "an end (tr)" if points.turned else "a late entry (tl)"
+        return (
+            f"the units without {who} failing at once or never, and "
+            f"{_even(points)}, next to 0, for the others"
+        )
     if points.turned:
         what = "a chance of survival that falls as the exponential of the age"
     elif not points.logs:
@@ -1334,32 +1401,28 @@ def answer(dist: Any, seen: Any, most: int = _MOST) -> "Answer | None":
     found = lowest(points, most=most)
     if found is None:
         why = "whether another law is lower was not settled"
-        least = _at_once_beside_even(points)
-        if not np.isfinite(least):
-            return Answer(None, why)
-        who = "the units without a late entry (tl) failing at once"
-        if points.turned:
-            who = "the units without an end (tr) never failing"
-        what = f"{who}, and {_limit(points, 1.0, 0.0)} for the others"
-        return Answer(None, why, None, least, limit=what)
+        limit = _nearest_limit(points, seen)
+        return Answer(None, why, None, limit[0], limit=limit)
     h, beta = found.at
     if min(h, beta) <= 0:
         what = _limit(points, h, beta)
         if found.alone:
             return Answer(False, what, None, found.value, found.loss)
         why = f"the least known is a limit, {what}"
-        return Answer(None, why, None, found.value, limit=what)
+        limit = found.value, what
+        return Answer(None, why, None, found.value, limit=limit)
     params = _Plane(points).params(h, beta)
     if not np.all(np.isfinite(params)) or np.any(params == 0) and points.logs:
-        return Answer(None, "the best is out of the reach of the numbers")
+        why = "the best is out of the reach of the numbers"
+        limit = _nearest_limit(points, seen)
+        return Answer(None, why, None, limit[0], limit=limit)
     if found.alone or found.from_limits:
         return Answer(True, "", params, found.value, found.loss)
-    why, what = "another law, or a limit, is as low to nine digits", ""
-    for side in (0, 1) if points.only is None else ():
-        least, at = _along_a_side(_Plane(points), side)
-        if least <= found.value * (1.0 + 1e-9) + _NOTHING:
-            what = _limit(points, *((0.0, at) if side == 0 else (at, 0.0)))
-    return Answer(None, why, params, found.value, found.loss, what)
+    why = "another law, or a limit, is as low to nine digits"
+    near: "tuple[float, str] | None" = _nearest_limit(points, seen)
+    if near is not None and near[0] > found.value * (1.0 + 1e-9) + _NOTHING:
+        near = None
+    return Answer(None, why, params, found.value, found.loss, near)
 
 
 #: How far the squares of a fit can be above those of the look's best, as
