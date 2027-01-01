@@ -60,7 +60,7 @@ Array = npt.NDArray
 _OPEN = 8e-7
 #: How much work a fit and a request for a check may take: cells times rows
 #: (a unit is some 10 microseconds)
-IN_A_FIT, ON_REQUEST = 180_000, 3_000_000
+IN_A_FIT, ON_REQUEST = 180_000, 2_000_000
 #: The fewest cells that it takes as a rule: with too many rows for that
 #: nothing is begun
 _FEWEST = 700

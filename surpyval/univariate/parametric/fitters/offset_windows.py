@@ -788,27 +788,45 @@ def best_scale(
     far = np.where(np.isfinite(far), far, 0.0)
     low = _LEAST - far
 
+    size = failures + np.sum(np.abs(across), axis=1, keepdims=True)
+
     def slope(a: Array) -> "tuple[Array, Array]":
+        # Where a failure and its window both have next to no chance, 1 - 1
+        # would hide what is left: the ones are added up on their own
         v = np.exp(np.minimum(logs + a, 600.0))
         eta, two = plain_etas(v)
-        S = np.sum(across * eta - before * v, axis=1, keepdims=True)
+        ones = np.where(v < 1, across, 0.0)
+        whole = failures + np.sum(ones, axis=1, keepdims=True)
+        whole = np.where(np.abs(whole) <= 1e-12 * size, 0.0, whole)
+        rest = np.where(v < 1e-3, v / 2 - v * v / 12, 1.0 - eta)
+        rest = np.where(v < 1, -rest, eta)
+        S = np.sum(across * rest - before * v, axis=1, keepdims=True)
         T = np.sum(across * two - before * v, axis=1, keepdims=True)
-        return S + failures, T
+        return whole + S, T
 
     none = slope(low)[0] <= 0
     a = -far
     lo, hi = low.copy(), np.full_like(low, np.inf)
-    for _ in range(80):
+    # Newton's steps, no longer than ``most``, which doubles while they go on
+    # one way; and halves, where the steps do not shrink
+    most = np.full_like(low, 3.0)
+    last = older = np.full_like(low, np.inf)
+    for _ in range(200):
         S, T = slope(a)
         lo, hi = np.where(S > 0, a, lo), np.where(S > 0, hi, a)
-        step = np.where(T < 0, -S / np.where(T < 0, T, -1.0), np.sign(S))
-        new = a + np.clip(step, -3.0, 3.0)
-        open_ = ~np.isfinite(hi)
-        half = np.where(open_, a + 2.0, 0.5 * (lo + np.where(open_, 0.0, hi)))
-        new = np.where((new <= lo) | (new >= hi), half, new)
-        done = np.abs(new - a) < 1e-13 * (1.0 + np.abs(a))
+        step = np.where(T < 0, -S / np.where(T < 0, T, -1.0), np.sign(S) * 1e9)
+        long = np.abs(step) >= most
+        new = a + np.clip(step, -most, most)
+        most = np.where(long, 2.0 * most, 3.0)
+        closed = np.isfinite(hi)
+        slow = closed & (np.abs(new - a) > 0.5 * older)
+        half = np.where(closed, 0.5 * (lo + np.where(closed, hi, 0.0)), a + 2)
+        out = (new <= lo) | (new >= hi)
+        new = np.where(out | slow, half, new)
+        last, older = np.abs(new - a), last
+        done = last < 1e-13 * (1.0 + np.abs(a))
         a = new
-        if np.all(done | none):
+        if np.all(done | none | (a > 1e6)):
             break
     return np.where(none, low, a), none
 

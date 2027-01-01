@@ -3,6 +3,8 @@ windows (``docs/proofs/offsets_mixtures.rst``, Theorems 11c to 11h): that the
 ceilings hold at random points of random cells, that the answer is that of a
 search of its own, and what is said where there is no best."""
 
+from decimal import Decimal, localcontext
+
 import numpy as np
 import pytest
 from scipy.optimize import minimize, minimize_scalar
@@ -10,6 +12,7 @@ from scipy.optimize import minimize, minimize_scalar
 from surpyval import Exponential, Gumbel, SurpyvalData, Weibull
 from surpyval.univariate.parametric.fitters.offset_windows import (
     Cells,
+    best_scale,
     ceiling,
     read_rows,
 )
@@ -263,6 +266,39 @@ def test_a_corner_where_the_offset_passes_an_entry_has_a_ceiling_that_holds():
             s = s2[i] * rng.random(6)
             holds(rows, read, top[i], zip(s, e2[i] * rng.random(6) ** 2))
     assert passed >= 10
+
+
+@pytest.mark.parametrize("width", [3, 30, 100])
+def test_the_scale_looked_at_first_is_the_best_one(width):
+    """Also where the chances in some stretches and in their windows are next
+    to nothing, and differ by less than the rounding of 1."""
+    rng = np.random.default_rng(1260 + width)
+    for _ in range(8):
+        size = 4
+        part = rng.uniform(-width, width, size)
+        window = part + rng.exponential(width / 10, size)
+        run = rng.uniform(-width, width, 2)
+        logs = np.concatenate([run, part, window])
+        before = np.repeat([1.0, 0.0], [2, 2 * size])
+        across = np.repeat([0.0, 1.0, -1.0], [2, size, size])
+        a, none = best_scale(logs[None], before[None], across[None], 0.0)
+
+        def level(a):
+            with localcontext() as exactly:
+                exactly.prec = 200
+                v = [Decimal(float(k) + float(a)).exp() for k in logs]
+                out = -sum(v[:2])
+                for k in range(size):
+                    with_ = [v[2 + k], v[2 + size + k]]
+                    one, all_ = (1 - (-x).exp() for x in with_)
+                    out += (one / all_).ln()
+                return out
+
+        at = float(a[0, 0])
+        if none[0, 0]:
+            assert level(at) <= level(at - 5)
+        else:
+            assert level(at) >= max(level(at - 0.01), level(at + 0.01))
 
 
 @pytest.mark.parametrize("kind", KINDS)
