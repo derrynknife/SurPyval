@@ -725,8 +725,8 @@ the offset passes each start of a window, so there is more to look over: most fi
 second, and some a few. The best offset can be the start of a window. There can be other laws that
 the Weibulls come ever nearer to, and the warning names the one: a hazard that falls as one over
 the age from the offset, say, where the shape falls to 0. ``maximum_check()`` says "not known" in
-the two cases above, and where a limit is as near the points as the best Weibull; where the work
-ran out it has ten times as much as the fit had.
+the two cases above, and where a limit is as near the points as the best Weibull. The work runs out most often where
+the windows have ends (``tr``); ``maximum_check()`` has ten times as much of it as the fit had.
 
 Maximum Likelihood Estimation (MLE)
 -----------------------------------

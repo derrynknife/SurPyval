@@ -58,6 +58,9 @@ _Array = npt.NDArray[np.float64]
 #: The most work, in cells times points, that is done as a fit is made (some
 #: seconds), and on request
 IN_A_FIT, ON_REQUEST = 3_000_000, 30_000_000
+#: From how many laws the lowest is looked for; and before it is said that a
+#: simpler law is as near as the lowest that was met
+_FEW, _MORE = 10, 24
 #: Cells times points worked out at once; what a cell costs with no points, a
 #: point with an end to its window next to one without, and a round of cuts,
 #: as they were timed
@@ -557,10 +560,11 @@ def _before(high: float) -> float:
 
 
 def _starts(
-    points: Places, pieces: "list[_Piece]", most: int = 10
+    points: Places, pieces: "list[_Piece]", most: int = _FEW
 ) -> "list[_Law]":
-    """Of the lowest laws of a grid at each of some places in the box, the
-    lowest ``most``."""
+    """Of the lowest laws of a grid at each of some places in the box (and of
+    each shape there, where more than ``_FEW`` are asked for), the lowest
+    ``most``."""
     p = float(np.clip(points.p[points.k], 0.02, 0.98))
     h = -np.log1p(-p) * np.array([0.1, 0.3, 0.6, 1.0, 1.5, 2.5])
     shapes = {
@@ -576,9 +580,15 @@ def _starts(
         s = piece.low + parts * (piece.high - piece.low)
         grid = np.meshgrid(s, h, shapes[piece.kind], indexing="ij")
         at = np.column_stack([grid[j].ravel() for j in (1, 2, 0)])
-        values = _squares(piece, at).reshape(s.size, -1)
-        each = np.argmin(values, axis=1) + np.arange(s.size) * values.shape[1]
-        out += [_Law(float(values.flat[j]), piece, at[j]) for j in each]
+        values = _squares(piece, at)
+        index: Any = np.arange(len(at)).reshape(s.size, h.size, -1)
+        if most > _FEW:
+            index = np.swapaxes(index, 1, 2).reshape(-1, h.size)
+        else:
+            index = index.reshape(s.size, -1)
+        lowest = np.argmin(values[index], axis=1)
+        each = index[np.arange(len(index)), lowest]
+        out += [_Law(float(values[j]), piece, at[j]) for j in each]
     return sorted(out, key=_by_squares)[:most]
 
 
@@ -700,7 +710,7 @@ def look(
     allowed it is the lowest that was met."""
     pieces = _pieces(points)
     # (a fit that another makes on its way is searched for beside this)
-    starts = _starts(points, pieces, 10 if most > 0 else 4)
+    starts = _starts(points, pieces, _FEW if most > 0 else 4)
     if params is not None:
         own = _law_of(points, pieces, params)
         starts = starts * (not alone or own is None)
@@ -708,7 +718,7 @@ def look(
     best = _lowest_met(points, pieces, starts)
     if best is None:
         return None
-    work = 0.0
+    work, looked = 0.0, alone
     for _ in range(20):
         value, side = best.squares, best.side
         own_ = None if side else _params(points, best)
@@ -721,10 +731,20 @@ def look(
         if most <= 0:
             return open_
         cover = _Cover(points, value, bool(side))
-        if LEVEL in side or _is_tied(points, pieces, best, cover.above):
-            return open_._replace(tied=True)
-        covered = cover.holds(most - work)
+        tied = LEVEL in side or _is_tied(points, pieces, best, cover.above)
+        covered = not tied and cover.holds(most - work)
         work += cover.work
+        if (tied or cover.tied) and not looked:
+            # (a simpler law is as near as the best that was met, which can be
+            # for want of a better one: then it is looked for from more laws)
+            looked = True
+            more = _starts(points, pieces, _MORE)
+            found = _lowest_met(points, pieces, more)
+            if found is not None and found.squares < value:
+                best = found
+                continue
+        if tied:
+            return open_._replace(tied=True)
         if covered:
             short_by = _SHORT * value + _NOTHING
             return Look(not side, value, own_, short_by, side)

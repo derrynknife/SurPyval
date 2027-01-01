@@ -430,6 +430,11 @@ _RAN_OUT = (
     "the look over the offsets ended before every one was settled, as it can "
     "where the ages span many powers of ten, or two are all but the same"
 )
+_RAN_OUT_IN_WINDOWS = (
+    "the look over the offsets ended before every one was settled, as it can "
+    "where the windows have ends (tr), the ages span many powers of ten, or "
+    "two are all but the same"
+)
 
 
 def _over_every_offset(
@@ -459,7 +464,8 @@ def _over_every_offset(
         why = f"the squares keep falling as {by.towards(look.side, first)}"
         said = Existence(False, why, theorem)
     else:
-        said = Existence(None, _TIED if look.tied else _RAN_OUT)
+        ended = _RAN_OUT_IN_WINDOWS if seen.windowed else _RAN_OUT
+        said = Existence(None, _TIED if look.tied else ended)
     return said, look
 
 

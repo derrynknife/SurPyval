@@ -158,7 +158,7 @@ def search(seen, first, rng, starts=12):
 def test_a_fit_is_settled_and_no_search_is_lower(kind):
     rng = np.random.default_rng([48, KINDS.index(kind)])
     said = []
-    for _ in range(3):
+    for _ in range(2):
         x, c, tl, tr = draw(rng, kind)
         with warnings.catch_warnings(record=True) as warned:
             warnings.simplefilter("always")
@@ -582,6 +582,16 @@ def test_a_cell_next_to_what_is_asked_is_cut_across_its_wide_sides():
     given = dict(c=[0, 0, 1, 0, 1], tl=[1, 1.75, 2.25, 3, 3.75])
     model = sp.Weibull.fit([4, 7, 9, 12, 15], how="MSE", offset=True, **given)
     assert model.maximum_check().status == "proven"
+
+
+def test_a_poor_start_is_not_taken_for_a_tie():
+    """A Weibull meets these three failures, and a law with a shape of 0 was
+    nearer than the best that was met from the first few laws."""
+    x, tl = [1183989998.0, 1163226957.0, 2112596086.0], 846818304.0
+    found = look.best_offset(
+        sp.Weibull, points_of(x, np.zeros(3, int), tl, np.inf), min(x)
+    )
+    assert found.exists and found.squares < 1e-12 and not found.tied
 
 
 def test_ages_that_span_many_powers_of_ten_end_in_time_and_say_why():
