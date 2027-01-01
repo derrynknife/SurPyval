@@ -1039,6 +1039,9 @@ def _look(
         h0, h1, b0, b1 = (c[keep] for c in (h0, h1, b0, b1))
         if not h0.size:
             break
+        if np.max(h0) > 1e300:
+            # (the next cut would be past the numbers of the computer)
+            return None, seen
         first = (h1 > 4.0 * h0) & ((h1 > 1e-3) | (b1 - b0 <= 1e-3))
         endless = np.isinf(h1)
         if only is None and np.any(endless):

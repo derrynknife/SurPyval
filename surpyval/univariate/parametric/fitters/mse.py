@@ -74,7 +74,9 @@ def _likelihood_start(model: "Parametric") -> "npt.NDArray | None":
             fit = model.dist._fit_from_surpyval_data(
                 model.surv_data, how="MLE"
             )
-    except (ValueError, ArithmeticError):
+    except (ValueError, ArithmeticError, IndexError):
+        # (the last from numdifftools, where no step gives a number: two ages
+        # that are all but the same, and a likelihood that rises without end)
         return None
     start = model.fitting_info["transform"](np.asarray(fit.params))
     return start if np.all(np.isfinite(start)) else None
@@ -273,7 +275,12 @@ def _in_windows(model: "Parametric", seen: Seen) -> Any:
     if len(init) == 0:
         res = nothing_to_search(windowed_fun, init, args)
         return results_of(res, inv_trans(const(res.x)), offset)
-    if np.all((seen.x <= seen.start) | (seen.x >= seen.end)):
+    nothing = (seen.x <= seen.start) | (seen.x >= seen.end)
+    if not (offset or dist.discrete):
+        # (at 0, as where the first inspection starts, a family on the ages
+        # from 0 up has a chance of 0)
+        nothing |= seen.x <= dist.support[0]
+    if np.all(nothing):
         raise ValueError(
             f"These data say nothing of the {dist.name} by least squares "
             "(how='MSE'): every failure is at the end of its window (tr), by "
