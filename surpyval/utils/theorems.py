@@ -45,6 +45,7 @@ _READ = {
     "proofs/general_prover": "1-8; Lemma 1-5",
     "proofs/growth": "1-23, 4a, 9a, 15a, 15b, 19a; Lemma 1-6",
     "proofs/growth_covariates": "1-3",
+    "proofs/guaranteed_bounds": "1-2, 1a",
     "proofs/larger_families": "1-14; Lemma 1-7",
     "proofs/limited_share": "1-9; Lemma 1-2",
     "proofs/logistic_peaks": "1-8; Lemma 1",

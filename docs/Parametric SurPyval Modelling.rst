@@ -2793,7 +2793,7 @@ What to know before using them:
   large sample.
 - **The bounds hold all together**: the bounds at all ages are a band for the
   whole curve, and the parameters and the quantiles are within theirs in the same tests (if you
-  ask for them with the same ``random_state``, or for all without one). A
+  ask for them of the same model with the same whole number as ``random_state``, or for all without one). A
   one-sided bound is the one end of the two-sided bound.
 - **What they ask of the data**: the life is that of a Weibull, the units are independent,
   and until when a unit is watched has nothing to do with when it, or any other, fails.
@@ -2802,7 +2802,8 @@ What to know before using them:
   is not**: use ``method="exact"`` there. SurPyval warns where the data look like one.
 - **The deals are random**, so another ``random_state`` moves the bound a little. Choose it
   before you see the bound. The same number for every data set is fine: SurPyval mixes it with the
-  data, so that each is dealt in its own way.
+  data, so that each is dealt in its own way. (Where only few data sets are possible, such as
+  a few units looked at twice, the promise is one on average over the numbers.)
 - **What is refused**, each with what to use instead: other distributions, truncated data,
   an offset, a fixed parameter, weights, and the hazard rate, the density and the mean.
 

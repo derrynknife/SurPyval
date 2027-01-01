@@ -473,7 +473,7 @@ def cb(
     if on not in ON:
         if on in ("hf", "df"):
             raise ValueError(
-                f"Weibull.cb(on={on!r}, method='guaranteed') has no bound: "
+                f"cb(on={on!r}, method='guaranteed') has no bound: "
                 "it is built for on='sf', 'ff' and 'Hf', the quantiles and "
                 "the parameters. Use one of those, or method='lr', which "
                 "holds about its level."

@@ -6,7 +6,7 @@ Coverage Map
 
 Which of the bounds SurPyval offers have a study of their coverage: one that draws many samples from a known truth and counts how often the bound holds it. :doc:`Coverage` has the results of the studies, :doc:`Bounds Matrix` which bounds each model offers, and :doc:`Trusting a Bound` how to check one on your own data.
 
-A *bound* here is one model of the conformance suite, one bound method, one function and one ``method=``: the Wald bound of a Weibull's ``cb(on='sf')`` is one. A *study* covers what it declares, on the models and the sample sizes it draws and not on every one; a few check part of a bound (some of the parameters), which the list of studies says. *The same as one* is a bound that is a studied one transformed, end for end: ``ff`` is one less ``sf`` and ``Hf`` is minus its log, so their bounds hold the truth exactly when that of ``sf`` does, which the conformance suite checks case by case. *No study yet* does not say that a bound is wrong; what is missing is the measurement. For 2,872 of the 6,881 a study covers the same bound method and ``method=`` on another model of the class.
+A *bound* here is one model of the conformance suite, one bound method, one function and one ``method=``: the Wald bound of a Weibull's ``cb(on='sf')`` is one. A *study* covers what it declares, on the models and the sample sizes it draws and not on every one; a few check part of a bound (some of the parameters), which the list of studies says. *The same as one* is a bound that is a studied one transformed, end for end: ``ff`` is one less ``sf`` and ``Hf`` is minus its log, so their bounds hold the truth exactly when that of ``sf`` does, which the conformance suite checks case by case. *No study yet* does not say that a bound is wrong; what is missing is the measurement. For 2,868 of the 6,877 a study covers the same bound method and ``method=`` on another model of the class.
 
 Totals
 ------
@@ -37,8 +37,8 @@ Totals
    * - Guaranteed
      - 10
      - 6
-     - 0
      - 4
+     - none
    * - Bootstrap
      - 2278
      - 151
@@ -67,8 +67,8 @@ Totals
    * - **All**
      - 8211
      - 1210
-     - 120
-     - 6881
+     - 124
+     - 6877
 
 .. list-table::
    :header-rows: 1
@@ -81,8 +81,8 @@ Totals
    * - parametric univariate
      - 2507
      - 679
-     - 21
-     - 1807
+     - 25
+     - 1803
    * - regression
      - 3015
      - 140
@@ -131,8 +131,8 @@ Totals
    * - **All**
      - 8211
      - 1210
-     - 120
-     - 6881
+     - 124
+     - 6877
 
 *Exact* gathers ``exact``, ``pivotal`` and ``jeffreys``; *bootstrap* the case and the parametric bootstrap; *band* the simultaneous bands; *only one* the bound methods that take no ``method=``.
 
@@ -256,7 +256,7 @@ Parametric univariate
      - 25 of 45
      - 25 of 46
      - 6 of 7
-     - 0 of 2
+     - 2 of 2
      - 10 of 48
      - 2 of 48
    * -
@@ -272,7 +272,7 @@ Parametric univariate
      - 25 of 45
      - 25 of 46
      - 6 of 7
-     - 0 of 2
+     - 2 of 2
      - 13 of 48
      - 2 of 48
    * -

@@ -3044,10 +3044,10 @@ class Parametric(
           running, found failed or failed between two ages; not with
           truncation, an offset, a fixed parameter or weights yet. Also
           on ``cb`` (``sf``, ``ff`` and ``Hf``) and ``quantile_cb``, and
-          the bounds of all of them hold together, with the same
-          ``random_state``. The units are dealt into parts at random,
-          once for a model and a ``random_state``, which moves the bound
-          a little. It is for units that are watched until ages that have
+          the bounds of all of them hold together, with the same whole
+          number as ``random_state`` or with none. The units are dealt
+          into parts at random, once for a model and such a
+          ``random_state``, which moves the bound a little. It is for units that are watched until ages that have
           nothing to do with when they or others fail: for a test that is
           stopped at a failure use ``"exact"``. See
           :doc:`/proofs/guaranteed_bounds`.
