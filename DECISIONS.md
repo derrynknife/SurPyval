@@ -6907,6 +6907,16 @@ The rows of 2026-10-29 and 2026-10-30 that were still proposed were reviewed by 
 | There the best law is settled by cells that cover every offset and every shape of 1 or more, with the most that the likelihood can be on each. The peaks are not counted. | proposed | At a held offset there can be several peaks, and the count of them over the offsets rests on there being one. | done |
 | The allowance is 2,000,000 (cells times rows) where it is asked for, and 180,000 inside a fit. Where it is not enough the answer is "not known". | proposed | About 1 s for 20 rows; a fit must not wait for half a minute. | done |
 | A fit whose search ran off or ended without a peak is taken to the best law where that has a shape above 1. No data are refused on the strength of this. | proposed | At a shape of 1 a shape below it is more likely next to it, so that law is no peak. | done |
+
+### An offset Weibull by spacings in windows (1 Jan 2027)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| `maximum_check()` of `how="MPS"` with an offset answers for a Weibull in windows, by the cells of the likelihood's check on the made up rows. | wanted by the maintainer (1 Jan 2027) | The product is the likelihood of those rows, with an offset as without (Theorem 6a of `docs/proofs/direct_moments_and_spacings.rst`). | done |
+| A fit asked for by a user whose search ends at no peak, further out than ten ranges of the ages, or at a shape below 1 is held against the best law with a shape of 1 or more and, for a shape below 1, against the likelihood's own search on the same rows; the better is given. Refits are not. | proposed | Of about 100 random samples one ended at a second-best peak in silence, and one far out towards a limit. It costs 1 to 3 s. | done |
+| Of shapes below 1 `maximum_check()` says "not known". | proposed | The cells are of shapes of 1 or more. With spacings the product can have its highest point below 1, unlike a likelihood with a failure at a known age. | done |
+| A first age at which several units failed gives "No finite maximum" in windows, as without. | proposed | The product has no upper limit there (part 3 of the same theorem). The search ended with "MPS FAILED". | done |
+
 ### Moments in windows (1 Jan 2027)
 
 | Decision | By | Reason | Status |

@@ -148,7 +148,7 @@ from surpyval.utils.maximum_proof import (
 
 from . import _line_laws as laws
 from .concave import family_of
-from .spacings_proof import Spacings
+from .spacings_proof import Spacings, first_is_tied
 
 _Array = npt.NDArray[np.float64]
 
@@ -779,14 +779,6 @@ def too_few_ages(dist: Any, rows: Spacings) -> "Verdict | None":
     return Verdict(
         None,
         f"{only} are told apart, and many offsets space the data equally well",
-    )
-
-
-def first_is_tied(rows: Spacings) -> bool:
-    """Whether several units failed at the first age, and none is known to
-    have failed before it (Theorem 11)."""
-    return bool(
-        rows.ages.size and rows.ages[0] <= rows.found and rows.ties[0] > 1
     )
 
 

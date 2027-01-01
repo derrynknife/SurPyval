@@ -81,7 +81,8 @@ def test_the_highest_is_proven_and_no_search_is_higher(
 
 def test_what_is_not_looked_for_is_searched():
     held = sp.Weibull.fit(X, how="MPS", tl=2.0, fixed={"beta": 1.5})
-    moved = sp.Weibull.fit(X, how="MPS", tl=2.0, offset=True)
+    # (a Weibull with an offset is: ``test_offset_spacings_windows``)
+    moved = sp.LogNormal.fit(X, how="MPS", tl=2.0, offset=True)
     other = sp.Gamma.fit(X, how="MPS", tl=2.0)
     for model in (held, moved, other):
         assert model.maximum == "not applicable"

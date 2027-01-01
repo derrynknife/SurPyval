@@ -34,6 +34,7 @@ from .._other_theorems import (
 from .fitters import (
     moments_proof,
     offset_spacings,
+    offset_spacings_windows,
     spacings_proof,
     squares_proof,
     windowed_squares_proof,
@@ -299,6 +300,14 @@ def check_spacings(model: Any) -> MaximumCheck:
             return replace(said, theorem=fit_by, exists_theorem=exists_by)
         return _said(*known)
     if not _free_offset(model, held):
+        spaced = _measured(model)
+        if (
+            model.offset
+            and not held
+            and offset_spacings_windows.is_taken(model.dist, spaced)
+        ):
+            at = np.asarray(_with_offset(model), dtype=float)
+            return offset_spacings_windows.check(model.dist, spaced, at)
         # (nor is there anything to prove with every parameter held)
         return _said(*known)
     params = _with_offset(model)

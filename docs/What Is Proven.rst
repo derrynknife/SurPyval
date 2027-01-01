@@ -147,6 +147,12 @@ Checked by Lean, for any data of the kind named:
      - Which data have a best answer, where some unit is known to have failed between two
        ages that are both later than the first age by which one had; and the rule for how
        much better than the fit any other offset, scale and shape can be
+   * - Weibull with an offset, by product of spacings
+     - Any censoring, any truncation
+     - How much better than the fit any other offset, scale and shape can be, with a shape
+       (beta) of 1 or more; or which limit is better than all of them. Some data seen through
+       windows are not settled, and the check says so. If several units failed at the first
+       age, and none is known to have failed before it, there is no best one
    * - Weibull, by moments, ``how="MOM"``
      - Failures at known ages, without truncation
      - Which data have an answer, and that there is only one; and that the five steps of the

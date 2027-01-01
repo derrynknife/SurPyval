@@ -680,6 +680,32 @@ failure at a known age there are no gaps, and the rows are the data.
 A row that fills its window has a chance of 1 under every law. It is left out,
 unless all do.
 
+**Theorem 6a.** (With an offset.) *Let the laws be Weibulls with an offset*
+:math:`\gamma`, *a scale and a shape, and let any row have a window with or without a
+start and with or without an end.*
+
+1. *Theorem 6 holds as it is for every such law, wherever its offset is: the product of
+   spacings is the likelihood of the same made-up rows. The first gap of a unit watched
+   from the start has no start of its own.*
+2. *So a ceiling over the cells of* :doc:`offsets_mixtures`, *Theorem 11h, for the
+   made-up rows is one for the product of spacings of every Weibull with an offset and a
+   shape of 1 or more under which every window has a chance; and a Weibull with an
+   offset whose log product is within a number of it is within that number of every one
+   of these.*
+3. *If two units or more failed at the first age at which, or by which, a unit is known to
+   have failed, the product has no upper limit, and there is no best answer. (A unit still
+   running is known to have failed by the end of its window, if it has one.)*
+
+*Proof.* 1. The proof of Theorem 6 says nothing of the law: each factor is the chance or
+the density of one made-up row, given its window, and a gap without a start is the chance
+to have failed by its end. 2. The made-up rows, but for those that fill their window, are
+rows of that page: a gap ends at an age after its start and in the window of its unit. So
+its Theorem 11h is of them, and by part 1 the likelihood that it is about is the product;
+the rows left out have a chance of 1. 3. Of the units that failed at that age
+:math:`x_1` one has the gap, and each other is a made-up failure at :math:`x_1` itself.
+Every age by which a made-up row is known to have failed is :math:`x_1` or later. So
+Theorem 5 of that page is of the made-up rows. :math:`\blacksquare`
+
 The measure is then no longer concave in general, and can have more than one peak.
 Those of a Weibull, a Gumbel, a GumbelLEV, a Normal and a LogNormal are followed as
 the peaks of any likelihood in windows are, and the ceiling over all parameters that
@@ -695,5 +721,6 @@ What is not proven
   last ones are quick. On random samples it was four to six.
 - How closely the slopes of the spacings are computed: the assumption named under
   Theorem 6 of the likelihood page.
-- Anything about an offset or a parameter held, for which the search is used as
-  before, or about the steps in a window.
+- Anything about a parameter held, for which the search is used as before, or about the
+  steps in a window. With an offset and windows nothing is known of shapes below 1, but
+  for part 3 of Theorem 6a.
