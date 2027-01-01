@@ -1630,9 +1630,19 @@ of their window:*
    :math:`\beta`, *cover all members, and let* :math:`S` *be at least* :math:`f` *on each,
    by 1 or 2. Then no member has an* :math:`S` *below* :math:`f`, *and a member within*
    :math:`\varepsilon` *of* :math:`f` *is within* :math:`\varepsilon` *of the best there is. Let them cover all but
-   a part* :math:`K`. *If* :math:`K` *is a closed rectangle with* :math:`h` *and* :math:`\beta` *above 0, and holds a member with an*
-   :math:`S` *of at most* :math:`f`, *there is a best answer, and one is in* :math:`K`. *If a limit has an* :math:`S` *below* :math:`f`,
-   *and every member in* :math:`K` *is above it, there is no best answer.*
+   a part* :math:`K`. *If* :math:`K` *is a closed rectangle of* :math:`h \ge 0` *and* :math:`\beta \ge 0`, *and holds a member with an*
+   :math:`S` *of at most* :math:`f`, *and no more than that of any limit in* :math:`K`, *there is a best answer, and one is in* :math:`K`.
+   *(The limits in* :math:`K` *are its points with* :math:`h` *or* :math:`\beta` *at 0. There are none if both are above 0 in it.)
+   If a limit has an* :math:`S` *below* :math:`f`, *and every member in* :math:`K` *is above it, there is no best answer.*
+4. *Let* :math:`K` *reach* :math:`h = 0`, *with the second derivatives on it at least* :math:`A_1` *and* :math:`A_2 > 0` *and
+   the mixed one at most* :math:`B` *in size. At a member* :math:`(h, \beta)` *in it with*
+
+   .. math::
+
+       \tfrac 12 A_1 h^2 - |S_h| h - \frac{\left( |S_\beta| + B h \right)^2}{2 A_2} > 0
+
+   :math:`S` *is below that of every limit in* :math:`K` *with* :math:`h = 0`. *With* :math:`\beta` *held the last term
+   falls away. The same holds with* :math:`h` *and* :math:`\beta` *changed about.*
 
 *Proof.* *1.* Write :math:`r = \rho_i \le \sigma_i = t`. The slope of :math:`\log F_i` in
 :math:`h` is :math:`r / (e^{h r} - 1) - t / (e^{h t} - 1) \ge 0`, as
@@ -1653,7 +1663,11 @@ distance :math:`|e_1| \le d_1`, :math:`|e_2| \le d_2` from the middle, and :math
 A_2^+ e_2^2 \ge 2 \sqrt{A_1^+ A_2^+} |e_1 e_2|`.
 
 *3.* Every member is in some rectangle. In the second case :math:`S` is continuous on :math:`K` and has a lowest value
-there, at most :math:`f`. In the third every member is above a limit, which members come as near to as one likes. :math:`\blacksquare`
+there, at most :math:`f`. If that is at a limit the member named is as low, and so the lowest. In the third every member is above a limit, which members come as near to as one likes.
+
+*4.* By Taylor's formula from the member to a limit :math:`(0, \beta + e)` in :math:`K` the second is higher by at least
+:math:`-|S_h| h - |S_\beta| |e| + \frac 12 A_1 h^2 - B h |e| + \frac 12 A_2 e^2`, and
+:math:`\frac 12 A_2 e^2 - (|S_\beta| + B h) |e|` is at least the last term. :math:`\blacksquare`
 
 *The second derivatives* are put between two numbers factor by factor. With :math:`\kappa(t) =
 \log \{(1 - e^{-t}) / t\}` and a finite :math:`A`,
@@ -1683,10 +1697,10 @@ are halved until each even hazard and each power law is further from the points,
 Then the fit says that there is a best answer, and how far off it can be by the bound of 3.
 
 *For the laws of part 3* the fit is searched for, and only that there is a best answer is shown:
-:math:`F_w` falls as :math:`k` rises, for a tilt as for :math:`\rho_i / \sigma_i`, so over a range
+:math:`F_w` falls as :math:`k` rises (without an end or a start it can also stay), for a tilt as for :math:`\rho_i / \sigma_i`, so over a range
 of :math:`k` it lies between its values at the two ends, and ranges are halved until every one
-is further from the points than the fit is. With the steps, of which the best one has at each
-age the mean of the plotted chances there, no limit is as near as the fit, and Theorem 35
+is further from the points than the fit is. With the steps, of which the best one is at one of the ages
+and has the mean of the plotted chances there, no limit is as near as the fit, and Theorem 35
 says that there is a best answer. That the fit is it is **not proven**.
 
 *These are proofs by computation.* **Not proven:** a bound on their rounding.
@@ -2000,7 +2014,8 @@ of. Any other fit says "argued", or "not known".
   Rayleigh, one for all units, and none for a Uniform or any other family by
   spacings; and the
   plots of Theorems 1 to 3, which take the plotted positions as they are given.
-  Moments and least squares refuse it.
+  Least squares take one for all units or one of its own for each, by Theorems 35 and 36 in the place of
+  16 to 18 and 26. Moments refuse it.
 - *An offset*: Theorems 2, 3, 5, 10 to 15, 30, 31, 34 and 34a.
 - *Ranges* (interval censoring) by spacings: Theorems 6 to 8, 10 to 15, 34 and 34a.
 - *A sample from a member of the family*: Theorems 27, 29, 32 and 33, for the plans that they name. They say nothing of one

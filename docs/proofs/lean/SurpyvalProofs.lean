@@ -174,6 +174,17 @@ import SurpyvalProofs.MeasureSquaresData
 import SurpyvalProofs.MeasureWindowSquares
 import SurpyvalProofs.MeasureWindowCorners
 import SurpyvalProofs.MeasureWindowCells
+import SurpyvalProofs.WindowedLaw
+import SurpyvalProofs.WindowedRows
+import SurpyvalProofs.WindowedLimits
+import SurpyvalProofs.WindowedEnds
+import SurpyvalProofs.WindowedReached
+import SurpyvalProofs.MeasureWindowTilts
+import SurpyvalProofs.MeasureWindowLaws
+import SurpyvalProofs.MeasureWindowNormal
+import SurpyvalProofs.MeasureWindowLogistic
+import SurpyvalProofs.MeasureWindowGumbel
+import SurpyvalProofs.MeasureWindowOne
 import SurpyvalProofs.TruncatedLaws
 import SurpyvalProofs.TruncatedLimits
 import SurpyvalProofs.TruncatedBest

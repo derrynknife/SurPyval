@@ -663,6 +663,11 @@ def _levelled(plane: _Plane, now: _Array) -> _Array:
     return now
 
 
+#: A bottom as near to a limit as this is the limit but for the rounding of
+#: the plotted chances, each of which is right to some 1e-16
+_AT_A_LIMIT = 1e-12
+
+
 def _valley(plane: _Plane, at: _Array) -> "tuple[_Array, float]":
     """How far around the bottom ``at`` no law is lower (half the sides of a
     rectangle, cut off at 0; 0 for not at all), and the most that one can be
@@ -706,8 +711,35 @@ def _valley(plane: _Plane, at: _Array) -> "tuple[_Array, float]":
             if not holds(longer):
                 break
             half = longer
+    half = _clear_of_the_limits(plane, at, half, slope)
     loss = float(np.sum(np.where(edge, 0.0, np.abs(slope)) * half))
     return half, loss
+
+
+def _clear_of_the_limits(
+    plane: _Plane, at: _Array, half: _Array, slope: _Array
+) -> _Array:
+    """``half`` cut short where the rectangle has a limit in it that is not
+    above the law at the bottom ``at`` by the bends over it (Theorem 36,
+    part 3)."""
+    low = np.maximum(at - half, 0.0)
+    sides = tuple((low[k : k + 1], (at + half)[k : k + 1]) for k in (0, 1))
+    hh, bb, low_hb, high_hb = plane.slopes(*sides)[2][0]
+    bends, cross = (hh, bb), max(abs(low_hb), abs(high_hb))
+    down, half = np.abs(slope), half.copy()
+    for k in (0, 1):
+        if not (half[k] > 0 and low[k] <= 0 < at[k]):
+            continue
+        rise, j = at[k] * (0.5 * bends[k] * at[k] - down[k]), 1 - k
+        # What the other number can win back as it moves: from a limit it
+        # moves up alone, against its slope
+        own = -slope[j] if at[j] <= 0 < slope[j] else down[j]
+        back = own + cross * at[k]
+        if half[j] > 0 and back > 0:
+            rise -= back**2 / (2 * bends[j]) if bends[j] > 0 else np.inf
+        if not rise > 0:
+            half[k] = 0.5 * at[k]
+    return half
 
 
 def _edge_of(plane: _Plane, at: _Array, half: _Array, best: float) -> float:
@@ -917,6 +949,9 @@ def lowest(
         at = at[0], points.only
     now, seen = _polished(plane, at), 0
     while True:
+        # (a bottom next to a limit is taken to be the limit, and not claimed)
+        beside = bool(np.any((now > 0) & (now < _AT_A_LIMIT)))
+        now = np.where(now < _AT_A_LIMIT, 0.0, now)
         best = plane.squares(*now)
         half, loss = _valley(plane, now)
         more = max(_MORE * best, _NOTHING)
@@ -946,7 +981,7 @@ def lowest(
             loss = loss if alone else loss + 1e3 * more
             apart = not alone and min(now) > 0 and _off_the_limits(plane, best)
             at = float(now[0]), float(now[1])
-            return Lowest(at, best, loss, alone, apart)
+            return Lowest(at, best, loss, alone and not beside, apart)
         lower = _polished(plane, (float(left[0]), float(left[1])))
         if not plane.squares(*lower) < best:
             return None
