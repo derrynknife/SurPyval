@@ -702,8 +702,8 @@ window. In a window from 0 it has all of its mass at 0 if :math:`k \le 0`. In on
 number (0 if some window has no end). Let the windows have an order in which their starts and their ends both rise (or stay). Then on these*
 :math:`\beta` :math:`M_2`, *with this* :math:`c`, *strictly falls as* :math:`\beta` *rises. So at most one Weibull solves the equations.*
 
-One window for all the units is such a case. So are late entries alone, ends alone, and a stretch of the calendar in which units
-of different ages were watched.
+(One window for all the units is such a case. So are late entries alone, ends alone, and a stretch of the calendar in which units
+of different ages were watched.)
 
 *Proof.* *The scale.* The slope of :math:`E_i T(X)` in :math:`c` is :math:`-\operatorname{Cov}_i(T, q)` with
 :math:`q = x^\beta`. So :math:`M_1` strictly falls in :math:`c`. As :math:`c \to \infty` the laws gather at the starts

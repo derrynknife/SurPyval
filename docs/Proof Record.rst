@@ -3872,7 +3872,7 @@ Other measures
      - Exact condition, *argued*
      - Open
      - Open
-     - At the fit, *argued* (Where the likelihood's answer is proven)
+     - At the fit, *argued* (Where the likelihood's fit is shown to be the best)
      - ``univariate/parametric/fitters/mom.py``
    * - Weibull, LogNormal, LogLogistic, Gamma, Exponential, Rayleigh, with ``how="MOM"`` and an offset
      - Failures

@@ -7475,7 +7475,7 @@ exists = "when proven"
 needs = "What the likelihood needs on the same data: its equations are those of the moments, and the fit is the likelihood's."
 needs_is = "exact"
 proven = "some"
-on = "Where the likelihood's answer is proven"
+on = "Where the likelihood's fit is shown to be the best"
 where = ["univariate/parametric/fitters/mom.py"]
 examples = [
     "sp.Normal.fit(X, how=\"MOM\", tl=2)",
