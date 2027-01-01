@@ -1,0 +1,207 @@
+import SurpyvalProofs.OffsetWindowChances
+
+/-!
+# The best Weibull with an offset in windows: strips and cells that cover everything
+
+**Theorem 11h (a)** of `docs/proofs/offsets_mixtures.rst`. If strips of `s` cover all of `[0, s_∞]`, if on each the log-likelihood is at most `M` for every `b` from some `b^k` on, and if cells on which it
+is at most `M` cover the rest of the strip, then no Weibull with an offset and a shape of 1 or more is above `M`, at any scale.
+
+* `best_by_cells` says it of the offsets before the first known age, `best_by_cells_within` is its last sentence.
+* `best_by_cells_all` says it of every offset. For this the likelihood is written as a product (`likelihood`), which is `0` where a row has no chance: so it is for an offset at the first known age or after it
+  (`likelihood_late`), but for the Exponential that starts at an exact first failure, which is a limit of earlier ones (`likelihood_limit`).
+
+The log-likelihood is that for a density in the unit `u`: `exactCount rows * log u` more than in the unit of the data.
+-/
+
+open Real Set Filter Topology
+
+namespace Surpyval.OffsetWindow
+
+variable {ι : Type*} [Fintype ι] {rows : ι → WindowRow}
+
+/-- `s_∞ = -1 / d₀`, with `d₀ = (e0 - m) / u`: where the offset comes to the first known age. -/
+noncomputable def lastPlace (m u e0 : ℝ) : ℝ := -1 / ((e0 - m) / u)
+
+/-- A strip of `s` from `lo` to `hi`, a number `b0` from which on large shapes are settled apart, and cells in `(s, b)`. -/
+structure Strip where
+  /-- its first `s` -/
+  lo : ℝ
+  /-- its last `s` -/
+  hi : ℝ
+  /-- `b^k` -/
+  b0 : ℝ
+  /-- its cells, as sets of `(s, b)` -/
+  cells : Set (Set (ℝ × ℝ))
+
+/-- What is asked of a strip, for a ceiling `M`: it is one for every `b ≥ b0` and every scale; it is one on each cell, for every scale; and the cells cover the points of the strip with `c = b - s ≥ 0` and `b < b0`. -/
+structure Strip.Settled (S : Strip) (rows : ι → WindowRow) (m u e0 M : ℝ) : Prop where
+  large : ∀ s ∈ Icc S.lo S.hi, 0 < s → s < lastPlace m u e0 → ∀ b, S.b0 ≤ b → s ≤ b → ∀ a, chartWindow rows m u s a b ≤ M
+  small : ∀ cell ∈ S.cells, ∀ p ∈ cell, 0 < p.1 → p.1 < lastPlace m u e0 → p.1 ≤ p.2 → ∀ a, chartWindow rows m u p.1 a p.2 ≤ M
+  covers : ∀ s ∈ Icc S.lo S.hi, ∀ b, s ≤ b → b < S.b0 → ∃ cell ∈ S.cells, (s, b) ∈ cell
+
+/-- **Theorem 11h (a).** Strips that cover `[0, s_∞]`, each settled for the ceiling `M`: no Weibull with an offset before the first known age and a shape of 1 or more is above `M`, at any scale. -/
+theorem best_by_cells {m u e0 M : ℝ} (hu : 0 < u) (hm : e0 < m) (h0 : FirstKnown rows e0) {strips : Set Strip} (cover : ∀ s ∈ Icc 0 (lastPlace m u e0), ∃ S ∈ strips, s ∈ Icc S.lo S.hi)
+    (settled : ∀ S ∈ strips, S.Settled rows m u e0 M) {gamma alpha beta : ℝ} (hg : Before rows gamma) (ha : 0 < alpha) (hb : 1 ≤ beta) :
+    weibullWindow rows gamma alpha beta + exactCount rows * log u ≤ M := by
+  have hg0 : gamma < e0 := (before_iff h0 gamma).mp hg
+  have hw : 0 < m - gamma := by linarith
+  have hw0 : 0 < m - e0 := by linarith
+  rw [← weibull_is_chart (m := m) hu (by linarith) ha (by linarith) hg]
+  have hs : 0 < u / (m - gamma) := by positivity
+  have hlast : lastPlace m u e0 = u / (m - e0) := by
+    have : e0 - m ≠ 0 := by linarith
+    unfold lastPlace; field_simp; ring
+  have hs2 : u / (m - gamma) < lastPlace m u e0 := by rw [hlast]; exact div_lt_div_of_pos_left hu hw0 (by linarith)
+  have hsb : u / (m - gamma) ≤ u / (m - gamma) * beta := le_mul_of_one_le_right hs.le hb
+  obtain ⟨S, hS, hin⟩ := cover _ ⟨hs.le, hs2.le⟩
+  have H := settled S hS
+  rcases le_or_gt S.b0 (u / (m - gamma) * beta) with h | h
+  · exact H.large _ hin hs hs2 _ h hsb _
+  · obtain ⟨cell, hc, hp⟩ := H.covers _ hin _ hsb h
+    exact H.small cell hc _ hp hs hs2 hsb _
+
+/-- **Theorem 11h (a)**, its last sentence: a Weibull within `ε` of `M` is within `ε` of every other. -/
+theorem best_by_cells_within {m u e0 M ε : ℝ} (hu : 0 < u) (hm : e0 < m) (h0 : FirstKnown rows e0) {strips : Set Strip} (cover : ∀ s ∈ Icc 0 (lastPlace m u e0), ∃ S ∈ strips, s ∈ Icc S.lo S.hi)
+    (settled : ∀ S ∈ strips, S.Settled rows m u e0 M) {gamma₀ alpha₀ beta₀ : ℝ} (near : M - ε ≤ weibullWindow rows gamma₀ alpha₀ beta₀ + exactCount rows * log u)
+    {gamma alpha beta : ℝ} (hg : Before rows gamma) (ha : 0 < alpha) (hb : 1 ≤ beta) : weibullWindow rows gamma alpha beta ≤ weibullWindow rows gamma₀ alpha₀ beta₀ + ε := by
+  have := best_by_cells hu hm h0 cover settled hg ha hb
+  linarith
+
+/-! ## Every offset -/
+
+/-- The density of the Weibull at the age `t`: `0` before the offset, and at it `1 / alpha` for the shape 1. -/
+noncomputable def densityAt (gamma alpha beta t : ℝ) : ℝ := if t < gamma then 0 else beta / alpha * ((t - gamma) / alpha) ^ (beta - 1) * exp (-offsetCum gamma alpha beta t)
+
+/-- The chance of what is known of a unit, the density for an exact failure. -/
+noncomputable def WindowRow.seenAt (row : WindowRow) (gamma alpha beta : ℝ) : ℝ :=
+  match row.seen with
+  | .exact x => densityAt gamma alpha beta x
+  | .range p q => exp (-atStart (offsetCum gamma alpha beta) p) - fade (q.map (offsetCum gamma alpha beta))
+
+/-- The chance to fail in the window. -/
+noncomputable def WindowRow.windowAt (row : WindowRow) (gamma alpha beta : ℝ) : ℝ :=
+  exp (-atStart (offsetCum gamma alpha beta) row.l) - fade (row.r.map (offsetCum gamma alpha beta))
+
+/-- The likelihood: the product of the chances, each in its window, to the power of its weight. -/
+noncomputable def likelihood (rows : ι → WindowRow) (gamma alpha beta : ℝ) : ℝ := ∏ i, ((rows i).seenAt gamma alpha beta / (rows i).windowAt gamma alpha beta) ^ (rows i).n
+
+/-- With the offset before the first known age its log is the log-likelihood. -/
+theorem likelihood_early (hr : ∀ i, (rows i).Legal) {gamma alpha beta : ℝ} (hg : Before rows gamma) (ha : 0 < alpha) (hb : 0 < beta) :
+    likelihood rows gamma alpha beta = exp (weibullWindow rows gamma alpha beta) := by
+  unfold likelihood weibullWindow windowLogLik
+  rw [exp_sum]
+  refine Finset.prod_congr rfl fun i _ => ?_
+  have W := weibull_rises (gamma := gamma) ha hb
+  rw [mul_comm, exp_mul]
+  congr 1
+  cases e : (rows i).seen with
+  | range p q =>
+    obtain ⟨h1, -, h3⟩ := range_is_chance W (hr i) e (hg i) fun t => hazAt t gamma alpha beta
+    rw [h3, exp_log h1, WindowRow.seenAt, WindowRow.windowAt, e]
+  | exact x =>
+    obtain ⟨hx, h2, h3⟩ := W.exact_order (hr i) e (hg i)
+    have hw := exact_hazard_pos W (hr i) e (hg i)
+    have hp : 0 < (x - gamma) / alpha := div_pos (by linarith) ha
+    have hh : 0 < beta / alpha * ((x - gamma) / alpha) ^ (beta - 1) := by positivity
+    have e3 : 1 - exp (atStart (offsetCum gamma alpha beta) (rows i).l) * fade ((rows i).r.map (offsetCum gamma alpha beta)) =
+        exp (atStart (offsetCum gamma alpha beta) (rows i).l) * (exp (-atStart (offsetCum gamma alpha beta) (rows i).l) - fade ((rows i).r.map (offsetCum gamma alpha beta))) := by
+      rw [mul_sub, ← exp_add]; simp
+    simp only [WindowRow.seenAt, WindowRow.windowAt, WindowRow.term, e, exactTerm, densityAt, not_lt.mpr hx.le, ite_false, hazAt]
+    rw [logWithin_eq, e3, log_mul (exp_ne_zero _) hw.ne', log_exp, exp_sub, exp_sub, exp_log hh, exp_add, exp_log hw, exp_sub, exp_neg]
+    field_simp
+
+/-- **An offset at the first known age or after it**: the likelihood is `0`, but where the offset is the first known age, that of an exact failure, and the shape is 1. -/
+theorem likelihood_late (hr : ∀ i, (rows i).Legal) {e0 : ℝ} (h0 : FirstKnown rows e0) {gamma alpha beta : ℝ} (hg : e0 ≤ gamma) (hb : 1 ≤ beta) (hne : ¬ (gamma = e0 ∧ beta = 1)) :
+    likelihood rows gamma alpha beta = 0 := by
+  obtain ⟨i, hi⟩ := h0.2
+  refine Finset.prod_eq_zero (Finset.mem_univ i) ?_
+  have hl := (hr i).2
+  have hs : (rows i).seenAt gamma alpha beta = 0 := by
+    unfold WindowRow.seenAt
+    unfold WindowRow.known at hi
+    cases e : (rows i).seen with
+    | exact x =>
+      rw [e] at hi
+      obtain rfl : x = e0 := WithTop.coe_injective hi
+      simp only [densityAt]
+      split_ifs with h
+      · rfl
+      · obtain rfl : x = gamma := le_antisymm hg (not_lt.mp h)
+        have hb1 : beta - 1 ≠ 0 := fun h => hne ⟨rfl, by linarith⟩
+        rw [sub_self, zero_div, zero_rpow hb1]; simp
+    | range p q =>
+      rw [e] at hi
+      simp only [e] at hl
+      obtain rfl : q = (e0 : WithTop ℝ) := hi
+      have hq : offsetCum gamma alpha beta e0 = 0 := offsetCum_before (by linarith) hg
+      have hp : atStart (offsetCum gamma alpha beta) p = 0 := by
+        induction p with
+        | bot => rfl
+        | coe p => exact offsetCum_before (by linarith) ((hl.2.1 p e0 rfl rfl).le.trans hg)
+      simp only
+      rw [hp, WithTop.map_coe, hq, fade_coe, sub_self]
+  rw [hs, zero_div, zero_rpow (hr i).1.ne']
+
+/-- The Exponential `H = (t - gamma)_+ / alpha` moves continuously with its offset. -/
+lemma exponential_cum_cont (alpha t : ℝ) : Continuous fun gamma => offsetCum gamma alpha 1 t := by
+  have e : (fun gamma => offsetCum gamma alpha 1 t) = fun gamma => max (t - gamma) 0 / alpha := funext fun gamma => by rw [offsetCum, rpow_one]
+  rw [e]
+  fun_prop
+
+/-- The chance of a window, or of a range, under it too. -/
+lemma exponential_stretch_cont (alpha : ℝ) (p : WithBot ℝ) (q : WithTop ℝ) : Continuous fun gamma => exp (-atStart (offsetCum gamma alpha 1) p) - fade (q.map (offsetCum gamma alpha 1)) := by
+  refine Continuous.sub ?_ ?_
+  · induction p with
+    | bot => simpa using continuous_const
+    | coe p => exact (exponential_cum_cont alpha p).neg.rexp
+  · induction q with
+    | top => simpa using continuous_const
+    | coe q => exact (exponential_cum_cont alpha q).neg.rexp
+
+/-- **The Exponential that starts at the first known age** is the limit of those that start before it, where it gives every window a chance. -/
+theorem likelihood_limit (hr : ∀ i, (rows i).Legal) {e0 : ℝ} (h0 : FirstKnown rows e0) (alpha : ℝ) (hw : ∀ i, 0 < (rows i).windowAt e0 alpha 1) :
+    Tendsto (fun gamma => likelihood rows gamma alpha 1) (𝓝[<] e0) (𝓝 (likelihood rows e0 alpha 1)) := by
+  unfold likelihood
+  refine tendsto_finsetProd _ fun i _ => ?_
+  have h1 : Tendsto (fun gamma => (rows i).windowAt gamma alpha 1) (𝓝[<] e0) (𝓝 ((rows i).windowAt e0 alpha 1)) :=
+    ((exponential_stretch_cont alpha (rows i).l (rows i).r).tendsto e0).mono_left nhdsWithin_le_nhds
+  have h2 : Tendsto (fun gamma => (rows i).seenAt gamma alpha 1) (𝓝[<] e0) (𝓝 ((rows i).seenAt e0 alpha 1)) := by
+    unfold WindowRow.seenAt
+    have hk := h0.1 i
+    unfold WindowRow.known at hk
+    cases e : (rows i).seen with
+    | range p q => exact ((exponential_stretch_cont alpha p q).tendsto e0).mono_left nhdsWithin_le_nhds
+    | exact x =>
+      rw [e] at hk
+      have hx : e0 ≤ x := WithTop.coe_le_coe.mp hk
+      have e1 : ∀ gamma ≤ e0, densityAt gamma alpha 1 x = 1 / alpha * exp (-offsetCum gamma alpha 1 x) := fun gamma hg => by
+        rw [densityAt, ite_eq_right (not_lt.mpr (hg.trans hx)), sub_self, rpow_zero, mul_one]
+      simp only
+      rw [e1 e0 le_rfl]
+      have h3 : Tendsto (fun gamma => 1 / alpha * exp (-offsetCum gamma alpha 1 x)) (𝓝[<] e0) (𝓝 (1 / alpha * exp (-offsetCum e0 alpha 1 x))) :=
+        ((continuous_const.mul (exponential_cum_cont alpha x).neg.rexp).tendsto e0).mono_left nhdsWithin_le_nhds
+      refine h3.congr' ?_
+      filter_upwards [self_mem_nhdsWithin] with gamma hg
+      exact (e1 gamma (le_of_lt hg)).symm
+  exact (h2.div h1 (hw i).ne').rpow_const (Or.inr (hr i).1.le)
+
+/-- **Theorem 11h (a), for every offset.** Under the conditions of `best_by_cells` no Weibull with an offset, anywhere, and a shape of 1 or more has a likelihood above `e^M` (for a density in the unit `u`), if it
+gives every window a chance: a unit in a window without one could not have been seen. -/
+theorem best_by_cells_all (hr : ∀ i, (rows i).Legal) {m u e0 M : ℝ} (hu : 0 < u) (hm : e0 < m) (h0 : FirstKnown rows e0) {strips : Set Strip}
+    (cover : ∀ s ∈ Icc 0 (lastPlace m u e0), ∃ S ∈ strips, s ∈ Icc S.lo S.hi) (settled : ∀ S ∈ strips, S.Settled rows m u e0 M) {gamma alpha beta : ℝ} (ha : 0 < alpha) (hb : 1 ≤ beta)
+    (hw : ∀ i, 0 < (rows i).windowAt gamma alpha beta) : likelihood rows gamma alpha beta * u ^ exactCount rows ≤ exp M := by
+  have early : ∀ gamma < e0, ∀ beta, 1 ≤ beta → likelihood rows gamma alpha beta * u ^ exactCount rows ≤ exp M := fun gamma hg beta hb => by
+    have hB := (before_iff h0 gamma).mpr hg
+    rw [likelihood_early hr hB ha (by linarith), rpow_def_of_pos hu, ← exp_add, exp_le_exp, mul_comm (log u)]
+    exact best_by_cells hu hm h0 cover settled hB ha hb
+  rcases lt_or_ge gamma e0 with h | h
+  · exact early gamma h beta hb
+  · by_cases hne : gamma = e0 ∧ beta = 1
+    · obtain ⟨rfl, rfl⟩ := hne
+      refine le_of_tendsto ((likelihood_limit hr h0 alpha hw).mul_const _) ?_
+      filter_upwards [self_mem_nhdsWithin] with gamma hg
+      exact early gamma hg 1 le_rfl
+    · rw [likelihood_late hr h0 h hb hne, zero_mul]
+      exact (exp_pos M).le
+
+end Surpyval.OffsetWindow
