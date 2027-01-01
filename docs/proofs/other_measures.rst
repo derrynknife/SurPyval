@@ -1825,9 +1825,10 @@ So the sum is worked out again at what is given back, and what it is above the o
 
 *Where nothing is said.* A law that jumps from 0 to 1 at one age, or one with the same chance at every age after some
 offset, can be as good as the best Weibull or better: then no cover ends. That takes few ages of failure, as a
-rule one or two, and a fit refuses most such data, as they have fewer ages than parameters. Of 2,773 random samples,
-with every kind of censoring and ties, 43 were so, and the others were settled. The allowance can also be used up: ages that span many
-powers of ten, or two that are all but the same, can take more cuts than it holds.
+rule one or two, and a fit refuses most such data, as they have fewer ages than parameters; or intervals that all overlap. The
+allowance can also be used up: ages that span many
+powers of ten, or two that are all but the same, can take more cuts than it holds. Of 2,004 random samples,
+with every kind of censoring and ties, 10 were not settled, for the one reason or the other.
 
 *Where a side has the best law.* With :math:`s = 0` it is a Gumbel, and no offset is best: a farther one is always better. With
 :math:`s = 1` it is a Weibull that starts at :math:`E`: the squares fall for as long as the offset comes nearer to that age. Of 120
