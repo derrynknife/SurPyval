@@ -284,9 +284,9 @@ Not every estimator can use every type of data. For the univariate estimators:
    * - Maximum Product Spacing (MPS)
      - Yes
      - Yes
-     - No
-     - One value for all
-     - One value for all
+     - Yes
+     - Yes
+     - Yes
    * - Probability Plotting (MPP)
      - Yes
      - With ``heuristic="Turnbull"``

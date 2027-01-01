@@ -19,6 +19,7 @@ from dataclasses import replace
 from typing import Any
 
 import numpy as np
+import numpy.typing as npt
 
 from surpyval.utils.maximum_check import Existence, MaximumCheck
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
@@ -30,7 +31,9 @@ from .fitters import (
     spacings_proof,
     squares_proof,
 )
+from .fitters._truncated_maximum import windows_decide, windows_prove_none
 from .fitters.concave import family_of
+from .fitters.spacings_in_a_window import Measured, measured
 
 _NO_RULE = "SurPyval has no proof for this family and these options"
 #: Of a model read from a dictionary that does not say how it was fitted
@@ -53,11 +56,10 @@ def _held(model: Any) -> "dict[int, float] | None":
     return held_values(model)
 
 
-def _window(model: Any) -> "tuple[float, float]":
-    """The one window that every row of a fit by spacings was seen through,
-    from the data (a restored model has no ``tl`` and ``tr``)."""
-    first, last = np.asarray(model.data["t"], dtype=float)[0]
-    return float(first), float(last)
+def _measured(model: Any) -> Measured:
+    """The rows of a fit by spacings, from its data (what a restored model
+    has)."""
+    return measured(model.dist, model.data, bool(model.offset))
 
 
 def _said(known: "bool | None", why: str, theorem: str = "") -> MaximumCheck:
@@ -68,7 +70,7 @@ def _said(known: "bool | None", why: str, theorem: str = "") -> MaximumCheck:
 
 
 def _spacings_theorems(model: Any, rows: Any, held: dict) -> "tuple[str, str]":
-    window = _window(model)
+    window = _measured(model).window
     return of_spacings(
         model.dist, rows, bool(model.offset), bool(held), window
     )
@@ -78,9 +80,11 @@ def data_have_one(
     dist: Any, surv_data: Any, how: str, offset: bool, fixed: "dict | None"
 ) -> bool:
     """Whether data are proven to have a best answer, and not a whole line of
-    them, by ``how``, ``"MPS"`` or ``"MSE"``, before they are fitted. Never
-    of data that the method refuses: this is asked before the fit's other
-    checks, whose refusals say what is wrong with those.
+    them, by ``how``, ``"MPS"`` or ``"MSE"``, before they are fitted; or, for
+    units seen in windows, whether the fit by spacings itself says if there is
+    one, as one by maximum likelihood does of its made-up rows. Never of data
+    that the method refuses: this is asked before the fit's other checks, whose
+    refusals say what is wrong with those.
 
     Examples
     --------
@@ -99,10 +103,19 @@ def data_have_one(
         held = {dist.param_map.get(k): v for k, v in (fixed or {}).items()}
         if None in held or offset and fixed:
             return False
-        window = (float(surv_data.tl[0]), float(surv_data.tr[0]))
-        rows = spacings_proof.spacings_of(x, c, n, dist, offset)
+        data = {"x": x, "c": c, "n": n, "t": surv_data.t}
+        spaced = measured(dist, data, offset)
+        if not spaced.seen_whole:
+            made_up, options = spaced.rows, (offset, False, False, fixed)
+            return bool(
+                windows_decide(dist, made_up, *options)
+                and windows_prove_none(dist, made_up) is None
+            )
+        rows = spacings_proof.spacings_of(
+            spaced.x, spaced.c, spaced.n, dist, offset
+        )
         known, many = spacings_proof.best_exists(
-            dist, rows, offset, held, window
+            dist, rows, offset, held, spaced.window
         )
         return bool(known and not many)
     from .fitters.mse import plotted_points
@@ -118,19 +131,22 @@ _FOR_EVER = "a unit is still running at an infinite age"
 
 def _can_be_taken(dist: Any, surv_data: Any, how: str, offset: bool) -> bool:
     """Whether ``how``, ``"MPS"`` or ``"MSE"``, is for such data: no window
-    by ``"MSE"``; by ``"MPS"`` one window for every row, no range, and no
-    discrete law; and ages inside the support."""
+    by ``"MSE"``, no discrete law by ``"MPS"``; and ages inside the support
+    (a range by ``"MPS"`` can start or end where that does)."""
     ages = np.asarray(surv_data.x, dtype=float)
     if how == "MSE":
         if np.any(np.isfinite(surv_data.t)):
             return False
-    elif (
-        dist.discrete
-        or np.any(np.asarray(surv_data.c) == 2)
-        or np.any(surv_data.tl != surv_data.tl[0])
-        or np.any(surv_data.tr != surv_data.tr[0])
-    ):
+    elif dist.discrete:
         return False
+    elif ages.ndim == 2:
+        ranges = np.asarray(surv_data.c) == 2
+        ages = np.r_[ages[~ranges, 0], np.max(ages[ranges], axis=1)]
+        return _inside(dist, ages[ages < np.inf], offset)
+    return _inside(dist, ages, offset)
+
+
+def _inside(dist: Any, ages: npt.NDArray, offset: bool) -> bool:
     if offset:
         return bool(np.all(np.isfinite(ages)))
     # (with parameters for its ends, those of a Uniform are nan here)
@@ -143,9 +159,9 @@ def _can_be_taken(dist: Any, surv_data: Any, how: str, offset: bool) -> bool:
 
 
 def _rows(model: Any) -> spacings_proof.Spacings:
-    data = model.data
+    spaced = _measured(model)
     return spacings_proof.spacings_of(
-        data["x"], data["c"], data["n"], model.dist, bool(model.offset)
+        spaced.x, spaced.c, spaced.n, model.dist, bool(model.offset)
     )
 
 
@@ -168,7 +184,7 @@ def spacings_exist(model: Any) -> Existence:
     held = _held(model)
     if held is None:
         return Existence(None, _NOT_SAID)
-    rows, window = _rows(model), _window(model)
+    rows, window = _rows(model), _measured(model).window
     if np.any(np.isinf(rows.right)):
         return Existence(None, _FOR_EVER)
     offset = bool(model.offset)
@@ -193,8 +209,8 @@ def spacings_exist(model: Any) -> Existence:
 
 
 def _free_offset(model: Any, held: dict) -> bool:
-    window = np.isfinite(_window(model))
-    return bool(model.offset) and not held and not np.any(window)
+    whole = _measured(model).seen_whole
+    return bool(model.offset) and not held and whole
 
 
 def check_spacings(model: Any) -> MaximumCheck:
@@ -219,7 +235,7 @@ def check_spacings(model: Any) -> MaximumCheck:
     exists_by, fit_by = _spacings_theorems(model, rows, held)
     if not model.offset and len(held) < len(np.atleast_1d(model.params)):
         proof = spacings_proof.prove_in_window(
-            model.dist, rows, model.params, _window(model), held
+            model.dist, _measured(model).rows, model.params, held
         )
         if proof is not None and proof.holds and not proof.moved:
             said = MaximumCheck.proven(
@@ -257,16 +273,9 @@ def check_spacings(model: Any) -> MaximumCheck:
 
 def _spaced(model: Any, params: Any) -> float:
     """The log of the product of spacings, with the offset first."""
-    data = model.data
-    value = model.dist.neg_mean_D(
-        data["x"] - params[0],
-        data["c"],
-        data["n"],
-        -np.inf,
-        np.inf,
-        *params[1:],
-    )
-    return -float(value) * float(np.sum(data["n"]))
+    spaced = _measured(model)
+    value = spaced.objective(model.dist, params[1:], params[0])
+    return -float(value) * spaced.total
 
 
 # -- least squares -----------------------------------------------------------

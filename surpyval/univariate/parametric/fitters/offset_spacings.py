@@ -26,11 +26,13 @@ and by the others keep apart, the spacings between the others shrink only as
 :math:`1 / |\log \epsilon|`, and the density at the first age grows as
 :math:`1 / (\epsilon |\log\epsilon|)`: the measure has no upper limit.
 
-*Otherwise, with three different ages among the failures and the earliest
-unit found failed* (that one only if it is before them all, and with two of
-failure or more), there is a best answer exactly when some member's measure
-is no lower than that of the best limit law. For take members whose measure
-stays above some number. Then
+*Otherwise, with a unit that failed between two ages that are both after e*,
+there is a best answer exactly when some member's measure is no lower than that
+of the best limit law. (There is such a unit where a range starts after ``e``,
+or two of the failures are after it: with three different ages among the
+failures and the earliest unit found failed, that one only if it is before them
+all, and with two of failure or more.) For take members whose measure stays
+above some number. Then
 
 1. every spacing stays above some :math:`\delta > 0`. (A tied failure adds
    the log of a density, which is not a chance. But :math:`f(x_j) = g(z_j)\,
@@ -39,8 +41,10 @@ stays above some number. Then
    g(z_j) (z_j - z_{j-1}) / h`. Where that is large :math:`z_j - z_{j-1}` is,
    and then either ``g(z_j)`` or the chance of failure by ``x_{j-1}``, a
    factor of the measure, is as small as an exponential of it.)
-2. So the ``z`` of the ages are in a bounded range, at least some
-   :math:`\delta'` apart.
+2. So the ``z`` of ``e`` and of those two ages are in a bounded range, and the
+   two at least some :math:`\delta'` apart. (The chance of failure by ``e`` is
+   no less than that of the row it is of, and nor is that of lasting to the
+   start of the unit's range, or of failing by its end.)
 3. The offset cannot rise to ``e``: ``log(e - gamma)`` would fall without
    bound, so that :math:`\beta` had to go to 0 for ``z`` to stay in the
    range, and the two later ages would come together.
@@ -81,9 +85,25 @@ length, and halving the pieces settles all but ties.
 The last piece, up to ``s = 1 / D``, has no chord for the first age: the
 chances that it is a bound of are taken from 0 there, which is above them.
 
+*Units found failed between two ages.* Each is a range as the gaps are, and the
+offset can be anywhere below its later age: ``e`` is the first of these, of the
+failures and of the units found failed. Where an offset of the piece reaches
+the earlier age the chance is taken from 0 as well: it is that from there on,
+and below it no lower than the unit's own.
+
+*The best offset can be such an age.* The measure has a corner where the offset
+passes the earlier age of a range, or the age of a unit still running: up to
+there the chance of failure by it is lost to the range, and from there on it is
+0. With a shape below 1 that is as steep as can be. No search by slopes settles
+there, and no short piece with the corner inside it has a ceiling near its
+measure. So a piece with one inside is cut there first (:meth:`_Offsets.cut`),
+and the chance of such a range is held by a bound on each of its ends, the
+earlier from below and the later from above, and not by its place and width.
+
 *None, near the limit law.* On the first piece, from ``s = 0``, all bounds
-touch at the limit law, if no offset in it reaches a unit still running (whose
-row is then counted as 0 all over the piece). Where the ceiling falls as ``t``
+touch at the limit law, if no offset in it reaches a unit still running or the
+earlier age of a range (whose row is then counted as 0, or from 0, all over the
+piece). Where the ceiling falls as ``t``
 rises from 0 at the best ``(a, b)`` it is, being concave, below the limit law's
 measure all over the piece, and no offset in the piece reaches it.
 
@@ -178,6 +198,7 @@ class _Piece(NamedTuple):
     low: _Array
     high: _Array
     width: _Array
+    n_range: _Array
     #: Found failed (the highest ``z``) and still running (the lowest)
     left: _Array
     n_left: _Array
@@ -210,13 +231,17 @@ class _Offsets:
     def __init__(self, dist: Any, rows: Spacings) -> None:
         self.law, self.back, self.to = _FAMILIES[family_of(dist)]
         self.rows = rows
-        ages = rows.ages
-        self.end = float(min(ages[0], np.min(rows.left, initial=np.inf)))
-        above = ages[ages > self.end]
+        self.end = _end(rows)
+        above = np.r_[rows.ages, _after(rows, self.end)]
+        above = above[above > self.end]
         self.middle = float(np.median(above))
         self.D = self.middle - self.end
         self.n = float(rows.ties.sum() + rows.n_left.sum())
-        self.n += float(rows.n_right.sum())
+        self.n += float(rows.n_right.sum() + rows.n_between.sum())
+        # The ages that the offset can pass, and where it does
+        passed = np.r_[rows.low, rows.right]
+        self.passed = np.unique(passed[passed < self.end])
+        self.corners = np.asarray(self.at(self.passed))
 
     # -- the scale of the offsets: e = 1 - s D, 1 at the limit law ----------
 
@@ -229,6 +254,10 @@ class _Offsets:
     def s(self, e: Any) -> Any:
         return (1.0 - e) / self.D
 
+    def at(self, gamma: Any) -> Any:
+        """``e`` at an offset."""
+        return (self.end - gamma) / (self.middle - gamma)
+
     def length(self, e: Any, f: Any) -> Any:
         """The length in ``s`` of the piece from ``e`` down to ``f``. (Not the
         difference of two ``s``: next to the end that is 0 in floats.)"""
@@ -236,6 +265,9 @@ class _Offsets:
 
     def offset(self, e: float) -> float:
         """The offset at ``e < 1``, a float below the end of the range."""
+        corner = np.flatnonzero(self.corners == e)
+        if corner.size:
+            return float(self.passed[corner[-1]])
         below = float(np.nextafter(self.end, -np.inf))
         return min(float(self.end - self.D * e / (1.0 - e)), below)
 
@@ -261,11 +293,29 @@ class _Offsets:
         full = (far / self.q(x, e) - np.log(self.q(x, e))) / far**2
         return d * d * np.where(small, -series, full)
 
-    def gap(self, x: _Array, e: float) -> _Array:
-        """``y`` of each age but the first less that of the one before."""
+    def gap(self, low: _Array, high: _Array, e: float) -> _Array:
+        """``y`` of the ages ``high`` less that of ``low``."""
         s = self.s(e)
-        r = (x[1:] - x[:-1]) / self.q(x[:-1], e)
-        return x[1:] - x[:-1] if s == 0 else np.log1p(s * r) / s
+        r = (high - low) / self.q(low, e)
+        return high - low if s == 0 else np.log1p(s * r) / s
+
+    def reached(self, x: _Array, f: float) -> "npt.NDArray[np.bool_]":
+        """Which of the ages ``x`` the offset at ``f`` reaches."""
+        return (self.at(x) >= f) & (x < self.end) | ~(self.q(x, f) > 0)
+
+    def cut(self, e: float, f: float) -> float:
+        """Where to cut the piece from ``e`` down to ``f`` in two."""
+        if f == 0:
+            # (the piece at the end is only as good as its start)
+            split = max(e * e, 1e-306) if e < 0.1 else 0.1 * e
+        elif e > 4.0 * f:
+            split = float(np.sqrt(e) * np.sqrt(f))
+        else:
+            split = 0.5 * (e + f)
+        inside = self.corners[(self.corners > f) & (self.corners < e)]
+        if inside.size:
+            return float(inside[np.argmin(np.abs(inside - split))])
+        return split
 
     # -- a piece -------------------------------------------------------------
 
@@ -286,34 +336,49 @@ class _Offsets:
     def piece(self, e: float, f: float) -> _Piece:
         rows, ages = self.rows, self.rows.ages
         low, high = self._between(ages, e, f)
-        width = np.zeros((ages.size - 1, 3))
-        width[:, 1] = self.gap(ages, e)
+        # The gaps between the failures, and the ranges of units found failed
+        reached = self.reached(rows.low, f)
+        starts = np.r_[ages[:-1], rows.low[~reached]]
+        ends = np.r_[ages[1:], rows.high[~reached]]
+        range_low, range_high = self._between(starts, e, f)
+        n_range = np.r_[np.ones(ages[1:].size), rows.n_between[~reached]]
+        width = np.zeros((starts.size, 3))
+        width[:, 1] = self.gap(starts, ends, e)
+        # (a range that the offset can come into: its two ends each by their
+        # own bound, as the slope at the earlier one can be of any size)
+        apart = starts < self.end
         slope = np.zeros((ages.size, 3))
         slope[:, 1] = 1.0 / self.q(ages, e)
         if e != f:
-            width[:, 2] = self.gap(ages, f) - width[:, 1]
+            width[:, 2] = self.gap(starts, ends, f) - width[:, 1]
             slope[:, 2] = 1.0 / self.q(ages, f) - slope[:, 1]
+        range_high[apart] = range_low[apart]
+        width[apart] = self._between(ends[apart], e, f)[1] - range_low[apart]
         tied = rows.ties > 1
-        left, n_left = high[:1], np.ones(1)
-        k = 0
-        if f == 0 and ages[0] == self.end:
+        left, k = high[:1], 0
+        if f == 0 and ages.size > 1 and ages[0] == self.end:
             # The first age has no chord: the next range is from 0
-            left, n_left, k = high[:2], np.ones(2), 1
-        if rows.left.size:
-            left = np.concatenate([left, self._between(rows.left, e, f)[1]])
-            n_left = np.concatenate([n_left, rows.n_left])
+            left, k = high[:2], 1
+        n_left = np.ones(len(left))
+        failed = np.r_[rows.left, rows.high[reached]]
+        if failed.size:
+            left = np.concatenate([left, self._between(failed, e, f)[1]])
+            n_left = np.r_[n_left, rows.n_left, rows.n_between[reached]]
         # A unit still running before the offset adds nothing, and one that
         # an offset of the piece reaches adds 0 at most
-        after = self.q(rows.right, f) > 0
+        after = ~self.reached(rows.right, f)
         runs = self._between(rows.right[after], e, f)[0]
+        # (as does the gap after the one failure there is, at the end)
+        last = low[-1:][~self.reached(ages[-1:], f)]
         return _Piece(
-            low[k:-1],
-            high[k:-1],
+            range_low[k:],
+            range_high[k:],
             width[k:],
+            n_range[k:],
             left,
             n_left,
-            np.concatenate([low[-1:], runs]),
-            np.concatenate([np.ones(1), rows.n_right[after]]),
+            np.concatenate([last, runs]),
+            np.concatenate([np.ones(len(last)), rows.n_right[after]]),
             low[tied],
             high[tied],
             slope[tied],
@@ -369,7 +434,7 @@ class _Offsets:
             laws.LineRows(
                 row(by, z),
                 zero(piece.width),
-                np.ones(w.size),
+                piece.n_range,
                 zero(piece.left),
                 piece.n_left,
                 zero(piece.right),
@@ -387,9 +452,16 @@ class _Offsets:
     def start(self, e: float) -> _Array:
         """``(a, b)`` near the best at an offset: the line through the
         middles of the steps."""
-        y = self.y(self.rows.ages, e)
-        order = np.cumsum(self.rows.ties) - 0.5 * self.rows.ties
-        shares = order / (self.rows.ties.sum() + 1.0)
+        ages, many = self.rows.ages, self.rows.ties
+        if self.rows.low.size:
+            # (a unit found failed between two ages, at the later one)
+            ages = np.r_[ages, self.rows.high]
+            by_age = np.argsort(ages, kind="stable")
+            many = np.r_[many, self.rows.n_between][by_age]
+            ages = ages[by_age]
+        y = self.y(ages, e)
+        order = np.cumsum(many) - 0.5 * many
+        shares = order / (many.sum() + 1.0)
         ends = np.quantile(shares, [0.2, 0.8])
         at = np.interp(ends, shares, y)
         # (between a Normal's quantiles, which is near enough for a start)
@@ -471,7 +543,8 @@ class _Offsets:
                 return None
             # (a unit still running that an offset of the piece reaches is
             # counted as 0 on all of it: above its row at the start too)
-            whole = bool(np.all(self.q(self.rows.right, f) > 0))
+            passed = np.r_[self.rows.right, self.rows.low]
+            whole = not np.any(self.reached(passed, f))
             return top, e == 1.0 and whole and self.falls(piece, low[2])
 
         # On the other end
@@ -543,7 +616,9 @@ class _Offsets:
                 side(piece.tie_low, ties),
             )
         )
-        open_ = np.flatnonzero(~np.logical_or(up, down))
+        moves = np.any(piece.low != piece.high, axis=1)
+        moves = np.r_[moves, np.ones(piece.n_tied.size, dtype=bool)]
+        open_ = np.flatnonzero(moves & ~np.logical_or(up, down))
         if open_.size > 4:
             return np.inf
         most = -np.inf
@@ -613,21 +688,43 @@ def _proven(at: Any, begin: _Array, inside: Any) -> "tuple | None":
     return kept
 
 
-def _no_answer(rows: Spacings) -> "Verdict | None":
+def _end(rows: Spacings) -> float:
+    """The first age known to follow the offset."""
+    return float(np.min(rows.ages, initial=rows.found))
+
+
+def _after(rows: Spacings, end: float) -> _Array:
+    """The ends of the ranges of units that failed after ``end``."""
+    after = rows.low > end
+    return np.concatenate([rows.low[after], rows.high[after]])
+
+
+def too_few_ages(dist: Any, rows: Spacings) -> bool:
+    """Whether no unit is known to have failed between two ages that are both
+    after the first that follows the offset: several offsets of a family here
+    can then space the data equally well, or an offset closing on that age best
+    of all."""
+    if family_of(dist) not in _FAMILIES:
+        return False
+    end = _end(rows)
+    return bool(np.sum(rows.ages > end) < 2 and not _after(rows, end).size)
+
+
+def _no_answer(dist: Any, rows: Spacings) -> "Verdict | None":
     """What is known before any search."""
-    found = float(np.min(rows.left, initial=np.inf))
-    if rows.ages[0] <= found and rows.ties[0] > 1:
+    if rows.ages.size and rows.ages[0] <= rows.found and rows.ties[0] > 1:
         return Verdict(
             False,
             f"{rows.ties[0]:g} units failed at the first age "
             f"({rows.ages[0]:g}), whose density has no upper limit as the "
             "offset closes on it",
         )
-    if rows.ages.size + (found < rows.ages[0]) < 3 or rows.ages.size < 2:
+    if too_few_ages(dist, rows):
         return Verdict(
             None,
-            "fewer than three different ages: several offsets can space "
-            "them equally well",
+            "no unit is known to have failed between two ages later than the "
+            "first failure: several offsets can space the data equally well, "
+            "or none be the best",
         )
     return None
 
@@ -662,9 +759,9 @@ def best_offset(
     >>> best_offset(sp.Weibull, rows).exists
     False
     """
-    if family_of(dist) not in _FAMILIES or not rows.ages.size:
+    if family_of(dist) not in _FAMILIES or not np.isfinite(_end(rows)):
         return None
-    known = _no_answer(rows)
+    known = _no_answer(dist, rows)
     if known is not None:
         return known
     with np.errstate(all="ignore"):
@@ -674,9 +771,9 @@ def best_offset(
 def beats_the_limit(dist: Any, rows: Spacings, params: npt.ArrayLike) -> bool:
     """Whether ``params``, the offset first, space the data better than any
     limit law, which proves that there is a best answer: a quick test."""
-    if family_of(dist) not in _FAMILIES or not rows.ages.size:
+    if family_of(dist) not in _FAMILIES or not np.isfinite(_end(rows)):
         return False
-    if _no_answer(rows) is not None:
+    if _no_answer(dist, rows) is not None:
         return False
     with np.errstate(all="ignore"):
         over = _Offsets(dist, rows)
@@ -689,7 +786,7 @@ def _own(over: _Offsets, params: _Array) -> "tuple[float, float] | None":
     """Where ``params`` are on the scale of the offsets, and their measure;
     ``None`` where that has no digits."""
     s = 1.0 / (over.middle - params[0])
-    e = (over.end - params[0]) * s
+    e = float(over.at(params[0]))
     alpha, beta = over.to(params[1:])
     at = np.array([alpha - beta * np.log(s), beta * s])
     if not (np.all(np.isfinite(at)) and 0 < e < 1 and at[1] > 0):
@@ -709,7 +806,8 @@ def _search(over: _Offsets, params: Any, most: int) -> Verdict:
             # (beside the limit law it would only make a piece too short to
             # tell from it)
             if e < 0.999:
-                nodes = sorted({*nodes, e}, reverse=True)
+                near = over.corners[np.argsort(np.abs(over.corners - e))[:1]]
+                nodes = sorted({*nodes, e, *near.tolist()}, reverse=True)
     best_at: dict = {}
     last = over.start(1.0)
     for e in nodes:
@@ -754,15 +852,9 @@ def _search(over: _Offsets, params: Any, most: int) -> Verdict:
         if beside:
             # (it is done: the next piece is the one to halve)
             top, e, f, at_end = heapq.nsmallest(2, heap)[1]
-        if f == 0:
-            # (the piece at the end is only as good as its start)
-            if e < 1e-300:
-                return not_known
-            split = max(e * e, 1e-306) if e < 0.1 else 0.1 * e
-        elif e > 4.0 * f:
-            split = float(np.sqrt(e) * np.sqrt(f))
-        else:
-            split = 0.5 * (e + f)
+        if f == 0 and e < 1e-300:
+            return not_known
+        split = over.cut(e, f)
         if not f < split < e:
             return not_known
         found = over.best_at(split, best_at[e][2])
@@ -780,7 +872,9 @@ def _search(over: _Offsets, params: Any, most: int) -> Verdict:
     if own is None:
         return Verdict(True, better=over.params(member, best_at[member][2]))
     better = None
-    if value > own + PROVEN_WITHIN:
+    # (a search by slopes ends beside a corner, which is the answer itself)
+    corner = value > own and member in over.corners
+    if corner or value > own + PROVEN_WITHIN:
         better = over.params(member, best_at[member][2])
     return Verdict(True, "", max(top - own, 0.0), better)
 

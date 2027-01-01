@@ -11,7 +11,8 @@ many samples are worked out at once.
 *Spacings.* The product of spacings is the likelihood of made up rows: one
 unit found failed at the first age of failure, one that failed between each
 two neighbours, one still running at the last, ``n - 1`` exact failures at an
-age that ``n`` have, and the censored units as they are. For a Weibull,
+age that ``n`` have, and the censored units, those found failed between two
+ages among them, as they are. For a Weibull,
 LogNormal, LogLogistic, Normal, Logistic, Gumbel and GumbelLEV its log is
 strictly concave in ``a = mu / sigma`` and ``b = 1 / sigma``, and its second
 slopes are nowhere singular, so Newton's steps, halved where they overshoot,
@@ -29,16 +30,15 @@ import numpy as np
 import numpy.typing as npt
 from scipy.special import digamma, expit, gammaln, log_ndtr, zetac
 
-from surpyval.univariate.parametric.fitters.concave import (
-    family_of,
-    running_at_start,
-)
+from surpyval.univariate.parametric.fitters.concave import family_of
 from surpyval.utils.maximum_proof import (
     PROVEN_WITHIN,
     ceiling,
     inverse_root,
     not_below_rounding,
 )
+
+from .spacings_proof import Spacings, spacings_of
 
 _Array = npt.NDArray[np.float64]
 
@@ -415,9 +415,10 @@ class _Rows(NamedTuple):
     ``origin`` on and in units of ``unit``."""
 
     law: _Law
-    #: The lower ends of the ranges, and their widths
+    #: The lower ends of the ranges, their widths, and how many of each
     low: _Array
     width: _Array
+    n_range: _Array
     left: _Array
     n_left: _Array
     right: _Array
@@ -457,7 +458,9 @@ class _Rows(NamedTuple):
             bb += total / b**2
         if self.low.size:
             u, d = self.low, self.width
-            r = self.law.between(b * u - a, b * d)
+            r = _Ranges(
+                *(self.n_range * v for v in self.law.between(b * u - a, b * d))
+            )
             value += float(r.value.sum())
             ga -= float(r.p.sum())
             gb += float(r.p @ u + r.w @ d)
@@ -476,23 +479,22 @@ def _log_ratio(x: _Array, by: Any) -> _Array:
     return np.where(near, np.log1p(part), np.log(x) - np.log(by))
 
 
-def _rows(family: str, x: _Array, c: _Array, n: _Array) -> "_Rows | None":
-    """The made up rows of ages ``x`` with the flags ``c`` and the counts
-    ``n``, or ``None`` where they are not known to have one best answer with
-    slopes to it (Theorem 5)."""
+def _rows(family: str, data: Spacings) -> "_Rows | None":
+    """The made up rows of ``data``, or ``None`` where they are not known to
+    have one best answer with slopes to it (Theorem 5)."""
     law, logs, back = _FAMILIES[family]
-    finite = bool(np.all(np.isfinite(x)) and np.all(n > 0))
-    if not finite or not np.all(np.isin(c, (-1, 0, 1))):
+    x, ages, ties = data.all, data.ages, data.ties
+    counts = (ties, data.n_left, data.n_right, data.n_between)
+    if not (np.all(np.isfinite(x)) and np.all(np.concatenate(counts) > 0)):
         return None
     if logs and not np.all(x > 0):
         return None
-    ages, at = np.unique(x[c == 0], return_inverse=True)
     if not ages.size:
         return None
-    ties = np.bincount(at.ravel(), n[c == 0], ages.size)
-    left, right = c == -1, c == 1
     if ages.size == 1:
-        apart = np.any(x[left] < ages[0]) or np.any(x[right] > ages[0])
+        # (some unit failed at another age)
+        apart = data.found < ages[0]
+        apart |= bool(np.any(np.r_[data.right, data.low] > ages[0]))
         if not (ties[0] > 1 and apart):
             return None
     origin = float(ages[ages.size // 2])
@@ -506,26 +508,30 @@ def _rows(family: str, x: _Array, c: _Array, n: _Array) -> "_Rows | None":
     unit = float(np.std(seen))
     if not (np.isfinite(unit) and unit > 0):
         return None
-    gaps = np.diff(ages) if not logs else _log_ratio(ages[1:], ages[:-1])
-    if not np.all(np.isfinite(gaps)):
+    low = np.r_[ages[:-1], data.low]
+    high = np.r_[ages[1:], data.high]
+    gaps = high - low if not logs else _log_ratio(high, low)
+    if not (np.all(np.isfinite(gaps)) and np.all(gaps > 0)):
         return None
-    ends = np.r_[line(ages[:1]), line(x[left])] / unit
-    n_ends = np.r_[1.0, n[left]]
-    runs = np.r_[line(ages[-1:]), line(x[right])] / unit
-    n_runs = np.r_[1.0, n[right]]
+    n_range = np.r_[np.ones(ages.size - 1), data.n_between]
+    ends = np.r_[line(ages[:1]), line(data.left)] / unit
+    n_ends = np.r_[1.0, data.n_left]
+    runs = np.r_[line(ages[-1:]), line(data.right)] / unit
+    n_runs = np.r_[1.0, data.n_right]
     many = ties > 1
-    low, width = line(ages[:-1]) / unit, gaps / unit
+    low, width = line(low) / unit, gaps / unit
     tied, n_tied = line(ages[many]) / unit, ties[many] - 1.0
     more = -float(n_tied.sum()) * float(np.log(unit))
     if logs:
         more -= float(n_tied @ np.log(ages[many]))
     if back:
-        low, tied = -line(ages[1:]) / unit, -tied
+        low, tied = -line(high) / unit, -tied
         ends, n_ends, runs, n_runs = -runs, n_runs, -ends, n_ends
     return _Rows(
         law,
         low,
         width,
+        n_range,
         ends,
         n_ends,
         runs,
@@ -607,9 +613,12 @@ def _rounding(family: str, rows: _Rows, params: _Array, t: _Array) -> float:
             rows.law.right(b * rows.right - a).value,
         ]
     )
-    n = np.concatenate([np.ones(width.size), rows.n_left, rows.n_right])
+    n = np.concatenate([rows.n_range, rows.n_left, rows.n_right])
     chances = 16.0 * float(np.finfo(float).eps) * float(n @ np.exp(-logs))
-    return _off(family, params) * float(np.sum(1.0 + 1.0 / width)) + chances
+    return (
+        _off(family, params) * float(rows.n_range @ (1.0 + 1.0 / width))
+        + chances
+    )
 
 
 def same_chances(dist: Any, params: _Array, x: npt.ArrayLike) -> bool:
@@ -645,7 +654,7 @@ def _start(rows: _Rows) -> "tuple[_Array, tuple] | None":
     u = np.concatenate([rows.low, rows.left, rows.right, rows.tied])
     middle, spread = float(np.mean(u)), float(np.std(u))
     # (an e^z of an age far above the others is not to be millions)
-    far = float(np.max(np.abs(u - middle)))
+    far = float(np.max(np.abs(np.r_[u, rows.low + rows.width] - middle)))
     b = min(1.0 / spread, (3.0 + np.log(u.size)) / far)
     for _ in range(_HALVINGS):
         t = np.array([b * middle, b])
@@ -710,12 +719,14 @@ def solve_spacings(
     n: npt.ArrayLike,
     proven: bool = True,
 ) -> "Spaced | None":
-    """The highest product of spacings of the ages ``x``, with the flags ``c``
-    (0 failed, 1 still running, -1 found failed) and the counts ``n``; ``None``
-    where ``dist`` is not one of the seven families, or the data are not known
-    to have one best answer that Newton's steps lead to, or it is not proven at
-    the end that they did, or the family's parameters cannot hold it (ages that
-    agree to 13 digits). With ``proven`` false that last is not asked.
+    """The highest product of spacings of the ages ``x`` (one for each row, or
+    the two ends of a range), with the flags ``c`` (0 failed, 1 still running,
+    -1 found failed, 2 found failed between two ages) and the counts ``n``;
+    ``None`` where ``dist`` is not one of the seven families, or the data are
+    not known to have one best answer that Newton's steps lead to, or it is not
+    proven at the end that they did, or the family's parameters cannot hold it
+    (ages that agree to 13 digits). With ``proven`` false that last is not
+    asked.
 
     Examples
     --------
@@ -732,13 +743,8 @@ def solve_spacings(
     family = family_of(dist)
     if family not in _FAMILIES:
         return None
-    ages = np.asarray(x, dtype=float)
-    if ages.ndim != 1:
-        return None
-    flags, counts = np.asarray(c), np.asarray(n, dtype=float)
-    say = ~running_at_start(dist, ages, flags)
     with np.errstate(all="ignore"):
-        rows = _rows(family, ages[say], flags[say], counts[say])
+        rows = _rows(family, spacings_of(x, c, n, dist))
         found = None if rows is None else _climb(rows)
         if rows is None or found is None:
             return None

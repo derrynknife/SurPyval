@@ -12,12 +12,15 @@ from scipy.optimize import OptimizeResult
 
 import surpyval.utils.boxed_numpy as np
 from surpyval.univariate.parametric.fitters.direct_shape import by_a_search
+from surpyval.utils.aliases import is_own
 from surpyval.utils.maximum_check import MaximumCheck
 from surpyval.utils.no_maximum import (
+    NoFiniteMaximumError,
     estimates_only_active,
     quiet_maximum_warnings,
     warn_no_maximum,
 )
+from surpyval.utils.silent_rows import says_nothing
 from surpyval.utils.warnings import ignoring_warnings
 
 from . import (
@@ -33,12 +36,14 @@ from ._far_offset import FALLS, far_offset
 from ._least_squares_starts import laws_over
 from .direct_moments_and_spacings import same_chances, solve_spacings
 from .direct_shape import DIRECT
-from .offset_spacings import best_offset
+from .offset_spacings import best_offset, too_few_ages
 from .spacings_in_a_window import (
+    Measured,
     Windowed,
     is_its_own,
+    level_law,
     log_product,
-    made_up_rows,
+    measured,
     solve_in_a_window,
 )
 from .spacings_proof import (
@@ -46,37 +51,11 @@ from .spacings_proof import (
     best_exists,
     prove_best,
     spacings_of,
-    windowed,
 )
 
 
-def _shifted_window(dist: Any, tl: Any, tr: Any, gamma: Any) -> tuple:
-    """The truncation window ``(tl, tr)`` of an offset fit, on the scale
-    of ``x - gamma``.
-
-    The truncation bounds live on the same (observed) timescale as x, so
-    they must be shifted with it; leaving them unshifted evaluated F(tl)
-    on the unshifted distribution and made the objective infinite at the
-    true parameters (#268). Infinite bounds are unaffected by the shift.
-    A shifted left bound at or below the base distribution's support
-    carries F = 0 exactly -- evaluate it as -inf rather than feeding a
-    negative time to the base CDF (NaN for e.g. Weibull, which fails the
-    whole fit)."""
-    s0 = dist.support[0]
-    tl = tl - gamma
-    tr = tr - gamma
-    if np.isfinite(tl) and tl <= s0:
-        tl = -np.inf
-    if np.isfinite(tr) and tr <= s0:
-        # The whole window sits below the support: F(tr) = 0 makes the
-        # spacings denominator collapse, which neg_mean_D reports as an
-        # infinite objective.
-        tr = s0
-    return tl, tr
-
-
 def offset_start(
-    dist: Any, data: Any, tl: float, tr: float, init: npt.NDArray
+    dist: Any, spaced: Measured, init: npt.NDArray
 ) -> npt.NDArray:
     """A start for an offset MPS fit, ``(gamma, *params)``, at which the
     objective is finite: ``init`` where it is, else the distribution's
@@ -91,14 +70,14 @@ def offset_start(
     every rung failed there, and the fit returned it (#616)."""
     init = np.asarray(init, dtype=float)
     gamma, params = init[0], init[1:]
-    x, c, n = data.x, data.c, data.n
     with np.errstate(all="ignore"):
-        window = _shifted_window(dist, tl, tr, gamma)
-        if np.isfinite(dist.neg_mean_D(x - gamma, c, n, *window, *params)):
+        if np.isfinite(spaced.objective(dist, params, gamma)):
             return init
         from surpyval.utils.surpyval_data import SurpyvalData
 
-        shifted = SurpyvalData(x - gamma, c, n, group_and_sort=False)
+        shifted = SurpyvalData(
+            spaced.x - gamma, spaced.c, spaced.n, group_and_sort=False
+        )
         try:
             base = np.atleast_1d(dist._parameter_initialiser(shifted))
         except (ValueError, ArithmeticError):
@@ -127,13 +106,8 @@ def _finite_start(
         info = model.fitting_info
         transform, inv_trans = info["transform"], info["inv_trans"]
         free = np.delete(np.arange(len(model.bounds)), info["fixed_idx"])
-        x, c, n = model.data["x"], model.data["c"], model.data["n"]
-        failed = c == 0
-        # The middle of each failure's step, among all of the units
-        share = (np.cumsum(n[failed]) - 0.5 * n[failed]) / np.sum(n)
-        rows = laws_over(
-            model, x[failed], share, inv_trans(info["const"](init))
-        )
+        x, share = _steps(model)
+        rows = laws_over(model, x, share, inv_trans(info["const"](init)))
         if not len(rows):
             rows = _likelihood_fit(model)
         starts = [transform(row)[free] for row in rows]
@@ -142,6 +116,22 @@ def _finite_start(
     if not np.any(np.isfinite(values)):
         return init
     return starts[int(np.argmin(values))]
+
+
+def _steps(model: "Parametric") -> "tuple[npt.NDArray, npt.NDArray]":
+    """The ages of the failures, a unit found failed between two ages at the
+    middle of them, and the middle of each one's step among all of the
+    units."""
+    data = model.data
+    x, c, n = np.asarray(data["x"], dtype=float), data["c"], data["n"]
+    failed = (c == 0) | (c == 2)
+    at, many = x[failed], n[failed]
+    if x.ndim == 2:
+        at = np.mean(at, axis=1)
+        order = np.argsort(at, kind="stable")
+        at, many = at[order], many[order]
+        at, many = at[np.isfinite(at)], many[np.isfinite(at)]
+    return at, (np.cumsum(many) - 0.5 * many) / np.sum(n)
 
 
 def _likelihood_fit(model: "Parametric") -> npt.NDArray:
@@ -164,40 +154,17 @@ def _likelihood_fit(model: "Parametric") -> npt.NDArray:
 def mps_fun(
     params: npt.NDArray,
     dist: Any,
-    x: npt.NDArray,
+    spaced: Measured,
     inv_trans: Callable[..., Any],
     const: Callable[..., Any],
-    c: npt.NDArray | None,
-    n: npt.NDArray,
-    tl: npt.NDArray | None,
-    tr: npt.NDArray | None,
     offset: bool,
 ) -> Any:
+    """Minus the mean log spacing (:meth:`Measured.objective`) at a point of
+    the search."""
+    values = inv_trans(const(params))
     if offset:
-        gamma = inv_trans(const(params))[0]
-        x_new = x - gamma
-        tl, tr = _shifted_window(dist, tl, tr, gamma)
-        params = inv_trans(const(params))[1:]
-    else:
-        params = inv_trans(const(params))
-        x_new = x.copy()
-        # The same for an unshifted fit. With no truncation the left
-        # bound arrives here as the support's edge -- ``fit`` clamps
-        # -inf onto it -- and F there is 0 whatever the parameters, but
-        # evaluating the CDF *at* the edge taped a nan derivative for
-        # every distribution with a singular derivative there (the
-        # LogNormal's log(0), the ExpoWeibull's t**mu at mu < 1). The
-        # objective was right, the gradient was nan, and BFGS handed
-        # over to Nelder-Mead, whose absolute tolerances are neither
-        # tight nor scale free: a censored ExpoWeibull MPS fit came back
-        # 1% short of its optimum.
-        s0, s1 = dist.support
-        if np.isfinite(tl) and tl <= s0:
-            tl = -np.inf
-        if np.isfinite(tr) and tr >= s1:
-            tr = np.inf
-    D = dist.neg_mean_D(x_new, c, n, tl, tr, *params)
-    return D
+        return spaced.objective(dist, values[1:], values[0])
+    return spaced.objective(dist, values)
 
 
 class _TowardLimit:
@@ -462,16 +429,15 @@ def _prove(
 
     if not np.all(np.isfinite(res.x)):
         return res, None
-    info, data = model.fitting_info, model.data
-    x, c, n = data["x"], data["c"], data["n"]
+    info = model.fitting_info
     with np.errstate(all="ignore"):
         proven = prove_best(
             model.dist,
-            spacings_of(x, c, n, model.dist, model.offset),
+            _rows_of(model),
             info["inv_trans"](info["const"](res.x)),
             bool(model.offset),
             held_values(model),
-            (model.tl, model.tr),
+            info["spaced"].window,
         )
         if proven is None or not proven[0].holds:
             return res, None
@@ -489,10 +455,11 @@ def _prove(
 
 
 def _rows_of(model: "Parametric") -> Spacings:
-    """The made up rows whose likelihood is the fit's product of spacings."""
-    data = model.data
+    """The made up rows whose likelihood is the fit's product of spacings,
+    where the units were not seen through windows."""
+    spaced = model.fitting_info["spaced"]
     return spacings_of(
-        data["x"], data["c"], data["n"], model.dist, bool(model.offset)
+        spaced.x, spaced.c, spaced.n, model.dist, bool(model.offset)
     )
 
 
@@ -507,7 +474,7 @@ def _no_best(model: "Parametric") -> "str | None":
         _rows_of(model),
         bool(model.offset),
         held_values(model),
-        (model.tl, model.tr),
+        model.fitting_info["spaced"].window,
     )
     return law if exists is False else None
 
@@ -536,7 +503,7 @@ def _at_a_scale_of_1(model: "Parametric") -> "tuple[npt.NDArray, bool] | None":
         return None
     if model.offset or len(model.fitting_info["fixed_idx"]):
         return None
-    if windowed(model.dist, model.tl, model.tr, False):
+    if not model.fitting_info["spaced"].seen_whole:
         return None
     from surpyval.utils.surpyval_data import SurpyvalData
 
@@ -551,39 +518,67 @@ def _at_a_scale_of_1(model: "Parametric") -> "tuple[npt.NDArray, bool] | None":
     return np.asarray(back.params, dtype=float), peak
 
 
+def _has_corners(model: "Parametric") -> bool:
+    """Whether the offset can pass the earlier age of a range, or the age of a
+    unit still running: the product has a corner there, which can be the best
+    offset, and a search by slopes settles at none (``offset_spacings``). Not
+    asked in a bootstrap's refits."""
+    if estimates_only_active() or len(model.fitting_info["fixed_idx"]):
+        return False
+    rows = _rows_of(model)
+    end = np.min(np.r_[rows.ages, rows.found])
+    return bool(np.any(np.concatenate([rows.low, rows.right]) < end))
+
+
+class _Over(NamedTuple):
+    """What the ceiling over every offset (``offset_spacings``) says of a fit:
+    its answer, or a better one, as a search's result; whether there is a best
+    one; whether the offset can be said to run off, which it cannot where there
+    is a best one or where the ceiling did not settle it (it is said as before
+    where there is no such ceiling); and how far below the best the answer can
+    be, where that is known."""
+
+    res: Any
+    there_is: "bool | None" = None
+    runs: bool = True
+    gap: "float | None" = None
+
+
 def _offset_after_all(
     model: "Parametric", args: tuple, res: Any, params: npt.NDArray
-) -> "tuple[Any, bool | None, bool]":
-    """What a fit whose offset seems to fall without end has: ``res``, or a
-    better answer, and whether there is a best one, by the ceiling over every
-    offset (``offset_spacings``); and whether it can be said to run off: not
-    where there is a best one, or where the ceiling did not settle it. (Said as
-    before where there is no such ceiling.) A search that meets the long ridge
-    towards the limit law can stop on it though a best offset is there."""
+) -> _Over:
+    """What the ceiling over every offset says of an answer whose offset seems
+    to fall without end, or can be at a corner. A search that meets the long
+    ridge towards the limit law can stop on it though a best offset is there.
+    """
     info = model.fitting_info
-    if len(info["fixed_idx"]) or np.any(np.isfinite([model.tl, model.tr])):
-        return res, None, True
+    if len(info["fixed_idx"]) or not info["spaced"].seen_whole:
+        return _Over(res)
     rows = _rows_of(model)
     found = best_offset(model.dist, rows, params)
     if found is None:
-        return res, None, True
+        return _Over(res)
     if found.better is not None:
         at = np.asarray(info["transform"](found.better), dtype=float)
         value = float(mps_fun(at, *args)) if np.all(np.isfinite(at)) else None
         res.success = value is not None and value <= res.fun
+        gap = None
         if res.success:
             res.x, res.fun = at, value
-        return res, True, False
+            again = best_offset(model.dist, rows, found.better)
+            gap = None if again is None else again.short_by
+        return _Over(res, True, False, gap)
     if found.exists:
         # (within 1e-6 of the best, or there is one and more is not known)
         res.success = found.short_by is not None
-    return res, found.exists, found.exists is False
+    return _Over(res, found.exists, found.exists is False, found.short_by)
 
 
 #: What a proof of an answer that has the highest product of spacings rests on
 _CONCAVE = "the product of spacings is concave, with one highest point"
+_EVERY_OFFSET = "by a ceiling over every offset"
 _HIGHEST = (
-    "the product of spacings is the likelihood of rows seen in the window, "
+    "the product of spacings is the likelihood of rows seen in the {}, "
     "and the fit was found to be its maximum"
 )
 
@@ -595,21 +590,18 @@ def _without_a_search(model: "Parametric") -> "dict | None":
     own product of spacings is not what the solution says: some function of
     the family was replaced."""
     info, dist = model.fitting_info, model.dist
-    s0, s1 = dist.support
-    window = model.tl > s0 or model.tr < s1
-    if model.offset or window or len(info["fixed_idx"]):
+    spaced = info["spaced"]
+    if model.offset or not spaced.seen_whole or len(info["fixed_idx"]):
         return None
-    x, c, n = model.data["x"], model.data["c"], model.data["n"]
+    x, c, n = spaced.x, spaced.c, spaced.n
     # (in a bootstrap's refits only the estimates are used)
     found = solve_spacings(dist, x, c, n, proven=not estimates_only_active())
     if found is None:
         return None
-    total = float(np.sum(n))
+    total = spaced.total
     with np.errstate(all="ignore"):
         at = np.asarray(info["transform"](found.params), dtype=float)
-        own = -total * float(
-            dist.neg_mean_D(x, c, n, -np.inf, np.inf, *found.params)
-        )
+        own = -total * float(spaced.objective(dist, found.params))
     if not np.all(np.isfinite(at)):
         return None
     size = max(abs(found.log_product), total)
@@ -617,7 +609,7 @@ def _without_a_search(model: "Parametric") -> "dict | None":
     # (its chances are differences, which can round to 0 between ages that all
     # but agree, and far out in a tail)
     if found.rounding > 0.1:
-        same = same_chances(dist, found.params, x)
+        same = same_chances(dist, found.params, spaced.ages)
     else:
         same = off <= 1e-8 * size + found.rounding
     if not same:
@@ -689,21 +681,12 @@ def _highest_in_a_window(model: "Parametric") -> "_Highest | None":
     from .mle import asked_by_a_user
 
     info, dist = model.fitting_info, model.dist
-    s0, s1 = dist.support
-    window = (
-        model.tl if model.tl > s0 else -np.inf,
-        model.tr if model.tr < s1 else np.inf,
-    )
-    x, c, n = model.data["x"], model.data["c"], model.data["n"]
-    plain = not (model.offset or len(info["fixed_idx"]))
-    if not (plain and np.any(np.isfinite(window)) and np.any(c == 0)):
+    spaced = info["spaced"]
+    if model.offset or len(info["fixed_idx"]) or spaced.seen_whole:
         return None
     if not asked_by_a_user() or estimates_only_active():
         return None
-    if np.any(x[c == 0] >= window[1]):
-        # (the last spacing is 0 for every law)
-        return None
-    rows = made_up_rows(x, c, n, window)
+    rows = spaced.rows
     found = solve_in_a_window(dist, rows)
     if found is None:
         return None
@@ -717,17 +700,34 @@ def _highest_in_a_window(model: "Parametric") -> "_Highest | None":
         at = np.asarray(info["transform"](found.params), dtype=float)
     if not np.all(np.isfinite(at)):
         return None
-    if not is_its_own(dist, x, c, n, window, found):
+    if not is_its_own(dist, spaced, found):
         return None
     res = OptimizeResult(
         x=at,
         success=True,
         status=0,
-        fun=-found.log_product / float(np.sum(n)),
+        fun=-found.log_product / spaced.total,
         message="The highest peak of the product of spacings was found.",
         optimizer="every peak",
     )
     return _Highest(found, res, product)
+
+
+def _towards_no_hazard(
+    model: "Parametric", params: npt.NDArray
+) -> "str | None":
+    """The law that an Exponential or a Rayleigh in windows tends to at an end
+    of its hazard (``level_law``), where that spaces the data as well as
+    ``params`` do, at which the search ended: it is as level there as at a
+    peak, and ended in silence."""
+    spaced = model.fitting_info["spaced"]
+    if model.offset or spaced.seen_whole:
+        return None
+    law = level_law(model.dist, spaced.rows)
+    if law is None:
+        return None
+    own = log_product(model.dist, spaced.rows, params)
+    return law[0] if own <= law[1] + 1e-9 * max(1.0, abs(law[1])) else None
 
 
 def _proven_in_a_window(
@@ -739,7 +739,7 @@ def _proven_in_a_window(
     """What a fit returns whose answer is proven the highest peak, the best
     within ``gap``."""
     info, found, res = model.fitting_info, highest.found, highest.res
-    params, total = found.params, float(np.sum(model.data["n"]))
+    params, total = found.params, info["spaced"].total
     # (shown to be within 1e-6 of the highest, it can still be short of it by
     # more than a search leaves)
     with ignoring_warnings():
@@ -749,7 +749,8 @@ def _proven_in_a_window(
         value = highest.product(there)
         if value > found.log_product:
             params, res.x, res.fun = there, near.x, -value / total
-    proof = MaximumCheck.proven(gap, _HIGHEST)
+    of = "window" if info["spaced"].shared else "units' windows"
+    proof = MaximumCheck.proven(gap, _HIGHEST.format(of))
     proof = replace(
         proof, theorem=found.theorem, exists_theorem=found.exists_theorem
     )
@@ -776,23 +777,24 @@ def mps(model: "Parametric") -> Any:
     finite maximum" where a parameter runs off (#630).
     """
 
+    model.fitting_info["spaced"] = measured(
+        model.dist, model.data, bool(model.offset)
+    )
+    _refuse_empty_windows(model)
     direct = _without_a_search(model)
     if direct is not None:
         return direct
 
     dist = model.dist
-    x, c, n = model.data["x"], model.data["c"], model.data["n"]
     const = model.fitting_info["const"]
     inv_trans = model.fitting_info["inv_trans"]
     init = model.fitting_info["init"]
     offset = model.offset
-    tl = model.tl
-    tr = model.tr
 
     jac = Gradient(mps_fun)
     hess = hessian(mps_fun)
 
-    args = (dist, x, inv_trans, const, c, n, tl, tr, offset)
+    args = (dist, model.fitting_info["spaced"], inv_trans, const, offset)
     if len(init) == 0:
         # Every parameter is fixed
         res = nothing_to_search(mps_fun, init, args)
@@ -853,7 +855,9 @@ def mps(model: "Parametric") -> Any:
             verified = highest.found.passed or is_a_peak(res)
             runs_off.found = ()
         towards, others = highest.towards(params), highest.others(params)
-    none = _no_best(model) if gap is None and not offset else None
+    elif _usable(res):
+        towards = _towards_no_hazard(model, params)
+    none = _no_best(model) if gap is None else None
     if not (verified or runs_off.found or none) and _usable(res):
         runs_off.found = runs_off.check(res.x)
     # (a parameter that runs off here does so in any unit: a search that ends
@@ -872,24 +876,37 @@ def mps(model: "Parametric") -> Any:
                 res.x, res.fun, params = at, value, again[0]
                 runs_off.found = runs_off.check(at)
                 res.success = verified = again[1] and not runs_off.found
-    # (a search that a runaway offset ended)
-    there_is, runs = None, True
-    if not verified and toward_limit is not None and _usable(res):
-        if toward_limit.reached(res) or runs_off.found:
-            res, there_is, runs = _offset_after_all(model, args, res, params)
+    # (a search that a runaway offset ended, or that corners can have)
+    over = _Over(res)
+    if toward_limit is not None and none is None and _usable(res):
+        ran = not verified and (toward_limit.reached(res) or runs_off.found)
+        if ran or _has_corners(model):
+            was = verified
+            over = _offset_after_all(model, args, res, params)
+            res = over.res
             params = inv_trans(const(res.x))
-            verified = bool(there_is and res.success)
+            verified = bool(over.there_is and res.success)
+            if was and over.there_is is not False:
+                # (a peak, which the ceiling did not settle)
+                res.success = verified = True
+    gathers, few = _gathers(model), _too_few_for_an_offset(model)
     # (one that is not verified is warned of below in any case)
-    passes = verified and gap is None and not there_is
+    passes = verified and gap is None and not over.there_is
     wrong = runs_off.by_a_far_offset(res, params) if passes else ""
-    verified, runs = verified and not wrong, runs or wrong == FALLS
+    verified, runs = verified and not wrong, over.runs or wrong == FALLS
     if none is not None:
         warn_no_maximum(
             f"on these data the {dist.name}'s product of spacings keeps "
             f"increasing towards {none}, which none of its members reaches",
             "The reported parameters are where the search stopped and are "
             "meaningless",
-            "provide more distinct failure times",
+            (
+                "give the units that failed at that age as found failed "
+                "between two ages (xl and xr, c=2), or hold the offset, "
+                "fixed={'gamma': value}"
+                if offset
+                else "provide more distinct failure times"
+            ),
         )
     elif (
         not verified
@@ -910,6 +927,32 @@ def mps(model: "Parametric") -> Any:
             "meaningless",
             "the data do not tell the distribution from that law, seen "
             "through their window: it needs more failures, or a wider window",
+        )
+    elif gathers is not None:
+        warn_no_maximum(
+            f"every unit failed in a range of ages that ends at {gathers:g}, "
+            f"starts there or contains it, so the {dist.name}'s product of "
+            "spacings keeps increasing towards the law with all of its mass "
+            "there, which none of its members reaches",
+            "The reported parameters are where the search stopped and are "
+            "meaningless",
+            "a fit needs a unit whose age at failure is known, or ranges that "
+            "do not all meet at one age",
+        )
+    elif over.there_is is None and gap is None and few:
+        from surpyval.utils.warnings import caller_stacklevel
+
+        warnings.warn(
+            "The data do not settle an offset: no unit is known to have "
+            "failed between two ages later than the first failure, as with "
+            "failures at fewer than three different ages. Several offsets can "
+            "then space the failures equally well, or one closing on the "
+            "first of them, or falling without end, best of all. "
+            "The parameters returned are where the search stopped. Hold the "
+            "offset at a value you know, fixed={'gamma': value}, fit without "
+            "offset=True, or provide more distinct failure times.",
+            UserWarning,
+            stacklevel=caller_stacklevel(),
         )
     elif (res.success is False) or (np.isnan(res.x).any()):
         from surpyval.utils.warnings import caller_stacklevel
@@ -940,29 +983,74 @@ def mps(model: "Parametric") -> Any:
     # (what ``_at_a_scale_of_1`` asks of the search that it makes)
     res.verified_peak = bool(verified)
     results = results_of(res, params, offset)
+    if verified and over.gap is not None:
+        gap = over.gap
     if gap is not None:
         # (the fit says so itself, as one that needs no search does)
         results["maximum_gap"] = gap
-    proof = _what_is_proven(gap, none, there_is)
+    proof = _what_is_proven(gap, none, over)
     if proof is not None:
-        results["_proof"] = _by_theorem(model, proof, there_is is False)
-    if towards is not None:
+        by_ceiling = over.there_is is False
+        results["_proof"] = _by_theorem(model, proof, by_ceiling)
+    if towards is not None or gathers is not None:
         results["maximum"] = "no finite maximum"
     results["_other_peaks"] = others
     return results
 
 
+def _refuse_empty_windows(model: "Parametric") -> None:
+    """Refuse units whose every spacing is the whole of their window, as that
+    of one failure at the very end of its: its chance is 1 under every law."""
+    spaced = model.fitting_info["spaced"]
+    if spaced.seen_whole:
+        return
+    rows = spaced.rows
+    x, c, n, t = rows.to_xcnt()
+    if np.all(says_nothing(x, c, t, model.dist, bool(model.offset))):
+        raise NoFiniteMaximumError(
+            "These data say nothing about the parameters: the spacing of "
+            "each unit is as wide as its window (tl, tr), as that of one "
+            "failure at the very end of it is, so its chance is 1 under "
+            f"every {model.dist.name}. Give a window that ends after the "
+            "last failure, or failures at more ages"
+        )
+
+
+def _too_few_for_an_offset(model: "Parametric") -> bool:
+    """Whether a free offset has too few different ages to be settled by
+    (``offset_spacings``)."""
+    if not model.offset or len(model.fitting_info["fixed_idx"]):
+        return False
+    return too_few_ages(model.dist, _rows_of(model))
+
+
+def _gathers(model: "Parametric") -> "float | None":
+    """The age that every row's range of ages reaches or contains, where no
+    unit's age at failure is known and the offset is free: the product is the
+    likelihood of the rows, and it rises for ever as the law gathers there, as
+    the fit by maximum likelihood says (``_abutting_limit``). (Without an
+    offset such data are refused before the fit.)"""
+    dist, spaced = model.dist, model.fitting_info["spaced"]
+    if not model.offset or len(model.fitting_info["fixed_idx"]):
+        return None
+    if not (spaced.seen_whole and is_own(dist)) or np.any(spaced.c == 0):
+        return None
+    found = dist._abutting_limit(model.surv_data, True)
+    return None if found is None else float(found[0])
+
+
 def _what_is_proven(
-    gap: "float | None", none: "str | None", there_is: "bool | None"
+    gap: "float | None", none: "str | None", over: _Over
 ) -> "MaximumCheck | None":
     """That the answer is within ``gap`` of the best, or that there is no best
     one: it keeps rising towards the law ``none``, or by the ceiling over
     every offset."""
     if gap is not None:
-        return MaximumCheck.proven(gap, _CONCAVE)
+        why = _CONCAVE if over.gap is None else _EVERY_OFFSET
+        return MaximumCheck.proven(gap, why)
     if none is not None:
         return MaximumCheck.none(f"it keeps rising towards {none}")
-    if there_is is False:
+    if over.there_is is False:
         return MaximumCheck.none(
             "by a ceiling over every offset: no member is above the law that "
             "the family tends to as the offset falls without bound"
@@ -977,8 +1065,7 @@ def _by_theorem(
     from ..._other_theorems import named, of_spacings
     from .mle import held_values
 
-    rows = _rows_of(model)
-    window = (model.tl, model.tr)
+    rows, window = _rows_of(model), model.fitting_info["spaced"].window
     held = bool(held_values(model))
     exists, fit = of_spacings(
         model.dist, rows, bool(model.offset), held, window

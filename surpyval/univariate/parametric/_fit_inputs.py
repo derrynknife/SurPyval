@@ -395,32 +395,6 @@ class OutsideSupportError(ValueError):
     ``fit_best`` pass over such a candidate quietly."""
 
 
-def _check_mps_data(surv_data: SurpyvalData) -> None:
-    """The data maximum product of spacings (MPS) can take."""
-    if (surv_data.c == 2).any():
-        # neg_mean_D has no interval-censored term; without this
-        # guard 2-D input dies deep in np.hstack with a cryptic
-        # dimensions error (#268).
-        raise ValueError(
-            "MPS does not support interval-censored observations; "
-            "use MLE (or MPP with the Turnbull heuristic) for "
-            "interval data."
-        )
-
-    if (surv_data.tl[0] != surv_data.tl).any():
-        raise ValueError(
-            "Left truncated value can only be single number when using MPS: "
-            "one tl for every row. Use how='MLE', which takes one per row."
-        )
-
-    if (surv_data.tr[0] != surv_data.tr).any():
-        raise ValueError(
-            "Right truncated value can only be single number when using "
-            "MPS: one tr for every row. Use how='MLE', which takes one per "
-            "row."
-        )
-
-
 def _why_ours_has_none(
     ours: Any,
     surv_data: SurpyvalData,
@@ -1392,7 +1366,11 @@ class FitInputsMixin:
         # (a user's own law as ours behind it: a count is not the question
         # there either)
         law = ours_behind(self) or self
-        read = how == "MLE" and bool(
+        # (with no failure at a known age there is no gap between failures,
+        # and the product of spacings is the likelihood)
+        no_gaps = how == "MPS" and not np.any(surv_data.c == 0)
+        likelihood = how == "MLE" or no_gaps
+        read = likelihood and bool(
             covered(law, surv_data, offset, lfp, zi, fixed, hr)
             or windows_decide(law, surv_data, offset, lfp, zi, fixed)
         )
@@ -1405,7 +1383,7 @@ class FitInputsMixin:
         # With an offset it is asked whether they leave a peak, where that is
         # quickly known, and where the count would refuse them
         read = read or (
-            how == "MLE"
+            likelihood
             and offset
             and not (lfp or zi or fixed)
             and self._leaves_a_peak(surv_data, hr)
@@ -1422,7 +1400,7 @@ class FitInputsMixin:
         # it would reject well posed fits.
         if how != "MPP" and not read_or_solved:
             self._check_identifiable(surv_data, offset, lfp, zi, fixed, how)
-        if how == "MLE" and not read_or_solved:
+        if likelihood and not read_or_solved:
             self._check_has_maximum(surv_data, offset, lfp, zi, fixed)
         self._check_method(surv_data, how, offset, lfp, zi, fixed)
         # (rows that are all left, or all right, censored are read too
@@ -1460,11 +1438,9 @@ class FitInputsMixin:
             # fit without an offset refuses it
             self._check_inside_support(surv_data, offset=True)
 
-        if how == "MPS":
-            _check_mps_data(surv_data)
         if read:
             self._refuse_without_maximum(surv_data, offset, lfp, zi, fixed, hr)
-        elif how == "MLE" and not (zi or fixed or read_or_solved):
+        elif likelihood and not (zi or fixed or read_or_solved):
             refusal = own_end_proves_none(self, surv_data, offset, lfp, hr)
             if refusal is not None:
                 raise NoFiniteMaximumError(refusal)
@@ -1604,23 +1580,12 @@ class FitInputsMixin:
     ) -> None:
         """Censoring the data has (or lacks) that leaves no fit.
 
-        Maximum likelihood and probability plotting (whose Turnbull
-        heuristic is a likelihood) read a censored row with a finite
-        truncation bound on its censored side as an interval (#310), so
-        whether any row locates a failure is decided from the rows as they
-        read them (#559). Maximum product of spacings refuses data whose
-        every row is right (or left) censored as before, whatever their
-        truncation: with no exact value it has no spacing to score, and
-        its objective is the conditional likelihood of the censored rows,
-        which has no maximum on such data (it would run a Weibull to
-        ``beta = 23.9`` on suspensions at 1, ..., 5 truncated at 9).
+        Every method reads a censored row with a finite truncation bound on
+        its censored side as an interval (#310), so whether any row locates a
+        failure is decided from the rows as they read them (#559).
         """
-        if how == "MPS":
-            only_right = bool((surv_data.c == 1).all())
-            only_left = bool((surv_data.c == -1).all())
-        else:
-            only_right = bool(surv_data.mask_r.all())
-            only_left = bool(surv_data.mask_l.all())
+        only_right = bool(surv_data.mask_r.all())
+        only_left = bool(surv_data.mask_l.all())
         if only_right:
             # No failure: the likelihood keeps rising as the distribution
             # moves out past every suspension, with a shape fixed or not.

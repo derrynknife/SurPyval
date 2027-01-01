@@ -19,7 +19,8 @@ up rows*: one unit that failed between each two neighbours, one found failed
 by the first age, one still running at the last, ``n_j - 1`` exact failures
 at each tied age, and the censored units as they are, all with the window.
 So whatever is proven of the likelihood of such rows holds here, word for
-word.
+word. A unit known to have failed between two ages is a row as it is, as the
+other censored units are: the log of its own chance.
 
 When there is a best answer
 ---------------------------
@@ -110,21 +111,38 @@ class Spacings(NamedTuple):
     n_left: _Array
     right: _Array
     n_right: _Array
+    #: The units found failed between two ages, and how many of each
+    low: _Array = np.empty(0)
+    high: _Array = np.empty(0)
+    n_between: _Array = np.empty(0)
 
     @property
     def known(self) -> _Array:
         """The ages of the failures, or, with none, of the censored rows."""
-        if self.ages.size:
-            return self.ages
-        return np.concatenate([self.left, self.right])
+        return self.ages if self.ages.size else self.all
+
+    @property
+    def all(self) -> _Array:
+        """Every age in the rows."""
+        return np.concatenate(
+            [self.ages, self.left, self.right, self.low, self.high]
+        )
+
+    @property
+    def found(self) -> float:
+        """The earliest age by which some unit was found failed, but for the
+        failures at a known age."""
+        return float(np.min(np.r_[self.left, self.high], initial=np.inf))
 
 
 def spacings_of(
     x: Any, c: Any, n: Any, dist: Any = None, offset: bool = False
 ) -> Spacings:
-    """The made up rows of data ``x`` with flags ``c`` and counts ``n``: for
-    a fit of ``dist``, without the units still running at the start of its
-    support, which say nothing (``concave.running_at_start``).
+    """The made up rows of data ``x`` (an age for each row, or the two ends
+    of a range) with flags ``c`` and counts ``n``: for a fit of ``dist``,
+    without the units still running at the start of its support, which say
+    nothing (``concave.running_at_start``). A range from the start of the
+    support is that of a unit found failed by its end.
 
     Examples
     --------
@@ -137,9 +155,24 @@ def spacings_of(
     >>> import surpyval as sp
     >>> spacings_of([0.0, 3.0], [1, 0], [2, 1], sp.Weibull).right.size
     0
+    >>> looked = [[0.0, 2.0], [2.0, 4.0], [3.0, 3.0]]
+    >>> rows = spacings_of(looked, [2, 2, 0], [1, 5, 1], sp.Weibull)
+    >>> rows.left.tolist(), rows.low.tolist(), rows.high.tolist()
+    ([2.0], [2.0], [4.0])
     """
     x, n = np.asarray(x, dtype=float), np.asarray(n, dtype=float)
-    c = np.asarray(c)
+    c = np.array(c)
+    low = high = x
+    if x.ndim == 2:
+        low, high = x.T
+        start = -np.inf
+        if dist is not None and not offset and np.isfinite(dist.support[0]):
+            start = float(dist.support[0])
+        ranges = c == 2
+        c[ranges & (low <= start)] = -1
+        c[ranges & (high == np.inf)] = 1
+        x = np.where(c == -1, high, low)
+    between = c == 2
     ages, at = np.unique(x[c == 0], return_inverse=True)
     ties = np.bincount(at.ravel(), n[c == 0], ages.size)
     # (a unit found failed by an infinite age says nothing, nor one still
@@ -147,35 +180,38 @@ def spacings_of(
     left, right = (c == -1) & (x < np.inf), (c == 1) & (x > -np.inf)
     if dist is not None:
         right &= ~running_at_start(dist, x, c, offset)
-    return Spacings(ages, ties, x[left], n[left], x[right], n[right])
+    return Spacings(
+        ages,
+        ties,
+        x[left],
+        n[left],
+        x[right],
+        n[right],
+        low[between],
+        high[between],
+        n[between],
+    )
 
 
-def as_data(rows: Spacings, tl: float = -np.inf, tr: float = np.inf) -> Any:
-    """The made up rows as data of their own (a ``SurpyvalData``), in the
-    window ``(tl, tr]``."""
+def as_data(rows: Spacings) -> Any:
+    """The made up rows as data of their own (a ``SurpyvalData``)."""
     from surpyval.utils.surpyval_data import SurpyvalData
 
-    # (a unit still running where the window opens says nothing, nor one found
-    # failed by its end; as a row of data either is refused)
-    late, early = rows.right > tl, rows.left < tr
-    right, n_right = rows.right[late], rows.n_right[late]
-    left, n_left = rows.left[early], rows.n_left[early]
+    left, right = rows.left, rows.right
     ages, tied = rows.ages, rows.ties > 1
     ends = np.concatenate([ages[:1], ages[1:], ages[-1:], ages[tied]])
     starts = np.concatenate([ages[:1], ages[:-1], ages[-1:], ages[tied]])
     first = np.array([-1, *[2] * (ages.size - 1), 1] if ages.size else [])
     flags = np.r_[first, np.zeros(tied.sum())]
     counts = np.r_[np.ones(first.size), rows.ties[tied] - 1.0]
-    starts = np.concatenate([starts, left, right])
-    ends = np.concatenate([ends, left, right])
+    starts = np.concatenate([starts, left, right, rows.low])
+    ends = np.concatenate([ends, left, right, rows.high])
+    others = [np.full(left.size, -1), np.ones(right.size)]
+    others.append(np.full(rows.low.size, 2))
     return SurpyvalData(
         np.column_stack([starts, ends]),
-        c=np.r_[flags, np.full(left.size, -1), np.ones(right.size)].astype(
-            int
-        ),
-        n=np.concatenate([counts, n_left, n_right]),
-        tl=np.full(starts.size, tl),
-        tr=np.full(starts.size, tr),
+        c=np.concatenate([flags, *others]).astype(int),
+        n=np.concatenate([counts, rows.n_left, rows.n_right, rows.n_between]),
     )
 
 
@@ -304,10 +340,11 @@ def _rows_on(
     ages, tied = rows.ages, rows.ties > 1
     # (with no exact failure there is no spacing, only the censored rows)
     one = np.ones(ages[:1].size)
+    low, high = np.r_[ages[:-1], rows.low], np.r_[ages[1:], rows.high]
     return LineRows(
-        design(ages[:-1]),
-        width(ages[:-1], ages[1:]),
-        np.ones(ages[1:].size),
+        design(low),
+        width(low, high),
+        np.r_[np.ones(ages[1:].size), rows.n_between],
         design(np.r_[ages[:1], rows.left]),
         np.r_[one, rows.n_left],
         design(np.r_[ages[-1:], rows.right]),
@@ -350,7 +387,7 @@ def _pose_line(
             equations.append(((0.0, 1.0), line.to((1.0, value))[1]))
     if len(equations) > 1:
         return None
-    first = float(np.min(np.r_[rows.ages[:1], rows.left], initial=np.inf))
+    first = min(float(np.min(rows.ages, initial=np.inf)), rows.found)
     first -= middle
 
     def to(p: _Array) -> _Array:
@@ -424,7 +461,11 @@ def pose(
     family = family_of(dist)
     if offset:
         line = _MOVED.get(family)
-        return None if line is None else _pose_line(line, rows, fixed, True)
+        if line is None or rows.low.size:
+            # (an offset can be inside a range, whose lower end then says
+            # nothing: another function of the coordinates there)
+            return None
+        return _pose_line(line, rows, fixed, True)
     if family == "BirnbaumSaunders_":
         return _pose_birnbaum_saunders(rows, fixed)
     line = _LINES.get(family)
@@ -465,7 +506,7 @@ _MANY = (
 def _one_age(rows: Spacings) -> bool:
     """Whether the measure is one of the chance of failure by one age alone,
     for a family with a second parameter to spare."""
-    ages = np.concatenate([rows.ages, rows.left, rows.right])
+    ages = rows.all
     return bool(
         np.all(ages == ages[0])
         and np.all(rows.ties <= 1)
@@ -512,7 +553,7 @@ def best_exists(
         shapes = ("Weibull_", "LogNormal_", "LogLogistic_")
         if family in shapes and not fixed and rows.ages.size:
             first = rows.ages[0]
-            if rows.ties[0] > 1 and np.all(rows.left >= first):
+            if rows.ties[0] > 1 and rows.found >= first:
                 return False, (
                     f"a law that starts at the first failure ({first:g}), "
                     "with ever more of its mass just after it"
@@ -587,33 +628,31 @@ def prove_best(
 
 def prove_in_window(
     dist: Any,
-    rows: Spacings,
+    data: Any,
     params: npt.ArrayLike,
-    window: "tuple[float, float]",
     fixed: "dict[int, float] | None" = None,
 ) -> "Proof | None":
-    """The proof of a fit seen through a window, by that of the likelihood of
-    the made up rows (``concave.prove_in``): an Exponential's or a
-    Rayleigh's, as no other is known to be concave with a range inside a
-    window. It takes about as long as the fit. ``None`` where there is none.
+    """The proof of a fit seen through windows, by that of the likelihood of
+    the made up rows ``data`` (``spacings_in_a_window.made_up_rows``), each in
+    its own (``concave.prove_in``): an Exponential's or a Rayleigh's, as no
+    other is known to be concave with a range inside a window. It takes about
+    as long as the fit. ``None`` where there is none.
 
     Examples
     --------
     >>> import surpyval as sp
     >>> from surpyval.univariate.parametric.fitters.spacings_proof import (
-    ...     prove_in_window, spacings_of,
+    ...     prove_in_window,
+    ... )
+    >>> from surpyval.univariate.parametric.fitters.spacings_in_a_window import (  # noqa: E501
+    ...     made_up_rows,
     ... )
     >>> x = [3.0, 5.0, 8.0, 13.0]
     >>> model = sp.Exponential.fit(x, how="MPS", tl=2.0)
-    >>> rows = spacings_of(x, [0] * 4, [1] * 4)
-    >>> window = (2.0, float("inf"))
-    >>> prove_in_window(sp.Exponential, rows, model.params, window).holds
+    >>> rows = made_up_rows(x, [0] * 4, [1] * 4, (2.0, float("inf")))
+    >>> prove_in_window(sp.Exponential, rows, model.params).holds
     True
     """
-    if rows.ages.size and rows.ages[-1] >= window[1]:
-        # (the last spacing is 0 for every member)
-        return None
-    data = as_data(rows, *window)
     known = coordinates(dist, data, fixed or {})
     if known is None:
         return None
@@ -632,7 +671,7 @@ def _uniform(rows: Spacings) -> "tuple[float, float, float, float] | None":
     """The first and the last age, the room beside each at the Uniform with
     the highest product of spacings, and the number of failures; ``None``
     where this is not known."""
-    if rows.ages.size < 2 or rows.left.size or rows.right.size:
+    if rows.ages.size < 2 or rows.all.size > rows.ages.size:
         return None
     first, last = float(rows.ages[0]), float(rows.ages[-1])
     units = float(rows.ties.sum())

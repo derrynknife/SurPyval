@@ -232,7 +232,7 @@ def test_a_piece_lies_above_the_measure(name):
             name, WITH_OFFSET[name], 400 + seed, (0, 0, 1, -1), 3
         )
         rows = spacings_of(x, c, np.ones(x.size))
-        if offset_spacings._no_answer(rows) is not None:
+        if offset_spacings._no_answer(dist, rows) is not None:
             continue
         over = offset_spacings._Offsets(dist, rows)
         for _ in range(25):
@@ -430,7 +430,9 @@ def test_one_age_leaves_a_line_of_best_answers(c):
     assert np.ptp(found) < 1e-9
     other = _measure(sp.Normal, x, c, [5.0 - ndtri(share + 0.05), 1.0])
     assert other < found[0]
-    with pytest.raises(NoFiniteMaximumError, match="too few to pin"):
+    # (without a failure at a known age it is the likelihood, and its words)
+    said = "too few to pin" if failed else "no single best answer"
+    with pytest.raises(NoFiniteMaximumError, match=said):
         sp.Normal.fit(x, c=c, how="MPS")
 
 
@@ -507,7 +509,7 @@ def test_a_piece_is_concave_from_its_start(name):
             name, WITH_OFFSET[name], 700 + seed, (0, 0, 1, -1), 4
         )
         rows = spacings_of(x, c, np.ones(x.size))
-        if offset_spacings._no_answer(rows) is not None:
+        if offset_spacings._no_answer(dist, rows) is not None:
             continue
         over = offset_spacings._Offsets(dist, rows)
         with np.errstate(all="ignore"):

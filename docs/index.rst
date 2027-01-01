@@ -282,8 +282,9 @@ and the data each can use, are:
    * - Maximum Product Spacing (MPS)
      - Parametric
      - Yes
-     - Left and right; not interval
-     - Yes, but one common ``tl`` and/or ``tr`` for all observations
+     - Yes: left, right and interval
+     - Yes: left and right, a different value for each observation if
+       needed
    * - Probability Plotting (MPP)
      - Parametric
      - Yes

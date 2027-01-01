@@ -22,15 +22,16 @@ difference is.
   whatever the ages are (Theorems 1 and 3). The scale is a formula. Nothing has
   to be guarded, and there is nothing to wait for.
 - **Spacings.** For seven families, on data with failures at two different ages (or
-  two at one age, and a unit found failed before it or running after it), the
-  measure has one peak, and curves down strictly in every direction at every
+  two at one age, or some range, and a unit that is known to have failed before that
+  age or after it), the measure has one peak, and curves down strictly in every direction at every
   point. So Newton's steps, halved where
   they overshoot, reach that peak from any start (Theorem 5). How far the
   measure can still rise at the end is worked out there. How many steps it takes
   is not proven.
-- **Spacings in one window.** They are the likelihood of the same made-up rows,
-  each seen in that window (Theorem 6). So what finds and proves the highest peak
-  of a likelihood in a window does so for them.
+- **Spacings in windows.** Whether there is one window for all units or one of its
+  own for each, they are the likelihood of the same made-up rows, each seen in the
+  window of its unit (Theorem 6). So what finds and proves the highest peak of a
+  likelihood in windows does so for them.
 
 "The likelihood page" is :doc:`/Proofs That a Fit Has a Solution`, and "the
 page on other measures" is ``proofs/other_measures``. Their theorems are used by
@@ -465,7 +466,7 @@ By Theorem 6 of the page on other measures the measure is the log-likelihood
 :math:`a = \mu / \sigma`: with failures at the ages :math:`x_1 < \dots < x_k`, one
 unit found failed at :math:`x_1`, one that failed between each two neighbours, one
 still running at :math:`x_k`, :math:`n_j - 1` exact failures at :math:`x_j`, and
-the censored units as they are. It is strictly concave for the seven families
+the censored units as they are, ranges among them. It is strictly concave for the seven families
 unless every row ends at one age. To take Newton's steps something more is needed:
 that the matrix of second slopes is nowhere singular. A strictly concave function
 can be flat to the second order at a point, as :math:`-x^4` is at 0.
@@ -539,8 +540,9 @@ This is Lemma 1 of the likelihood page to the second order: :math:`\theta` is th
 speed at which its map :math:`T` starts to move the points of the interval.
 
 **Theorem 5.** *Let there be, for one of the seven families, failures at two
-different ages, or two or more failures at one age and a unit found failed before
-it or still running after it. Then the matrix of second slopes of* :math:`\ell`
+different ages; or failures at one age* :math:`x`, *two or more of them or some
+range, and a unit found failed before* :math:`x`, *still running after it, or in a
+range that ends before it or starts after it. Then the matrix of second slopes of* :math:`\ell`
 *has both eigenvalues below 0 at every* :math:`(a, b)` *with* :math:`b > 0`.
 *Take from any start the steps*
 
@@ -557,9 +559,9 @@ after a step is at most a constant times the square of that before.*
 An exact failure at :math:`y` adds :math:`-b'^2 / b^2 + h'' \cdot (b' y - a')^2`,
 which is below 0: if :math:`b' = 0` then :math:`a' \ne 0`. For a range Lemma 5
 says that it adds less than 0 unless :math:`b' e - a' = 0` at each of its finite
-ends :math:`e`, and 0 then. In the first case the rows have ends at two different
-times, and :math:`b' e - a'` cannot be 0 at both. In the second there is an exact
-failure among them.
+ends :math:`e`, and 0 then. If there is an exact failure among the rows that is
+all. If not, there are failures at two ages, or a range, and so ends at two
+different times: :math:`b' e - a'` cannot be 0 at both.
 
 *The steps.* By Theorem 7 of the page on other measures there is one best answer,
 and the proof of Theorem 2 of the likelihood page shows that the points at which
@@ -609,23 +611,64 @@ in which nothing cancels as the width goes to 0: the variance goes to 0 by itsel
 The three means are taken by a rule with a few points.
 
 
-Spacings in one window
-----------------------
+Spacings in windows
+-------------------
 
-With one window :math:`(l, r]` for all units, the measure takes every chance and
-every density over the window's chance :math:`F(r) - F(l)`.
+A unit seen in the window :math:`(l, r]` would not be in the data had it failed
+outside it. With one window for all units the measure takes every chance and every
+density over the window's chance :math:`F(r) - F(l)`. Units can have windows of
+their own: :math:`(l_i, r_i]`, with :math:`l_i` the age at which the unit came
+under observation. Then each factor belongs to a unit, and is a chance given that
+unit's window:
 
-**Theorem 6.** *The log of the product of spacings in one window is the
-log-likelihood of the made-up rows above, each of them seen only if it failed in*
-:math:`(l, r]`. *This is so for any family.*
+- For each age :math:`x_j` at which a unit is known to have failed, one of the
+  :math:`n_j` units has *the gap*: the first of them to come under observation, and
+  of those the one with the latest end. Let its window be :math:`(l, r]`. It was
+  seen to fail neither before :math:`l` nor by :math:`x_{j-1}`, the age of the
+  failure before. So the gap starts at :math:`p_j = \max(x_{j-1}, l)`, and at
+  :math:`l` for the first, and the factor is
 
-*Proof.* The first spacing is :math:`(F(x_1) - F(l)) / (F(r) - F(l))`: the chance
-of a unit in the window to have failed by :math:`x_1`. One between two neighbours is
-:math:`(F(x_{j+1}) - F(x_j)) / (F(r) - F(l))`, the last is
-:math:`(F(r) - F(x_k)) / (F(r) - F(l))`, a tie adds :math:`f(x_j) / (F(r) - F(l))`, a
-unit still running :math:`(F(r) - F(x)) / (F(r) - F(l))`, and one found failed
-:math:`(F(x) - F(l)) / (F(r) - F(l))`. Each is the chance or the density of one
-made-up row, given that it is in the window. :math:`\blacksquare`
+  .. math::
+
+      \frac{F(x_j) - F(p_j)}{F(r) - F(l)} .
+
+- The unit that has the last gap, at :math:`x_k`, also has the one after it,
+  :math:`(F(r) - F(x_k)) / (F(r) - F(l))`, if :math:`r > x_k`. At the very end of
+  its window there is no room for one, and it is left out.
+- Every other unit that failed at :math:`x_j` adds the density
+  :math:`f(x_j) / (F(r_i) - F(l_i))` in its own window.
+- Every other unit adds the chance of what is known of it, over the chance of its
+  own window: :math:`F(r_i) - F(x)` if it was still running at :math:`x`,
+  :math:`F(x) - F(l_i)` if it was found failed at :math:`x`, and
+  :math:`F(q) - F(p)` if it failed between :math:`p` and :math:`q`.
+
+With one window for all this is the measure above. The choice of the unit that has
+the gap makes the measure the same whatever the order of the rows.
+
+*A life in several rows.* A row that comes under observation at the very age at which
+another was last seen running is read as the same unit going on, if that is so of every
+row that starts late: then no window is left, and the measure is that of the joined
+lives. (The likelihood is the same either way. The spacings are not: the gap of a unit
+that came late starts no earlier than it came.) One late start that meets no such end
+and all the rows are taken as they are.
+
+**Theorem 6.** *The log of the product of spacings in windows is the log-likelihood
+of made-up rows: one that failed in* :math:`(p_j, x_j]` *for each* :math:`j`,
+*seen in the window of the unit that has the gap; one still running at*
+:math:`x_k` *in the window of its unit, if that has room;* :math:`n_j - 1` *exact
+failures at* :math:`x_j`, *each in its own window; and the censored units as they
+are, each in its own window. This is so for any family. Each made-up row but the
+exact failures has a chance of at most 1. Without a failure at a known age the
+measure is the likelihood of the data.*
+
+*Proof.* Term by term: each factor is the chance or the density of one made-up row,
+given that it is in its window. A row's range is inside its window, as
+:math:`l \le p_j < x_j \le r`, so its chance is at most the window's. Without a
+failure at a known age there are no gaps, and the rows are the data.
+:math:`\blacksquare`
+
+A row that fills its window has a chance of 1 under every law. It is left out,
+unless all do.
 
 The measure is then no longer concave in general, and can have more than one peak.
 Those of a Weibull, a Gumbel, a GumbelLEV, a Normal and a LogNormal are followed as

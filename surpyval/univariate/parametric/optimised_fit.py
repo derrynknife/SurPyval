@@ -81,6 +81,7 @@ from .fitters.no_ceiling import offset_has_no_ceiling, support_has_no_ceiling
 from .fitters.offset_formula import a_peak_is_in_sight, formula_peak
 from .fitters.offset_verdict import no_peak_refusal
 from .fitters.ordinary_peak import is_ordinary_peak
+from .fitters.spacings_in_a_window import measured as spacings_measured
 from .fitters.windowed_check import share_cancels
 from .parametric import Parametric
 
@@ -526,8 +527,11 @@ class OptimisedFitMixin(FitInputsMixin):
         self, x: npt.NDArray, c: Any, n: Any, tl: Any, tr: Any, *params: Any
     ) -> Any:
         r"""The maximum-product-of-spacings objective that ``how='MPS'``
-        minimises: minus the mean log spacing, with the tie, censoring
-        and truncation terms described in :doc:`/Parametric Estimation`.
+        minimises on units with one window for all, or none, and no
+        intervals: minus the mean log spacing, with the tie, censoring and
+        truncation terms described in :doc:`/Parametric Estimation`. (On any
+        other data the measure is the likelihood of rows made up from them:
+        ``fitters.spacings_in_a_window``.)
 
         ``x`` must be sorted, ``c`` and ``n`` are the matching censoring
         flags and counts, and ``tl`` and ``tr`` are the single truncation
@@ -686,7 +690,7 @@ class OptimisedFitMixin(FitInputsMixin):
                   non-parametric estimate
                 - MPS, Maximum Product Spacing
 
-            Only MLE supports every kind of censoring and truncation, and
+            MLE and MPS support every kind of censoring and truncation, and
             only MLE can fit ``zi`` and ``lfp`` models; MOM and MSE do not
             support truncation.
 
@@ -2728,14 +2732,6 @@ turnbull_estimator, hr, solve
         turnbull_estimator: str,
     ) -> dict:
         """Seed an initial guess, convert bounds and run the estimator."""
-        if how == "MPS":
-            # Need to set the scalar truncation values
-            # if the MPS method is used.
-            # since it has already been checked that they are all the same
-            # we need only get the first item of each truncation array.
-            model.tl = tl[0]
-            model.tr = tr[0]
-
         if how != "MPP":
             # ``len``-based check: comparing an ndarray to ``[]`` raises a
             # broadcast error (#261).
@@ -2762,9 +2758,8 @@ turnbull_estimator, hr, solve
                     )
                 if how == "MPS" and offset and not fixed:
                     # One at which the spacings are not all 0 (#616)
-                    init = mps_offset_start(
-                        self, surv_data, tl[0], tr[0], init
-                    )
+                    spaced = spacings_measured(self, model.data, True)
+                    init = mps_offset_start(self, spaced, init)
             fitting_info.update(
                 _search_scale(init, model.bounds, model.param_map, fixed)
             )

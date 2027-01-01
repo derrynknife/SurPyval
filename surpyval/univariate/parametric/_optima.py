@@ -499,7 +499,7 @@ def _not_known(model: Any) -> str:
     if measure_of(model) != "likelihood" or model.maximum == _NO_PEAK[0]:
         return (
             "others are looked for in a fit by maximum likelihood, and in one "
-            "by spacings whose units were all seen in one window"
+            "by spacings whose units were seen in windows (tl, tr)"
         )
     if model.data is None and model._read_back:
         return "the model was saved without its data"

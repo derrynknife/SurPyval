@@ -16,6 +16,7 @@ from surpyval.univariate.parametric.fitters import (
 )
 from surpyval.univariate.parametric.fitters import mom as mom_module
 from surpyval.univariate.parametric.fitters import mps as mps_module
+from surpyval.univariate.parametric.fitters.spacings_proof import spacings_of
 
 mp = pytest.importorskip("mpmath")
 
@@ -260,7 +261,7 @@ def test_the_slopes_are_those_of_the_measure(law):
     x = np.array([2.0, 3.0, 3.5, 6.0, 7.0, 9.0])
     c, n = np.array([0, 1, 0, 0, -1, 0]), np.array([1, 2, 4, 1, 1, 2])
     family = type(dist).__name__
-    rows = direct._rows(family, x, c, n.astype(float))
+    rows = direct._rows(family, spacings_of(x, c, n))
 
     def own(t):
         params = direct._params(family, rows, t)
@@ -283,7 +284,7 @@ def test_spacings_from_a_start_far_away(law, monkeypatch):
     dist = getattr(sp, law)
     x = np.array([2.0, 3.0, 3.5, 6.0, 7.0, 9.0])
     c, n = np.zeros(6, dtype=int), np.ones(6)
-    rows = direct._rows(type(dist).__name__, x, c, n)
+    rows = direct._rows(type(dist).__name__, spacings_of(x, c, n))
     best = direct._climb(rows)[0]
     for t in np.array([[20.0, 30.0], [-5.0, 0.01], [100.0, 1.0]]):
         with np.errstate(all="ignore"):
@@ -336,7 +337,7 @@ def test_what_no_double_holds_is_not_called_the_best(law, apart):
         assert found is None
         return
     assert found is not None
-    rows = direct._rows(family, x, c, n.astype(float))
+    rows = direct._rows(family, spacings_of(x, c, n))
     place, scale = found.params
 
     def product(place):

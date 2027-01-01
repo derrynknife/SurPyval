@@ -124,6 +124,17 @@ v0.37 (unreleased)
   ``model.maximum_check()``. So can a ``Normal`` or ``LogNormal`` where units were found
   failed or failed between two times; with failures and running units alone it could be
   already (#2390).
+- **Fits by product of spacings to any data.** ``how="MPS"`` takes intervals (``xl``,
+  ``xr``, or ``c=2``) and a truncation window of its own for each unit (``tl``, ``tr``),
+  mixed as they come, with any continuous distribution; it refused both. An interval adds
+  the chance of failing in it, and the gap before a failure starts where that unit came
+  under observation (:doc:`Parametric Estimation` has the formula). With no unit whose age
+  at failure is known the fit is the maximum likelihood fit, and without an offset it is
+  refused where that one is. The same proofs hold: a ``Weibull``, ``Gumbel``, ``GumbelLEV``, ``Normal``,
+  ``LogNormal``, ``Logistic`` or ``LogLogistic`` is ``"verified"`` where it is shown to be
+  the best, and so is a ``Weibull``, ``LogNormal`` or ``LogLogistic`` with an offset whose
+  best value can be the age of a unit still running or the start of an interval, where the
+  search used to stop short. That takes up to a second.
 - **Fits by product of spacings to data seen in one window.** With ``tl``, ``tr`` or both,
   the same for every unit, ``how="MPS"`` for a ``Weibull``, ``Gumbel``, ``GumbelLEV``,
   ``Normal``, ``LogNormal``, ``Logistic`` or ``LogLogistic`` looks for every peak and takes
@@ -200,6 +211,17 @@ v0.37 (unreleased)
   it is fitted, with a warning. Checks that hold for any distribution (too few distinct
   values, only right-censored data) still refuse. The distributional regressions can still
   refuse by the name, and the cure regressions take SurPyval's distributions only.
+- **Some fits by product of spacings change.** A failure at the very end of its window
+  (``tr`` equal to the last failure) is fitted: the empty gap after it had chance 0 under
+  every law, and the numbers that came back, with a warning, meant nothing. On 3, 5, 8 and
+  13 with ``tr=13`` a ``Weibull`` is now (7.18, 1.51). Without a unit whose age at failure
+  is known, data that have no maximum likelihood answer are refused, with the reason; some
+  were fitted with a warning. One failure alone at the very end of its window, whose spacing
+  has the chance 1 under every law, is refused. With ``offset=True`` and a tied first failure
+  the warning says that there is no finite maximum and what to do, and not only that the
+  search stopped short. And a fit with an offset always warns where no unit is known to have
+  failed between two ages later than the first failure, as the data then do not settle the
+  offset; it did so only where the search had stopped short. The other fits to data that were taken before stay as they were.
 - ``maximum_gap`` leaves room for the rounding of the slopes, and is a little larger.
 - **More data that are proven to have no best answer are refused**, with a
   ``NoFiniteMaximumError`` that says why and what to do. Most of these fitted before, with

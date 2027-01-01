@@ -10,8 +10,6 @@ from __future__ import annotations
 
 from typing import Any
 
-import numpy as np
-
 from .parametric.fitters.concave import family_of
 from .parametric.fitters.spacings_proof import windowed
 
@@ -80,7 +78,7 @@ def of_spacings(
             return (named(10), named(10)) if two else ("", "")
         if family not in _LOGS:
             return "", ""
-        tied = rows.ties[0] > 1 and np.all(rows.left >= rows.ages[0])
+        tied = failed and rows.ties[0] > 1 and rows.found >= rows.ages[0]
         return named(11 if tied else 12), named(13)
     if family == "Uniform_":
         return ("", "") if held else (named(9), named(9))
