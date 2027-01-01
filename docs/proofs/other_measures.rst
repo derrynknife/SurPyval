@@ -6,12 +6,12 @@ Proofs for the Measures Other Than the Likelihood
 .. What Lean has, written by scripts/proof_record.py: edit LEAN in
    surpyval/utils/theorems.py
 
-**Checked by Lean in part.** In Lean: Theorems 1, 2, 3, 28, 30, 34 and 35. In Lean with
-limits: Theorem 27 (left out: its second half); Theorem 6 (for ``Weibull``, left out:
-the rows are as they are given to the measure: the package first joins the stays of a
-life, if every late entry is at the end of one; the climb of case 3 is in `(alpha,
-beta)`, that of the others in the coordinates of the page too; that each slope is
-computed to within `ρ` is the premise: it is about rounding); Theorem 7 (for
+**Checked by Lean in part.** In Lean: Theorems 1, 2, 3, 28, 30, 34, 35, 36, 36a, 36b,
+36c and 36d. In Lean with limits: Theorem 27 (left out: its second half); Theorem 6 (for
+``Weibull``, left out: the rows are as they are given to the measure: the package first
+joins the stays of a life, if every late entry is at the end of one; the climb of case 3
+is in `(alpha, beta)`, that of the others in the coordinates of the page too; that each
+slope is computed to within `ρ` is the premise: it is about rounding); Theorem 7 (for
 ``Weibull``); Theorem 4 (for ``Weibull``, left out: (3): that the search lands on it is
 in `direct_moments_and_spacings_weibull.md`); Lemma C (for ``Weibull``); Theorem 16 (for
 ``Weibull``, left out: the last remarks, on the GumbelLEV, the Logistic and the Normal.
@@ -21,12 +21,7 @@ ranges: there the theorems hold for the points, not from the rows); Theorem 18 (
 ``Weibull``, left out: rounding; the smallest extreme value (the Weibull and the Gumbel)
 only: not 0.61, 0.17, nor the GumbelLEV's 0.60); Theorem 11 (for ``Weibull``); Theorem
 12 (for ``Weibull``); Theorem 13 (for ``Weibull``, left out: rounding); Theorem 14 (for
-``Weibull``); Theorem 15 (for ``Weibull``, left out: rounding); Theorem 36 (left out:
-(1): numbers for `ρ` and `σ` over a side of shapes that starts at 0 or has no end, and
-the narrower ranges of them that the package works out from slopes; (2): that the
-package's numbers are such numbers is the premise; (3): that the sum of squares rises
-away from the limit law in the part left out is a premise. Rounding; (4): that the
-package's numbers bound the second derivatives is the premise). Everything else is
+``Weibull``); Theorem 15 (for ``Weibull``, left out: rounding). Everything else is
 worked out here, and Lean has not checked it, also where this page calls it proven.
 :doc:`/What Is Proven` says what the difference is.
 

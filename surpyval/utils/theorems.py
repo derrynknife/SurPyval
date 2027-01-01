@@ -59,7 +59,7 @@ _READ = {
     "proofs/offsets_mixtures": (
         "1-18, 2a, 7a, 7b, 8a, 9a, 9b, 10a, 10b, 11a, 11b"
     ),
-    "proofs/other_measures": "1-35; Lemma A, B, C, D",
+    "proofs/other_measures": ("1-36, 36a, 36b, 36c, 36d; Lemma A, B, C, D"),
     "proofs/ph_one_curve": (
         "1-10, 2a, 5a, 6a, 7a, 7b, 8a; Lemma 1-3; Corollary 1, 1a, 2"
     ),
@@ -967,9 +967,12 @@ _FROM_NOTES: "dict[str, dict[str, tuple[InLean, ...]]]" = {
             _in_lean(
                 "chance_rises chance_falls byShare_mono_left "
                 "byShare_mono_right rises_falls part_falls corner_bound "
-                "cell_bound steep_bound ends_bound rho_between "
-                "corners_do_not_bound parabola_bound squares_smooth "
-                "floor_below line_parabola line_squares_smooth fit_by_cells "
+                "cell_bound steep_bound ends_bound rho_between ranges_bound "
+                "weibull_ranges_bound gumbel_ranges_bound lev_ranges_bound "
+                "line_ranges_bound steep_ranges corners_do_not_bound "
+                "parabola_bound squares_smooth floor_below line_parabola "
+                "line_squares_smooth parabola_by_bends settled_by_bends "
+                "gumbel_settled_by_bends line_settled_by_bends fit_by_cells "
                 "fit_within best_by_cells_to_limits sides_are_limits "
                 "none_by_cells best_by_cells gumbel_best_by_cells "
                 "lev_best_by_cells covers gumbel_fit_by_cells "
@@ -978,17 +981,70 @@ _FROM_NOTES: "dict[str, dict[str, tuple[InLean, ...]]]" = {
                 "lev_none_by_cells line_fit_by_pieces line_fit_within "
                 "line_best_in_piece line_none_by_cover line_none_by_pieces "
                 "rises_to_the_side rises_to_the_foot rises_from_the_end "
-                "rise_by_h rise_by_shape best_by_cells_and_bends",
-                but=(
-                    "(1): numbers for `ρ` and `σ` over a side of shapes "
-                    "that starts at 0 or has no end, and the narrower "
-                    "ranges of them that the package works out from slopes; "
-                    "(2): that the package's numbers are such numbers is "
-                    "the premise; (3): that the sum of squares rises away "
-                    "from the limit law in the part left out is a premise. "
-                    "Rounding; (4): that the package's numbers bound the "
-                    "second derivatives is the premise"
-                ),
+                "rise_by_h rise_by_shape best_by_cells_and_bends "
+                "side_by_bends foot_by_bends best_by_bends "
+                "gumbel_best_by_bends lev_best_by_bends line_end_by_bends",
+            ),
+        ),
+        "Theorem 36a": (
+            _in_lean(
+                "hasDerivAt_kappa hasDerivAt_kappa1 kappa_zero kappa1_zero "
+                "kappa2_zero kappa_falls kappa1_rises kappa1_lim "
+                "kappa2_falls kappa2_lim by_kappa1_falls by_kappa1_lim "
+                "by_kappa2_rises by_kappa2_lim kappa_mem kappa1_mem "
+                "kappa2_mem by_kappa1_mem by_kappa2_mem rho_split "
+                "parts_hold hasDerivAt_log_rho slope_between by_slope_holds "
+                "on_the_log_scale log_rho_started log_rho_mixed "
+                "log_rho_alone rho_ranges ranges_at_the_ends level_falls "
+                "level_rises share_between share_lim log_part "
+                "log_part_alone endLow_is endHigh_is ageLow_is ageHigh_is "
+                "cellLow_is cellHigh_is chance_between ranges_bound "
+                "ranges_settled gumbel_ranges_settled line_ranges_settled "
+                "squares_least steep_hazards steep_between steep_ranges",
+            ),
+        ),
+        "Theorem 36b": (
+            _in_lean(
+                "slopes_without_an_end slopes_with_an_end log_rho_slopes "
+                "rho_by_kappa slopes_by_rho_itself "
+                "slopes_by_rho_itself_with_an_end rhoBy_zero rhoBy_slope "
+                "squares_slopes bends_bounded point_holds package_bends "
+                "packageKnown_holds package_worked slopeBounds_holds "
+                "bendBounds_holds powBounds_holds withoutEnd_holds "
+                "endPart_holds expForm_holds withoutEndByRho_holds "
+                "endPartByRho_holds line_bends line_package_bends",
+            ),
+        ),
+        "Theorem 36c": (
+            _in_lean(
+                "none_at_the_foot none_at_the_side gumbel_none_at_the_foot "
+                "gumbel_none_at_the_side lev_none_at_the_foot "
+                "lev_none_at_the_side line_none_at_the_end "
+                "rises_from_the_foot rises_from_the_side foot_by_convexity "
+                "side_by_convexity package_none_from_the_foot "
+                "package_none_from_the_side gumbel_none_from_the_foot "
+                "gumbel_none_from_the_side lev_none_from_the_foot "
+                "lev_none_from_the_side line_none_from_the_end "
+                "none_from_the_foot none_from_the_side best_by_limits "
+                "gumbel_best_by_limits lev_best_by_limits "
+                "line_best_by_limits limits_above power_between "
+                "even_between lone_between plane_power plane_even "
+                "plane_lone none_by_one_step above_the_step near_the_step "
+                "gumbel_none_by_one_step gumbel_above_the_step "
+                "gumbel_near_the_step lev_none_by_one_step "
+                "lev_above_the_step lev_near_the_step joined_off "
+                "joined_points joined_ages joined_least joined_line "
+                "joined_gumbel joined_lev",
+            ),
+        ),
+        "Theorem 36d": (
+            _in_lean(
+                "normal_least_of_ranges' logistic_least_of_ranges' "
+                "logNormal_least_of_ranges' logLogistic_least_of_ranges' "
+                "normal_least_of_ranges logistic_least_of_ranges "
+                "logNormal_least_of_ranges logLogistic_least_of_ranges "
+                "window_tilt_falls tilt_falls_strictly tilt_between "
+                "free_bound steps_by_means",
             ),
         ),
     },
