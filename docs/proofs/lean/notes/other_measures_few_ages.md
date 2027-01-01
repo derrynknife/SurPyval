@@ -1,6 +1,6 @@
 # other_measures.rst: spacings with an offset, where two ages alone tell failures apart
 
-Read: READY at 7393c2b96e1039ccbff32bee74025767fecf6e9d
+Read: READY at 629ea65049b076bba9b374cc8a360c5ed4c6c89a
 
 (The rows were read against Lean at 263529026. At the commit above it was compared that none of their theorems, on the page or in Lean, has changed since.)
 

@@ -66,7 +66,7 @@ def test_a_better_member_is_shown():
 
 
 def test_what_is_not_known():
-    model, _ = _fit("Weibull", RIGHT, how="MSE", offset=True)
+    model, _ = _fit("LogNormal", RIGHT, how="MSE", offset=True)
     assert model.maximum_check().status == "not known"
     model, _ = _fit("Gamma", RIGHT, how="MPS")
     assert model.maximum_check().status == "exists"
@@ -175,7 +175,13 @@ _PAGE = "proofs/other_measures: "
         ("Uniform", dict(how="MPS", tr=50.0), "", None),
         ("Weibull", dict(how="MSE"), "Theorem 18", "Theorem 16"),
         ("Weibull", dict(how="MSE", fixed={"beta": 2.0}), "", None),
-        ("Weibull", dict(how="MSE", offset=True), "", None),
+        (
+            "Weibull",
+            dict(how="MSE", offset=True),
+            "Theorem 42",
+            "Theorem 42",
+        ),
+        ("LogNormal", dict(how="MSE", offset=True), "", None),
         ("Weibull", dict(how="MOM"), "", "Theorem 4"),
         ("Weibull", dict(how="MOM", fixed={"beta": 2.0}), "", None),
     ],

@@ -3838,6 +3838,14 @@ Other measures
      - Open
      - Open
      - ``univariate/parametric/fitters/squares_proof.py``
+   * - Weibull, with ``how="MSE"`` and an offset
+     - Any censored units, without windows and with no parameter held
+     - MSE
+     - None on some data, *argued*
+     - More than one, the most not known, *argued*
+     - Open
+     - At the fit, *proven*: :doc:`Theorem 40 </proofs/other_measures>`, :doc:`Theorem 41 </proofs/other_measures>`, :doc:`Theorem 41a </proofs/other_measures>`, :doc:`Theorem 42 </proofs/other_measures>` (where the cells settle every offset, scale and shape: up to 500 plotted ages as it is fitted, more on request. Not where a law that jumps at one age or two, or has the same chance at every age, is as near the points as any Weibull, and not always where the ages span many powers of ten)
+     - ``univariate/parametric/fitters/offset_squares.py``, :doc:`Parametric Estimation`
    * - Weibull, Gumbel, GumbelLEV, with ``how="MSE"`` and windows
      - One window for all the units or one of its own for each, any censored units, where Turnbull's estimate settles the plotted chances, with no offset and no parameter held
      - MSE
@@ -3863,7 +3871,7 @@ Other measures
      - Open
      - ``univariate/parametric/fitters/squares_in_a_window.py``, ``univariate/parametric/fitters/windowed_edges.py``
    * - The other fits with ``how="MSE"``
-     - Other families, also in windows, an offset, and a fixed parameter
+     - Other families, also in windows, an offset of those or in windows, and a fixed parameter
      - MSE
      - Open
      - Open
@@ -4187,6 +4195,11 @@ Other measures
   - *Enough:* (*worked out, not checked by Lean*: :doc:`Theorem 17 </proofs/other_measures>`) As for the Weibull.
   - *Just enough:* ``sp.Gamma.fit([4, 5], how="MSE")``
 
+- **Weibull, with how="MSE" and an offset** (Any censored units, without windows and with no parameter held)
+
+  - *There is none where:* (*proven*: :doc:`Theorem 40 </proofs/other_measures>`, :doc:`Theorem 42 </proofs/other_measures>`) A Gumbel, which the Weibulls tend to as the offset falls without bound, is nearer the plotted points than each of them; or so are the Weibulls whose offset is the first age by which one is known to have failed, and the best of those has a shape of 1 or more.
+  - *Just short:* ``sp.Weibull.fit([1, 7, 10, 12, 13, 14, 14.5, 15], how="MSE", offset=True)``
+
 - **Weibull, Gumbel, GumbelLEV, with how="MSE" and windows** (One window for all the units or one of its own for each, any censored units, where Turnbull's estimate settles the plotted chances, with no offset and no parameter held)
 
   - *Exactly when:* (*worked out, not checked by Lean*: :doc:`Theorem 35 </proofs/other_measures>`, :doc:`Theorem 36 </proofs/other_measures>`, :doc:`Theorem 36c </proofs/other_measures>`) Some member is at least as near the plotted points as each law that the family tends to: a step at one age, the same hazard at every age (at every log age for the Weibull), and a chance of failure, given the window, that rises as the exponential of the age (as a power of it for the Weibull). For the GumbelLEV these are of the ages turned round. The fit is compared with all of them.
@@ -4203,7 +4216,7 @@ Other measures
 
   - *Enough:* (*worked out, not checked by Lean*: :doc:`Theorem 35 </proofs/other_measures>`, :doc:`Theorem 36d </proofs/other_measures>`) The fit is nearer the plotted points than each law that the family tends to: a step at one age, and a hazard that rises or falls as one exponential of the age (of its log for the LogNormal and LogLogistic), or is even, over all the windows.
 
-- **The other fits with how="MSE"** (Other families, also in windows, an offset, and a fixed parameter)
+- **The other fits with how="MSE"** (Other families, also in windows, an offset of those or in windows, and a fixed parameter)
 
   - *Still refused by a count:* all
 
@@ -4354,6 +4367,11 @@ Other measures
   - *Is there a best answer?* ``weibull_least_iff``, ``weibull_least_of_first``, ``watched_least_of_first``
   - *Is the fit in hand it?* ``cell_range``, ``cell_parabola``, ``cell_bowl``, ``cell_box``, ``change_between``, ``change_everywhere``, ``weibull_fit_by_cells``
   - *Which data have none?* ``weibull_none_of_level``, ``weibull_none_of_last``, ``weibull_least_iff_step``
+
+- **Weibull, with how="MSE" and an offset** (Any censored units, without windows and with no parameter held)
+
+  - *Is the fit in hand it?* ``settled_for_the_data``, ``settled_by_numbers``, ``offset_fit_by_cells``, ``offset_best_by_cells``, ``offset_best_near_E``, ``better_than_at_E``, ``members_are_the_box``, ``squares_over_the_box``, ``squares_together``, ``corners_bound``, ``bends_between``, ``parabola_by_numbers``, ``steep_number_holds``, ``squares_far_above``, ``squares_far_below``, ``outside_by_numbers``
+  - *Which data have none?* ``settled_for_the_data``, ``offset_none_by_cells``, ``near_the_sides``, ``side_of_gumbels``, ``side_of_offset_E``, ``slope_within``, ``edge_slope``, ``never_rises``, ``rises_by_numbers``, ``falls_by_numbers``
 
 - **Weibull, with how="MOM"** (Failures)
 

@@ -60,7 +60,9 @@ _READ = {
         "1-18, 2a, 7a, 7b, 8a, 9a, 9b, 10a, 10b, 11a, 11b, 11c, 11d, 11e, "
         "11f, 11g, 11h"
     ),
-    "proofs/other_measures": ("1-39, 36a, 36b, 36c, 36d; Lemma A, B, C, D"),
+    "proofs/other_measures": (
+        "1-42, 36a, 36b, 36c, 36d, 41a; Lemma A, B, C, D"
+    ),
     "proofs/ph_one_curve": (
         "1-10, 2a, 5a, 6a, 7a, 7b, 8a; Lemma 1-3; Corollary 1, 1a, 2"
     ),
@@ -895,6 +897,44 @@ _FROM_NOTES: "dict[str, dict[str, tuple[InLean, ...]]]" = {
             _in_lean(
                 "offset_spacings_two_failures offset_spacings_farther "
                 "offset_spacings_nearer offset_spacings_level",
+            ),
+        ),
+        "Theorem 40": (
+            _in_lean(
+                "members_are_the_box squares_over_the_box side_of_gumbels "
+                "side_of_offset_E sides_are_no_members squares_to_the_sides "
+                "squares_continuous chance_rises_with_b chance_falls_above "
+                "chance_rises_below chance_level chance_to_infinity "
+                "offset_chance_between corners_bound points_at_one_age "
+                "sum_together squares_together ages_in_order",
+            ),
+        ),
+        "Theorem 41": (
+            _in_lean(
+                "N_slope N1_slope N_closed N1_closed N2_closed N_rises "
+                "N_falls second_derivative_along_a_line slopes_and_bends "
+                "bends_between parabola_below no_eigenvalue_below_zero "
+                "parabola_by_numbers some_mu",
+            ),
+        ),
+        "Theorem 41a": (
+            _in_lean(
+                "log_hazard_rises steep_laws steep_number_holds "
+                "steep_number_there chance_far_above chance_far_below "
+                "squares_far_above squares_far_below",
+            ),
+        ),
+        "Theorem 42": (
+            _in_lean(
+                "offset_fit_by_cells pivot_above above_by_the_pivot "
+                "outside_by_numbers example_settled offset_best_by_cells "
+                "example_best offset_none_by_cells near_the_sides "
+                "example_none example_far slope_within edge_slope "
+                "never_rises rises_by_slope falls_by_slope rises_by_numbers "
+                "falls_by_numbers example_slopes edge_chance_slow "
+                "lower_before_the_edge better_than_at_E offset_best_near_E "
+                "example_best_near_E settled_by_numbers "
+                "settled_for_the_data",
             ),
         ),
         "Theorem 6": (

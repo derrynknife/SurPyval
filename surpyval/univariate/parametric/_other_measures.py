@@ -37,6 +37,7 @@ from .fitters import (
     moments_proof,
     offset_spacings,
     offset_spacings_windows,
+    offset_squares,
     spacings_proof,
     squares_proof,
     windowed_squares_proof,
@@ -405,9 +406,11 @@ def squares_exist(model: Any) -> Existence:
     held = _held(model)
     if held is None:
         return Existence(None, _NOT_SAID)
-    if held or model.offset:
+    if held:
         return Existence(None, _NO_RULE)
     points = _points(model)
+    if model.offset:
+        return _over_every_offset(model, points)[0]
     if points.windowed:
         return _in_windows(model, points)[0]
     known, why = squares_proof.best_exists(
@@ -419,13 +422,73 @@ def squares_exist(model: Any) -> Existence:
     return Existence(known, why, by)
 
 
+#: Why a look over every offset can end without an answer
+_TIED = (
+    "the lowest sum of squares met is not told from that of a simpler law "
+    "that the offset Weibulls tend to"
+)
+_RAN_OUT = (
+    "the look over the offsets ended before every one was settled, as it can "
+    "where the ages span many powers of ten, or two are all but the same"
+)
+
+
+def _over_every_offset(
+    model: Any, seen: Seen, most: float = offset_squares.IN_A_FIT
+) -> "tuple[Existence, Any]":
+    """Whether a least-squares fit with an offset has a best answer, and what
+    a look over every offset found with ``most`` work, for a Weibull on units
+    seen from the start."""
+    if seen.windowed or not offset_squares.is_taken(model.dist):
+        return Existence(None, _NO_RULE), None
+    from .parametric import _offset_upper
+
+    first = _offset_upper(model.data, False)
+    look = offset_squares.best_offset(
+        model.dist,
+        seen.x,
+        seen.p,
+        first,
+        [float(model.gamma), *(float(p) for p in model.params)],
+        most,
+    )
+    if look is None:
+        return Existence(None, _NO_RULE), None
+    by = of_squares(model.dist, offset=True)[0]
+    if look.exists:
+        return Existence(True, "by a bound on every offset", by), look
+    if look.exists is False:
+        to = offset_squares.towards(look.side, first)
+        return Existence(False, f"the squares keep falling as {to}", by), look
+    return Existence(None, _TIED if look.tied else _RAN_OUT), look
+
+
+def _check_every_offset(model: Any, seen: Seen) -> MaximumCheck:
+    known, look = _over_every_offset(model, seen, offset_squares.ON_REQUEST)
+    if look is None or not known.exists:
+        return _said(*known)
+    own = offset_squares.squares_at(seen.x, seen.p, model.gamma, model.params)
+    by = own - look.squares
+    if by > look.short_by:
+        return MaximumCheck.beaten(
+            look.params, by, "another member is nearer the points"
+        )
+    said = MaximumCheck.proven(
+        look.short_by + max(by, 0.0),
+        "by a bound on every member of the family",
+    )
+    return replace(said, theorem=known.theorem, exists_theorem=known.theorem)
+
+
 def check_squares(model: Any) -> MaximumCheck:
     """The proof of a least-squares fit to more points than are looked at as
     it is made."""
     held = _held(model)
-    if held is None or held or model.offset:
+    if held is None or held:
         return _said(*squares_exist(model))
     points = _points(model)
+    if model.offset:
+        return _check_every_offset(model, points)
     if points.windowed:
         return _check_in_windows(model, points)
     known = squares_exist(model)
