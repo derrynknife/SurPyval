@@ -31,6 +31,8 @@ import numpy as np
 import numpy.typing as npt
 from scipy import special
 
+from .squares_in_a_window import Seen, chance_of_many
+
 _GRID = 12
 _POINTS = 12
 #: How many laws are gone down from
@@ -358,12 +360,14 @@ def _look(
     x: _Array,
     ff: _Array,
     least_gain: float,
+    seen: "Seen | None" = None,
 ) -> tuple[_Array, _Array]:
     """The coordinates of the lowest points found from the starts, and
-    their sums of squares."""
+    their sums of squares; of points ``seen`` through windows, where it is
+    given."""
 
     def chance(u: _Array) -> _Array:
-        return _chance(dist, coordinates.params(u), offset, x)
+        return _chance(dist, coordinates.params(u), offset, x, seen)
 
     none = np.empty((0, len(coordinates.free))), np.empty(0)
     u = coordinates.of(_candidates(law, dist, x, ff, coordinates, offset))
@@ -384,14 +388,22 @@ def _look(
     return _down(chance, ff, u[starts], least_gain)
 
 
-def _chance(dist: Any, params: _Array, offset: int, x: _Array) -> _Array:
+def _chance(
+    dist: Any,
+    params: _Array,
+    offset: int,
+    x: _Array,
+    seen: "Seen | None" = None,
+) -> _Array:
     """The chance of failure by each age of ``x`` under each row of
-    ``params``."""
+    ``params``; given their windows, of points ``seen`` through them."""
     # (near the smallest number held a product of two rounds to 0, and with
     # it the chance of failure)
     size = np.abs(params)
     lost = np.any((size > 0) & ((size < 1e-200) | (size > 1e200)), axis=1)
     params = np.where(lost[:, None], np.nan, params)
+    if seen is not None:
+        return chance_of_many(dist, seen, params, offset)
     ages = x - params[:, :1] if offset else x
     out = dist.ff(ages, *params[:, offset:].T[:, :, None])
     return np.asarray(out, dtype=float)
@@ -431,12 +443,14 @@ def deeper_start(
     ff: npt.NDArray,
     params: npt.ArrayLike,
     reached: float,
+    seen: "Seen | None" = None,
 ) -> _Array | None:
     """The parameters (an offset first) of a member with a sum of squares
     below ``reached``, over the points ``(x, ff)``, from which to search
     again; ``None`` where the look finds none, and for a distribution whose
     laws are not known here. ``params`` are those that a search reached,
-    the fixed ones among them."""
+    the fixed ones among them. ``seen`` are the points with their windows,
+    where they have some."""
     dist, offset = model.dist, int(model.offset)
     law = _LAWS.get(type(getattr(dist, "dist", dist)).__name__)
     if law is None:
@@ -451,15 +465,18 @@ def deeper_start(
     if x.size > _MOST_POINTS:
         few = np.linspace(0, x.size - 1, _MOST_POINTS).round().astype(int)
         points, chances = x[few], ff[few]
+        thinned = None if seen is None else seen.some(few)
+    else:
+        thinned = seen
     with np.errstate(all="ignore"):
         u, squares = _look(
-            dist, law, coordinates, offset, points, chances, _GAIN
+            dist, law, coordinates, offset, points, chances, _GAIN, thinned
         )
         if squares.size == 0:
             return None
         found = coordinates.params(u)
         if points is not x:
-            off = _chance(dist, found, offset, x) - ff
+            off = _chance(dist, found, offset, x, seen) - ff
             squares = np.sum(off**2, axis=1)
     squares = np.where(np.isfinite(squares), squares, np.inf)
     k = int(np.argmin(squares))
@@ -480,7 +497,11 @@ _FAR_BELOW = {
 
 
 def limit_family(
-    dist: Any, offset: bool, x: npt.NDArray, ff: npt.NDArray
+    dist: Any,
+    offset: bool,
+    x: npt.NDArray,
+    ff: npt.NDArray,
+    seen: "Seen | None" = None,
 ) -> tuple[float, str, str] | None:
     r"""The least sum of squares over the points ``(x, ff)`` of another
     family that ``dist`` tends to and no member reaches, which it is (to
@@ -496,6 +517,8 @@ def limit_family(
       ``mu`` :math:`e^T`, :math:`(1 - e^{-(x/\alpha)^\beta})^\mu` is
       :math:`\exp(-e^{T - (x/\alpha)^\beta})`, and the exponent is
       ``-T beta log(x / x0)`` to first order.
+
+    Of points ``seen`` through windows only the first are known here.
     """
     x, ff = np.asarray(x, dtype=float), np.asarray(ff, dtype=float)
     outside = 0.0
@@ -512,7 +535,7 @@ def limit_family(
             return None
         what = f"gamma falls without bound and it is a {limit.name}"
         advice = f"fit surpyval.{limit.name}"
-    elif type(dist).__name__ == "ExpoWeibull_":
+    elif type(dist).__name__ == "ExpoWeibull_" and seen is None:
         from surpyval.univariate.parametric import GumbelLEV
 
         limit = GumbelLEV
@@ -528,7 +551,7 @@ def limit_family(
         return None
     coordinates = _Coordinates(limit.bounds, {})
     with np.errstate(all="ignore"):
-        squares = _look(limit, law, coordinates, 0, x, ff, 1e-13)[1]
+        squares = _look(limit, law, coordinates, 0, x, ff, 1e-13, seen)[1]
     squares = squares[np.isfinite(squares)]
     if squares.size == 0:
         return None

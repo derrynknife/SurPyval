@@ -30,10 +30,13 @@ from .fitters import (
     offset_spacings,
     spacings_proof,
     squares_proof,
+    windowed_squares_proof,
 )
 from .fitters._truncated_maximum import windows_decide, windows_prove_none
 from .fitters.concave import family_of
 from .fitters.spacings_in_a_window import Measured, measured
+from .fitters.squares_in_a_window import Seen, chance, seen_points
+from .fitters.windowed_edges import nearest_edge
 
 _NO_RULE = "SurPyval has no proof for this family and these options"
 #: Of a model read from a dictionary that does not say how it was fitted
@@ -118,28 +121,32 @@ def data_have_one(
             dist, rows, offset, held, spaced.window
         )
         return bool(known and not many)
-    from .fitters.mse import plotted_points
-
     if offset or fixed:
         return False
-    points = plotted_points(x, c, n, surv_data.t)
-    return bool(squares_proof.best_exists(dist, *points)[0])
+    try:
+        seen = seen_points(dist, {"x": x, "c": c, "n": n, "t": surv_data.t})
+    except ValueError:
+        # (no curve to fit to: the fit says so)
+        return False
+    if seen.windowed:
+        found = windowed_squares_proof.answer(dist, seen)
+        return found is not None and bool(found.exists)
+    return bool(squares_proof.best_exists(dist, seen.x, seen.p)[0])
 
 
 _FOR_EVER = "a unit is still running at an infinite age"
 
 
 def _can_be_taken(dist: Any, surv_data: Any, how: str, offset: bool) -> bool:
-    """Whether ``how``, ``"MPS"`` or ``"MSE"``, is for such data: no window
-    by ``"MSE"``, no discrete law by ``"MPS"``; and ages inside the support
-    (a range by ``"MPS"`` can start or end where that does)."""
+    """Whether ``how``, ``"MPS"`` or ``"MSE"``, is for such data: no discrete
+    law by ``"MPS"``; and ages inside the support (a range by ``"MPS"`` can
+    start or end where that does)."""
     ages = np.asarray(surv_data.x, dtype=float)
     if how == "MSE":
-        if np.any(np.isfinite(surv_data.t)):
-            return False
-    elif dist.discrete:
+        return _inside(dist, ages, offset)
+    if dist.discrete:
         return False
-    elif ages.ndim == 2:
+    if ages.ndim == 2:
         ranges = np.asarray(surv_data.c) == 2
         ages = np.r_[ages[~ranges, 0], np.max(ages[ranges], axis=1)]
         return _inside(dist, ages[ages < np.inf], offset)
@@ -281,16 +288,45 @@ def _spaced(model: Any, params: Any) -> float:
 # -- least squares -----------------------------------------------------------
 
 
-def _points(model: Any) -> "tuple[Any, Any]":
-    from .fitters.mse import plotted_points
-
-    data = model.data
-    return plotted_points(data["x"], data["c"], data["n"], data["t"])
+def _points(model: Any) -> Seen:
+    return seen_points(model.dist, model.data, bool(model.offset))
 
 
-def _squares(model: Any, points: "tuple[Any, Any]", params: Any) -> float:
-    x, p = points
-    return float(np.sum((model.dist.ff(x, *params) - p) ** 2))
+def _squares(model: Any, seen: Seen, params: Any) -> float:
+    if seen.windowed:
+        own = chance(model.dist, seen, params)
+    else:
+        own = model.dist.ff(seen.x, *params)
+    return float(np.sum((own - seen.p) ** 2))
+
+
+def _in_windows(model: Any, seen: Seen) -> "tuple[Existence, Any]":
+    """Whether a least-squares fit to points seen through windows has a best
+    answer, and what a look over every member says of it, for the families for
+    which there is one."""
+    squares = _squares(model, seen, model.params)
+    held = windowed_squares_proof.held_against(model.dist, seen, squares)
+    by = of_squares(model.dist, True)[0]
+    if held is not None:
+        why = held.why
+        if held.exists is False:
+            why = f"the squares keep falling towards a law with {why}"
+        by = "" if held.exists is None else by
+        return Existence(held.exists, why, by), held
+    edge = nearest_edge(model.dist, seen, squares)
+    if edge is None:
+        return Existence(None, _NO_RULE), None
+    if edge.none_as_near:
+        why = "the fit is nearer the points than any law the family tends to"
+        return Existence(True, why, by), None
+    if edge.squares < squares:
+        return (
+            Existence(
+                None, f"the limit in which {edge.what} is nearer the points"
+            ),
+            None,
+        )
+    return Existence(None, _NO_RULE), None
 
 
 def squares_exist(model: Any) -> Existence:
@@ -311,8 +347,10 @@ def squares_exist(model: Any) -> Existence:
     if held or model.offset:
         return Existence(None, _NO_RULE)
     points = _points(model)
+    if points.windowed:
+        return _in_windows(model, points)[0]
     known, why = squares_proof.best_exists(
-        model.dist, *points, _squares(model, points, model.params)
+        model.dist, points.x, points.p, _squares(model, points, model.params)
     )
     if known is False:
         why = f"the squares keep falling towards a law with {why}"
@@ -323,13 +361,17 @@ def squares_exist(model: Any) -> Existence:
 def check_squares(model: Any) -> MaximumCheck:
     """The proof of a least-squares fit to more points than are looked at as
     it is made."""
-    known = squares_exist(model)
     held = _held(model)
-    if known.exists is False or held is None or held or model.offset:
-        return _said(*known)
+    if held is None or held or model.offset:
+        return _said(*squares_exist(model))
     points = _points(model)
+    if points.windowed:
+        return _check_in_windows(model, points)
+    known = squares_exist(model)
+    if known.exists is False:
+        return _said(*known)
     found = squares_proof.least_squares_ceiling(
-        model.dist, *points, model.params
+        model.dist, points.x, points.p, model.params
     )
     if found is None or found.short_by is None:
         return _said(*known)
@@ -360,6 +402,29 @@ def check_squares(model: Any) -> MaximumCheck:
         return _said(*known)
     return MaximumCheck.beaten(
         found.better, by, "another member is nearer the points"
+    )
+
+
+def _check_in_windows(model: Any, seen: Seen) -> MaximumCheck:
+    known, held = _in_windows(model, seen)
+    if held is None or known.exists is False:
+        return _said(*known)
+    if held.better is not None:
+        squares = _squares(model, seen, model.params)
+        by = squares - _squares(model, seen, held.better)
+        if by > 0:
+            return MaximumCheck.beaten(
+                held.better, by, "another member is nearer the points"
+            )
+    if known.exists is None or held.short_by is None:
+        return _said(*known)
+    said = MaximumCheck.proven(
+        held.short_by, "by a bound on every member of the family"
+    )
+    return replace(
+        said,
+        theorem=of_squares(model.dist, True)[1],
+        exists_theorem=known.theorem,
     )
 
 

@@ -10,13 +10,9 @@ import numpy as onp
 import numpy.typing as npt
 from autograd import hessian
 from autograd.tracer import getval
+from scipy.optimize import OptimizeResult
 
 import surpyval.utils.boxed_numpy as np
-from surpyval.univariate.nonparametric.fleming_harrington import (
-    fleming_harrington,
-)
-from surpyval.univariate.nonparametric.turnbull import turnbull
-from surpyval.utils import xcnt_to_xrd
 from surpyval.utils.maximum_check import MaximumCheck
 from surpyval.utils.no_maximum import (
     maximum_warnings_quiet,
@@ -34,7 +30,10 @@ from . import (
 )
 from ._far_offset import FALLS, far_offset
 from ._least_squares_starts import deeper_start, limit_family
+from .squares_in_a_window import Seen, curve, seen_points, windowed_fun
 from .squares_proof import best_exists, is_the_least, least_squares_ceiling
+from .windowed_edges import nearest_edge
+from .windowed_squares_proof import Answer, answer
 
 
 def mse_fun(
@@ -91,11 +90,7 @@ def _lowest_limit(
     found = []
     law = least_squares_limit(dist, x, ff)
     if law is not None:
-        advice = (
-            f"use how='MLE', which says whether these data have a best "
-            f"{dist.name}, or provide more distinct failure times"
-        )
-        found.append((*law, advice))
+        found.append((*law, _ADVICE.format(name=dist.name)))
     family = limit_family(dist, model.offset, x, ff)
     if family is not None:
         found.append(family)
@@ -162,17 +157,8 @@ def plotted_points(
     x: npt.NDArray, c: npt.NDArray, n: npt.NDArray, t: npt.NDArray
 ) -> "tuple[npt.NDArray, npt.NDArray]":
     """The ages that a least-squares fit is made to, and the non-parametric
-    chance of failure by each."""
-    if (-1 in c) or (2 in c):
-        out = turnbull(x, c, n, t, estimator="Fleming-Harrington")
-        F = 1 - out["R"]
-        x = out["x"]
-    else:
-        x, r, d = xcnt_to_xrd(x, c, n, t)
-        R = fleming_harrington(r, d)
-        F = 1 - R
-    mask = np.isfinite(x)
-    return x[mask], F[mask]
+    chance of failure by each, of units seen from the start."""
+    return curve(x, c, n, t)
 
 
 def _prove(
@@ -208,16 +194,138 @@ def _prove(
     return res, None
 
 
-def _theorems(dist: Any) -> "tuple[str, str]":
+def _theorems(dist: Any, windowed: bool = False) -> "tuple[str, str]":
     # (that module reads the families of this package)
     from ..._other_theorems import of_squares
 
-    return of_squares(dist)
+    return of_squares(dist, windowed)
 
 
 #: More plotted points than this and the proof is left for later: it would
 #: take longer than the fit
 _MOST_PROVEN = 500
+
+
+#: What to do where no member has the least sum of squares
+_ADVICE = (
+    "use how='MLE', which says whether these data have a best {name}, or "
+    "provide more distinct failure times"
+)
+
+
+def _limit_in_windows(
+    model: "Parametric", seen: Seen, found: "Answer | None", reached: float
+) -> "_Limit | None":
+    """The nearest to the points of the laws that the family tends to, where
+    one is as near them as a fit whose sum of squares is ``reached``."""
+    if len(model.fitting_info["fixed_idx"]):
+        return None
+    dist = model.dist
+    advice = _ADVICE.format(name=dist.name)
+    if found is not None:
+        if found.exists is not False:
+            return None
+        return found.squares, f"it has {found.why}", advice
+    limit: "_Limit | None" = None
+    if model.offset:
+        limit = limit_family(dist, True, seen.x, seen.p, seen)
+    else:
+        edge = nearest_edge(dist, seen, reached)
+        if edge is not None:
+            limit = edge.squares, edge.what, advice
+    if limit is None or reached < limit[0] * (1 - 1e-9):
+        return None
+    return limit
+
+
+def _in_windows(model: "Parametric", seen: Seen) -> Any:
+    """The fit to points seen through windows (``squares_in_a_window``).
+
+    A Weibull, an Exponential, a Rayleigh, a Gumbel and a GumbelLEV, with every
+    parameter free and no offset, are not searched for: a look over every
+    member and every limit of them (``windowed_squares_proof``) says which has
+    the least sum of squares. The other fits are searched for from the usual
+    start, from the lowest valley of a look over the family and from the
+    maximum-likelihood fit, and the lowest is held against the limits that are
+    known."""
+    info, dist, offset = model.fitting_info, model.dist, model.offset
+    const, inv_trans, fixed = (
+        info["const"],
+        info["inv_trans"],
+        info["fixed_idx"],
+    )
+    args = (dist, seen, inv_trans, const, offset)
+    init = info["init"]
+    if len(init) == 0:
+        res = nothing_to_search(windowed_fun, init, args)
+        return results_of(res, inv_trans(const(res.x)), offset)
+    found = None
+    if not (offset or len(fixed)) and seen.x.size <= _MOST_PROVEN:
+        found = answer(dist, seen)
+    if found is not None and found.exists:
+        res = OptimizeResult(
+            x=np.asarray(info["transform"](found.params)),
+            success=True,
+            status=0,
+            fun=found.squares,
+            message="Every member of the family was looked at.",
+            optimizer="a look over every member",
+        )
+        results = results_of(res, found.params, offset)
+        proof = MaximumCheck.proven(
+            found.short_by, "by a bound on every member of the family"
+        )
+        exists_by, fit_by = _theorems(dist, True)
+        results["_proof"] = replace(
+            proof, theorem=fit_by, exists_theorem=exists_by
+        )
+        return results
+
+    jac, hess = Gradient(windowed_fun), hessian(windowed_fun)
+    free = np.delete(np.arange(len(model.bounds)), fixed)
+
+    def search(start: Any) -> Any:
+        return fallback_minimize(
+            windowed_fun, start, args, jac, hess, floor=search_floor(model)
+        )
+
+    res = search(init)
+    starts = [
+        deeper_start(
+            model,
+            seen.x,
+            seen.p,
+            inv_trans(const(res.x)),
+            float(res.fun),
+            seen,
+        )
+    ]
+    starts = [info["transform"](s)[free] for s in starts if s is not None]
+    if found is not None and found.params is not None:
+        starts.append(info["transform"](found.params))
+    if not offset:
+        # (one with an offset can take seconds)
+        starts.append(_likelihood_start(model))
+    for start in starts:
+        if start is None or not np.all(np.isfinite(start)):
+            continue
+        again = search(start)
+        if again.fun < res.fun or not np.isfinite(res.fun):
+            res = again
+
+    params = inv_trans(const(res.x))
+    limit = _limit_in_windows(model, seen, found, float(res.fun))
+    if limit is not None:
+        _warn_of_limit(model, params, limit, float(res.fun))
+    elif offset:
+        _warn_of_a_far_offset(model, params, float(res.fun))
+    results = results_of(res, params, offset)
+    if found is not None and found.exists is False:
+        proof = MaximumCheck.none(
+            f"the squares keep falling towards a law with {found.why}"
+        )
+        results["_proof"] = replace(proof, theorem=_theorems(dist, True)[0])
+    return results
 
 
 def mse(model: "Parametric") -> Any:
@@ -229,6 +337,10 @@ def mse(model: "Parametric") -> Any:
     This is slightly different in that it fits it to untransformed data on
     the x and y axis. The MPP method fits the curve to the transformed data.
     This is simply fitting a the CDF sigmoid to the nonparametric estimate.
+
+    Units seen through windows (``tl``, ``tr``) give an estimate of the chance
+    of failure *given* a window, and the family's own chance given it is what
+    is held against it: :func:`_in_windows`.
 
     The first answer is held against every member at once where that is known
     how to do (``squares_proof``), and is then proven to be the best. What
@@ -250,19 +362,15 @@ def mse(model: "Parametric") -> Any:
     maximum-likelihood fit, and it warns where that is not either.
     """
     dist = model.dist
-    x, c, n, t = (
-        model.data["x"],
-        model.data["c"],
-        model.data["n"],
-        model.data["t"],
-    )
+    seen = seen_points(dist, model.data, model.offset)
+    if seen.windowed:
+        return _in_windows(model, seen)
+    x, F = seen.x, seen.p
 
     const = model.fitting_info["const"]
     inv_trans = model.fitting_info["inv_trans"]
     init = model.fitting_info["init"]
     offset = model.offset
-
-    x, F = plotted_points(x, c, n, t)
 
     jac = Gradient(mse_fun)
     hess = hessian(mse_fun)

@@ -90,10 +90,20 @@ def of_spacings(
     return (named(7) if failed and not held else ""), named(6)
 
 
-def of_squares(dist: Any) -> "tuple[str, str]":
+#: The laws that a look over every member of them is made of, for points
+#: seen through windows
+_LOOKED = _ONE | {"Weibull_", "Gumbel_", "GumbelLEV_"}
+
+
+def of_squares(dist: Any, windowed: bool = False) -> "tuple[str, str]":
     """That there is a least sum of squares, or none; and that a fit has
-    it."""
+    it. ``windowed`` of points seen through windows."""
     family = family_of(dist)
+    if windowed:
+        exists = family in _SEVEN | _ONE
+        return named(35) if exists else "", (
+            named(36) if family in _LOOKED else ""
+        )
     if family in _ONE:
         return named(26), named(18)
     if family in _SEVEN:
