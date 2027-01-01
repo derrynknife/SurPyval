@@ -13,6 +13,15 @@ v0.38 (unreleased)
   for units with late entry and right truncation together of which some are censored, mostly. The
   argument is in Theorems 44 to 46 of :doc:`proofs/nonparametric`, which Lean has not checked.
   Without the option nothing changes.
+- **How far the lines of a probability plot reach: how="MPP", heuristic="Turnbull", solve=True.**
+  Where many curves are the most likely the plot refuses, as before, and the refusal now names
+  this option. With it ``model.solution.range()`` gives the lowest and the highest of each
+  parameter over the lines through all of these curves, for a Weibull, Normal, LogNormal,
+  Logistic, LogLogistic, Gumbel and GumbelLEV. An end can be infinite, and a warning says which
+  age is behind that. The model's own parameters are of one of these lines, chosen by a rule that
+  depends on the data alone. Such a model has no confidence bounds. The argument is in Theorems
+  47 to 49 of :doc:`proofs/nonparametric`, which Lean has not checked. On other data
+  ``solve=True`` gives the same line as before, and a range without width.
 
 v0.37 (2 January 2027)
 ----------------------

@@ -1204,7 +1204,9 @@ They say that 5 of 55 outlive 12.5, that 70 of 82 of those alive at 4 outlive 6.
 those alive at 7.5 outlive 8.5. Nothing says how many are alive at 4 or at 7.5. So these three shares can
 be read off the curve, and its values at 4, 6.5, 7.5 and 8.5 cannot. A probability plot
 (``how='MPP', heuristic='Turnbull'``) uses every value, so it refuses such data. A maximum likelihood fit
-needs no such curve.
+needs no such curve. With ``solve=True`` both show the range that the best curves allow: ``Turnbull.fit`` the
+lowest and the highest survival at each age (:doc:`Non-Parametric Estimation`), and the plot the lowest and
+the highest of the line's parameters (:doc:`Parametric Estimation`).
 
 .. jupyter-execute::
     :hide-code:

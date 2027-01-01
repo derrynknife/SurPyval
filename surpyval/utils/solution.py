@@ -642,24 +642,34 @@ side.
 
         Truncated data can leave many Turnbull curves that are all the most
         likely. ``Turnbull.fit(..., solve=True)`` works out the lowest and the
-        highest survival among them, at each age.
+        highest survival among them, at each age. And each of these curves
+        has a line of its own on a probability plot:
+        ``Weibull.fit(..., how="MPP", heuristic="Turnbull", solve=True)`` works
+        out the lowest and the highest of each parameter of the line.
 
         Parameters
         ----------
         at : float or array_like, optional
             The ages wanted, for a ``Turnbull`` curve. Without them the table
-            has the ages at which the curves can change.
+            has the ages at which the curves can change. (Not for a line.)
 
         Returns
         -------
         pandas.DataFrame
-            A row for each age, with the columns
+            A row for each age, or for each parameter of a line, with the
+            columns
 
-            - ``lower`` and ``upper``: the two ends of the range;
-            - ``within``: how far beyond an end the true end can be. It is
-              next to 0, and nan where it was not worked out. (The argument is
-              written down in Theorems 44 to 46 of
+            - ``lower`` and ``upper``: the two ends of the range. An end of a
+              line's parameter can be infinite;
+            - of a curve ``within``: how far beyond an end the true end can
+              be. It is next to 0, and nan where it was not worked out. (The
+              argument is written down in Theorems 44 to 46 of
               :doc:`/proofs/nonparametric`, and not checked by Lean.);
+            - of a line ``at_least`` and ``at_most``: what no line's parameter
+              is below, and above. They are next to the two ends, but where
+              the search ran out of its allowance of work: then the true end
+              is between the two. (Theorems 47 to 49 there, not checked by
+              Lean either.);
             - ``lower_reached`` and ``upper_reached``: whether one of the best
               answers is at that end, or they only come as near to it as you
               like.
@@ -691,7 +701,9 @@ side.
         if found is None:
             raise NotAvailable(
                 "solution.range() is of a fit made with solve=True that looks "
-                "at every best answer: Turnbull.fit(..., solve=True)."
+                "at every best answer: Turnbull.fit(..., solve=True), or a "
+                "probability plot with how='MPP', heuristic='Turnbull', "
+                "solve=True."
             )
         return found
 

@@ -79,6 +79,31 @@ def draw_inspected(seed):
     return rows
 
 
+def draw_realistic(seed):
+    """A life test: 15 to 60 units of a Weibull life that come under watch at
+    some age, of those still running then, and are looked at once."""
+    rng = np.random.default_rng(seed)
+    many, grid = int(rng.integers(15, 61)), float(rng.choice([0.5, 0.1]))
+    life = 10.0 * rng.weibull(2.0, 5 * many)
+    entry = np.round(rng.uniform(0, 8, 5 * many) / grid) * grid
+    running = np.flatnonzero(life > entry)[:many]
+    rows = []
+    for x, start in zip(life[running], entry[running]):
+        steps = max(round(float(rng.uniform(0.5, 5)) / grid), 1)
+        look = round(start + steps * grid, 6)
+        start = round(start, 6)
+        a, b = (start, look) if x <= look else (look, inf)
+        rows.append((a, b, start, inf, 1))
+    return np.array(rows, dtype=float)
+
+
+def drawn(seed):
+    """The data set of a ``seed``."""
+    if seed < 100_000:
+        return draw(seed)
+    return (draw_inspected if seed < 200_000 else draw_realistic)(seed)
+
+
 def as_read(rows):
     """Cells (points and open stretches) and which of them each row's range
     and window hold."""
@@ -152,7 +177,7 @@ def package(rows):
 
 
 def one(seed):
-    rows = (draw if seed < 100_000 else draw_inspected)(seed)
+    rows = drawn(seed)
     try:
         said, best, bounds, ages = package(rows)
     except ValueError as error:
