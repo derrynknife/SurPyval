@@ -212,7 +212,8 @@ def _power(seen: Windows, k: float) -> "tuple[_Array, _Array]":
     with np.errstate(all="ignore"):
         # (the density goes as ``exp(k y)`` of the log ``y``, and is highest
         # at one of the ends)
-        near, other = (_Q, _U) if k > 0 else (_U, _Q)
+        up, down, weight = _FINER[0]
+        near, other = (down, up) if k > 0 else (up, down)
         fall = abs(k) * width
         depth = np.where(
             fall < 0.5,
@@ -221,14 +222,25 @@ def _power(seen: Windows, k: float) -> "tuple[_Array, _Array]":
         )
         logs = high - depth if k > 0 else low + depth
         off = np.where(np.isneginf(low) & (k <= 0), -1.0, np.expm1(logs))
-        mean, square = off @ _W, off**2 @ _W
-        endless = np.isinf(seen.end) & (seen.start > 0)
-        a = seen.start
-        one = a * k / (k + 1.0) if k < -1 else np.full(a.size, np.inf)
-        two = a**2 * k / (k + 2.0) if k < -2 else np.full(a.size, np.inf)
-        mean = np.where(endless, one - 1.0, mean)
-        square = np.where(endless, two - 2.0 * one + 1.0, square)
-        square = np.where(endless & (k >= -2), np.inf, square)
+        mean, square = off @ weight, off**2 @ weight
+        # Windows without an end, by hand: the mean is ``a k / (k + 1)``, and
+        # the spread about it that of a power law (so nothing cancels where
+        # the start is close to the mean of the ages)
+        a, b = seen.start, seen.end
+        endless = np.isinf(b) & (a > 0)
+        one = (a - 1.0) - a / (k + 1.0) if k < -1 else np.full(a.size, np.inf)
+        two = np.full(a.size, np.inf)
+        if k < -2:
+            two = (a / (k + 1.0)) ** 2 * (k / (k + 2.0)) + one**2
+        mean = np.where(endless, one, mean)
+        square = np.where(endless, two, square)
+        if k > 0:
+            # ... and those from 0 on, as with a ``k`` next to 0 the mass is
+            # closer to 0 than the nodes go
+            whole = (a == 0) & np.isfinite(b)
+            one, two = b * (k / (k + 1.0)), b * (b * (k / (k + 2.0)))
+            mean = np.where(whole, one - 1.0, mean)
+            square = np.where(whole, two - 2.0 * one + 1.0, square)
     return mean, square
 
 
@@ -293,8 +305,12 @@ def _at_shape(seen: Windows, beta: float, eta: float) -> "_Held | None":
 
 # -- when there is an answer --------------------------------------------------
 
-#: How near a limit the mean square can be and still be told from it
-_NEAR = 1e-9
+
+def _near(seen: Windows) -> float:
+    """How near a limit the spread can be and still be told from it, as a
+    share of it. Where the ages are close together next to their mean (times
+    since 1970, say) their spread has as many digits less."""
+    return float(1e-9 + 4e-15 / np.sqrt(seen.spread))
 
 
 class Widest(NamedTuple):
@@ -342,7 +358,10 @@ def widest(seen: Windows) -> Widest:
             while off(top - step) < 0:
                 step *= 0.5
             high = top - step
-    k = float(optimize.brentq(off, low, high, xtol=1e-14, rtol=1e-14))
+    # (next to 0 too ``k`` is wanted to its last digits)
+    k = float(
+        optimize.brentq(off, low, high, xtol=1e-300, rtol=1e-14, maxiter=3000)
+    )
     if np.any(endless & from_zero) and k > -2.0 * np.exp(-1.0):
         return Widest(k, np.inf)
     return Widest(k, float(seen.share @ _power(seen, k)[1]))
@@ -392,12 +411,13 @@ def weibull_settled(seen: Windows) -> Settled:
     if seen.gathered:
         return Settled(False, _GATHERED, seen.ordered)
     most = widest(seen).spread
-    if seen.spread < most * (1.0 - _NEAR):
+    near = _near(seen)
+    if seen.spread < most * (1.0 - near):
         why = "some Weibull has the mean and the spread of the ages"
         return Settled(True, why, seen.ordered)
-    if seen.spread > most * (1.0 + _NEAR) and seen.ordered:
+    if seen.spread > most * (1.0 + near) and seen.ordered:
         return Settled(False, _TOO_WIDE, True)
-    if seen.spread <= most * (1.0 + _NEAR):
+    if seen.spread <= most * (1.0 + near):
         return Settled(None, "the spread is at the limit", seen.ordered)
     why = (
         "the ages are spread wider than the limit that the Weibulls with "
@@ -425,9 +445,10 @@ def one_is_wider(seen: Windows, beta: float) -> bool:
     """
     if seen.gathered:
         return False
+    near = _near(seen)
     for by in (0.99, 1.01):
         held = _at_shape(seen, by * beta, 0.0)
-        if held is not None and held.spread > seen.spread * (1.0 + _NEAR):
+        if held is not None and held.spread > seen.spread * (1.0 + near):
             return True
     return False
 

@@ -357,6 +357,86 @@ def test_ages_that_are_all_but_the_same(name, x, held):
     assert _given(model, 1, np.inf, 1) == pytest.approx(3.0, rel=1e-8)
 
 
+@pytest.mark.parametrize("end", [1e16, 1e20, 1e300])
+def test_an_end_very_far_out_is_as_none(end):
+    """It was once refused from 1e20 on."""
+    x = [1, 2, 3, 4, 500]
+    model, plain = (
+        sp.Weibull.fit(x, how="MOM", **given) for given in ({"tr": end}, {})
+    )
+    np.testing.assert_allclose(model.params, plain.params, rtol=1e-6)
+    assert model.maximum_exists is True
+
+
+@pytest.mark.parametrize("entry", [1e6, 1e8, 1.7e9])
+@pytest.mark.parametrize("since", [[1, 1, 8], [1, 2, 6]])
+def test_ages_just_after_a_late_entry(entry, since):
+    """Seconds since 1970, for one. They were once refused. So close together
+    the law given the window is an Exponential of the time since entry, cut
+    short by the curve of the power."""
+    x = entry + np.array(since, dtype=float)
+    model = sp.Weibull.fit(x, tl=entry, how="MOM")
+    assert model.maximum_exists is True
+    alpha, beta = model.params
+    # (the hazard after a time t since entry is rate (exp(t / out) - 1) out)
+    out, rate = entry / beta, beta / entry * (entry / alpha) ** beta
+    t = np.linspace(0, 60 * np.max(since), 400_001)
+    law = np.exp(t / out - rate * out * np.expm1(t / out))
+    mean, square = (np.trapezoid(t**k * law) for k in (1, 2))
+    whole = np.trapezoid(law)
+    assert mean / whole == pytest.approx(np.mean(since), rel=1e-3)
+    assert square / whole == pytest.approx(np.mean(np.square(since)), rel=1e-3)
+
+
+@pytest.mark.parametrize("kind", ["late", "an end", "both", "mixed"])
+def test_the_widest_law_to_ten_digits(kind):
+    """The power law that the Weibulls tend to, against its plain moments."""
+    mp = pytest.importorskip("mpmath")
+
+    def moments(k, a, b):
+        def over(p):
+            if mp.isinf(b):
+                return -(a**p) / p
+            return (mp.mpf(b) ** p - (mp.mpf(a) ** p if a else 0)) / p
+
+        if a == 0 and k <= 0:
+            return mp.mpf(0), mp.mpf(0)
+        return over(k + 1) / over(k), over(k + 2) / over(k)
+
+    rng = np.random.default_rng(54)
+    for _ in range(25):
+        x = rng.uniform(2, 9, 3)
+        t = np.column_stack([rng.uniform(0.5, 1.9, 3), 10 + 9 * rng.random(3)])
+        if kind == "late":
+            t[:] = t[0, 0], np.inf
+        elif kind == "an end":
+            t[:] = 0, 10 ** rng.uniform(1, 30)
+        elif kind == "both":
+            t[:] = t[0, 0], 10 ** rng.uniform(1, 9)
+        seen = solved.windows_of(x, np.ones(3), t)
+        found = solved.widest(seen)
+        with mp.workdps(60):
+            rows = [
+                [mp.mpf(float(v)) for v in row]
+                for row in zip(seen.start, seen.end, seen.share)
+            ]
+
+            def whole(k, i):
+                return mp.fsum(w * moments(k, a, b)[i] for a, b, w in rows)
+
+            start = mp.mpf(found.power)
+            k = mp.findroot(
+                lambda k: whole(k, 0) - 1,
+                (start, start * (1 + 1e-12)),
+                solver="secant",
+                tol=1e-30,
+            )
+            # (without an end the mean square has no bound from -2 up)
+            endless = kind == "late" and k >= -2
+            most = np.inf if endless else float(whole(k, 1) - 1)
+        assert found.spread == pytest.approx(most, rel=1e-9)
+
+
 def test_no_weibull_found_is_said_in_words():
     """It was once a division by 0."""
     x = [6.5, 0.027, 0.292, 0.006, 0.006]
