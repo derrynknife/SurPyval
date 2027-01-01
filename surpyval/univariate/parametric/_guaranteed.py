@@ -32,8 +32,8 @@ those of the Weibulls with
 Each unit is outside all parts but one, so the mean over ``k`` of the
 log-likelihood outside ``k`` is ``(B - 1) / B`` of the whole. A geometric mean
 is no more than the mean, which makes the region a likelihood-ratio region,
-and its ends are found as those are. The derivation, and what it asks of the
-data, is on the page "Guaranteed Bounds" of the proofs.
+and its ends are found as those are. The proof, and what it asks of the data,
+is in ``docs/proofs/guaranteed_bounds.rst``.
 
 Any guess at all keeps the promise: a poor one costs width and nothing else.
 So nothing here hangs on how well the guess was worked out.

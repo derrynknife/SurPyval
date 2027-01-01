@@ -2763,7 +2763,7 @@ Bounds that hold at least their level
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 A 95% likelihood-ratio bound holds the true value in *about* 95% of the tests that
-could have been run, and with few units in fewer: with five failures in about 87%.
+could have been run, and with few units in fewer: with five failures in about 89%.
 For a Weibull ``method="guaranteed"`` gives a bound that holds it in **at
 least** 95% of them, with any number of units. It is on ``cb`` (``sf``, ``ff`` and
 ``Hf``), ``quantile_cb`` and ``param_cb``:

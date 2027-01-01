@@ -7,7 +7,7 @@ v0.38 (unreleased)
 - **A bound that holds at least its level, for a Weibull**: ``method="guaranteed"`` on ``cb``
   (``sf``, ``ff`` and ``Hf``), ``quantile_cb`` and ``param_cb``. A 95% bound of this kind holds the
   true value with a chance of 95% or more with any number of units, where a likelihood-ratio bound
-  holds it with about that chance, and with five failures with about 87%. It is about twice as
+  holds it with about that chance, and with five failures with about 89%. It is about twice as
   wide. Failures at known ages, units still running, found failed or failed between two ages; not
   with truncated data, an offset or a fixed parameter yet. Not for a test that is stopped at a
   failure, for which there is ``method="exact"``. The proof is in :doc:`/proofs/guaranteed_bounds`,

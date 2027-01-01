@@ -35,6 +35,7 @@ model.qf(0.5)       # quantile (median here); nan for p outside [0, 1]
 model.mean(); model.var(); model.moment(1)
 model.cb(10, alpha_ci=0.05)               # Wald bounds on sf at x=10
 model.cb(10, alpha_ci=0.05, method="lr")  # likelihood-ratio: better for small n
+model.cb(10, method="guaranteed", random_state=1)  # Weibull only: holds AT LEAST its level, at any n; about twice as wide
 model.bound_check(10, on="sf", alpha_ci=0.05)  # confirms that bound by a refit
 model.aic(); model.bic(); model.neg_ll()  # fit diagnostics
 model.plot()        # probability plot with the empirical overlay
