@@ -3658,7 +3658,15 @@ Other measures
      - Does a climb with halved steps reach it?
      - Is the fit in hand it?
      - In the code and the guide
-   * - Weibull, LogNormal, LogLogistic, Normal, Logistic, Gumbel, GumbelLEV, with ``how="MPS"``
+   * - Weibull, with ``how="MPS"``
+     - Failures at two different ages or more, and any censored units, with no window
+     - MPS
+     - Exact condition, *proven*: :doc:`Theorem 6 </proofs/other_measures>`, :doc:`Theorem 7 </proofs/other_measures>`, :doc:`Theorem 2 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 3 </Proofs That a Fit Has a Solution>`
+     - One, *proven*: :doc:`Theorem 6 </proofs/other_measures>`, :doc:`Theorem 1 </Proofs That a Fit Has a Solution>`
+     - Open
+     - At the fit, *worked out, not checked by Lean*: :doc:`Theorem 6 </proofs/other_measures>`, :doc:`Theorem 5 </Proofs That a Fit Has a Solution>`
+     - ``univariate/parametric/fitters/spacings_proof.py``
+   * - LogNormal, LogLogistic, Normal, Logistic, Gumbel, GumbelLEV, with ``how="MPS"``
      - Failures at two different ages or more, and any censored units, with no window
      - MPS
      - Exact condition, *worked out, not checked by Lean*: :doc:`Theorem 6 </proofs/other_measures>`, :doc:`Theorem 7 </proofs/other_measures>`, :doc:`Theorem 2 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 3 </Proofs That a Fit Has a Solution>`
@@ -3706,13 +3714,37 @@ Other measures
      - Open
      - Open
      - ``univariate/parametric/fitters/spacings_proof.py``
-   * - Weibull, LogNormal, LogLogistic, with ``how="MPS"`` and an offset
+   * - Weibull, with ``how="MPS"`` and an offset
+     - Any censored units, with no window; and a unit known to have failed between two ages that are both later than the first age by which one had failed, as three different ages of failure show
+     - MPS
+     - Exact condition, *proven*: :doc:`Theorem 11 </proofs/other_measures>`, :doc:`Theorem 12 </proofs/other_measures>`
+     - Open
+     - Open
+     - At the fit, *proven*: :doc:`Theorem 13 </proofs/other_measures>`, :doc:`Theorem 5 </Proofs That a Fit Has a Solution>` (On request, where there is a best answer (``maximum_check()``, about a second))
+     - ``univariate/parametric/fitters/offset_spacings.py``
+   * - LogNormal, LogLogistic, with ``how="MPS"`` and an offset
      - Any censored units, with no window; and a unit known to have failed between two ages that are both later than the first age by which one had failed, as three different ages of failure show
      - MPS
      - Exact condition, *worked out, not checked by Lean*: :doc:`Theorem 11 </proofs/other_measures>`, :doc:`Theorem 12 </proofs/other_measures>`
      - Open
      - Open
      - At the fit, *worked out, not checked by Lean*: :doc:`Theorem 13 </proofs/other_measures>`, :doc:`Theorem 5 </Proofs That a Fit Has a Solution>` (On request, where there is a best answer (``maximum_check()``, about a second))
+     - ``univariate/parametric/fitters/offset_spacings.py``
+   * - Weibull, with ``how="MPS"`` and an offset
+     - No window, and no unit known to have failed between two ages that are both later than the first age by which one had failed
+     - MPS
+     - None on some data, *argued*
+     - Open
+     - Open
+     - Open
+     - ``univariate/parametric/fitters/offset_spacings.py``
+   * - LogNormal, LogLogistic, with ``how="MPS"`` and an offset
+     - No window, and no unit known to have failed between two ages that are both later than the first age by which one had failed
+     - MPS
+     - None on some data, *argued*
+     - Open
+     - Open
+     - Open
      - ``univariate/parametric/fitters/offset_spacings.py``
    * - Weibull, Gumbel, GumbelLEV, Normal, LogNormal, Logistic, LogLogistic, with ``how="MPS"`` and windows
      - One window for all the units or one of its own for each, any censored units, with no offset and no parameter held
@@ -3730,7 +3762,15 @@ Other measures
      - Open
      - Open
      -
-   * - Weibull, LogNormal, LogLogistic, Normal, Logistic, Gumbel, GumbelLEV, with ``how="MSE"``
+   * - Weibull, with ``how="MSE"``
+     - The first age is that of a failure, and there are failures at two different ages or more
+     - MSE
+     - Enough, *proven*: :doc:`Theorem 16 </proofs/other_measures>`
+     - More than one, the most not known, *argued*
+     - Open
+     - At the fit, *proven*: :doc:`Theorem 18 </proofs/other_measures>` (up to 500 plotted ages as it is fitted; more on request)
+     - ``univariate/parametric/fitters/squares_proof.py``
+   * - LogNormal, LogLogistic, Normal, Logistic, Gumbel, GumbelLEV, with ``how="MSE"``
      - The first age is that of a failure, and there are failures at two different ages or more
      - MSE
      - Enough, *worked out, not checked by Lean*: :doc:`Theorem 16 </proofs/other_measures>`
@@ -3762,7 +3802,15 @@ Other measures
      - Open
      - Open
      -
-   * - Normal, Logistic, Gumbel, GumbelLEV, Uniform, LogNormal, Gamma, InverseGaussian, Beta, Weibull, LogLogistic, Exponential, Rayleigh, with ``how="MOM"``
+   * - Weibull, with ``how="MOM"``
+     - Failures
+     - MOM
+     - Exact condition, *proven*: :doc:`Theorem 4 </proofs/other_measures>`
+     - One, *proven*: :doc:`Theorem 4 </proofs/other_measures>`
+     - Open
+     - At the fit, *argued*
+     - ``univariate/parametric/fitters/moments_proof.py``
+   * - Normal, Logistic, Gumbel, GumbelLEV, Uniform, LogNormal, Gamma, InverseGaussian, Beta, LogLogistic, Exponential, Rayleigh, with ``how="MOM"``
      - Failures
      - MOM
      - Exact condition, *worked out, not checked by Lean*: :doc:`Theorem 4 </proofs/other_measures>`
@@ -3949,11 +3997,17 @@ Other measures
 
 *What the data need for a best answer to exist*
 
-- **Weibull, LogNormal, LogLogistic, Normal, Logistic, Gumbel, GumbelLEV, with how="MPS"** (Failures at two different ages or more, and any censored units, with no window)
+- **Weibull, with how="MPS"** (Failures at two different ages or more, and any censored units, with no window)
 
-  - *Exactly when:* (*worked out, not checked by Lean*: :doc:`Theorem 6 </proofs/other_measures>`, :doc:`Theorem 7 </proofs/other_measures>`, :doc:`Theorem 2 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 3 </Proofs That a Fit Has a Solution>`) Failures at two different ages. Or failures at one age alone, with a unit found failed before that age, still running after it, or failed in an interval that ends before it or starts after it. Without an exact failure: that no one age explains every unit. Where there is no interval and a single failure, or no exact failure at all and some unit found failed is younger than some still running, the units found failed must also have a higher mean log age than those still running (a single failure counts among both): the mean age itself for the Normal, Logistic, Gumbel and GumbelLEV. (With every row at one age and no two failures tied, a single failure for example, a whole line of answers are equally good, and the fit is refused.)
+  - *Exactly when:* (*proven*: :doc:`Theorem 6 </proofs/other_measures>`, :doc:`Theorem 7 </proofs/other_measures>`, :doc:`Theorem 2 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 3 </Proofs That a Fit Has a Solution>`) Failures at two different ages. Or failures at one age alone, with a unit found failed before that age, still running after it, or failed in an interval that ends before it or starts after it. Without an exact failure: that no one age explains every unit. Where there is no interval and a single failure, or no exact failure at all and some unit found failed is younger than some still running, the units found failed must also have a higher mean log age than those still running (a single failure counts among both). (With every row at one age and no two failures tied, a single failure for example, a whole line of answers are equally good, and the fit is refused.)
   - *Just enough:* ``sp.Weibull.fit([4, 5], how="MPS")``
   - *Just short:* ``sp.Weibull.fit([4, 5], c=[0, -1], how="MPS")``
+
+- **LogNormal, LogLogistic, Normal, Logistic, Gumbel, GumbelLEV, with how="MPS"** (Failures at two different ages or more, and any censored units, with no window)
+
+  - *Exactly when:* (*worked out, not checked by Lean*: :doc:`Theorem 6 </proofs/other_measures>`, :doc:`Theorem 7 </proofs/other_measures>`, :doc:`Theorem 2 </Proofs That a Fit Has a Solution>`, :doc:`Theorem 3 </Proofs That a Fit Has a Solution>`) Failures at two different ages. Or failures at one age alone, with a unit found failed before that age, still running after it, or failed in an interval that ends before it or starts after it. Without an exact failure: that no one age explains every unit. Where there is no interval and a single failure, or no exact failure at all and some unit found failed is younger than some still running, the units found failed must also have a higher mean log age than those still running (a single failure counts among both): the mean age itself for the Normal, Logistic, Gumbel and GumbelLEV. (With every row at one age and no two failures tied, a single failure for example, a whole line of answers are equally good, and the fit is refused.)
+  - *Just enough:* ``sp.LogNormal.fit([4, 5], how="MPS")``
+  - *Just short:* ``sp.LogNormal.fit([4, 5], c=[0, -1], how="MPS")``
 
 - **BirnbaumSaunders, with how="MPS"** (Failures alone, or with censored units, with no window)
 
@@ -3983,22 +4037,45 @@ Other measures
   - *Enough:* (*argued*) Failures at two different ages.
   - *Just enough:* ``sp.Gamma.fit([4, 5], how="MPS")``
 
-- **Weibull, LogNormal, LogLogistic, with how="MPS" and an offset** (Any censored units, with no window; and a unit known to have failed between two ages that are both later than the first age by which one had failed, as three different ages of failure show)
+- **Weibull, with how="MPS" and an offset** (Any censored units, with no window; and a unit known to have failed between two ages that are both later than the first age by which one had failed, as three different ages of failure show)
 
-  - *Exactly when:* (*worked out, not checked by Lean*: :doc:`Theorem 11 </proofs/other_measures>`, :doc:`Theorem 12 </proofs/other_measures>`) The first failure is not tied, or a unit is known to have failed by an age before it; and some member spaces the data better than the best law that the family tends to as the offset falls without bound (a Gumbel, Normal or Logistic). It does on data skewed to the right, and the fit is compared with that law.
+  - *Exactly when:* (*proven*: :doc:`Theorem 11 </proofs/other_measures>`, :doc:`Theorem 12 </proofs/other_measures>`) The first failure is not tied, or a unit is known to have failed by an age before it; and some member spaces the data at least as well as the best law that the family tends to as the offset falls without bound (a Gumbel). It does on data skewed to the right, and the fit is compared with that law.
   - *Just enough:* ``sp.Weibull.fit([10, 11, 13, 17, 27.5, 48], how="MPS", offset=True)``
   - *Just short:* ``sp.Weibull.fit([4, 4, 7, 9, 12, 15], how="MPS", offset=True)``
+
+- **LogNormal, LogLogistic, with how="MPS" and an offset** (Any censored units, with no window; and a unit known to have failed between two ages that are both later than the first age by which one had failed, as three different ages of failure show)
+
+  - *Exactly when:* (*worked out, not checked by Lean*: :doc:`Theorem 11 </proofs/other_measures>`, :doc:`Theorem 12 </proofs/other_measures>`) The first failure is not tied, or a unit is known to have failed by an age before it; and some member spaces the data at least as well as the best law that the family tends to as the offset falls without bound (a Normal or Logistic). It does on data skewed to the right, and the fit is compared with that law.
+  - *Just enough:* ``sp.LogNormal.fit([10, 11, 13, 17, 27.5, 48], how="MPS", offset=True)``
+  - *Just short:* ``sp.LogNormal.fit([4, 4, 7, 9, 12, 15], how="MPS", offset=True)``
+
+- **Weibull, with how="MPS" and an offset** (No window, and no unit known to have failed between two ages that are both later than the first age by which one had failed)
+
+  - *There is none where:* (*proven*: :doc:`Theorem 34 </proofs/other_measures>`) The failures at known ages are at one age alone after that first one, the first is not tied, and either one unit or more speaks for a farther offset, as a second failure at the later age does, and none speaks for a nearer one or says anything of an age before the first; or one or more speaks for a nearer one, as a unit still running after the later age does, and none for a farther. One failure at each of two ages alone leaves every offset with a best answer, all equally good.
+  - *Just short:* ``sp.Weibull.fit([4, 5, 5], how="MPS", offset=True)``, ``sp.Weibull.fit([4, 5, 7], c=[0, 0, 1], how="MPS", offset=True)``
+
+- **LogNormal, LogLogistic, with how="MPS" and an offset** (No window, and no unit known to have failed between two ages that are both later than the first age by which one had failed)
+
+  - *There is none where:* (*worked out, not checked by Lean*: :doc:`Theorem 34a </proofs/other_measures>`) The failures at known ages are at one age alone after that first one, the first is not tied, and either one unit or more speaks for a farther offset, as a second failure at the later age does, and none speaks for a nearer one or says anything of an age before the first; or one or more speaks for a nearer one, as a unit still running after the later age does, and none for a farther. One failure at each of two ages alone leaves every offset with a best answer, all equally good.
+  - *Just short:* ``sp.LogLogistic.fit([4, 5, 5], how="MPS", offset=True)``, ``sp.LogNormal.fit([4, 5, 7], c=[0, 0, 1], how="MPS", offset=True)``
 
 - **The other fits with how="MPS"** (Other families, windows and options)
 
   - *Still refused by a count:* all
 
-- **Weibull, LogNormal, LogLogistic, Normal, Logistic, Gumbel, GumbelLEV, with how="MSE"** (The first age is that of a failure, and there are failures at two different ages or more)
+- **Weibull, with how="MSE"** (The first age is that of a failure, and there are failures at two different ages or more)
 
-  - *Enough:* (*worked out, not checked by Lean*: :doc:`Theorem 16 </proofs/other_measures>`) The plotted chances of failure are not the same at every age, and that at the first age is above 0, as it is where that age is a failure's.
-  - *There is none where:* (*worked out, not checked by Lean*: :doc:`Theorem 16 </proofs/other_measures>`) The plotted chances are the same, above 0, at two ages or more; or 0 at every age but the last. With units withdrawn before the first failure and later points it depends on the ages, taken as their logs for the LogNormal, LogLogistic and Weibull. There is a best answer for every GumbelLEV; and where the step from the first age with a chance above 0 to the next is less than 1.414 times (Normal, LogNormal) or twice (Logistic, LogLogistic) the step up to it from the age before. Otherwise the fit is compared with the law that has all of its mass at that failure.
+  - *Enough:* (*proven*: :doc:`Theorem 16 </proofs/other_measures>`) The plotted chances of failure are not the same at every age, and that at the first age is above 0, as it is where that age is a failure's.
+  - *There is none where:* (*proven*: :doc:`Theorem 16 </proofs/other_measures>`) The plotted chances are the same, above 0, at two ages or more; or 0 at every age but the last. With units withdrawn before the first failure and later points there is none exactly if the step at that failure (a chance of 0 before it, the plotted one at it and 1 after it) is nearer the points than every Weibull is. The fit is compared with that step.
   - *Just enough:* ``sp.Weibull.fit([4, 5], how="MSE")``
   - *Just short:* ``sp.Weibull.fit([4, 5], c=[-1, 1], how="MSE")``
+
+- **LogNormal, LogLogistic, Normal, Logistic, Gumbel, GumbelLEV, with how="MSE"** (The first age is that of a failure, and there are failures at two different ages or more)
+
+  - *Enough:* (*worked out, not checked by Lean*: :doc:`Theorem 16 </proofs/other_measures>`) The plotted chances of failure are not the same at every age, and that at the first age is above 0, as it is where that age is a failure's.
+  - *There is none where:* (*worked out, not checked by Lean*: :doc:`Theorem 16 </proofs/other_measures>`) The plotted chances are the same, above 0, at two ages or more; or 0 at every age but the last. With units withdrawn before the first failure and later points it depends on the ages, taken as their logs for the LogNormal and LogLogistic. There is a best answer for every GumbelLEV; and where the step from the first age with a chance above 0 to the next is less than 1.414 times (Normal, LogNormal) or twice (Logistic, LogLogistic) the step up to it from the age before. Otherwise the fit is compared with the law that has all of its mass at that failure.
+  - *Just enough:* ``sp.LogNormal.fit([4, 5], how="MSE")``
+  - *Just short:* ``sp.LogNormal.fit([4, 5], c=[-1, 1], how="MSE")``
 
 - **Exponential, Rayleigh, with how="MSE"** (Any that it takes)
 
@@ -4015,11 +4092,17 @@ Other measures
 
   - *Still refused by a count:* all
 
-- **Normal, Logistic, Gumbel, GumbelLEV, Uniform, LogNormal, Gamma, InverseGaussian, Beta, Weibull, LogLogistic, Exponential, Rayleigh, with how="MOM"** (Failures)
+- **Weibull, with how="MOM"** (Failures)
 
-  - *Exactly when:* (*worked out, not checked by Lean*: :doc:`Theorem 4 </proofs/other_measures>`) Two different ages; one for the Exponential and the Rayleigh.
+  - *Exactly when:* (*proven*: :doc:`Theorem 4 </proofs/other_measures>`) Two different ages.
   - *Just enough:* ``sp.Weibull.fit([4, 5], how="MOM")``
   - *Just short:* ``sp.Weibull.fit([4, 4], how="MOM")``
+
+- **Normal, Logistic, Gumbel, GumbelLEV, Uniform, LogNormal, Gamma, InverseGaussian, Beta, LogLogistic, Exponential, Rayleigh, with how="MOM"** (Failures)
+
+  - *Exactly when:* (*worked out, not checked by Lean*: :doc:`Theorem 4 </proofs/other_measures>`) Two different ages; one for the Exponential and the Rayleigh.
+  - *Just enough:* ``sp.Gamma.fit([4, 5], how="MOM")``
+  - *Just short:* ``sp.Gamma.fit([4, 4], how="MOM")``
 
 - **BirnbaumSaunders, with how="MOM"** (Failures)
 
@@ -4108,6 +4191,36 @@ Other measures
   - *Just short:* ``sp.LogNormalAFT.fit([4, 5], [0, 1], how="MOM")``
 
 *What Lean has checked*
+
+- **Weibull, with how="MPS"** (Failures at two different ages or more, and any censored units, with no window)
+
+  - *Is there a best answer?* ``spacings_best_iff``, ``spacings_one_failure_iff``, ``spacings_one_failure_exists_iff``, ``spacings_line``
+  - *How many peaks?* ``spacings_only_peak``, ``spacings_top_is_best``
+  - *Is the fit in hand it?* In part only. Lean has a rule by which four slopes say how far a fit can be from the best (``spacings_gap``). The fits that are solved without a search use a rule of their own, which it does not have.
+
+- **Weibull, with how="MPS" and an offset** (Any censored units, with no window; and a unit known to have failed between two ages that are both later than the first age by which one had failed, as three different ages of failure show)
+
+  - *Is there a best answer?* ``offset_spacings_none``, ``offset_spacings_best_iff``
+  - *Is the fit in hand it?* ``ceiling_above``, ``ceiling_concave``, ``piece_bound``, ``offset_spacings_best_by_pieces``
+
+- **Weibull, with how="MPS" and an offset** (No window, and no unit known to have failed between two ages that are both later than the first age by which one had failed)
+
+  - *Which data have none?* ``offset_spacings_farther``, ``offset_spacings_nearer``, ``offset_spacings_two_failures``
+
+- **Weibull, Gumbel, GumbelLEV, Normal, LogNormal, Logistic, LogLogistic, with how="MPS" and windows** (One window for all the units or one of its own for each, any censored units, with no offset and no parameter held)
+
+  - *Is the fit in hand it?* In part only. For the Weibull Lean has that the product is the likelihood of the made up rows (``spacings_is_likelihood``), and so all that it has of a Weibull's likelihood in windows.
+
+- **Weibull, with how="MSE"** (The first age is that of a failure, and there are failures at two different ages or more)
+
+  - *Is there a best answer?* ``weibull_least_iff``, ``weibull_least_of_first``, ``watched_least_of_first``
+  - *Is the fit in hand it?* ``cell_range``, ``cell_parabola``, ``cell_bowl``, ``cell_box``, ``change_between``, ``change_everywhere``, ``weibull_fit_by_cells``
+  - *Which data have none?* ``weibull_none_of_level``, ``weibull_none_of_last``, ``weibull_least_iff_step``
+
+- **Weibull, with how="MOM"** (Failures)
+
+  - *Is there a best answer?* ``moments_fit_iff``
+  - *How many peaks?* ``moments_fit_iff``, ``one_weibull_by_moments``
 
 - **Every family with how="MPP", without an offset** (Any that it takes)
 
