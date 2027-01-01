@@ -3956,7 +3956,7 @@ Other measures
      - Open
      - Open
      - Open
-     - At the fit, *argued* (Where an offset was found with the moments)
+     - At the fit, *worked out, not checked by Lean*: :doc:`Theorem 5 </proofs/moments_offset_windows>` (Where an offset was found with the moments)
      - ``univariate/parametric/fitters/moments_offset_windows.py``, :doc:`Parametric Estimation`
    * - The other fits with ``how="MOM"``
      - Other families, also in windows, and a fixed parameter; and a Weibull where one window lies inside another (that there is an answer is mostly known)

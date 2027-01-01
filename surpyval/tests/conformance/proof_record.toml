@@ -7764,7 +7764,7 @@ examples = [
 ]
 
 [row.proofs]
-existence = ["proofs/moments_offset_windows: Theorem 5"]
+fit = ["proofs/moments_offset_windows: Theorem 5"]
 
 [[row]]
 section = "Other measures"
