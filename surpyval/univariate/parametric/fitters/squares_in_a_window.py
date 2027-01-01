@@ -56,6 +56,7 @@ from surpyval.utils import xcnt_to_xrd
 from surpyval.utils.silent_rows import rows_that_tell
 from surpyval.utils.warnings import ignoring_warnings
 
+from .chance_in_a_window import chance_by_place
 from .spacings_in_a_window import measured
 
 _Array = npt.NDArray[onp.float64]
@@ -106,9 +107,9 @@ def seen_points(dist: Any, data: Any, offset: bool = False) -> Seen:
     """
     x, c, n, t = (data[k] for k in "xcnt")
     if onp.any(onp.isfinite(onp.asarray(t, dtype=float))):
-        rows = measured(dist, data, offset)
+        seen = measured(dist, data, offset)
         x, c, n, t = rows_that_tell(
-            dist, (rows.x, rows.c, rows.n, rows.t), offset
+            dist, (seen.x, seen.c, seen.n, seen.t), offset
         )
     t = onp.asarray(t, dtype=float)
     if not onp.any(onp.isfinite(t)):
@@ -117,8 +118,9 @@ def seen_points(dist: Any, data: Any, offset: bool = False) -> Seen:
         return Seen(ages, chance, -none, none)
     found = []
     for group in _groups(x, c, t):
-        rows = x[group], c[group], n[group], t[group]
-        ages, chance = curve(*rows, windowed=True)
+        ages, chance = curve(
+            x[group], c[group], n[group], t[group], windowed=True
+        )
         start = onp.full(ages.size, onp.min(t[group, 0]))
         end = onp.full(ages.size, onp.max(t[group, 1]))
         found.append(Seen(ages, chance, start, end))
@@ -224,7 +226,9 @@ def chance(dist: Any, seen: Seen, params: Any, gamma: Any = 0.0) -> Any:
     ``gamma``, by each of the ages given its window.
 
     It is worked out from the cumulative hazard, so that a window far out in
-    the tail keeps its digits.
+    the tail keeps its digits; for a Normal, Logistic, LogNormal and
+    LogLogistic in a way that keeps them everywhere
+    (``chance_in_a_window``).
 
     Examples
     --------
@@ -241,6 +245,9 @@ def chance(dist: Any, seen: Seen, params: Any, gamma: Any = 0.0) -> Any:
     ... ).round(6)
     array([ True])
     """
+    exact = chance_by_place(dist, seen.x, seen.start, seen.end, params, gamma)
+    if exact is not None:
+        return exact
     low = dist.support[0]
 
     def hazard(ages: _Array, some: npt.NDArray) -> Any:

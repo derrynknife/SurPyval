@@ -23,14 +23,18 @@ chance of failure given a window :math:`(a, b]` tends to
   y) / s^2`. At :math:`k = 0` it rises evenly. Without an end to the window it
   is :math:`1 - e^{k (y - a)}` for ``k`` below 0, and else 0; and without a
   start :math:`e^{k (y - b)}` for ``k`` above 0, and else 1. Where ``k`` is
-  infinite it is a step.
+  infinite it is a step. With neither (units watched from the start and last
+  seen at 5, beside others from 8 on) it is 1 for ``k`` below 0 and 0 for
+  ``k`` above 0. At :math:`k = 0`, where ``s`` grows and :math:`m / s` tends
+  to a number, it can be any one number, the same for all such points.
 
 For a Normal, a Logistic, a LogNormal and a LogLogistic these are all there
-are, as a sequence of members has one on which ``s``, :math:`m / s` and ``k``
-converge, in the wide sense. So if the answer is nearer the points than every
-step and every tilt, some member is the nearest. :math:`F_w` falls as ``k``
-rises, so over a range of ``k`` it lies between its values at the two ends, and
-halving the ranges settles whether any tilt is as near.
+are (Theorem 35 of :doc:`/proofs/other_measures`), as a sequence of members
+has one on which ``s``, :math:`m / s` and ``k`` converge, in the wide sense. So
+if the answer is nearer the points than every step and every tilt, some member
+is the nearest. :math:`F_w` falls as ``k`` rises, so over a range of ``k`` on
+one side of 0 it lies between its values at the two ends, and halving the
+ranges settles whether any tilt is as near.
 """
 
 from __future__ import annotations
@@ -42,19 +46,12 @@ import numpy.typing as npt
 from scipy import optimize
 
 from .._edge_laws import _GATHER
+from .chance_in_a_window import TOLD
 from .concave import family_of
 from .squares_in_a_window import Seen
 
 _Array = npt.NDArray[np.float64]
 
-#: The families whose limits in windows are the steps and the tilts, and
-#: whether they are laws of the log of the age
-_TILTED = {
-    "Normal_": False,
-    "Logistic_": False,
-    "LogNormal_": True,
-    "LogLogistic_": True,
-}
 #: How often the ranges of ``k`` are halved, and how many are left at most
 _HALVED, _LEFT = 60, 4000
 #: Sums of squares that differ by less than this are as good
@@ -97,9 +94,9 @@ def nearest_edge(dist: Any, seen: Seen, reached: float) -> "Edge | None":
     if family not in _GATHER or seen.x.size == 0:
         return None
     squares, what = nearest_step(seen)
-    if family not in _TILTED:
+    if family not in TOLD:
         return Edge(squares, what, False)
-    logs = _TILTED[family]
+    logs = TOLD[family]
     k, tilted, settled = _nearest_tilt(seen, logs, min(squares, reached))
     if tilted < squares:
         squares, what = tilted, _tilt_is(k, logs)
@@ -134,10 +131,14 @@ def _tilt_is(k: float, logs: bool) -> str:
     return "the hazard is the same at every age (an Exponential)"
 
 
-def _tilted(seen: Seen, k: _Array) -> _Array:
+def _tilted(
+    seen: Seen, k: _Array, side: "npt.NDArray | None" = None
+) -> _Array:
     """The chances under the tilts ``k``, a row each. The ages are from the
-    last one and in units of their range."""
-    y, _, a, b = seen
+    last one and in units of their range. With ``side`` they are those to
+    which the chances tend as ``k`` is reached from above (1) or below (-1):
+    these differ at 0, for points with neither a start nor an end."""
+    y, p, a, b = seen
     k = k[:, None]
     up, down = np.maximum(k, 0.0), np.maximum(-k, 0.0)
     with np.errstate(all="ignore"):
@@ -158,6 +159,13 @@ def _tilted(seen: Seen, k: _Array) -> _Array:
         )
         even = np.where(begun, (y - a) / np.where(ended, b - a, np.inf), 1.0)
     out = np.where(k > 0, if_up, np.where(k < 0, if_down, even))
+    free = ~(begun | ended)
+    if np.any(free):
+        # (at 0 any one number, and so the nearest: the mean)
+        level = np.full(k.shape, np.mean(p[free]))
+        to = np.sign(k) if side is None else side[:, None]
+        level = np.where(to > 0, 0.0, np.where(to < 0, 1.0, level))
+        out = np.where(free, level, out)
     out = np.where(np.isposinf(k), 0.0, np.where(np.isneginf(k), 1.0, out))
     return np.where(y >= b, 1.0, np.where(y <= a, 0.0, out))
 
@@ -184,7 +192,9 @@ def _nearest_tilt(
         return np.sum((_tilted(seen, k_of(u)) - p) ** 2, axis=1)
 
     low, high = np.linspace(-1, 1, 65)[:-1], np.linspace(-1, 1, 65)[1:]
-    at, least, settled = 0.0, np.inf, False
+    # (0 itself, where such points can have any one chance, and then the ranges
+    # on either side of it)
+    at, least, settled = 0.0, float(squares(np.zeros(1))[0]), False
     for _ in range(_HALVED):
         middle = 0.5 * (low + high)
         values = squares(middle)
@@ -192,7 +202,8 @@ def _nearest_tilt(
         if values[k] < least:
             at, least = float(middle[k]), float(values[k])
         # (the chance falls as k rises)
-        top, bottom = _tilted(seen, k_of(low)), _tilted(seen, k_of(high))
+        side = np.where(high > 0, 1, -1)
+        top, bottom = (_tilted(seen, k_of(u), side) for u in (low, high))
         off = np.maximum(np.maximum(bottom - p, p - top), 0.0)
         nearest = min(least, below)
         keep = np.sum(off**2, axis=1) < nearest - (1e-7 * nearest + _NOTHING)

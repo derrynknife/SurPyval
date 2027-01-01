@@ -270,6 +270,8 @@ class _Plane:
         rho, by ``beta`` between two."""
         a, first = self.points.a, self.first
         lone = np.isneginf(a)
+        one: Any
+        two: Any
         with np.errstate(all="ignore"):
             size = np.where(lone, 1.0, to - np.where(lone, 0.0, a))
             one = size * _slope(low * size), size * _slope(high * size)
@@ -401,10 +403,12 @@ class _Plane:
             for hs, own, end, share in zip((h0, h1), rho, sigma, shares)
         )
         # ... and with ``h`` and ``rho``, and falls as ``sigma`` rises
-        other = [
-            self._given(hs, own, end, np.minimum(own - end, 0.0))
-            for hs, own, end in zip((h0, h1), rho, sigma[::-1])
-        ]
+        with np.errstate(invalid="ignore"):
+            # (no number where both round to 0, and then neither counts)
+            other = [
+                self._given(hs, own, end, np.minimum(own - end, 0.0))
+                for hs, own, end in zip((h0, h1), rho, sigma[::-1])
+            ]
         lower = np.fmax(lower, other[0])
         upper = np.fmin(upper, np.fmin(other[1], 1.0))
         return (
@@ -463,8 +467,8 @@ class _Plane:
 
     def _without_an_end(self, h: Any, beta: Any) -> Any:
         """Of ``1 - exp(-h rho)``."""
-        logs = self._log_rhos(*beta, self.points.y)
-        r1, r2 = self._slopes(*beta, self.points.y)
+        logs = self._log_rhos(beta[0], beta[1], self.points.y)
+        r1, r2 = self._slopes(beta[0], beta[1], self.points.y)
         rho = np.exp(logs[0]), np.exp(logs[1])
         D = h[0] * rho[0], h[1] * rho[1]
         out = np.exp(-D[1]), np.exp(-D[0])
@@ -482,8 +486,8 @@ class _Plane:
         ``k`` being ``_log_share``."""
         parts = []
         for to in (self.points.y, self._end):
-            logs = self._log_rhos(*beta, to)
-            r1, r2 = self._slopes(*beta, to)
+            logs = self._log_rhos(beta[0], beta[1], to)
+            r1, r2 = self._slopes(beta[0], beta[1], to)
             rho = np.exp(logs[0]), np.exp(logs[1])
             D = h[0] * rho[0], h[1] * rho[1]
             k1 = _slope(D[0]), _slope(D[1])
@@ -538,14 +542,15 @@ class _Plane:
         D, more = between(y, a), between(b, y)
         with np.errstate(all="ignore"):
 
-            def given(top: _Array, after: _Array) -> _Array:
+            def given(top: _Array, after: _Array, none: float) -> _Array:
+                # (``none`` where the hazard rounds to 0)
                 by = -np.expm1(-(top + after))
                 out = -np.expm1(-top)
-                return np.where(
-                    self.ended & (out > 0), out / np.where(by > 0, by, 1), out
-                )
+                over = np.where(out > 0, out / np.where(by > 0, by, 1), none)
+                return np.where(self.ended, over, out)
 
-            low, high = given(D[0], more[1]), given(D[1], more[0])
+            low = given(D[0], more[1], 0.0)
+            high = given(D[1], more[0], 1.0)
             # ``F`` rises with ``H(b) - H(a)`` and with ``rho / sigma``
             whole = between(b, a)
             shares = self._log_share_of_end(b1), self._log_share_of_end(b0)
@@ -886,7 +891,11 @@ def _look(
             done[small] = bound >= floor
             # Cut along the side that costs more
             along = parts[0] + parts[2] >= parts[1] + parts[3]
-            first[small] = np.where(np.isfinite(bound), along, first[small])
+            # (or, where the slopes have no bound, the one that is longer)
+            wide = (h1 - h0)[small] > (b1 - b0)[small] * np.maximum(
+                h1[small], 1e-3
+            )
+            first[small] = np.where(np.isfinite(bound), along, wide)
             lower = there < value[small]
             value[small] = np.minimum(there, value[small])
             k = np.flatnonzero(small)[lower]
