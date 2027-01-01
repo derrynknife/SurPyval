@@ -1,8 +1,43 @@
 Changelog
 =========
 
-v0.37 (unreleased)
-------------------
+v0.37 (2 January 2027)
+----------------------
+
+**Upgrading from 0.36.** Most fits are as they were. These are the changes that can ask
+something of your code; each is described below.
+
+- **More data proven to have no best fit are refused** with a ``NoFiniteMaximumError``, a
+  ``ValueError``, where a fit warned or said nothing: fits with an offset that have no peak,
+  some Gompertz, Logistic and LogLogistic fits of truncated data, ``PromotionTime``, some
+  copulas, repair models and growth models, and a ``GeneralizedGamma`` or ``ExpoWeibull`` with
+  censored rows. ``Turnbull.fit`` refuses truncated data that have no best curve, and a
+  probability plot through its curve refuses those that have many. ``rba()`` refuses inspection
+  data.
+- **A fit that had stopped at the lower of two peaks now gives the higher**, mostly on truncated
+  data or with an offset. Its estimates change, always to a higher likelihood.
+- **These give other numbers by default**: probability plots (``how="MPP"``, ``plot()``) where
+  failures are tied, as they use Fleming-Harrington's plotting positions; and the survival of
+  the non-parametric ``CompetingRisks``, which is Kaplan-Meier's. Each entry says how to have the
+  earlier numbers.
+- **Weighted data** (``w=``): the bounds of non-parametric curves and of a ``CoxPH``'s curves are
+  wider where they were too narrow, and a fit with no more different units than parameters has
+  no standard errors.
+- **A distribution or fitter class of your own** says ``"not proven"`` at most, as SurPyval's
+  proofs are about its own formulas. A good ``Beta4`` fit can say ``"local maximum"``.
+- **Fit again, or compute again, if you used:**
+
+  - a regression with a Gompertz baseline on data truncated on both sides;
+  - a copula on pairs with truncation (``tl``, ``tr``), or far out in the tails of a margin;
+  - a two-clock or service-ageing fit with units found failed that entered late;
+  - a joint model with items still running that have a ``tr``;
+  - a Bayesian fit with a unit that entered late at a steep hazard, or was seen only because it
+    failed early; or PyMC 5 with a ``Gamma`` and censored units;
+  - a proportional odds or proportional hazards model with a covariate far from 0: its standard
+    errors and bounds;
+  - the bounds of a ``Turnbull`` curve where units were withdrawn early, or pivotal bounds after
+    a probability plot that shows the running units;
+  - ``mean()`` of a model whose parameters were changed by hand after the fit.
 
 **Added.**
 
