@@ -97,11 +97,12 @@ def nearest_edge(dist: Any, seen: Seen, reached: float) -> "Edge | None":
     if family not in TOLD:
         return Edge(squares, what, False)
     logs = TOLD[family]
-    k, tilted, settled = _nearest_tilt(seen, logs, min(squares, reached))
+    # (as near to nine digits)
+    near = reached + 1e-9 * max(reached, 0.0) + _NOTHING
+    k, tilted, none_below = _nearest_tilt(seen, logs, min(squares, near))
     if tilted < squares:
         squares, what = tilted, _tilt_is(k, logs)
-    more = 1e-9 * max(reached, 0.0) + _NOTHING
-    return Edge(squares, what, settled and squares > reached + more)
+    return Edge(squares, what, squares > near and none_below >= near)
 
 
 def nearest_step(seen: Seen) -> "tuple[float, str]":
@@ -111,6 +112,7 @@ def nearest_step(seen: Seen) -> "tuple[float, str]":
     found = []
     for at in np.unique(x):
         F = np.where((x > at) | (x >= end) | (start >= at), 1.0, 0.0)
+        F[x <= start] = 0.0
         here = (x == at) & (x < end) & (x > start)
         if np.any(here):
             F[here] = np.mean(p[here])
@@ -131,33 +133,54 @@ def _tilt_is(k: float, logs: bool) -> str:
     return "the hazard is the same at every age (an Exponential)"
 
 
+def apart(u: Any, v: Any, logs: bool) -> Any:
+    """``u - v`` or, with ``logs``, ``log(u / v)``, to the last digits also
+    where the two are nearly the same."""
+    with np.errstate(all="ignore"):
+        if not logs:
+            return u - v
+        near = np.abs(u - v) < 0.5 * v
+        return np.where(near, np.log1p((u - v) / v), np.log(u) - np.log(v))
+
+
+class _Spans(NamedTuple):
+    """The points by how far each is from the ends of its window, over the
+    range of the ages."""
+
+    p: _Array
+    #: From the start to the age, from the age to the end, and the window
+    since: _Array
+    till: _Array
+    span: _Array
+
+
 def _tilted(
-    seen: Seen, k: _Array, side: "npt.NDArray | None" = None
+    spans: _Spans, k: _Array, side: "npt.NDArray | None" = None
 ) -> _Array:
-    """The chances under the tilts ``k``, a row each. The ages are from the
-    last one and in units of their range. With ``side`` they are those to
-    which the chances tend as ``k`` is reached from above (1) or below (-1):
-    these differ at 0, for points with neither a start nor an end."""
-    y, p, a, b = seen
+    """The chances under the tilts ``k``, a row each. With ``side`` they are
+    those to which the chances tend as ``k`` is reached from above (1) or
+    below (-1): these differ at 0, for points with neither a start nor an
+    end."""
+    p, since, till, span = spans
     k = k[:, None]
     up, down = np.maximum(k, 0.0), np.maximum(-k, 0.0)
     with np.errstate(all="ignore"):
-        begun, ended = np.isfinite(a), np.isfinite(b)
+        begun, ended = np.isfinite(since), np.isfinite(till)
         # (each from the end that the law leans on, so that nothing overflows)
         if_up = np.where(
             ended,
-            np.exp(-up * (b - y))
-            * np.where(begun, np.expm1(-up * (y - a)), -1.0)
-            / np.where(begun, np.expm1(-up * (b - a)), -1.0),
+            np.exp(-up * till)
+            * np.where(begun, np.expm1(-up * since), -1.0)
+            / np.where(begun, np.expm1(-up * span), -1.0),
             0.0,
         )
         if_down = np.where(
             begun,
-            np.expm1(-down * (y - a))
-            / np.where(ended, np.expm1(-down * (b - a)), -1.0),
+            np.expm1(-down * since)
+            / np.where(ended, np.expm1(-down * span), -1.0),
             1.0,
         )
-        even = np.where(begun, (y - a) / np.where(ended, b - a, np.inf), 1.0)
+        even = np.where(begun, since / np.where(ended, span, np.inf), 1.0)
     out = np.where(k > 0, if_up, np.where(k < 0, if_down, even))
     free = ~(begun | ended)
     if np.any(free):
@@ -167,61 +190,60 @@ def _tilted(
         level = np.where(to > 0, 0.0, np.where(to < 0, 1.0, level))
         out = np.where(free, level, out)
     out = np.where(np.isposinf(k), 0.0, np.where(np.isneginf(k), 1.0, out))
-    return np.where(y >= b, 1.0, np.where(y <= a, 0.0, out))
+    return np.where(till <= 0, 1.0, np.where(since <= 0, 0.0, out))
 
 
 def _nearest_tilt(
     seen: Seen, logs: bool, below: float
-) -> "tuple[float, float, bool]":
+) -> "tuple[float, float, float]":
     """The ``k`` of the nearest tilt to the points and its sum of squares, and
-    whether it is settled that no other is nearer than both it and
-    ``below``."""
+    a number that the sum of squares of no tilt is below: ``below`` where that
+    can be shown."""
     x, p, a, b = seen
     if logs:
-        with np.errstate(divide="ignore", invalid="ignore"):
-            x, a, b = (np.log(np.maximum(v, 0.0)) for v in (x, a, b))
-    last, wide = np.max(x), float(np.ptp(x)) or 1.0
-    seen = Seen((x - last) / wide, p, (a - last) / wide, (b - last) / wide)
+        x, a, b = (np.maximum(v, 0.0) for v in (x, a, b))
+    wide = float(apart(np.max(x), np.min(x), logs)) or 1.0
+    two = ((x, a), (b, x), (b, a))
+    spans = _Spans(p, *(apart(*pair, logs) / wide for pair in two))
 
-    def k_of(u: _Array) -> _Array:
-        # from -1 to 1, which are the steps
-        with np.errstate(divide="ignore"):
-            return u / (1.0 - np.abs(u))
-
+    # ``k`` is the hyperbolic sine of ``u``, which halves as well at any size
     def squares(u: _Array) -> _Array:
-        return np.sum((_tilted(seen, k_of(u)) - p) ** 2, axis=1)
+        return np.sum((_tilted(spans, np.sinh(u)) - p) ** 2, axis=1)
 
-    low, high = np.linspace(-1, 1, 65)[:-1], np.linspace(-1, 1, 65)[1:]
+    far = np.r_[np.linspace(8.0, 100.0, 24), np.inf]
+    sides = np.r_[-far[::-1], np.linspace(-8.0, 8.0, 257)[1:-1], far]
+    low, high = sides[:-1], sides[1:]
     # (0 itself, where such points can have any one chance, and then the ranges
     # on either side of it)
-    at, least, settled = 0.0, float(squares(np.zeros(1))[0]), False
+    at, least, known = 0.0, float(squares(np.zeros(1))[0]), -np.inf
+    step = 1.0
     for _ in range(_HALVED):
-        middle = 0.5 * (low + high)
+        middle = np.where(np.isinf(low), high - 100.0, 0.5 * (low + high))
+        middle = np.where(np.isinf(high), low + 100.0, middle)
         values = squares(middle)
         k = int(np.argmin(values))
         if values[k] < least:
             at, least = float(middle[k]), float(values[k])
+            step = min(float(high[k] - low[k]), 1.0)
         # (the chance falls as k rises)
         side = np.where(high > 0, 1, -1)
-        top, bottom = (_tilted(seen, k_of(u), side) for u in (low, high))
+        top, bottom = (_tilted(spans, np.sinh(u), side) for u in (low, high))
         off = np.maximum(np.maximum(bottom - p, p - top), 0.0)
         bound = np.sum(off**2, axis=1)
-        # (either no tilt is as near as ``below``, to the last digit, or the
-        # nearest is known to seven)
+        # (either no tilt is as near as ``below``, or the nearest is known to
+        # seven digits)
         less = least - (1e-7 * least + _NOTHING)
         keep = bound <= below if below < less else bound < less
         if not np.any(keep):
-            settled = True
+            known = min(below, less)
             break
         low, middle, high = low[keep], middle[keep], high[keep]
         if 2 * low.size > _LEFT:
             break
         low, high = np.r_[low, middle], np.r_[middle, high]
-    step = 1.0 / 64.0
-    ends = max(at - step, -1.0 + 1e-12), min(at + step, 1.0 - 1e-12)
     polished = optimize.minimize_scalar(
         lambda u: float(squares(np.array([u]))[0]),
-        bounds=ends,
+        bounds=(at - step, at + step),
         method="bounded",
         options=dict(xatol=1e-12),
     )
@@ -230,4 +252,4 @@ def _nearest_tilt(
     level = float(squares(np.zeros(1))[0])
     if level <= least:
         at, least = 0.0, level
-    return float(k_of(np.array([at]))[0]) / wide, least, settled
+    return float(np.sinh(at)) / wide, least, known

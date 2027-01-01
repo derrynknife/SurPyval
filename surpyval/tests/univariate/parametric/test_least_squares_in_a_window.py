@@ -686,7 +686,9 @@ def test_the_derivatives_are_bounded_next_to_an_even_hazard(name, far):
                 b = plane.points.b * 10 ** rng.uniform(
                     1, 4, plane.points.b.size
                 )
-                plane = proof._Plane(plane.points._replace(b=np.abs(b)))
+                b, old = np.abs(b), plane.points
+                ends = {"till": b - old.y, "span": b - old.a}
+                plane = proof._Plane(old._replace(b=b, **ends))
             y, a, b = plane.points.y, plane.points.a, plane.points.b
             low = np.exp(rng.uniform([-5, -5], [3, 2]))
             high = low * np.exp(rng.random(2))
@@ -1031,3 +1033,104 @@ def test_no_fit_is_called_the_best_that_is_not_below_every_limit(name):
             least = np.min(np.sum((laws - q) ** 2, axis=1))
             assert answer.squares < least
     assert True in seen_all
+
+
+@pytest.mark.parametrize("name", ["Weibull", "Gumbel", "Normal"])
+@pytest.mark.parametrize("count", [400, 520])
+def test_ages_far_apart_still_name_the_limit(name, count):
+    """Ages from 2 to 1e15. Measured from the last one the others were the
+    same number: the Gumbel ended next to an even hazard without a word, and
+    the Normal was called nearer than every limit. With more than 500 ages no
+    fit named any limit but a step."""
+    spread = np.random.default_rng(1).weibull(0.6, count)
+    x = 2 * np.exp(np.r_[spread, 34.0])
+    with pytest.warns(
+        UserWarning, match="same at every|same hazard at|one over the"
+    ):
+        model = getattr(sp, name).fit(x, tl=2, how="MSE")
+    assert model.maximum_exists is not True
+    assert model.maximum_check().status != "proven"
+
+
+def test_the_spans_of_points_are_from_the_ages_as_given():
+    """At a range of 1e15 the distances 0.5 and 0.25 are not lost."""
+    x, a, b = np.array([3, 1e15]), np.array([2.5, 2]), np.array([3.25, 2e15])
+    for name in ("Gumbel", "GumbelLEV", "Weibull"):
+        points = proof.windowed_points(getattr(sp, name), x, [0.2, 0.7], a, b)
+        ends = [x - a, b - x, b - a]
+        if name == "Weibull":
+            ends = [np.log(x / a), np.log(b / x), np.log(b / a)]
+        if name == "GumbelLEV":
+            # (turned round)
+            ends = ends[1], ends[0], ends[2]
+        for own, wanted in zip((points.since, points.till, points.span), ends):
+            np.testing.assert_allclose(own * points.wide, wanted, rtol=1e-14)
+    # ages a second apart, in seconds since 1970
+    x, a = np.array([1.7e9, 1.7e9 + 5]), np.array([1.7e9 - 1, 1.7e9])
+    points = proof.windowed_points(sp.Weibull, x, [0.2, 0.7], a, [INF, INF])
+    wanted = np.array([float(-np.log1p(-1 / 1.7e9)), np.log1p(5 / 1.7e9)])
+    np.testing.assert_allclose(points.since * points.wide, wanted, rtol=1e-13)
+
+
+def test_no_tilt_is_as_near_only_where_that_was_shown():
+    """The nearest tilt was known to seven digits, and the fit was held
+    against it to nine: a Logistic next to a tilt that was not met was called
+    nearer than every limit."""
+    seen = Seen(
+        np.array(
+            [0.19455904403093283, 0.5393659748448193, 0.5393704592425302]
+        ),
+        np.array([0.3462772752635134, 0.5111771515047678, 0.39642667987668]),
+        np.array([0.1945400600540149, 0.5393637505786343, -INF]),
+        np.array([0.1945872890750829, INF, 0.5393718613135459]),
+    )
+    edge = edges.nearest_edge(sp.Logistic, seen, 0.38121002603)
+    assert not edge.none_as_near
+    assert edge.squares == pytest.approx(0.38121002602, abs=1e-11)
+    assert "exponential" in edge.what
+    assert edges.nearest_edge(sp.Logistic, seen, 0.3812).none_as_near
+
+
+def test_the_nearest_tilt_at_every_scale():
+    """Against a dense look of its own."""
+    rng, shown = np.random.default_rng(77), 0
+    rate = np.logspace(-16, 4, 20_001)[:, None]
+    for _ in range(60):
+        count = int(rng.integers(2, 6))
+        scale = 10 ** rng.uniform(0, rng.choice([0.5, 3, 12]), count)
+        x = 1 + rng.random(count) * scale
+        a = np.where(rng.random(count) < 0.3, -INF, x - rng.random() * scale)
+        b = np.where(np.isinf(a), x + scale, x + rng.random(count) * scale)
+        b = np.where(np.isfinite(a) & (rng.random(count) < 0.4), INF, b)
+        p, reached = rng.random(count), rng.uniform(0, 0.6)
+        edge = edges.nearest_edge(sp.Normal, Seen(x, p, a, b), reached)
+        with np.errstate(all="ignore"):
+            down = np.expm1(-rate * (x - a)) / np.expm1(-rate * (b - a))
+            up = np.exp(-rate * (b - x)) * down
+        F = np.r_[np.where(np.isinf(a), 1, down), np.where(b < INF, up, 0)]
+        least = np.min(np.sum((F - p) ** 2, axis=1))
+        shown += edge.none_as_near
+        assert least > reached or not edge.none_as_near
+        if reached > least:
+            assert edge.squares <= least * (1 + 1e-6) + 1e-12
+    assert shown > 5
+
+
+def test_the_same_look_is_made_once(monkeypatch):
+    made = []
+
+    def counted(*args, **keywords):
+        made.append(args)
+        return lowest(*args, **keywords)
+
+    lowest = proof.lowest
+    monkeypatch.setattr(proof, "lowest", counted)
+    proof._looked_up.cache_clear()
+    model = sp.Weibull.fit([3.1, 4.7, 5.9, 8.3], tl=2.5, how="MSE")
+    assert model.maximum_exists and model.maximum_check().status == "proven"
+    assert len(made) == 1
+    # (and what it gave cannot be changed by who asked)
+    seen = points_of([3.1, 4.7, 5.9, 8.3], tl=2.5)
+    proof.answer(sp.Weibull, seen).params[:] = 0
+    assert np.all(proof.answer(sp.Weibull, seen).params > 0)
+    assert len(made) == 1
