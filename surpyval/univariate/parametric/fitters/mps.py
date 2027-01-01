@@ -762,6 +762,106 @@ def _proven_in_a_window(
     }
 
 
+class _Found(NamedTuple):
+    """What a search by spacings found out of its answer."""
+
+    verified: bool
+    #: Whether a parameter runs off, and what has seen it
+    runs: bool
+    toward_limit: "_TowardLimit | None"
+    runs_off: "_RunsOff"
+    #: The law that the product keeps rising towards, where that is proven
+    none: "str | None"
+    #: Why no offset is best, on ages that are too few
+    few: "Verdict | None"
+    #: The law that it rises towards in a window, or with no hazard
+    towards: "str | None"
+    #: The age at which all ranges meet
+    gathers: "float | None"
+
+
+def _warn_of_what_is_wrong(
+    model: "Parametric", res: Any, params: npt.NDArray, found: _Found
+) -> None:
+    """Warn of the one thing that is wrong with the answer, if any is."""
+    dist, offset = model.dist, model.offset
+    toward_limit, runs_off = found.toward_limit, found.runs_off
+    if found.none is not None:
+        warn_no_maximum(
+            f"on these data the {dist.name}'s product of spacings keeps "
+            f"increasing towards {found.none}, which none of its members "
+            "reaches",
+            "The reported parameters are where the search stopped and are "
+            "meaningless",
+            (
+                "give the units that failed at that age as found failed "
+                "between two ages (xl and xr, c=2), or hold the offset, "
+                "fixed={'gamma': value}"
+                if offset
+                else "provide more distinct failure times"
+            ),
+        )
+    elif found.few is not None:
+        _warn_of_few_ages(found.few)
+    elif (
+        not found.verified
+        and found.runs
+        and toward_limit is not None
+        and toward_limit.reached(res)
+    ):
+        toward_limit.warn(params)
+    elif not found.verified and found.runs and runs_off.found:
+        runs_off.warn(params)
+    elif found.towards is not None:
+        # (whatever the search made of it: far out the product is all but
+        # level, and passes for a peak)
+        warn_no_maximum(
+            f"the {dist.name}'s product of spacings keeps increasing towards "
+            f"{found.towards}, which none of its members reaches",
+            "The reported parameters are where the search stopped and are "
+            "meaningless",
+            "the data do not tell the distribution from that law, seen "
+            "through their window: it needs more failures, or a wider window",
+        )
+    elif found.gathers is not None:
+        warn_no_maximum(
+            "every unit failed in a range of ages that ends at "
+            f"{found.gathers:g}, starts there or contains it, so the "
+            f"{dist.name}'s product of spacings keeps increasing towards "
+            "the law with all of its mass there, which none of its members "
+            "reaches",
+            "The reported parameters are where the search stopped and are "
+            "meaningless",
+            "a fit needs a unit whose age at failure is known, or ranges that "
+            "do not all meet at one age",
+        )
+    elif (res.success is False) or (np.isnan(res.x).any()):
+        from surpyval.utils.warnings import caller_stacklevel
+
+        reason = str(res.get("message", "")).rstrip(".")
+        warnings.warn(
+            "MPS FAILED: the maximum product of spacings search found no "
+            "optimum{}; the parameters returned are where it stopped. Try "
+            "alternate estimation method (how='MLE').".format(
+                f" ({reason})" if reason else ""
+            ),
+            UserWarning,
+            stacklevel=caller_stacklevel(),
+        )
+    elif not found.verified:
+        from surpyval.utils.warnings import caller_stacklevel
+
+        warnings.warn(
+            "The maximum product of spacings search did not reach a "
+            "verified optimum of its objective (a point where the "
+            "gradient is zero and the product of spacings curves down in "
+            "every direction); the parameters returned are the best point "
+            "it found: check the fit, or use another method (how='MLE').",
+            UserWarning,
+            stacklevel=caller_stacklevel(),
+        )
+
+
 def mps(model: "Parametric") -> Any:
     """
     MPS: Maximum Product Spacing
@@ -898,78 +998,14 @@ def mps(model: "Parametric") -> Any:
     passes = verified and gap is None and not over.there_is
     wrong = runs_off.by_a_far_offset(res, params) if passes else ""
     verified, runs = verified and not wrong, over.runs or wrong == FALLS
-    if none is not None:
-        warn_no_maximum(
-            f"on these data the {dist.name}'s product of spacings keeps "
-            f"increasing towards {none}, which none of its members reaches",
-            "The reported parameters are where the search stopped and are "
-            "meaningless",
-            (
-                "give the units that failed at that age as found failed "
-                "between two ages (xl and xr, c=2), or hold the offset, "
-                "fixed={'gamma': value}"
-                if offset
-                else "provide more distinct failure times"
-            ),
-        )
-    elif few is not None:
-        _warn_of_few_ages(few)
-    elif (
-        not verified
-        and runs
-        and toward_limit is not None
-        and toward_limit.reached(res)
-    ):
-        toward_limit.warn(params)
-    elif not verified and runs and runs_off.found:
-        runs_off.warn(params)
-    elif towards is not None:
-        # (whatever the search made of it: far out the product is all but
-        # level, and passes for a peak)
-        warn_no_maximum(
-            f"the {dist.name}'s product of spacings keeps increasing towards "
-            f"{towards}, which none of its members reaches",
-            "The reported parameters are where the search stopped and are "
-            "meaningless",
-            "the data do not tell the distribution from that law, seen "
-            "through their window: it needs more failures, or a wider window",
-        )
-    elif gathers is not None:
-        warn_no_maximum(
-            f"every unit failed in a range of ages that ends at {gathers:g}, "
-            f"starts there or contains it, so the {dist.name}'s product of "
-            "spacings keeps increasing towards the law with all of its mass "
-            "there, which none of its members reaches",
-            "The reported parameters are where the search stopped and are "
-            "meaningless",
-            "a fit needs a unit whose age at failure is known, or ranges that "
-            "do not all meet at one age",
-        )
-    elif (res.success is False) or (np.isnan(res.x).any()):
-        from surpyval.utils.warnings import caller_stacklevel
-
-        reason = str(res.get("message", "")).rstrip(".")
-        warnings.warn(
-            "MPS FAILED: the maximum product of spacings search found no "
-            "optimum{}; the parameters returned are where it stopped. Try "
-            "alternate estimation method (how='MLE').".format(
-                f" ({reason})" if reason else ""
-            ),
-            UserWarning,
-            stacklevel=caller_stacklevel(),
-        )
-    elif not verified:
-        from surpyval.utils.warnings import caller_stacklevel
-
-        warnings.warn(
-            "The maximum product of spacings search did not reach a "
-            "verified optimum of its objective (a point where the "
-            "gradient is zero and the product of spacings curves down in "
-            "every direction); the parameters returned are the best point "
-            "it found: check the fit, or use another method (how='MLE').",
-            UserWarning,
-            stacklevel=caller_stacklevel(),
-        )
+    _warn_of_what_is_wrong(
+        model,
+        res,
+        params,
+        _Found(
+            verified, runs, toward_limit, runs_off, none, few, towards, gathers
+        ),
+    )
 
     # (what ``_at_a_scale_of_1`` asks of the search that it makes)
     res.verified_peak = bool(verified)
