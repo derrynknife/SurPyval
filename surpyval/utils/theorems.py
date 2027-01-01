@@ -964,6 +964,21 @@ _FROM_NOTES: "dict[str, dict[str, tuple[InLean, ...]]]" = {
                 "offset_spacings_nearer offset_spacings_level",
             ),
         ),
+        "Theorem 5": (
+            _in_lean(
+                "weibull_of_ages weibull_three_moments same_by_powers "
+                "none_of_one_age moments_met starts_too_late skewed_too_low "
+                "log_is_gumbel logSkew_number logSkew_near skew_by_shape "
+                "skew_ends one_shape_of_skew gamma_of_ages "
+                "gamma_three_moments gamma_numbers logNormal_of_ages "
+                "logNormal_three_moments logNormal_numbers one_cubic_root "
+                "exponential_two_moments rayleigh_two_moments "
+                "weibull_before_first exponential_before_first "
+                "rayleigh_before_first exponential_met rayleigh_met "
+                "two_four_four one_and_three",
+                of="Weibull Exponential Rayleigh Gamma LogNormal",
+            ),
+        ),
         "Theorem 40": (
             _in_lean(
                 "members_are_the_box squares_over_the_box side_of_gumbels "

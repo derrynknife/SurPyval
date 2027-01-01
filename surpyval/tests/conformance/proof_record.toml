@@ -7684,7 +7684,7 @@ just_short = [
 
 [[row]]
 section = "Other measures"
-models = "Weibull, LogNormal, LogLogistic, Gamma, Exponential, Rayleigh, with ``how=\"MOM\"`` and an offset"
+models = "Weibull, LogNormal, Gamma, Exponential, Rayleigh, with ``how=\"MOM\"`` and an offset"
 data = "Failures, without windows"
 measure = "MOM"
 exists = "when proven"
@@ -7701,6 +7701,53 @@ just_enough = [
 ]
 just_short = [
     "sp.Gamma.fit([10, 14, 16, 17, 17.5, 18], how=\"MOM\", offset=True)",
+]
+peaks = "one"
+
+[row.proofs]
+existence = [
+    "proofs/other_measures: Theorem 5",
+]
+peaks = [
+    "proofs/other_measures: Theorem 5",
+]
+
+[row.lean]
+existence = [
+    "weibull_of_ages",
+    "weibull_before_first",
+    "gamma_of_ages",
+    "logNormal_of_ages",
+    "exponential_before_first",
+    "rayleigh_before_first",
+]
+peaks = [
+    "weibull_of_ages",
+    "gamma_of_ages",
+    "logNormal_of_ages",
+    "exponential_two_moments",
+    "rayleigh_two_moments",
+]
+
+[[row]]
+section = "Other measures"
+models = "LogLogistic, with ``how=\"MOM\"`` and an offset"
+data = "Failures, without windows"
+measure = "MOM"
+exists = "when proven"
+needs = "The skewness of the ages is above 0, and the one member with their moments starts before the first failure."
+needs_is = "exact"
+proven = "some"
+on = "Where the moments have a member"
+where = ["univariate/parametric/fitters/moments_proof.py"]
+examples = [
+    "sp.LogLogistic.fit(X, how=\"MOM\", offset=True)",
+]
+just_enough = [
+    "sp.LogLogistic.fit([10, 11, 13, 17, 27.5, 48], how=\"MOM\", offset=True)",
+]
+just_short = [
+    "sp.LogLogistic.fit([10, 14, 16, 17, 17.5, 18], how=\"MOM\", offset=True)",
 ]
 peaks = "one"
 

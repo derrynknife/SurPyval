@@ -3927,7 +3927,15 @@ Other measures
      - Open
      - At the fit, *argued* (Where the likelihood's fit is shown to be the best)
      - ``univariate/parametric/fitters/mom.py``
-   * - Weibull, LogNormal, LogLogistic, Gamma, Exponential, Rayleigh, with ``how="MOM"`` and an offset
+   * - Weibull, LogNormal, Gamma, Exponential, Rayleigh, with ``how="MOM"`` and an offset
+     - Failures, without windows
+     - MOM
+     - Exact condition, *proven*: :doc:`Theorem 5 </proofs/other_measures>`
+     - One, *proven*: :doc:`Theorem 5 </proofs/other_measures>`
+     - Open
+     - At the fit, *argued* (Where the moments have a member)
+     - ``univariate/parametric/fitters/moments_proof.py``
+   * - LogLogistic, with ``how="MOM"`` and an offset
      - Failures, without windows
      - MOM
      - Exact condition, *worked out, not checked by Lean*: :doc:`Theorem 5 </proofs/other_measures>`
@@ -4281,11 +4289,17 @@ Other measures
   - *Just enough:* ``sp.Normal.fit([3, 5, 6, 7, 9], how="MOM", tl=2, tr=10)``
   - *Just short:* ``sp.Normal.fit([2.1, 3, 6, 9, 9.9], how="MOM", tl=2, tr=10)``
 
-- **Weibull, LogNormal, LogLogistic, Gamma, Exponential, Rayleigh, with how="MOM" and an offset** (Failures, without windows)
+- **Weibull, LogNormal, Gamma, Exponential, Rayleigh, with how="MOM" and an offset** (Failures, without windows)
 
-  - *Exactly when:* (*worked out, not checked by Lean*: :doc:`Theorem 5 </proofs/other_measures>`) The skewness of the ages is above 0 (above -1.1395 for the Weibull; any for the Exponential and the Rayleigh), and the one member with their moments starts before the first failure.
+  - *Exactly when:* (*proven*: :doc:`Theorem 5 </proofs/other_measures>`) The skewness of the ages is above 0 (above -1.1395 for the Weibull; any for the Exponential and the Rayleigh), and the one member with their moments starts before the first failure.
   - *Just enough:* ``sp.Gamma.fit([10, 11, 13, 17, 27.5, 48], how="MOM", offset=True)``
   - *Just short:* ``sp.Gamma.fit([10, 14, 16, 17, 17.5, 18], how="MOM", offset=True)``
+
+- **LogLogistic, with how="MOM" and an offset** (Failures, without windows)
+
+  - *Exactly when:* (*worked out, not checked by Lean*: :doc:`Theorem 5 </proofs/other_measures>`) The skewness of the ages is above 0, and the one member with their moments starts before the first failure.
+  - *Just enough:* ``sp.LogLogistic.fit([10, 11, 13, 17, 27.5, 48], how="MOM", offset=True)``
+  - *Just short:* ``sp.LogLogistic.fit([10, 14, 16, 17, 17.5, 18], how="MOM", offset=True)``
 
 - **Weibull, with how="MOM", an offset and one late entry** (Failures, with one late entry for all the units, no end and no parameter held)
 
@@ -4422,6 +4436,11 @@ Other measures
 
   - *Is there a best answer?* ``shape_held``
   - *How many peaks?* ``shape_held``
+
+- **Weibull, LogNormal, Gamma, Exponential, Rayleigh, with how="MOM" and an offset** (Failures, without windows)
+
+  - *Is there a best answer?* ``weibull_of_ages``, ``weibull_before_first``, ``gamma_of_ages``, ``logNormal_of_ages``, ``exponential_before_first``, ``rayleigh_before_first``
+  - *How many peaks?* ``weibull_of_ages``, ``gamma_of_ages``, ``logNormal_of_ages``, ``exponential_two_moments``, ``rayleigh_two_moments``
 
 - **Weibull, with how="MOM", an offset and one late entry** (Failures, with one late entry for all the units, no end and no parameter held)
 
