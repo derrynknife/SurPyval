@@ -722,3 +722,69 @@ def test_a_fit_that_ran_off_is_taken_to_the_best():
         assert level == pytest.approx(found.level, abs=1e-6)
         taken += 1
     assert taken
+
+
+def _with_a_filled_window(end):
+    """Twelve failures watched from the start, and a unit that was seen only
+    if it failed in the two years until ``end``, and did."""
+    late = [5.1, 6.9, 8.4, 9.6, 11.3, 12.1, 13.8, 15.2, 16.9, 19.0, 22.4, 27.5]
+    ages = [[end - 2, end], *([a, a] for a in late)]
+    return late, dict(
+        x=ages,
+        c=[2] + [0] * 12,
+        tl=[end - 2] + [-np.inf] * 12,
+        tr=[end] + [np.inf] * 12,
+    )
+
+
+@pytest.mark.parametrize("end", [2.0, 4.0, 4.9])
+def test_a_unit_that_fills_its_window_holds_the_offset_back(end):
+    """Its chance is 1 under every law with an offset before the end of its
+    window, and it has none under the others: of the likelihood only the limit
+    on the offset is left. The best offset of the others alone is 4.52."""
+    late, data = _with_a_filled_window(end)
+    late = np.array(late)
+    model = Weibull.fit(**data, offset=True)
+    check = model.maximum_check()
+
+    def level(p, until=end):
+        # (by the definition; the filled window's row is a factor of 1)
+        gamma, beta = until - np.exp(p[0]), 1 + np.exp(p[2])
+        z = (late - gamma) / np.exp(p[1])
+        with np.errstate(all="ignore"):
+            density = np.log(beta) - p[1] + (beta - 1) * np.log(z) - z**beta
+        return -np.sum(density)
+
+    starts = [(a, b, c) for a in (-2, 1, 3) for b in (2, 3) for c in (-1, 1)]
+    how = dict(method="Nelder-Mead", options=dict(maxiter=4000, xatol=1e-9))
+    best = min(
+        (minimize(level, s, **how) for s in starts), key=lambda r: r.fun
+    )
+    free = min(
+        (minimize(level, s, args=(5.1,), **how) for s in starts),
+        key=lambda r: r.fun,
+    )
+    assert model.gamma < end
+    if end - np.exp(best.x[0]) > end - 1e-4:
+        # the offset runs up to the end of that window: others are as near to
+        # the best as one likes, and none is it
+        assert check.status == "not known"
+        assert "the end of the window of a unit" in check.why
+        assert free.fun < best.fun - 1e-3
+    else:
+        assert check.status == "proven"
+        assert model.neg_ll() == pytest.approx(best.fun, abs=1e-6)
+
+
+def test_no_offset_past_a_filled_window_is_called_better():
+    """The best for the rows that say something is past the first window,
+    where its unit could not have been seen."""
+    ages = [12, 13, 15, 16, 17, 19, 21, 24, 28]
+    x = [[1, 3], *([a, a] for a in ages)]
+    tl, tr = [1] + [10] * 9, [3] + [np.inf] * 9
+    data = SurpyvalData(x, c=[2] + [0] * 9, tl=tl, tr=tr)
+    found = best_in_windows(Weibull, data)
+    assert not found.settled and "(3)" in found.why
+    alone = best_in_windows(Weibull, SurpyvalData(ages, tl=10))
+    assert alone.name == "Exponential"  # (from 12 on)
+    assert best_in_windows(Weibull, data, until=2.0).settled is False

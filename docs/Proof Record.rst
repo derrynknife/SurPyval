@@ -3790,6 +3790,14 @@ Other measures
      - Open
      - At the fit, *worked out, not checked by Lean*: :doc:`Theorem 6 </proofs/direct_moments_and_spacings>`, :doc:`Theorem 10a </proofs/counting_peaks>`, :doc:`Theorem 10b </proofs/counting_peaks>`, :doc:`Theorem 11 </proofs/counting_peaks>`, :doc:`Theorem 13 </proofs/counting_peaks>`, :doc:`Theorem 14 </proofs/counting_peaks>`, :doc:`Theorem 15 </proofs/counting_peaks>`, :doc:`Theorem 4 </proofs/logistic_peaks>`, :doc:`Theorem 5 </proofs/logistic_peaks>`, :doc:`Theorem 6 </proofs/logistic_peaks>`, :doc:`Theorem 7 </proofs/logistic_peaks>`, :doc:`Theorem 8 </proofs/logistic_peaks>` (where the ceiling over all the other laws comes out below the fit, as in a fit by maximum likelihood of the made up rows in their windows)
      - ``univariate/parametric/fitters/spacings_in_a_window.py``
+   * - Weibull, with ``how="MPS"``, an offset and windows
+     - One window for all the units or one of its own for each, any censored units, and no parameter held
+     - MPS
+     - None on some data, *argued*
+     - Open
+     - Open
+     - On request, the best of all offset Weibulls with a shape (beta) of 1 or more: whether the fit is that, or which limit spaces the data better than all of them: a Gumbel, an Exponential from the first known age on, or a law within the windows that is left as the scale runs off. It says so where the data are not settled. Of shapes below 1 nothing is said, *proven*: :doc:`Theorem 6a </proofs/direct_moments_and_spacings>`, :doc:`Theorem 11c </proofs/offsets_mixtures>`, :doc:`Theorem 11d </proofs/offsets_mixtures>`, :doc:`Theorem 11e </proofs/offsets_mixtures>`, :doc:`Theorem 11f </proofs/offsets_mixtures>`, :doc:`Theorem 11g </proofs/offsets_mixtures>`, :doc:`Theorem 11h </proofs/offsets_mixtures>`
+     - ``univariate/parametric/fitters/offset_spacings_windows.py``, ``univariate/parametric/fitters/offset_windows.py``, ``univariate/parametric/fitters/offset_windows_edges.py``, ``univariate/parametric/fitters/offset_windows_best.py``, :doc:`Parametric Estimation`
    * - The other fits with ``how="MPS"``
      - Other families, windows and options
      - MPS
@@ -4143,6 +4151,13 @@ Other measures
   - *There is none where:* (*worked out, not checked by Lean*: :doc:`Theorem 34a </proofs/other_measures>`) The failures at known ages are at one age alone after that first one, the first is not tied, and either one unit or more speaks for a farther offset, as a second failure at the later age does, and none speaks for a nearer one or says anything of an age before the first; or one or more speaks for a nearer one, as a unit still running after the later age does, and none for a farther. One failure at each of two ages alone leaves every offset with a best answer, all equally good.
   - *Just short:* ``sp.LogLogistic.fit([4, 5, 5], how="MPS", offset=True)``, ``sp.LogNormal.fit([4, 5, 7], c=[0, 0, 1], how="MPS", offset=True)``
 
+- **Weibull, with how="MPS", an offset and windows** (One window for all the units or one of its own for each, any censored units, and no parameter held)
+
+  - *There is none where:* (*proven*: :doc:`Theorem 6a </proofs/direct_moments_and_spacings>`, :doc:`Theorem 11c </proofs/offsets_mixtures>`) Several units failed at the first age at which, or by which, one is known to have failed. Or one age explains every made-up row, and either several units failed at one age, or the age that explains them is on no end of a range or a window and no Weibull makes every row certain.
+  - *Rounding:* the numbers that the fit's ceiling rests on are enclosed by interval arithmetic.
+  - *Still refused by a count:* all
+  - *Just short:* ``sp.Weibull.fit([12, 12, 15, 17, 21, 24], tl=10, how="MPS", offset=True)``
+
 - **The other fits with how="MPS"** (Other families, windows and options)
 
   - *Still refused by a count:* all
@@ -4328,6 +4343,11 @@ Other measures
 - **Weibull, Gumbel, GumbelLEV, Normal, LogNormal, Logistic, LogLogistic, with how="MPS" and windows** (One window for all the units or one of its own for each, any censored units, with no offset and no parameter held)
 
   - *Is the fit in hand it?* In part only. For the Weibull Lean has that the product is the likelihood of the made up rows (``spacings_is_likelihood``), and so all that it has of a Weibull's likelihood in windows.
+
+- **Weibull, with how="MPS", an offset and windows** (One window for all the units or one of its own for each, any censored units, and no parameter held)
+
+  - *Is the fit in hand it?* ``windowSpacings_is_likelihood``, ``program_ceiling``, ``windowSpacings_within``, ``keptRows_same``, ``settled_large``, ``settled_cell_ceiling``, ``settled_cell_falling``, ``settled_cell_steps``, ``settled_rate_ceiling``, ``settled_rate_falling``, ``settled_rate_steps``, ``settled_late_ceiling``, ``settled_late_falling``, ``settled_late_steps``, ``settled_corner_sum``, ``gumbel_edge``, ``exponential_edge``, ``power_edge``, ``growth_edge``, ``level_edge``, ``edge_within``
+  - *Which data have none?* ``windowSpacings_no_limit``, ``windowSpacings_no_best``, ``explained_no_limit``, ``explained_limit_zero``, ``top_reached_iff``, ``top_not_reached_any_shape``, ``likelihood_late_any_shape``, ``ends_no_limit``
 
 - **Weibull, with how="MSE"** (The first age is that of a failure, and there are failures at two different ages or more)
 

@@ -10,7 +10,10 @@ import pytest
 from scipy.optimize import minimize
 
 import surpyval as sp
-from surpyval.univariate.parametric._other_measures import check_squares
+from surpyval.univariate.parametric._other_measures import (
+    check_squares,
+    squares_exist,
+)
 from surpyval.univariate.parametric.fitters import offset_squares as look
 from surpyval.univariate.parametric.fitters.mse import plotted_points
 
@@ -212,7 +215,7 @@ def test_steps_and_level_laws_as_good_are_not_told_from():
     at one age is as good as any, and no cover ends."""
     ages, chances = [2.0, 4.0, 9.0, 9.5], [0.0, 0.0, 0.3, 0.3]
     found = look.best_offset(sp.Weibull, ages, chances, 9.0)
-    assert found.exists is None
+    assert found.exists is None and found.tied
 
 
 def _random_points(rng):
@@ -364,3 +367,42 @@ def test_what_is_not_looked_for():
         assert model.maximum_check().status == "not known"
     assert look.best_offset(sp.LogNormal, x, [0.1] * 7, 3) is None
     assert look.best_offset(sp.Weibull, [3, 3], [0.5, 0.5], 3) is None
+
+
+@pytest.mark.parametrize(
+    "least, next_, units", [(1e9, 0.001, 500), (1e6, 0.01, 500)]
+)
+def test_the_gap_is_that_of_the_numbers_given_back(least, next_, units):
+    """The best offset is nearer to the first failure than a number can tell.
+    The nearest one that can be told has a sum that is further above the best
+    than the cover's own gap, and the gap that is stated has that in it: a
+    member with more digits is no lower than it allows. The check does not
+    call the fit beaten by its own parameters."""
+    away = np.array([0.0, next_, 0.1, 1.0, 10.0, 100.0])
+    n = np.array([1, *[units] * 5])
+    model = sp.Weibull.fit(least + away, n=n, how="MSE", offset=True)
+    x, p = points_of(np.repeat(least + away, n), np.zeros(n.sum(), int))
+    own = look.squares_at(x, p, model.gamma, model.params)
+    # (the same laws with the ages from the first failure on, where an offset
+    # just before 0 has all its digits)
+    free = look.best_offset(sp.Weibull, x - least, p, 0.0)
+    assert free.exists and free.params[0] < 0
+    said = model.maximum_check()
+    assert said.status == "proven"
+    assert own - free.squares > 1e-7 * own
+    assert own - free.squares <= said.gap
+
+
+def test_a_check_of_many_ages_far_from_0_is_not_beaten_by_itself():
+    x = 1e6 + 10 * np.random.default_rng(2).weibull(0.2, 600)
+    said = sp.Weibull.fit(x, how="MSE", offset=True).maximum_check()
+    assert said.status == "proven" and said.gap < 1e-6
+
+
+def test_ages_that_span_many_powers_of_ten_end_in_time_and_say_why():
+    """Thousands of rounds of a few cells count as work too."""
+    x = [3e-15, 1.7e-13, 7.5e-10, 9.4e-9, 2.8e-8, 1.4e-6]
+    x += [1.26e-4, 1.36e-4, 6.6e-3, 0.0552, 0.0571, 1.0]
+    model = sp.Weibull.fit(x, how="MSE", offset=True)
+    found = squares_exist(model)
+    assert found.exists is None and "used up" in found.why

@@ -33,7 +33,7 @@ For each it gives the statements of :doc:`/Proofs That a Fit Has a Solution`:
 when there is a best answer, how many peaks the measure can have, whether a
 climb gets there, and what proves the fit in hand. A step that is not proven is
 marked **Not proven**, in its place. The last section lists them. Theorems 25
-to 39, 34a, 36a to 36d and Lemma D were written after the others, and stand where they belong.
+to 42, 34a, 36a to 36d, 41a and Lemma D were written after the others, and stand where they belong.
 
 "The likelihood page" is :doc:`/Proofs That a Fit Has a Solution`. Its Lemmas 1
 and 2 and its Theorems 1 to 6 are used by those names. As there, :math:`\Phi` is
@@ -1820,11 +1820,14 @@ them above the best met. The cells are halved until each is done, or an allowanc
 met is a member, a cell that reaches no side, or only the one that part 5 is of, is done when its bound is within a millionth of that
 :math:`S` (or :math:`10^{-13}`), and any other when its bound is above that :math:`S` by a share of :math:`10^{-9}`. Where a law of a
 side is the best met, each cell has to be above it by that share, or have a slope in :math:`s` that is nowhere 0.
+The offset that is given back is a number of the computer below :math:`E`, and the best can be nearer to :math:`E` than the last of them.
+So the sum is worked out again at what is given back, and what it is above the one that the cover was for is added to the gap that is stated.
 
 *Where nothing is said.* A law that jumps from 0 to 1 at one age, or one with the same chance at every age after some
 offset, can be as good as the best Weibull or better: then no cover ends. That takes few ages of failure, as a
 rule one or two, and a fit refuses most such data, as they have fewer ages than parameters. Of 2,773 random samples,
-with every kind of censoring and ties, 43 were so, and the others were settled.
+with every kind of censoring and ties, 43 were so, and the others were settled. The allowance can also be used up: ages that span many
+powers of ten, or two that are all but the same, can take more cuts than it holds.
 
 *Where a side has the best law.* With :math:`s = 0` it is a Gumbel, and no offset is best: a farther one is always better. With
 :math:`s = 1` it is a Weibull that starts at :math:`E`: the squares fall for as long as the offset comes nearer to that age. Of 120
@@ -2682,7 +2685,7 @@ of. Any other fit says "argued", or "not known".
   plots of Theorems 1 to 3, which take the plotted positions as they are given.
   Least squares take one for all units or one of its own for each, by Theorems 35 and 36 in the place of
   16 to 18 and 26. So do moments, by Theorems 37 to 39 in the place of Theorem 4, without an offset.
-- *An offset*: Theorems 2, 3, 5, 10 to 15, 30, 31, 34 and 34a.
+- *An offset*: Theorems 2, 3, 5, 10 to 15, 30, 31, 34, 34a and 40 to 42, with 41a.
 - *Ranges* (interval censoring) by spacings: Theorems 6 to 8, 10 to 15, 34 and 34a.
 - *A sample from a member of the family*: Theorems 27, 29, 32 and 33, for the plans that they name. They say nothing of one
   fit in hand. Theorem 28 is about any plot.

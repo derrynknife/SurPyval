@@ -183,12 +183,12 @@ v0.37 (unreleased)
   fit says that there is no best offset, as it does without windows, where it said "MPS
   FAILED".
 - **A Weibull with an offset by least squares is the best there is, or says that there is
-  none.** ``Weibull.fit(..., how="MSE", offset=True)`` no longer searches: it bounds the sum
-  of squares over every offset, scale and shape until no other can be better by more than a
-  millionth of it. An estimate that had stopped short **can change, to a better one**. Where
-  the sum falls without end the fit warns and names what it falls towards: a Gumbel, or the
-  offset closing on the first failure, which was not noticed before. Units seen through
-  windows are searched as before.
+  none.** ``Weibull.fit(..., how="MSE", offset=True)`` bounds the sum of squares
+  over every offset, scale and shape until no other can be better by more than a millionth of
+  it, and searches only where that ends without a best one. An estimate that had stopped short
+  **can change, to a better one**. Where the sum falls without end the fit warns and names
+  what it falls towards: a Gumbel, or the offset closing on the first failure, which was not
+  noticed before. Units seen through windows are searched as before.
 - **More fits are proven to be the best** (``"verified"``): a ``Gamma``, ``Beta``,
   ``Gompertz`` or ``InverseGaussian`` with units still running, found failed by an age or
   failed in an interval, and a ``GammaAFT`` with such rows. A ``Beta`` needs exact failures

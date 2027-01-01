@@ -44,10 +44,10 @@ from .concave import family_of
 _Array = npt.NDArray[np.float64]
 
 #: The most work of a look, in cells times points (and :data:`_EACH` more for
-#: a cell of itself), as a fit is made and on request; and what of it is done
-#: at once
+#: a cell of itself, and :data:`_A_ROUND` for each round of cuts), as a fit is
+#: made and on request; and what of it is done at once
 IN_A_FIT, ON_REQUEST = 4_000_000, 40_000_000
-_AT_ONCE, _EACH = 60_000, 15
+_AT_ONCE, _EACH, _A_ROUND = 60_000, 15, 3_000
 
 #: A cell is done when no member in it is better than the best met by more
 #: than this share of its sum of squares, or by this much
@@ -485,7 +485,7 @@ class Look(NamedTuple):
 
     #: Whether one has the least sum of squares; ``None`` where not settled
     exists: "bool | None"
-    #: The least sum of squares met
+    #: The least sum of squares met: that of ``params``, where there are any
     squares: float
     #: The offset, scale and shape that have it; ``None`` where the law that
     #: has it is at a side
@@ -495,6 +495,9 @@ class Look(NamedTuple):
     short_by: "float | None"
     #: The side that the law that has it is at, if it is at one
     side: str = ""
+    #: Whether it is not settled because a simpler law, a step or a level one,
+    #: is as near the points
+    tied: bool = False
 
 
 def _lowest_met(points: Places, starts: "list[_Array]") -> Any:
@@ -664,7 +667,7 @@ def _cover(
     work, at_once = 0.0, max(1, _AT_ONCE // points.u.size)
     while len(left):
         now, left = left[-at_once:], left[:-at_once]
-        work += now.shape[0] * each
+        work += now.shape[0] * each + _A_ROUND
         if work > most:
             return False, None, work
         cells = _Cells(points, now)
@@ -738,9 +741,12 @@ def look(
         value, side, at = best
         own = None if side else points.params(at)
         open_ = Look(None, value, own, None, side)
-        if most <= 0 or _as_low(others, value):
-            # (only the lowest was asked for, or nothing is shown of these)
+        if most <= 0:
+            # (only the lowest was asked for)
             return open_
+        if _as_low(others, value):
+            # (nothing is shown of these)
+            return open_._replace(tied=True)
         covered, lower, more = _cover(points, best, most - work)
         work += more
         if covered:
@@ -841,4 +847,13 @@ def best_offset(
         return None
     with np.errstate(all="ignore"):
         # (ends of cells at which a hazard is 0 or infinite)
-        return look(points, params, most)
+        found = look(points, params, most)
+    if found is None or found.params is None:
+        return found
+    # The offset that is best can be nearer to ``first`` than a number can
+    # tell: what is said is of the one that is given back
+    own = squares_at(x, p, found.params[0], found.params[1:])
+    if found.short_by is not None:
+        above = max(own - found.squares, 0.0)
+        found = found._replace(short_by=found.short_by + above)
+    return found._replace(squares=own)

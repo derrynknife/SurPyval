@@ -1,10 +1,10 @@
 # direct_moments_and_spacings.rst: a Weibull fitted by moments and by spacings
 
-Read: READY at 8d761c73c
+Read: READY at 3c7702057
 
 Families: Weibull
 
-The rows are for the two-parameter Weibull. The other families of the page, and its Theorems 2, 3, 4, 7 and 8 with Lemmas 3 and 4, are not in these files.
+The rows are for the two-parameter Weibull. The other families of the page, and its Theorems 2, 3, 4, 6a, 7 and 8 with Lemmas 3 and 4, are not in these files.
 
 | Of the page | In one sentence | Data | Lean theorem | File | What is left out |
 | --- | --- | --- | --- | --- | --- |

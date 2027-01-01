@@ -6,19 +6,20 @@ Moments and Spacings Without a Search
 .. What Lean has, written by scripts/proof_record.py: edit LEAN in
    surpyval/utils/theorems.py
 
-**Checked by Lean in part.** In Lean with limits: Lemma 1 (for ``Weibull``, left out:
-the formulas with the digamma function, the slopes at 0 and their bounds, that `G` is
-strictly convex, and the sign of the third slope: the Lean proof goes by a product
-instead); Lemma 2 (for ``Weibull``, left out: that it is strictly so; the slope at 0);
-Theorem 1 (for ``Weibull``, left out: rounding; rounding); Theorem 5 (for ``Weibull``,
-left out: that both eigenvalues of the matrix of second slopes are below 0. The climb
-halves its step until the measure gains enough, and takes any matrices whose eigenvalues
-stay between two numbers above 0: that those of the page's steps do so, that the whole
-step is taken from some step on, and that the distance is then squared, are not proven.
-Lemma 5 is not in these files); Theorem 6 (for ``Weibull``, left out: the rows are as
-they are given to the measure: that the package first joins the stays of a life is not
-in it). Everything else is worked out here, and Lean has not checked it, also where this
-page calls it proven. :doc:`/What Is Proven` says what the difference is.
+**Checked by Lean in part.** In Lean: Theorem 6a. In Lean with limits: Lemma 1 (for
+``Weibull``, left out: the formulas with the digamma function, the slopes at 0 and their
+bounds, that `G` is strictly convex, and the sign of the third slope: the Lean proof
+goes by a product instead); Lemma 2 (for ``Weibull``, left out: that it is strictly so;
+the slope at 0); Theorem 1 (for ``Weibull``, left out: rounding; rounding); Theorem 5
+(for ``Weibull``, left out: that both eigenvalues of the matrix of second slopes are
+below 0. The climb halves its step until the measure gains enough, and takes any
+matrices whose eigenvalues stay between two numbers above 0: that those of the page's
+steps do so, that the whole step is taken from some step on, and that the distance is
+then squared, are not proven. Lemma 5 is not in these files); Theorem 6 (for
+``Weibull``, left out: the rows are as they are given to the measure: that the package
+first joins the stays of a life is not in it). Everything else is worked out here, and
+Lean has not checked it, also where this page calls it proven. :doc:`/What Is Proven`
+says what the difference is.
 
 .. (the end of what Lean has)
 
@@ -677,8 +678,8 @@ given that it is in its window. A row's range is inside its window, as
 failure at a known age there are no gaps, and the rows are the data.
 :math:`\blacksquare`
 
-A row that fills its window has a chance of 1 under every law. It is left out,
-unless all do.
+A row that fills its window has a chance of 1 under every law that gives the window a
+chance. It is left out, unless all do.
 
 **Theorem 6a.** (With an offset.) *Let the laws be Weibulls with an offset*
 :math:`\gamma`, *a scale and a shape, and let any row have a window with or without a
@@ -689,9 +690,9 @@ start and with or without an end.*
    rows. The first gap of a unit watched from the start has no start of its own.*
 2. *So a ceiling over the cells of* :doc:`offsets_mixtures`, *Theorem 11h, for the
    made-up rows is one for the product of spacings of every Weibull with an offset and a
-   shape of 1 or more under which every window has a chance; and a Weibull with an
-   offset whose log product is within a number of it is within that number of every one
-   of these.*
+   shape of 1 or more under which every window has a chance; and if the log product of a
+   Weibull with an offset is within a number of it, none of these is above that Weibull
+   by more than that number.*
 3. *If two units or more failed at the first age at which, or by which, a unit is known to
    have failed, the product has no upper limit, and there is no best answer. (A unit still
    running is known to have failed by the end of its window, if it has one.)*
@@ -701,12 +702,15 @@ the density of one made-up row, given its window, and a gap without a start is t
 to have failed by its end. 2. The made-up rows, but for those that fill their window, are
 rows of that page: a gap ends at an age after its start and in the window of its unit. So
 its Theorem 11h is of them, and by part 1 the likelihood that it is about is the product;
-the rows left out have a chance of 1. 3. Of the units that failed at that age
+the rows left out have a chance of 1. (The offset has to be before the end of their windows
+too, or the units could not have been seen: the first known age, up to which the cells
+go, is that of every made-up row, and these count.) 3. Of the units that failed at that age
 :math:`x_1` one has the gap, and each other is a made-up failure at :math:`x_1` itself.
 Every age by which a made-up row is known to have failed is :math:`x_1` or later. So
 Theorem 5 of that page is of the made-up rows. :math:`\blacksquare`
 
-The measure is then no longer concave in general, and can have more than one peak.
+In windows the measure is no longer concave in general, without an offset either, and can
+have more than one peak.
 Those of a Weibull, a Gumbel, a GumbelLEV, a Normal and a LogNormal are followed as
 the peaks of any likelihood in windows are, and the ceiling over all parameters that
 shows a fit to be the highest is the one used there
@@ -723,4 +727,5 @@ What is not proven
   Theorem 6 of the likelihood page.
 - Anything about a parameter held, for which the search is used as before, or about the
   steps in a window. With an offset and windows nothing is known of shapes below 1, but
-  for part 3 of Theorem 6a.
+  for part 3 of Theorem 6a and for data that one age explains
+  (:doc:`offsets_mixtures`, Theorem 11c).
