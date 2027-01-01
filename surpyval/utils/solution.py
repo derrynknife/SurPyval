@@ -636,6 +636,65 @@ side.
             "qf(0.1), mean(), sf(100), of a regression with its Z."
         )
 
+    def range(self, at: "npt.ArrayLike | None" = None) -> "pd.DataFrame":
+        """How far the best answers lie apart, where the data have many that
+        are equally good: for a fit made with ``solve=True``.
+
+        Truncated data can leave many Turnbull curves that are all the most
+        likely. ``Turnbull.fit(..., solve=True)`` works out the lowest and the
+        highest survival among them, at each age.
+
+        Parameters
+        ----------
+        at : float or array_like, optional
+            The ages wanted, for a ``Turnbull`` curve. Without them the table
+            has the ages at which the curves can change.
+
+        Returns
+        -------
+        pandas.DataFrame
+            A row for each age, with the columns
+
+            - ``lower`` and ``upper``: the two ends of the range;
+            - ``within``: how far beyond an end the true end can be. It is
+              next to 0, and nan where it was not worked out. (The argument is
+              written down in Theorems 44 to 46 of
+              :doc:`/proofs/nonparametric`, and not checked by Lean.);
+            - ``lower_reached`` and ``upper_reached``: whether one of the best
+              answers is at that end, or they only come as near to it as you
+              like.
+
+        Raises
+        ------
+        NotAvailable
+            If the model was not fitted with ``solve=True``, or has no such
+            range.
+
+        Examples
+        --------
+        >>> import warnings
+        >>> import surpyval as surv
+        >>> with warnings.catch_warnings():
+        ...     warnings.simplefilter("ignore")
+        ...     model = surv.Turnbull.fit(
+        ...         [2, 3, 5, 6, 7], c=[0, 1, 0, 0, 1], tl=[0, 0, 4, 4, 4],
+        ...         solve=True,
+        ...     )
+        >>> model.solution.range(at=[2, 6]).round(3)
+             lower  upper  within  lower_reached  upper_reached
+        age
+        2.0    0.5  0.500     0.0           True           True
+        6.0    0.0  0.167     0.0          False           True
+        """
+        table = getattr(self._model, "_range_table", None)
+        found = None if table is None else table(at)
+        if found is None:
+            raise NotAvailable(
+                "solution.range() is of a fit made with solve=True that looks "
+                "at every best answer: Turnbull.fit(..., solve=True)."
+            )
+        return found
+
     def _table(self, table: Any, at: Any, Z: Any) -> "pd.DataFrame":
         """``table`` of the model, with the covariates where it takes them."""
         if "Z" in signature(table).parameters:
@@ -649,6 +708,9 @@ side.
 
     def __repr__(self) -> str:
         measure = self.measure
+        ranged = getattr(self._model, "_range_in_words", str)()
+        if measure is None and ranged:
+            return f"Range of the best answers: {ranged}"
         if measure is None:
             return f"No solution: {_NOT_A_FIT}"
         lines = [
@@ -689,6 +751,8 @@ side.
             lines.append(
                 f"The next has {next_one}: compare() sets them side by side."
             )
+        if ranged:
+            lines.append(f"  Range              : {ranged}")
         return "\n".join(lines)
 
     def _status_in_words(self) -> str:

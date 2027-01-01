@@ -37,8 +37,8 @@ So are the ceiling of Theorem 19, and that a fit that meets its condition with
 isotonic regression of Theorem 21 is best, but not that pooling finds it. The
 ``README.md`` there says which statement is which theorem, and what of the text round
 a theorem is left out. Theorems 8, 12 to 17, 20, 22 to 26, 29 to 32, 38 and 42 are
-proven on this page only. Theorem 43 is worked out here, and nobody but who wrote it has
-read it: nothing is called proven by it. What Lean checks is the mathematics, and not that the
+proven on this page only. Theorems 43 to 46 are worked out here, and nobody but who wrote
+them has read them: nothing is called proven by them. What Lean checks is the mathematics, and not that the
 package's code does what the theorems speak of, nor its rounding.
 
 There are finitely many rows, each with a count or weight :math:`n_i > 0`, and
@@ -1256,6 +1256,197 @@ fit then says ``"undetermined"``. With windows closed on both sides and censored
 :math:`q` as in (d) is looked for by linear algebra, and its likelihood is worked out. The
 answer is ``"not unique"`` if it is as high and the maximum is known, ``"exists"`` if
 :math:`Q` is above 0 as in (e), and ``"undetermined"`` otherwise.
+
+How far the best curves lie apart
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Where there are many best curves ``Turnbull.fit(..., solve=True)`` gives, at each age, the
+lowest and the highest survival among them all. Theorems 44 to 46 are worked out here. Lean
+has not checked them, and they are not called proven.
+
+**Theorem 44.** (The range, with its certificate.) *Let* :math:`M` *be a matrix with no
+entry below 0, with a row for each of finitely many* :math:`i` *and a column for each of
+finitely many* :math:`k`. *Let* :math:`P` *be the set of the* :math:`u \ge 0` *with*
+:math:`M u = b`, *with some* :math:`u` *in it, and let* :math:`g` *be any numbers. Call a
+column of zeros* free.
+
+*(a)* :math:`\sum_k g_k u_k` *has no upper limit on* :math:`P` *exactly when* :math:`g_k >
+0` *for some free* :math:`k`. *If it has one, some* :math:`u` *in* :math:`P` *attains the
+highest value.*
+
+*(b) Let* :math:`|b_i - \hat b_i| \le \delta_i`, *and let* :math:`u_k \le U_k` *for every*
+:math:`u` *in* :math:`P` *and every* :math:`k` *that is not free. If* :math:`g_k \le 0`
+*for every free* :math:`k`, *then for any numbers* :math:`y_i` *and every* :math:`u` *in*
+:math:`P`
+
+.. math::
+
+    \sum_k g_k u_k \le \sum_i y_i \hat b_i + \sum_i |y_i| \delta_i + \sum_{k \text{ not
+    free}} \max\Big(0, g_k - \sum_i y_i M_{ik}\Big) U_k .
+
+*(c) With* :math:`M`, :math:`c` *and the best* :math:`u` *of Theorem 43 and* :math:`H_j =
+\sum_{k < j} u_k`, *the survival* :math:`e^{-H_j}` *at the start of piece* :math:`j \le a^*`
+*takes, over the best curves, every value from* :math:`e^{-\max H_j}` *to* :math:`e^{-\min
+H_j}` *and no other. If* :math:`H_j` *has no upper limit the lower end is 0, which no best
+curve has.*
+
+*Argument.* *(a)* If column :math:`k` is free and :math:`g_k > 0`, let :math:`u_k` grow:
+:math:`M u` stays as it is. For the other way let no such :math:`k` be. Setting :math:`u_k =
+0` for the free :math:`k` keeps :math:`u` in :math:`P` and does not lower the sum. What is
+left of :math:`P` is closed, and bounded: a :math:`k` that is not free has some :math:`M_{ik}
+> 0`, and :math:`u_k \le b_i / M_{ik}` as no term of :math:`\sum_l M_{il} u_l = b_i` is below
+0. So the sum has a highest value there.
+
+*(b)* :math:`\sum_k g_k u_k = \sum_i y_i b_i + \sum_k (g_k - \sum_i y_i M_{ik}) u_k`. The
+first sum is at most :math:`\sum_i y_i \hat b_i + \sum_i |y_i| \delta_i`. In the second a
+free :math:`k` adds :math:`g_k u_k \le 0`, and any other at most its term in the bound, as
+:math:`0 \le u_k \le U_k`.
+
+*(c)* By Theorem 43 (b) the best :math:`u` are :math:`P` with :math:`b = M u^*`. :math:`P` is
+convex and :math:`H_j` linear, so its values are an interval. It holds its ends where it has
+them by (a), for :math:`H_j` and for :math:`-H_j`, which is at most 0. :math:`\blacksquare`
+
+**Theorem 45.** (How far a fit in hand can be from what the best curves share.) *In the
+setting of Theorem 43 let* :math:`\hat u \ge 0` *be any steps whose sums* :math:`\hat s_i`
+*over the supports with* :math:`b_i < a^*` *are above 0,* :math:`w_i = n_i / (e^{\hat s_i} -
+1)`, *and let* :math:`D_k = \sum_{i : k \in S_i} w_i - c_k` *be the slopes there. Let*
+:math:`e_0, e_i` *be numbers with* :math:`|e_0| < 1` *such that*
+
+.. math::
+
+    D'_k = D_k + \sum_{i : k \in S_i} e_i + e_0 c_k
+
+*is at most 0 for every* :math:`k`, *and 0 where* :math:`\hat u_k > 0`. *Let* :math:`0 < r_i <
+\hat s_i` *and*
+
+.. math::
+
+    h_i = \frac{\sqrt{n_i}}{2 \sinh((\hat s_i + r_i) / 2)} , \quad
+    A_i = \frac{n_i / (e^{\hat s_i - r_i} - 1) + |e_i|}{1 - |e_0|} , \quad
+    R^2 = \sum_i \Big( \frac{|e_i| + |e_0| A_i}{h_i} \Big)^2 .
+
+*If* :math:`R < r_i h_i` *for every* :math:`i`, *then for the steps* :math:`u` *of every best
+curve*
+
+.. math::
+
+    \Big| \sum_{k \in S_i} u_k - \hat s_i \Big| \le \frac{R}{h_i} , \quad
+    \Big| \sum_k c_k (u_k - \hat u_k) \Big| \le \sum_i \frac{A_i R}{h_i} , \quad
+    \sum_k |D'_k| u_k \le \sum_i (|e_i| + |e_0| A_i) \frac{R}{h_i} .
+
+*Argument.* Let :math:`u` be a best one, :math:`v = u - \hat u`, :math:`\sigma_i = \sum_{k \in
+S_i} v_k`, :math:`\gamma = \sum_k c_k v_k`, and :math:`u^t = \hat u + t v` for :math:`0 \le t
+\le 1`. :math:`\ell` is concave in the steps, and highest at :math:`t = 1`. So along :math:`v`
+it does not fall at any :math:`t`: its slope :math:`\sum_i \sigma_i f'(\hat s_i + t \sigma_i)
+n_i - \gamma` is at least 0. At :math:`\hat u` the slope along :math:`v` is
+
+.. math::
+
+    \sum_k D_k v_k = \sum_k D'_k u_k - \sum_i e_i \sigma_i - e_0 \gamma ,
+
+as :math:`D'_k \hat u_k = 0`, and the first sum is at most 0. The difference of the two slopes
+is
+
+.. math::
+
+    \sum_i n_i \sigma_i [f'(\hat s_i) - f'(\hat s_i + t \sigma_i)] = \sum_i n_i
+    |f''(\xi_i)| t \sigma_i^2 , \qquad |f''(\xi)| = \frac{1}{4 \sinh^2(\xi / 2)} ,
+
+with :math:`\xi_i` between :math:`\hat s_i` and :math:`\hat s_i + t \sigma_i`. Let :math:`t` be
+such that :math:`t |\sigma_i| \le r_i` for every :math:`i`. Then :math:`n_i |f''(\xi_i)| \ge
+h_i^2`, and
+
+.. math::
+
+    t^2 \sum_i h_i^2 \sigma_i^2 \le \sum_i |e_i| \, t |\sigma_i| + |e_0| \, t |\gamma| .
+
+Also :math:`\ell(u^t) - \ell(\hat u)` is at least 0, and at most :math:`t` times the slope at
+:math:`\hat u`, so at most the right side. It is :math:`\sum_i n_i [f(\hat s_i + t \sigma_i) -
+f(\hat s_i)] - t \gamma`, and :math:`f'` is at most :math:`1 / (e^{\hat s_i - r_i} - 1)` on the
+way. So :math:`t |\gamma| \le \sum_i [n_i / (e^{\hat s_i - r_i} - 1) + |e_i|] t |\sigma_i| +
+|e_0| t |\gamma|`, which is :math:`t |\gamma| \le \sum_i A_i t |\sigma_i|`. Put this in. With
+:math:`\alpha_i = h_i t |\sigma_i|` it says :math:`\sum_i \alpha_i^2 \le \sum_i \alpha_i (|e_i|
++ |e_0| A_i) / h_i \le R (\sum_i \alpha_i^2)^{1/2}`, so that :math:`t |\sigma_i| \le R / h_i <
+r_i`.
+
+If some :math:`|\sigma_i| > r_i`, take the largest :math:`t` with :math:`t |\sigma_i| \le r_i`
+for every :math:`i`. It is below 1 and has :math:`t |\sigma_i| = r_i` for some :math:`i`, which
+was just shown not to be. So :math:`t = 1` will do, and the first two bounds are shown. For the
+third, :math:`\sum_k D_k v_k \ge 0` gives :math:`\sum_k |D'_k| u_k \le \sum_i |e_i| |\sigma_i| +
+|e_0| |\gamma|`. :math:`\blacksquare`
+
+*How it is used.* :math:`D` is :math:`M'` times the numbers :math:`w_i` and :math:`-1` (for the
+row of the :math:`c_k`), and so are its entries in a set :math:`J` of pieces for the columns
+:math:`M_J`. So some :math:`e` makes :math:`D'` 0 on :math:`J`, with a length of at most that
+of :math:`D_J` over the smallest singular value of :math:`M_J` above 0 (and the same with the
+rows of :math:`M` scaled). :math:`J` is the pieces where :math:`\hat u_k > 0` or the slope is
+next to 0, and it is made larger until the others have a slope below 0 by more than :math:`e`
+can change it. At a fit polished to its last digits that gives sums that are known to some
+:math:`10^{-12}`, and they are the :math:`\delta_i` of Theorem 44 (b). Rounding is counted in
+the slopes. The singular values themselves are those of a library, and what they say of the
+rank is not proven.
+
+**Theorem 46.** (What decides nothing, and groups.) *Let the data have a best answer, with any
+windows. Leave out, one after another and as long as there are any, (i) rows whose support and
+window hold the same of the pieces left, and (ii) pieces that lie in the window of some row
+left and in the support of none. Call the rest the rows and pieces* left.
+
+*(a) The best answers of the data are the best answers of the rows left, on the pieces left,
+that give every row left out a chance above 0.*
+
+*(b) Let the pieces left be in groups* :math:`1, \dots, G`, *each a run of pieces, such that
+the window of every row left lies in one group and no group can be parted so, and a piece that
+no such window holds is a group. The best answers of the rows left are the* :math:`\sum_g
+\lambda_g q^g` *with* :math:`\lambda_g \ge 0` *of sum 1,* :math:`\lambda_g > 0` *for the groups
+with a row, and* :math:`q^g` *any best answer of the rows of group* :math:`g`, *with the sum
+1.*
+
+*(c) At the end of a piece of group* :math:`g` *let* :math:`q^g` *leave from* :math:`\underline
+S` *to* :math:`\overline S` *of its mass for later. Over the best answers of the data the
+survival there has the greatest lower bound* :math:`\underline S` *if* :math:`g` *is the first
+group, and 0 if not; and the least upper bound* :math:`\overline S` *if* :math:`g` *is the
+last, and 1 if not.*
+
+*Argument.* *(a)* Let :math:`p` be a best answer of the data, and suppose that it is one of
+the rows left so far, and no piece left out so far has mass in it. A row as in (i) has the
+chance 1 at all masses that give its window some, so the others have the same likelihood as
+all, at those. If some :math:`q` were better for the others, so would :math:`(1 - \epsilon) q +
+\epsilon p` be for a small :math:`\epsilon > 0`, which gives every row left out a chance, and
+:math:`p` would not be best. So :math:`p` is best for the others. If a piece as in (ii) had
+mass in it, without that mass the chance of no row left would be lower, and that of the row
+with the window higher. So it has none. The other way, a best answer of the rows left that
+gives the rows left out a chance is as likely on all rows as :math:`p`.
+
+*(b)* A row's chance is a ratio of masses in one group, so it is that under :math:`q^g`. The
+log-likelihood is the sum of those of the groups, and each is highest by itself.
+
+*(c)* The survival is :math:`\sum_{g' > g} \lambda_{g'} + \lambda_g S^g` with :math:`S^g` what
+:math:`q^g` leaves. It is at least :math:`\underline S` if no group is before :math:`g`, and at
+most :math:`\overline S` if none is after. Put all but :math:`\epsilon` of the mass in the
+groups before :math:`g` or after it, or in :math:`g` if there are none, and take the
+:math:`q^g` at the end wanted: the survival comes as near to the bound as is asked. That every
+row left out has a chance changes nothing: mix in :math:`\epsilon` of :math:`p`, which in a
+group :math:`g` is a mixture of best answers in the steps :math:`u` of Theorem 43 (where the
+best ones are a convex set), or, with one :math:`q^g`, none at all. :math:`\blacksquare`
+
+*In plain words.* Where nothing was watched across some age, nothing says how many fail before
+it, and the survival on its far side can be anything from 0 to 1. Each group by itself is
+settled by its own rows: by Theorem 44 if all its windows end, or all start, with the group; and
+by Theorem 11, as one curve, if all its failures are at known ages. For a group of another kind
+only some of the best curves are known (Theorem 43 (d)), and ``solve=True`` refuses.
+
+*What is a convention.* Pieces beside each other that the same rows left hold are one, and where
+in it a failure lies is free, as in every Turnbull estimate. The survival is given as if it lay
+at the end. Pieces in no support have no mass, also where no window holds them: the survival is
+that of a unit that has reached the first age at which a failure could have been seen.
+
+*The example of Theorem 43.* :math:`S(12.5) = 5/55` is settled. :math:`S(4)` can be anything from
+0.1293 to 1, :math:`S(6.5)` from 0.1104 to :math:`70/82`, and :math:`S(8.5)` from 0.0909 to
+0.7030.
+
+*A check by other means* (``research/best_answer/turnbull_range/trial.py``). On random data with
+many best curves every curve that an EM from 24 random starts ended at was in the range, and at
+each end there was a curve as likely as the best of those.
 
 A ceiling for a few windows
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~

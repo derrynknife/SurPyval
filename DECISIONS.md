@@ -6994,3 +6994,15 @@ The rows of 2026-10-29 and 2026-10-30 that were still proposed were reviewed by 
 | A likelihood fit of a Weibull or LogLogistic with an offset looks over the offsets, all at once, and goes to a higher peak that it sees (`fitters/offset_higher_peak.py`). | wanted by the maintainer (1 Jan 2027: #2564) | The search stopped at the lower of two in silence. The full count (`highest_peak`) takes 0.3 s and more, so it stays on request; the look takes 10 to 20 ms. Of 17 data sets with two peaks or more, made for the purpose, the fit was short on 11, and after the look on none. | done |
 | The look is made in a bootstrap's refits too. | proposed | They are to do what the fit does. | done |
 | Nothing is claimed of it: the fit is a "local maximum" as before. | proposed | Two peaks between the same two offsets are not seen. | done |
+
+### The range of the best Turnbull curves (1 Jan 2027)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| `Turnbull.fit(..., solve=True)` gives the lowest and the highest survival at each age among all the most likely curves: `model.sf_range(x)` and `model.solution.range()`. Without it nothing changes, the warning included. | maintainer (1 Jan 2027) | "Can we not prove when there's more than one thing and just provide both?" | done |
+| The range is that of the curves that maximise the likelihood, whatever `turnbull_estimator` is, and the model's own curve stays the one asked for. | proposed | The Fleming-Harrington curve is worked out from the expected counts of one best curve. It depends on how many are at risk as well as on the steps, so "all the best Fleming-Harrington curves" is no set that the likelihood defines. To change the default curve because of an option would hide a second change in it. | done |
+| An end is given with how far beyond it the true one can be (`within`), from the multipliers of a linear program and a bound on what the fit in hand is off by; and with whether a best curve is there. | proposed | The end found is a curve's, so it is attained; the other number is what nothing is beyond. Theorems 44 to 46 of `docs/proofs/nonparametric.rst`, worked out and not checked by Lean. | done |
+| Groups that no window joins have a free share each: the range is then 0 to 1, but for the ends of the first and the last group. | proposed | Theorem 46 (c). | done |
+| Units truncated on both sides, some of them censored, are refused unless what says nothing can be left out. | proposed | Only some of the best curves are known there (Theorem 43 (d)), and an inner range beside the others would be taken for the range. | done |
+| Where the fit is "undetermined" the option is refused, also where the range could be worked out. | wanted by the maintainer's brief | The model would say two things at once. | done |
+| With one best curve `within` is nan. | proposed | No program is solved then. | done |

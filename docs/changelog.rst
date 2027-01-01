@@ -1,6 +1,19 @@
 Changelog
 =========
 
+v0.38 (unreleased)
+------------------
+
+- **How far the best Turnbull curves lie apart: Turnbull.fit(..., solve=True).** Truncated
+  data can have many curves that are all the most likely; the fit then warns, and gives one.
+  With ``solve=True`` the model also holds the lowest and the highest survival at each age
+  among all of them: ``model.sf_range(x)``, and ``model.solution.range()`` as a table with what
+  is known of each end. It is saved with the model. Where there is one best curve the range has
+  no width, and the model says so. It is refused, with the reason, where the range is not known:
+  for units with late entry and right truncation together of which some are censored, mostly. The
+  argument is in Theorems 44 to 46 of :doc:`proofs/nonparametric`, which Lean has not checked.
+  Without the option nothing changes.
+
 v0.37 (2 January 2027)
 ----------------------
 
