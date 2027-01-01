@@ -433,6 +433,11 @@ def _in_windows(model: "Parametric", seen: Seen) -> Any:
         if np.all(np.isfinite(at)) and not res.fun <= look.squares:
             res.x, res.fun, res.success = at, look.squares, True
             params = look.params
+    if look is not None and look.exists is False:
+        least = look.squares - (look.short_by or 0.0)
+        if windowed_fun(np.asarray(res.x), *args) < least:
+            # (the limit is not below them all: nothing is said of it)
+            look = look._replace(exists=None, unsure=True)
     limit: "_Limit | None"
     law = ""
     if look is not None and look.exists is False:

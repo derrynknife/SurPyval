@@ -5,7 +5,14 @@ there and which way it goes: the bounds that
 
 A law is the numbers ``h``, ``c`` and ``s`` of a :class:`_Piece`, a stretch of
 ``s`` in which the offset passes no start of a window and no plotted age
-(``docs/proofs/other_measures.rst``, Theorem 43). :class:`_Chances` has the
+(``docs/proofs/other_measures.rst``, Theorem 43). In place of ``s`` it is kept
+by ``d``, how far the offset is from *the stop*, the start or the age that it
+comes to at the end of the piece. The distance from the offset to any age after
+it is then that from the stop to the age, and ``d``: a sum of two numbers that
+are not below 0, in which no digit is lost however near two ages are to each
+other. What is between two ages is always taken from the ages themselves.
+
+:class:`_Chances` has the
 ranges of the chances over cells (Theorem 44), :class:`_Bends` those of the
 slopes and the second derivatives of the sum (Theorem 46), and :func:`_below`
 what follows from them (Theorem 47).
@@ -38,17 +45,26 @@ _Pair = tuple[_Array, _Array]
 #: passed its start, or it has none
 FAST, SLOW, PASSED = "fast", "slow", "passed"
 
+#: What rounding can make of a chance, or of a difference of two numbers over
+#: the greater one
+_DIGITS = 4e-15
+#: Numbers below this have fewer digits than others, or none
+_LEAST = 1e-290
+#: and what is above the last one is not known to be infinite: what a ratio of
+#: hazards is not below is this at the most
+_LAST = float(np.finfo(float).max)
+
 
 class Places(NamedTuple):
-    """The points of a fit, each by where its age and its window are: ``(last
-    - age) / (last - first)``, so that the last of all is at 0 and the first
-    age by which a unit is known to have failed at 1."""
+    """The points of a fit, each with its age and its window. (As the numbers
+    that they are: two that are next to each other keep how far they are
+    apart, which their places on another scale do not.)"""
 
-    u: _Array
-    #: The start of each window, infinite without one
-    since: _Array
-    #: The end of each window, where it is ``ended``
-    till: _Array
+    x: _Array
+    #: The start of each window, ``-inf`` without one
+    start: _Array
+    #: The end of each window, infinite where it is not ``ended``
+    end: _Array
     ended: npt.NDArray[np.bool_]
     #: The mean of the chances at an age in one window, and how many there are
     p: _Array
@@ -58,17 +74,12 @@ class Places(NamedTuple):
     #: The pivot, and another that can be one
     k: int
     other: int
+    #: The first age by which a unit is known to have failed, and the last of
+    #: all ages and ends of windows
     first: float
     last: float
-    #: The starts and the plotted ages before ``first``, and the ``s`` at which
-    #: the offset comes to each
+    #: The starts and the plotted ages before ``first``, rising
     stops: _Array
-    comes: _Array
-
-    @property
-    def cuts(self) -> _Array:
-        """Each ``s`` at which the offset comes to one, rising."""
-        return np.unique(self.comes)
 
     @property
     def wide(self) -> float:
@@ -78,21 +89,14 @@ class Places(NamedTuple):
     def lifted(self) -> bool:
         """Whether a law with its offset at ``first`` and a shape below 1 is
         never the best (Theorem 48, 4)."""
-        failed = np.any(self.p[self.u == 1.0] > 0)
-        return bool(failed) and not np.any(self.since == 1.0)
-
-
-def _comes(u: _Array) -> _Array:
-    """The first number whose product with ``u`` is 1 or more."""
-    with np.errstate(all="ignore"):
-        s = np.where(u > 0, 1.0 / u, np.inf)
-        return np.where(s * u < 1.0, np.nextafter(s, np.inf), s)
+        failed = np.any(self.p[self.x == self.first] > 0)
+        return bool(failed) and not np.any(self.start == self.first)
 
 
 def places(seen: Any, first: float) -> "Places | None":
-    """The ages and the windows of ``seen`` in their places, with the points
-    at one age in one window taken together; ``None`` where no age is later
-    than ``first``, or that is none."""
+    """The points of ``seen``, with those at one age in one window taken
+    together; ``None`` where no age is later than ``first``, or that is
+    none."""
     x, p, a, b = (np.asarray(v, dtype=float) for v in seen)
     out = (x <= a) | (x >= b)
     rest = float(np.sum((p - (x >= b))[out] ** 2))
@@ -109,59 +113,40 @@ def places(seen: Any, first: float) -> "Places | None":
     x, a, b = rows.T
     ended = np.isfinite(b)
     last = float(np.max(np.append(x, b[ended])))
-    wide = last - first
-    u, since = (last - x) / wide, (last - a) / wide
-    till = np.where(ended, last - np.where(ended, b, last), 0.0) / wide
-    after = u < 1.0
+    after = x > first
     # (the pivot is after ``first``, with a chance that is neither small nor
     # near 1, and of the units that were seen first if it can be)
     far = np.where(after, np.abs(mean - 0.6), np.inf)
-    k = np.argmin(np.where(since < np.max(since[after]), np.inf, far))
+    k = np.argmin(np.where(a > np.min(a[after]), np.inf, far))
     stops = np.unique(np.concatenate([x[x < first], a[a < first]]))
     stops = stops[np.isfinite(stops)]
     return Places(
-        *(u, since, till, ended, mean, n, rest, int(k), int(np.argmin(far))),
-        *(float(first), last, stops, _comes((last - stops) / wide)),
+        *(x, a, b, ended, mean, n, rest, int(k), int(np.argmin(far))),
+        *(float(first), last, stops),
     )
 
 
 # -- numbers of one law -------------------------------------------------------
 
 
-def _way(u: _Array, v: Any, s: _Array) -> _Array:
-    r""":math:`\int_v^u dt / (1 - s t)`, infinite from ``s u = 1`` on."""
+def _powers_of(q: _Array) -> _Pair:
+    r""":math:`\int_0^1 z (1 + q z)^{-2} dz` and
+    :math:`\int_0^1 z^2 (1 + q z)^{-3} dz`."""
+    over = 1.0 + q
     with np.errstate(all="ignore"):
-        by = s * (u - v) / (1.0 - s * v)
-        out = np.where(s > 0, -np.log1p(-by) / s, u - v)
-        much = by > 0.5
-        if np.any(much):
-            # (so that the ways to one place from others have one rounding of
-            # how near the offset is to it)
-            both = (np.log1p(-s * v) - np.log1p(-s * u)) / s
-            out = np.where(much, both, out)
-        return np.where((s * u >= 1.0) | np.isinf(u), np.inf, out)
-
-
-def _ways(u: _Array, s: _Array) -> _Pair:
-    r""":math:`\int_0^u t (1 - s t)^{-2} dt` and :math:`\int_0^u 2 t^2 (1 - s
-    t)^{-3} dt`: the slopes in ``s`` of that way from 0."""
-    z = s * u
-    with np.errstate(all="ignore"):
-        at = u / (1.0 - z)
-        one = (at + np.log1p(-z) / s) / s
-        two = (at**2 - 2.0 * one) / s
-        near = z < 0.1
-        if np.any(near):
-            # (by the powers of s, where the differences lose their digits)
-            power = np.where(near, z, 0.0)
-            a, b = np.zeros_like(power), np.zeros_like(power)
-            for j in range(19, -1, -1):
-                a = a * power + (j + 1) / (j + 2)
-                b = b * power + (j + 1) * (j + 2) / (j + 3)
-            one = np.where(near, a * u**2, one)
-            two = np.where(near, b * u**3, two)
-    gone = z >= 1.0
-    return np.where(gone, np.inf, one), np.where(gone, np.inf, two)
+        log = np.log1p(q)
+        one = (log - q / over) / q**2
+        two = (log + 2.0 / over - 0.5 / over**2 - 1.5) / q**3
+    near = q < 0.1
+    if np.any(near):
+        # (by the powers of q, where the differences lose their digits)
+        z = np.where(near, q, 0.0)
+        a, b = np.zeros_like(z), np.zeros_like(z)
+        for j in range(17, -1, -1):
+            a = a * -z + (j + 1) / (j + 2)
+            b = b * -z + (j + 1) * (j + 2) / 2 / (j + 3)
+        one, two = np.where(near, a, one), np.where(near, b, two)
+    return one, two
 
 
 def _log_begun(lam: _Array, m: _Array) -> _Array:
@@ -185,6 +170,21 @@ def _log_over(lam: _Array, m: _Array, over: _Array) -> _Array:
 def _down(lam: _Array, way: _Array) -> _Array:
     with np.errstate(invalid="ignore"):
         return np.where(lam == 0, 0.0, -lam * way)
+
+
+def _exp(lam: _Array, way: _Array) -> _Pair:
+    """``exp(-lam way)``, with what rounding can make of it."""
+    at = _down(lam, way)
+    with np.errstate(all="ignore"):
+        slack = np.where(np.isinf(at), 0.0, _DIGITS * (1.0 + np.abs(at)))
+        return np.exp(at) * (1.0 - slack), np.exp(at) * (1.0 + slack)
+
+
+def _hull_of(ends: "list[_Pair]") -> _Pair:
+    return (
+        np.minimum(ends[0][0], ends[1][0]),
+        np.maximum(ends[0][1], ends[1][1]),
+    )
 
 
 def _psi(t: _Array) -> _Array:
@@ -252,58 +252,165 @@ def _given(h: _Array, sigma: _Array, q: _Array) -> _Array:
         return np.where(C < 1e-8, q * (1.0 + 0.5 * C * (1.0 - q)), out)
 
 
+def _of_two(a: _Array, b: _Array) -> _Array:
+    """``a / b``, and no number where both are so small that they have lost
+    their digits."""
+    with np.errstate(all="ignore"):
+        return np.where((a < _LEAST) & (b < 1e20 * _LEAST), np.nan, a / b)
+
+
+def _size_of(ratios: "list[_Array]") -> _Array:
+    """The size of the logs of some ratios of hazards: each is an exponential,
+    in which the digits of a large power are fewer."""
+    size = np.zeros_like(ratios[0])
+    with np.errstate(all="ignore"):
+        for each in ratios:
+            log = np.abs(np.log(np.clip(each, 1e-300, 1e300)))
+            size = np.fmax(size, log)
+    return size
+
+
+def _unsure_by(F: _Pair, D: _Pair, size: _Array) -> _Pair:
+    """What rounding can make of a chance: it changes by a part of itself that
+    is not larger than that by which the hazards do, and than twice ``_psi``
+    of them."""
+    with np.errstate(all="ignore"):
+        low, high = (
+            _DIGITS * (1.0 + 2.0 * f * np.exp(-0.5 * d) * size)
+            for f, d in zip(F, D)
+        )
+    return low, high
+
+
 # -- a stretch of s, and cells in it ------------------------------------------
 
 
 class _Piece:
-    """The laws with ``s`` between two cuts, by one of the coordinates."""
+    """The laws with an offset between two stops, by one of the coordinates:
+    the ``number``-th stretch of them, or after all the offset ``first``."""
 
-    def __init__(
-        self, points: Places, low: float, high: float, kind: str
-    ) -> None:
-        self.points, self.low, self.high = points, low, high
-        self.kind = kind
-        u, since, k = points.u, points.since, points.k
-        none = np.isinf(since)
-        with np.errstate(invalid="ignore"):
-            self.passed = none | (low * since >= 1.0)
-            self.lost = ~self.passed & (high * since >= 1.0)
-        self.gone = low * u >= 1.0
-        self.met = ~self.gone & (high * u >= 1.0)
+    def __init__(self, points: Places, number: int, kind: str) -> None:
+        self.points, self.number, self.kind = points, number, kind
+        cuts = [-np.inf, *points.stops, points.first, points.first]
+        #: The stop that the offset has come to last, and the next one
+        self.before, self.stop = float(cuts[number]), float(cuts[number + 1])
+        self.wide, last = points.wide, points.last
+        #: The place of the stop, as ``s`` has them, and how far ``d`` goes
+        self.unit = (last - self.stop) / self.wide
+        self.far = (self.stop - self.before) / self.wide
+        self.low = self.wide / (last - self.before)
+        self.high = self.wide / (last - self.stop)
+        x, start, k = points.x, points.start, points.k
+        self.passed = start <= self.before
+        self.lost = (start == self.stop) & ~self.passed
+        self.gone = x <= self.before
+        self.met = (x == self.stop) & ~self.gone
         self.ahead = ~self.passed
         self.k_passed, self.k_lost = bool(self.passed[k]), bool(self.lost[k])
-        self.v, self.since_k = float(u[k]), float(since[k])
-        #: of the start that is lost
-        self.a = float(since[self.lost][0]) if np.any(self.lost) else np.inf
+        #: The age of the pivot, and the start of its window
+        self.v, self.since_k = float(x[k]), float(start[k])
         self.ends = bool(np.any(points.ended & ~self.gone))
 
+    # the distances of the offset
+
+    def s(self, d: Any) -> Any:
+        out = np.clip(1.0 / (self.unit + d), self.low, self.high)
+        return np.where(
+            d == 0, self.high, np.where(d == self.far, self.low, out)
+        )
+
+    def width(self, d0: _Array, d1: _Array) -> _Array:
+        """How much ``s`` rises from the one to the other."""
+        with np.errstate(invalid="ignore"):
+            between = (d0 - d1) * self.s(d0) * self.s(d1)
+        return np.where(
+            np.isinf(d0), np.where(np.isinf(d1), 0.0, self.s(d1)), between
+        )
+
+    def halfway(self, d0: _Array, d1: _Array) -> _Array:
+        """The ``d`` with the ``s`` in the middle."""
+        u = self.unit
+        with np.errstate(invalid="ignore"):
+            out = (u * (d0 + d1) + 2.0 * d0 * d1) / (2.0 * u + d0 + d1)
+        out = np.where(np.isinf(d0), u + 2.0 * d1, out)
+        return np.clip(np.where(d0 == d1, d0, out), d1, d0)
+
+    def middle(self, cells: _Array) -> _Array:
+        """The law in the middle of each cell."""
+        out = 0.5 * (cells[:, 0::2] + cells[:, 1::2])
+        out[:, 2] = self.halfway(cells[:, 4], cells[:, 5])
+        return out
+
+    def _from_offset(self, age: Any, d: Any) -> Any:
+        """How far ``age`` is after the offset; 0 from there on."""
+        return np.where(
+            age <= self.before,
+            0.0,
+            np.maximum(age - self.stop, 0.0) / self.wide + d,
+        )
+
+    def _between(self, early: Any, late: Any) -> Any:
+        """Which of two ages is the earlier one, how far it is before the
+        other, and whether that one was asked for as the earlier."""
+        up = late >= early
+        return np.where(up, early, late), np.abs(late - early) / self.wide, up
+
+    def way(self, early: Any, late: Any, d: Any) -> _Array:
+        r""":math:`\int dt / (1 - s t)` from the place of the age ``late`` to
+        that of ``early``: infinite where the offset has come to ``early``."""
+        age, gap, up = self._between(early, late)
+        with np.errstate(all="ignore"):
+            out = (self.unit + d) * np.log1p(gap / self._from_offset(age, d))
+            out = np.where(gap == 0, 0.0, np.where(np.isinf(d), gap, out))
+        out = np.where(up, out, -out)
+        gone = (early <= self.before) | (early == self.stop) & (d == 0)
+        return np.where(gone, np.inf, out)
+
+    def slopes(self, early: Any, late: Any, d: Any) -> _Pair:
+        r"""The first two slopes in ``s`` of that way, :math:`\int t (1 - s
+        t)^{-2} dt` and :math:`\int 2 t^2 (1 - s t)^{-3} dt`."""
+        age, g, up = self._between(early, late)
+        u = (self.points.last - age) / self.wide
+        with np.errstate(all="ignore"):
+            off = self._from_offset(age, d)
+            endless = np.isinf(d)
+            share = np.where(endless, 1.0, off / (self.unit + d))
+            q = np.where(endless, 0.0, g / off)
+            over, g2 = 1.0 + q, g * g
+            a, b = _powers_of(q)
+            one = (u * g / over - g2 * a) / share**2
+            two = u * u * g * (1.0 + over) - 2.0 * u * g2
+            two = (two / over**2 + 2.0 * g2 * g * b) / share**3
+        gone = (early <= self.before) | (off == 0)
+        out = []
+        for each in (one, two):
+            each = np.where(g == 0, 0.0, np.where(up, each, -each))
+            out.append(np.where(gone, np.inf, each))
+        return out[0], out[1]
+
     def corners(self, cells: _Array) -> Any:
-        """``(lambda, s)`` of the corners between which a share of a stretch
+        """``(lambda, d)`` of the corners between which a share of a stretch
         from a start that is ahead goes, and the same from the offset."""
-        c0, c1, s0, s1 = (v[:, None] for v in cells[:, 2:6].T)
+        c0, c1, d0, d1 = (v[:, None] for v in cells[:, 2:6].T)
+        s0, s1 = self.s(d0), self.s(d1)
         if self.kind == FAST:
-            both = (c0 + s0, s0), (c1 + s1, s1)
+            both = (c0 + s0, d0), (c1 + s1, d1)
             return both, both
         if self.kind == SLOW:
             return (
-                (((1.0 - c0) * s0, s0), ((1.0 - c1) * s1, s1)),
-                (((1.0 - c1) * s0, s0), ((1.0 - c0) * s1, s1)),
+                (((1.0 - c0) * s0, d0), ((1.0 - c1) * s1, d1)),
+                (((1.0 - c1) * s0, d0), ((1.0 - c0) * s1, d1)),
             )
         over, under = c0 >= s1, c1 >= s0
+        wide = self.width(d0, d1)
         ahead = (
-            (
-                np.where(over, c0 - s1 + s0, c0),
-                np.where(over, s0, s1),
-            ),
-            (
-                np.where(under, c1 - s0 + s1, c1),
-                np.where(under, s1, s0),
-            ),
+            (np.where(over, c0 - wide, c0), np.where(over, d0, d1)),
+            (np.where(under, c1 + wide, c1), np.where(under, d1, d0)),
         )
-        return ahead, ((c0, s0), (c1, s1))
+        return ahead, ((c0, d0), (c1, d1))
 
     def touches(self, cells: _Array) -> npt.NDArray[np.bool_]:
-        return cells[:, 5] >= self.high
+        return cells[:, 5] == 0
 
 
 def _part(where: npt.NDArray[np.bool_]) -> Any:
@@ -319,21 +426,26 @@ class _Chances:
         self.piece, self.cells = piece, cells
         points = piece.points
         self.h = cells[:, 0:1], cells[:, 1:2]
-        self.s = cells[:, 4:5], cells[:, 5:6]
+        self.d = cells[:, 4:5], cells[:, 5:6]
+        self.s = piece.s(self.d[0]), piece.s(self.d[1])
         self.ahead, self.passed = piece.corners(cells)
         self.lam = self.passed[0][0], self.passed[1][0]
-        self.rho = self._ratio(points.u)
+        self.rho = self._ratio(points.x)
         self.D = self._of_h(self.rho)
         F = -np.expm1(-self.D[0]), -np.expm1(-self.D[1])
         if piece.ends:
-            self.sigma = self._ratio(points.till)
+            self.sigma = self._ratio(points.end)
             self.q = self._share()
             F = _chosen(points.ended, self._with_ends(), F)
         #: The ages that the offset can come to in a cell
         self.loose = piece.met & piece.touches(cells)[:, None]
         low = np.where(self.loose | piece.gone, 0.0, F[0])
         self.F = low, np.where(piece.gone, 0.0, F[1])
-        off = np.maximum(self.F[0] - points.p, points.p - self.F[1])
+        self.size = _size_of([*self.rho, *(self.sigma if piece.ends else ())])
+        slack = _unsure_by(self.F, self.D, self.size)
+        off = np.maximum(
+            self.F[0] - slack[0] - points.p, points.p - self.F[1] - slack[1]
+        )
         self.apart = points.n * np.maximum(off, 0.0) ** 2
         self.least = points.rest + self.apart.sum(axis=1)
 
@@ -351,20 +463,16 @@ class _Chances:
         low, high = _given(h0, z0, q0), _given(h1, z1, q1)
         with np.errstate(all="ignore"):
             over = -np.expm1(-h0 * z1), -np.expm1(-h1 * z0)
-            low = np.fmax(
-                low,
-                np.where(h0 == 0, r0 / z1, -np.expm1(-self.D[0]) / over[0]),
-            )
-            high = np.fmin(
-                high,
-                np.where(h1 == 0, r1 / z0, -np.expm1(-self.D[1]) / over[1]),
-            )
+            one = _of_two(-np.expm1(-self.D[0]), over[0])
+            two = _of_two(-np.expm1(-self.D[1]), over[1])
+            low = np.fmax(low, np.where(h0 == 0, _of_two(r0, z1), one))
+            high = np.fmin(high, np.where(h1 == 0, _of_two(r1, z0), two))
         return low, np.minimum(high, 1.0)
 
     def _ratio(self, to: _Array) -> _Pair:
-        """Of the hazard from the start to a place ``to`` over the pivot's."""
+        """Of the hazard from the start to an age ``to`` over the pivot's."""
         piece, out = self.piece, np.empty((2, len(self.cells), to.size))
-        since, v, own = piece.points.since, piece.v, piece.since_k
+        since, v, own = piece.points.start, piece.v, piece.since_k
         if piece.k_passed:
             kinds = [
                 (piece.passed, self._from_offset),
@@ -372,8 +480,8 @@ class _Chances:
             ]
         else:
             kinds = [
-                (piece.ahead & (since <= own), self._later),
-                (piece.ahead & (since > own), self._earlier),
+                (piece.ahead & (since >= own), self._later),
+                (piece.ahead & (since < own), self._earlier),
                 (piece.passed, self._over_start),
             ]
         for where, by in kinds:
@@ -381,47 +489,49 @@ class _Chances:
                 at = _part(where)
                 low, high = by(to[at], since[at], v, own)
                 out[0][:, at], out[1][:, at] = low, high
-        out[:, :, piece.gone & (to >= 1.0)] = 0.0
-        return out[0], out[1]
+        out[:, :, to <= piece.before] = 0.0
+        return np.minimum(out[0], _LAST), out[1]
 
     def _later(self, to: Any, since: Any, v: float, own: float) -> _Pair:
         ends: list = []
-        for lam, s in self.ahead:
-            whole = _way(np.array([own]), v, s)
-            mine = _way(np.array([own]), to, s)
-            first = _down(lam, _way(to, v, s)) + _log_over(lam, mine, whole)
+        way = self.piece.way
+        for lam, d in self.ahead:
+            whole, mine = way(own, v, d), way(own, to, d)
+            first = _down(lam, way(to, v, d)) + _log_over(lam, mine, whole)
             if np.all(since == own):
                 ends.append((first, 0.0))
             else:
-                last = _log_over(lam, _way(since, to, s), mine)
+                last = _log_over(lam, way(since, to, d), mine)
                 ends.append((first, np.where(since == own, 0.0, last)))
         return self._joined(*ends)
 
     def _earlier(self, to: Any, since: Any, v: float, own: float) -> _Pair:
         ends = []
-        for lam, s in self.ahead:
-            mine, whole = _way(since, to, s), _way(since, v, s)
-            first = _down(lam, _way(to, v, s)) - _log_over(lam, whole, mine)
-            part = _way(np.array([own]), v, s)
-            ends.append((first, -_log_over(lam, part, whole)))
+        way = self.piece.way
+        for lam, d in self.ahead:
+            mine, whole = way(since, to, d), way(since, v, d)
+            first = _down(lam, way(to, v, d)) - _log_over(lam, whole, mine)
+            ends.append((first, -_log_over(lam, way(own, v, d), whole)))
         return self._joined(*ends)
 
     def _from_offset(self, to: Any, since: Any, v: float, own: float) -> _Pair:
-        ends = [(_down(at[0], _way(to, v, at[1])), 0.0) for at in self.passed]
+        way = self.piece.way
+        ends = [(_down(lam, way(to, v, d)), 0.0) for lam, d in self.passed]
         return self._joined(*ends)
 
     def _from_start(self, to: Any, since: Any, v: float, own: float) -> _Pair:
+        way = self.piece.way
         ends = [
-            (_down(lam, _way(to, v, s)), _log_begun(lam, _way(since, to, s)))
-            for lam, s in self.passed
+            (_down(lam, way(to, v, d)), _log_begun(lam, way(since, to, d)))
+            for lam, d in self.passed
         ]
         return self._joined(*ends)
 
     def _over_start(self, to: Any, since: Any, v: float, own: float) -> _Pair:
-        k = np.array([own])
+        way = self.piece.way
         ends = [
-            (_down(lam, _way(to, v, s)), -_log_begun(lam, _way(k, v, s)))
-            for lam, s in self.passed
+            (_down(lam, way(to, v, d)), -_log_begun(lam, way(own, v, d)))
+            for lam, d in self.passed
         ]
         return self._joined(*ends)
 
@@ -433,14 +543,14 @@ class _Chances:
     def _share(self) -> _Pair:
         """Of the hazard to the age in that to the end of the window."""
         points, ahead = self.piece.points, self.piece.ahead
-        ends = []
-        for (lam, s), (lam1, s1) in zip(self.ahead, self.passed):
-            out = _down(lam1, _way(points.u, points.till, s1))
+        ends, way = [], self.piece.way
+        for (lam, d), (lam1, d1) in zip(self.ahead, self.passed):
+            out = _down(lam1, way(points.x, points.end, d1))
             if np.any(ahead):
                 mine, whole = (
-                    _way(points.since, to, s) for to in (points.u, points.till)
+                    way(points.start, to, d) for to in (points.x, points.end)
                 )
-                own = _down(lam, _way(points.u, points.till, s))
+                own = _down(lam, way(points.x, points.end, d))
                 own = own + _log_over(lam, mine, whole)
                 out = np.where(ahead, own, out)
             ends.append(out)
@@ -455,6 +565,15 @@ class _Chances:
 # -- slopes, and second derivatives -------------------------------------------
 
 
+def _apart(a: _Pair, b: _Pair) -> _Pair:
+    """A range less another, with what rounding can make of it."""
+    with np.errstate(invalid="ignore"):
+        return (
+            a[0] - b[1] - _DIGITS * (np.abs(a[0]) + np.abs(b[1])),
+            a[1] - b[0] + _DIGITS * (np.abs(a[1]) + np.abs(b[0])),
+        )
+
+
 class _Free(NamedTuple):
     """The ranges of the slopes of the log of a ratio, by the numbers of a
     law but the first: the first slopes, and the second by their pairs."""
@@ -464,8 +583,8 @@ class _Free(NamedTuple):
 
     def less(self, other: "_Free") -> "_Free":
         return _Free(
-            [_less(a, b) for a, b in zip(self.one, other.one)],
-            {at: _less(a, other.two[at]) for at, a in self.two.items()},
+            [_apart(a, b) for a, b in zip(self.one, other.one)],
+            {at: _apart(a, other.two[at]) for at, a in self.two.items()},
         )
 
 
@@ -487,27 +606,29 @@ class _Bends:
         eta: "_Pair | None" = None,
     ) -> None:
         self.piece, self.points = piece, piece.points
-        self.cells, self.h, self.s = chances.cells, chances.h, chances.s
+        self.cells, self.h = chances.cells, chances.h
+        self.s, self.d = chances.s, chances.d
         self.lam, self.eta = chances.lam, eta
         self.loose = chances.loose
         self.rho, self.D, self.F = chances.rho, chances.D, chances.F
         if piece.ends:
             self.sigma, self.q = chances.sigma, chances.q
-        v = np.array([piece.v])
-        self._v = [_ways(v, s) for s in self.s]
-        self._k = self._of_start(v, np.array([piece.since_k]), self._v)
+        self.size = chances.size
+        self._k = self._of_start(
+            np.array([piece.v]), np.array([piece.since_k])
+        )
         if eta is not None:
             self._relax()
 
     # the ranges of the ratios with the free number
 
     def _hazards(self, to: _Array) -> _Pair:
-        """Of the hazard to the place ``to`` over that to the pivot."""
-        ends = [
-            np.exp(_down(lam, _way(to, self.piece.v, s)))
-            for lam, s in zip(self.lam, self.s)
-        ]
-        return _hull(*ends)
+        """Of the hazard to the age ``to`` over that to the pivot."""
+        way, v = self.piece.way, self.piece.v
+        low, high = _hull_of(
+            [_exp(lam, way(to, v, d)) for lam, d in zip(self.lam, self.d)]
+        )
+        return np.minimum(low, _LAST), high
 
     def _relax(self) -> None:
         piece, points, eta = self.piece, self.points, self.eta
@@ -518,11 +639,10 @@ class _Bends:
         elif piece.k_passed:
             under = np.ones_like(eta[0]), np.ones_like(eta[0])
         else:
-            k = np.array([piece.since_k])
             under = _hull(
                 *(
-                    -np.expm1(_down(lam, _way(k, piece.v, s)))
-                    for lam, s in zip(self.lam, self.s)
+                    -np.expm1(_down(lam, piece.way(piece.since_k, piece.v, d)))
+                    for lam, d in zip(self.lam, self.d)
                 )
             )
 
@@ -539,10 +659,10 @@ class _Bends:
                 left = [
                     np.where(
                         piece.ahead,
-                        -np.expm1(_down(lam, _way(points.since, to, s))),
+                        -np.expm1(_down(lam, piece.way(points.start, to, d))),
                         1.0,
                     )
-                    for lam, s in zip(self.lam, self.s)
+                    for lam, d in zip(self.lam, self.d)
                 ]
                 begun = _hull(*left)
                 other = (
@@ -551,24 +671,23 @@ class _Bends:
                 )
             out = _chosen(piece.lost, lost, other)
             fine = piece.lost & ~(e[0] > eta[1])
-            return np.where(fine, 0.0, np.maximum(out[0], 0.0)), np.where(
-                fine, np.inf, out[1]
-            )
+            low = np.clip(out[0], 0.0, _LAST)
+            return np.where(fine, 0.0, low), np.where(fine, np.inf, out[1])
 
-        self._e = self._hazards(points.u)
-        self.rho = ratio(points.u)
+        self._e = self._hazards(points.x)
+        self.rho = ratio(points.x)
         with np.errstate(invalid="ignore"):
             self.D = h[0] * self.rho[0], h[1] * self.rho[1]
         F = -np.expm1(-self.D[0]), -np.expm1(-self.D[1])
         if piece.ends:
-            self._till = self._hazards(points.till)
-            self.sigma = ratio(points.till)
+            self._till = self._hazards(points.end)
+            self.sigma = ratio(points.end)
             with np.errstate(all="ignore"):
-                t = _hull(
-                    *(
-                        np.exp(_down(lam, _way(points.u, points.till, s)))
-                        for lam, s in zip(self.lam, self.s)
-                    )
+                t = _hull_of(
+                    [
+                        _exp(lam, piece.way(points.x, points.end, d))
+                        for lam, d in zip(self.lam, self.d)
+                    ]
                 )
                 y = eta[0] / self._till[1], eta[1] / self._till[0]
                 lost = (t[0] - y[1]) / (1 - y[1]), (t[1] - y[0]) / (1 - y[0])
@@ -577,18 +696,18 @@ class _Bends:
             both = _Chances._with_ends(self)  # type: ignore[arg-type]
             F = _chosen(points.ended, both, F)
         self.F = F
+        self.size = _size_of([*self.rho, *(self.sigma if piece.ends else ())])
 
     # the slopes of the logs in lambda and s
 
-    def _of_start(self, to: _Array, since: _Array, ways: Any) -> _Free:
+    def _of_start(self, to: _Array, since: _Array) -> _Free:
         """Of the log of ``1 - exp(-lambda M)`` but for that of ``lambda``,
-        for ``M`` the way from a start to the places ``to``."""
-        lam, out = self.lam, []
-        from_ = [_ways(since, s) for s in self.s]
+        for ``M`` the way from a start to the ages ``to``."""
+        lam, piece, out = self.lam, self.piece, []
         with np.errstate(all="ignore"):
-            M = [_way(since, to, s) for s in self.s]
-            M1 = [a[0] - b[0] for a, b in zip(from_, ways)]
-            M2 = [a[1] - b[1] for a, b in zip(from_, ways)]
+            M = [piece.way(since, to, d) for d in self.d]
+            ends = [piece.slopes(since, to, d) for d in self.d]
+            M1, M2 = [each[0] for each in ends], [each[1] for each in ends]
             t = lam[0] * M[0], lam[1] * M[1]
             psi, bent = (_psi(t[1]), _psi(t[0])), (
                 _unspread(t[1]),
@@ -609,16 +728,14 @@ class _Bends:
         out = [_known(each) for each in out]
         return _Free(out[:2], dict(zip(((0, 0), (0, 1), (1, 1)), out[2:])))
 
-    def _line(self, to: _Array, ways: Any) -> _Free:
-        """Of ``-lambda N``, the log of the hazard to the places ``to`` over
-        that to the pivot."""
-        lam, v = self.lam, self.piece.v
+    def _line(self, to: _Array) -> _Free:
+        """Of ``-lambda N``, the log of the hazard to the ages ``to`` over that
+        to the pivot."""
+        lam, v, piece = self.lam, self.piece.v, self.piece
         with np.errstate(all="ignore"):
-            N = _hull(*(_way(to, v, s) for s in self.s))
-            N1, N2 = (
-                _hull(*(a[j] - b[j] for a, b in zip(ways, self._v)))
-                for j in (0, 1)
-            )
+            N = _hull(*(piece.way(to, v, d) for d in self.d))
+            ends = [piece.slopes(to, v, d) for d in self.d]
+            N1, N2 = (_hull(ends[0][j], ends[1][j]) for j in (0, 1))
             none = np.zeros(1)
             one = [_minus(N), _minus(_times(lam, N1))]
             two = {
@@ -629,12 +746,11 @@ class _Bends:
         return _Free(one, two)
 
     def _top(self, to: _Array, e: "_Pair | None") -> _Free:
-        """Of the log of the hazard from the start of each point to the place
+        """Of the log of the hazard from the start of each point to the age
         ``to``, over the pivot's from the offset (and ``lambda``, where the
         start is ahead)."""
         piece = self.piece
-        ways = [_ways(to, s) for s in self.s]
-        line = self._line(to, ways)
+        line = self._line(to)
         free = self.eta is not None
         keys = list(line.two) + ([(0, 2), (1, 2), (2, 2)] if free else [])
         one: "list[list[Any]]" = [list(line.one[0]), list(line.one[1])]
@@ -645,8 +761,7 @@ class _Bends:
         ahead = piece.ahead & ~piece.lost if free else piece.ahead
         if np.any(ahead):
             at = _part(ahead)
-            part = [(a[:, at], b[:, at]) for a, b in ways]
-            own = self._of_start(to[at], self.points.since[at], part)
+            own = self._of_start(to[at], self.points.start[at])
             for have, more in zip(one, own.one):
                 _add(have, more, ahead)
             for key, more in own.two.items():
@@ -763,11 +878,10 @@ class _Bends:
         """The ranges of the slopes, and of the second derivatives."""
         piece, points, n = self.piece, self.points, self.points.n
         free = ~(self.loose | piece.gone)
-        top = self._top(points.u, self._e if self.eta is not None else None)
+        top = self._top(points.x, self._e if self.eta is not None else None)
         pivot = self._pivot()
         L = self._by_c(self._with_lambda(top.less(pivot)))
-        own = points.u == piece.v
-        own = own & (points.since == piece.since_k)
+        own = (points.x == piece.v) & (points.start == piece.since_k)
         if np.any(own):
             L = _Free(
                 [_chosen(own, _ZERO, a) for a in L.one],
@@ -777,7 +891,7 @@ class _Bends:
             first, second = self._plain(L)
             if piece.ends:
                 T = self._top(
-                    points.till, self._till if self.eta is not None else None
+                    points.end, self._till if self.eta is not None else None
                 )
                 R = self._by_c(top.less(T))
                 T = self._by_c(self._with_lambda(T.less(pivot)))
@@ -793,9 +907,12 @@ class _Bends:
             m = len(first)
             slope = np.zeros((2, len(self.cells), m))
             bend = np.zeros((2, len(self.cells), m, m))
+            slack = _DIGITS * (1.0 + self.size)
             for j, each in enumerate(first):
-                for k in (0, 1):
-                    slope[k, :, j] = 2.0 * np.where(free, each[k], 0.0) @ n
+                for k, sign in ((0, -1.0), (1, 1.0)):
+                    part = np.where(free, each[k], 0.0)
+                    part = part + sign * slack * np.abs(part)
+                    slope[k, :, j] = 2.0 * part @ n
             for (i, j), each in second.items():
                 for k in (0, 1):
                     value = 2.0 * np.where(free, each[k], 0.0) @ n
@@ -803,6 +920,11 @@ class _Bends:
         if np.any(self.loose):
             self._ends_of = T if piece.ends else None
         return (slope[0], slope[1]), (bend[0], bend[1])
+
+    def _off(self, F: _Pair) -> _Pair:
+        """The range of what the chances are above those of the points."""
+        slack, p = _unsure_by(F, self.D, self.size), self.points.p
+        return F[0] - p - slack[0], F[1] - p + slack[1]
 
     def beside(self) -> _Pair:
         """The ranges of what the squares of the ages that the offset comes to
@@ -815,8 +937,8 @@ class _Bends:
             low = np.where(np.any(self.loose, axis=1)[:, None], -np.inf, 0.0)
             return out[0] + low, out[1] - low
         D, F, h, rho = self.D, self.F, self.h, self.rho
-        off = F[0] - points.p, F[1] - points.p
-        slopes = _powers(piece, self.cells, points.u)
+        off = self._off(F)
+        slopes = _powers(piece, self.cells)
         with np.errstate(all="ignore"):
             left = np.exp(-D[1]), np.exp(-D[0])
             first = [_times(rho, left)]
@@ -852,10 +974,12 @@ class _Bends:
                 first = [
                     _chosen(points.ended, a, b) for a, b in zip(ended, first)
                 ]
+            slack = _DIGITS * (1.0 + self.size)
             for j, each in enumerate(first):
                 part = _known(_times(off, each))
-                for k in (0, 1):
+                for k, sign in ((0, -1.0), (1, 1.0)):
                     value = np.where(self.loose, part[k], 0.0)
+                    value = value + sign * slack * np.abs(value)
                     out[k, :, j] = 2.0 * value @ points.n
         return out[0], out[1]
 
@@ -863,7 +987,7 @@ class _Bends:
         """Of ``1 - exp(-h rho)``."""
         D, p = self.D, self.points.p
         out = np.exp(-D[1]), np.exp(-D[0])
-        off = 1.0 - out[1] - p, 1.0 - out[0] - p
+        off = self._off((1.0 - out[1], 1.0 - out[0]))
         peak = (D[0] < 1.0) & (D[1] > 1.0)
         by_D = _hull(D[0] * out[1], D[1] * out[0])
         by_D = by_D[0], np.where(peak, np.exp(-1.0), by_D[1])
@@ -933,7 +1057,8 @@ class _Bends:
                 ),
             )
         twice = 2.0 * F[0] - p, 2.0 * F[1] - p
-        both, alone = _times(F, twice), _times(F, (F[0] - p, F[1] - p))
+        off = self._off(F)
+        both, alone = _times(F, twice), _times(F, off)
         first = [_times(alone, g) for g in G]
         second = {}
         for (i, j), bend in bends.items():
@@ -942,15 +1067,19 @@ class _Bends:
         return first, second
 
 
-def _powers(piece: _Piece, cells: _Array, to: _Array) -> "list[_Pair]":
-    """The ranges of the slopes in ``c`` and ``s`` of the hazard to a place
-    that the offset comes to, over the pivot's: ``r^beta`` with ``r`` the
-    distance from the offset to the one over that to the other."""
-    c0, c1, s0, s1 = (each[:, None] for each in cells[:, 2:6].T)
-    v, kind = piece.v, piece.kind
+def _powers(piece: _Piece, cells: _Array) -> "list[_Pair]":
+    """The ranges of the slopes in ``c`` and ``s`` of the hazard to the stop,
+    over the pivot's: ``r^beta`` with ``r`` the distance from the offset to the
+    one over that to the other."""
+    c0, c1, d0, d1 = (each[:, None] for each in cells[:, 2:6].T)
+    s0, s1, kind = piece.s(d0), piece.s(d1), piece.kind
+    gap = (piece.v - piece.stop) / piece.wide
     with np.errstate(all="ignore"):
-        r0, r1 = (
-            np.maximum(1.0 - s * to, 0.0) / (1.0 - s * v) for s in (s0, s1)
+        r0, r1 = (np.where(np.isinf(d), 1.0, d / (gap + d)) for d in (d0, d1))
+        # (1 - s v, of the pivot)
+        left0, left1 = (
+            np.where(np.isinf(d), 1.0, (gap + d) / (piece.unit + d))
+            for d in (d0, d1)
         )
         if kind == SLOW:
             b0, b1 = 1.0 - c1, 1.0 - c0
@@ -967,18 +1096,24 @@ def _powers(piece: _Piece, cells: _Array, to: _Array) -> "list[_Pair]":
         most = np.where(inside, 1.0 / (np.e * b0), np.maximum(*ends[::2]))
         most = np.where(b0 > 0, most, np.inf)
         by_log = np.minimum(ends[1], ends[3]), most
-        # beta r^(beta - 1) (u - v) / (1 - s v)^2
+        # beta r^(beta - 1) gap / (1 - s v)^2
         less = np.minimum(r0 ** (b1 - 1.0), r1 ** (b1 - 1.0))
         more = np.maximum(r0 ** (b0 - 1.0), r1 ** (b0 - 1.0))
         by_way = (
-            b0 * less * (to - v) / (1.0 - s0 * v) ** 2,
-            b1 * more * (to - v) / (1.0 - s1 * v) ** 2,
+            b0 * less * gap / left0**2,
+            b1 * more * gap / left1**2,
+        )
+        # (neither is below 0; and r to a large power has fewer digits)
+        slack = _DIGITS * (1.0 + b1)
+        by_log, by_way = (
+            (np.fmax(a * (1.0 - slack), 0.0), b * (1.0 + slack))
+            for a, b in (by_log, by_way)
         )
         if kind == SLOW:
             return [_known(by_log), _known(_minus(by_way))]
         by_c = _minus((by_log[0] / s1, by_log[1] / s0))
         turn = by_log[0] * c0 / s1**2, by_log[1] * c1 / s0**2
-    return [_known(by_c), _known(_less(turn, by_way))]
+        return [_known(by_c), _known(_apart(turn, by_way))]
 
 
 def _add(have: Any, more: _Pair, at: npt.NDArray[np.bool_]) -> None:
@@ -1006,10 +1141,9 @@ class _Below(NamedTuple):
 def _free_range(piece: _Piece, chances: _Chances) -> _Pair:
     """The range of the hazard before the start that the offset comes to, over
     that before the pivot."""
-    a = np.array([piece.a])
-    low, high = (
-        np.exp(_down(lam, _way(a, piece.v, s)))
-        for lam, s in zip(chances.lam[::-1], chances.s[::-1])
+    (low, _), (_, high) = (
+        _exp(lam, piece.way(np.array([piece.stop]), piece.v, d))
+        for lam, d in zip(chances.lam[::-1], chances.d[::-1])
     )
     return low, high
 
@@ -1019,8 +1153,9 @@ def _below(piece: _Piece, chances: _Chances, free: bool) -> _Below:
     cells at whose end the offset comes to a start, by the hazard before that
     as a number of its own."""
     points, cells = piece.points, chances.cells
-    middle = 0.5 * (cells[:, 0::2] + cells[:, 1::2])
+    middle = piece.middle(cells)
     half = 0.5 * (cells[:, 1::2] - cells[:, 0::2])
+    half[:, 2] = 0.5 * piece.width(cells[:, 4], cells[:, 5])
     eta = _free_range(piece, chances) if free else None
     bends = _Bends(piece, chances, eta)
     natural, (low, high) = bends.sums()
@@ -1032,8 +1167,13 @@ def _below(piece: _Piece, chances: _Chances, free: bool) -> _Below:
         mid = 0.5 * (eta[0] + eta[1])
         half = np.column_stack([half, 0.5 * (eta[1] - eta[0])])
         here = _Bends(piece, at, (mid, mid))
-    slope = here.sums()[0][0]
-    off = np.where(chances.loose, 0.0, here.F[0] - points.p)
+    ends = here.sums()[0]
+    with np.errstate(invalid="ignore"):
+        # (one number, but for what rounding can make of it)
+        slope, unsure = 0.5 * (ends[0] + ends[1]), 0.5 * (ends[1] - ends[0])
+    above = here._off(here.F)
+    off = np.maximum(above[0], -above[1])
+    off = np.maximum(np.where(chances.loose, 0.0, off), 0.0)
     value = points.rest + off**2 @ points.n
     value = value + np.where(chances.loose, chances.apart, 0.0).sum(axis=1)
 
@@ -1046,11 +1186,13 @@ def _below(piece: _Piece, chances: _Chances, free: bool) -> _Below:
         T = M.copy()
         T[:, each, each] -= D.sum(axis=2)
         q = slope * half
+        slack = np.sum(unsure * half + 16.0 * _DIGITS * np.abs(q), axis=1)
+        slack += 16.0 * _DIGITS * np.sum(np.abs(T), axis=(1, 2))
         known = np.all(np.isfinite(T), axis=(1, 2)) & np.all(
-            np.isfinite(q) & np.isfinite(slope), axis=1
+            np.isfinite(q) & np.isfinite(slope) & np.isfinite(unsure), axis=1
         )
     T[~known], q[~known] = 0.0, 0.0
-    least = np.where(known, value + _lowest_of(T, q), -np.inf)
+    least = np.where(known, value + _lowest_of(T, q) - slack, -np.inf)
     costs = D.sum(axis=2) + np.maximum(-M[:, each, each], 0.0)
     costs[~known] = np.nan
 
@@ -1058,9 +1200,10 @@ def _below(piece: _Piece, chances: _Chances, free: bool) -> _Below:
         size = np.maximum(np.abs(low), np.abs(high))
         by = np.where(half[:, None, :] == 0, 0.0, size * half[:, None, :])
         by = by.sum(axis=2)
+        by = by + unsure
         slopes = _narrower(natural, _known((slope - by, slope + by)))
         if free:
-            turned = _powers(piece, cells, np.array([piece.a]))
+            turned = _powers(piece, cells)
             extra = slopes[0][:, 3:], slopes[1][:, 3:]
             more = [_times(extra, each_) for each_ in turned]
             both = [np.zeros(len(cells)), *(a[0][:, 0] for a in more)]

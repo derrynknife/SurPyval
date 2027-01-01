@@ -430,6 +430,11 @@ _RAN_OUT = (
     "the look over the offsets ended before every one was settled, as it can "
     "where the ages span many powers of ten, or two are all but the same"
 )
+_UNSURE = (
+    "a sum of squares that was worked out a second time does not agree with "
+    "what the look over the offsets found, as it can be where two ages are "
+    "all but the same: its bounds are not trusted then"
+)
 _RAN_OUT_IN_WINDOWS = (
     "the look over the offsets ended before every one was settled, as it can "
     "where the windows have ends (tr), the ages span many powers of ten, or "
@@ -465,6 +470,7 @@ def _over_every_offset(
         said = Existence(False, why, theorem)
     else:
         ended = _RAN_OUT_IN_WINDOWS if seen.windowed else _RAN_OUT
+        ended = _UNSURE if look.unsure else ended
         said = Existence(None, _TIED if look.tied else ended)
     return said, look
 
