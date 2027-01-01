@@ -109,7 +109,7 @@ lemma some_low (K : ℝ) : ∃ k < K, D.powered k 1 < D.total 1 := by
   exact mul_le_mul_of_nonneg_left (power_low h3 (D.start i) (D.lt i)) (D.weight i).le
 
 /-- Between an exponent with a mean below that of the ages and one with a mean above there is one with their mean. -/
-lemma power_between {k₂ : ℝ} (h : ∀ i, Placed k₂ 1 (D.a i) (D.b i)) (h2 : D.total 1 ≤ D.powered k₂ 1) : ∃ k, D.IsPower k := by
+lemma power_mean_between {k₂ : ℝ} (h : ∀ i, Placed k₂ 1 (D.a i) (D.b i)) (h2 : D.total 1 ≤ D.powered k₂ 1) : ∃ k, D.IsPower k := by
   obtain ⟨k₁, hk, h1⟩ := some_low D k₂
   have c : ContinuousOn (fun q => D.powered q 1) (Icc k₁ k₂) := fun q hq => (powered_cont D le_rfl fun i => (h i).anti hq.2).mono_left nhdsWithin_le_nhds
   obtain ⟨q, hq, e⟩ := intermediate_value_Icc hk.le c ⟨h1.le, h2⟩
@@ -145,7 +145,7 @@ lemma some_high (hb : ∀ i, D.b i ≠ ⊤) (hx : ∃ i, (D.x i : WithTop ℝ) �
 /-- **The power law with the mean of the ages**, when all windows have an end: there is exactly one if some unit failed before the end of its window. -/
 theorem power_finite (hb : ∀ i, D.b i ≠ ⊤) (hx : ∃ i, (D.x i : WithTop ℝ) ≠ D.b i) : ∃! k, D.IsPower k := by
   obtain ⟨β, _, h⟩ := some_high D hb hx
-  obtain ⟨k, hk⟩ := power_between D (fun i q => absurd q (hb i)) h.le
+  obtain ⟨k, hk⟩ := power_mean_between D (fun i q => absurd q (hb i)) h.le
   exact ⟨k, hk, fun q hq => one_power D hq hk⟩
 
 /-- **The power law with the mean of the ages**, when a window `(a, ∞)` has `a > 0`: there is exactly one. -/
@@ -170,7 +170,7 @@ theorem power_late (h : ∃ i, D.b i = ⊤ ∧ 0 < D.a i) : ∃! k, D.IsPower k 
     have : 0 < D.n i * D.a i := by positivity
     have e : D.n i * (D.a i * (1 + 1 / (D.n i * D.a i / D.total 1))) = D.n i * D.a i + D.total 1 := by field_simp
     rw [e]; linarith
-  obtain ⟨k, hk⟩ := power_between D pl big
+  obtain ⟨k, hk⟩ := power_mean_between D pl big
   exact ⟨k, hk, fun q hq => one_power D hq hk⟩
 
 /-- **The power law with the mean of the ages**, when some windows are `(0, ∞)` and the others have an end: there is exactly one if the power law with `k = -1 / e` has in these
@@ -205,7 +205,7 @@ theorem power_whole (h0 : ∃ i, D.b i = ⊤) (h1 : ∀ i, D.b i = ⊤ → D.a i
       · exact (powerMean_cont le_rfl (D.start i) (D.lt i) fun q => absurd q t).mono_left nhdsWithin_le_nhds
     obtain ⟨q, hq, hq'⟩ := ((c.eventually (lt_mem_nhds h)).and self_mem_nhdsWithin).exists
     have hq' : q < -(1 / exp 1) := hq'
-    exact power_between D (fun i t => ⟨fun p => absurd (h1 i t) p.ne', fun _ => by exact_mod_cast hq'⟩) hq.le
+    exact power_mean_between D (fun i t => ⟨fun p => absurd (h1 i t) p.ne', fun _ => by exact_mod_cast hq'⟩) hq.le
   exact ⟨⟨fun h => up h.exists, fun h => by obtain ⟨k, hk⟩ := down h; exact ⟨k, hk, fun q hq => one_power D hq hk⟩⟩, up, down⟩
 
 /-! ## The shapes with a scale -/

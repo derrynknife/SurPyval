@@ -2,8 +2,6 @@
 
 Read: not yet
 
-Families: Weibull, Exponential, Rayleigh
-
 Theorems 37 to 39. All of it is about exact numbers: no theorem here covers rounding, or the error of an integral worked out at points.
 
 - **Ages in windows.** Each unit has an age, a count above 0, and a window of its own from a start of 0 or later and before its age, to an end at its age or later, or none (`AgesInWindows`). Every unit failed at a known age.
