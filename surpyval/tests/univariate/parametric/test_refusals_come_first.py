@@ -7,7 +7,6 @@ import pytest
 
 import surpyval as sp
 from surpyval.univariate.parametric._other_measures import data_have_one
-from surpyval.utils.errors import NotAvailable
 from surpyval.utils.no_maximum import NoFiniteMaximumError
 
 TOO_FEW = r"has \d free parameter\(s\) but the data contains only \d distinct"
@@ -67,8 +66,10 @@ def test_so_it_is_of_a_users_own_law_and_from_a_frame():
 
 @pytest.mark.parametrize("window", [dict(tl=2), dict(tr=20)])
 def test_least_squares_with_a_window_and_ages_enough(window):
-    with pytest.raises(NotAvailable, match="doesn't yet support truncation"):
-        sp.Weibull.fit([3, 5, 8, 13], how="MSE", **window)
+    """Least squares refused every window until 0.37."""
+    model = sp.Weibull.fit([3, 5, 8, 13], how="MSE", **window)
+    assert model.maximum_exists
+    assert model.maximum_check().gap < 1e-8
 
 
 @pytest.mark.parametrize(
@@ -118,8 +119,9 @@ def test_with_every_parameter_held_there_is_nothing_to_prove():
         ("MPS", dict(x=[10, 10], tl=[1, 2]), False),
         ("MPS", dict(x=[[8, 10], [10, 10]], c=[2, 0]), False),
         ("MSE", dict(x=[3, 5, 8]), True),
-        ("MSE", dict(x=[3, 5, 8], tl=1), False),
-        ("MSE", dict(x=[3, 5, 8], tr=9), False),
+        ("MSE", dict(x=[3, 5, 8], tl=1), True),
+        ("MSE", dict(x=[3, 5, 8], tr=9), True),
+        ("MSE", dict(x=[10, 10], tr=14), False),
     ],
 )
 def test_nothing_is_known_of_data_that_the_method_refuses(how, data, known):

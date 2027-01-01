@@ -88,10 +88,6 @@ REFUSALS = {
         lambda: sp.ExactEventTime.fit([[1, 2], [2, 3]], c=[2, 2]),
         "Give each interval as the two checks",
     ),
-    "mean square error with truncation": (
-        lambda: sp.Weibull.fit([1, 2, 3, 4], tl=0.5, how="MSE"),
-        "Use how='MLE'",
-    ),
     "probability plot of a count": (
         lambda: sp.Geometric.fit(COUNTS).plot(),
         "Plot sf(x) against x",

@@ -146,7 +146,7 @@ Checked by Lean, for any data of the kind named:
      - Which data have an answer, and that there is only one; and that the five steps of the
        method find its shape
    * - Weibull, by least squares, ``how="MSE"``
-     - Any plotted points at two ages or more
+     - Any plotted points at two ages or more, without truncation
      - Which plots have a best answer, and the rule for how much nearer the points than the
        fit any other Weibull can be
    * - Gompertz with ``solve=True``

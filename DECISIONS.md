@@ -6898,3 +6898,15 @@ The rows of 2026-10-29 and 2026-10-30 that were still proposed were reviewed by 
 | The gap after the last failure is left out where that failure is at the end of its unit's window, also where all share one window. | proposed | It has no room, and its chance is 0 under every law: such a fit ended as "MPS FAILED". | done |
 | With an offset the ceiling over every offset is worked out at the fit where the best offset can be the age of a running unit or the start of an interval (up to a second). Elsewhere it is `maximum_check()`'s, as before. | proposed | The product has a corner there, on which a search by slopes ends short, with a warning. | done |
 | By spacings with an offset, data whose failures are told apart by two ages alone say why no offset is best: a farther one is always better, a nearer one, or many are as good (Theorems 34 and 34a of `docs/proofs/other_measures.rst`). Those with too few distinct failures are refused, as before, and the others are fitted with a warning. | proposed | The message said only that the data do not settle an offset. | done |
+
+### Least squares in windows (1 Jan 2027)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| `how="MSE"` takes late entry and right truncation, one window for all units or one for each, with any censoring. | wanted by the maintainer (31 Dec 2026) | A Weibull is to be fitted by every method to whatever data the method can use. | done |
+| The points are those of the non-parametric estimate, and the law's chance is taken given the same window: from the earliest age at which a unit came under observation to the latest end. | proposed | That is what the estimate is of. Holding the plain chance against it takes a late start for a long life (a Weibull of 10 and 2 seen from 8 on came out as 11.6 and 4.4). | done |
+| Where no unit was under observation between two ages, the units before and after are groups with a curve and a window each, and the squares are added up. | proposed | No estimate runs over such a gap. It adds no rule for a weight: each point counts as it does in one group. | done |
+| With truncation on the right the curve is Turnbull's, with the steps of Fleming and Harrington where no row is a range, as without. Data that do not settle it (it does not exist, or is one of many) are refused. | proposed | A curve that is one of many would make the fit depend on where a search stopped. | done |
+| A member or a limit that is the lowest is shown to be so for the Weibull, Gumbel, GumbelLEV, Exponential and Rayleigh (Theorems 35 and 36 of `docs/proofs/other_measures.rst`). For the Normal, Logistic, LogNormal and LogLogistic only that there is a best answer is shown, and the other families are searched for. | proposed | The first five have hazards whose chance in a window is bounded at the corners of a rectangle. | done; Lean to follow |
+| Least squares without truncation is as it was. | proposed | | done |
+

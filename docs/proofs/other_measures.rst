@@ -1605,7 +1605,8 @@ of their window:*
 1. :math:`F_i` *rises with* :math:`h`. *If* :math:`a_i = A` *and* :math:`b_i \ge P` *it falls as*
    :math:`\beta` *rises. In any case it rises with* :math:`h \sigma_i` *and with*
    :math:`\rho_i / \sigma_i`, *and the second falls as* :math:`\beta` *rises; without an end it
-   rises with* :math:`h \rho_i`. *So over a rectangle
+   rises with* :math:`h \rho_i`. *And with* :math:`h` *held it rises with* :math:`\rho_i` *and falls as*
+   :math:`\sigma_i` *rises. So over a rectangle
    of* :math:`(h, \beta)` *it lies between two numbers* :math:`l_i \le u_i` *worked out at its corners, and*
 
    .. math::
@@ -1669,6 +1670,11 @@ are bounded by 1. Where :math:`h` is above 1 and :math:`\beta` large, :math:`m` 
 to rise from the side where a limit lies, is left out, and the others are
 halved until each is done. So with the lowest law found goes whether it is a member or a limit,
 that no other is as low, and how far the one found can be from the bottom.
+
+*Two laws that are nearly as near.* If the lowest law met is a member, and another is as low to nine digits,
+that there is a best answer is shown by the limits alone: ranges of :math:`\lambda` and of :math:`\beta`
+are halved until each even hazard and each power law is further from the points, by 1, and the best step is worked out.
+Then the fit says that there is a best answer, and how far off it can be by the bound of 3.
 
 *For the laws of part 3* the fit is searched for, and only that there is a best answer is shown:
 :math:`F_w` falls as :math:`k` rises, for a tilt as for :math:`\rho_i / \sigma_i`, so over a range
