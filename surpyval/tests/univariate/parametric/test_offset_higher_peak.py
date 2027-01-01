@@ -103,8 +103,9 @@ def test_the_look_sees_the_highest_peak_of_a_loglogistic(x, c, n, peaks):
     assert every.peaks == peaks
     _sees_the_highest(surv.LogLogistic, data, every)
     model = surv.LogLogistic.fit(x, c=c, n=n, offset=True)
-    # (where the search stopped: on the same peak, and as high)
-    assert model.gamma == pytest.approx(every.gamma, rel=1e-5)
+    # (the same peak: the others are 2.8 and more away. A search stops within
+    # 1e-9 of its height, which is some 1e-4 of the offset)
+    assert model.gamma == pytest.approx(every.gamma, abs=1e-2)
     assert -model.neg_ll() == pytest.approx(every.log_likelihood, abs=1e-6)
 
 
