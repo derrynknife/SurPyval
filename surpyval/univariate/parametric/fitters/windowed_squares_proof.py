@@ -214,22 +214,6 @@ class Windowed(NamedTuple):
 _ROWS = ("y", "p", "a", "b", "since", "till", "span")
 
 
-def _taken_together(
-    ages: _Array, a: _Array, b: _Array, keep: "npt.NDArray[np.bool_]"
-) -> _Array:
-    """``ages`` with those that are the same but for their last digits (0.3 and
-    0.1 + 0.2) the same, where each stays inside its window."""
-    each = np.unique(ages[keep])
-    digits = 4.0 * np.finfo(float).eps * np.abs(each[1:])
-    new = np.concatenate([[True], np.diff(each) > digits])
-    if np.all(new):
-        return ages
-    first = each[new][np.cumsum(new) - 1]
-    at = np.minimum(np.searchsorted(each, ages), each.size - 1)
-    inside = keep & (first[at] > a) & (first[at] < b)
-    return np.where(inside, first[at], ages)
-
-
 def windowed_points(
     dist: Any,
     x: npt.ArrayLike,
@@ -271,7 +255,6 @@ def windowed_points(
     keep &= ~here
     if not np.any(keep):
         return None
-    ages = _taken_together(ages, a, b, keep)
     turned = line.law is laws.LARGEST
     q = 1.0 - q[keep] if turned else q[keep]
     rows, at = np.unique(
@@ -745,7 +728,9 @@ class _Plane:
         beta = float(b) * points.wide
         z = float(b) * (points.last - m)
         own = 1.0 if np.isneginf(self.first) else -np.expm1(beta * self.first)
-        return float(np.exp(z) * own), beta
+        with np.errstate(over="ignore"):
+            # (infinite for a law that is steep for the range)
+            return float(np.exp(z) * own), beta
 
     def params(self, h: float, beta: float) -> _Array:
         points = self.points
@@ -1452,13 +1437,17 @@ def _answer(dist: Any, seen: Seen, most: int) -> "Answer | None":
     points = windowed_points(dist, *seen)
     if points is None:
         return None
-    p = points.p
+    p, why = points.p, ""
     if not np.any(p > 0):
-        return Answer(None, "no point is above 0")
-    if not np.any(p < 1):
-        return Answer(None, "no point is below 1")
-    if np.any((p > 0) & (p < _LEVEL)):
-        return Answer(None, "a point is at 0 but for rounding")
+        why = "no point is above 0"
+    elif not np.any(p < 1):
+        why = "no point is below 1"
+    elif np.any((p > 0) & (p < _LEVEL)):
+        why = "a point is at 0 but for rounding"
+    if why:
+        # (the limits are known all the same, and the fit is held to them)
+        limit = _nearest_limit(points, seen)
+        return Answer(None, why, None, limit[0], limit=limit)
     if points.only is None:
         if np.ptp(points.y) == 0 and p.size == 1:
             return Answer(None, "one age: many laws pass through its point")

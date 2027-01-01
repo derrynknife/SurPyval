@@ -273,6 +273,13 @@ def _in_windows(model: "Parametric", seen: Seen) -> Any:
     if len(init) == 0:
         res = nothing_to_search(windowed_fun, init, args)
         return results_of(res, inv_trans(const(res.x)), offset)
+    if np.all((seen.x <= seen.start) | (seen.x >= seen.end)):
+        raise ValueError(
+            f"These data say nothing of the {dist.name} by least squares "
+            "(how='MSE'): every failure is at the end of its window (tr), by "
+            "when every unit in it has failed, whatever the distribution. "
+            "Provide failures before the ends of their windows"
+        )
     found = None
     if not (offset or len(fixed)) and seen.x.size <= _MOST_PROVEN:
         found = answer(dist, seen)

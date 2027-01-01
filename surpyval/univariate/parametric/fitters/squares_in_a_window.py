@@ -112,6 +112,7 @@ def seen_points(dist: Any, data: Any, offset: bool = False) -> Seen:
             dist, (seen.x, seen.c, seen.n, seen.t), offset
         )
     t = onp.asarray(t, dtype=float)
+    x = _one_age(onp.asarray(x, dtype=float), t)
     if not onp.any(onp.isfinite(t)):
         ages, chance = curve(x, c, n, t)
         none = onp.full(ages.size, onp.inf)
@@ -125,6 +126,27 @@ def seen_points(dist: Any, data: Any, offset: bool = False) -> Seen:
         end = onp.full(ages.size, onp.max(t[group, 1]))
         found.append(Seen(ages, chance, start, end))
     return Seen(*(onp.concatenate(parts) for parts in zip(*found)))
+
+
+def _one_age(x: _Array, t: _Array) -> _Array:
+    """The ages ``x`` with those that are the same but for their last digits
+    (0.3 and 0.1 + 0.2) the same, where each stays inside its window and no
+    range becomes a point. Only where there are windows: without, the ages are
+    those that the other measures take."""
+    each = onp.unique(x[onp.isfinite(x)])
+    digits = 4.0 * onp.finfo(float).eps * onp.abs(each[1:])
+    new = onp.append(True, onp.diff(each) > digits)[: each.size]
+    if onp.all(new) or not onp.any(onp.isfinite(t)):
+        return x
+    first = each[new][onp.cumsum(new) - 1]
+    at = onp.minimum(onp.searchsorted(each, x), each.size - 1)
+    start, end = (v if x.ndim == 1 else v[:, None] for v in t.T)
+    inside = onp.isfinite(x) & (first[at] > start) & (first[at] < end)
+    out = onp.where(inside, first[at], x)
+    if x.ndim == 2:
+        point = (out[:, 0] == out[:, 1]) & (x[:, 0] != x[:, 1])
+        out = onp.where(point[:, None], x, out)
+    return out
 
 
 def _groups(
