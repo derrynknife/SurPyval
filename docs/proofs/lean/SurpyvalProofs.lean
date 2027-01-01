@@ -187,3 +187,5 @@ import SurpyvalProofs.OffsetWindowSmooth
 import SurpyvalProofs.OffsetWindowPassed
 import SurpyvalProofs.OffsetWindowCorner
 import SurpyvalProofs.OffsetWindowSharp
+import SurpyvalProofs.OffsetWindowEdges
+import SurpyvalProofs.OffsetWindowSettled
