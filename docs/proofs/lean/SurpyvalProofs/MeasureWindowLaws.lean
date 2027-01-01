@@ -118,7 +118,7 @@ lemma part_tilt_top {a x k : ℝ} (ha : a < x) (hk : ∀ y, Tendsto (fun p => ra
     have far : Tendsto (fun M : ℝ => (x - a) / (M - a)) atTop (𝓝 0) := (tendsto_atTop_add_const_right _ (-a) tendsto_id).const_div_atTop _
     obtain ⟨M, h1, h2⟩ := ((far.eventually (gt_mem_nhds hc)).and (eventually_gt_atTop x)).exists
     have h3 : tilt k a x M < c := by
-      refine lt_of_le_of_lt (tilt_falls ha' (EReal.coe_lt_coe_iff.mpr h2) (Or.inl (by simp)) (not_lt.mp h)) ?_
+      refine lt_of_le_of_lt (window_tilt_falls ha' (EReal.coe_lt_coe_iff.mpr h2) (Or.inl (by simp)) (not_lt.mp h)) ?_
       simpa [tilt_coe] using h1
     filter_upwards [hF, (part_tilt_coe hF ha h2 hk).eventually (gt_mem_nhds h3)] with p hp h4
     exact lt_of_le_of_lt (div_le_div_of_nonneg_left (ch_pos hp ha').le (ch_pos hp (EReal.coe_lt_coe_iff.mpr (ha.trans h2))) (ch_mono hp le_rfl le_top)) h4

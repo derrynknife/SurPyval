@@ -18,7 +18,7 @@ and the weight `w i`.
 * `exponential_least_iff` and `rayleigh_least_iff` are the same for these families by their own parameters.
 
 **The fit in hand.** The one coordinate is `h = H P - H A`, the cumulative hazard between two ages `0 ≤ A < P` (`height`; the package takes the first start and the last
-age); the members are all `h` above 0. `h = 0` is the power law (`at_zero`), and the sum of squares is smooth for all `h` (`line_smooth`).
+age); the members are all `h` above 0. `h = 0` is the power law (`at_zero`), and the sum of squares is smooth for all `h` (`line_squares_smooth`).
 
 * `ends_bound` (Theorem 36, part 1): over an interval of `h`, which can begin at 0 and have no end, the chances lie between those at its two ends, and `S` is at least
   the sum of the squares of how far the plotted chances are outside. `line_parabola` (part 2): it is at least the number `pieceFloor` of a parabola below it.
@@ -257,14 +257,14 @@ theorem at_zero (hβ : 0 < β) : squaresAt w p a x b A P 0 β = off w p (powerAt
   Finset.sum_congr rfl fun i _ => by rw [chance_zero hβ, powerAt]
 
 /-- **The sum of squares is twice continuously differentiable in `h`**, at 0 too. -/
-theorem line_smooth : ContDiff ℝ 2 fun h => squaresAt w p a x b A P h β :=
+theorem line_squares_smooth : ContDiff ℝ 2 fun h => squaresAt w p a x b A P h β :=
   ContDiff.sum fun _ _ => contDiff_const.mul ((chance_line_smooth.sub contDiff_const).pow 2)
 
 lemma slope_at (h : ℝ) : HasDerivAt (fun h => squaresAt w p a x b A P h β) (slopeH (squaresAt w p a x b A P) h β) h :=
-  ((line_smooth.differentiable two_ne_zero) h).hasDerivAt
+  ((line_squares_smooth.differentiable two_ne_zero) h).hasDerivAt
 
 lemma bend_at (h : ℝ) : HasDerivAt (fun h => slopeH (squaresAt w p a x b A P) h β) (bendHH (squaresAt w p a x b A P) h β) h := by
-  have k : ContDiff ℝ 1 (deriv fun h => squaresAt w p a x b A P h β) := (line_smooth (w := w) (p := p) (a := a) (x := x) (b := b) (A := A) (P := P) (β := β)).deriv'
+  have k : ContDiff ℝ 1 (deriv fun h => squaresAt w p a x b A P h β) := (line_squares_smooth (w := w) (p := p) (a := a) (x := x) (b := b) (A := A) (P := P) (β := β)).deriv'
   exact ((k.differentiable one_ne_zero) h).hasDerivAt
 
 /-- Taylor's formula with a bound `m` of the second derivative between the two points. -/
@@ -354,7 +354,7 @@ inductive PieceSettled (w p a x : ι → ℝ) (b : ι → WithTop ℝ) (A P β f
       (hf : f ≤ pieceFloor (squaresAt w p a x b A P c β) (slopeH (squaresAt w p a x b A P) c β) m d) : PieceSettled w p a x b A P β f I
 
 /-- No member in a settled interval has a sum of squares below its number. -/
-theorem piece_bound {I : Piece} {h : ℝ} (hs : Points w p a x b) (hβ : 0 < β) (hA : 0 ≤ A) (hP : A < P) (h0 : 0 ≤ I.h0) (hS : PieceSettled w p a x b A P β f I)
+theorem line_piece_bound {I : Piece} {h : ℝ} (hs : Points w p a x b) (hβ : 0 < β) (hA : 0 ≤ A) (hP : A < P) (h0 : 0 ≤ I.h0) (hS : PieceSettled w p a x b A P β f I)
     (hh : 0 < h) (hI : I.Holds h) : f ≤ squaresAt w p a x b A P h β := by
   cases hS with
   | range hf => exact hf.trans (ends_bound hs hβ hA hP h0 hh hI)
@@ -371,7 +371,7 @@ theorem line_fit_by_pieces (hs : Points w p a x b) (hβ : 0 < β) (hA : 0 ≤ A)
   have hh := height_pos hA hP hα hβ
   obtain ⟨k, hk⟩ := cover _ hh
   rw [squares_by_height hs hA hP hα hβ]
-  exact piece_bound hs hβ hA hP (sides k) (settled k) hh hk
+  exact line_piece_bound hs hβ hA hP (sides k) (settled k) hh hk
 
 /-- **How far a fit can be from the best.** `α₀` is the fit and `c` its `h`. The part of `h` no further than `d` from `c` is left out of the cover, and there (from 0 on)
 the second derivative of `S` is not below 0; that is taken as known. Every other `h` is in one of the intervals, which are settled for `f`. With `ε` at least the slope at
@@ -395,7 +395,7 @@ theorem line_fit_within {α₀ d ε : ℝ} (hs : Points w p a x b) (hβ : 0 < β
     · exact (le_min hc.le hh.le).trans ht.1
     · exact (abs_sub_left_of_mem_uIcc ht).trans k
   · rw [squares_by_height hs hA hP hα hβ]
-    linarith [piece_bound hs hβ hA hP (sides k) (settled k) hh hk]
+    linarith [line_piece_bound hs hβ hA hP (sides k) (settled k) hh hk]
 
 /-- **A best answer, by a cover.** The intervals are settled for `f`, and every `h` above 0 is in one of them or in the part `[u₀, u₁]` left out. That part holds the `h` of
 a member `α₀` with a sum of squares of at most `f`. It begins above 0; or else that member is no worse than the power law, which is what is at 0. Then there is a best
@@ -404,13 +404,13 @@ theorem line_best_by_pieces {α₀ u₀ u₁ : ℝ} (hs : Points w p a x b) (hβ
     (hu : 0 < u₀ ∨ u₀ = 0 ∧ squares w p a x b α₀ β ≤ off w p (powerAt a x b β)) (hf : squares w p a x b α₀ β ≤ f) (sides : ∀ k, 0 ≤ (piece k).h0)
     (settled : ∀ k, PieceSettled w p a x b A P β f (piece k)) (cover : ∀ h, 0 < h → h ∈ Icc u₀ u₁ ∨ ∃ k, (piece k).Holds h) : ∃ α, IsBest w p a x b β α := by
   obtain ⟨c, hc, hmin⟩ := isCompact_Icc.exists_isMinOn ⟨_, hin⟩
-    (line_smooth (w := w) (p := p) (a := a) (x := x) (b := b) (A := A) (P := P) (β := β)).continuous.continuousOn
+    (line_squares_smooth (w := w) (p := p) (a := a) (x := x) (b := b) (A := A) (P := P) (β := β)).continuous.continuousOn
   have all : ∀ α, 0 < α → squaresAt w p a x b A P c β ≤ squares w p a x b α β := fun α hα => by
     have hh := height_pos hA hP hα hβ
     rw [squares_by_height hs hA hP hα hβ]
     rcases cover _ hh with k | ⟨k, hk⟩
     · exact hmin k
-    · refine ((hmin hin).trans ?_).trans (piece_bound hs hβ hA hP (sides k) (settled k) hh hk)
+    · refine ((hmin hin).trans ?_).trans (line_piece_bound hs hβ hA hP (sides k) (settled k) hh hk)
       change squaresAt w p a x b A P _ β ≤ f
       rwa [← squares_by_height hs hA hP hα₀ hβ]
   have c0 : 0 ≤ c := (hu.elim (fun h => h.le) fun h => h.1.ge).trans hc.1
@@ -465,7 +465,7 @@ theorem line_none_by_pieces {t m : ℝ} (hs : Points w p a x b) (hβ : 0 < β) (
     rw [squares_by_height hs hA hP hα hβ]
     rcases cover _ hh with k | ⟨k, hk⟩
     · exact rises_from_power hβ hb up up' hh k
-    · exact hf.trans_le (piece_bound hs hβ hA hP (sides k) (settled k) hh hk)
+    · exact hf.trans_le (line_piece_bound hs hβ hA hP (sides k) (settled k) hh hk)
 
 /-! ## The Exponential and the Rayleigh by their own parameters -/
 
@@ -588,7 +588,7 @@ end Surpyval.MeasureWindowOne
 #print axioms Surpyval.MeasureWindowOne.line_none_of_limit
 #print axioms Surpyval.MeasureWindowOne.line_least_iff_power
 #print axioms Surpyval.MeasureWindowOne.at_zero
-#print axioms Surpyval.MeasureWindowOne.line_smooth
+#print axioms Surpyval.MeasureWindowOne.line_squares_smooth
 #print axioms Surpyval.MeasureWindowOne.ends_bound
 #print axioms Surpyval.MeasureWindowOne.line_parabola
 #print axioms Surpyval.MeasureWindowOne.line_fit_by_pieces

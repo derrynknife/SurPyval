@@ -7231,12 +7231,11 @@ section = "Other measures"
 models = "Weibull, Gumbel, GumbelLEV, with ``how=\"MSE\"`` and windows"
 data = "One window for all the units or one of its own for each, any censored units, where Turnbull's estimate settles the plotted chances, with no offset and no parameter held"
 measure = "MSE"
-exists = "depends"
+exists = "when proven"
 needs = "Some member is at least as near the plotted points as each law that the family tends to: a step at one age, the same hazard at every age (at every log age for the Weibull), and a chance of failure, given the window, that rises as the exponential of the age (as a power of it for the Weibull). For the GumbelLEV these are of the ages turned round. The fit is compared with all of them."
 needs_is = "exact"
 proven = "yes"
 on = "up to 500 plotted ages as it is fitted; more on request"
-peak = "no"
 where = ["univariate/parametric/fitters/squares_in_a_window.py", "univariate/parametric/fitters/windowed_squares_proof.py"]
 examples = [
     "sp.Weibull.fit(X, how=\"MSE\", tl=2)",
@@ -7262,12 +7261,11 @@ section = "Other measures"
 models = "Exponential, Rayleigh, with ``how=\"MSE\"`` and windows"
 data = "One window for all the units or one of its own for each, any censored units, where Turnbull's estimate settles the plotted chances, with no offset and no parameter held"
 measure = "MSE"
-exists = "depends"
+exists = "when proven"
 needs = "Some member is at least as near the plotted points as the two laws that the family tends to: a chance of 1 at every age, and, given the window, one that rises evenly with the age (Exponential) or with its square (Rayleigh). The fit is compared with both."
 needs_is = "exact"
 proven = "yes"
 on = "up to 500 plotted ages as it is fitted; more on request"
-peak = "no"
 where = ["univariate/parametric/fitters/squares_in_a_window.py", "univariate/parametric/fitters/windowed_squares_proof.py"]
 examples = [
     "sp.Exponential.fit(X, how=\"MSE\", tl=2, tr=20)",

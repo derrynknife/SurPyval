@@ -426,7 +426,7 @@ theorem line_best_in_piece {α₀ u₀ u₁ : ℝ} (hs : Points w p a x b) (hβ 
   · refine ⟨α₀, hin, hα₀, fun α' h' => hf.trans ?_⟩
     refine le_trans ?_ (h.2 α' h')
     rw [squares_by_height hs hA hP h.1 hβ]
-    exact piece_bound hs hβ hA hP (sides k) (settled k) (height_pos hA hP h.1 hβ) hk
+    exact line_piece_bound hs hβ hA hP (sides k) (settled k) (height_pos hA hP h.1 hβ) hk
 
 /-- **Theorem 36, part 3, with the shape held: no best answer.** One of the two limits, the power law or the chance 1 at every age, is below `f`; the members for which `N` holds,
 those in the part left out of the cover, are all above it; and the pieces, settled for `f`, hold the others. Then there is no best answer. -/
@@ -436,7 +436,7 @@ theorem line_none_by_cover {N : ℝ → Prop} {L : ι → ℝ} (hs : Points w p 
     ¬∃ α, MeasureWindowOne.IsBest w p a x b β α :=
   line_none_of_limit hs hβ hL fun α hα => (cover α hα).elim (rises α hα) fun ⟨k, hk⟩ => by
     rw [squares_by_height hs hA hP hα hβ]
-    exact hf.trans_le (piece_bound hs hβ hA hP (sides k) (settled k) (height_pos hA hP hα hβ) hk)
+    exact hf.trans_le (line_piece_bound hs hβ hA hP (sides k) (settled k) (height_pos hA hP hα hβ) hk)
 
 end Line
 
