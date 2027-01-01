@@ -1674,8 +1674,7 @@ The others are:*
    and* :math:`1 - F_w` *for* :math:`F_w`.
 2. *For an Exponential or a Rayleigh the limits are two: the power law with their own*
    :math:`\beta` *(1 and 2 on the log scale), and the chance 1 at every age.*
-3. *For a Normal, Logistic, LogNormal or LogLogistic, if every point has a start or an end:
-   the tilts*
+3. *For a Normal, Logistic, LogNormal or LogLogistic the tilts*
 
    .. math::
 
@@ -1683,13 +1682,16 @@ The others are:*
 
    *with one* :math:`k` *for all points, and* :math:`(x - a) / (b - a)` *for* :math:`k = 0`.
    *Without an end it is* :math:`1 - e^{k (x - a)}` *for* :math:`k < 0` *and else 0; without a
-   start* :math:`e^{k (x - b)}` *for* :math:`k > 0` *and else 1.*
+   start* :math:`e^{k (x - b)}` *for* :math:`k > 0` *and else 1; with neither 1 for*
+   :math:`k < 0`, *0 for* :math:`k > 0`, *and for* :math:`k = 0` *any number* :math:`c` *from 0 to 1,
+   one for all such points.*
 
 *Proof.* Take members whose :math:`S` tends to the bound. If a part of the sequence tends to a
 member at every point, that one has the lowest :math:`S`. If not, a part of it tends to a
 limit law, and a member that is no worse has it. The other way round, every limit law is a
-limit of members, so a best answer is no worse than any. It is left to show what the limits
-are.
+limit of members (a step by :math:`\beta \to \infty`, or :math:`s \to 0`, with the chance at its age
+held at :math:`q`, and the others by the sequences below), so a best answer is no worse than
+any. It is left to show what the limits are.
 
 *1.* Let :math:`P` be the last age and :math:`A` the first start, and :math:`h = H(P) - H(A)`.
 Then :math:`H(x_i) - H(a_i) = h \rho_i` and :math:`H(b_i) - H(a_i) = h \sigma_i` with
@@ -1746,6 +1748,16 @@ So its integrals converge, and :math:`F_w \to 1 - e^{k (x - a)}`. If :math:`k \g
 integral beyond any age goes to infinity by Fatou's lemma, and :math:`F_w \to 0`. Without a
 start it is the same the other way round.
 
+*A point with neither* has the chance :math:`\Phi((x - m) / s)`. With a finite :math:`k` that is not 0,
+:math:`|m| / s \to \infty`, with the sign of :math:`k`: for the Logistic :math:`1 / s` is bounded
+away from 0 and :math:`m \to \pm \infty`, and for the Normal :math:`m / s^2 \to k` needs the same,
+or :math:`s \to \infty` and with it :math:`|m| / s = s |m| / s^2 \to \infty`. So the chance goes to
+0, or to 1. With :math:`k = 0` is :math:`s \to \infty`, as a bounded :math:`s` with
+:math:`|m| \to \infty` has another :math:`k`. Then :math:`(x - m) / s` tends to the limit of
+:math:`-m / s`, one for all such points, and any :math:`c` is reached with :math:`k = 0`: by
+:math:`m = -s \, \Phi^{-1}(c)` if :math:`0 < c < 1`, and 1 and 0 by :math:`m = \mp s^{3/2}` for the Normal
+and :math:`m = \mp s^2` for the Logistic.
+
 *An infinite slope.* If the slope between two ages :math:`x < x'` is above a number
 :math:`K`, and so before them, the chance of failure before :math:`x` is at most
 :math:`e^{-K (x' - x)} / (1 - e^{-K (x' - x)})` times that between them. As
@@ -1756,9 +1768,8 @@ round :math:`F_w \to 1` at those above. An age at :math:`m^*` lies inside its wi
 the mass of which gathers there, and :math:`F_w` tends to the limit of
 :math:`\Phi((m^* - m) / s)`, one number for all. This is a step. :math:`\blacksquare`
 
-A point with no start and no end beside others with a window would need a group that was
-watched at all ages, and then there is no other group. So part 3 covers all data with
-windows.
+A point can have neither a start nor an end beside others with a window: units watched from
+the start and last seen at 5, and others watched from 8 on.
 
 **Theorem 36.** (The fit in hand.) *For the laws of parts 1 and 2 of Theorem 35, with*
 :math:`h`, :math:`\rho_i` *and* :math:`\sigma_i` *as in its proof, for points that lie before the end
@@ -1792,7 +1803,7 @@ of their window:*
    :math:`\beta`, *cover all members, and let* :math:`S` *be at least* :math:`f` *on each,
    by 1 or 2. Then no member has an* :math:`S` *below* :math:`f`, *and a member within*
    :math:`\varepsilon` *of* :math:`f` *is within* :math:`\varepsilon` *of the best there is. Let them cover all but
-   a part* :math:`K`. *If* :math:`K` *is a closed rectangle of* :math:`h \ge 0` *and* :math:`\beta \ge 0`, *and holds a member with an*
+   a part* :math:`K`. *If* :math:`K` *is a closed and bounded rectangle of* :math:`h \ge 0` *and* :math:`\beta \ge 0`, *and holds a member with an*
    :math:`S` *of at most* :math:`f`, *and no more than that of any limit in* :math:`K`, *there is a best answer, and one is in* :math:`K`.
    *(The limits in* :math:`K` *are its points with* :math:`h` *or* :math:`\beta` *at 0. There are none if both are above 0 in it.)
    If a limit has an* :math:`S` *below* :math:`f`, *and every member in* :math:`K` *is above it, there is no best answer.*
@@ -1831,6 +1842,8 @@ there, at most :math:`f`. If that is at a limit the member named is as low, and 
 :math:`-|S_h| h - |S_\beta| |e| + \frac 12 A_1 h^2 - B h |e| + \frac 12 A_2 e^2`, and
 :math:`\frac 12 A_2 e^2 - (|S_\beta| + B h) |e|` is at least the last term. :math:`\blacksquare`
 
+(Where the member has the :math:`\beta` of an end, 0, and :math:`S_\beta > 0`, only :math:`e \ge 0` counts, and :math:`-S_\beta` takes the place of :math:`|S_\beta|`.)
+
 *The second derivatives* are put between two numbers factor by factor. With :math:`\kappa(t) =
 \log \{(1 - e^{-t}) / t\}` and a finite :math:`A`,
 
@@ -1844,14 +1857,18 @@ there, at most :math:`f`. If that is at a limit the member named is as low, and 
 :math:`\kappa''(t) = 1 / t^2 - 1 / \{4 \sinh^2(t / 2)\}` falls from :math:`\frac 1{12}` to 0, and
 :math:`t \kappa'(t)` falls from 0 to -1. So each factor lies between its values at the two
 ends of a side, also where :math:`h` or :math:`\beta` is 0. (If :math:`A` is :math:`-\infty` is
-:math:`\rho_i = e^{\beta (x_i - P)} \{1 - e^{-\beta (x_i - a_i)}\}`, whose two factors are as simple.)
+:math:`\rho_i = e^{\beta (x_i - P)} \{1 - e^{-\beta (x_i - a_i)}\}`, whose two factors are as simple.
+But for a point with a start the slope of its log goes as :math:`1 / \beta` near 0. So 2 says
+nothing of a rectangle that reaches :math:`\beta = 0`, and only 1 is used there.)
 
 *The cover.* The sides of the rectangles may be 0 and infinite, and those that end at infinity
 are bounded by 1. Where :math:`h` is above 1 and :math:`\beta` large, :math:`m` takes the place of
 :math:`h`. A rectangle around the lowest law met, on which the second derivatives show :math:`S` to be convex, or
 to rise from the side where a limit lies, is left out, and the others are
 halved until each is done. So with the lowest law found goes whether it is a member or a limit,
-that no other is as low, and how far the one found can be from the bottom.
+that no other is as low, and how far the one found can be from the bottom. If the work allowed is used
+up first, the answer is "not known". So it is where the lowest law is a step, or where points
+without a start fail at once beside an even hazard, as no such rectangle is known around these.
 
 *Two laws that are nearly as near.* If the lowest law met is a member, and another is as low to nine digits,
 that there is a best answer is shown by the limits alone: ranges of :math:`\lambda` and of :math:`\beta`
@@ -1860,8 +1877,9 @@ Then the fit says that there is a best answer, and how far off it can be by the 
 
 *For the laws of part 3* the fit is searched for, and only that there is a best answer is shown:
 :math:`F_w` falls as :math:`k` rises (without an end or a start it can also stay), for a tilt as for :math:`\rho_i / \sigma_i`, so over a range
-of :math:`k` it lies between its values at the two ends, and ranges are halved until every one
-is further from the points than the fit is. With the steps, of which the best one is at one of the ages
+of :math:`k` on one side of 0 it lies between its values at the two ends, and ranges are halved until every one
+is further from the points than the fit is. A point with neither a start nor an end has 1 on a range below 0 and 0 on one
+above it, also on one that ends at 0. At 0 itself the best :math:`c` is the mean of the plotted chances of such points, with their weights. With the steps, of which the best one is at one of the ages
 and has the mean of the plotted chances there, no limit is as near as the fit, and Theorem 35
 says that there is a best answer. That the fit is it is **not proven**.
 

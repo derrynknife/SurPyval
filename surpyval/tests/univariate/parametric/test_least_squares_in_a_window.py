@@ -24,6 +24,7 @@ INF = np.inf
 X = [12, 15, 17, 21, 24, 30, 33]
 LOOKED = ["Weibull", "Gumbel", "GumbelLEV", "Exponential", "Rayleigh"]
 TILTED = ["Normal", "Logistic", "LogNormal", "LogLogistic"]
+OF_THE_LOG = TILTED[2:]
 
 
 def points_of(x, **data):
@@ -147,6 +148,100 @@ def test_the_chance_given_a_window(name, kind):
     assert chance(dist, seen, params) == pytest.approx(wanted, rel=1e-9)
     many = chance_of_many(dist, seen, np.array([params, params], dtype=float))
     assert many == pytest.approx(np.array([wanted, wanted]), rel=1e-9)
+
+
+@pytest.mark.parametrize(
+    "name, x, window, params, wanted",
+    [
+        # 38 spreads after the window, where the hazard rounds to 0 ...
+        (
+            "Normal",
+            [6.5, 7.6, 7.8],
+            (5, 8),
+            (1392.7, 36.8),
+            [0.17723482741199738, 0.6477835109018176, 0.8059447849578167],
+        ),
+        # ... and so wide that it is the same number at every age
+        (
+            "LogLogistic",
+            [9.5, 10.5, 11, 11.5],
+            (8, 12),
+            (1, 3.5e-15),
+            [
+                0.423834883668499,
+                0.67067106403419314,
+                0.78540353966433513,
+                0.8950350756015177,
+            ],
+        ),
+    ],
+)
+def test_far_laws_keep_their_digits(name, x, window, params, wanted):
+    """Against 60 digits. The chances were noise, in which a search found
+    squares below those of every law there is."""
+    x = np.array(x, dtype=float)
+    seen = Seen(x, x, *(np.full(x.size, float(v)) for v in window))
+    got = chance(getattr(sp, name), seen, params)
+    assert got == pytest.approx(np.array(wanted), abs=1e-14)
+
+
+@pytest.mark.parametrize("name", TILTED)
+def test_the_chance_keeps_its_digits_wherever_the_law_lies(name):
+    mp = pytest.importorskip("mpmath")
+    rng = np.random.default_rng([12, TILTED.index(name)])
+    dist, logs = getattr(sp, name), name in OF_THE_LOG
+
+    def below(z):
+        normal = name.endswith("Normal")
+        return mp.erfc(-z / mp.sqrt(2)) / 2 if normal else 1 / (1 + mp.exp(-z))
+
+    with mp.workdps(300):
+        for _ in range(25):
+            seen = some_points(rng, 4, "two")
+            start = np.where(rng.random(4) < 0.3, -INF, seen.start)
+            seen = seen._replace(start=start)
+            s = 10 ** rng.uniform(-1, 5)
+            m = rng.normal() * max(s, 1) ** rng.uniform(1, 1.5)
+            params = (np.exp(m), 1 / s) if name == "LogLogistic" else (m, s)
+            if name == "LogLogistic" and not 0 < params[0] < INF:
+                continue
+            m, s = (mp.mpf(float(v)) for v in params)
+            if name == "LogLogistic":
+                m, s = mp.log(m), 1 / s
+
+            def at(age, turn=1):
+                if np.isinf(age):
+                    return mp.mpf(int(age * turn > 0))
+                y = mp.mpf(float(age))
+                return below(turn * ((mp.log(y) if logs else y) - m) / s)
+
+            wanted = []
+            for x, _, a, b in zip(*seen):
+                # (by the chances of failure after an age, where small)
+                turn = -1 if at(a) > 0.5 else 1
+                low, here, high = (at(age, turn) for age in (a, x, b))
+                wanted.append(float((here - low) / (high - low)))
+            got = chance(dist, seen, params)
+            assert got == pytest.approx(np.array(wanted), abs=1e-13)
+
+
+@pytest.mark.parametrize(
+    "name, x, options",
+    [
+        ("Normal", [6.5, 7.6, 7.8], {"tl": 5, "tr": 8}),
+        (
+            "LogLogistic",
+            [1, 9.5, 10.5, 11, 11.5],
+            {"tl": [0, 8, 8, 8, 8], "tr": [INF, 12, 12, 12, 12]},
+        ),
+    ],
+)
+def test_rounding_makes_no_best_answer(name, x, options):
+    """A limit is nearer these points than every member (by a look over the
+    members in 50 digits). The fits said that there was a best answer."""
+    with pytest.warns(UserWarning, match="No best least-squares fit"):
+        model = getattr(sp, name).fit(x, how="MSE", **options)
+    assert model.maximum_exists is None
 
 
 # -- the look over every law and every limit ----------------------------------
@@ -298,7 +393,7 @@ def test_a_gumbel_lev_is_a_gumbel_turned_round():
 @pytest.mark.parametrize("name", TILTED)
 def test_far_laws_are_no_nearer_than_the_nearest_limit(name, kind):
     rng = np.random.default_rng([9, TILTED.index(name), KINDS.index(kind)])
-    dist, logs = getattr(sp, name), name.startswith("Log")
+    dist, logs = getattr(sp, name), name in OF_THE_LOG
     for _ in range(4):
         seen = some_points(rng, int(rng.integers(3, 8)), kind)
         edge = edges.nearest_edge(dist, seen, 0.0)
@@ -324,11 +419,66 @@ def test_far_laws_are_no_nearer_than_the_nearest_limit(name, kind):
 
 
 @pytest.mark.parametrize("name", TILTED)
+def test_limits_of_points_without_a_window_beside_others(name):
+    """Units watched from the start and last seen at 5, and others from 8 on:
+    as the law widens the first can have any one chance."""
+    dist, logs = getattr(sp, name), name in OF_THE_LOG
+    data = sp.SurpyvalData(
+        [2, 3, 5, 9, 10, 12],
+        tl=[0 if logs else -INF] * 3 + [8] * 3,
+        tr=[INF] * 3 + [14] * 3,
+    )
+    seen = seen_points(dist, {k: getattr(data, k) for k in "xcnt"})
+    free = np.isinf(seen.end)
+    assert free.tolist() == [True] * 3 + [False] * 3
+    with np.errstate(divide="ignore"):
+        y, a, b = (np.log(v) if logs else v for v in (seen.x, *seen[2:]))
+    even = np.where(free, 0.4, (y - a) / np.where(free, 1, b - a))
+    law = stats.norm if name.endswith("Normal") else stats.logistic
+    spread = 1e7
+    near = (-spread * law.ppf(0.4), spread)
+    if name != "LogLogistic":  # (its scale would be past the largest number)
+        assert chance(dist, seen, near) == pytest.approx(even, abs=1e-5)
+    # Plotted there nothing is nearer than the limit: no best answer is claimed
+    edge = edges.nearest_edge(dist, seen._replace(p=even), 1e-3)
+    assert edge.squares == pytest.approx(0.0, abs=1e-12)
+    assert not edge.none_as_near
+    # and off it every limit is looked at
+    off = seen._replace(p=even + np.where(free, 0, [0, 0, 0, 0.2, -0.2, 0.2]))
+    edge = edges.nearest_edge(dist, off, 1e-3)
+    assert edge.none_as_near and edge.squares > 1e-3
+
+
+@pytest.mark.parametrize("name", TILTED)
 def test_a_fit_nearer_than_every_limit_has_a_best_answer(name):
     model = getattr(sp, name).fit(X, tl=10, tr=40, how="MSE")
     assert model.maximum_exists is True
     check = model.maximum_check()
     assert check.status == "exists" and check.theorem.endswith("Theorem 35")
+
+
+def test_a_steep_law_whose_hazard_rounds_to_0_is_within_its_bounds():
+    x = np.array([0.9995, 1.0, 1.0005])
+    seen = Seen(x, x, np.full(3, 0.999), np.full(3, 1.001))
+    plane = proof._Plane(proof.windowed_points(sp.Weibull, *seen))
+    F = chance(sp.Weibull, seen, (1.5, 900))
+    wide = plane.points.wide
+    m, beta = np.array([np.log(3 / 1.0005) / wide]), np.array([900 * wide])
+    low, high = plane.steep((m, m), (beta, beta))
+    assert np.all(low[0] <= F + 1e-9) and np.all(high[0] >= F - 1e-9)
+
+
+def test_a_wide_side_of_heights_is_halved_too():
+    """Only the side of the shapes was, for ever, and the fit took a minute and
+    did not know."""
+    model = sp.Weibull.fit(
+        [1, 2, 3, 30, 40],
+        tl=[0, 0, 0, 10, 10],
+        tr=[INF, INF, INF, 50, 50],
+        how="MSE",
+    )
+    assert model.maximum_exists is True
+    assert model.params == pytest.approx([4.78284702, 0.24385367], rel=1e-6)
 
 
 # -- the fit ------------------------------------------------------------------
