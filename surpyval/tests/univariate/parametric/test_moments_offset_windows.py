@@ -462,7 +462,8 @@ def test_the_reason_holds_of_offsets_before_the_first_failure():
     starts after the first of them."""
     x = [10, 12, 13, 14, 15, 16, 26]
     _, warned = _fit(x, tl=5, tr=30)
-    assert "that starts before the first failure by less than 1.12" in warned
+    assert "that starts before the first failure, with" in warned
+    assert "is skewed by less than 1.12" in warned
     seen = moments.ages_of(
         np.array(x, dtype=float), np.ones(7), np.tile([5, 30], (7, 1)), 10
     )

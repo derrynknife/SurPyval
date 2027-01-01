@@ -371,7 +371,7 @@ left. So it is part 2.
 :math:`\gamma \ge a` was bounded above. :math:`\blacksquare`
 
 *What the package does.* With one late entry for all units it reads off Theorem 4 whether there is an answer, and looks for that before the entry between two offsets with the skewness on either side, by Theorem 5; that after it is the one of Theorem 4, 4. With another single
-window it does the same up to the start of the window, and, if what it found has a shape below 1 or if it found none, from there on, where the skewness rises by Theorem 8. If none is found it says that there is none where Theorem 9 does. With more than one window it looks along all offsets, to a million standard deviations before the mean: at the starts of the windows, or at seven of them if there are more, at some offsets
+window it does the same up to the start of the window, and, if what it found has a shape below 1 or if it found none, from there on, where the skewness rises by Theorem 8. If none is found it says that there is none where Theorem 9 does. With more than one window it looks along all offsets, to a million standard deviations before the mean: at the starts of the windows, or at six of them if there are more, at some offsets
 between each two, and where the skewness turns next to that of the ages. An answer is taken if its mean, spread and skewness are those of the ages to :math:`10^{-6}` standard deviations. If there is more than one the fit gives the one with the highest likelihood, and names the others. Ages with the
 moments of an Exponential, where no offset can be told, are refused.
 

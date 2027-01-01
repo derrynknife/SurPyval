@@ -709,8 +709,8 @@ class Known(NamedTuple):
 def _skewed(seen: Ages, than: str) -> str:
     return (
         f"the ages are skewed by {seen.skew:.3g}, and every offset Weibull "
-        "with their mean and spread in the window that starts before the "
-        f"first failure by {than}"
+        "that starts before the first failure, with their mean and spread in "
+        f"the window, is skewed by {than}"
     )
 
 
