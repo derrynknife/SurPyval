@@ -15,9 +15,9 @@ differences. A search that goes there, as one does for data that have no best
 answer, then sees squares that are noise, and can take the lowest of them for
 an answer. Here the differences are of the ages themselves.
 
-With :math:`u`, :math:`v` and :math:`w` the places of the age, the start and the
-end on the scale of the standard law, and the window's middle at 0 or after it
-(a window before it is turned round):
+With :math:`u`, :math:`v` and :math:`w` the places of the age, the start and
+the end on the scale of the standard law, and the window's middle at 0 or after
+it (a window before it is turned round):
 
 *Logistic and LogLogistic*
 
