@@ -257,7 +257,8 @@ def resolve_distribution(name: str, custom: bool = False) -> Any:
 # once: the bisection's next 10 levels (see ``_first_reaching``).
 _QUANTILE_BLOCK = 2**10 - 1
 #: The bound methods that take ``method="pivotal"`` on a fit that has
-#: it (:meth:`Parametric._offers_pivotal`).
+#: it (:meth:`Parametric._offers_pivotal`), and ``method="guaranteed"``
+#: (``_guaranteed.refusal``).
 _PIVOTAL_BOUNDS = ("param_cb", "cb", "quantile_cb")
 # How a model without its data came to be, in a refusal.
 _WITHOUT_DATA = (
@@ -3029,6 +3030,19 @@ class Parametric(
           at the ends of the parameter's interval. A maximum-likelihood
           fit with no offset, limited failure population, zero inflation
           or hazard ratio only.
+        - ``"guaranteed"`` -- for a ``Weibull``: a bound that holds the
+          true value with a chance of **at least** ``1 - alpha_ci``, with
+          any number of units, where ``"lr"`` holds it with about that
+          chance, and with few units less. About twice as wide as
+          ``"lr"``. Failures at known ages, units still running, found
+          failed or failed between two ages; not with truncation, an
+          offset, a fixed parameter or weights yet. Also on ``cb`` (``sf``,
+          ``ff`` and ``Hf``) and ``quantile_cb``, and the bounds of all of
+          them hold together. The units are dealt into parts at random, so
+          ``random_state`` moves the bound a little. It is for units that
+          are watched until ages that have nothing to do with when they
+          or others fail: for a test that is stopped at a failure use
+          ``"exact"``. See :doc:`/proofs/guaranteed_bounds`.
 
         The probability ``p`` of a ``Bernoulli``,
         ``FixedEventProbability`` or ``Binomial`` fit is bounded from its
@@ -3076,7 +3090,8 @@ class Parametric(
             ``"two-sided"`` (the default), ``"upper"`` or ``"lower"``.
         method : str, optional
             ``"wald"`` (the default), ``"lr"``, ``"bootstrap"``, ``"bca"``,
-            ``"pivotal"`` or ``"exact"``, as above; ``"exact"`` (the
+            ``"pivotal"``, ``"exact"`` or ``"guaranteed"``, as above;
+            ``"exact"`` (the
             default), ``"wald"``, ``"lr"``, ``"jeffreys"``, ``"bootstrap"``
             or ``"bca"`` for the probability models (the bootstrap
             resamples their trials).
@@ -3084,8 +3099,8 @@ class Parametric(
             The number of bootstrap refits, with ``method="bootstrap"``
             or ``"bca"``. Defaults to 1000.
         random_state : int or numpy Generator, optional
-            The seed of the bootstrap's resamples or the pivotal bound's
-            simulations.
+            The seed of the bootstrap's resamples, the pivotal bound's
+            simulations or the guaranteed bound's deals.
         n_sim : int, optional
             The number of simulated fits, with ``method="pivotal"``.
             Defaults to 9999, for which ``(n_sim + 1) a`` is a whole number
@@ -5196,12 +5211,16 @@ class Parametric(
             :meth:`param_cb`'s ``"exact"``: the function at the ends of
             the parameter's exact interval, on ``sf``, ``ff``, ``Hf`` and
             ``hf``, which are monotone in it; not on ``df``, which is not.
+            ``"guaranteed"``, for a ``Weibull``: the truth is held with a
+            chance of at least ``1 - alpha_ci``, with any number of units
+            (see :meth:`param_cb`); on ``sf``, ``ff`` and ``Hf``. The bounds
+            at all ``x`` hold together, so they are a band for the curve.
         n_boot : int, optional
             The number of bootstrap refits, with ``method="bootstrap"``
             or ``"bca"``. Defaults to 1000.
         random_state : int or numpy Generator, optional
-            The seed of the bootstrap's resamples or the pivotal bound's
-            simulations; the pivotal fits are kept on the model for an
+            The seed of the bootstrap's resamples, the pivotal bound's
+            simulations or the guaranteed bound's deals; the pivotal fits are kept on the model for an
             integer seed, as the refits are.
         n_sim : int, optional
             The number of simulated fits, with ``method="pivotal"``.
@@ -5402,12 +5421,15 @@ class Parametric(
             ``"exact"``, for the families and data of
             :meth:`param_cb`'s ``"exact"``: the quantile at the ends of
             the parameter's exact interval.
+            ``"guaranteed"``, for a ``Weibull``: the truth is held with a
+            chance of at least ``1 - alpha_ci``, with any number of units
+            (see :meth:`param_cb`).
         n_boot : int, optional
             The number of bootstrap refits, with ``method="bootstrap"``
             or ``"bca"``. Defaults to 1000.
         random_state : int or numpy Generator, optional
-            The seed of the bootstrap's resamples or the pivotal bound's
-            simulations.
+            The seed of the bootstrap's resamples, the pivotal bound's
+            simulations or the guaranteed bound's deals.
         n_sim : int, optional
             The number of simulated fits, with ``method="pivotal"``.
             Defaults to 9999, for which ``(n_sim + 1) a`` is a whole number
@@ -6660,8 +6682,11 @@ class Parametric(
     ) -> str:
         """``method`` as :func:`check_bound_method` reads it, for the
         bound method ``name``."""
-        from . import _exact
+        from . import _exact, _guaranteed
 
+        if self._is_guaranteed(method):
+            # (the three that have it hand over before they ask)
+            raise _guaranteed.refused(self, name)
         if self.data is None and self._weibayes_alpha_ci is None:
             # (a weibayes model's refusals say what it is, below)
             return self._bound_kind_without_data(name, method, bootstrap)
@@ -6710,6 +6735,8 @@ class Parametric(
             and (asked in offered or _exact.data_allow(self))
         ):
             offered += ("exact",)
+        if name in _PIVOTAL_BOUNDS and _guaranteed.refusal(self) is None:
+            offered += ("guaranteed",)
         # (the alternative an 'exact' refusal names is one this fit has)
         why = _exact.refusal(self)
         exact: Any = why

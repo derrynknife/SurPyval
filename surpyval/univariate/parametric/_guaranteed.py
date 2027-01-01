@@ -354,6 +354,20 @@ def refusal(model: Any) -> "tuple[str, str] | None":
     return None
 
 
+def refused(model: Any, what: str) -> ValueError:
+    """The error of the bound method ``what`` of ``model`` where it has no
+    guaranteed bound."""
+    why, use = refusal(model) or (
+        "it is built for the parameters, the quantiles and on='sf', 'ff' "
+        "and 'Hf' of cb",
+        "one of those, or method='lr', which holds about its level",
+    )
+    return ValueError(
+        f"{model.dist.name}.{what}(method='guaranteed') has no bound here: "
+        f"{why}. Use {use}."
+    )
+
+
 def _warn_if_stopped_at_a_failure(rows: Rows) -> None:
     running = rows.c == 1
     failed = rows.c == 0
@@ -374,12 +388,8 @@ def _level(
 ) -> float:
     """The ``alpha_ci`` at which the likelihood-ratio bound of ``model`` is
     the guaranteed one at ``alpha_ci``; or the refusal."""
-    why = refusal(model)
-    if why is not None:
-        raise ValueError(
-            f"{model.dist.name}.{what}(method='guaranteed') has no bound "
-            f"here: {why[0]}. Use {why[1]}."
-        )
+    if refusal(model) is not None:
+        raise refused(model, what)
     rows = rows_of(model.data)
     _warn_if_stopped_at_a_failure(rows)
     order = [model.param_map["alpha"], model.param_map["beta"]]
