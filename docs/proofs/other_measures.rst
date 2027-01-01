@@ -2488,7 +2488,7 @@ if it is slow, and else :math:`c_0` and :math:`c_1`.
 **Theorem 44.** (The chances in a cell.) *Let* :math:`g(t) = (1 - s t)^{-1} e^{-\lambda N(v, t)}` *for places with* :math:`s t < 1`, *with* :math:`-N(t, v)` *for*
 :math:`N(v, t)` *where* :math:`t < v`, *and for places* :math:`u < u'` *with* :math:`s u' \le 1` *let* :math:`J(u, u') = \int_u^{u'} g \, dt`.
 
-1. :math:`\lambda J(u, u')` *is the difference of* :math:`e` *at the two places. Let* :math:`u \le w \le u'` *and* :math:`s_1 u' \le 1`. *Over a cell the share* :math:`J(u, w) / J(u, u')` *lies between its
+1. *Where* :math:`\lambda > 0` *or* :math:`s u' < 1`, :math:`\lambda J(u, u')` *is the difference of* :math:`e` *at the two places. Let* :math:`u \le w \le u'` *and* :math:`s_1 u' \le 1`. *Over a cell the share* :math:`J(u, w) / J(u, u')` *lies between its
    values at two laws* :math:`(\lambda, s)`, *which are*
 
    - *for a fast cell* :math:`(c_0 + s_0, s_0)` *and* :math:`(c_1 + s_1, s_1)`;
@@ -2511,7 +2511,8 @@ if it is slow, and else :math:`c_0` and :math:`c_1`.
 3. :math:`q_i = \rho_i / \sigma_i` *is* :math:`J(u_i, u(a_i)) / J(u(b_i), u(a_i))` *if* :math:`a_i` *is ahead, and lies between its values at the two laws of 1. Else it is*
    :math:`e^{-\lambda N(u(b_i), u_i)}`, *which falls as* :math:`\lambda` *and as* :math:`s` *rise.*
 4. *With the ranges of 2 and 3 the numbers of Theorem 36a, 4 are* :math:`l_i \le F_i \le r_i` *at each point of the cell outside* :math:`Z` *with a finite* :math:`h`, *with* :math:`l_i = 0` *if* :math:`s_1 u_i \ge 1`, *and*
-   :math:`l_i = r_i = 0` *if* :math:`s_0 u_i \ge 1`. *So there*
+   :math:`l_i = r_i = 0` *if* :math:`s_0 u_i \ge 1`. *(For* :math:`h_1 = 0` *the last fraction of the right number is* :math:`\rho^+ / \sigma^-`, *as that of the left one is* :math:`\rho^- / \sigma^+`
+   *for* :math:`h_0 = 0`; *and it does not count where* :math:`\sigma^- = 0`.) *So there*
 
    .. math::
 
@@ -2529,7 +2530,7 @@ rise. For a slow one it is :math:`c s / (1 - s t)`, which rises with both. For a
 :math:`\lambda - s \ge \lambda_0 - s_1 \ge 0`, and the slope is at most :math:`-(\lambda_0 - s_1) / (1 - s_0 t)`, that of the first law. If :math:`\lambda_0 < s_1`, the slope is at most that of
 :math:`(\lambda_0, s_1)`: that one is above 0, and where :math:`\lambda < s` is :math:`(s - \lambda) / (1 - s t) \le (s_1 - \lambda_0) / (1 - s_1 t)`. If :math:`\lambda_1 \ge s_0`, :math:`\lambda - s \le
 \lambda_1 - s_0`, and the slope is at least :math:`-(\lambda_1 - s_0) / (1 - s_1 t)`, that of the second law. If :math:`\lambda_1 < s_0`, each slope is above 0 and at least :math:`(s_0 - \lambda_1) / (1 - s_0 t)`. Where
-:math:`\lambda = 0` or :math:`s u' = 1` the shares are the limits, which are 0 if :math:`J(u, u')` is infinite.
+:math:`\lambda = 0` or :math:`s u' = 1` the shares are the limits; if :math:`J(u, u')` is infinite the share is 0 for :math:`w < u'`, and 1 for :math:`w = u'`.
 
 *2.* The products are :math:`\{e(x_i) - e(a_i)\} / \{1 - e(A)\}`, with :math:`e(a) = 0` for a start that is passed. For one that is ahead is :math:`s^+ u(a) \le 1`. In the first :math:`u_i < u(a_i) \le u(A)`, and in the second :math:`v < u(A) < u(a_i)`. Two
 parts of one stretch that reach to the same end of it are as in 1, from that end. :math:`e(x_i)` rises with :math:`\lambda` and :math:`s` if :math:`u_i < v`, and falls with both if :math:`u_i > v`, as
@@ -2618,7 +2619,7 @@ a start that is ahead let* :math:`M_i = N(u_i, u(a_i))`. *By* :math:`'` *at* :ma
    :math:`L_{\lambda \lambda} + L_{\lambda s}` *and* :math:`L_{\lambda \lambda} + 2 L_{\lambda s} + L_{s s}`. *For a slow one they are, with* :math:`\theta = 1 - c`, :math:`-s L_\lambda` *and* :math:`L_s + \theta L_\lambda`, *and*
    :math:`s^2 L_{\lambda \lambda}`, :math:`-L_\lambda - s (L_{\lambda s} + \theta L_{\lambda \lambda})` *and* :math:`L_{s s} + 2 \theta L_{\lambda s} + \theta^2 L_{\lambda \lambda}`.
 5. (A start that the offset comes to.) *Let* :math:`a` *be a start with* :math:`s^+ u(a) = 1`, *ahead in the piece. Put a number* :math:`\eta` *in the place of* :math:`e(a)` *in each* :math:`\rho_i` *and* :math:`\sigma_i` *that has it, and call what comes of*
-   :math:`S` :math:`\tilde S(h, c, s, \eta)`. *So* :math:`S = \tilde S` *at* :math:`\eta = e(a)`. *For a point with this start, and* :math:`\eta < e(x_i)`, *the slopes of* :math:`\log (e(x_i) - \eta)` *in* :math:`j` *and* :math:`\eta` *are, with* :math:`z_j` *and* :math:`z_{jl}` *those of*
+   :math:`S` :math:`\tilde S(h, c, s, \eta)`. *So* :math:`S = \tilde S` *at* :math:`\eta = e(a)` *where* :math:`\lambda > 0`. *For a point with this start, and* :math:`\eta < e(x_i)`, *the slopes of* :math:`\log (e(x_i) - \eta)` *in* :math:`j` *and* :math:`\eta` *are, with* :math:`z_j` *and* :math:`z_{jl}` *those of*
    :math:`-\lambda N_i` *and* :math:`\tau = e(x_i) / (e(x_i) - \eta)`,
 
    .. math::
@@ -2637,7 +2638,8 @@ p) F_{jl}`. With an end :math:`\log F = \kappa(D) - \kappa(C) + \log \rho - \log
 :math:`\blacksquare`
 
 **Theorem 47.** (A parabola below, and the way that the sum goes.) *Let the sides of a cell be finite, let* :math:`R` *be the part that the points with* :math:`s_0 u_i < 1 \le s_1 u_i` *have in the sum of Theorem 44, 4, and* :math:`S^\circ` *the sum of the squares of
-the others, as a function of* :math:`(h, c, s)`, *or with the* :math:`\tilde S` *of Theorem 46, 5 of* :math:`(h, c, s, \eta)` *with* :math:`\eta` *between two numbers that* :math:`e(a)` *lies between over the cell. Let its second derivatives lie between finite numbers over the ranges of these. Let* :math:`\nu` *be how many numbers they are, 3 or 4,* :math:`o` *the
+the others, as a function of* :math:`(h, c, s)`, *or, for a cell with* :math:`\lambda_1 > 0`, *with the* :math:`\tilde S` *of Theorem 46, 5 of* :math:`(h, c, s, \eta)` *with* :math:`\eta` *between two numbers that* :math:`e(a)` *lies between over the cell. (So for a cell with* :math:`\lambda = 0`
+*all over it is the first.) Let its second derivatives lie between finite numbers inside the ranges of these. Let* :math:`\nu` *be how many numbers they are, 3 or 4,* :math:`o` *the
 middle of their ranges, and* :math:`\delta_l` *half of each range.*
 
 1. *Measure the numbers from* :math:`o`, *in these halves. With* :math:`q`, :math:`M_{jl}`, :math:`D_{jl}`, :math:`T`, :math:`\mu` *and* :math:`r` *as in Theorem 41, 2, for this* :math:`S^\circ`, *and any* :math:`\epsilon` *in* :math:`[-1, 1]^\nu` *for the* :math:`e` *there,*
@@ -2648,28 +2650,70 @@ middle of their ranges, and* :math:`\delta_l` *half of each range.*
        - \sum_j \left( |r_j| + r_j \epsilon_j \right) - \tfrac \nu 2 \mu
 
    *at each point of the cell outside* :math:`Z`.
-2. *Each slope of* :math:`S^\circ` *is over the cell within* :math:`\sum_l B_{jl} \delta_l` *of that at* :math:`o`, *with* :math:`B_{jl}` *the largest size of the second derivative by the* :math:`j` *th and the* :math:`l` *th number; and it lies in the range that the formulas of Theorem 46, 3 give
-   for it. The slopes of the sum of the squares of these points by* :math:`c` *and by* :math:`s` *are* :math:`\tilde S_j + \tilde S_\eta \, e(a)_j`, *and the one by* :math:`h` *is* :math:`\tilde S_h`.
-3. *For a place* :math:`u > v` *let* :math:`\zeta = (1 - s u)^+ / (1 - s v)` *and* :math:`\beta = \lambda / s`, *where* :math:`s > 0`. *Then the* :math:`e` *of an age with that place is* :math:`\zeta^\beta`. *Where* :math:`s u < 1` *its slope in* :math:`c` *is* :math:`\zeta^\beta \log(1 / \zeta)` *in a slow cell and*
+2. *Inside the ranges each slope of* :math:`S^\circ` *is within* :math:`\sum_l B_{jl} \delta_l` *of that at* :math:`o`, *with* :math:`B_{jl}` *the largest size of the second derivative by the* :math:`j` *th and the* :math:`l` *th number; and it lies in the range that the formulas of Theorem 46, 3 give
+   for it. The slopes of the sum of the squares of these points by* :math:`c` *and by* :math:`s` *are* :math:`\tilde S_j + \tilde S_\eta \, e(a)_j`, *with* :math:`e(a)_j` *in the range of 3, and the one by* :math:`h` *is* :math:`\tilde S_h`.
+3. *For a place* :math:`u > v` *let* :math:`\zeta = (1 - s u)^+ / (1 - s v)` *and* :math:`\beta = \lambda / s`, *where* :math:`s > 0`. *Then the* :math:`e` *of an age with that place is* :math:`\zeta^\beta`, *but at* :math:`\lambda = 0` *with the age reached, where* :math:`0^0 = 1` *and* :math:`e = 0`: *such a point is in* :math:`Z`. *Where* :math:`s u < 1` *its slope in* :math:`c` *is* :math:`\zeta^\beta \log(1 / \zeta)` *in a slow cell and*
    :math:`-\zeta^\beta \log(1 / \zeta) / s` *in another, and its slope in* :math:`s` *is*
 
    .. math::
 
        - \beta \zeta^{\beta - 1} \frac{u - v}{(1 - s v)^2} , \qquad \text{with } \; + \frac{c}{s^2} \, \zeta^\beta \log \frac 1\zeta \; \text{ more if the cell is not slow.}
 
-   *Here* :math:`\zeta^\beta \log (1 / \zeta)` *falls as* :math:`\beta` *rises, and as a function of* :math:`\zeta` *it rises up to* :math:`\zeta = e^{-1 / \beta}`, *where it is* :math:`1 / (e \beta)`, *and then falls; and* :math:`\zeta^{\beta - 1}` *falls as* :math:`\beta` *rises.*
-4. *Let the start of the pivot be passed. At a point of the cell at which* :math:`x_i` *is not reached, but is for a later* :math:`s` *of the cell, its chance has the slopes, without an end,* :math:`e^{-D_i} \rho_i` *in* :math:`h` *and* :math:`e^{-D_i} h \, e(x_i)_j` *in the others. With an end they are*
+   *Here* :math:`\zeta` *falls as* :math:`s` *rises;* :math:`\zeta^\beta \log (1 / \zeta)` *falls as* :math:`\beta` *rises, and as a function of* :math:`\zeta` *it rises for* :math:`\beta > 0` *up to* :math:`\zeta = e^{-1 / \beta}`, *where it is* :math:`1 / (e \beta)`, *and then falls; and* :math:`\zeta^{\beta - 1}` *falls as* :math:`\beta` *rises.
+   So with* :math:`\zeta_k` *the* :math:`\zeta` *at* :math:`s_k`, *and* :math:`\beta_0` *and* :math:`\beta_1` *being* :math:`1 - c_1` *and* :math:`1 - c_0` *in a slow cell,* :math:`1 + c_0 / s_1` *and* :math:`1 + c_1 / s_0` *in a fast and* :math:`c_0 / s_1` *and* :math:`c_1 / s_0` *in a passed one,* :math:`\zeta^\beta \log (1 / \zeta)` *lies between*
+
+   .. math::
+
+       \Lambda^- = \min_{k = 0, 1} \zeta_k^{\beta_1} \log \frac 1{\zeta_k} \qquad \text{and} \qquad
+       \Lambda^+ = \begin{cases} 1 / (e \beta_0) & \text{if } \zeta_1 < e^{-1 / \beta_0} < \zeta_0 , \\[2pt]
+       \max_{k = 0, 1} \zeta_k^{\beta_0} \log (1 / \zeta_k) & \text{if not,} \end{cases}
+
+   *with 0 for* :math:`\zeta_k^\beta \log (1 / \zeta_k)` *at* :math:`\zeta_k = 0`, *and* :math:`\Lambda^+ = \infty` *if* :math:`\beta_0 = 0`; *and* :math:`\beta \zeta^{\beta - 1} (u - v) / (1 - s v)^2` *lies between*
+
+   .. math::
+
+       W^- = \beta_0 \min_{k = 0, 1} \zeta_k^{\beta_1 - 1} \, \frac{u - v}{(1 - s_0 v)^2} \qquad \text{and} \qquad
+       W^+ = \beta_1 \max_{k = 0, 1} \zeta_k^{\beta_0 - 1} \, \frac{u - v}{(1 - s_1 v)^2} ,
+
+   *with* :math:`\infty` *for* :math:`\zeta_k^{\beta - 1}` *at* :math:`\zeta_k = 0` *if* :math:`\beta < 1`. *The slope in* :math:`c` *lies in* :math:`[\Lambda^-, \Lambda^+]` *in a slow cell and in* :math:`[- \Lambda^+ / s_0, - \Lambda^- / s_1]` *in another; and that in* :math:`s`
+   *in* :math:`[- W^+, - W^-]` *in a slow cell and in* :math:`[c_0 \Lambda^- / s_1^2 - W^+, \; c_1 \Lambda^+ / s_0^2 - W^-]` *in another. An end that is* :math:`0 / 0`, :math:`0 \cdot \infty` *or* :math:`\infty - \infty` *is no bound: it is taken as infinite.*
+4. *Let the start of the pivot be passed. At a point of the cell outside* :math:`Z`, *that is with* :math:`\lambda > 0`, *at which* :math:`x_i` *is not reached, but is for a later* :math:`s` *of the cell, its chance has the slopes, without an end,* :math:`e^{-D_i} \rho_i` *in* :math:`h` *and* :math:`e^{-D_i} h \, e(x_i)_j` *in the others. With an end they are*
 
    .. math::
 
        F_i \left( \rho_i \kappa'(D_i) - \sigma_i \kappa'(C_i) \right) , \qquad
        e^{-D_i} \, \frac{C_i + \psi(C_i)}{\sigma_i} \, e(x_i)_j - F_i \psi(C_i) \, (\log \sigma_i)_j .
 
-   *So the slopes of its square,* :math:`2 w_i (F_i - p_i)` *times these, lie between two numbers.*
+   *So the slopes of its square,* :math:`2 w_i (F_i - p_i)` *times these, lie between two numbers. Write* :math:`[A]` *for a range that* :math:`A` *lies in,* :math:`[A] [B]` *for that from the least to the greatest of the four products of an end of each, and* :math:`[A] - [B]` *for that from
+   the lower end of the one less the upper of the other to the upper less the lower. The numbers are the ends, without an end of the window, of*
 
-*Proof.* *1.* The proof of Theorem 41, 2 holds for any function with such second derivatives, with :math:`|y|^2 \le \nu` for 3. The law at :math:`(h, c, s)` has one :math:`\eta` among those that the bound is for. *2.* The first is the mean value theorem, and the last the chain rule.
+   .. math::
+
+       2 w_i \, [F_i - p_i] \left( [\rho_i] [e^{-D_i}] \right) \text{ in } h , \qquad
+       2 w_i \, [F_i - p_i] \left( [e^{-D_i}] \left( [h] [e(x_i)_j] \right) \right) \text{ in the others,}
+
+   *and with one of*
+
+   .. math::
+
+       2 w_i \, [F_i - p_i] \left( [F_i] \left( [\rho_i \kappa'(D_i)] - [\sigma_i \kappa'(C_i)] \right) \right) , \quad
+       2 w_i \, [F_i - p_i] \left( \left( [e^{-D_i}] \left[ \frac{C_i + \psi(C_i)}{\sigma_i} \right] \right) [e(x_i)_j] - \left( [F_i] [\psi(C_i)] \right) [(\log \sigma_i)_j] \right) .
+
+   *Here* :math:`[\rho_i]` *and* :math:`[\sigma_i]` *are the ranges of Theorem 44, 2,* :math:`[F_i] = [l_i, r_i]` *that of Theorem 44, 4 (with* :math:`l_i = 0`), :math:`[F_i - p_i] = [l_i - p_i, r_i - p_i]`, :math:`[h] = [h_0, h_1]`, :math:`[e^{-D_i}] = [e^{-h_1 \rho^+}, e^{-h_0 \rho^-}]`,
+   :math:`[\psi(C_i)] = [\psi(h_1 \sigma^+), \psi(h_0 \sigma^-)]`,
+
+   .. math::
+
+       [\rho_i \kappa'(D_i)] = \left[ \rho^+ \kappa'(h_0 \rho^+) , \; \rho^- \kappa'(h_1 \rho^-) \right] , \quad
+       \left[ \frac{C_i + \psi(C_i)}{\sigma_i} \right] = \left[ \frac{h_0 \sigma^- + \psi(h_0 \sigma^-)}{\sigma^+} , \; \frac{h_1 \sigma^+ + \psi(h_1 \sigma^+)}{\sigma^-} \right] ,
+
+   :math:`[\sigma_i \kappa'(C_i)]` *likewise,* :math:`[e(x_i)_j]` *that of 3 for a passed cell, and* :math:`[(\log \sigma_i)_j]` *that of Theorem 46, 1, 2 and 4. One of the two numbers can be infinite: by* :math:`c` *where* :math:`s_0 = 0` *or* :math:`\lambda_0 = 0`, *and by* :math:`s` *where* :math:`s_0 = 0` *or*
+   :math:`\lambda_0 < s_1`. *(Only a shape below 1 makes it so: then* :math:`\zeta^{\beta - 1}` *has no bound as* :math:`s u_i \to 1`. *The others come of how the numbers are worked out.)*
+
+*Proof.* *1.* The proof of Theorem 41, 2 holds for any function with such second derivatives, with :math:`|y|^2 \le \nu` for 3. The law at :math:`(h, c, s)` with :math:`\lambda > 0` has one :math:`\eta` among those that the bound is for. All this is so inside the ranges. At a side of the cell where a start is just passed, or an age just reached, :math:`S^\circ` need not have slopes, and at :math:`\lambda = 0` there is no :math:`\tilde S`; but
+each point there outside :math:`Z` is a limit of points inside with :math:`\lambda > 0` (or, in a cell with :math:`\lambda = 0` all over, of points inside), and :math:`S` is continuous. *2.* The first is the mean value theorem, and the last the chain rule. (A number that a slope is not below inside the ranges bounds the differences of the sum over the whole cell in the same way, as that is continuous.)
 *3.* :math:`\zeta^\beta = e` by the formula in the proof of Theorem 43, 1. :math:`\beta` is :math:`1 - c` in a slow cell, :math:`1 + c / s` in a fast and :math:`c / s` in a passed one; and the slope of :math:`\zeta` in :math:`s` is :math:`-(u - v) / (1 - s v)^2`. As :math:`\zeta \le 1`, both fall as :math:`\beta` rises; the slope of
-:math:`\zeta^\beta \log(1 / \zeta)` in :math:`\zeta` is :math:`\zeta^{\beta - 1} (\beta \log (1 / \zeta) - 1)`. *4.* The start of :math:`x_i` is passed, as is that of the pivot, so :math:`\rho_i = e(x_i)`. The first two are differentiation, and so are the others, with :math:`1 / (1 - e^{-C}) = (C + \psi(C)) / C`. :math:`\blacksquare`
+:math:`\zeta^\beta \log(1 / \zeta)` in :math:`\zeta` is :math:`\zeta^{\beta - 1} (\beta \log (1 / \zeta) - 1)`. *4.* The start of :math:`x_i` is passed, as is that of the pivot, so :math:`\rho_i = e(x_i)`, and a point with :math:`\lambda = 0` is in :math:`Z`. The first two are differentiation, and so are the others, with :math:`1 / (1 - e^{-C}) = (C + \psi(C)) / C`. :math:`C + \psi(C)` rises with :math:`C`, as :math:`\psi' \ge -\frac 12`; the other ranges are those of Theorem 46, 2. :math:`\blacksquare`
 
 **Theorem 48.** (The fit in hand.) *Let* :math:`f < g`, *and let* :math:`S \ge g` *at each member with a* :math:`\lambda` *of at least* :math:`\Lambda > 1`, *or with an* :math:`h` *outside* :math:`[h^-, h^+]`, :math:`0 \le h^- < h^+ \le \infty` *(as by Theorem 45). Let* :math:`S \le f` *at some point of the box that is not
 in* :math:`Z`. *Begin with cells that cover the part of each piece with* :math:`h^- \le h \le h^+` *and* :math:`\lambda \le \Lambda`, *and do with them, finitely many times, one of these:*
@@ -2710,9 +2754,17 @@ slope in :math:`s`, and adds no more than a constant times :math:`t`. As :math:`
 the offset comes to at the end of the cell: there the second derivatives in :math:`s` can have no bound, if the shape is below 2, and with :math:`e(a)` as a number of its own they have one. The best fit can be just there, as the sum has a corner at such an offset. A cell is put by when one of the two numbers is high enough, and a third or a fourth step is made when a slope has one sign all over it. Else it is cut in two, across the
 side that the bound owes the most to. Where the best law met is a member, the numbers of a cell that reaches a side have to be above its :math:`S` by a share of :math:`10^{-9}`, and those of the others, and of the cells of part 4, no more than a millionth of it (or :math:`10^{-13}`) below. Where that law is of a side, the first is asked of each cell that has a member. If a cell has a lower law in its middle, the look begins again from there. Any point after :math:`E` can be the pivot, and how many cells it takes can differ much: what half of the work does not settle
 is looked at with another pivot.
-The offset that is given back is a number of the computer, and the best can be nearer to an age than the next of them. So the sum is worked out again at what is given back, and what it is above that of the cover is added to the gap that is stated.
 
-*Where nothing is said.* As without windows, a law that jumps at an age or two can be as good as the best Weibull, or one in which the units fail at :math:`\gamma` or never; and so can a limit that differs from the best member in no digit, as where two chances below 1 are met by both and the others are 1. Then no cover ends, and that is said without one, once a lower law has been looked for from more places. The work that is allowed can also run out. Of 1,268 random sets that were made to be awkward (few ages, ties, entries just before the first failure, units still running before it, intervals, ends of windows, two groups, shapes below 1, and ages in very small or large units or moved far from 0) 1,229 were settled as a fit is made: 804 have a best Weibull and 425 have none. Of the others 3 had such a law, and for 36 the work ran out, 20 of them of the 96 sets of two groups with an end to a window. A search of its own, from the definition of :math:`S`, found no Weibull that is below one that was called the best by more than the gap that is stated, and none below the limit where there is said to be no best one.
+*The arithmetic.* Two ages can be next to each other: a start of a window just before an age, or an end just after one. Then the places of the two, as numbers of the computer, have lost how far they are apart, or are the same. So no place is worked out. A law is kept by how far its offset is before *the stop*, the start or the age that it comes to at the
+end of the piece, :math:`d = (y^+ - \gamma) / (m - E)` with :math:`s^+ u(y^+) = 1`. From this :math:`1 / s = (m - y^+) / (m - E) + d`, and :math:`(1 - s u(y)) / s = (y - y^+) / (m - E) + d` for each later age :math:`y`, which is a sum of two numbers that are not below 0; and what lies between two ages is always the difference of the ages
+themselves. Where the offset is a stop the law is taken as one of the next piece, in which that start is passed. What the last digits can make of a chance, of a difference of two slopes and of the numbers of the parabola is allowed for before a bound is used or a slope is said to have a sign, which is no proof that it is enough. And before anything is said :math:`S` is worked out a second
+time at the best law, in 50 digits, from the ages and by other formulas: where that differs from the :math:`S` of the cover by more than the gap that is stated, or where the fit in hand is below what no member is to be below, nothing is said, for that reason.
+
+The offset that is given back is a number of the computer. An offset that is a start or an age is given back as just that one. Another can be nearer to an age than the next of these numbers: then it is the best of those beside it, and for each one the sum is worked out again at what is given back, and what it is above that of the cover is added to the gap that is stated.
+
+*Where nothing is said.* As without windows, a law that jumps at an age or two can be as good as the best Weibull, or one with :math:`\lambda = 0`, in which the units that were seen from :math:`\gamma` on or before it fail there or never, and one that was seen later and has an end by a chance that rises as the log of the age from :math:`\gamma`; and so can a limit that differs from the best member in no digit, as where two chances below 1 are met by both and the others are 1. Then no cover ends, and that is said without one, once a lower law has been looked for from more places. The work that is allowed can also run out. Of 987 random sets that were made to be awkward 935 were settled as a fit is made: 580 have a best Weibull and 355 have none. Of the others 3 had such a law, and for 49 the work ran out. In 512 of them there were few ages, ties, entries just before the first failure, units still running before it, intervals, ends of windows, two groups, shapes below 1, and ages in very small or large
+units or moved far from 0. In the other 475 a start or an end of a window was next to an age, or two starts or two ages next to each other, by from the last digit of a number to :math:`10^{-9}` of the span of the ages, or the lives began at a start with a small shape; 443 of these were settled. A search of its own, by the distances from the first failure and from up to four starts or ages before it, the lowest that it found being
+worked out again in 60 digits, found no Weibull that is below one that was called the best by more than the gap that is stated, and none below the limit where there is said to be no best one.
 
 *This is a proof by computation.* **Not proven:** a bound on its rounding.
 
