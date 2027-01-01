@@ -6907,3 +6907,16 @@ The rows of 2026-10-29 and 2026-10-30 that were still proposed were reviewed by 
 | There the best law is settled by cells that cover every offset and every shape of 1 or more, with the most that the likelihood can be on each. The peaks are not counted. | proposed | At a held offset there can be several peaks, and the count of them over the offsets rests on there being one. | done |
 | The allowance is 2,000,000 (cells times rows) where it is asked for, and 180,000 inside a fit. Where it is not enough the answer is "not known". | proposed | About 1 s for 20 rows; a fit must not wait for half a minute. | done |
 | A fit whose search ran off or ended without a peak is taken to the best law where that has a shape above 1. No data are refused on the strength of this. | proposed | At a shape of 1 a shape below it is more likely next to it, so that law is no peak. | done |
+### Least squares in windows (1 Jan 2027)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| `how="MSE"` takes late entry and right truncation, one window for all units or one for each, with any censoring. | wanted by the maintainer (31 Dec 2026) | A Weibull is to be fitted by every method to whatever data the method can use. | done |
+| The points are those of the non-parametric estimate, and the law's chance is taken given the same window: from the earliest age at which a unit came under observation to the latest end. | proposed | That is what the estimate is of. Holding the plain chance against it takes a late start for a long life (a Weibull of 10 and 2 seen from 8 on came out as 11.6 and 4.4). | done |
+| Where no unit was under observation between two ages, the units before and after are groups with a curve and a window each, and the squares are added up. | proposed | No estimate runs over such a gap. It adds no rule for a weight: each point counts as it does in one group. | done |
+| With truncation on the right the curve is Turnbull's, with the steps of Fleming and Harrington where no row is a range, as without. Data that do not settle it (it does not exist, or is one of many) are refused. | proposed | A curve that is one of many would make the fit depend on where a search stopped. | done |
+| A member or a limit that is the lowest is shown to be so for the Weibull, Gumbel, GumbelLEV, Exponential and Rayleigh (Theorems 35, 36, 36a, 36b and 36c of `docs/proofs/other_measures.rst`). For the Normal, Logistic, LogNormal and LogLogistic only that there is a best answer is shown (Theorem 36d), and the other families are searched for. | proposed | The first five have hazards whose chance in a window is bounded at the corners of a rectangle. | done; in Lean |
+| Ages that differ only in their last digits (0.3 and 0.1 + 0.2) are one age, where there are windows and each stays inside its own. | delegated | They are one age to who wrote them, and no law can be told at a place between them. | done |
+| Data whose every failure is at the end of its window are refused. | delegated | All units of a window have failed by its end whatever the law, so every law is as near, and the start of the search was returned. | done |
+| Least squares without truncation is as it was. | proposed | | done |
+

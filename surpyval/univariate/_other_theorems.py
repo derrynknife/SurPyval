@@ -90,6 +90,11 @@ def of_spacings(
     return (named(7) if failed and not held else ""), named(6)
 
 
+#: The laws that a look over every member of them is made of, for points
+#: seen through windows
+_LOOKED = _ONE | {"Weibull_", "Gumbel_", "GumbelLEV_"}
+
+
 def of_few_ages(dist: Any) -> str:
     """That no offset is best by spacings, where failures are told apart by
     two ages alone."""
@@ -98,10 +103,19 @@ def of_few_ages(dist: Any) -> str:
     return f"{_PAGE}: Theorem 34a"
 
 
-def of_squares(dist: Any) -> "tuple[str, str]":
+def of_squares(
+    dist: Any, windowed: bool = False, by_limits: bool = False
+) -> "tuple[str, str]":
     """That there is a least sum of squares, or none; and that a fit has
-    it."""
+    it. ``windowed`` of points seen through windows: for the laws that are
+    looked over the look says both, unless the limits say the first
+    (``by_limits``)."""
     family = family_of(dist)
+    if windowed:
+        if family in _LOOKED:
+            limits = f"{_PAGE}: Theorem 36c"
+            return limits if by_limits else named(36), named(36)
+        return f"{_PAGE}: Theorem 36d" if family in _SEVEN else "", ""
     if family in _ONE:
         return named(26), named(18)
     if family in _SEVEN:

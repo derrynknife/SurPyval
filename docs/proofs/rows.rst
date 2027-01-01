@@ -285,7 +285,8 @@ The other measures
      - same, but for ties
    * - Plotted points (``MPP``, ``MSE``)
      - same
-     - ``MPP``: see below; ``MSE``: refused, no windows
+     - ``MPP``: see below; ``MSE``: same where every late entry is at the end of a stay, as the
+       stays are joined first
      - no rule
      - same points on the new clock
    * - Moments (``MOM``)
@@ -825,7 +826,7 @@ no others.
      - running at its ``tl``; a range from :math:`-\infty` to :math:`\infty`
    * - ``parametric/_fit_inputs.py``
      - ``_check_censoring_for_method``
-     - moments: running at 0; least squares: a window
+     - moments: running at 0
    * - ``parametric/_exact.py``
      - ``_chi2_design``, ``_complete``, ``_lawless_rows``, ``_poisson_design``
      - running at 0, beside complete data

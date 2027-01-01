@@ -3830,8 +3830,32 @@ Other measures
      - Open
      - Open
      - ``univariate/parametric/fitters/squares_proof.py``
+   * - Weibull, Gumbel, GumbelLEV, with ``how="MSE"`` and windows
+     - One window for all the units or one of its own for each, any censored units, where Turnbull's estimate settles the plotted chances, with no offset and no parameter held
+     - MSE
+     - Exact condition, *worked out, not checked by Lean*: :doc:`Theorem 35 </proofs/other_measures>`, :doc:`Theorem 36 </proofs/other_measures>`, :doc:`Theorem 36c </proofs/other_measures>`
+     - More than one, the most not known, *argued*
+     - Open
+     - At the fit, *worked out, not checked by Lean*: :doc:`Theorem 36 </proofs/other_measures>`, :doc:`Theorem 36a </proofs/other_measures>`, :doc:`Theorem 36b </proofs/other_measures>` (up to 500 plotted ages as it is fitted; more on request)
+     - ``univariate/parametric/fitters/squares_in_a_window.py``, ``univariate/parametric/fitters/windowed_squares_proof.py``
+   * - Exponential, Rayleigh, with ``how="MSE"`` and windows
+     - One window for all the units or one of its own for each, any censored units, where Turnbull's estimate settles the plotted chances, with no offset and no parameter held
+     - MSE
+     - Exact condition, *worked out, not checked by Lean*: :doc:`Theorem 35 </proofs/other_measures>`, :doc:`Theorem 36 </proofs/other_measures>`, :doc:`Theorem 36c </proofs/other_measures>`
+     - Open
+     - Open
+     - At the fit, *worked out, not checked by Lean*: :doc:`Theorem 36 </proofs/other_measures>`, :doc:`Theorem 36a </proofs/other_measures>`, :doc:`Theorem 36b </proofs/other_measures>` (up to 500 plotted ages as it is fitted; more on request)
+     - ``univariate/parametric/fitters/squares_in_a_window.py``, ``univariate/parametric/fitters/windowed_squares_proof.py``
+   * - LogNormal, LogLogistic, Normal, Logistic, with ``how="MSE"`` and windows
+     - One window for all the units or one of its own for each, any censored units, where Turnbull's estimate settles the plotted chances, with no offset and no parameter held
+     - MSE
+     - Enough, *worked out, not checked by Lean*: :doc:`Theorem 35 </proofs/other_measures>`, :doc:`Theorem 36d </proofs/other_measures>`
+     - Open
+     - Open
+     - Open
+     - ``univariate/parametric/fitters/squares_in_a_window.py``, ``univariate/parametric/fitters/windowed_edges.py``
    * - The other fits with ``how="MSE"``
-     - Other families, an offset, and a fixed parameter
+     - Other families, also in windows, an offset, and a fixed parameter
      - MSE
      - Open
      - Open
@@ -4124,7 +4148,23 @@ Other measures
   - *Enough:* (*worked out, not checked by Lean*: :doc:`Theorem 17 </proofs/other_measures>`) As for the Weibull.
   - *Just enough:* ``sp.Gamma.fit([4, 5], how="MSE")``
 
-- **The other fits with how="MSE"** (Other families, an offset, and a fixed parameter)
+- **Weibull, Gumbel, GumbelLEV, with how="MSE" and windows** (One window for all the units or one of its own for each, any censored units, where Turnbull's estimate settles the plotted chances, with no offset and no parameter held)
+
+  - *Exactly when:* (*worked out, not checked by Lean*: :doc:`Theorem 35 </proofs/other_measures>`, :doc:`Theorem 36 </proofs/other_measures>`, :doc:`Theorem 36c </proofs/other_measures>`) Some member is at least as near the plotted points as each law that the family tends to: a step at one age, the same hazard at every age (at every log age for the Weibull), and a chance of failure, given the window, that rises as the exponential of the age (as a power of it for the Weibull). For the GumbelLEV these are of the ages turned round. The fit is compared with all of them.
+  - *Just enough:* ``sp.Weibull.fit([4.5, 5, 5.2], how="MSE", tl=3.9, tr=6.1)``
+  - *Just short:* ``sp.Weibull.fit([4, 5, 6], how="MSE", tl=3.9, tr=6.1)``, ``sp.Weibull.fit(X, c=C, how="MSE", tl=[x / 2 for x in X])``
+
+- **Exponential, Rayleigh, with how="MSE" and windows** (One window for all the units or one of its own for each, any censored units, where Turnbull's estimate settles the plotted chances, with no offset and no parameter held)
+
+  - *Exactly when:* (*worked out, not checked by Lean*: :doc:`Theorem 35 </proofs/other_measures>`, :doc:`Theorem 36 </proofs/other_measures>`, :doc:`Theorem 36c </proofs/other_measures>`) Some member is at least as near the plotted points as the two laws that the family tends to: a chance of 1 at every age, and, given the window, one that rises evenly with the age (Exponential) or with its square (Rayleigh). The fit is compared with both.
+  - *Just enough:* ``sp.Exponential.fit([4, 9, 12, 14, 15], how="MSE", tr=25)``
+  - *Just short:* ``sp.Exponential.fit([4, 9, 12, 14, 15], how="MSE", tr=20)``
+
+- **LogNormal, LogLogistic, Normal, Logistic, with how="MSE" and windows** (One window for all the units or one of its own for each, any censored units, where Turnbull's estimate settles the plotted chances, with no offset and no parameter held)
+
+  - *Enough:* (*worked out, not checked by Lean*: :doc:`Theorem 35 </proofs/other_measures>`, :doc:`Theorem 36d </proofs/other_measures>`) The fit is nearer the plotted points than each law that the family tends to: a step at one age, and a hazard that rises or falls as one exponential of the age (of its log for the LogNormal and LogLogistic), or is even, over all the windows.
+
+- **The other fits with how="MSE"** (Other families, also in windows, an offset, and a fixed parameter)
 
   - *Still refused by a count:* all
 

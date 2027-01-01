@@ -100,7 +100,7 @@ reasons for every entry are given there.
    * - MSE
      - minimise squared distance to the non-parametric CDF
      - right, left and interval
-     - none
+     - any, per observation, where it settles the non-parametric CDF
      - offset, ``fixed``
      -
    * - MLE
@@ -582,8 +582,8 @@ have no probability-plot transform (Gamma, exponentiated Weibull, Beta) and
 the discrete distributions.
 
 Like MPP, MSE handles censoring through the non-parametric estimate, so right,
-left and interval censoring are all accepted. It does not yet support
-truncation (SurPyval raises a ``ValueError``), and like MPP it carries
+left and interval censoring are all accepted, and so is truncation (below).
+Like MPP it carries
 no likelihood-based measure of uncertainty: the bounds of an MSE fit are the
 case bootstrap's (``method='bootstrap'`` or ``'bca'``). The minimisation is done with BFGS using the automatic gradient, on
 the rescaled search described in :ref:`numerical-mle`, escalating to Newton-CG and then to the derivative-free Nelder-Mead if a method
@@ -611,6 +611,47 @@ differ, and searches again where one of them ends lower than the first search:
 
 The first search alone stops at a sum of 0.0729, with a location of 9.7. A
 ``Uniform``, a ``Beta4`` and a custom distribution have the first search only.
+
+*Late entry and truncation.* The ages before anyone was watched, and those after
+which no one could have been, are ages that the data say nothing of. The
+non-parametric estimate is then of a chance *given* that a unit failed in the
+window :math:`(a, b]` between, with :math:`a` the earliest entry (``tl``) and
+:math:`b` the latest end (``tr``, or infinity if some unit has none), and the fit
+holds the same chance of the distribution against it:
+
+.. math::
+
+    \sum_{j} \left( \hat{F}_w(x_{j}) -
+    \frac{F(x_{j}; \theta) - F(a; \theta)}{F(b; \theta) - F(a; \theta)} \right)^{2} .
+
+Each unit can have a window of its own. With entries alone :math:`\hat{F}_w` is the
+Fleming-Harrington estimate with the numbers at risk; with ends it is Turnbull's,
+which gives each failure the units that nobody saw as well. If there are ages
+between at which nobody was under observation, the units before and after are two
+groups, each with an estimate and a window of its own:
+
+.. jupyter-execute::
+
+    x = [12, 15, 17, 21, 24, 30, 33]
+    late = surv.Weibull.fit(x, tl=10, how="MSE")
+    plain = surv.Weibull.fit(x, how="MSE")
+    print("entered at 10:     ", late.params.round(2))
+    print("the entry left out:", plain.params.round(2))
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    assert (late.params.round(2) == [19.45, 1.69]).all()
+    assert (plain.params.round(2) == [23.49, 2.5]).all()
+    assert late.maximum_check().status == "proven"
+
+Leaving the entry out takes units that had to last to 10 to be seen at all for
+ones that none failed before, and says too much of the early life. Some windows
+do not settle the estimate: if two units were watched from 0 to 5 and from 4 to
+9, and failed at 2 and 7, nothing says how likely the one age is against the
+other. Such data are refused, with the reason; ``how="MLE"`` and ``how="MPS"``
+need no estimate first.
 
 The sum of squares can be lowest in a limit that no member of the family
 reaches: a Weibull ever more concentrated at one age, say, on a few failures

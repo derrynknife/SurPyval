@@ -297,8 +297,8 @@ Not every estimator can use every type of data. For the univariate estimators:
      - Yes
      - Yes
      - Yes
-     - No
-     - No
+     - Yes
+     - Yes
    * - Method of Moments (MOM)
      - No
      - No

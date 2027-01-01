@@ -16,9 +16,9 @@ So why another survival analysis package? The intent was to mimic the scipy API 
 | ------ | ---- |-----|------|------|
 | **MLE** | Parametric | Yes | Yes | Yes |
 | **MPP** | Parametric | Yes | Yes | Limited |
-| **MSE** | Parametric | Yes | Yes | No |
+| **MSE** | Parametric | Yes | Yes | Yes |
 | **MOM** | Parametric | Yes | No | No |
-| **MPS** | Parametric | Yes | Yes | Limited |
+| **MPS** | Parametric | Yes | Yes | Yes |
 | **Kaplan-Meier** | Non-Parametric | Yes | Right only | Left only |
 | **Nelson-Aalen** | Non-Parametric | Yes | Right only | Left only |
 | **Fleming-Harrington** | Non-Parametric | Yes | Right only | Left only |
