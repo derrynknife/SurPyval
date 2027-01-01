@@ -1335,6 +1335,12 @@ def for_model(model: Any, neg_ll: Callable[[Array], float]) -> Any:
     changed = model.lfp or model.zi
     if changed or getattr(model, "hr", 1.0) != 1 or model._user_fixed_idx():
         return None
+    if model.surv_data.x_tl.size or model.surv_data.x_tr.size:
+        from surpyval.univariate.parametric.fitters._truncated_bounds import (
+            truncated_bounds,
+        )
+
+        return truncated_bounds(model, neg_ll)
     shape = family_of(model.dist) in ("Weibull_", "LogLogistic_")
 
     def theta_of(params: Array) -> Array:

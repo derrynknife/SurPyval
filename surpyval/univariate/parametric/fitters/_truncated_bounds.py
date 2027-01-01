@@ -1,0 +1,487 @@
+"""Likelihood-ratio bounds of a Weibull on truncated data, found by Newton's
+steps and each shown to be the bound before it is given
+(``docs/proofs/truncated_bounds.rst``). Asked before the searches, beside
+``surpyval.univariate._direct_lr``.
+
+With a late entry or a window the log-likelihood is not concave, and the
+members that a bound allows can be in several pieces. But ``log H(x) = phi + b
+log x`` is linear in ``(b, phi)``, and with what is bounded held at a value one
+number is left: a survival at an age, a quantile or ``alpha`` held is a line in
+``(b, phi)``, along which ``b`` is free, and ``beta`` held is one along which
+``phi`` is.
+
+**The end is found** (:class:`_Region`) by going out from the estimate along
+the best place on each of those lines, to where the log-likelihood there comes
+to the level. Nothing rests on how it was found.
+
+**It is shown** (``_truncated_floor``) that no member at all has the value
+:data:`_SURE` of the distance from the estimate past the end, and that members
+in one piece with the estimate go to that near to it. A bound for which that is
+not shown is left to the searches, as are the density, the hazard and the
+means, and a side without an end.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from typing import Any, NamedTuple
+
+import numpy as np
+import numpy.typing as npt
+
+from surpyval.univariate.parametric.fitters import _truncated_floor as shown
+from surpyval.univariate.parametric.fitters.concave import family_of
+from surpyval.utils.enclosures import Iv, iv_log
+
+Array = npt.NDArray
+
+#: How far beyond a bound the true one may be, over its distance from the
+#: estimate, and how far short of it
+_SURE = 1e-7
+#: The most distinct ages: a look at each for every cell takes longer than the
+#: searches do at more
+_MOST_AGES = 5_000
+#: Steps outwards, and steps to the best place on a line
+_OUT, _INNER = 80, 60
+#: The pieces of the path from the estimate that are tried
+_PATHS = (1, 4, 16)
+
+
+class _Left(Exception):
+    """A bound that is left to the searches, and why."""
+
+
+class _Look(NamedTuple):
+    """The log-likelihood at a member, its slopes in ``(b, phi)`` and its
+    second slopes."""
+
+    value: float
+    slope: Array
+    second: Array
+
+
+def _parts_of_j(v: Array) -> tuple[Array, Array, Array]:
+    """``log((1 - e^-v) / v)``, ``v`` times its slope, and ``v^2`` times its
+    second slope."""
+    near = v < 1e-2
+    small, large = np.where(near, v, 0.0), np.where(near, 1.0, v)
+    gone = -np.expm1(-large)
+    share = large * np.exp(-large) / gone
+    s = small
+    return (
+        np.where(near, -s / 2 + s**2 / 24 - s**4 / 2880, np.log(gone / large)),
+        np.where(near, -s / 2 + s**2 / 12 - s**4 / 720, share - 1.0),
+        np.where(near, s**2 / 12 - s**4 / 240, 1.0 - share * large / gone),
+    )
+
+
+class _Likelihood:
+    """The log-likelihood in plain numbers, the page's (1)."""
+
+    def __init__(self, data: shown.Data) -> None:
+        self.data = d = data
+        self.y = np.log(d.age)
+        self.after = d.p >= 0
+        self.y_q = self.y[d.q]
+        self.y_p = np.where(self.after, self.y[np.maximum(d.p, 0)], self.y_q)
+        self.w = np.where(self.after, d.apart.mid, 0.0)
+        self.of_w = np.where(self.after, d.of_pair, 0.0)
+        self.n_z = float(np.sum(d.of_z))
+        self.z_y = float(d.of_z @ self.y)
+        self.rest = float(d.rest.mid)
+
+    def at(self, b: float, phi: float) -> _Look:
+        d, y = self.data, self.y
+        if not (b > 0 and np.isfinite(b) and np.isfinite(phi)):
+            return _Look(-np.inf, np.zeros(2), np.zeros((2, 2)))
+        H = np.exp(phi + b * y)
+        h = d.of_H * H
+        value = d.of_log * np.log(b) + self.n_z * phi + self.z_y * b
+        value = value + self.rest + np.sum(h)
+        slope = np.array([d.of_log / b + self.z_y + h @ y, self.n_z + sum(h)])
+        bb, bp, pp = h @ (y * y) - d.of_log / b**2, h @ y, np.sum(h)
+        if len(d.p):
+            K, v = d.of_pair, b * self.w
+            far = np.where(self.after, v, 1.0)
+            gone = np.where(self.after, -np.expm1(-far), 1.0)
+            over = np.where(self.after, self.w * np.exp(-far) / gone, 0.0)
+            value_D, one, two = _parts_of_j(H[d.q] * gone)
+            value_v, one_v, two_v = _parts_of_j(v)
+            value += K @ value_D + self.of_w @ value_v
+            by = self.y_q + over
+            by_b2 = self.y_q**2 + (self.y_q + self.y_p) * over
+            slope += [K @ (one * by) + self.of_w @ one_v / b, K @ one]
+            bb += K @ (two * by**2 + one * by_b2) + self.of_w @ two_v / b**2
+            bp += K @ ((two + one) * by)
+            pp += K @ (two + one)
+        return _Look(float(value), slope, np.array([[bb, bp], [bp, pp]]))
+
+
+class _Held(NamedTuple):
+    """What is bounded, ``psi``, and the line along which it is held: a
+    number ``x`` is free on it."""
+
+    #: ``(b, phi)`` at ``(psi, x)``
+    member: Callable[[float, float], tuple[float, float]]
+    #: ``(psi, x)`` at a member
+    read: Callable[[float, float], tuple[float, float]]
+    #: The first and second slopes in ``(psi, x)``, from those in ``(b, phi)``
+    turned: Callable[[_Look, float, float], tuple[Array, Array]]
+    #: The line at a ``psi``, with the log of the unit of the ages
+    line: Callable[[float], shown.Line]
+    #: Whether the free number is ``b``
+    by_b: bool
+
+
+def _standard(data: shown.Data, age: float) -> _Held:
+    """The log of the cumulative hazard at an age."""
+    at = float(np.log(age))
+
+    def turned(seen: _Look, psi: float, x: float) -> tuple[Array, Array]:
+        J = np.array([[0.0, 1.0], [1.0, -at]])
+        return J.T @ seen.slope, J.T @ seen.second @ J
+
+    return _Held(
+        lambda v, b: (b, v - b * at),
+        lambda b, phi: (phi + b * at, b),
+        turned,
+        lambda v: shown.Line(data, iv_log(Iv([age])), 0.0, 1.0, v, 0.0),
+        True,
+    )
+
+
+def _life(data: shown.Data, q: float) -> _Held:
+    """The log of the age at which the log of the cumulative hazard is
+    ``q``."""
+
+    def turned(seen: _Look, T: float, b: float) -> tuple[Array, Array]:
+        J = np.array([[0.0, 1.0], [-b, -T]])
+        out = J.T @ seen.second @ J
+        out[0, 1] -= seen.slope[1]
+        out[1, 0] -= seen.slope[1]
+        return J.T @ seen.slope, out
+
+    return _Held(
+        lambda T, b: (b, q - b * T),
+        lambda b, phi: ((q - phi) / b, b),
+        turned,
+        lambda T: shown.Line(data, T, 0.0, 1.0, q, 0.0),
+        True,
+    )
+
+
+def _shape(data: shown.Data) -> _Held:
+    return _Held(
+        lambda b, phi: (b, phi),
+        lambda b, phi: (b, phi),
+        lambda seen, b, phi: (seen.slope, seen.second),
+        lambda b: shown.Line(data, 0.0, b, 0.0, 0.0, 1.0),
+        False,
+    )
+
+
+class _Place(NamedTuple):
+    """The best place on a line: the free number, the log-likelihood, its
+    slope in ``psi``, and how its second slopes are."""
+
+    x: float
+    value: float
+    slope: float
+    second: Array
+
+
+class _Region:
+    """The range round the estimate at one level."""
+
+    def __init__(self, own: "TruncatedBounds", crit: float) -> None:
+        self.own, self.crit = own, crit
+        self.look, self.data = own.look, own.data
+        self.b, self.phi = own.b, own.phi
+        self.fit = self.look.at(self.b, self.phi).value
+        # (of the estimate as it is stored)
+        value = own.exactly() - 0.5 * crit
+        self.low, self.high = float(value.lo[0]), float(value.hi[0])
+        self.level = self.fit - 0.5 * crit
+
+    def best(self, held: _Held, psi: float, x: float) -> _Place:
+        """The top of the line at ``psi`` that is next to ``x``."""
+
+        def at(x: float) -> tuple[float, Array, Array]:
+            seen = self.look.at(*held.member(psi, x))
+            slope, second = held.turned(seen, psi, x)
+            return seen.value, slope, second
+
+        value, slope, second = at(x)
+        if not np.isfinite(value):
+            raise _Left("a line has no best place")
+        for _ in range(_INNER):
+            g, h = float(slope[1]), float(second[1, 1])
+            size = 1.0 / np.sqrt(abs(h)) if h else 1.0
+            step = -g / h if h < 0 else np.sign(g) * size
+            most = 0.5 * x if held.by_b else 3.0 * max(size, 1e-3)
+            step = float(np.clip(step, -most, most))
+            if h < 0 and abs(g * step) < 1e-20 * max(1.0, abs(value)):
+                return _Place(x, value, float(slope[0]), second)
+            for _ in range(40):
+                there, *more = at(x + step)
+                if there >= value - 1e-14 * abs(value):
+                    break
+                step *= 0.3
+            else:
+                raise _Left("a line has no best place")
+            still = h < 0 and abs(step) <= 1e-9 * size
+            x, value, (slope, second) = x + step, there, more
+            if still:
+                return _Place(x, value, float(slope[0]), second)
+        raise _Left("a line has no best place")
+
+    def end(self, held: _Held, way: float) -> tuple[float, float]:
+        """The value at which the range round the estimate ends on the side
+        ``way``, and that of the estimate."""
+        hat, x = held.read(self.b, self.phi)
+        found = self._crossing(held, way, hat, x)
+        far = abs(found[0] - hat)
+        if not far > 1e-9 * abs(hat):
+            raise _Left("the end is at the estimate")
+        self._shown(held, way, hat, x, found, _SURE * far)
+        return found[0], hat
+
+    def _crossing(
+        self, held: _Held, way: float, hat: float, x: float
+    ) -> tuple[float, _Place]:
+        """Newton's steps in ``psi`` on the root of twice the loss, which is
+        about linear in it."""
+        aim = np.sqrt(self.crit)
+        seen = self.best(held, hat, x)
+        S = seen.second
+        curve = -(S[0, 0] - S[0, 1] ** 2 / S[1, 1])
+        step = aim / np.sqrt(curve) if curve > 0 else 1e-2 * (1 + abs(hat))
+        inside, outside, psi = hat, np.inf, hat + way * step
+        last = hat, seen
+        for _ in range(_OUT):
+            if not (held.by_b or psi > 0):
+                psi = 0.5 * last[0]
+            near, place = last
+            # (the best place moves along about a line)
+            S = place.second
+            x = place.x - (psi - near) * S[0, 1] / S[1, 1]
+            if held.by_b and not 0.3 * place.x < x < 3.0 * place.x:
+                x = place.x
+            seen = self.best(held, psi, x)
+            over = seen.value - self.level
+            last = psi, seen
+            if abs(over) <= 1e-12 * max(self.crit, 1e-2 * abs(self.level)):
+                return psi, seen
+            if over > 0:
+                inside = psi
+            else:
+                outside = psi
+            loss = np.sqrt(max(2.0 * (self.fit - seen.value), 0.0))
+            slope = -way * seen.slope / loss if loss > 0 else 0.0
+            step = (aim - loss) / slope if slope > 0 else np.inf
+            there = psi + way * step
+            reach = abs(psi - hat)
+            if np.isfinite(outside):
+                least, most = sorted((inside, outside))
+                if not least < there < most:
+                    there = 0.5 * (inside + outside)
+            elif not step < 2.0 * reach:
+                there = psi + way * 2.0 * reach
+            if there == psi:
+                return psi, seen
+            psi = there
+        raise _Left("no end was found")
+
+    def _shown(
+        self,
+        held: _Held,
+        way: float,
+        hat: float,
+        x: float,
+        found: tuple[float, _Place],
+        most: float,
+    ) -> None:
+        end, place = found
+        past, short = end + way * most, end - way * most
+        beyond = self.best(held, past, place.x)
+        spread = float(1.0 / np.sqrt(-beyond.second[1, 1]))
+        if not shown.below(held.line(past), beyond.x, spread, self.low):
+            raise _Left("not shown to end")
+        last = held.member(short, self.best(held, short, place.x).x)
+        if not abs(held.read(*last)[0] - short) <= 1e-2 * most:
+            raise _Left("the end is not told from the estimate")
+        for many in _PATHS:
+            members = self._path(held, hat, x, short, many) + [last]
+            if self._members(members):
+                return
+        raise _Left("the end is not shown to be joined to the estimate")
+
+    def _path(
+        self, held: _Held, hat: float, x: float, last: float, many: int
+    ) -> list[tuple[float, float]]:
+        """Members on the way to the end, the best on some of the lines."""
+        out = []
+        for k in range(1, many):
+            psi = hat + (last - hat) * k / many
+            x = self.best(held, psi, x).x
+            out.append(held.member(psi, x))
+        return out
+
+    def _members(self, places: list[tuple[float, float]]) -> bool:
+        """Whether the lines from the estimate through ``places`` are
+        members."""
+        b, phi = self.own.start
+        floor = self.high
+        lines = []
+        for b_1, phi_1 in places:
+            # (in plain numbers first)
+            for s in (0.25, 0.5, 0.75):
+                at = self.look.at(
+                    float(b.mid[0]) * (1 - s) + s * b_1,
+                    float(phi.mid[0]) * (1 - s) + s * phi_1,
+                )
+                if not at.value > floor:
+                    return False
+            lines.append(
+                shown.Line(self.data, 0.0, b, b_1 - b, phi, phi_1 - phi)
+            )
+            b, phi = Iv([b_1]), Iv([phi_1])
+        return all(shown.joined(line, floor) for line in lines)
+
+
+class TruncatedBounds:
+    """The bounds of a fitted Weibull on truncated data, asked as
+    ``_direct_lr.Direct`` is: ``nan`` for one that is left to the searches."""
+
+    def __init__(self, data: shown.Data, alpha: float, beta: float) -> None:
+        self.data, self.look = data, _Likelihood(data)
+        self.scale = alpha / data.unit
+        place = iv_log(Iv([self.scale]))
+        self.start = Iv([beta]), -beta * place
+        self.b, self.phi = beta, -beta * float(np.log(self.scale))
+        self.regions: dict[float, _Region] = {}
+        self.ends: dict[Any, float] = {}
+
+    def exactly(self) -> Iv:
+        """The log-likelihood at the estimate."""
+        b, phi = self.start
+        line = shown.Line(self.data, 0.0, b, 0.0, phi, 1.0)
+        return line.value(Iv(np.zeros((1, 1))))
+
+    def _end(self, crit: float, key: Any, held: _Held, way: float) -> float:
+        """An end, ``nan`` where it is left; kept."""
+        name = (crit, *key, way)
+        if name not in self.ends:
+            with np.errstate(all="ignore"):
+                if crit not in self.regions:
+                    self.regions[crit] = _Region(self, crit)
+                try:
+                    out = self.regions[crit].end(held, way)[0]
+                except _Left:
+                    out = np.nan
+            self.ends[name] = out
+        return self.ends[name]
+
+    def _both(
+        self, crit: float, key: Any, held: _Held, want: tuple[bool, bool]
+    ) -> tuple[float, float]:
+        """The two ends, ``nan`` for one that is left or not asked for."""
+        low, high = (
+            self._end(crit, key, held, way) if asked else np.nan
+            for way, asked in zip((-1.0, 1.0), want)
+        )
+        return low, high
+
+    def _ages(self, ends: tuple[float, float]) -> tuple[float, float]:
+        with np.errstate(over="ignore"):
+            low, high = (float(np.exp(v)) * self.data.unit for v in ends)
+        # (one past the largest or the least double is left to the searches)
+        return low if low > 0 else np.nan, high if high < np.inf else np.nan
+
+    def parameter(
+        self, name: str, crit: float, want: tuple[bool, bool]
+    ) -> tuple[float, float] | None:
+        """The least and the greatest value of the parameter ``name``."""
+        if name == "beta":
+            return self._both(crit, ("beta",), _shape(self.data), want)
+        if name == "alpha":
+            held = _life(self.data, 0.0)
+            return self._ages(self._both(crit, ("qf", 0.0), held, want))
+        return None
+
+    def band(
+        self, t: Array, Z: Array, on: str, crit: float, want: tuple[bool, bool]
+    ) -> tuple[Array, Array] | None:
+        """The least and the greatest ``on`` (``"sf"``, ``"ff"`` or ``"Hf"``)
+        at each time."""
+        falling = on == "sf"
+        sides = want[::-1] if falling else want
+        out = np.full((2, len(t)), np.nan)
+        of: dict[str, Callable[[float], float]] = {
+            "sf": lambda v: float(np.exp(-np.exp(v))),
+            "ff": lambda v: float(-np.expm1(-np.exp(v))),
+            "Hf": lambda v: float(np.exp(v)),
+        }
+        known = {"sf": (1.0, 0.0), "ff": (0.0, 1.0), "Hf": (0.0, np.inf)}[on]
+        for k, time in enumerate(np.asarray(t, dtype=float)):
+            if np.isnan(time):
+                continue
+            if time <= 0 or time == np.inf:
+                # (where it is the same for every member)
+                value = known[0 if time <= 0 else 1]
+                out[:, k] = [value if asked else np.nan for asked in want]
+                continue
+            age = time / self.data.unit
+            if not 1e-290 < age < 1e290:
+                continue
+            held = _standard(self.data, age)
+            ends = self._both(crit, ("sf", age), held, sides)
+            with np.errstate(all="ignore"):
+                values = [of[on](v) for v in ends]
+            out[:, k] = values[::-1] if falling else values
+        return out[0], out[1]
+
+    def quantiles(
+        self, p: Array, Z: Array, crit: float, want: tuple[bool, bool]
+    ) -> tuple[Array, Array] | None:
+        """The least and the greatest time by which the share ``p[k]`` has
+        failed."""
+        out = np.full((2, len(p)), np.nan)
+        for k, share in enumerate(np.asarray(p, dtype=float)):
+            if 0 < share < 1:
+                q = float(np.log(-np.log1p(-share)))
+                held = _life(self.data, q)
+                out[:, k] = self._ages(self._both(crit, ("qf", q), held, want))
+        return out[0], out[1]
+
+
+def truncated_bounds(
+    model: Any, neg_ll: Callable[[Array], float]
+) -> TruncatedBounds | None:
+    """The bounds of a fitted Weibull without an offset on truncated data, or
+    ``None`` where they are the searches'. ``neg_ll`` is the model's own
+    negative log-likelihood."""
+    data = model.surv_data
+    if family_of(model.dist) != "Weibull_" or not (
+        data.x_tl.size or data.x_tr.size
+    ):
+        return None
+    found = shown.data_of(data)
+    if found is None or len(found.age) > _MOST_AGES:
+        return None
+    params = np.asarray(model.params, dtype=float)
+    alpha, beta = (float(v) for v in params)
+    if not (alpha > 0 and beta > 0 and np.all(np.isfinite(params))):
+        return None
+    out = TruncatedBounds(found, alpha, beta)
+    # (is it the model's likelihood? asked at the fit and at one place beside)
+    beside = np.array([alpha * np.exp(0.1 / beta), beta * 1.1])
+    with np.errstate(all="ignore"):
+        own = float(neg_ll(params)), float(neg_ll(beside))
+        b, place = float(beside[1]), float(np.log(beside[0] / found.unit))
+        here = out.look.at(out.b, out.phi).value
+        there = out.look.at(b, -b * place).value
+    size = max(abs(own[0]), float(np.sum(found.rows.n)), 1.0)
+    if not abs((own[0] - own[1]) - (there - here)) <= 1e-8 * size:
+        return None
+    return out
