@@ -1135,3 +1135,78 @@ def test_the_same_look_is_made_once(monkeypatch):
     proof.answer(sp.Weibull, seen).params[:] = 0
     assert np.all(proof.answer(sp.Weibull, seen).params > 0)
     assert len(made) == 1
+
+
+@pytest.mark.parametrize("name", ["LogNormal", "LogLogistic"])
+def test_an_inspection_from_age_0_hides_no_limit(name):
+    # The age 0 has no log: the limits were all "no number", and passed over
+    dist = getattr(sp, name)
+    x, n = [[0, 2], [2, 4], [4, 6], [6, 7.9]], [10, 9, 8, 12]
+    with pytest.warns(UserWarning, match="No best"):
+        model = dist.fit(x, n=n, tr=8, how="MSE")
+    assert model.maximum_exists is None
+    seen = seen_points(dist, model.data, 0.0)
+    assert seen.x[0] == 0
+    late = Seen(*(v[1:] for v in seen))
+    found, same = (edges.nearest_edge(dist, s, 0.0) for s in (seen, late))
+    assert found.squares == pytest.approx(same.squares, rel=1e-9)
+    assert found.what == same.what
+
+
+def test_ages_that_differ_in_their_last_digits_are_one():
+    """0.1 + 0.2 is the next number after 0.3, and no law can be told at a
+    place between them."""
+    x = [0.1 + 0.2, 0.3, 0.7, 1.1, 1.5, 2, 2.2]
+    assert x[0] != x[1]
+    model = sp.Weibull.fit(x, tl=0.05, how="MSE")
+    assert model.maximum_exists and model.maximum_check().status == "proven"
+    seen = points_of(x, tl=0.05)
+    points = proof.windowed_points(sp.Weibull, *seen)
+    assert points.y.size == 6 and points.finest > 0.01
+    # (not where that would take one out of its window)
+    ages, start = np.array([x[0], 0.3, 1]), np.array([0.3, 0, 0])
+    late = Seen(ages, np.array([0.2, 0.3, 0.5]), start, np.full(3, INF))
+    assert proof.windowed_points(sp.Weibull, *late).y.size == 3
+
+
+@pytest.mark.parametrize(
+    "name, x",
+    [
+        ("Gumbel", [2, 2.5, 5e16, 1e17]),
+        ("Weibull", [1, 1 + 3e-14, 2, 3]),
+        ("Exponential", [1, 1 + 3e-14, 2, 3]),
+    ],
+)
+def test_ages_too_near_each_other_for_steep_laws(name, x):
+    """2 and 2.5 are one number, measured from 1e17. A family with one slope
+    has no steep laws, and is looked at all the same."""
+    dist, seen = getattr(sp, name), points_of(x, tl=0.5)
+    assert proof.windowed_points(dist, *seen).finest < 1e-13
+    found = proof.answer(dist, seen)
+    if name == "Exponential":
+        assert found.exists is True
+    else:
+        assert found.exists is None and "too near each other" in found.why
+        assert found.limit is not None
+
+
+@pytest.mark.parametrize(
+    "name", ["Weibull", "Gumbel", "GumbelLEV", "Exponential", "Rayleigh"]
+)
+def test_the_bottom_near_a_fit(name):
+    """What is done for more ages than are looked at as the fit is made: the
+    search can stop a few digits short."""
+    dist, seen = getattr(sp, name), points_of([3.1, 4.7, 5.9, 8.3], tl=2.5)
+    best = proof.answer(dist, seen)
+    assert best.exists
+    near = proof.bottom_near(dist, seen, best.params * (1 + 2e-4))
+    np.testing.assert_allclose(near, best.params, rtol=1e-7)
+    assert proof.bottom_near(sp.Gamma, seen, [1, 1]) is None
+    assert proof.bottom_near(dist, seen, best.params * np.nan) is None
+
+
+def test_a_fit_to_many_ages_is_the_best():
+    x = 1 + 10 * np.random.default_rng(1).weibull(1.5, 510)
+    for dist in (sp.Exponential, sp.Weibull):
+        model = dist.fit(x, tl=1, how="MSE")
+        assert model.maximum_check().status == "proven"

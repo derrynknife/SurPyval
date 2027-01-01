@@ -199,6 +199,9 @@ class Windowed(NamedTuple):
     #: The last age, and what the ages were divided by
     last: float
     wide: float
+    #: The least distance between two ages, or an age and an end of its window,
+    #: over the range of the ages
+    finest: float
     #: Whether the ages are logs, whether they were turned round, and the
     #: only slope of the family where it has one
     logs: bool
@@ -209,6 +212,22 @@ class Windowed(NamedTuple):
 
 #: What there is one of for each point, but for its weight
 _ROWS = ("y", "p", "a", "b", "since", "till", "span")
+
+
+def _taken_together(
+    ages: _Array, a: _Array, b: _Array, keep: "npt.NDArray[np.bool_]"
+) -> _Array:
+    """``ages`` with those that are the same but for their last digits (0.3 and
+    0.1 + 0.2) the same, where each stays inside its window."""
+    each = np.unique(ages[keep])
+    digits = 4.0 * np.finfo(float).eps * np.abs(each[1:])
+    new = np.concatenate([[True], np.diff(each) > digits])
+    if np.all(new):
+        return ages
+    first = each[new][np.cumsum(new) - 1]
+    at = np.minimum(np.searchsorted(each, ages), each.size - 1)
+    inside = keep & (first[at] > a) & (first[at] < b)
+    return np.where(inside, first[at], ages)
 
 
 def windowed_points(
@@ -252,6 +271,7 @@ def windowed_points(
     keep &= ~here
     if not np.any(keep):
         return None
+    ages = _taken_together(ages, a, b, keep)
     turned = line.law is laws.LARGEST
     q = 1.0 - q[keep] if turned else q[keep]
     rows, at = np.unique(
@@ -271,13 +291,16 @@ def windowed_points(
         apart(u, v, line.logs) / wide
         for u, v in ((ages, a), (b, ages), (b, a))
     )
+    each = np.unique(ages)
+    gaps = [apart(each[1:], each[:-1], line.logs) / wide, since, till]
+    finest = float(np.min(np.concatenate(gaps), initial=1.0))
     if turned:
         y, first, final, last = -y, -final, -first, -last
         since, till = till, since
     only = None if line.only is None else float(line.only) * wide
     return Windowed(
         *(y, mean, weight, first, final, since, till, span),
-        *(rest, last, wide, line.logs, turned, only, line),
+        *(rest, last, wide, finest, line.logs, turned, only, line),
     )
 
 
@@ -1241,21 +1264,12 @@ def _nearest_limit(points: Windowed, seen: Any) -> "tuple[float, str]":
     )
 
 
-def _finest(points: Windowed) -> float:
-    """The least distance between two ages, and of an age to an end of its
-    window, over the range of the ages."""
-    apart_by = [np.diff(np.unique(points.y))]
-    apart_by += [points.since, points.till]
-    found = np.concatenate(apart_by)
-    return float(np.min(found[found > 0], initial=1.0))
-
-
 def _along_a_side(plane: _Plane, side: int) -> "tuple[float, float]":
     """About the least sum of squares of the limits with ``h`` (0) or ``beta``
     (1) at 0, and the other number there."""
     # (up to where a law is a step between the two ages next to each other)
     least, at, low = np.inf, 0.0, -4.0
-    high = min(max(8.0, 3.0 - float(np.log10(_finest(plane.points)))), 300.0)
+    high = min(max(8.0, 3.0 - float(np.log10(plane.points.finest))), 300.0)
     for _ in range(14):
         # (each time around the lowest of the last)
         other = np.logspace(low, high, 65 if high - low <= 12 else 513)
@@ -1452,7 +1466,7 @@ def _answer(dist: Any, seen: Seen, most: int) -> "Answer | None":
         if at is not None:
             what = f"all of its mass at {at:g}, which fits every point"
             return Answer(False, what, None, points.rest, 0.0)
-        if _finest(points) < _TOLD_APART:
+        if points.finest < _TOLD_APART:
             limit = _nearest_limit(points, seen)
             why = "some ages are too near each other, for the range of all"
             return Answer(None, why, None, limit[0], limit=limit)
@@ -1486,6 +1500,42 @@ def _answer(dist: Any, seen: Seen, most: int) -> "Answer | None":
 #: How far the squares of a fit can be above those of the look's best, as
 #: ``is_the_least`` of ``squares_proof`` has it, for the fit to be proven
 _SHORT = 1e-9
+
+
+def bottom_near(
+    dist: Any, seen: Any, params: npt.ArrayLike
+) -> "_Array | None":
+    """The parameters at the bottom of the valley of the sum of squares that
+    ``params`` is in; ``None`` for a family that this is not known for, or a
+    valley that goes down to a limit.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import surpyval as sp
+    >>> from surpyval.univariate.parametric.fitters.squares_in_a_window import (
+    ...     Seen,
+    ... )
+    >>> from surpyval.univariate.parametric.fitters.windowed_squares_proof import (  # noqa: E501
+    ...     bottom_near,
+    ... )
+    >>> x, p = np.array([4.0, 6.0, 9.0]), np.array([0.25, 0.5, 0.75])
+    >>> late = Seen(x, p, np.full(3, 2.0), np.full(3, np.inf))
+    >>> bottom_near(sp.Weibull, late, [6.7, 1.5]).round(3)
+    array([6.739, 1.525])
+    """
+    points = windowed_points(dist, *seen)
+    if points is None:
+        return None
+    plane = _Plane(points)
+    at = plane.of(params)
+    if not (np.all(np.isfinite(at)) and min(at) > 0):
+        return None
+    now = _polished(plane, at)
+    if min(now) <= 0:
+        return None
+    found = plane.params(float(now[0]), float(now[1]))
+    return found if np.all(np.isfinite(found)) else None
 
 
 class Held(NamedTuple):

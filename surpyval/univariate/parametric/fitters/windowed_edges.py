@@ -200,15 +200,23 @@ def _nearest_tilt(
     a number that the sum of squares of no tilt is below: ``below`` where that
     can be shown."""
     x, p, a, b = seen
+    outside = 0.0
     if logs:
-        x, a, b = (np.maximum(v, 0.0) for v in (x, a, b))
+        # (at an age of 0, as where the first inspection starts, every law and
+        # every limit has a chance of 0: it is no part of the range)
+        outside = float(np.sum(p[x <= 0] ** 2))
+        x, p, a, b = (v[x > 0] for v in (x, p, a, b))
+        a = np.maximum(a, 0.0)
+        if not x.size:
+            return 0.0, outside, min(below, outside)
     wide = float(apart(np.max(x), np.min(x), logs)) or 1.0
     two = ((x, a), (b, x), (b, a))
     spans = _Spans(p, *(apart(*pair, logs) / wide for pair in two))
 
     # ``k`` is the hyperbolic sine of ``u``, which halves as well at any size
     def squares(u: _Array) -> _Array:
-        return np.sum((_tilted(spans, np.sinh(u)) - p) ** 2, axis=1)
+        off = _tilted(spans, np.sinh(u)) - p
+        return np.sum(off**2, axis=1) + outside
 
     far = np.r_[np.linspace(8.0, 100.0, 24), np.inf]
     sides = np.r_[-far[::-1], np.linspace(-8.0, 8.0, 257)[1:-1], far]
@@ -229,7 +237,7 @@ def _nearest_tilt(
         side = np.where(high > 0, 1, -1)
         top, bottom = (_tilted(spans, np.sinh(u), side) for u in (low, high))
         off = np.maximum(np.maximum(bottom - p, p - top), 0.0)
-        bound = np.sum(off**2, axis=1)
+        bound = np.sum(off**2, axis=1) + outside
         # (either no tilt is as near as ``below``, or the nearest is known to
         # seven digits)
         less = least - (1e-7 * least + _NOTHING)

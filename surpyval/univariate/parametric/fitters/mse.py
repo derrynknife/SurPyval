@@ -38,6 +38,7 @@ from .windowed_squares_proof import (
     Answer,
     _nearest_limit,
     answer,
+    bottom_near,
     windowed_points,
 )
 
@@ -329,6 +330,15 @@ def _in_windows(model: "Parametric", seen: Seen) -> Any:
             res = again
 
     params = inv_trans(const(res.x))
+    if found is None and not (offset or len(fixed)):
+        # (to the last digits, as ``answer`` has it, where there are more
+        # points than that is asked for)
+        near = bottom_near(dist, seen, params)
+        if near is not None:
+            at = np.asarray(info["transform"](near))
+            there = float(windowed_fun(at, *args))
+            if there < res.fun:
+                res.x, res.fun, params = at, there, near
     limit = _limit_in_windows(model, seen, found, float(res.fun))
     if limit is not None:
         _warn_of_limit(model, params, limit, float(res.fun))
