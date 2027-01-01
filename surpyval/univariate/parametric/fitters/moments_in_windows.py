@@ -33,6 +33,7 @@ as the age there can be past the largest number.
 
 from __future__ import annotations
 
+import math
 from typing import Any, NamedTuple
 
 import numpy as np
@@ -84,17 +85,19 @@ def windows_of(x: Any, n: Any, t: Any) -> "Windows | None":
     start, end = np.maximum(t[:, 0], 0.0), t[:, 1]
     if not (np.any(start > 0) or np.any(end < np.inf)):
         return None
-    share = n / n.sum()
-    unit = float(share @ x)
+    # (a sum of many rounded shares is not 1, and a mean at the limit is told
+    # from one short of it by the last digits)
+    units = math.fsum(n)
+    unit = math.fsum(n * x) / units
     pairs, which = np.unique(
         np.column_stack([start, end]), axis=0, return_inverse=True
     )
-    held = np.bincount(which.ravel(), weights=share)
+    held = np.bincount(which.ravel(), weights=n)
     return Windows(
         pairs[:, 0] / unit,
         pairs[:, 1] / unit,
-        held,
-        float(share @ ((x - unit) / unit) ** 2),
+        held / math.fsum(held),
+        math.fsum(n * ((x - unit) / unit) ** 2) / units,
         unit,
         bool(np.all(pairs[1:, 1] >= pairs[:-1, 1])),
         bool(np.all((x == x.max()) | (x == end))),

@@ -834,11 +834,11 @@ power law with* :math:`k = \beta` *has a mean above* :math:`m`. *Else it has non
 
 *The Exponential, the Normal and the LogNormal* (whose moments are those of the logs) need no theorem of their own. The log-likelihood of ages in windows has for them, in their natural parameters, the slopes
 :math:`\sum_i (T(x_i) - E_i T)`, with :math:`T` the age, or the age and its square, or the same of its log. So the equations of the moments are those of the highest likelihood, and the
-two fits are one. (Lean does not have this remark, and the package calls it argued.)
+two fits are one. (Lean has this for the Exponential alone. For the Normal and the LogNormal the package calls it argued.)
 
 *The fit in hand.* For a Weibull the answer is found by halving and Newton's steps on :math:`V`, and its moments, worked out as integrals over the hazard or the chance of failure by nodes that crowd at both ends, are compared with those of
 the ages. **Not proven:** a bound on the error of these integrals and on their rounding. Where the two sides of a condition of Theorem 38 or 39 are equal but for their last digits (1e-9 of them, and 1e-14), and where every unit failed
-at the end of its window but for those, it is said that no fit was found, and not that there is none. The Exponential, the Rayleigh and a Weibull with its shape held are worked out in the same way, by Theorem 39, and the Normal and the LogNormal by the highest likelihood. For the other families the equations are solved by a search, and that there is a solution where none was found is left open.
+at the end of its window but for those, it is said neither that there is a fit nor that there is none: one that is found is given, and called not known, and else it is said that none was found. The Exponential, the Rayleigh and a Weibull with its shape held are worked out in the same way, by Theorem 39, and the Normal and the LogNormal by the highest likelihood. For the other families the equations are solved by a search, and that there is a solution where none was found is left open.
 
 
 Spacings (``MPS``)

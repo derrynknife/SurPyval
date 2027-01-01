@@ -2,6 +2,7 @@
 held against the law given its own window (``fitters.moments_in_windows``, and
 Theorems 37 to 39 of ``docs/proofs/other_measures.rst``)."""
 
+import math
 import warnings
 
 import numpy as np
@@ -631,6 +632,35 @@ def test_a_mean_at_the_limit_of_every_exponential():
     assert model.maximum_exists and 0 < model.params[0] < 1e-8
     with pytest.raises(NoFiniteMaximumError, match="above that of every one"):
         sp.Exponential.fit([5.35 + 1e-9, 2.85, 4.15], **late)
+
+
+@pytest.mark.parametrize("rows", [1500, 3500, 120_000])
+def test_a_mean_at_the_limit_with_many_rows(rows):
+    """The middles of ``rows`` equal stretches have the mean of a flat law.
+    The units' shares were added up rounded, and an Exponential was said to
+    have that mean at some counts, and to have none of a smaller at others."""
+    x = np.arange(rows) + 0.5
+    with pytest.raises(NoFiniteMaximumError, match="at the limit"):
+        sp.Exponential.fit(x, tr=rows, how="MOM")
+    x[0] -= rows * 2.0**-20
+    seen = solved.windows_of(x, np.ones(rows), [[0, rows]] * rows)
+    assert solved.scale_is_settled(seen, 1.0)
+    assert sp.Exponential.fit(x, tr=rows, how="MOM").params[0] > 0
+
+
+@pytest.mark.parametrize("more", [5e-8, 1e-8, -1e-8, -5e-8])
+def test_a_spread_at_the_limit_with_many_rows(more):
+    """A Weibull has every spread below that of the power law with the mean
+    of the ages: here ``more`` than theirs, which are close together."""
+    rows = 120_000
+    x = 1 - 1e-5 * ((np.arange(rows) + 0.5) / rows) ** 3
+    about = math.fsum(x) / rows
+    spread = math.fsum((x / about - 1) ** 2) / rows * (1 + more)
+    k = (1 + 1 / spread) ** 0.5 - 1
+    end = about * (k + 1) / k
+    assert end > x[0] == x.max()
+    seen = solved.windows_of(x, np.ones(rows), [[0, end]] * rows)
+    assert solved.weibull_settled(seen).exists is (more > 0)
 
 
 def test_a_shape_past_those_that_are_looked_at():
