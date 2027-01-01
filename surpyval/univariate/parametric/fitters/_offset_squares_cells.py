@@ -133,6 +133,12 @@ def _way(u: _Array, v: Any, s: _Array) -> _Array:
     with np.errstate(all="ignore"):
         by = s * (u - v) / (1.0 - s * v)
         out = np.where(s > 0, -np.log1p(-by) / s, u - v)
+        much = by > 0.5
+        if np.any(much):
+            # (so that the ways to one place from others have one rounding of
+            # how near the offset is to it)
+            both = (np.log1p(-s * v) - np.log1p(-s * u)) / s
+            out = np.where(much, both, out)
         return np.where((s * u >= 1.0) | np.isinf(u), np.inf, out)
 
 
@@ -236,12 +242,14 @@ def _known(a: _Pair) -> _Pair:
 
 
 def _given(h: _Array, sigma: _Array, q: _Array) -> _Array:
-    """``(1 - exp(-E q)) / (1 - exp(-E))`` for ``E = h sigma``, ``q`` at 0."""
+    """``(1 - exp(-C q)) / (1 - exp(-C))`` for ``C = h sigma``, ``q`` at 0; no
+    number where ``C`` is too large for one, as the ``q`` of that can be too
+    small."""
     with np.errstate(all="ignore"):
-        E = np.where((h == 0) | (sigma == 0), 0.0, h * sigma)
-        out = -np.expm1(-E * q) / -np.expm1(-E)
-        out = np.where(np.isinf(E), np.where(q > 0, 1.0, 0.0), out)
-        return np.where(E < 1e-8, q * (1.0 + 0.5 * E * (1.0 - q)), out)
+        C = np.where((h == 0) | (sigma == 0), 0.0, h * sigma)
+        out = -np.expm1(-C * q) / -np.expm1(-C)
+        out = np.where(np.isinf(C), np.nan, out)
+        return np.where(C < 1e-8, q * (1.0 + 0.5 * C * (1.0 - q)), out)
 
 
 # -- a stretch of s, and cells in it ------------------------------------------
@@ -950,15 +958,13 @@ def _powers(piece: _Piece, cells: _Array, to: _Array) -> "list[_Pair]":
             b0, b1 = 1.0 + c0 / s1, 1.0 + c1 / s0
         else:
             b0, b1 = c0 / s1, c1 / s0
-        # r^beta log(1 / r), highest at r = exp(-1 / beta)
-        top = np.exp(-1.0 / b0)
+        # r^beta log(1 / r), highest at log(1 / r) = 1 / beta
+        inside = (-np.log(r0) < 1.0 / b0) & (1.0 / b0 < -np.log(r1))
         ends = [
             np.where(r > 0, -np.log(r) * r**b, 0.0)
             for r, b in ((r0, b0), (r0, b1), (r1, b0), (r1, b1))
         ]
-        most = np.where(
-            (r1 < top) & (top < r0), 1.0 / (np.e * b0), np.maximum(*ends[::2])
-        )
+        most = np.where(inside, 1.0 / (np.e * b0), np.maximum(*ends[::2]))
         most = np.where(b0 > 0, most, np.inf)
         by_log = np.minimum(ends[1], ends[3]), most
         # beta r^(beta - 1) (u - v) / (1 - s v)^2

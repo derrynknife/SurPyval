@@ -36,6 +36,7 @@ from .fitters import (
     offset_spacings,
     offset_spacings_windows,
     offset_squares,
+    offset_squares_windows,
     spacings_proof,
     squares_proof,
     windowed_squares_proof,
@@ -432,40 +433,47 @@ _RAN_OUT = (
 
 
 def _over_every_offset(
-    model: Any, seen: Seen, most: float = offset_squares.IN_A_FIT
+    model: Any, seen: Seen, on_request: bool = False
 ) -> "tuple[Existence, Any]":
     """Whether a least-squares fit with an offset has a best answer, and what
-    a look over every offset found with ``most`` work, for a Weibull on units
-    seen from the start."""
-    if seen.windowed or not offset_squares.is_taken(model.dist):
+    a look over every offset found for a Weibull, with the work that a fit is
+    allowed or ``on_request`` with more."""
+    if not offset_squares.is_taken(model.dist):
         return Existence(None, _NO_RULE), None
     from .parametric import _offset_upper
 
     first = _offset_upper(model.data, False)
-    look = offset_squares.best_offset(
-        model.dist,
-        seen.x,
-        seen.p,
-        first,
-        [float(model.gamma), *(float(p) for p in model.params)],
-        most,
-    )
+    own = [float(model.gamma), *(float(p) for p in model.params)]
+    by: Any = offset_squares_windows if seen.windowed else offset_squares
+    most = by.ON_REQUEST if on_request else by.IN_A_FIT
+    if seen.windowed:
+        look = by.best_offset(model.dist, seen, first, own, most)
+    else:
+        look = by.best_offset(model.dist, seen.x, seen.p, first, own, most)
     if look is None:
         return Existence(None, _NO_RULE), None
-    by = of_squares(model.dist, offset=True)[0]
+    theorem = of_squares(model.dist, seen.windowed, offset=True)[0]
     if look.exists:
-        return Existence(True, "by a bound on every offset", by), look
-    if look.exists is False:
-        to = offset_squares.towards(look.side, first)
-        return Existence(False, f"the squares keep falling as {to}", by), look
-    return Existence(None, _TIED if look.tied else _RAN_OUT), look
+        said = Existence(True, "by a bound on every offset", theorem)
+    elif look.exists is False:
+        why = f"the squares keep falling as {by.towards(look.side, first)}"
+        said = Existence(False, why, theorem)
+    else:
+        said = Existence(None, _TIED if look.tied else _RAN_OUT)
+    return said, look
 
 
 def _check_every_offset(model: Any, seen: Seen) -> MaximumCheck:
-    known, look = _over_every_offset(model, seen, offset_squares.ON_REQUEST)
+    known, look = _over_every_offset(model, seen, True)
     if look is None or not known.exists:
         return _said(*known)
-    own = offset_squares.squares_at(seen.x, seen.p, model.gamma, model.params)
+    if seen.windowed:
+        at = [float(model.gamma), *(float(p) for p in model.params)]
+        own = offset_squares_windows.squares_at(model.dist, seen, at)
+    else:
+        own = offset_squares.squares_at(
+            seen.x, seen.p, model.gamma, model.params
+        )
     by = own - look.squares
     if by > look.short_by:
         return MaximumCheck.beaten(

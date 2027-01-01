@@ -411,7 +411,9 @@ def _if_steep(points: Places, lam: float) -> float:
 
     def most(H: _Array, at: Any) -> _Array:
         plain = -np.expm1(-H)
-        return np.where(ended[at], _given(H, more[at], 1.0 / more[at]), plain)
+        given = _given(H, more[at], 1.0 / more[at])
+        # (with an endless hazard to the end it is as without one)
+        return np.where(ended[at] & ~np.isnan(given), given, plain)
 
     lowest = np.inf
     for m in range(u.size + 1):
@@ -550,9 +552,11 @@ def _before(high: float) -> float:
     return high * (1.0 - 1e-9) if high < 1.0 else 1.0
 
 
-def _starts(points: Places, pieces: "list[_Piece]") -> "list[_Law]":
+def _starts(
+    points: Places, pieces: "list[_Piece]", most: int = 10
+) -> "list[_Law]":
     """Of the lowest laws of a grid at each of some places in the box, the
-    lowest ten."""
+    lowest ``most``."""
     p = float(np.clip(points.p[points.k], 0.02, 0.98))
     h = -np.log1p(-p) * np.array([0.1, 0.3, 0.6, 1.0, 1.5, 2.5])
     shapes = {
@@ -571,7 +575,7 @@ def _starts(points: Places, pieces: "list[_Piece]") -> "list[_Law]":
         values = _squares(piece, at).reshape(s.size, -1)
         each = np.argmin(values, axis=1) + np.arange(s.size) * values.shape[1]
         out += [_Law(float(values.flat[j]), piece, at[j]) for j in each]
-    return sorted(out, key=_by_squares)[:10]
+    return sorted(out, key=_by_squares)[:most]
 
 
 def _by_squares(law: _Law) -> float:
@@ -687,7 +691,8 @@ def look(
     at ``params`` (the offset first) if there is one; ``None`` where none was
     met. With no work allowed it is the lowest that was met."""
     pieces = _pieces(points)
-    starts = _starts(points, pieces)
+    # (a fit that another makes on its way is searched for beside this)
+    starts = _starts(points, pieces, 10 if most > 0 else 4)
     if params is not None:
         own = _law_of(points, pieces, params)
         starts += [own] if own is not None else []
@@ -707,7 +712,7 @@ def look(
         if most <= 0:
             return open_
         cover = _Cover(points, value, bool(side))
-        if _is_tied(points, pieces, best, cover.above):
+        if LEVEL in side or _is_tied(points, pieces, best, cover.above):
             return open_._replace(tied=True)
         covered = cover.holds(most - work)
         work += cover.work
@@ -746,7 +751,6 @@ def _by_pivots(points: Places, params: Any, most: float) -> "Look | None":
 _LAWS = {
     "": "",
     FAR: _without_windows(FAR, 0.0),
-    LEVEL: "beta falls to 0 and the units fail at gamma or never",
     FLAT: (
         "beta falls to 0 and the hazard falls as one over the age from gamma"
     ),

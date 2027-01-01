@@ -119,8 +119,8 @@ def of_squares(
     (``by_limits``). With an ``offset`` only of a Weibull, and by a look."""
     family = family_of(dist)
     if offset:
-        known = family == "Weibull_" and not windowed
-        return (named(42), named(42)) if known else ("", "")
+        by = named(48 if windowed else 42)
+        return (by, by) if family == "Weibull_" else ("", "")
     if windowed:
         if family in _LOOKED:
             limits = f"{_PAGE}: Theorem 36c"
