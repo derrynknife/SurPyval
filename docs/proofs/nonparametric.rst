@@ -37,7 +37,8 @@ So are the ceiling of Theorem 19, and that a fit that meets its condition with
 isotonic regression of Theorem 21 is best, but not that pooling finds it. The
 ``README.md`` there says which statement is which theorem, and what of the text round
 a theorem is left out. Theorems 8, 12 to 17, 20, 22 to 26, 29 to 32, 38 and 42 are
-proven on this page only. What Lean checks is the mathematics, and not that the
+proven on this page only. Theorem 43 is worked out here, and nobody but who wrote it has
+read it: nothing is called proven by it. What Lean checks is the mathematics, and not that the
 package's code does what the theorems speak of, nor its rounding.
 
 There are finitely many rows, each with a count or weight :math:`n_i > 0`, and
@@ -1167,9 +1168,94 @@ these rows hold every piece, and join each piece of such a failure to the next, 
 pieces left at the end are in one group, and none is free: neither (i) nor (ii) holds.
 
 *What it does not say.* The condition is not necessary: by Theorem 26 (iii) the counts can
-decide it. ``maximum_check()`` says that there is no other best curve where Theorem 5,
-Theorem 11 or Theorem 26 (i) with the arrows of (a) and (ii) shows it, that there are others where
-this theorem or Theorem 10 does, and otherwise that it is not known.
+decide it, and the fit is then looked at, by Theorem 43. ``maximum_check()`` says that
+there is no other best curve where Theorem 5, Theorem 11 or Theorem 26 (i) with the arrows
+of (a) and (ii) shows it, that there are others where this theorem or Theorem 10 does,
+and otherwise what Theorem 43 gives at the fit, or that it is not known.
+
+**Theorem 43.** (What the likelihood depends on.) *Let every window run to the last
+piece, let there be a best answer, leave out the rows whose support is their window,
+and let each piece lie in some support, no two of them in the same supports and
+windows. Take the steps* :math:`u_k`, :math:`k < a^*`, *of Theorem 26, and let* :math:`M`
+*be the matrix with a row of zeros and ones for each support with* :math:`b_i < a^*`,
+*and a last row with the* :math:`c_k`.
+
+*(a) The likelihood depends on* :math:`u` *through* :math:`M u` *alone: through the
+product of the curve's steps* :math:`e^{-u_k}` *over each of those supports, and the
+product of all of them, each to the power* :math:`c_k`.
+
+*(b) With a best* :math:`u`, *the best ones are the* :math:`u + v` *with* :math:`M v = 0`
+*and no step below 0. So there is another exactly when some* :math:`v \ne 0` *has*
+:math:`M v = 0` *and* :math:`v_k \ge 0` *wherever* :math:`u_k = 0`.
+
+*(c) If there is such a* :math:`v`, *there is one with entries -1, 0 and 1.*
+
+*Now let the windows be any. (d) Masses* :math:`q` *that give every row a chance above 0
+are as likely as the masses* :math:`p` *if* :math:`q(S_i) / q(W_i) = p(S_i) / p(W_i)` *for
+every row; and if* :math:`q(A) = p(A)` *for every run* :math:`A` *of pieces of which the
+count as a support is not its count as a window.*
+
+*(e) Let* :math:`p` *have* :math:`p_k D_k = 0` *and* :math:`D_k \le 0` *for every*
+:math:`k`, *and let*
+
+.. math::
+
+    Q(v) = \sum_i n_i \left[ \Big(\frac{v(S_i)}{p(S_i)}\Big)^2 -
+    \Big(\frac{v(W_i)}{p(W_i)}\Big)^2 \right]
+
+*be above 0 for every* :math:`v`, *no multiple of* :math:`p`, *on the pieces with*
+:math:`D_k = 0`. *Then no other distribution near* :math:`p` *is as likely.*
+
+*Argument.* (Lean has not checked it, and it is not called proven.) *(a)* is the formula
+for :math:`\ell` in the proof of Theorem 26.
+
+*(b)* If :math:`M v = 0`, every :math:`s_i` and the last sum are as they were, and so is
+:math:`\ell`, whatever :math:`u` is. The other way, in that proof no :math:`s_i` differs
+between two best answers, as :math:`f` is strictly concave. As :math:`\ell` is the same,
+so is :math:`\sum_k c_k u_k`. That is :math:`M v = 0`. If :math:`v_k \ge 0` wherever
+:math:`u_k = 0`, then :math:`u + \epsilon v` has no step below 0 for a small
+:math:`\epsilon > 0`.
+
+*(c)* By (b) there is more than one best answer, so by Theorem 26 (i) the arrows do not
+lead from every end to every other. Its proof gives numbers :math:`t`, 0 or 1 at each end
+and not all the same, that do not fall along any arrow. Their steps :math:`v_k = t_{k+1} -
+t_k` are -1, 0 or 1, and it shows that :math:`\sum_{k \in S_i} v_k = 0` for the supports
+of :math:`M`, that :math:`\sum_k c_k v_k = 0`, and that :math:`v_k \ge 0` where
+:math:`u_k = 0`.
+
+*(d)* The first is the formula for :math:`\ell`. For the second, gather the terms of
+:math:`\ell` by run: :math:`\log p(A)` has the count of :math:`A` as a support less that
+as a window, and a run for which this is 0 drops out.
+
+*(e)* Let :math:`q = p + \delta` have the same total as :math:`p`. Let :math:`\beta` be
+:math:`\delta` on the pieces with :math:`D_k = 0`, and :math:`\gamma` on the others, where
+:math:`p_k = 0`, so that :math:`\gamma \ge 0`. To second order :math:`\ell(q) - \ell(p) =
+\sum_k D_k \delta_k - \frac12 Q(\delta)`. The first sum is at most :math:`-d |\gamma|`
+for some :math:`d > 0`. :math:`\beta` differs by no more than a multiple of
+:math:`|\gamma|` from one of total 0, which is no multiple of :math:`p`, so :math:`Q(\beta)
+\ge h |\beta|^2 - C |\gamma| |\delta|` for some :math:`h > 0` and :math:`C`, and
+:math:`Q(\delta)` differs from :math:`Q(\beta)` by at most a multiple of :math:`|\gamma|
+|\delta|`. So the difference is at most :math:`-d |\gamma| - \frac12 h |\beta|^2 + C'
+|\gamma| |\delta| + o(|\delta|^2)`, which is below 0 for every small :math:`\delta \ne
+0`. :math:`\blacksquare`
+
+An example. Let 55 units be watched from 0, of which 50 failed by 12.5 and 5 outlived it;
+82 from 4, of which 12 failed by 6.5 and 70 outlived it; and 68 from 7.5, of which 12
+failed by 8.5 and 56 outlived it. The chance of the data is that of three shares:
+:math:`S(12.5)`, :math:`S(6.5) / S(4)` and :math:`S(8.5) / S(7.5)`. The curve has five
+values, and two are free.
+
+*What the fit does.* It is asked only where nothing above settles the matter. The masses
+are first taken on to the maximum. With windows open on one side the arrows of Theorem 26
+are drawn, a slope counting as 0 down to a millionth of the units and a step as 0 where
+fewer than one in 10,000 of those alive fail. If they join all ends there is one best
+curve. If not, they give a :math:`v` as in (c), and :math:`\sum_k c_k v_k = 0` is a sum
+of whole numbers: that the likelihood is the same along :math:`v` has no rounding in it,
+and holds from any curve. So a slope that was taken for 0 and is not is found out, and the
+fit then says ``"undetermined"``. With windows closed on both sides and censored rows a
+:math:`q` as in (d) is looked for by linear algebra, and its likelihood is worked out. The
+answer is ``"not unique"`` if it is as high and the maximum is known, ``"exists"`` if
+:math:`Q` is above 0 as in (e), and ``"undetermined"`` otherwise.
 
 A ceiling for a few windows
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~

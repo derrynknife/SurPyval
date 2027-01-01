@@ -244,6 +244,10 @@ def _method_options(model: Any) -> dict:
         for key in ("heuristic", "rr", "on_d_is_0", "turnbull_estimator"):
             if key in info:
                 out[key] = info[key]
+        # (Turnbull's, where the fit read it as the formula it comes to: a
+        # resample that settles no such curve is then refused, as the data
+        # would be)
+        out["heuristic"] = info.get("heuristic_asked", out["heuristic"])
     return out
 
 

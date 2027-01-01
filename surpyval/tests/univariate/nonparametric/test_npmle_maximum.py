@@ -15,6 +15,7 @@ from surpyval.univariate.nonparametric import _npmle_proof as proof
 from surpyval.univariate.nonparametric._turnbull_npmle import npmle_existence
 from surpyval.utils.maximum_check import existence
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
+from surpyval.utils.no_maximum import NoFiniteMaximumError, fit_anyway
 
 
 def _structure(rng, kind):
@@ -258,7 +259,10 @@ def test_kaplan_meier_that_ends_before_an_entry_has_no_maximum():
         UserWarning,
         match="No finite maximum: the Turnbull.*far from the truth",
     ):
-        found = sp.Turnbull.fit([1, 3, 5, 6], tl=[0, 0, 4, 4])
+        with fit_anyway():
+            found = sp.Turnbull.fit([1, 3, 5, 6], tl=[0, 0, 4, 4])
+    with pytest.raises(NoFiniteMaximumError, match="falls to 0 at t = 3"):
+        sp.Turnbull.fit([1, 3, 5, 6], tl=[0, 0, 4, 4])
     assert found.maximum == "no finite maximum"
 
 
@@ -325,7 +329,8 @@ def test_truncated_fits_are_proven(kind, N):
         data = _windowed(np.random.default_rng([400, seed, N]), N, kind)
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
-            model = sp.Turnbull.fit(**data, turnbull_estimator="Kaplan-Meier")
+            with fit_anyway():
+                model = sp.Turnbull.fit(**data, **KM)
         said = [str(w.message) for w in caught]
         if model.npmle == "does not exist":
             assert model.maximum == "no finite maximum"
@@ -377,9 +382,11 @@ def test_a_unit_that_says_nothing_can_leave_no_maximum():
     # Seen only if it failed by 1, as it did: its likelihood is 1 as long as
     # there is a chance of that at all, which the second would have at 0
     data = {"xl": [0, 1], "xr": [1, 2], "c": [2, 2], "tr": [1, 2]}
-    with pytest.warns(UserWarning, match="No finite maximum"):
+    with pytest.warns(UserWarning, match="No finite maximum"), fit_anyway():
         model = sp.Turnbull.fit(**data, turnbull_estimator="Kaplan-Meier")
     assert model.npmle == "does not exist"
+    with pytest.raises(NoFiniteMaximumError, match="has no maximum"):
+        sp.Turnbull.fit(**data)
     # The same with a window closed on both sides beside it
     lo, hi = np.array([0, 1, 1, 2]), np.array([0, 1, 2, 2])
     wl, wh = np.array([0, 0, 0, 1]), np.array([0, 1, 2, 3])
@@ -439,17 +446,18 @@ def test_what_the_data_say_is_said_with_its_theorem():
     """Of the likelihood that was maximised, with any weights above 0."""
     for w in ({}, {"w": [0.3, 0.1, 0.7, 0.2]}):
         assert _said(sp.KaplanMeier.fit(**LATE, **w)) == (False, "Theorem 6")
-        assert _said(sp.Turnbull.fit(**LATE, **KM, **w)) == (
-            False,
-            "Theorem 10",
-        )
+        with fit_anyway():
+            model = sp.Turnbull.fit(**LATE, **KM, **w)
+        assert _said(model) == (False, "Theorem 10")
         # (these maximise no likelihood, so there is nothing to say)
         for formula in (sp.NelsonAalen, sp.FlemingHarrington):
             assert _said(formula.fit(**LATE, **w)) == (None, "")
-    early = sp.Turnbull.fit([1, 3, 5, 6], tr=[2, 3.5, 9, 9], **KM)
+    with fit_anyway():
+        early = sp.Turnbull.fit([1, 3, 5, 6], tr=[2, 3.5, 9, 9], **KM)
     assert _said(early) == (False, "Theorem 10")
     assert "failing before some units' limit" in existence(early).why
-    both = sp.Turnbull.fit([1, 2, 3], tl=[0, 1, 1], tr=[2, 3, 3], **KM)
+    with fit_anyway():
+        both = sp.Turnbull.fit([1, 2, 3], tl=[0, 1, 1], tr=[2, 3, 3], **KM)
     assert _said(both) == (False, "Theorem 11")
 
 
@@ -542,12 +550,14 @@ def test_what_simpler_rows_decide_is_the_fits_verdict():
         K, m = 4, 4
         wl, a, b, wh = np.sort(rng.integers(0, K, (m, 4)), axis=1).T
         n = rng.integers(1, 5, m)
-        model = sp.Turnbull.fit(
-            xl=a, xr=b + 1, c=[2] * m, n=n, tl=wl, tr=wh + 1, **KM
-        )
+        with fit_anyway():
+            model = sp.Turnbull.fit(
+                xl=a, xr=b + 1, c=[2] * m, n=n, tl=wl, tr=wh + 1, **KM
+            )
         bare = npmle_existence(a, b, wl, wh, n, K)[0]
         if bare != "undetermined":
-            assert model.npmle == bare
+            # (where there is one, the look at the fit says if it is alone)
+            assert model.npmle == bare or bare == "exists"
         else:
             decided[model.npmle] = decided.get(model.npmle, 0) + 1
     assert decided.get("exists", 0) and decided.get("undetermined", 0)
@@ -626,7 +636,8 @@ SAVED = {
 def test_a_restored_model_can_still_be_asked(name):
     """Saved with its data it gives the answer of the fit, theorems included;
     without, the same but for them; pickled, the same."""
-    model = sp.Turnbull.fit(**SAVED[name], **KM)
+    with fit_anyway():
+        model = sp.Turnbull.fit(**SAVED[name], **KM)
     check = model.maximum_check()
     again = pickle.loads(pickle.dumps(model))
     assert str(again.maximum_check()) == str(check)

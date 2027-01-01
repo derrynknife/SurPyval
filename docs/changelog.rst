@@ -217,6 +217,29 @@ v0.37 (unreleased)
 
 **Changed.**
 
+- **Turnbull.fit refuses truncated data that have no best curve, where it used to warn and
+  give one.** It raises a ``NoFiniteMaximumError``, a ``ValueError``, with the time and the
+  reason. That happens with late entry where every unit being watched may have failed
+  before others entered: ``x=[2, 5, 6, 7, 8]`` with ``tl=[1, 4, 4, 4, 4]``, say. The curve
+  that it gave depended on when the search was stopped. Code that reads ``npmle`` for
+  ``"does not exist"`` should catch the error. ``KaplanMeier`` is as before. Resamples without
+  a best curve are left out of ``cb(method="bootstrap")``, and a warning counts them (#2554).
+- **A probability plot fit through Turnbull's curve is refused where the data do not settle
+  that curve.** ``how="MPP", heuristic="Turnbull"`` on truncated data drew its line through
+  whichever curve the search ended at, in some cases without a word. It now refuses where
+  there is no best curve and where there are many, and names ``how="MLE"``. Bootstrap
+  resamples of this kind are left out and counted (#2554).
+- **Turnbull.fit finds more curves that are not the only best one.** With late entry the data
+  can fix only how some parts of the curve compare. ``npmle`` is then ``"not unique"`` where
+  it was ``"exists"``, and a warning names the times at which the survival is free. The
+  curve itself is as before. With truncation on one side every such case is found. With
+  truncation on both sides and censored units it can stay open, in samples of thousands of
+  units above all: ``npmle`` is then ``"undetermined"``, with a warning that says why. The
+  part that is free can be small, such as the place of one step of the curve. ``how="MSE"`` in windows refuses data
+  with many best curves, as it did those it knew of. A fit with units truncated on both
+  sides, some of them censored, can take longer: about 1.5 s more for 5,000 units (#2554).
+- The refusal of ``how="MPP"`` on left or interval censored data names ``how="MLE"`` alone
+  where the units are truncated, and no longer Turnbull's heuristic (#2554).
 - **Probability plots use Fleming-Harrington's plotting positions by default**, in
   ``fit(how="MPP")`` and in ``plot()`` and ``get_plot_data()``, in place of Nelson-Aalen's.
   Without tied failures nothing changes. With ties the fit moves, by a lot where many units
