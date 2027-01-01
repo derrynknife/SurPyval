@@ -6938,6 +6938,15 @@ The rows of 2026-10-29 and 2026-10-30 that were still proposed were reviewed by 
 | Where one window lies inside another and two Weibulls have the moments, the one with the higher likelihood is given, with a warning that names the other. | proposed | The moments do not choose, and the likelihood is the one measure that the data settle. | done |
 | A Normal and a LogNormal are fitted by their likelihood. | proposed | Its equations are those of the moments in windows, and it has the proofs. | done |
 
+### The moments of an offset Weibull in windows (1 Jan 2027)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| With an offset the answers are looked for along the offsets, where each has one Weibull with the mean and the spread, in place of a search over all three parameters. | wanted by the maintainer (1 Jan 2027) | Every change of sign of the skewness is an answer, and with one window for all units there are no more than Theorems 3, 4, 8 and 9 of `docs/proofs/moments_offset_windows.rst` say. 0.05 s in place of seconds. | done |
+| Ages with the moments of an Exponential after one late entry are refused, as a `NoFiniteMaximumError` that names `surpyval.Exponential`. | proposed (the maintainer was told, 1 Jan 2027) | Every offset before the entry gives the same law of the ages, and the fit had picked one of them in silence. | done |
+| Where several offset Weibulls have the moments, the one with the highest likelihood is given, with a warning that names the others. | proposed | As without an offset: the moments do not choose. | done |
+| Where none has them the fit warns with the reason and gives one with the mean and the spread of the ages, and the skewness as near as is met within a thousand standard deviations; or, for ages spread wider than any is, one with their mean and 0.99 of the widest spread. | proposed | The other fits by this method warn as well. A search for the nearest in all three ran off for 20 to 40 s, towards a limit that is no Weibull. | done |
+
 ### Least squares in windows (1 Jan 2027)
 
 | Decision | By | Reason | Status |

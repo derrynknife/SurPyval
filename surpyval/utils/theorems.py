@@ -55,6 +55,7 @@ _READ = {
     "proofs/normal_direct": "1-3; Lemma 1-3; Corollary 1",
     "proofs/normal_direct_any": "1-2; Lemma 1",
     "proofs/number_of_peaks": "1-4; Lemma 1-3",
+    "proofs/moments_offset_windows": "1-9",
     "proofs/offset_bounds": "1-3; Lemma 1-3; Proposition 1-2",
     "proofs/offsets_mixtures": (
         "1-18, 2a, 7a, 7b, 8a, 9a, 9b, 10a, 10b, 11a, 11b, 11c, 11d, 11e, "
@@ -828,6 +829,70 @@ _FROM_NOTES: "dict[str, dict[str, tuple[InLean, ...]]]" = {
         "Theorem 4": (
             _in_lean(
                 "logisticPO_verified loglogisticPO_verified",
+            ),
+        ),
+    },
+    "proofs/moments_offset_windows": {
+        "Theorem 1": (
+            _in_lean(
+                "same_mean_turns two_turns_met same_square_turns "
+                "three_turns_met same_cube_turns same_moments_turns "
+                "next_moment four_turns_met",
+            ),
+        ),
+        "Theorem 2": (
+            _in_lean(
+                "N_zero_iff N_on_a_stretch logSlope_is_slope N_four_turns "
+                "N_three_turns high_first_met low_first_met",
+            ),
+        ),
+        "Theorem 3": (
+            _in_lean(
+                "both_before exponentials_same both_below_one low_partner "
+                "earlier_before_window high_shape_only exponential_answers "
+                "law_of_exponential low_shapes_two only_answer_met "
+                "two_answers_met some_ages",
+            ),
+        ),
+        "Theorem 4": (
+            _in_lean(
+                "entry_low entry_low_met entry_high entry_high_met "
+                "entry_one entry_after low_answers high_answers "
+                "after_answers entry_unique two_answers_met",
+            ),
+        ),
+        "Theorem 5": (
+            _in_lean(
+                "one_at_offset answer_by_third near_offsets answer_between "
+                "between_met one_way_before exponential_offsets",
+            ),
+        ),
+        "Theorem 6": (
+            _in_lean(
+                "spread_from_start spread_and_tilt tilt_met spread_most "
+                "widest_or_tilt",
+            ),
+        ),
+        "Theorem 7": (
+            _in_lean(
+                "cube_order_before skew_by_cube before_met cube_order_after "
+                "after_met cube_order_gumbel gumbel_met",
+            ),
+        ),
+        "Theorem 8": (
+            _in_lean(
+                "var_order_from_start var_order_one_shape same_mean_met "
+                "cube_order_from_start after_met one_from_start "
+                "one_each_side two_at_most unlike_one_met two_answers_met",
+            ),
+        ),
+        "Theorem 9": (
+            _in_lean(
+                "one_widest skew_below_rising rising_met skew_below_power "
+                "power_met none_too_wide wide_met none_below_gumbel "
+                "gumbel_ages_met none_below_start low_ages_met "
+                "none_over_bounds high_ages_met one_if_narrow "
+                "none_before_start none_from_start narrow_met",
             ),
         ),
     },
