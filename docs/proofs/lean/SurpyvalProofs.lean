@@ -286,3 +286,5 @@ import SurpyvalProofs.OffsetWindowLate
 import SurpyvalProofs.OffsetWindowOneCell
 import SurpyvalProofs.OffsetWindowBounds
 import SurpyvalProofs.OffsetWindowJoined
+import SurpyvalProofs.GuaranteedRegion
+import SurpyvalProofs.GuaranteedWeibull

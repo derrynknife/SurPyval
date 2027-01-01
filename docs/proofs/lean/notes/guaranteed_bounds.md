@@ -1,0 +1,16 @@
+# guaranteed_bounds.rst: a bound that holds at least its level
+
+Theorems 1 and 2, whole. All of it is about exact numbers, and about the region: nothing here covers rounding, the search for the ends of the region, or the draw of the deals. The deals are fixed (`part`),
+as the page's theorem has them.
+
+- **The units** are `i : ι`, independent: the law of what is seen of them is `Measure.pi`, the product of `unitLaw μ p θ₀ i`, which has the density `p θ₀ i` for the measure `μ i`. `h1` is the page's (1).
+- **The deals** are `part r i`, the part of unit `i` in deal `r`, any function. `judges (part r) k` are the units not in part `k`. A guess is `G r k j` with the weights `w r k j`: any measurable function of what was seen that
+  hangs on the units of part `k` alone (`own`).
+- **The cut-off** is `cutOff B α top (evidence q)`, with `judged` for the page's `q`; `top` is any function of the data. The set whose chance is bounded is that where the truth is *not* in the region.
+- **A Weibull** has the logs of its shape and its scale, `θ.1` and `θ.2`, any two numbers. `weibullSf θ` is its survival, at a number or at `⊤`, and `weibullPdf` its density. `Watch` is how a unit is watched, and `weibullRow θ W y` the
+  likelihood of its row; `y` is the age, or for `looked` the number of the look.
+
+| Of the page | In one sentence | Data | Lean theorem | File | What is left out |
+| --- | --- | --- | --- | --- | --- |
+| Theorem 1 | The chance that the truth is outside the region is `α` at most, whatever the number of units, the guesses and the height that is measured from. | Any independent units whose likelihoods add to 1 | `guaranteed_region`; by `split_mean_le_one`, `outside_of_cut`, `sum_judges` | `GuaranteedRegion.lean` | |
+| Theorem 2 | What can be seen of a unit has a likelihood of 1 in total under any Weibull, so Theorem 1 holds for a Weibull. | Failures at known ages, units still running, found failed or failed between two looks; each with a late entry or a right truncation of its own, or none | `weibullRow_total`, `weibullRow_pos`, `guaranteed_weibull`; the density by `weibull_between` | `GuaranteedWeibull.lean` | |
