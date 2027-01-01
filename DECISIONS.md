@@ -6912,7 +6912,7 @@ The rows of 2026-10-29 and 2026-10-30 that were still proposed were reviewed by 
 
 | Decision | By | Reason | Status |
 |---|---|---|---|
-| `how="MSE"` with an offset looks over every Weibull as the fit is made, on units seen from the start, in place of the search. | wanted by the maintainer (1 Jan 2027) | It takes 0.05 s, less than the search, and settled all of 1,088 random samples that the fit takes (Theorem 42 of `docs/proofs/other_measures.rst`). | done |
+| `how="MSE"` with an offset looks over every Weibull as the fit is made, on units seen from the start, in place of the search. | wanted by the maintainer (1 Jan 2027) | It takes 0.05 s, less than the search, and settled all of 738 random samples that the fit takes (Theorem 42 of `docs/proofs/other_measures.rst`). | done |
 | Where no Weibull is the best the fit warns and gives the best that was met, as the other fits by this method do. | proposed | It keeps the rule for methods other than maximum likelihood. | done |
 | With a best shape below 1 whose offset is too near the first failure for a number to tell the fit says that there is a best one, and gives the nearest offset that a number can. | proposed | Part 5 of the same theorem: the offset at that age is never the best with a shape below 1. | done |
 | Where a law that jumps, or one that is level, is as near the points as any Weibull the check says "not known". | proposed | No cover of cells ends there. It is so with failures at three ages or fewer. | done |
