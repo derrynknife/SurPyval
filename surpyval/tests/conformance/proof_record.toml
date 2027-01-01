@@ -7357,6 +7357,29 @@ existence = [
 
 [[row]]
 section = "Other measures"
+models = "Weibull, with ``how=\"MSE\"`` and an offset"
+data = "Any censored units, without windows and with no parameter held"
+measure = "MSE"
+exists = "when proven"
+none_where = "A Gumbel, which the Weibulls tend to as the offset falls without bound, is nearer the plotted points than each of them; or so are the Weibulls whose offset is the first age by which one is known to have failed, and the best of those has a shape of 1 or more."
+proven = "some"
+on = "where the cells settle every offset, scale and shape: up to 500 plotted ages as it is fitted, more on request. Not where a law that jumps at one age or two, or has the same chance at every age, is as near the points as any Weibull, as with failures at three ages or fewer"
+where = ["univariate/parametric/fitters/offset_squares.py", "Parametric Estimation"]
+examples = [
+    "sp.Weibull.fit(X, how=\"MSE\", offset=True)",
+    "sp.Weibull.fit(X, c=C, how=\"MSE\", offset=True)",
+]
+just_short = [
+    "sp.Weibull.fit([1, 7, 10, 12, 13, 14, 14.5, 15], how=\"MSE\", offset=True)",
+]
+peaks = "more than one"
+
+[row.proofs]
+none = ["proofs/other_measures: Theorem 42"]
+fit = ["proofs/other_measures: Theorem 40", "proofs/other_measures: Theorem 41", "proofs/other_measures: Theorem 41a", "proofs/other_measures: Theorem 42"]
+
+[[row]]
+section = "Other measures"
 models = "Weibull, Gumbel, GumbelLEV, with ``how=\"MSE\"`` and windows"
 data = "One window for all the units or one of its own for each, any censored units, where Turnbull's estimate settles the plotted chances, with no offset and no parameter held"
 measure = "MSE"
@@ -7435,13 +7458,14 @@ existence = ["proofs/other_measures: Theorem 35", "proofs/other_measures: Theore
 [[row]]
 section = "Other measures"
 models = "The other fits with ``how=\"MSE\"``"
-data = "Other families, also in windows, an offset, and a fixed parameter"
+data = "Other families, also in windows, an offset of those or in windows, and a fixed parameter"
 measure = "MSE"
 exists = "not known"
 proven = "no"
 where = []
 examples = [
-    "sp.Weibull.fit(X, how=\"MSE\", offset=True)",
+    "sp.Weibull.fit(X, how=\"MSE\", offset=True, tl=2)",
+    "sp.LogNormal.fit(X, how=\"MSE\", offset=True)",
     "sp.ExpoWeibull.fit(X, how=\"MSE\")",
     "sp.Gamma.fit(X, how=\"MSE\", tl=2)",
 ]

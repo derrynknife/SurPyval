@@ -170,6 +170,43 @@ def test_a_shape_below_1_has_a_best_offset_just_before_the_first_failure():
     assert near >= 3
 
 
+def test_the_best_offset_can_be_the_age_of_a_unit_still_running():
+    """The sum has a corner there, with a shape below 1, and the first valley
+    that is met is another: a step is nearer the points than its bottom."""
+    x, c = [3.6, 13.8, 16.9, 3.4], [0, 0, 0, 1]
+    model = sp.Weibull.fit(x, c=c, how="MSE", offset=True)
+    assert model.gamma == pytest.approx(3.4, abs=1e-12)
+    assert model.beta < 1
+    check = model.maximum_check()
+    assert check.status == "proven"
+    ages, chances = points_of(x, c)
+    own = squares(ages, chances, model.gamma, *model.params)
+    for gamma in (3.4 - 1e-3, 3.4 - 1e-9, 3.4 + 1e-9, 3.4 + 1e-3):
+
+        def level(q):
+            return squares(ages, chances, gamma, *np.exp(q))
+
+        at = np.log(model.params)
+        best = minimize(level, at, method="Nelder-Mead", tol=1e-12)
+        assert best.fun > own - check.gap
+    assert search(ages, chances, 3.6, np.random.default_rng(6)) >= own - 1e-8
+
+
+def test_an_offset_beside_an_age_stays_on_its_side():
+    """The places give back the offset they were made of, and an age that it
+    has come to has no chance."""
+    ages = np.array([3.4, 3.5, 3.6, 13.8, 16.9])
+    points = look.places(ages, [0, 0, 0.3, 0.6, 0.8], 3.6)
+    for gamma in (3.4, 3.5, np.nextafter(3.5, 0), np.nextafter(3.5, 4)):
+        at = points.of([gamma, 6.0, 0.3])
+        back = points.params(at)
+        assert np.all((ages <= back[0]) == (ages <= gamma))
+        with np.errstate(all="ignore"):
+            n = look._lengths(points, at[2:])[0][0]
+        assert np.all(np.isinf(n) == (ages <= gamma))
+        assert back == pytest.approx([gamma, 6.0, 0.3], rel=1e-9)
+
+
 def test_steps_and_level_laws_as_good_are_not_told_from():
     """With failures at two ages and the rest still running a law that jumps
     at one age is as good as any, and no cover ends."""
@@ -256,6 +293,7 @@ def test_no_law_of_a_cell_is_below_its_bounds():
     assert checked > 200
 
 
+@np.errstate(all="ignore")
 def test_no_law_outside_the_box_is_lower():
     """Theorem 41a."""
     rng = np.random.default_rng(5)

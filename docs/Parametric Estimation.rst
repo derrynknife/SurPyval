@@ -705,6 +705,15 @@ without an offset that is not below them is searched once more from the maximum
 likelihood fit, and where a fit ends no lower than its limits it warns "No best
 least-squares fit was found" and names the limit.
 
+A Weibull with an offset, on units seen from the start, is not searched for. Cells that cover
+every offset, scale and shape are bounded from below, and split until none can hold a fit
+that is better by more than a millionth of the sum (:doc:`/proofs/other_measures`, Theorem 42),
+which takes about a twentieth of a second. So the fit is the best, or there is none and the
+warning says why: the sum falls for as long as the offset does, towards a Gumbel, or as the
+offset rises to the first age by which a unit is known to have failed. With failures at three
+ages or fewer a law that jumps at one age is often as near the points as any Weibull.
+``model.maximum_check()`` then says "not known", and the answer is the best of what was met.
+
 Maximum Likelihood Estimation (MLE)
 -----------------------------------
 

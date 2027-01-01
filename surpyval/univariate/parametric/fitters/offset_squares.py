@@ -66,6 +66,9 @@ _NEXT_TO = 1e-13
 #: ends
 _STEEP = 1e9
 
+#: Other values of ``lambda`` to start from
+_SLOW = (0.3, 1.0, 5.0)
+
 #: The sides of the box where the best law can be: an offset that falls
 #: without bound, and one at the age that it has to be below
 FAR, NEAR = "far", "near"
@@ -79,6 +82,10 @@ class Places(NamedTuple):
     ``rest`` that no law changes."""
 
     u: _Array
+    #: The ages themselves, and the ``s`` of an offset at each (the first
+    #: number whose product with ``u`` is 1 or more), up to 1
+    ages: _Array
+    corners: _Array
     #: The plotted chance of failure by each, and how many points it is of
     p: _Array
     n: _Array
@@ -97,6 +104,10 @@ class Places(NamedTuple):
         """``b``, ``lambda`` and ``s`` of an offset, a scale and a shape."""
         gamma, alpha, beta = (float(v) for v in params)
         s = self.wide / (self.last - gamma)
+        # (an age that the offset has come to is at 1 or more, and no other)
+        come = self.ages <= gamma
+        s = max([s, *self.corners[come & (self.corners <= 1.0)]])
+        s = min([s, *np.nextafter(self.corners[~come], 0.0)])
         # (the age of the pivot is ``last - u wide``)
         rise = (self.last - gamma) * (1.0 - s * self.u[self.k])
         return np.array([beta * np.log(rise / alpha), beta * s, s])
@@ -105,8 +116,12 @@ class Places(NamedTuple):
         """The offset, scale and shape of a member."""
         b, lam, s = (float(v) for v in at)
         gamma = self.first - self.wide * (1.0 - s) / s
-        # (so near to it that the two are one number)
-        gamma = min(gamma, float(np.nextafter(self.first, -np.inf)))
+        # (so near to an age that rounding would take it to the other side)
+        come = self.corners <= s
+        come &= self.ages < self.first
+        gamma = max([gamma, *self.ages[come]])
+        ahead = np.append(self.ages[~come], self.first)
+        gamma = min(gamma, float(np.nextafter(np.min(ahead), -np.inf)))
         rise = self.wide / s * (1.0 - s * self.u[self.k])
         beta = lam / s
         return np.array([gamma, rise * np.exp(-b / beta), beta])
@@ -124,11 +139,17 @@ def places(x: npt.ArrayLike, p: npt.ArrayLike, first: float) -> Places | None:
     mean = np.bincount(of, chances) / n
     rest = float(np.sum((chances - mean[of]) ** 2))
     u = (last - each) / (last - first)
+    corners = np.full(u.shape, np.inf)
+    corners[u > 0] = 1.0 / u[u > 0]
+    with np.errstate(invalid="ignore"):
+        # (rounded down; at the last age it is 0 times infinity)
+        under = corners * u < 1.0
+    corners[under] = np.nextafter(corners[under], np.inf)
     # (the pivot: an age that the offset never reaches, with a chance that is
     # far from 0 and 1, so that the squares hold ``b`` at it)
     far = np.where(u < 1.0, np.abs(mean - 0.6), np.inf)
     k = int(np.argmin(far))
-    return Places(u, mean, n, rest, k, float(first), last)
+    return Places(u, each, corners, mean, n, rest, k, float(first), last)
 
 
 # -- the chances over a cell --------------------------------------------------
@@ -499,6 +520,16 @@ def _lowest_met(points: Places, starts: "list[_Array]") -> Any:
             found.append((value, side, there))
     if not found:
         return None
+    # (with the offset at an age at which nobody had failed the sum can have
+    # a corner, as that age's chance leaves 0 there as a power: those next to
+    # the lowest)
+    _, _, there = min(found, key=_first)
+    corners = np.sort(points.corners[points.corners < 1.0])
+    j = int(np.searchsorted(corners, there[2]))
+    for s in corners[max(j - 1, 0) : j + 2]:
+        value, at = _polished(points, np.array([*there[:2], s]), True)
+        if np.isfinite(value) and at[1] > 0:
+            found.append((value, "", at))
     least = min(value for value, _, _ in found)
     # (a side, where it is as low: a search inside only comes near it)
     close = least + _ABOVE * least + _APART
@@ -624,7 +655,10 @@ def _cover(
     box = _box(points, above)
     if box is None:
         return False, None, 0.0
-    left = box[None, :]
+    # (cut where the offset comes to an age, where the sum has its corners)
+    cuts = np.unique([0.0, *points.corners[points.corners < 1.0], 1.0])
+    left = np.repeat(box[None, :], cuts.size - 1, axis=0)
+    left[:, 4], left[:, 5] = cuts[:-1], cuts[1:]
     lifted = bool(np.any(points.p[points.u == 1.0] > 0))
     each = points.u.size + _EACH
     work, at_once = 0.0, max(1, _AT_ONCE // points.u.size)
@@ -660,8 +694,8 @@ def _cover(
 def _lower_in(
     points: Places, cells: _Array, squares: float
 ) -> "_Array | None":
-    """A law in the middle of a cell, or of its end at a side, that is lower
-    than ``squares``."""
+    """A law in the middle of a cell, or of its end at a side or at an offset
+    that is one of the ages, that is lower than ``squares``."""
     if not len(cells):
         return None
     middle = 0.5 * (cells[:, 0::2] + cells[:, 1::2])
@@ -670,6 +704,9 @@ def _lower_in(
         ends = middle[cells[:, column] == s]
         ends[:, 2] = s
         at.append(ends)
+    ends = middle[np.isin(cells[:, 4], points.corners)]
+    ends[:, 2] = cells[np.isin(cells[:, 4], points.corners), 4]
+    at.append(ends)
     laws = np.concatenate(at)
     values = _squares(points, laws)
     j = int(np.argmin(values))
@@ -684,22 +721,24 @@ def look(
     """The least sum of squares of the Weibulls with an offset, from the one
     at ``params`` (the offset first) if there is one; ``None`` where none was
     met. With no work allowed it is the lowest that was met."""
-    near = [0.0, 2.0]
-    near[0] = float(_log_hazard(np.clip(points.p[points.k], 0.02, 0.98)))
-    starts = [np.array([*near, 0.5])]
+    b = float(_log_hazard(np.clip(points.p[points.k], 0.02, 0.98)))
+    starts = [np.array([b, 2.0, 0.5])]
     if params is not None:
         with np.errstate(all="ignore"):
             starts.append(points.of(params))
     best = _lowest_met(points, starts)
+    others = _flat_or_steep(points)
+    if best is None or _as_low(others, best[0]):
+        # (it may be in a poor valley)
+        best = _from_elsewhere(points, best, b, others, most)
     if best is None:
         return None
-    others = _flat_or_steep(points)
     work = 0.0
     for _ in range(20):
         value, side, at = best
         own = None if side else points.params(at)
         open_ = Look(None, value, own, None, side)
-        if most <= 0 or others <= value + _ABOVE * value + _APART:
+        if most <= 0 or _as_low(others, value):
             # (only the lowest was asked for, or nothing is shown of these)
             return open_
         covered, lower, more = _cover(points, best, most - work)
@@ -714,6 +753,31 @@ def look(
             return open_
         best = found
     return open_
+
+
+def _as_low(others: float, value: float) -> bool:
+    return others <= value + _ABOVE * value + _APART
+
+
+def _from_elsewhere(
+    points: Places, best: Any, b: float, others: float, most: float
+) -> Any:
+    """The lowest law met from some more starts than led to ``best``, or, if
+    that is no lower than a step or a level law, in the cells that can hold
+    one that is; those are given a tenth of the work."""
+    starts = [np.array([b, v, s]) for v in _SLOW for s in (0.1, 0.9)]
+    found = _lowest_met(points, starts)
+    if best is None or found is not None and found[0] < best[0]:
+        best = found
+    if best is None or most <= 0 or not _as_low(others, best[0]):
+        return best
+    under = others - 2.0 * (_SHORT * others + _NOTHING)
+    if under <= points.rest + _NOTHING:
+        return best
+    _, lower, _ = _cover(points, (under, "", None), 0.1 * most)
+    if lower is None:
+        return best
+    return _lowest_met(points, [lower]) or best
 
 
 def towards(side: str, first: float) -> str:

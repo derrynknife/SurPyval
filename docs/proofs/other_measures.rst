@@ -1673,7 +1673,7 @@ with :math:`v = u_k < 1` for one of the points, *the pivot* :math:`k`. So :math:
    :math:`S(b, \lambda, s)` *goes to* :math:`S(b, \lambda, 0)` *as* :math:`s \to 0` *and to*
    :math:`S(b, \lambda, 1)` *as* :math:`s \to 1`.
 3. *For* :math:`u_i > v` :math:`F_i` *rises with* :math:`b` *and falls as* :math:`\lambda` *and as* :math:`s`
-   *rise. For* :math:`u_i < v` *it rises with all three, and for* :math:`u_i = v` *it is* :math:`G(b)`. *So over a
+   *rise, until it is 0 from* :math:`s u_i = 1` *on. For* :math:`u_i < v` *it rises with all three, and for* :math:`u_i = v` *it is* :math:`G(b)`. *So over a
    cell* :math:`b_0 \le b \le b_1`, :math:`\lambda_0 \le \lambda \le \lambda_1 \le \infty`,
    :math:`s_0 \le s \le s_1` *it lies between its values* :math:`l_i \le h_i` *at two corners (with* :math:`\lambda_1
    = \infty` *the lower is 0 in the first case, and the higher 1 in the second), and*
@@ -1750,8 +1750,8 @@ and :math:`|y|^2 \le 3`. The parabola with :math:`T_\mu` is convex, so above its
 
    *over* :math:`m = 0, \dots, n` *and, with* :math:`d = \frac 12 \Lambda (u_m - u_{m + 1})` *(0 if* :math:`m` *is 0 or*
    :math:`n`), *over* :math:`(a, a') = (d, 0)` *and* :math:`(0, d)`.
-2. *At a member with* :math:`\lambda \le \Lambda` *and* :math:`b \ge B`, :math:`F_i \ge G(B - \Lambda N_i(1)^+)`, *where
-   that is 0 if* :math:`u_i \ge 1`. *At one with* :math:`\lambda \le \Lambda` *and* :math:`b \le -B`, :math:`F_i \le G(-B +
+2. *At a member with* :math:`\lambda \le \Lambda` *and* :math:`b \ge B`, :math:`F_i \ge G(B - \Lambda N_i(1)^+)`, *with*
+   :math:`N_i(1) = \infty` *for* :math:`u_i \ge 1`, *where that is 0. At one with* :math:`\lambda \le \Lambda` *and* :math:`b \le -B`, :math:`F_i \le G(-B +
    \Lambda (-N_i(1))^+)`. *So* :math:`S` *is at least* :math:`\sum_i w_i [(G(B - \Lambda N_i(1)^+) - p_i)^+]^2` *in the
    first case, and* :math:`\sum_i w_i [(p_i - G(-B + \Lambda (-N_i(1))^+))^+]^2` *in the second.*
 
@@ -1814,7 +1814,8 @@ On them :math:`S` is continuous, by Theorem 40, 2, so it has a lowest value. A l
 have it: a member with a lower :math:`S` would have one below :math:`f`, and so be in one of these cells too.
 :math:`\blacksquare`
 
-*The cover.* :math:`\Lambda`, and :math:`B` where the pivot does not bound :math:`b`, are doubled until Theorem 41a puts all beyond
+*The cover.* The box is first cut at each :math:`s = 1 / u_i`, where the offset comes to an age before :math:`E`: as the
+chance at that age leaves 0 there as a power, :math:`S` can have a corner, and its lowest value in it. :math:`\Lambda`, and :math:`B` where the pivot does not bound :math:`b`, are doubled until Theorem 41a puts all beyond
 them above the best met. The cells are halved until each is done, or an allowance is used up, and then nothing is said. Where the best
 met is a member, a cell that reaches no side, or only the one that part 5 is of, is done when its bound is within a millionth of that
 :math:`S` (or :math:`10^{-13}`), and any other when its bound is above that :math:`S` by a share of :math:`10^{-9}`. Where a law of a
@@ -2704,7 +2705,7 @@ What is not proven here
   families but the Weibull, Exponential and Rayleigh, and those with the likelihood's equations (the
   Normal and the LogNormal), that a Weibull is the only one where one window lies inside another, and an offset.
 - *Spacings:* the most peaks over the offsets; what Theorems 34 and 34a leave open of data with an
-  offset; a bound on rounding in the ceilings; an offset in a window; of fits in a window without one, what is open of the
+  offset; a bound on rounding in the ceilings; in a window with an offset, shapes below 1 and the data that the cells do not settle; of fits in a window without one, what is open of the
   likelihood of their made-up rows (:doc:`/proofs/truncated`); when there is a best answer with a parameter
   held at a value; the BirnbaumSaunders, Gamma, Beta and Gompertz, which are
   left to their likelihood; the families with three parameters or more.
@@ -2712,7 +2713,8 @@ What is not proven here
   the Gumbel by the ages alone (there is a best answer exactly if some member is no worse than the
   step), and for the others at the distances left open; rounding, and the
   numbers 0.61 and 0.17, and the GumbelLEV's 0.60 (Lean has that of the Weibull and the Gumbel); in
-  windows, that the fit of a Normal, Logistic, LogNormal or LogLogistic is the best, and both of a Gamma; an offset; a parameter held at a value; the
+  windows, that the fit of a Normal, Logistic, LogNormal or LogLogistic is the best, and both of a Gamma; an offset of any
+  family but the Weibull, and in windows; the data on which no cover with an offset ends; a parameter held at a value; the
   families not named.
 - *Regressions:* log-rank weights, a CoxAalen with additive covariates that are
   more than groups, and BuckleyJames: when there is a root, how many, and

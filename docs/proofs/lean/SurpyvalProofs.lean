@@ -162,6 +162,12 @@ import SurpyvalProofs.MeasureOffsetCeiling
 import SurpyvalProofs.MeasureOffsetFew
 import SurpyvalProofs.MeasureOffsetPieces
 import SurpyvalProofs.MeasureOffsetWindowSpacings
+import SurpyvalProofs.MeasureOffsetSquares
+import SurpyvalProofs.MeasureOffsetSquaresBend
+import SurpyvalProofs.MeasureOffsetSquaresFar
+import SurpyvalProofs.MeasureOffsetSquaresEdge
+import SurpyvalProofs.MeasureOffsetSquaresBest
+import SurpyvalProofs.MeasureOffsetSquaresExamples
 import SurpyvalProofs.MeasureOffsetSlope
 import SurpyvalProofs.MeasureOffsetSpacings
 import SurpyvalProofs.MeasureSpacings

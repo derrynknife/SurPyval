@@ -6908,6 +6908,15 @@ The rows of 2026-10-29 and 2026-10-30 that were still proposed were reviewed by 
 | The allowance is 2,000,000 (cells times rows) where it is asked for, and 180,000 inside a fit. Where it is not enough the answer is "not known". | proposed | About 1 s for 20 rows; a fit must not wait for half a minute. | done |
 | A fit whose search ran off or ended without a peak is taken to the best law where that has a shape above 1. No data are refused on the strength of this. | proposed | At a shape of 1 a shape below it is more likely next to it, so that law is no peak. | done |
 
+### An offset Weibull by least squares (1 Jan 2027)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| `how="MSE"` with an offset looks over every Weibull as the fit is made, on units seen from the start, in place of the search. | wanted by the maintainer (1 Jan 2027) | It takes 0.05 s, less than the search, and settled all of 1,088 random samples that the fit takes (Theorem 42 of `docs/proofs/other_measures.rst`). | done |
+| Where no Weibull is the best the fit warns and gives the best that was met, as the other fits by this method do. | proposed | It keeps the rule for methods other than maximum likelihood. | done |
+| With a best shape below 1 whose offset is too near the first failure for a number to tell the fit says that there is a best one, and gives the nearest offset that a number can. | proposed | Part 5 of the same theorem: the offset at that age is never the best with a shape below 1. | done |
+| Where a law that jumps, or one that is level, is as near the points as any Weibull the check says "not known". | proposed | No cover of cells ends there. It is so with failures at three ages or fewer. | done |
+
 ### An offset Weibull by spacings in windows (1 Jan 2027)
 
 | Decision | By | Reason | Status |
