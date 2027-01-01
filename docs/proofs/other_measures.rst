@@ -617,7 +617,7 @@ and at most 0 between. Integrating by parts, equal means and variances say that
 
 **Theorem 5.** *Let the ages not all be the same, and let* :math:`g_0` *be 0 for
 the LogNormal, LogLogistic and Gamma, and the skewness of the Gumbel of smallest
-values,* :math:`-12 \sqrt 6 \, \zeta(3) / \pi^3 = -1.1395`, *for the Weibull.
+values,* :math:`-12 \sqrt 6 \, \zeta(3) / \pi^3 \approx -1.1395`, *for the Weibull.
 The equations of the mean, the variance and the skewness have exactly one
 solution with an offset if* :math:`g > g_0`, *and none otherwise. For the
 Exponential and the Rayleigh those of the mean and the variance always have
@@ -625,7 +625,7 @@ exactly one: it starts at* :math:`m - \sqrt v` *and at*
 :math:`m - \sqrt{v \pi / (4 - \pi)}`.
 
 *So there is a member with the sample's moments that starts before the first
-failure if and only if there is a solution and its offset, a formula of*
+failure if and only if there is a solution and its offset, a function of*
 :math:`m`, :math:`v` *and* :math:`g`, *is below the first age.*
 
 *Proof.* The offset moves the mean alone, and the scale does not change the
