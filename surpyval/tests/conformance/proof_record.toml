@@ -7239,7 +7239,7 @@ on = "up to 500 plotted ages as it is fitted; more on request"
 where = ["univariate/parametric/fitters/squares_in_a_window.py", "univariate/parametric/fitters/windowed_squares_proof.py"]
 examples = [
     "sp.Weibull.fit(X, how=\"MSE\", tl=2)",
-    "sp.Weibull.fit(X, c=C, how=\"MSE\", tl=[x / 2 for x in X])",
+    "sp.Weibull.fit(X, c=C, how=\"MSE\", tl=[x / 4 for x in X])",
     "sp.Weibull.fit(X, how=\"MSE\", tl=2, tr=20)",
     "sp.Gumbel.fit(X, how=\"MSE\", tr=20)",
     "sp.GumbelLEV.fit(X, how=\"MSE\", tl=2)",
@@ -7249,6 +7249,7 @@ just_enough = [
 ]
 just_short = [
     "sp.Weibull.fit([4, 5, 6], how=\"MSE\", tl=3.9, tr=6.1)",
+    "sp.Weibull.fit(X, c=C, how=\"MSE\", tl=[x / 2 for x in X])",
 ]
 peaks = "more than one"
 
