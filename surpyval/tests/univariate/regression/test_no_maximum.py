@@ -934,6 +934,29 @@ def test_710_weibull_po_maximum_far_along_alpha_is_verified():
     assert model.neg_ll() == pytest.approx(109.298285, abs=1e-5)
 
 
+def test_a_flat_peak_on_a_ridge_is_told_from_a_run_off():
+    # Draw 241 on Python 3.11: the search stopped short of the maximum and
+    # said "no finite maximum"; Newton's method came to it from there, and was
+    # not believed, for the law close by has none. But the likelihood falls
+    # either side of it.
+    def ridge(along):
+        # (p[0] goes with p[1] on a ridge, and the height along it is given)
+        def f(p):
+            return along(p[1]) + 50.0 * (p[0] - 3.0 * p[1]) ** 2
+
+        return f
+
+    def falls(along, at):
+        fun = ridge(along)
+        x = np.array([3.0 * at, at])
+        res = OptimizeResult(x=x, fun=float(fun(x)))
+        return skeleton._falls_either_way(fun, res, [(1, 0)], 1.0)
+
+    assert falls(lambda u: 1e-5 * (u - 7.0) ** 2 + 100.0, 7.0)
+    assert not falls(lambda u: 100.0 + anp.exp(-u), 25.0)
+    assert not falls(lambda u: 100.0 + 0.0 * u, 7.0)
+
+
 def test_710_a_profile_rising_to_the_limit_is_a_run_off():
     # exp(0.1 u): the likelihood rises without bound as u runs to -inf,
     # b with it; c stays where it is.

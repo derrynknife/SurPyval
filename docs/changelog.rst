@@ -1508,6 +1508,13 @@ v0.37 (unreleased)
   is. Where the fitted share that never fails was too small to show, it gave finite bounds.
   The likelihood-ratio interval of a parameter of such a fit, where the share runs off to 0
   as the fit warns, could end too early; it ends where the likelihood says (#2526).
+- A likelihood-ratio bound of a ``PromotionTimeCure`` regression without late entry, whose
+  data show no plateau, could be left open (0, with a warning) where it is finite: whether
+  it was could differ between versions of Python. It is now found at a nearer point with
+  the same likelihood.
+- A proportional hazards or odds fit with a covariate far from 0 could say "no finite
+  maximum" and stop a little short of a flat best answer that it had already found. It now
+  gives that answer, where the likelihood falls on either side of it.
 - The likelihood-ratio bounds of a ``PromotionTime`` model, and of a ``PromotionTimeCure``
   regression, on data with late entry could be given as infinite, or 0 for a shape, where
   they are finite. With a Weibull, Gamma or (in the regression) Exponential F0 they now end

@@ -241,6 +241,39 @@ class PromotionTimeDistribution:
             _, off = self._best_from(searches, far, idx, at_middle, False)
         return [found] if value < off - 1e-6 else []
 
+    def _lr_nearer(self, searches: Any, params: npt.NDArray, idx: int) -> Any:
+        """The best parameters with ``theta`` at ``_FAR_OFF`` and the one at
+        ``idx`` held at its value in ``params``, or ``None``. Past there the
+        likelihood is level in ``theta``: the cumulative hazard is
+        ``theta F0``, and the latency's time scale goes with it."""
+        k = self.k - 1
+        fitter = searches.fitted.model
+        if (
+            idx == k
+            or k not in searches._free()
+            or self.latency._time_roles is None
+            or fitter.links[k] != "log"
+        ):
+            return None
+        data = searches.surv_data
+        middle = onp.mean(onp.atleast_2d(data.Z), axis=0, keepdims=True)
+
+        def at_middle(at: npt.NDArray) -> Any:
+            return onp.divide(fitter._dist_params_at(middle, at)[k][0], at[k])
+
+        t = float(onp.median(data.x))
+        with onp.errstate(all="ignore"):
+            *lat, theta = onp.ravel(fitter._dist_params_at(middle, params))
+            if not theta > _FAR_OFF:
+                return None
+            H = theta * onp.ravel(self._F0(t, lat))[0]
+            unit = 1.0 / at_middle(params)
+            near = self._with_theta(params, idx, _FAR_OFF, unit, t, H)
+            found, value = self._best_from(
+                searches, near, idx, at_middle, False
+            )
+        return found if onp.isfinite(value) else None
+
     def _with_theta(
         self,
         params: npt.NDArray,

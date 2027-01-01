@@ -103,7 +103,12 @@ from ._aliasing import (
     fit_columns,
     warn_aliased,
 )
-from ._baseline_profile import filled_derivatives, to_log, walk_profile
+from ._baseline_profile import (
+    filled_derivatives,
+    profile_point,
+    to_log,
+    walk_profile,
+)
 from ._count_life import is_discrete
 from ._covariate_link import CovariateLink
 from ._covered import (
@@ -4506,11 +4511,15 @@ def _along_the_ridge(
     if verdict.maximum == "no finite maximum":
         # Along a ridge a search can stop so. Where a coefficient does run
         # off, Newton's method follows it until nothing is left to gain, as at
-        # a peak; but the data do not determine it there, and the law close by
-        # has no peak either
+        # a peak; but the data do not determine it there, the law close by
+        # has no peak either, and the likelihood does not fall further out
         there = filled_derivatives(fun, further.res.x, floor)
         close = None if _determined(there, coefs, floor) else law()
-        if close is not None and not close.peak:
+        if (
+            close is not None
+            and not close.peak
+            and not _falls_either_way(fun, further.res, coefs, floor)
+        ):
             return verdict
     if verdict.maximum in PASSED_CHECKS and (
         further.maximum not in PASSED_CHECKS
@@ -4647,6 +4656,28 @@ def _determined(
         return False
     each = spread[[pos for pos, _ in coefs]]
     return bool(np.all((each > 0.0) & (each < 25.0)))
+
+
+def _falls_either_way(
+    fun: Callable,
+    res: Any,
+    coefs: "list[tuple[int, int]]",
+    floor: "float | npt.ArrayLike",
+) -> bool:
+    """Whether the likelihood is lower, by more than rounding, with each
+    coefficient (``coefs``) one unit of ``floor`` to either side of its value
+    at ``res`` and the other parameters at their best for it: there is a peak
+    between, however flat. Along a run-off it is no lower further out."""
+    x = np.asarray(res.x, dtype=float)
+    units = np.broadcast_to(np.asarray(floor, dtype=float), x.shape)
+    least = gain_tol(float(res.fun))
+    for pos, _ in coefs:
+        for side in (-1.0, 1.0):
+            at = to_log(float(x[pos] + side * units[pos]))
+            found = profile_point(fun, x, pos, at)
+            if found is None or not found[0] > float(res.fun) + least:
+                return False
+    return True
 
 
 def _said_of_far(
