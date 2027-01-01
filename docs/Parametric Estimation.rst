@@ -551,7 +551,10 @@ unit's probability over the times where it could have failed. Truncation
 changes the risk set rather than the ranks, so left-truncated data needs one of
 the estimators (``'Nelson-Aalen'``, ``'Kaplan-Meier'``,
 ``'Fleming-Harrington'`` or ``'Turnbull'``) and right-truncated data needs
-``'Turnbull'``. The Turnbull estimator is expensive, so when
+``'Turnbull'``. With truncation the data can leave
+Turnbull's curve open: there is no best one, or many are equally good. The line would
+then depend on where a search stopped, so the fit is refused, and ``how='MLE'``, which needs
+no such curve, is the one to use. The Turnbull estimator is expensive, so when
 ``heuristic='Turnbull'`` is asked for data with no left or interval censoring
 and no right truncation, SurPyval uses the estimator named by
 ``turnbull_estimator`` (Fleming-Harrington by default) directly, which is

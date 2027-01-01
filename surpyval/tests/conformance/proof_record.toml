@@ -5089,6 +5089,7 @@ where = ["univariate/nonparametric/_npmle_proof.py", "proofs/nonparametric"]
 examples = ["sp.Turnbull.fit(X, c=C, tl=0.5, turnbull_estimator=\"Kaplan-Meier\")"]
 needs = "Call a time before the last entry a gap if no unit that had entered by then is known to have outlived it. There is a best answer unless some unit may have failed in a gap and is known to have failed before the latest time that some unit is known to have reached. With a gap that does no such harm there are many best answers. For right truncation read time backwards."
 needs_is = "exact"
+beside = "There can be many best answers without a gap too, where the data fix only how some parts of the curve compare. The fit looks for them, warns, and has ``npmle`` \"not unique\"."
 just_enough = [
     "sp.Turnbull.fit([1, 3, 5, 6], tl=[0, 0, 2, 4], turnbull_estimator=\"Kaplan-Meier\")",
 ]

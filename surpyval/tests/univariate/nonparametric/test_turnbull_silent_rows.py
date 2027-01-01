@@ -10,6 +10,7 @@ import pytest
 import surpyval as sp
 from surpyval.univariate.nonparametric._turnbull_npmle import npmle_existence
 from surpyval.univariate.nonparametric.turnbull import _read, _telling
+from surpyval.utils.no_maximum import NoFiniteMaximumError, fit_anyway
 
 ESTIMATORS = ("Fleming-Harrington", "Nelson-Aalen", "Kaplan-Meier")
 INF = np.inf
@@ -435,7 +436,8 @@ def test_a_range_that_the_curve_gives_no_chance_is_spoken_of(
     how = dict(turnbull_estimator=estimator, turnbull_algorithm=algorithm)
     with warnings.catch_warnings(record=True) as said:
         warnings.simplefilter("always")
-        model = sp.Turnbull.fit(**rows, **how)
+        with fit_anyway():
+            model = sp.Turnbull.fit(**rows, **how)
     message = " ".join(str(w.message) for w in said)
     assert len(said) == 1 and known in message and read in message
     first = {"not unique": "is not unique", "does not exist": "No finite max"}
@@ -449,6 +451,11 @@ def test_a_range_that_the_curve_gives_no_chance_is_spoken_of(
     if npmle == "does not exist":
         assert model.maximum == "no finite maximum"
         assert model.maximum_gap is None
+        # (refused by itself, #2554, with the way to the curve of the others)
+        with pytest.raises(NoFiniteMaximumError) as refused:
+            sp.Turnbull.fit(**rows, **how)
+        assert known in str(refused.value)
+        assert "Leave those units out" in str(refused.value)
 
     fills = np.array(
         [x == [a, b] for x, a, b in zip(rows["x"], rows["tl"], rows["tr"])]
@@ -474,21 +481,23 @@ def test_no_warning_is_lost_of_a_window_without_a_chance():
         n = rng.integers(1, 5, 4)
         with warnings.catch_warnings(record=True) as said:
             warnings.simplefilter("always")
-            model = sp.Turnbull.fit(
-                xl=a,
-                xr=b + 1,
-                c=[2] * 4,
-                n=n,
-                tl=wl,
-                tr=wh + 1,
-                turnbull_estimator="Kaplan-Meier",
-            )
+            with fit_anyway():
+                model = sp.Turnbull.fit(
+                    xl=a,
+                    xr=b + 1,
+                    c=[2] * 4,
+                    n=n,
+                    tl=wl,
+                    tr=wh + 1,
+                    turnbull_estimator="Kaplan-Meier",
+                )
         assert not model.degenerate
         curve = np.append(1.0, model.sf([1.0, 2, 3, 4]))
         if np.any(curve[wl] - curve[wh + 1] <= 1e-6):
             unseen += 1
             bare = npmle_existence(a, b, wl, wh, n, 4)[0]
-            assert bare in ("undetermined", model.npmle) and said
+            same = bare == model.npmle or bare == "exists"
+            assert (bare == "undetermined" or same) and said
     assert unseen > 20
 
 
@@ -518,7 +527,9 @@ def test_that_there_is_no_best_curve_is_said_by_every_estimator():
         tr=[4, 4, 3, 3],
     )
     for estimator in ("Kaplan-Meier", "Fleming-Harrington", "Nelson-Aalen"):
-        with pytest.warns(UserWarning, match="No finite maximum"):
+        with pytest.raises(NoFiniteMaximumError, match="has no maximum"):
+            sp.Turnbull.fit(**rows, turnbull_estimator=estimator)
+        with pytest.warns(UserWarning, match="No finite max"), fit_anyway():
             model = sp.Turnbull.fit(**rows, turnbull_estimator=estimator)
         assert model.npmle == "does not exist"
         assert model.maximum == "no finite maximum"

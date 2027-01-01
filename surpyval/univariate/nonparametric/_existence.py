@@ -17,7 +17,7 @@ from surpyval.utils.maximum_proof import PROVEN_WITHIN
 from surpyval.utils.weights import as_weighted
 
 from ._other_bests import MOST_ASKED
-from ._turnbull_npmle import DOES_NOT_EXIST, EXISTS, NOT_UNIQUE
+from ._turnbull_npmle import DOES_NOT_EXIST, EXISTS, NOT_UNIQUE, UNDETERMINED
 
 _PAGE = "proofs/nonparametric"
 
@@ -38,6 +38,9 @@ def _verdict(model: Any) -> "str | None":
     it: of a restored model it is what the fit reached, or what was saved of
     whether there is a maximum (``True`` for both of those that have one)."""
     npmle = getattr(model, "npmle", None)
+    if npmle == UNDETERMINED and getattr(model, "_npmle_exists", None):
+        # (what is not settled is whether there are others)
+        return EXISTS
     if npmle is not None:
         return str(npmle)
     if model.maximum in ("verified", "no finite maximum"):
@@ -110,12 +113,14 @@ def of_other_curves(model: Any) -> str:
 
     if model.model != "Turnbull" or "x" not in (model.data or {}):
         return ""
+    only, looked = only_best(model.data, model.x, model.R, MOST_ASKED)
+    by = " (by Theorem 43, which Lean has not checked)" if looked else ""
     return {
         True: "no other is as likely, but for where in an interval the "
-        "failures lie",
-        False: "it is not the only one",
+        f"failures lie{by}",
+        False: f"it is not the only one{by}",
         None: "whether another curve is as likely is not known",
-    }[only_best(model.data, model.R, MOST_ASKED)]
+    }[only]
 
 
 def curve_check(model: Any) -> MaximumCheck:

@@ -2717,6 +2717,7 @@ Non-parametric curves
 - **Turnbull with turnbull_estimator='Kaplan-Meier'** (Truncated on one side, any censoring)
 
   - *Exactly when:* (*proven*: :doc:`Theorem 10 </proofs/nonparametric>`) Call a time before the last entry a gap if no unit that had entered by then is known to have outlived it. There is a best answer unless some unit may have failed in a gap and is known to have failed before the latest time that some unit is known to have reached. With a gap that does no such harm there are many best answers. For right truncation read time backwards.
+  - *Beside* (*worked out, not checked by Lean*): There can be many best answers without a gap too, where the data fix only how some parts of the curve compare. The fit looks for them, warns, and has ``npmle`` "not unique".
   - *Just enough:* ``sp.Turnbull.fit([1, 3, 5, 6], tl=[0, 0, 2, 4], turnbull_estimator="Kaplan-Meier")``
   - *Just short:* ``sp.Turnbull.fit([1, 3, 5, 6], tl=[0, 0, 3, 4], turnbull_estimator="Kaplan-Meier")``
 

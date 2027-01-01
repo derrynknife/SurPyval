@@ -1411,7 +1411,9 @@ class FitInputsMixin:
         plain = how == "MLE" and not (offset or lfp or zi or fixed)
         known = plain and self._mle_at_an_end(surv_data) is not None
         if not (known or (read and position_is_fixed(self, fixed))):
-            self._check_censoring_for_method(surv_data, how, heuristic)
+            self._check_censoring_for_method(
+                surv_data, how, heuristic, self.support[0]
+            )
 
         if (
             (heuristic == "Turnbull")
@@ -1564,7 +1566,7 @@ class FitInputsMixin:
 
     @staticmethod
     def _check_censoring_for_method(
-        surv_data: SurpyvalData, how: str, heuristic: str
+        surv_data: SurpyvalData, how: str, heuristic: str, start: float
     ) -> None:
         """Censoring the data has (or lacks) that leaves no fit.
 
@@ -1607,10 +1609,19 @@ class FitInputsMixin:
             and (how == "MPP")
             and (not heuristic == "Turnbull")
         ):
+            # (seen through windows, such data can settle no Turnbull curve)
+            windows = np.any(surv_data.tl > start) or np.any(
+                np.isfinite(surv_data.tr)
+            )
             detail = (
                 "Probability plotting estimation with left or "
                 "interval censoring (c = -1 or 2) only works with Turnbull "
-                "heuristic: heuristic='Turnbull', or use how='MLE'"
+                "heuristic"
+            ) + (
+                ", and truncated data (tl, tr) can leave its curve open: use "
+                "how='MLE'"
+                if windows
+                else ": heuristic='Turnbull', or use how='MLE'"
             )
             raise ValueError(detail)
 
