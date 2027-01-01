@@ -397,9 +397,9 @@ theorem two_answers_met {γ α β a : ℝ} (hα : 0 < α) (hβ : 0 < β) (hγ : 
   obtain ⟨tr, ⟨t0, hW⟩, -⟩ := one_ratio (ratio_pos hm hv)
   have ht := one_div_pos.mpr j3
   obtain ⟨k1, k2, -⟩ := (entry_after (g := sampleG D) hm hv t0 hW).2.2 γ' α' β' j1.le j2 j3 H'
-  obtain ⟨B, -, -, two⟩ := high_answers D hw hv hr t0 hW ht k1
+  obtain ⟨B, -, -, two⟩ := high_answers D hw hv hr t0 hW
   obtain ⟨b1, b2⟩ := B.mp ⟨γ, α, β, hγ, ans⟩
-  obtain ⟨p, q, p1, q1, all⟩ := two b1 b2 fun i => k2 ▸ h3.1.1 i
+  obtain ⟨p, q, p1, q1, all⟩ := two _ ht k1 b1 b2 fun i => k2 ▸ h3.1.1 i
   have e : (γ, α, β) = p := by
     rcases (all γ α β).mp ans with r | r
     · exact r

@@ -4294,7 +4294,7 @@ Other measures
 
 - **Weibull, with how="MOM", an offset and one window with an end** (Failures, with one right truncation for all the units, and one late entry for all or none, and no parameter held)
 
-  - *There is none where:* (*worked out, not checked by Lean*: :doc:`Theorem 9 </proofs/moments_offset_windows>`) The ages are spread wider than in any offset Weibull with their mean, or skewed further to one side than in any with their mean and spread: the widest law, the Gumbel law and the power laws in the window give the three numbers.
+  - *There is none where:* (*worked out, not checked by Lean*: :doc:`Theorem 9 </proofs/moments_offset_windows>`) The ages are spread wider than in any offset Weibull with their mean, or skewed further to one side than in any with their mean and spread: the widest law in the window gives the first number; the Gumbel law there, or the Weibull that starts with the window if the ages are spread wider than in an Exponential, the lowest skewness; and power laws there the highest.
 
 - **The other fits with how="MOM"** (Other families, also in windows, and a fixed parameter; and a Weibull where one window lies inside another (that there is an answer is mostly known))
 

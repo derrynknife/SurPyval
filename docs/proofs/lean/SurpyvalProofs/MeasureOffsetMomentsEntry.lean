@@ -468,11 +468,11 @@ theorem low_answers (hw : D.OneWindow a ⊤) (hv : 0 < sampleV D) {tr wG : ℝ} 
 
 /-- **Theorem 4, the answers for `r > 1`**: one before the entry if and only if `K t_r < g < P_r`, and the only one there; none if `g < K t_r`; and if `K t_r < g < P_r` and the offset of part 4 is below
 the first failure, just two. -/
-theorem high_answers (hw : D.OneWindow a ⊤) (hv : 0 < sampleV D) {tr t : ℝ} (hr : 1 < sampleR D a) (t0 : 0 < tr) (hW : W tr = sampleR D a) (ht : 0 < t) (hK : K t = sampleG D) :
+theorem high_answers (hw : D.OneWindow a ⊤) (hv : 0 < sampleV D) {tr : ℝ} (hr : 1 < sampleR D a) (t0 : 0 < tr) (hW : W tr = sampleR D a) :
     ((∃ γ α β, γ < a ∧ D.Answer γ α β) ↔ K tr < sampleG D ∧ (lomaxAt (sampleR D a) < 1 / 3 → sampleG D < skewP (expRun (lomaxAt (sampleR D a))))) ∧
       (∀ γ α β γ' α' β', γ < a → D.Answer γ α β → γ' < a → D.Answer γ' α' β' → (γ, α, β) = (γ', α', β')) ∧
       (sampleG D < K tr → ¬∃ γ α β, D.Answer γ α β) ∧
-      (K tr < sampleG D → (lomaxAt (sampleR D a) < 1 / 3 → sampleG D < skewP (expRun (lomaxAt (sampleR D a)))) → (∀ i, sampleM D - √(sampleV D) / W t < D.x i) →
+      (∀ t, 0 < t → K t = sampleG D → K tr < sampleG D → (lomaxAt (sampleR D a) < 1 / 3 → sampleG D < skewP (expRun (lomaxAt (sampleR D a)))) → (∀ i, sampleM D - √(sampleV D) / W t < D.x i) →
         ∃ p q : ℝ × ℝ × ℝ, p.1 < a ∧ a < q.1 ∧ ∀ γ α β, D.Answer γ α β ↔ (γ, α, β) = p ∨ (γ, α, β) = q) := by
   have hm := sample_after D hw
   obtain ⟨g1, g2, g3⟩ := entry_high (g := sampleG D) hm hv hr t0 hW
@@ -489,7 +489,7 @@ theorem high_answers (hw : D.OneWindow a ⊤) (hv : 0 < sampleV D) {tr t : ℝ} 
     obtain ⟨⟨-, hα, hβ⟩, h⟩ := (answer_iff D hw hv γ α β).mp h
     obtain ⟨⟨-, hα', hβ'⟩, h'⟩ := (answer_iff D hw hv γ' α' β').mp h'
     exact entry_unique hm hv hγ hα hβ hγ' hα' hβ' h h' (ne_of_gt hr)
-  refine ⟨B, U, fun h => ?_, fun h1 h2 hi => ?_⟩
+  refine ⟨B, U, fun h => ?_, fun t ht hK h1 h2 hi => ?_⟩
   · rintro ⟨γ, α, β, h'⟩
     rcases lt_or_ge γ a with q | q
     · exact absurd (B.mp ⟨γ, α, β, q, h'⟩).1 (not_lt.mpr h.le)

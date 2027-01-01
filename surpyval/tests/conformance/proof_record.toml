@@ -7737,7 +7737,7 @@ measure = "MOM"
 exists = "when proven"
 proven = "some"
 on = "Where an offset was found with the moments"
-none_where = "The ages are spread wider than in any offset Weibull with their mean, or skewed further to one side than in any with their mean and spread: the widest law, the Gumbel law and the power laws in the window give the three numbers."
+none_where = "The ages are spread wider than in any offset Weibull with their mean, or skewed further to one side than in any with their mean and spread: the widest law in the window gives the first number; the Gumbel law there, or the Weibull that starts with the window if the ages are spread wider than in an Exponential, the lowest skewness; and power laws there the highest."
 where = ["univariate/parametric/fitters/moments_offset_windows.py", "Parametric Estimation"]
 examples = [
     "sp.Weibull.fit(X, how=\"MOM\", tl=2, tr=20, offset=True)",

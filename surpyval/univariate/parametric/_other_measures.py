@@ -25,6 +25,7 @@ from surpyval.utils.maximum_check import Existence, MaximumCheck
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
 
 from .._other_theorems import (
+    OFFSET_MOMENTS,
     named,
     of_few_ages,
     of_moments,
@@ -642,14 +643,14 @@ def _moments_in_windows_exist(model: Any, seen: Any) -> Existence:
 
 def _offset_in_windows_exists(model: Any, seen: Any) -> Existence:
     """The same for a Weibull with an offset."""
-    from .fitters.mom import MATCHED, offset_ages
+    from .fitters.mom import offset_ages
 
     ages = offset_ages(model, seen)
     if ages is None:
         return Existence(None, _NO_RULE)
     off = float(model._how_found().get("mismatch", np.inf))
     found = None
-    if off <= MATCHED:
+    if off <= moments_offset_windows.SAME:
         alpha, beta = (float(v) for v in model.params)
         found = moments_offset_windows.Offset(
             float(model.gamma), alpha, beta, off
@@ -710,7 +711,10 @@ def check_moments(model: Any) -> MaximumCheck:
     if known.exists and not model._is_as_fitted():
         why = f"{known.why}; the parameters were changed after the fit"
         return _said(known.exists, why, known.theorem)
-    if known.exists and off <= MATCHED:
+    # (an offset can come near to ages that none has the moments of)
+    by_offset = OFFSET_MOMENTS in (known.theorem or "")
+    near = moments_offset_windows.SAME if by_offset else MATCHED
+    if known.exists and off <= near:
         # (that the moments agree is seen, to a tolerance, and no theorem)
         said = MaximumCheck.proven(max(off, _SEEN), known.why)
         return replace(said, exists_theorem=known.theorem)

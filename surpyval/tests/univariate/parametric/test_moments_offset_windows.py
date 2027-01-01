@@ -244,7 +244,7 @@ def test_ages_of_an_exponential_tell_no_offset():
 @pytest.mark.parametrize(
     "x, tl, why",
     [
-        ([12, 30, 31, 33, 34], 10, "more than -0.149"),
+        ([12, 30, 31, 33, 34], 10, "no less than -0.149"),
         ([10.05, 10.1, 10.3, 10.6, 11, 11.5, 12, 13.5, 16, 24], 10, "3.31"),
     ],
 )
@@ -427,7 +427,7 @@ def test_two_answers_in_a_window_with_an_end():
     [
         ([10.1, 10.2, 10.3, 19.7, 19.8, 19.9], 10, 20, "has one below 2.887"),
         ([1, 15, 16, 17, 18, 19], None, 20, "has one below 5.667"),
-        ([11, 12, 13, 15, 17, 18], 10, 20, "by more than 0.216"),
+        ([11, 12, 13, 15, 17, 18], 10, 20, "by no less than 0.216"),
         ([11, 11.2, 11.3, 11.5, 12, 19], 10, 20, "by less than 0.988"),
         ([12, 12.1, 12.2, 12.3, 12.5, 19], None, 20, "by less than 1.04"),
     ],
@@ -444,3 +444,41 @@ def test_it_says_when_there_is_none_in_a_window(x, tl, tr, why):
     start = max(low, model.gamma)
     mean = given(model.gamma, *model.params, start, tr, center=np.mean(x))[0]
     assert mean == pytest.approx(0, abs=1e-4)
+
+
+def test_a_fit_that_comes_near_is_not_taken_for_an_answer():
+    """Ages that are skewed by 0.0002 further than any offset Weibull with
+    their mean and spread in the window: the fit comes that near."""
+    x = [10, 10.5, 11, 11.2, 11.5, 12, 13, 22.957]
+    model, warned = _fit(x, tr=30)
+    assert "None has them" in warned
+    said = model.maximum_check()
+    assert said.status == "none" and "less than 2.06" in said.why
+    assert model.maximum_exists is False
+
+
+def test_the_reason_holds_of_offsets_before_the_first_failure():
+    """Some offset Weibull is skewed as far as these ages and further, but it
+    starts after the first of them."""
+    x = [10, 12, 13, 14, 15, 16, 26]
+    _, warned = _fit(x, tl=5, tr=30)
+    assert "that starts before the first failure by less than 1.12" in warned
+    seen = moments.ages_of(
+        np.array(x, dtype=float), np.ones(7), np.tile([5, 30], (7, 1)), 10
+    )
+    (one,) = moments._at(seen, seen.sd / (seen.mean - 11.5))
+    assert seen.skew + one.over == pytest.approx(1.429, abs=1e-3)
+
+
+@pytest.mark.parametrize("shape", [0.05, 0.1, 0.2])
+def test_rounding_at_the_start_hides_no_answer(shape):
+    """With a low shape a share of the ages that can be seen is within the
+    rounding of an offset: one that starts with the window starts at 0."""
+    seen = ages_with_the_moments(
+        (10 + 1e-6, 1.0, shape), [(10.0, 15.0)], [1], part=1e-3
+    )
+    found = moments.answers(seen)
+    known = moments.what_is_known(seen, found[0] if found else None)
+    assert known.exists is not False
+    windows = moments._windows(seen, -1.0 / seen.start[0])
+    assert windows.start[0] == 0.0

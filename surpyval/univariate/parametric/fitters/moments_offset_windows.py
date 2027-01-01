@@ -76,7 +76,10 @@ _TOLD = 1e-9
 _NEARLY = 0.99
 #: An answer's mean, spread and skewness, in standard deviations, are no
 #: further from those of the ages than this, squared and added up
-_OFF = 1e-12
+SAME = 1e-12
+#: How far past the offset a window that starts at it can come out by rounding,
+#: as a share of the distance to the mean
+_ROUNDED = 4.5e-16
 
 
 class Ages(NamedTuple):
@@ -142,8 +145,10 @@ class _At(NamedTuple):
 
 def _windows(seen: Ages, s: float) -> plain.Windows:
     """The windows as the age past the offset has them, over its mean."""
+    start = 1.0 + s * seen.start
     return plain.Windows(
-        np.maximum(1.0 + s * seen.start, 0.0),
+        # (a low shape puts many ages between 0 and the rounding of it)
+        np.where(start > _ROUNDED, start, 0.0),
         1.0 + s * seen.end,
         seen.share,
         s**2,
@@ -632,7 +637,7 @@ def answers(seen: Ages) -> "list[Offset]":
     return [
         one
         for i, one in enumerate(found)
-        if one.off < _OFF
+        if one.off < SAME
         and (i == 0 or one.gamma > found[i - 1].gamma + 1e-9 * seen.sd)
     ]
 
@@ -704,7 +709,8 @@ class Known(NamedTuple):
 def _skewed(seen: Ages, than: str) -> str:
     return (
         f"the ages are skewed by {seen.skew:.3g}, and every offset Weibull "
-        f"with their mean and spread in the window by {than}"
+        "with their mean and spread in the window that starts before the "
+        f"first failure by {than}"
     )
 
 
@@ -743,7 +749,7 @@ def _of_one_entry(seen: Ages) -> Known:
             f"failure ({first:.4g})",
             4,
         )
-    return Known(False, _skewed(seen, f"more than {low:.3g}"), 4)
+    return Known(False, _skewed(seen, f"no less than {low:.3g}"), 4)
 
 
 def _power_end(start: float, end: float) -> "float | None":
@@ -833,7 +839,7 @@ def _none_of_one_window(seen: Ages) -> "Known | None":
             first = _at(seen, -1.0 / start)
         least = seen.skew + first[0].over if first else None
     if least is not None and seen.skew < least - near:
-        return Known(False, _skewed(seen, f"more than {least:.3g}"), 9)
+        return Known(False, _skewed(seen, f"no less than {least:.3g}"), 9)
     most = max(_most_skewed(seen, start, end, even))
     if seen.skew > most + near:
         return Known(False, _skewed(seen, f"less than {most:.3g}"), 9)

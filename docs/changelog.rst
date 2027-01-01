@@ -156,13 +156,13 @@ v0.37 (unreleased)
   can have the same moments: then the fit is the one with the higher likelihood, and it warns
   of the other.
 - **A Weibull with an offset by moments in windows says whether it is the only one.** With one
-  window for all units (``tl``, ``tr`` or both) SurPyval works out whether an offset
-  ``Weibull`` has the mean, spread and skewness of the ages, and whether two do: a second one is
+  window for all units (``tl``, ``tr`` or both) SurPyval finds the offset ``Weibull`` with the
+  mean, spread and skewness of the ages, and says whether a second one has them: that is
   possible only with a shape below 1, there is never a third, and the fit names the second in a
   warning. Ages with the moments of an
   ``Exponential`` are now refused, as every offset before the window fits them equally well.
-  Where there is none the fit says why, as that the ages are skewed further than those of any
-  offset ``Weibull`` in the window, in a fraction of a second and not after half a minute.
+  Where there is none the fit says why, as that the ages are spread wider than those of any
+  offset ``Weibull`` with their mean in the window, in a fraction of a second and not after half a minute.
 - **A Weibull by spacings, moments and least squares is proven.** Lean has checked which
   data have a best ``Weibull`` by ``how="MPS"``, ``"MOM"`` and ``"MSE"``, and by ``"MPS"``
   with an offset; :doc:`What Is Proven` has the details.
