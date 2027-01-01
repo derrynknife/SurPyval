@@ -1,6 +1,6 @@
 # other_measures.rst: least squares on units seen through windows
 
-Read: not yet
+Read: READY at 263529026
 
 Theorems 35 and 36, for all nine families that they are about. All of it is about exact numbers: no theorem here covers rounding.
 

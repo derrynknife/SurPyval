@@ -59,7 +59,7 @@ _READ = {
     "proofs/offsets_mixtures": (
         "1-18, 2a, 7a, 7b, 8a, 9a, 9b, 10a, 10b, 11a, 11b"
     ),
-    "proofs/other_measures": "1-34; Lemma A, B, C, D",
+    "proofs/other_measures": "1-36; Lemma A, B, C, D",
     "proofs/ph_one_curve": (
         "1-10, 2a, 5a, 6a, 7a, 7b, 8a; Lemma 1-3; Corollary 1, 1a, 2"
     ),
@@ -938,6 +938,56 @@ _FROM_NOTES: "dict[str, dict[str, tuple[InLean, ...]]]" = {
                 of="Weibull",
                 but=(
                     "rounding"
+                ),
+            ),
+        ),
+        "Theorem 35": (
+            _in_lean(
+                "window_least_iff_no_worse closure_members lowest_exists "
+                "none_of_limit gumbel_least_iff gumbel_closure "
+                "gumbel_lowest_exists gumbel_none_of_limit lev_least_iff "
+                "lev_closure lev_lowest_exists lev_none_of_limit "
+                "exponential_least_iff rayleigh_least_iff line_least_iff "
+                "line_closure limits_are_two line_lowest_exists "
+                "line_none_of_limit normal_least_iff' normal_closure' "
+                "normal_lowest' normal_none' logistic_least_iff' "
+                "logistic_closure' logistic_lowest' logistic_none' "
+                "logNormal_least_iff' logNormal_closure' logNormal_lowest' "
+                "logNormal_none' logLogistic_least_iff' "
+                "logLogistic_closure' logLogistic_lowest' logLogistic_none' "
+                "limitLaw_old ageLimit_old normal_least_iff normal_closure "
+                "normal_lowest normal_none logistic_least_iff "
+                "logistic_closure logistic_lowest logistic_none "
+                "logNormal_least_iff logNormal_closure logNormal_lowest "
+                "logNormal_none logLogistic_least_iff logLogistic_closure "
+                "logLogistic_lowest logLogistic_none",
+            ),
+        ),
+        "Theorem 36": (
+            _in_lean(
+                "chance_rises chance_falls byShare_mono_left "
+                "byShare_mono_right rises_falls part_falls corner_bound "
+                "cell_bound steep_bound ends_bound rho_between "
+                "corners_do_not_bound parabola_bound squares_smooth "
+                "floor_below line_parabola line_squares_smooth fit_by_cells "
+                "fit_within best_by_cells_to_limits sides_are_limits "
+                "none_by_cells best_by_cells gumbel_best_by_cells "
+                "lev_best_by_cells covers gumbel_fit_by_cells "
+                "gumbel_best_by_cells_to_limits gumbel_none_by_cells "
+                "gumbel_covers lev_fit_by_cells lev_best_by_cells_to_limits "
+                "lev_none_by_cells line_fit_by_pieces line_fit_within "
+                "line_best_in_piece line_none_by_cover line_none_by_pieces "
+                "rises_to_the_side rises_to_the_foot rises_from_the_end "
+                "rise_by_h rise_by_shape best_by_cells_and_bends",
+                but=(
+                    "(1): numbers for `ρ` and `σ` over a side of shapes "
+                    "that starts at 0 or has no end, and the narrower "
+                    "ranges of them that the package works out from slopes; "
+                    "(2): that the package's numbers are such numbers is "
+                    "the premise; (3): that the sum of squares rises away "
+                    "from the limit law in the part left out is a premise. "
+                    "Rounding; (4): that the package's numbers bound the "
+                    "second derivatives is the premise"
                 ),
             ),
         ),

@@ -4115,12 +4115,14 @@ Other measures
 - **Weibull, Gumbel, GumbelLEV, with how="MSE" and windows** (One window for all the units or one of its own for each, any censored units, where Turnbull's estimate settles the plotted chances, with no offset and no parameter held)
 
   - *Exactly when:* (*worked out, not checked by Lean*: :doc:`Theorem 35 </proofs/other_measures>`) Some member is at least as near the plotted points as each law that the family tends to: a step at one age, the same hazard at every age (at every log age for the Weibull), and a chance of failure, given the window, that rises as the exponential of the age (as a power of it for the Weibull). For the GumbelLEV these are of the ages turned round. The fit is compared with all of them.
+  - *Just enough:* ``sp.Weibull.fit([4.5, 5, 5.2], how="MSE", tl=3.9, tr=6.1)``
   - *Just short:* ``sp.Weibull.fit([4, 5, 6], how="MSE", tl=3.9, tr=6.1)``
 
 - **Exponential, Rayleigh, with how="MSE" and windows** (One window for all the units or one of its own for each, any censored units, where Turnbull's estimate settles the plotted chances, with no offset and no parameter held)
 
   - *Exactly when:* (*worked out, not checked by Lean*: :doc:`Theorem 35 </proofs/other_measures>`) Some member is at least as near the plotted points as the two laws that the family tends to: a chance of 1 at every age, and, given the window, one that rises evenly with the age (Exponential) or with its square (Rayleigh). The fit is compared with both.
-  - *Just short:* ``sp.Exponential.fit([4, 9, 12, 14, 15], how="MSE", tr=16)``
+  - *Just enough:* ``sp.Exponential.fit([4, 9, 12, 14, 15], how="MSE", tr=25)``
+  - *Just short:* ``sp.Exponential.fit([4, 9, 12, 14, 15], how="MSE", tr=20)``
 
 - **LogNormal, LogLogistic, Normal, Logistic, with how="MSE" and windows** (One window for all the units or one of its own for each, any censored units, where Turnbull's estimate settles the plotted chances, with no offset and no parameter held)
 
