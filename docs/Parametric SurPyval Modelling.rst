@@ -2765,11 +2765,11 @@ than it is too small, and a LogNormal or Normal ``sigma`` too small.
 ``model.rba()`` gives the fit with Abernethy's **reduced bias adjustment**: the
 shape (or ``sigma``) multiplied by a factor that depends only on the number of
 failures ``r`` and tends to 1 as ``r`` grows; the scale (or ``mu``) is kept.
-For the Weibull the default, ``basis='median'``, makes the shape as often above
-the truth as below it (a median-unbiased estimate); ``basis='mean'`` makes it
-right on average instead. It is opt-in, never the default: it moves the point
-estimate of a small sample, and does nothing about its spread, so it is not a
-substitute for a bound.
+For the Weibull the default, ``basis='median'``, makes the shape of a complete
+sample about as often above the truth as below it (a median-unbiased estimate);
+``basis='mean'`` makes it about right on average instead. It is opt-in, never
+the default: it moves the point estimate of a small sample, and does nothing
+about its spread, so it is not a substitute for a bound.
 
 .. jupyter-execute::
 
@@ -2778,6 +2778,92 @@ substitute for a bound.
     print("RBA shape (median):", adjusted.params[1].round(3))
     print("RBA shape (mean)  :", mle.rba('mean').params[1].round(3))
     print(adjusted.bias_adjustment)
+
+The factors are derived for complete samples: every unit failed, at a known age.
+
+- **Units still running.** Where there are many, the adjustment removes most of
+  the bias, not all.
+- **Units found failed** (``c=-1``) **or failed in an interval** (``c=2``). Their
+  ages are not known, and ``rba()`` refuses data that have any. Use the fit as it
+  is, and its bounds for the uncertainty.
+- **Lives.** It adjusts the shape. An early life read from the adjusted model,
+  such as the B10, is not nearer the truth. Read lives, and their bounds, from
+  the fit itself.
+
+The table shows the bias that is left, and the error of the B10, for 20,000 simulated tests a row from a Weibull with a
+shape of 1, each stopped at its last failure. The first two columns of results
+are the median of the estimated shape over the true one, where 1 is no bias. The
+last two are the typical (root mean square) error of the log of the B10 life.
+
+.. list-table::
+   :header-rows: 1
+
+   * - Units
+     - Failed
+     - Shape, MLE
+     - Shape, ``rba()``
+     - B10, MLE
+     - B10, ``rba()``
+   * - 10
+     - 10
+     - 1.11
+     - 1.00
+     - 0.74
+     - 0.78
+   * - 20
+     - 10
+     - 1.13
+     - 1.03
+     - 0.58
+     - 0.64
+   * - 100
+     - 10
+     - 1.15
+     - 1.04
+     - 0.33
+     - 0.42
+   * - 100
+     - 5
+     - 1.37
+     - 1.10
+     - 0.62
+     - 0.84
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    from surpyval.univariate.parametric._rba import rba_factor as _rba_factor
+
+    def _rba_row(units, failed, reps=20_000):
+        # The Weibull MLE of each sample: the root in the shape, by bisection
+        _rng = np.random.default_rng([20270101, units, failed])
+        _t = np.sort(_rng.weibull(1, (reps, units)), axis=1)[:, :failed]
+        _n = np.ones(failed)
+        _n[-1] += units - failed
+        _d = np.log(_t / _t[:, -1:])
+        _lo, _hi = np.full(reps, 1e-3), np.full(reps, 1e4)
+        for _ in range(60):
+            _k = np.sqrt(_lo * _hi)
+            _e = _n * np.exp(_k[:, None] * _d)
+            _low = (_e * _d).sum(1) / _e.sum(1) - 1 / _k < _d.mean(1)
+            _lo, _hi = np.where(_low, _k, _lo), np.where(_low, _hi, _k)
+        _log_a = np.log(_t[:, -1]) + np.log(_e.sum(1) / failed) / _k
+        _q = np.log(-np.log(0.9))
+        _shapes = [_k, _k * _rba_factor(failed, "Weibull")]
+        return [round(float(np.median(_s)), 2) for _s in _shapes] + [
+            round(float(np.sqrt(np.mean((_log_a + _q / _s - _q) ** 2))), 2)
+            for _s in _shapes
+        ]
+
+    _row = _rba_row(10, 10)
+    assert _row == [1.11, 1.0, 0.74, 0.78], _row
+    _row = _rba_row(20, 10)
+    assert _row == [1.13, 1.03, 0.58, 0.64], _row
+    _row = _rba_row(100, 10)
+    assert _row == [1.15, 1.04, 0.33, 0.42], _row
+    _row = _rba_row(100, 5)
+    assert _row == [1.37, 1.1, 0.62, 0.84], _row
 
 With :math:`C_4(r) = \sqrt{2 / (r - 1)}\,\Gamma(r / 2) / \Gamma((r - 1) / 2)`,
 the Weibull shape is multiplied by :math:`C_4^{3.5}` (median) or

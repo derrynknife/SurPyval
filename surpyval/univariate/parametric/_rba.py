@@ -17,6 +17,11 @@ a factor of the number of failures ``r``, through Gurland and Tripathi's
 These are R ``WeibullR``'s ``rba`` and its ``"mle-rba"`` fit (Abernethy,
 *The New Weibull Handbook*, 5th ed., chapter 5), which applies them to
 maximum-likelihood fits only.
+
+The factors are derived for complete samples: every unit failed, at a
+known age. With units still running they remove most of the bias, not all.
+Units found failed (``c=-1``) or failed in an interval (``c=2``) have no
+known age, and are refused.
 """
 
 from __future__ import annotations
@@ -119,7 +124,16 @@ def rba(model: Any, basis: str = "median") -> Any:
         )
     c = np.asarray(data["c"])
     n = np.asarray(data["n"], dtype=float)
-    r = int(round(float(np.sum(n[c != 1]))))
+    found, between = (int(round(float(np.sum(n[c == k])))) for k in (-1, 2))
+    if found or between:
+        raise ValueError(
+            "The reduced bias adjustment is for failures at known ages, for "
+            f"which its factors are derived; the data have {found} units "
+            f"found failed (c=-1) and {between} failed in an interval "
+            "(c=2). Use the fit as it is, and its bounds for the "
+            "uncertainty."
+        )
+    r = int(round(float(np.sum(n[c == 0]))))
     if r < 3:
         raise ValueError(
             f"The reduced bias adjustment needs at least 3 failures; the "

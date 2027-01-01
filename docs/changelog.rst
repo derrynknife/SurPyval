@@ -825,6 +825,13 @@ v0.37 (unreleased)
 
 **Fixed.**
 
+- **rba() refuses inspection data.** Its factors are for failures at known ages, so data with
+  units found failed (``c=-1``) or failed in an interval (``c=2``) are refused: use the fit as
+  it is, with its bounds. They were adjusted as if the ages were known, which could make the
+  shape too small. Exact failures with units still running are adjusted as before. The
+  documentation now says that the adjustment removes most of the bias, not all, where many
+  units are still running, and that lives read from the adjusted model are no nearer the
+  truth (#2567).
 - **The Bofors steel data are ranges.** Weibull counted how many specimens had yielded by each
   strength, and the description of ``load_bofors_steel`` said that every value is exact. It and the
   examples now fit the ranges, and the fit with an offset is close to the one in Weibull's paper.
