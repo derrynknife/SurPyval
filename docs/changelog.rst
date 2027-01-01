@@ -144,7 +144,8 @@ v0.37 (unreleased)
   ``Exponential``, ``Rayleigh``, ``Gumbel`` or ``GumbelLEV`` every other one is looked at
   too, mostly in 0.2 to 1 s: ``maximum_check()`` says how much closer any could be, and
   where there is no closest one the fit warns and says what it runs towards. Data that do not
-  settle the non-parametric curve are refused.
+  settle the non-parametric curve are refused, and so are data whose every failure is at the
+  end of its window, which every distribution is as close to.
 - **A Weibull by spacings, moments and least squares is proven.** Lean has checked which
   data have a best ``Weibull`` by ``how="MPS"``, ``"MOM"`` and ``"MSE"``, and by ``"MPS"``
   with an offset; :doc:`What Is Proven` has the details.
