@@ -22,11 +22,13 @@ there is an answer exactly if that of the ages is below it. Where a window lies
 inside another there can be more answers than one.
 
 With ``H = c x^beta`` and the ages in units of their mean, the integrals are
-over the chance ``u`` of failure since the start of the window, by nodes that
-crowd at its two ends (a tanh-sinh rule): the hazard from the start of the
-window to the age is then ``-log(1 - u (1 - exp(-D)))``, with ``D`` that to its
-end, and no digits are lost in a narrow window, a far one, or one without an
-end.
+over the hazard ``s`` since the start of the window, whose density is
+``exp(-s)``, or at shapes of 1 and more over the chance ``u`` of failure since
+then, ``s = -log(1 - u (1 - exp(-D)))``, with ``D`` the hazard to the end. The
+nodes crowd at both ends (a tanh-sinh rule), so no digits are lost in a narrow
+window, a far one, or one without an end. At small shapes the ``k``-th moment
+is made up around a hazard of ``k / beta``, and the weights are kept as logs,
+as the age there can be past the largest number.
 """
 
 from __future__ import annotations
@@ -54,6 +56,8 @@ def _rule(step: float = 0.07, last: float = 4.2) -> "tuple[_Array, ...]":
 
 
 _U, _Q, _W = _rule()
+#: For shapes below 0.1, and below 1
+_FINER = _rule(0.02), _rule(0.04)
 
 
 class Windows(NamedTuple):
@@ -106,11 +110,54 @@ def _logs(seen: Windows) -> "tuple[_Array, _Array, _Array]":
     return low[:, None], high[:, None], (high - low)[:, None]
 
 
-def _given(
-    seen: Windows, beta: float, eta: float
-) -> "tuple[_Array, _Array, _Array]":
-    """Of the Weibull ``H = exp(eta) x^beta`` the log of the age at each node
-    and window, the hazard to the start, and that since then."""
+class _Inside(NamedTuple):
+    """Of the Weibull ``H = exp(eta) x^beta`` inside the windows: a row for
+    each and a column for each node."""
+
+    #: The log of the age, and the hazard to the start and since then
+    logs: _Array
+    before: _Array
+    since: _Array
+    weight: _Array
+    log_weight: _Array
+
+    def off(self, power: int) -> _Array:
+        """The distance of the age to 1, or its square, with the weights."""
+        with np.errstate(all="ignore"):
+            near = np.expm1(self.logs) ** power * self.weight
+            # (the age alone can be past the largest number)
+            far = np.exp(power * self.logs + self.log_weight)
+        return np.where(self.logs < 40.0, near, far)
+
+    def mean(self, values: _Array) -> _Array:
+        return (values * self.weight).sum(axis=1)
+
+
+def _since(whole: _Array, beta: float) -> "tuple[_Array, _Array]":
+    """The hazards at the nodes, in windows with the hazards ``whole``, and
+    the logs of the weights."""
+    if beta >= 1:
+        lost = -np.expm1(-whole)
+        since = np.where(
+            _U * lost < 0.5,
+            -np.log1p(-_U * lost),
+            -np.log(_Q + _U * np.exp(-whole)),
+        )
+        return since, np.broadcast_to(np.log(_W), since.shape)
+    up, _, weight = _FINER[int(beta >= 0.1)]
+    # (the mean square is made up around ``2 / beta``, with a spread of the
+    # root of that)
+    most = 2.0 / beta
+    last = np.minimum(whole, most + 12.0 * np.sqrt(most) + 60.0)
+    since = last * up
+    log_weight = np.log(weight) - since
+    return since, log_weight - np.log(
+        np.exp(log_weight).sum(axis=1, keepdims=True)
+    )
+
+
+def _inside(seen: Windows, beta: float, eta: float) -> _Inside:
+    """The Weibull ``H = exp(eta) x^beta`` inside the windows."""
     low, high, width = _logs(seen)
     with np.errstate(all="ignore"):
         at_start = np.exp(eta + beta * low)
@@ -125,13 +172,9 @@ def _given(
             ),
         )
         # (``whole`` can be 0: the law is then a power of the age)
-        lost = -np.expm1(-whole)
-        since = np.where(
-            _U * lost < 0.5,
-            -np.log1p(-_U * lost),
-            -np.log(_Q + _U * np.exp(-whole)),
-        )
-        part = np.where(whole > 1e-290, since / whole, _U)
+        since, log_weight = _since(whole, beta)
+        up = _U if beta >= 1 else _FINER[int(beta >= 0.1)][0]
+        part = np.where(whole > 1e-290, since / whole, up)
         by_end = np.where(
             beta * width < 1.0,
             low + np.log1p(part * grown) / beta,
@@ -143,7 +186,7 @@ def _given(
             (np.log(at_start + since) - eta) / beta,
         )
         logs = np.where(whole < 1.0, by_end, by_hazard)
-    return logs, at_start, since
+    return _Inside(logs, at_start, since, np.exp(log_weight), log_weight)
 
 
 class _Held(NamedTuple):
@@ -194,17 +237,18 @@ def _at_shape(seen: Windows, beta: float, eta: float) -> "_Held | None":
     ``None`` if no scale has it: the mean is lower with each."""
     if np.all(np.isfinite(seen.end)) and _power_mean(seen, beta) <= 1.0:
         return None
-    low, high, step = -np.inf, np.inf, 1.0
+    low, high, step = float("-inf"), float("inf"), 1.0
     for _ in range(300):
-        logs, before, since = _given(seen, beta, eta)
+        at = _inside(seen, beta, eta)
         with np.errstate(all="ignore"):
-            off = np.expm1(logs)
-            by_node = off @ _W
-            gap = seen.share @ by_node
-            fall = seen.share @ ((off - by_node[:, None]) * since @ _W)
+            off = at.off(1)
+            own = off.sum(axis=1)
+            gap = seen.share @ own
+            slow = (off - own[:, None] * at.weight) * at.since
+            fall = seen.share @ slow.sum(axis=1)
             # (on the log of the mean, which is close to a line where the mean
             # is far too large)
-            move = (1.0 + gap) * np.log1p(gap) / fall
+            move = float((1.0 + gap) * np.log1p(gap) / fall)
         if gap > 0 or np.isnan(gap):
             low = eta
         else:
@@ -223,9 +267,10 @@ def _at_shape(seen: Windows, beta: float, eta: float) -> "_Held | None":
         if to in (low, high, eta):
             break
         eta = to
+    logs, before, since = at.logs, at.before, at.since
     with np.errstate(all="ignore"):
-        square = off**2
-        spread = float(seen.share @ (square @ _W))
+        two = at.off(2)
+        spread = seen.share @ two.sum(axis=1)
         # the slope of the log density by the shape is ``y (1 - H)`` at the
         # log ``y`` of the age, but for a number that is the same for all ages
         # in a window; where ``H`` is large at its start, without that
@@ -237,13 +282,13 @@ def _at_shape(seen: Windows, beta: float, eta: float) -> "_Held | None":
             logs * (1.0 - before - since),
         )
         bent = np.where(np.isinf(before), (1.0 / beta + first) * -since, lost)
-        bent = bent - (bent @ _W)[:, None]
-        slow = since - (since @ _W)[:, None]
-        mean_by = float(seen.share @ ((off * bent) @ _W))
-        slope = float(seen.share @ ((square * bent) @ _W))
-        slope -= float(seen.share @ ((square * slow) @ _W) * mean_by / fall)
-        slope *= beta / np.float64(spread)
-    return _Held(eta, spread, float(slope))
+        bent = bent - at.mean(bent)[:, None]
+        slow = since - at.mean(since)[:, None]
+        mean_by = seen.share @ (off * bent).sum(axis=1)
+        slope = seen.share @ (two * bent).sum(axis=1)
+        slope -= seen.share @ (two * slow).sum(axis=1) * mean_by / fall
+        slope *= beta / spread
+    return _Held(eta, float(spread), float(slope))
 
 
 # -- when there is an answer --------------------------------------------------
@@ -399,8 +444,10 @@ class Solved(NamedTuple):
 
 
 def _solved(seen: Windows, held: _Held, beta: float) -> Solved:
-    logs = _given(seen, beta, held.eta)[0]
-    off = float(seen.share @ (np.expm1(logs) @ _W))
+    at = _inside(seen, beta, held.eta)
+    off = float(seen.share @ at.off(1).sum(axis=1))
+    # (less than that is rounding, also where the ages are all but the same)
+    off = off if abs(off) > 1e-12 else 0.0
     sd = np.sqrt(seen.spread) if seen.spread > 0 else 1.0
     short = (off / sd) ** 2
     if seen.spread > 0:

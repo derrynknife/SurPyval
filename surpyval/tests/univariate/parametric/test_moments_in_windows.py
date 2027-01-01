@@ -242,6 +242,121 @@ def test_a_small_shape_held(shape):
         assert float(mean) == pytest.approx(np.mean(x), rel=1e-9)
 
 
+def _in_60_digits(alpha, beta, windows):
+    """The mean and the mean square of a Weibull, each over the windows."""
+    mp = pytest.importorskip("mpmath")
+    with mp.workdps(60):
+        alpha, beta, out = mp.mpf(alpha), mp.mpf(float(beta)), []
+        for k in (1, 2):
+            total, p = mp.mpf(0), 1 + k / beta
+            for start, end in windows:
+                low = (mp.mpf(float(start)) / alpha) ** beta
+                if np.isinf(end):
+                    part, lost = mp.gammainc(p, low), mp.exp(-low)
+                else:
+                    high = (mp.mpf(float(end)) / alpha) ** beta
+                    lost = mp.exp(-low) - mp.exp(-high)
+                    # (from the nearer end: the whole can be 1e2567)
+                    if low < p:
+                        part = mp.gammainc(p, 0, high) - mp.gammainc(p, 0, low)
+                    else:
+                        part = mp.gammainc(p, low) - mp.gammainc(p, high)
+                total += alpha**k * part / lost
+            out.append(total / len(windows))
+        return out
+
+
+_BESIDE = {"tl": [0] + [1] * 6, "tr": [np.inf] + [10] * 6, "how": "MOM"}
+
+
+def test_a_small_shape_held_with_a_unit_watched_from_new():
+    """The mean was once 3.64, and called proven."""
+    x, tl, tr = [2, 3, 5], [0, 1, 1], [np.inf, 10, 10]
+    for shape in (0.03, 0.0135, 0.01):
+        model = sp.Weibull.fit(
+            x, tl=tl, tr=tr, how="MOM", fixed={"beta": shape}
+        )
+        mean, _ = _in_60_digits(*model.params, list(zip(tl, tr)))
+        assert float(mean) == pytest.approx(np.mean(x), rel=1e-9)
+
+
+@pytest.mark.parametrize(
+    "x",
+    [
+        # (the variance was once off in the third digit)
+        [1.17, 2.17, 1.17, 1.07, 1.01, 1.59, 8.98],
+        # (once "two Weibulls", one of which was none)
+        [1.2, 2.2, 1.2, 1.1, 1.01, 1.6, 9],
+        # (once refused, for a scale beyond the numbers of the computer)
+        [
+            1.17052664,
+            2.168307426,
+            1.172702648,
+            1.065408398,
+            1.000003448,
+            1.591423251,
+            8.983773987,
+        ],
+    ],
+)
+def test_a_small_shape_with_a_unit_watched_from_new(x):
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        model = sp.Weibull.fit(x, **_BESIDE)
+    assert model.maximum_exists is True
+    windows = list(zip(_BESIDE["tl"], _BESIDE["tr"]))
+    mean, square = _in_60_digits(*model.params, windows)
+    assert float(mean) == pytest.approx(np.mean(x), rel=1e-9)
+    assert float(square) == pytest.approx(np.mean(np.square(x)), rel=1e-9)
+
+
+@pytest.mark.parametrize("beta", [0.001, 0.01, 0.0999, 0.1, 0.3, 0.999])
+@pytest.mark.parametrize("ratio", [1.5, 1e3, 1e14, np.inf])
+@pytest.mark.parametrize("start", [0.0, 0.5])
+def test_the_integrals_at_small_shapes(start, ratio, beta):
+    """The mean and the spread in a window, nearly all of which can come from
+    ages past the last node of a rule over the chance of failure."""
+    mp = pytest.importorskip("mpmath")
+    end = max(start, 1.0) * ratio
+    for hazard in (0.1, 8.0, 41.0, 200.0):
+        # (the hazard over the window, or for one without an end at its start)
+        with mp.workdps(60):
+            low = mp.mpf(start) ** beta
+            over = low if np.isinf(end) else mp.mpf(end) ** beta - low
+            alpha = (mp.mpf(hazard) / (over or 1)) ** (-1 / mp.mpf(beta))
+            mean, square = _in_60_digits(alpha, beta, [(start, end)])
+            a, b = float(start / mean), float(end / mean)
+            if not (b < 1e300 or np.isinf(b)) or (start > 0) and a < 1e-300:
+                continue
+            eta = float(beta * mp.log(mean / alpha))
+            mean, square = _in_60_digits(
+                mp.exp(-mp.mpf(eta) / mp.mpf(beta)), beta, [(a, b)]
+            )
+            spread = square - 2 * mean + 1
+            off = float((mean - 1) / mp.sqrt(spread))
+            spread = float(spread)
+        one = np.ones(1)
+        seen = solved.Windows(a * one, b * one, one, 1.0, 1.0, True, False)
+        law = solved._inside(seen, beta, eta)
+        got = float(law.off(1).sum()) / np.sqrt(spread)
+        assert got == pytest.approx(off, abs=1e-11)
+        assert float(law.off(2).sum()) == pytest.approx(spread, rel=1e-11)
+
+
+@pytest.mark.parametrize(
+    "name, x, held",
+    [
+        ("Weibull", [3.0, 3 + 3e-11, 3 + 6e-11], {"fixed": {"beta": 1.5}}),
+        ("Rayleigh", [3.0, 3 + 3e-12, 3 + 6e-12], {}),
+        ("Exponential", [3.0, 3 + 3e-13, 3 + 6e-13], {}),
+    ],
+)
+def test_ages_that_are_all_but_the_same(name, x, held):
+    """The rounding was once taken for a scale beyond the numbers."""
+    model = getattr(sp, name).fit(x, tl=1, how="MOM", **held)
+    assert _given(model, 1, np.inf, 1) == pytest.approx(3.0, rel=1e-8)
+
+
 def test_no_weibull_found_is_said_in_words():
     """It was once a division by 0."""
     x = [6.5, 0.027, 0.292, 0.006, 0.006]
@@ -302,6 +417,20 @@ def test_two_weibulls_with_one_set_of_moments():
             ]
             want = np.mean(np.power(x, power))
             assert np.mean(got) == pytest.approx(want, rel=1e-3), law
+
+
+def test_one_of_two_weibulls_is_beyond_the_numbers(monkeypatch):
+    """The other one is still the fit."""
+    x = [7.6, *[0.05] * 8, 1.2, 1.85]
+    t = [[0, 89.15], *[[0.0122, 8.303]] * 10]
+    with pytest.warns(UserWarning, match="2 Weibulls have the mean"):
+        shape = sp.Weibull.fit(x, t=t, how="MOM").params[1]
+    monkeypatch.setattr(
+        solved, "within_reach", lambda one: abs(one.beta / shape - 1) > 1e-6
+    )
+    with pytest.warns(UserWarning, match="an alpha beyond the numbers"):
+        other = sp.Weibull.fit(x, t=t, how="MOM")
+    assert abs(other.params[1] / shape - 1) > 1e-6
 
 
 def test_one_inside_another_with_one_answer_is_silent():

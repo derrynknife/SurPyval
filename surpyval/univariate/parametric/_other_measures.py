@@ -542,7 +542,9 @@ def _moments_in_windows_exist(model: Any, seen: Any) -> Existence:
     if settled is not None:
         known = settled.exists
         beta = float(model.params[1])
-        if known is None and one_is_wider(windows_of(*seen), beta):
+        windows = windows_of(*seen)
+        wider = windows is not None and one_is_wider(windows, beta)
+        if known is None and wider:
             why = "a Weibull with the mean of the ages is spread wider"
             return Existence(True, why, theorem)
         return Existence(known, settled.why, "" if known is None else theorem)

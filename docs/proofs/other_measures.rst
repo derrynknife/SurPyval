@@ -836,7 +836,7 @@ power law with* :math:`k = \beta` *has a mean above* :math:`m`. *Else it has non
 :math:`\sum_i (T(x_i) - E_i T)`, with :math:`T` the age, or the age and its square, or the same of its log. So the equations of the moments are those of the highest likelihood, and the
 two fits are one.
 
-*The fit in hand.* For a Weibull the answer is found by halving and Newton's steps on :math:`V`, and its moments, worked out as integrals over the chance of failure by nodes that crowd at both ends, are compared with those of
+*The fit in hand.* For a Weibull the answer is found by halving and Newton's steps on :math:`V`, and its moments, worked out as integrals over the hazard or the chance of failure by nodes that crowd at both ends, are compared with those of
 the ages. **Not proven:** a bound on the error of these integrals and on their rounding. The Exponential, the Rayleigh and a Weibull with its shape held are worked out in the same way, by Theorem 39, and the Normal and the LogNormal by the highest likelihood. For the other families the equations are solved by a search, and that there is a solution where none was found is left open.
 
 

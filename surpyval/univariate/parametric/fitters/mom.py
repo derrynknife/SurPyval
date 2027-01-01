@@ -614,9 +614,9 @@ def _worked_out_weibull(
     if known.exists is not False:
         first = in_windows.match_shape(windows)
         all_found = in_windows.all_in_windows(windows, first)
-    beyond = not all(in_windows.within_reach(one) for one in all_found)
-    if not all_found or beyond:
-        if known.exists or beyond:
+    within = [one for one in all_found if in_windows.within_reach(one)]
+    if not within:
+        if known.exists or all_found:
             raise ValueError(
                 "A Weibull has the mean and the spread of these ages inside "
                 "their windows, but its parameters are beyond the numbers of "
@@ -628,24 +628,32 @@ def _worked_out_weibull(
             f"their windows (tl, tr): {known.why}. Use how='MLE' or "
             "how='MPS', or a distribution with fewer parameters"
         )
-    pairs = [onp.array([one.alpha, one.beta]) for one in all_found]
-    if len(pairs) == 1:
-        return pairs[0], all_found[0].off
+    pairs = [onp.array([one.alpha, one.beta]) for one in within]
+    if len(all_found) == 1:
+        return pairs[0], within[0].off
     ll = [in_windows.log_likelihood(*seen, *pair) for pair in pairs]
     best = int(onp.argmax(ll))
     others = "; ".join(
-        f"alpha = {alpha:.5g}, beta = {beta:.5g}"
-        for i, (alpha, beta) in enumerate(pairs)
-        if i != best
+        [
+            f"alpha = {alpha:.5g}, beta = {beta:.5g}"
+            for i, (alpha, beta) in enumerate(pairs)
+            if i != best
+        ]
+        + [
+            f"beta = {one.beta:.5g}, with an alpha beyond the numbers of the "
+            "computer, which was not compared"
+            for one in all_found
+            if not in_windows.within_reach(one)
+        ]
     )
     warnings.warn(
-        f"{len(pairs)} Weibulls have the mean and the spread of these ages "
-        "inside their windows, one of which lies inside another: this is the "
-        f"one with the highest likelihood, and the rest are {others}. "
+        f"{len(all_found)} Weibulls have the mean and the spread of these "
+        "ages inside their windows, one of which lies inside another: this "
+        f"is the one with the highest likelihood, and the rest are {others}. "
         "Use how='MLE', which compares them",
         stacklevel=caller_stacklevel(),
     )
-    return pairs[best], all_found[best].off
+    return pairs[best], within[best].off
 
 
 def _central(moments: npt.NDArray, at: float) -> npt.NDArray:
