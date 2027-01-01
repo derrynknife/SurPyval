@@ -139,7 +139,7 @@ What the code does
 
 *The end* is looked for from the estimate outwards. At each value of :math:`\psi` Newton's steps go to the best place on its line, and the next value is the one at which the root of twice the loss would be that of c if it were linear. Where the log-likelihood comes to the level there, other places on the line are looked at, and the way goes on from one that is a member. The end is then shown by one path, or by one in each of the pieces.
 
-*What is not in a range.* The values of :math:`\psi` themselves: what they are off by is a few parts in :math:`10^{16}` of their size. An end nearer to the estimate than :math:`10^{-9}` of its own size is left. That the likelihood here is the model's is checked at the fit and at one place beside it.
+*What is not in a range.* The values of :math:`\psi` themselves: what they are off by is a few parts in :math:`10^{16}` of their size. Where an end is nearer to the estimate than :math:`10^{-6}` of the value there, it is left. That the likelihood here is the model's is checked at the fit and at one place beside it.
 
 *What is left to the searches*, as if this had not been asked: the density, the hazard and the means, which do not go by one linear quantity; an offset, a limited share, zeros, a known hazard ratio, weights, or a parameter that is held; more than 50,000 different ages; and whatever was not shown. Data without truncation are those of :doc:`/proofs/direct_lr_bounds`.
 

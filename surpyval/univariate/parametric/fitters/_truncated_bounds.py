@@ -272,7 +272,7 @@ class _Region:
         turns: list[tuple[float, float, float]] = []
         found = self._crossing(held, way, hat, x, turns)
         far = abs(found[0] - hat)
-        if not far > 1e-9 * abs(hat):
+        if not far > 1e-6 * abs(hat):
             raise _Left("the end is at the estimate")
         self._shown(held, way, hat, x, found, _SURE * far, turns)
         return found[0], hat

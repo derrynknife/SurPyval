@@ -1310,8 +1310,9 @@ def _direct(
 
 def for_model(model: Any, neg_ll: Callable[[Array], float]) -> Any:
     """The bounds of a fitted ``Parametric`` model (a :class:`Direct`, or for
-    one with an offset ``_offset_bounds.OffsetBounds``, which is asked alike),
-    or ``None`` where they are the searches'. ``neg_ll`` is its negative
+    one with an offset ``_offset_bounds.OffsetBounds`` and for a Weibull on
+    truncated data ``_truncated_bounds.TruncatedBounds``, asked alike), or
+    ``None`` where they are the searches'. ``neg_ll`` is its negative
     log-likelihood.
 
     Examples

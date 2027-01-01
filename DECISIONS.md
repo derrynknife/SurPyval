@@ -6960,3 +6960,15 @@ The rows of 2026-10-29 and 2026-10-30 that were still proposed were reviewed by 
 | Data whose every failure is at the end of its window are refused. | delegated | All units of a window have failed by its end whatever the law, so every law is as near, and the start of the search was returned. | done |
 | Least squares without truncation is as it was. | proposed | | done |
 
+### Likelihood-ratio bounds of a Weibull on truncated data (1 Jan 2027)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| Bounds on `alpha`, `beta`, `sf`, `ff`, `Hf` and quantiles of a Weibull without an offset are worked out directly on truncated data, with any censoring, and each is shown to be the bound before it is given. | wanted by the maintainer (1 Jan 2027) | One took over a second by the searches. With the quantity held one number is left, and the line it lives on can be covered (`docs/proofs/truncated_bounds.rst`). | done |
+| The bound is the first value, on the way out from the estimate, that no allowed Weibull has. Two pieces of the region whose values overlap are one range; a piece past rejected values is left out. | principle (`docs/Trusting a Bound.rst`) | It is what the searches mean. The warning that names the likelihood's other peak comes with both. | done |
+| A side is open (0 or infinity) only where members were followed to a power law, to ages spread evenly in their log, or to a Pareto law. | proposed | Only then is there an argument for it (Theorem 5). The searches gave 2e-308 or so on some of them, with no warning. | done |
+| What is not shown within 4,000 cells, and data with more than 50,000 different ages, are left to the searches. | proposed | With 20,000 different ages a bound takes about a second. | done |
+| A side that was shown is given, also where the other is searched for (`cb`, `quantile_cb`); for a parameter both are searched for then. | proposed | It is how the other direct bounds are filled in. | done |
+| The page is not in `READ`, and nothing that rests on it is called proven. Its paragraph on Lean is written by `scripts/proof_record.py`, which now takes every page that has one. | principle (31 Dec 2026) | Lean has not checked it. | done |
+| A parameter that is held, an offset, a limited share, zeros, weights, `hf`, `df` and the means stay with the searches. | the maintainer's session (1 Jan 2027) | Out of scope. | open |
+| Tests of the searches that used a truncated Weibull switch the direct way off. | proposed | They are of the searches, as for the offset's (`_offset_bounds`). | done |

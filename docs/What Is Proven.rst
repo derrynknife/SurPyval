@@ -251,7 +251,10 @@ These do not say it:
 - fits by moments, ``how="MOM"``, for a LogLogistic (a Weibull's are proven);
 - most likelihood-ratio bounds of a Weibull, Gumbel, GumbelLEV, Normal, LogNormal, Logistic
   and LogLogistic and of the regressions above, on data without truncation and with a unit
-  known to have failed at an age or between two (:doc:`/proofs/direct_lr_bounds`). Other
+  known to have failed at an age or between two (:doc:`/proofs/direct_lr_bounds`);
+- most likelihood-ratio bounds of a Weibull without an offset on truncated data, with any
+  censoring: on ``alpha``, ``beta``, ``sf``, ``ff``, ``Hf`` and quantiles
+  (:doc:`/proofs/truncated_bounds`; worked out there, and not checked by Lean). Other
   bounds are searched for, and :doc:`Trusting a Bound` says how to check one.
 
 All other fits are searched for. Many of them are looked at afterwards in the same way,

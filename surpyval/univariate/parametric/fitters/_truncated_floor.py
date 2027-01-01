@@ -124,7 +124,8 @@ def data_of(data: Any) -> Data | None:
         np.vstack([place, exact]).astype(int), axis=1, return_inverse=True
     )
     counts = np.bincount(back.ravel(), weights=n)
-    rows = Rows(*kinds[:4], kinds[4].astype(bool), counts)
+    a, c, l, r, known = kinds  # noqa: E741
+    rows = Rows(a, c, l, r, known.astype(bool), counts)
     return _counted(unit, age, rows)
 
 
@@ -348,6 +349,8 @@ def below(line: Line, best: float, spread: float, level: float) -> bool:
     if ends is None:
         return False
     edges = _edges(line.turns, best, spread, *ends)
+    if not (edges[0] <= ends[0] and edges[-1] >= ends[1]):
+        return False
     lo, hi = edges[:-1], edges[1:]
     seen = 0
 
@@ -399,7 +402,8 @@ def _edges(
     """Cells from ``first`` to ``last``, one about ``best``."""
     sides = []
     for way, end in ((-1.0, first), (1.0, last)):
-        at, h, out = best, _FIRST * spread, []
+        out: list[float] = []
+        at, h = best, _FIRST * spread
         while way * (end - at) > 0 and len(out) < _CELLS:
             step = min(h, _SHARE * at) if by_b else h
             at, h = at + way * step, h * _WIDER

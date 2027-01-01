@@ -1,6 +1,19 @@
 Changelog
 =========
 
+v0.38 (unreleased)
+------------------
+
+**Faster.**
+
+- **Likelihood-ratio bounds of a** ``Weibull`` **on truncated data** (``tl=``, ``tr=``), on
+  ``alpha``, ``beta``, ``sf``, ``ff``, ``Hf`` and quantiles, are given without a search where
+  they can be shown to be the bound, with any censoring and any windows. @@TRIAL@@
+  A side that the data leave open is now 0 or infinity, where the search could give a tiny
+  or a huge number. Left to the searches as before: ``hf``, ``df`` and the means, an offset,
+  a limited share, zeros, a parameter held, weights, and whatever was not shown. The
+  theorems are in :doc:`/proofs/truncated_bounds`, worked out and not checked by Lean.
+
 v0.37 (unreleased)
 ------------------
 

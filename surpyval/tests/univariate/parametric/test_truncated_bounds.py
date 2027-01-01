@@ -443,6 +443,19 @@ def test_a_side_without_an_end(no_searches):
     assert np.all(ASKS["qf"](model)[:, 0] == 0.0)
 
 
+def test_examples_that_the_searches_once_had_wrong(no_searches):
+    """Those of ``test_truncated_lr_bounds.py`` (#2100)."""
+    x = [14.35938, 5.29379, 11.15654, 14.90296, 9.88154, 21.47183]
+    model = sp.Weibull.fit(x, tr=28.95773)
+    found = np.ravel(model.quantile_cb(0.1, method="lr"))
+    np.testing.assert_allclose(found, [2.009751, 10.945355], rtol=1e-6)
+    x = [67.2741, 67.2741, 67.2741, 66.71703, 62.71986, 67.2741, 59.69459]
+    x += [67.2741, 67.2741]
+    model = sp.Weibull.fit(x, c=[1, 1, 1, 0, 0, 1, 0, 1, 1], tl=52.60166)
+    low, high = model.param_cb("beta", method="lr")
+    assert low == 0.0 and high == pytest.approx(40.686736, rel=1e-6)
+
+
 def test_the_three_functions_are_one_band():
     model = fit("windows")
     sf = ASKS["sf"](model)
