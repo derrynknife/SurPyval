@@ -1,6 +1,6 @@
 # other_measures.rst: a Weibull with an offset by least squares, on units seen from the start
 
-Read: not yet
+Read: READY at 629ea65049b076bba9b374cc8a360c5ed4c6c89a
 
 The rows are for Theorems 40, 41, 41a and 42 of the section "A Weibull with an offset". It is about Weibulls with an offset, a scale and a shape, and so are these files. All of it is about exact numbers:
 nothing here covers rounding, or shows that a cover of cells ends.
