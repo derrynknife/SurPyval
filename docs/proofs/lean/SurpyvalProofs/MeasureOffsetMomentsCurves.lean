@@ -358,7 +358,7 @@ lemma line_once {f : ℝ → ℝ} {A B : ℝ} {p : ℝ → ℝ} (hp : ∀ s, 0 <
   · exact Or.inl fun x _ y _ hxy => by have := mul_le_mul_of_nonneg_left hxy q; simp only; linarith
   · exact Or.inr fun x _ y _ hxy => by have := mul_le_mul_of_nonpos_left hxy q; simp only; linarith
 
-lemma bend_slow {w t p : ℝ} (hw : 0 < w) (hp : t < p) (p0 : 0 < p) : Tendsto (fun s => bend w t s / s ^ p) atTop (𝓝 0) := by
+lemma bend_goes_slow {w t p : ℝ} (hw : 0 < w) (hp : t < p) (p0 : 0 < p) : Tendsto (fun s => bend w t s / s ^ p) atTop (𝓝 0) := by
   have l1 : Tendsto (fun s : ℝ => s⁻¹ + w) atTop (𝓝 w) := by simpa using tendsto_inv_atTop_zero.add_const w
   have l2 : Tendsto (fun s : ℝ => s ^ (-(p - t))) atTop (𝓝 0) := tendsto_rpow_neg_atTop (by linarith)
   have l3 : Tendsto (fun s : ℝ => s ^ (-p)) atTop (𝓝 0) := tendsto_rpow_neg_atTop p0
@@ -393,7 +393,7 @@ theorem skew_bend_lt {w₁ w₂ t₁ t₂ : ℝ} (h1 : 0 < w₁) (h2 : 0 < w₂)
   have v1 := sqrt_pos.mpr (rising_var c1.rising (bend_pow h1 t1 2))
   have v2 := sqrt_pos.mpr (rising_var c2.rising (bend_pow h2 t2 2))
   have p0 : 0 < (t₁ + t₂) / 2 := by linarith
-  refine skew_by_turns c1.rising c2.rising i1 i2 (far_out c2.rising i2 p0 (bend_slow h1 (by linarith) p0) (bend_fast h2 (by linarith) p0)) fun q => ?_
+  refine skew_by_turns c1.rising c2.rising i1 i2 (far_out c2.rising i2 p0 (bend_goes_slow h1 (by linarith) p0) (bend_fast h2 (by linarith) p0)) fun q => ?_
   have same : mom (bend w₁ t₁) 1 / √(mom (bend w₁ t₁) 2 - mom (bend w₁ t₁) 1 ^ 2) = mom (bend w₂ t₂) 1 / √(mom (bend w₂ t₂) 2 - mom (bend w₂ t₂) 1 ^ 2) := by
     have := congrArg Inv.inv e; rwa [spread, spread, inv_div, inv_div] at this
   have q' : TurnsFrom 1 (3 + 1) (fun s => (√(mom (bend w₁ t₁) 2 - mom (bend w₁ t₁) 1 ^ 2))⁻¹ * bend w₁ t₁ s - (√(mom (bend w₂ t₂) 2 - mom (bend w₂ t₂) 1 ^ 2))⁻¹ * bend w₂ t₂ s) (Ioi 0) :=
