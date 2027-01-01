@@ -286,8 +286,10 @@ def test_no_law_is_nearer_than_the_answer(name, kind):
         plane = proof._Plane(proof.windowed_points(dist, *seen))
         if answer.exists is None:
             # as near as a limit is a member well away from it
+            assert answer.limit
             limit = proof.lowest(plane.points)
-            assert min(limit.at) == 0
+            if min(limit.at) > 0:
+                continue
             near = optimize.minimize_scalar(
                 lambda h: plane.squares(h, limit.at[1] + 0.05),
                 bounds=(0.0, 2 * limit.at[0]),
@@ -669,15 +671,22 @@ def test_bounds_hold_over_rectangles_of_any_size(name, kind):
             assert np.all(least[0] - 1e-9 <= F) and np.all(F <= most[0] + 1e-9)
 
 
+@pytest.mark.parametrize("far", [False, True])
 @pytest.mark.parametrize("name", ["Weibull", "Gumbel", "GumbelLEV"])
-def test_the_derivatives_are_bounded_next_to_an_even_hazard(name):
-    """Also of points with a start beside others without."""
+def test_the_derivatives_are_bounded_next_to_an_even_hazard(name, far):
+    """Also of points with a start beside others without, and where a window
+    ends so far out that the hazard there is past the largest number."""
     mp = pytest.importorskip("mpmath")
     names = ["Weibull", "Gumbel", "GumbelLEV"]
-    rng, d = np.random.default_rng([32, names.index(name)]), 1e-12
+    rng, d = np.random.default_rng([32, names.index(name), far]), 1e-12
     with mp.workdps(50), np.errstate(all="ignore"):
         for _ in range(300):
             plane = _some_plane(rng, name, "two")
+            if far:
+                b = plane.points.b * 10 ** rng.uniform(
+                    1, 4, plane.points.b.size
+                )
+                plane = proof._Plane(plane.points._replace(b=np.abs(b)))
             y, a, b = plane.points.y, plane.points.a, plane.points.b
             low = np.exp(rng.uniform([-5, -5], [3, 2]))
             high = low * np.exp(rng.random(2))
@@ -708,7 +717,8 @@ def test_the_derivatives_are_bounded_next_to_an_even_hazard(name):
                 (f[0, 1] + f[0, -1] - twice) / d**2,
             ]
             for value, (least, most) in zip(map(float, wanted), one + two):
-                assert np.isfinite([least, most]).all()
+                # (far out the range can be of all numbers)
+                assert np.isfinite([least, most]).all() or far
                 near = 1e-7 * (1 + abs(value))
                 assert least[0, i] - near <= value <= most[0, i] + near
 
@@ -858,3 +868,59 @@ def test_a_height_without_an_end_is_cut_by_the_slope_too():
     found = proof.answer(sp.Weibull, seen)
     assert found.exists is True
     assert found.squares == pytest.approx(0.43399, abs=1e-4)
+
+
+NEW_ONE = {"tl": [0, 6.821, 6.821, 2.204, 2.204, 2.204]}
+
+
+def test_a_limit_that_hides_the_rest_is_still_warned_of():
+    """The lowest known has the unit watched from new failing at once and an
+    even hazard for the others. The fit came back without a word."""
+    x = [1.642, 7.898, 7.721, 2.349, 2.277, 2.362]
+    with pytest.warns(UserWarning, match="without a late entry .tl. failing"):
+        model = sp.Weibull.fit(x, how="MSE", **NEW_ONE)
+    assert model.maximum_exists is None
+
+
+def test_it_is_given_up_early_where_that_limit_is_the_lowest():
+    x = [0.669, 1.857, 1.89, 1.719, 1.905, 1.943]
+    x += [9.717, 9.319, 9.751, 9.118, 9.748]
+    tl = [-INF] + [1.675] * 5 + [8.878] * 5
+    tr = [1.357] + [INF] * 5 + [9.835] * 5
+    plane = proof._Plane(
+        proof.windowed_points(sp.Gumbel, *points_of(x, tl=tl, tr=tr))
+    )
+    work, look = [], proof._look
+
+    def counted(*args):
+        work.append(look(*args))
+        return work[-1]
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(proof, "_look", counted)
+        assert proof.lowest(plane.points) is None
+    assert sum(done for _, done in work) < 2e5
+
+
+@pytest.mark.parametrize("end", [300, 1000, 1e6])
+def test_an_end_far_out_changes_nothing(end):
+    """The bends were once lost where the hazard at the end is infinite, and
+    the look ran out of work."""
+    x = [100.03, 97.69, 93.65, 91.81, 101.04, 101.78, 99.86, 100.54]
+    seen = points_of(x, tr=end)
+    found = proof.answer(sp.Gumbel, seen)
+    assert found.exists is True
+    np.testing.assert_allclose(found.params, [100.02156897, 3.11528779])
+
+
+def test_the_bottom_of_a_steep_valley_is_reached():
+    """Where ``h`` is large the steps are along its log."""
+    x = [1.0, 20.0, 20.5, 21.0, 21.4, 21.8]
+    points = proof.windowed_points(sp.Gumbel, *points_of(x, tl=0.5, tr=40))
+    plane, best = proof._Plane(points), proof.lowest(points)
+    h, beta = best.at
+    assert best.alone and h > 1 and beta > 5
+    for by in (0.5, 0.8, 1.25, 2.0):
+        # (along the valley, and off it)
+        there = proof._polished(plane, (h**by, beta * by))
+        assert plane.squares(*there) <= best.value * (1 + 1e-9)

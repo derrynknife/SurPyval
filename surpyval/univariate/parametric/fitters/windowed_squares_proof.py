@@ -117,6 +117,29 @@ def _bend(t: _Array) -> _Array:
     return np.where(t < 0.1, near, np.where(np.isinf(t), 0.0, out))
 
 
+def _by_slope(t: _Array) -> _Array:
+    """``t`` times ``_slope``: 0 at 0, falling to -1."""
+    with np.errstate(all="ignore"):
+        return np.where(t > 1e3, -1.0, t * _slope(t))
+
+
+def _by_bend(t: _Array) -> _Array:
+    """``t^2`` times ``_bend``: 0 at 0, rising to 1."""
+    with np.errstate(all="ignore"):
+        return np.where(t > 1e3, 1.0, t**2 * _bend(t))
+
+
+def _over(h: _Array, rho: _Array, power: int) -> _Array:
+    """``rho k'(h rho)`` for the power 1, and ``rho^2 k''(h rho)`` for 2, with
+    ``k`` being ``_log_share``, also where ``rho`` is past the largest
+    number."""
+    of, by = (_slope, _by_slope) if power == 1 else (_bend, _by_bend)
+    with np.errstate(all="ignore"):
+        t = np.where(h == 0, 0.0, h * rho)
+        near = rho**power * of(t)
+        return np.where(t > 1.0, by(t) / h**power, near)
+
+
 # -- numbers known to lie between two others ----------------------------------
 
 
@@ -576,18 +599,27 @@ class _Plane:
             r1, r2 = self._slopes(beta[0], beta[1], to)
             rho = np.exp(logs[0]), np.exp(logs[1])
             D = h[0] * rho[0], h[1] * rho[1]
-            k1 = _slope(D[0]), _slope(D[1])
-            k2 = _bend(D[1]), _bend(D[0])
-            # D k'(D) falls from 0 to -1
-            Dk1 = D[1] * k1[1], D[0] * k1[0]
-            DDk2 = _times(_square(D), k2)
+            # t k'(t) falls from 0 to -1 and t^2 k''(t) rises from 0 to 1, and
+            # so they do where rho is past the largest number
+            Dk1 = _by_slope(D[1]), _by_slope(D[0])
+            DDk2 = _by_bend(D[0]), _by_bend(D[1])
+            # rho k'(h rho) falls with rho and rises with h, and
+            # rho^2 k''(h rho) the other way round
+            by_h = (
+                _over(h[0], rho[1], 1),
+                _over(h[1], rho[0], 1),
+            )
+            by_hh = (
+                _over(h[1], rho[0], 2),
+                _over(h[0], rho[1], 2),
+            )
             squared = _square(r1)
             parts.append(
                 (
-                    _times(rho, k1),
+                    by_h,
                     _plus(_times(Dk1, r1), r1),
-                    _times(_square(rho), k2),
-                    _times(_times(rho, r1), _plus(k1, _times(D, k2))),
+                    by_hh,
+                    _times(r1, _plus(by_h, _times(h, by_hh))),
                     _plus(
                         _times(Dk1, _plus(squared, r2)),
                         _times(DDk2, squared),
@@ -690,15 +722,28 @@ class Lowest(NamedTuple):
     from_limits: bool = False
 
 
+#: From here on the square of ``h`` is past the numbers of the computer
+_FAR_OUT = 1e150
+
+
 def _polished(plane: _Plane, at: "tuple[float, float]") -> _Array:
     """``at`` moved to the bottom of its valley in the closed quarter plane."""
     now = np.array(at, dtype=float)
     free = np.array([True, plane.points.only is None])
     value = plane.squares(*now)
     for _ in range(100):
+        if now[0] > _FAR_OUT:
+            break
         sides = tuple((now[k : k + 1],) * 2 for k in (0, 1))
         _, slope, bends = (v[0] for v in plane.slopes(*sides))
         H = np.array([[bends[0], bends[2]], [bends[2], bends[1]]])
+        # (the valley of steep laws is straight in the log of h)
+        by_log = now[0] > 1.0
+        if by_log:
+            scale = np.array([now[0], 1.0])
+            H = H * np.outer(scale, scale)
+            slope = slope * scale
+            H[0, 0] += slope[0]
         moves = free & ~((now <= 0) & (slope >= 0))
         if not np.any(moves) or not np.all(np.isfinite(H)):
             break
@@ -712,13 +757,19 @@ def _polished(plane: _Plane, at: "tuple[float, float]") -> _Array:
             step = np.zeros(2)
             step[moves] = unit * (turn @ ((turn.T @ down) / by))
             there = np.maximum(now - step, 0.0)
+            if by_log:
+                there[0] = now[0] * np.exp(np.clip(-step[0], -30.0, 30.0))
             # (a long step is one that the slopes say nothing about)
-            there = np.minimum(there, 8.0 * now + 1.0)
+            most = 8.0 * now + 1.0
+            if by_log:
+                most[0] = np.inf
+            there = np.minimum(there, most)
             next_value = plane.squares(*there)
             if next_value < value:
                 better = True
                 break
-            damped = max(4.0 * damped, 1e-3)
+            least = float(np.min(np.maximum(np.abs(sizes), 1e-9)))
+            damped = max(4.0 * damped, min(least, 1e-3))
         if not better:
             break
         moved = np.max(np.abs(there - now) / (1e-300 + np.abs(there)))
@@ -1074,6 +1125,11 @@ def lowest(
         now = np.where(now < _AT_A_LIMIT, 0.0, now)
         beside = _beside_a_limit(plane, now)
         best = plane.squares(*now)
+        if now[0] > _FAR_OUT:
+            return None
+        if now[0] > 100.0 and _at_once_beside_even(points) <= best:
+            # (the laws come down to that limit ever further out)
+            return None
         half, loss = _valley(plane, now)
         more = max(_MORE * best, _NOTHING)
         if not loss <= more:
@@ -1107,6 +1163,38 @@ def lowest(
         if not plane.squares(*lower) < best:
             return None
         now = lower
+
+
+def _along_a_side(plane: _Plane, side: int) -> "tuple[float, float]":
+    """About the least sum of squares of the limits with ``h`` (0) or ``beta``
+    (1) at 0, and the other number there."""
+    least, at, low, high = np.inf, 0.0, -4.0, 8.0
+    for _ in range(12):
+        # (each time around the lowest of the last)
+        other = np.logspace(low, high, 65)
+        sides = [other, other]
+        sides[side] = np.zeros(other.size)
+        F = plane.chance(*sides)
+        value = plane.least(F, F)
+        k, by = int(np.argmin(value)), (high - low) / 64
+        if value[k] < least:
+            least, at = float(value[k]), float(other[k])
+        middle = low + k * by
+        low, high = middle - 1.5 * by, middle + 1.5 * by
+    return least, at
+
+
+def _at_once_beside_even(points: Windowed) -> float:
+    """About the least sum of squares where points without a start fail at once
+    beside an even hazard of the others; infinite where there are not both."""
+    lone = np.isneginf(points.a)
+    if points.only is not None or np.all(lone) or not np.any(lone):
+        return np.inf
+    p, w = points.p, points.weight
+    rest = points.rest + float((1.0 - p[lone]) ** 2 @ w[lone])
+    some = {k: getattr(points, k)[~lone] for k in ("y", "p", "a", "b")}
+    others = points._replace(weight=w[~lone], rest=rest, **some)
+    return _along_a_side(_Plane(others), 1)[0]
 
 
 def _off_the_limits(plane: _Plane, best: float) -> bool:
@@ -1162,10 +1250,6 @@ def _line_is_above(plane: _Plane, floor: float, along: int) -> bool:
 # -- the answer ---------------------------------------------------------------
 
 
-#: How it is said that a limit is the least known, and may be the least
-AT_A_LIMIT = "the least known is a limit, "
-
-
 class Answer(NamedTuple):
     """What a look over every law and every limit says."""
 
@@ -1179,6 +1263,9 @@ class Answer(NamedTuple):
     #: parameters, and the most that it can be above the least there is
     squares: float = np.inf
     short_by: float = np.inf
+    #: That limit, to follow "a law with", where it may be the least but that
+    #: was not shown: a fit that is not below it runs towards it
+    limit: str = ""
 
 
 def _limit(points: Windowed, h: float, beta: float) -> str:
@@ -1246,20 +1333,33 @@ def answer(dist: Any, seen: Any, most: int = _MOST) -> "Answer | None":
             return Answer(False, what, None, points.rest, 0.0)
     found = lowest(points, most=most)
     if found is None:
-        return Answer(None, "whether another law is lower was not settled")
+        why = "whether another law is lower was not settled"
+        least = _at_once_beside_even(points)
+        if not np.isfinite(least):
+            return Answer(None, why)
+        who = "the units without a late entry (tl) failing at once"
+        if points.turned:
+            who = "the units without an end (tr) never failing"
+        what = f"{who}, and {_limit(points, 1.0, 0.0)} for the others"
+        return Answer(None, why, None, least, limit=what)
     h, beta = found.at
     if min(h, beta) <= 0:
         what = _limit(points, h, beta)
         if found.alone:
             return Answer(False, what, None, found.value, found.loss)
-        return Answer(None, AT_A_LIMIT + what, None, found.value)
+        why = f"the least known is a limit, {what}"
+        return Answer(None, why, None, found.value, limit=what)
     params = _Plane(points).params(h, beta)
     if not np.all(np.isfinite(params)) or np.any(params == 0) and points.logs:
         return Answer(None, "the best is out of the reach of the numbers")
     if found.alone or found.from_limits:
         return Answer(True, "", params, found.value, found.loss)
-    why = "another law, or a limit, is as low to nine digits"
-    return Answer(None, why, params, found.value, found.loss)
+    why, what = "another law, or a limit, is as low to nine digits", ""
+    for side in (0, 1) if points.only is None else ():
+        least, at = _along_a_side(_Plane(points), side)
+        if least <= found.value * (1.0 + 1e-9) + _NOTHING:
+            what = _limit(points, *((0.0, at) if side == 0 else (at, 0.0)))
+    return Answer(None, why, params, found.value, found.loss, what)
 
 
 #: How far the squares of a fit can be above those of the look's best, as

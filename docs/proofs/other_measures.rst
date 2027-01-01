@@ -1878,9 +1878,13 @@ are bounded by 1. Where :math:`h` is above 1 and :math:`\beta` large, :math:`m` 
 to rise from the side where a limit lies, is left out, and the others are
 halved until each is done. So with the lowest law found goes whether it is a member or a limit,
 that no other is as low, and how far the one found can be from the bottom. If the work allowed is used
-up first, the answer is "not known". So it is where the lowest law is a step, or where points
-without a start fail at once beside an even hazard, as no such rectangle is known around these, and
-where such a limit is as low as the lowest member to the last digit: the cuts would go on without end.
+up first, the answer is "not known". So it is where the lowest law is a step,
+as no such rectangle is known around it. It can be so too, whichever law is the lowest, where points without a
+start stand beside others with one. Far out in :math:`h` and next to :math:`\beta = 0` the first fail at once and
+the others can have any even hazard, so that 1 bounds :math:`S` there by the first points alone, however often the
+rectangle is cut. If that bound is below the lowest :math:`S` met, the answer is "not known". It is also where a limit
+is as low as the lowest member to the last digit, as the cuts would go on without end, and where the lowest member
+has an :math:`h` past :math:`10^{150}`, whose square is past the numbers of the computer.
 It is also "not known" where the lowest law is a limit from which :math:`S` has no slope towards the members. So
 it can be where one unit is watched from new and fails before the others come in, and those have both a start and an end. Its
 cumulative hazard is then put at 1 by the count of the units at risk, and with :math:`\beta = 0` and :math:`h = 1` the slope of
