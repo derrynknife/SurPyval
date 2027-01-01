@@ -47,6 +47,11 @@ Solution" are called *P.Lemma 1*, *P.Theorem 2* and so on.
        and the best Gumbel (Theorem 11a)
      - all found, one by one (8 to 11b)
      - proven, where the highest peak is above the other two
+   * - Weibull with an offset, a shape of 1 or more, in windows (``tr``, or ``tl`` beside ranges)
+     - a finite upper limit wherever the cells close: the best of them, or a named limit
+       (Theorem 11h); for some data none (Theorem 11c)
+     - not counted
+     - worked out (Theorem 11h), or said not to be settled
    * - Weibull with an offset, a unit known to have failed before any failure at a known age, as on
        inspection data
      - where Theorem 10b holds, exactly when a peak is as high as the best Gumbel or higher
@@ -1247,6 +1252,430 @@ own shape is 1 or more it is the best of these, and ``fit(..., offset=True, solv
 that this is proven. As everywhere, that means to within a millionth in log-likelihood. (With units found failed or intervals a peak can have a
 shape below 1; then it is said only that none with a shape of 1 or more fits better.) Where the peak is not above both, or
 there is none, the better of the two is an upper limit that no such Weibull is above, and the fit names it.
+
+The best Weibull with a shape of 1 or more, in windows
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+With right truncation, and with late entry beside ranges, the peaks are not counted: there can be several at a
+held offset. What is found instead is the best law itself. The offsets and the shapes of 1 or more are covered
+by cells, the likelihood has a ceiling on each, and the cells are cut until every ceiling is at most a millionth
+above the law in hand. Theorems 11c to 11h are what that rests on. They are worked out here; Lean has not
+checked them.
+
+*The rows.* A row :math:`(l, p, q, r)` with the count or weight :math:`n > 0` is a unit that is seen only if it
+fails after :math:`l` and by :math:`r`, where :math:`-\infty \le l < r \le \infty`. Either it failed at the
+known age :math:`x`, :math:`l < x \le r`, an *exact* row; or it failed after :math:`p` and by :math:`q`,
+:math:`l \le p < q \le r`, a *range*. A unit still running at :math:`p` has :math:`q = r`. A range with
+:math:`p = l` and :math:`q = r` says nothing, and there is none. At least one :math:`x` or :math:`q` is finite,
+and :math:`e_0` is the least of them: *the first known age*. A cumulative hazard :math:`H` is continuous and
+does not fall, with :math:`H(-\infty) = 0` and :math:`H(\infty) = \infty`. With :math:`L, P, Q, R` its values at
+:math:`l, p, q, r`, and with :math:`h = H'`, the log-likelihood :math:`\ell` is the sum over the rows of
+:math:`n` times
+
+.. math::
+    :label: offset-window-rows
+
+    \text{exact:} \quad \log h(x) - (H(x) - L) - \log(1 - e^{-(R - L)}), \qquad
+    \text{range:} \quad - (P - L) + \log(1 - e^{-(Q - P)}) - \log(1 - e^{-(R - L)}) .
+
+The second is the log of :math:`(e^{-P} - e^{-Q}) / (e^{-L} - e^{-R})`, a chance, so it is at most 0; it is
+:math:`-\infty` where :math:`P = Q`. The last term of each is 0 where :math:`r = \infty`. The Weibull has
+:math:`H(t) = ((t - \gamma)_+ / \alpha)^\beta`. Its offset is before :math:`e_0`, or the row at :math:`e_0` has
+no chance, or, for an exact one, a density of 0 (at :math:`\gamma = e_0` with :math:`\beta = 1` the density is
+:math:`1 / \alpha`, and :math:`\ell` is at most its limit as :math:`\gamma \to e_0` from below).
+
+**Theorem 11c.** *An age* :math:`T` *explains a row if (1)* :math:`T \le l` *and* :math:`p = l`; *or (2)*
+:math:`l < T \le r` *and* :math:`p \le T \le q`, *or* :math:`T = x` *for an exact row; or (3)* :math:`T > r`
+*and* :math:`q = r`, *or* :math:`x = r` *for an exact row.*
+
+*(a) If one age explains every row and some row is exact, the likelihood over the Weibulls with an offset and a
+shape of 1 or more has no upper limit.*
+
+*(b) If an age that is none of the* :math:`l, p, q, r` *explains every row and no row is exact, the upper limit
+of* :math:`\ell` *over them is 0. It is reached exactly where* :math:`q = r` *on every row and the greatest*
+:math:`p` *is before* :math:`e_0`: *by every Weibull whose offset is from that* :math:`p` *on and before*
+:math:`e_0`.
+
+*(c) Let* :math:`n_e` *be the count of the exact rows with* :math:`x = r = e_0`, *and* :math:`n_h` *that of the
+ranges with* :math:`q = e_0 < r`. *If* :math:`n_e > n_h`, *the likelihood over them has no upper limit.*
+
+*Proof.* (a), (b) Take an offset :math:`\gamma` below :math:`T` and all the finite ages,
+:math:`\alpha = T - \gamma`, and let :math:`\beta \to \infty`. Then :math:`H(T) = 1`, :math:`H(t) \to 0` for
+:math:`t < T` and :math:`H(t) \to \infty` for :math:`t > T`. A range of (1) has the chance
+:math:`(1 - e^{-(Q - L)}) / (1 - e^{-(R - L)}) \ge 1 - e^{-(Q - L)}`. Here :math:`L \ge 1` and
+:math:`Q / L = ((q - \gamma) / (l - \gamma))^\beta \to \infty`, so :math:`Q - L \to \infty` and the chance tends
+to 1. One of (2) has at least :math:`e^{-P} - e^{-Q}`. As :math:`P` tends to 0, or to 1 if :math:`p = T`, and
+:math:`Q` to :math:`\infty`, or to 1 if :math:`q = T`, and not both are :math:`T`, this tends to 1,
+:math:`1 / e` or :math:`1 - 1 / e`, and to 1 if :math:`T` is neither. One of (3) has
+:math:`e^{-(P - L)} (1 - e^{-(R - P)}) / (1 - e^{-(R - L)})` with :math:`R \to 0` and :math:`P / R \to 0`, so it
+tends to 1. An exact row at :math:`x = T` adds at least :math:`\log h(T) - 1 = \log(\beta / (T - \gamma)) - 1`,
+and one of (3), as :math:`1 - e^{-(R - L)} \le R`, at least
+:math:`\log(h(x) / R) - R = \log(\beta / (r - \gamma)) - R`. Both go to :math:`\infty` as :math:`\log \beta`
+does. So with an exact row :math:`\ell \to \infty`, as the others stay above a number; that is (a). Without one,
+and with :math:`T` none of the ages, :math:`\ell \to 0`, and no :math:`\ell` is above 0. A range has the chance
+1 exactly if the law has nothing on :math:`(l, p]` and on :math:`(q, r]`. As :math:`\gamma < e_0 \le q`, it has
+something on :math:`(q, r]` if :math:`q < r`; so :math:`q = r`, then :math:`p > l`, and nothing on
+:math:`(l, p]` is :math:`p \le \gamma`. That is (b).
+
+(c) Take :math:`\beta = 1`, :math:`\alpha = 1`, and :math:`v = e_0 - \gamma \to 0`. So
+:math:`H(t) = (t - \gamma)_+`, and every age before :math:`e_0` has :math:`H = 0` in the end. An exact row with
+:math:`x = r = e_0` adds :math:`-v - \log(1 - e^{-v}) = \log(1 / v) + O(v)`. A range with :math:`q = e_0 < r`
+adds :math:`\log(1 - e^{-v})` less a number with a finite limit: :math:`-\log(1 / v) + O(1)`. One with
+:math:`q = r = e_0` has the chance 1 in the end. All other rows have a finite limit: an exact one the density 1
+and :math:`R > L` in the limit, and a range with :math:`q > e_0` has :math:`P < Q` there. So
+:math:`\ell = (n_e - n_h) \log(1 / v) + O(1)`. :math:`\blacksquare`
+
+*Coordinates.* Let :math:`m > e_0`, and let :math:`u > 0` be a unit of age. An age :math:`t` is written
+:math:`d = (t - m) / u`, so that :math:`d_0 < 0` is that of :math:`e_0`. A Weibull with :math:`\gamma < e_0` is
+given by
+
+.. math::
+
+    s = \frac u {m - \gamma} \in (0, s_\infty), \quad s_\infty = - \frac 1 {d_0}, \qquad b = s \beta, \qquad a = \beta \log \frac{m - \gamma} \alpha, \qquad H = e^{a + b\, y(d; s)},
+
+where :math:`y(d; s) = \int_0^d dv / (1 + s v) = \log(1 + s d) / s`, which is :math:`d` at :math:`s = 0`, and
+:math:`-\infty` where :math:`1 + s d \le 0`: there the offset is at the age or *past* it, and :math:`H = 0`. A
+shape of 1 or more is :math:`c = b - s \ge 0`. The density, for the unit :math:`u`, is
+:math:`h = e^{a + \log b + c\, y}`. At :math:`s = 0` the law is the Gumbel with :math:`H = e^{a + b d}`. As
+:math:`1 / (1 + s v)` falls in :math:`s` for :math:`v > 0` and rises for :math:`v < 0`, :math:`y(d; s)` *falls
+in* :math:`s` *for every* :math:`d \neq 0`. The *log of a stretch* from :math:`l` to :math:`t`,
+:math:`\log((H(t) - H(l)) / e^a)`, is, with :math:`w = b (y(t) - y(l)) > 0`,
+
+.. math::
+
+    \zeta = b\, y(t) + \log(1 - e^{-w}) , \qquad \text{and } b\, y(t) \text{ from the start, } H(l) = 0 .
+
+*The functions in it.* With :math:`z > 0` let :math:`\eta(z) = z / (e^z - 1)`, which falls from 1 to 0,
+:math:`\eta_2(z) = \eta (1 - z - \eta)` and :math:`\chi(z) = 1 - ((z / 2) / \sinh(z / 2))^2`, which rises from 0
+to 1. The derivative of :math:`\log(1 - e^{-z})` in :math:`\log z` is :math:`\eta`, that of :math:`\eta` is
+:math:`\eta_2`, and
+
+.. math::
+    :label: offset-window-chi
+
+    - \frac{d^2}{dx^2} \log(1 - e^{-x z}) = \frac{1 - \chi(x z)}{x^2} , \qquad \frac{\chi(x z)}{x^2} \le \frac{z^2}{12} .
+
+**Theorem 11d.** *(A ceiling on a cell.) Let* :math:`\Omega` *be a rectangle of points*
+:math:`\omega = (\omega_1, \omega_2)`, *and for* :math:`x > 0`
+
+.. math::
+
+    f(\omega, x) = N \log x + \varphi(\omega) + \sum_j n_j T_j \left( x e^{\zeta_j(\omega)} \right) ,
+
+*where each* :math:`T_j(z)` *is* :math:`- z`, :math:`\log(1 - e^{-z})` *or* :math:`- \log(1 - e^{-z})`, *each*
+:math:`n_j \ge 0`, *and* :math:`f` *is concave in* :math:`x` *at every* :math:`\omega`. *Let* :math:`\varphi`
+*and the* :math:`\zeta_j` *have a continuous gradient. Let* :math:`F = f(\cdot, 1)` *and*
+:math:`S = \partial f / \partial x` *at* :math:`x = 1`. *Take a point* :math:`\omega^0 \in \Omega`, *and put*
+:math:`D = \nabla F(\omega^0)`, :math:`S_0 = S(\omega^0)`, *and* :math:`\delta = \omega - \omega^0`. *Let*
+:math:`\mathcal K` *be a set of symmetric matrices (an interval for each entry), so that along every segment in*
+:math:`\Omega` *with the direction* :math:`\delta` *the second derivative of* :math:`F` *is, at all but finitely
+many points, a* :math:`\delta^{\mathsf T} K \delta` *with* :math:`K \in \mathcal K`. *Let*
+:math:`|\partial S / \partial \omega_i| \le \kappa_i` *on* :math:`\Omega`. *Let* :math:`\mu > 0` *and*
+:math:`\rho > 0` *be such that* :math:`- \partial^2 f / \partial x^2 \ge \mu` *for every*
+:math:`\omega \in \Omega` *and* :math:`x > 0` *with* :math:`|x - 1| \le \rho`.
+
+*(a) If* :math:`|S| \le \rho \mu` *on* :math:`\Omega`, *or* :math:`\rho \ge 1` *and* :math:`S \le \rho \mu`
+*there, then for every* :math:`\omega \in \Omega` *and* :math:`x > 0`
+
+.. math::
+    :label: offset-window-top
+
+    f(\omega, x) \le F(\omega^0) + \max_{\omega \in \Omega, \, K \in \mathcal K} \left\{ D \cdot \delta + \tfrac12 \delta^{\mathsf T} K \delta + \frac{(|S_0| + \kappa_1 |\delta_1| + \kappa_2 |\delta_2|)^2}{2 \mu} \right\} .
+
+*(b) If* :math:`S \le 0` *on* :math:`\Omega`, *then*
+:math:`f(\omega, x) \le F(\omega^0) + \max_{\omega, K} \{ D \cdot \delta + \tfrac12 \delta^{\mathsf T} K \delta \} + \max_\Omega (- S)`.
+
+*(c) The derivatives in it are, with* :math:`z_j = e^{\zeta_j}`, *sums over* :math:`j` *of* :math:`n_j` *times:
+for* :math:`T = - z`, :math:`- z \nabla \zeta` *in* :math:`\nabla F`,
+:math:`- z (\nabla \zeta \nabla \zeta^{\mathsf T} + \zeta'')` *in* :math:`F''`, :math:`- z` *in* :math:`S` *and*
+:math:`- z \nabla \zeta` *in* :math:`\nabla S`; *for* :math:`T = \log(1 - e^{-z})`, :math:`\eta \nabla \zeta`,
+:math:`\eta \zeta'' + \eta_2 \nabla \zeta \nabla \zeta^{\mathsf T}`, :math:`\eta` *and*
+:math:`\eta_2 \nabla \zeta`, *and minus these for the third kind; with* :math:`\nabla \varphi`,
+:math:`\varphi''`, :math:`N` *and 0 besides.*
+
+*Proof.* (a) Along the segment from :math:`\omega^0` to :math:`\omega` the slope of :math:`F` is the integral of
+its second derivative, so :math:`F(\omega) = F(\omega^0) + D \cdot \delta + \int_0^1 (1 - t) F_2(t) \, dt` with
+:math:`F_2(t)` its second derivative in :math:`t` at :math:`\omega^0 + t \delta`, and the integral is at most
+half of the greatest :math:`\delta^{\mathsf T} K \delta`. Likewise
+:math:`|S(\omega)| \le |S_0| + \sum \kappa_i |\delta_i|`. It is left that
+:math:`\sup_x f(\omega, x) - F(\omega) \le S^2 / (2 \mu)`. Put :math:`g(x) = f(\omega, x)`. For
+:math:`|x - 1| \le \rho`, :math:`g(x) \le g(1) + S (x - 1) - \tfrac12 \mu (x - 1)^2 \le g(1) + S^2 / (2 \mu)`.
+If :math:`S \ge 0`, :math:`g'(1 + \rho) \le S - \mu \rho \le 0`, and as :math:`g` is concave it does not rise
+after :math:`1 + \rho`, nor is it above :math:`g(1)` before 1. If :math:`S < 0` it is not above :math:`g(1)`
+after 1. Before 1, either :math:`\rho \ge 1`, and all :math:`x \in (0, 1)` are within :math:`\rho`; or
+:math:`g'(1 - \rho) \ge S + \mu \rho \ge 0`, and :math:`g` is no higher before :math:`1 - \rho` than there. (b)
+As :math:`g` is concave, :math:`g(x) \le g(1) + S (x - 1)`, which is at most :math:`g(1) - S` for :math:`x > 0`
+and :math:`S \le 0`. (c) is the chain rule, with what is said of :math:`\eta` above. :math:`\blacksquare`
+
+*How it is used.* A cell is :math:`s_1 \le s \le s_2`, :math:`e_1 \le e \le e_2`, with :math:`c = e (A + B s)`,
+:math:`A + B s \ge 0` there, and :math:`\omega = (s, e)`. The scale is :math:`e^a = x \, e^{P(\omega)}` for a
+plane :math:`P(\omega) = a_0 + a_s s + a_e e`, *any* plane: the theorem is true of each, and the one that
+follows the best scale to first order gives a low ceiling. So :math:`e^{\zeta_j}` of the theorem is :math:`e^P`
+times a stretch, and :math:`\varphi = \sum n (P + \log b + c\, y(x))` over the exact rows. :math:`\ell` is
+concave in :math:`x`: see :doc:`counting_peaks`, Theorem 2, or the next line. By :eq:`offset-window-chi`
+:math:`- \partial^2 f / \partial x^2` is the sum over the rows of
+
+- :math:`n / x^2` for an exact row with :math:`r = \infty`, and :math:`n \chi(x z_2) / x^2` for one in a window
+  with :math:`R - L = x z_2`;
+- :math:`n (1 - \chi(x z_1)) / x^2` for a range with :math:`q < r = \infty` and :math:`Q - P = x z_1`, and
+  :math:`n (\chi(x z_2) - \chi(x z_1)) / x^2` for one with :math:`r < \infty`; a unit running on without a
+  window's end adds 0.
+
+All are at least 0, as :math:`z_1 \le z_2` and :math:`\chi` rises; that is where concavity comes from, and it is
+what the rows of the next theorem have to keep. :math:`\mu` is the sum of the least of each over the cell and
+:math:`|x - 1| \le \rho`. The same can be done with :math:`e^a / b` in the place of :math:`e^a`, *the hazard's
+own multiplier*: :math:`\varphi` is then without :math:`\log b` and every :math:`\zeta` has :math:`- \log b`
+more. That keeps the numbers small as :math:`b \to 0`.
+
+**Theorem 11e.** *(Ages that the offset passes.) (a) For* :math:`0 \le L \le P < Q \le R \le \infty`
+
+.. math::
+
+    \frac{e^{-P} - e^{-Q}}{e^{-L} - e^{-R}} \le \frac{1 - e^{-Q}}{1 - e^{-R}} \le 1 \qquad \text{and} \qquad \frac{e^{-P} - e^{-Q}}{e^{-L} - e^{-R}} \le e^{-(P - L)} ,
+
+*and the left side rises with* :math:`L` *up to* :math:`P` *and with* :math:`Q` *up to* :math:`R`. *The term of
+an exact row in* :eq:`offset-window-rows` *rises with* :math:`L` *up to* :math:`H(x)`, *and is at most itself
+without* :math:`- (H(x) - L)`.
+
+*(b) On a cell let* :math:`V` *be a set of ages, and for* :math:`t \in V` *let*
+:math:`\hat H(t) = e^{a + b\, y(t; s_1)}`. *Then* :math:`H(t) \le \hat H(t)` *for every* :math:`s \ge s_1`. *So*
+:math:`\ell` *is at most what it is when, in this order,*
+
+- :math:`L` *is* :math:`\hat L` *where* :math:`l \in V`, *and 0 where the offset is past* :math:`l` *all over
+  the cell;*
+- *a range with* :math:`p \in V`, *or with the offset past* :math:`p` *all over the cell, or with*
+  :math:`l \in V` *and not* :math:`\hat L < P` *all over it, has* :math:`L = P = 0`, *and is left out if*
+  :math:`q = r`;
+- *an exact row with* :math:`x \in V` *has* :math:`c\, y(x; s_1)` *for* :math:`c\, y(x; s)`; *and the*
+  :math:`- (H(x) - L)` *of a row with* :math:`x \in V`, *or with* :math:`l \in V` *and not*
+  :math:`\hat L < H(x)` *all over the cell, is left out;*
+- :math:`Q` *is* :math:`\hat Q` *where* :math:`q \in V`,
+
+*provided that, for each row with* :math:`r < \infty` *that is not left out,* :math:`r \notin V`,
+:math:`\hat L < R` *all over the cell if* :math:`l \in V` *and the row is exact, and* :math:`\hat Q \le R` *all
+over it if* :math:`q \in V` *and* :math:`q < r`. *The sum is then of the kind of Theorem 11d: where every age
+that the offset reaches on the cell, without being past it all over, is in* :math:`V` *or is one of (c), the
+logs of its stretches are smooth, and it is concave in the scale.*
+
+*(c) Let* :math:`\beta = b / s \ge 2` *all over the cell, and let* :math:`l` *have* :math:`d_l < 0`. *With*
+:math:`W = (1 + s d_l)_+`, *the log of the stretch from* :math:`l` *to* :math:`t`, *on a cell on which the
+offset does not reach* :math:`t`, *is*
+
+.. math::
+
+    \zeta = B + \log(1 - \theta), \qquad B = b\, y(t; s), \quad \theta = W^\beta e^{-B} .
+
+*Where* :math:`\theta \le \bar\theta < 1` *it has a continuous gradient, also where the offset passes*
+:math:`l`, *and with* :math:`\sigma = W^{\beta - 2} e^{-B} / (1 - \theta)`, :math:`G = b\, y(l; s)` *and*
+:math:`\Delta_i = W (\partial_i B - \partial_i G)`
+
+.. math::
+
+    \partial_i \zeta = \partial_i B + \sigma W \Delta_i , \qquad \partial_{ij} \zeta = \partial_{ij} B + \sigma \left( W^2 \partial_{ij} B - W^2 \partial_{ij} G \right) - \frac \sigma {1 - \theta} \Delta_i \Delta_j ,
+
+*the* :math:`\sigma` *terms being 0 where* :math:`W = 0`. *All of it is bounded, as*
+:math:`W y(l; s) = W \log W / s`, :math:`W \partial_s y(l; s) = d_l / s - W \log W / s^2` *and*
+:math:`W^2 \partial_s^2 y(l; s) = - d_l^2 / s - 2 d_l W / s^2 + 2 W^2 \log W / s^3` *are.*
+
+*Proof.* (a) With :math:`A = e^L`, the left side is :math:`(A e^{-P} - A e^{-Q}) / (1 - A e^{-R})`, whose
+numerator rises and whose denominator falls with :math:`A`. Raise :math:`Q` and the numerator rises. So it is at
+most its value at :math:`L = P`, :math:`(1 - A' e^{-Q}) / (1 - A' e^{-R})` with :math:`A' = e^P \ge 1`. The
+derivative of that in :math:`A'` has the sign of :math:`e^{-R} - e^{-Q} \le 0`, so it is at most its value at
+:math:`A' = 1`; and :math:`Q \le R`. For the other, the left side is
+:math:`e^{-(P - L)} (1 - e^{-(Q - P)}) / (1 - e^{-(R - L)})` with :math:`Q - P \le R - L`. An exact row has
+:math:`L - \log(1 - e^{L - R})`, in which both parts rise with :math:`L`, and :math:`H(x) - L \ge 0`. (b)
+:math:`y(t; \cdot)` falls, and :math:`b \ge 0`, :math:`c \ge 0`. Each change is one of (a), or raises the log of
+a density. A range with :math:`\hat L < P` keeps :math:`L \le P` as :math:`L` is raised, and so an exact row;
+where that is not known, (a) allows :math:`L = P = 0` for a range, and for an exact row :math:`H(x) - L` is left
+out before :math:`L` is raised, after which the row has :math:`\log h - \log(1 - e^{L - R})`, which rises with
+:math:`L` while :math:`L < R`. After the changes a range has :math:`L \le P < Q \le R` again, so that
+:math:`Q - P \le R - L`, which is :math:`z_1 \le z_2`. An age at which :math:`1 + s d > 0` on the cell has a
+:math:`y` with all its derivatives; :math:`y(t; s_1)` does not change with :math:`s`. (c) :math:`e^G = W^\beta`,
+as :math:`b\, y(l; s) = (b / s) \log W`. Where :math:`W > 0`,
+:math:`\partial_i \theta = \theta (\partial_i G - \partial_i B) = - \theta \Delta_i / W`, and
+:math:`\partial_i (\theta / (1 - \theta)) = \partial_i \theta / (1 - \theta)^2`; put in
+:math:`\theta = W^2 (1 - \theta) \sigma`. The three products with :math:`W` are those of the derivatives of
+:math:`\log(1 + s d_l) / s`, and with them :math:`W \partial_i G` and :math:`W^2 \partial_{ij} G` are bounded.
+As :math:`W \to 0`, :math:`\sigma` stays bounded for :math:`\beta \ge 2`, so
+:math:`\partial_i \zeta - \partial_i B = \sigma W \Delta_i \to 0`, which is its value past :math:`l`, where
+:math:`\zeta = B`. :math:`\blacksquare`
+
+**Theorem 11f.** *(Large shapes.) Take offsets with* :math:`0 \le s_1 \le s \le s_2 \le s_\infty`,
+:math:`s < s_\infty`, *and a number* :math:`b_0 > 0`. *Let* :math:`g(d) = y(d; s_1)` *for* :math:`d \le 0` *and*
+:math:`y(d; s_2)` *for* :math:`d > 0`. *Every law has one place* :math:`T` *with* :math:`H(T) = 1`, *beyond its
+offset. Let* :math:`T_0` *be beyond* :math:`e_0` *and before every other age after* :math:`e_0`, *and let*
+:math:`J = (T_1, T_2]` *be a stretch of places with* :math:`T_0 \le T_1`, *or* :math:`J_0`, *the places from the
+offset to* :math:`T_2 = T_0`. *With* :math:`k = - \log(1 - 1 / e)`, *let*
+
+.. math::
+
+    \pi = 1 - e^{- b_0 (g(x) - g(l))} \ \text{or} \ 1 - e^{- b_0 (g(p) - g(l))} \quad (1 \text{ where } l = -\infty \text{ or the offset is past } l \text{ for all } s \ge s_1),
+
+*and let each row have the number* :math:`\tau`, *the fall* :math:`\phi \ge 0` *and the push* :math:`\psi \ge 0`
+*of the first of these that it meets:*
+
+- *exact,* :math:`x < T_1`, *with* :math:`r_1 = \min(T_1, r)` *and* :math:`\phi = g(r_1) - g(x)`:
+  :math:`\tau = \log b_0 - \log \pi + \lambda - b_0 \phi`, *and* :math:`k` *more if* :math:`r < \infty`, *where*
+  :math:`\lambda = \max_s (-\log(1 + s d_x))` *or, for* :math:`d_x < 0`,
+  :math:`\lambda = s_2 (y(r_1; s_1) - y(r_1; s_2) - g(x))`, :math:`y(r_1; s_1) - y(r_1; s_2)` *being raised to 0
+  if it is less;*
+- *exact,* :math:`x > T_2`: *with* :math:`z = \pi e^{b_0 (g(x) - g(T_2))}`, :math:`\psi = z - 1 + \eta(z)` *and*
+  :math:`\phi = \psi (g(x) - g(T_2))`,
+  :math:`\tau = \log b_0 - \log \pi + \max_s (- \log(1 + s d_x)) + \log \eta(z)`;
+- *on* :math:`J_0`, *exact,* :math:`x = e_0 < r`:
+  :math:`\tau = \log b_0 - \log \pi + k + \max_s (- \log(1 + s d_{T_0}))`, :math:`\phi = \psi = 0`; *the count
+  of these is* :math:`N_0`;
+- *exact otherwise:* :math:`\tau = \log b_0 - \log \pi + \max_s(- \log(1 + s d_x))`, :math:`\phi = \psi = 0`;
+- *a range with* :math:`q < T_1`, :math:`q < r`: *with* :math:`\phi_1 = g(\min(T_1, r)) - g(q)` *and*
+  :math:`z = e^{- b_0 \phi_1}`, :math:`\tau = \log(1 - e^{-z}) + k`, :math:`\phi = \eta(z) \phi_1`,
+  :math:`\psi = 0`;
+- *a range with* :math:`p > T_2`, :math:`p > l`: *with* :math:`z = \pi e^{b_0 (g(p) - g(T_2))}`,
+  :math:`\tau = - z`, :math:`\phi = z (g(p) - g(T_2))`, :math:`\psi = z`;
+- *any other:* :math:`\tau = \phi = \psi = 0`.
+
+*If* :math:`b_0 \sum n \phi \ge N_x`, *the count of the exact rows, and for* :math:`J_0` *also*
+:math:`b_0 \sum n \psi \ge s_2 N_0`, *then* :math:`\ell \le \sum n \tau` *for every law with such an* :math:`s`,
+:math:`b \ge b_0`, :math:`b \ge s` *and its place in* :math:`J`, *for a density in the unit* :math:`u`.
+
+*Proof.* As :math:`1 / (1 + s v)` is least at :math:`s_1` for :math:`v < 0` and at :math:`s_2` for
+:math:`v > 0`, :math:`y(t; s) - y(t'; s) \ge g(t) - g(t')` for :math:`t > t'`, with :math:`-\infty` for the
+:math:`y` of an age that is passed. Let :math:`G` stand for such a gap in :math:`y`.
+:math:`H(t) = e^{b (y(t) - y(T))}`. As :math:`H(x) - L = H(x) \pi_s` with
+:math:`\pi_s = 1 - e^{-b G(x, l)} \ge \pi` for :math:`b \ge b_0`, and :math:`h(x) = b H(x) / (1 + s d_x)`.
+
+*Exact,* :math:`x \le T`. :math:`\log H(x) = - b G(T, x)`. If :math:`r = \infty` the row adds at most
+:math:`\log b - \log(1 + s d_x) - b G(T, x)`. If :math:`r \ge T`, :math:`R - L \ge 1 - L \ge \pi_s`, and if
+:math:`r < T`, :math:`R - L \ge R \pi_s` with :math:`R = e^{- b G(T, r)} \le 1`. As
+:math:`1 - e^{-v} \ge (1 - 1 / e) v` for :math:`v \le 1`,
+:math:`- \log(1 - e^{-(R - L)}) \le k - \log \pi + b G(T, \min(T, r))`. So in all three cases it adds at most
+:math:`\log b - \log \pi + k' - \log(1 + s d_x) - b G(r_T, x)`, with :math:`r_T = \min(T, r)` and :math:`k' = k`
+or 0. For :math:`T \ge T_1`, :math:`G(r_T, x) \ge g(r_1) - g(x)`. For :math:`d_x < 0`,
+:math:`- \log(1 + s d_x) = - s\, y(x; s)`, and, as :math:`b \ge s` and :math:`y(r_T; s) \ge y(r_1; s)`,
+
+.. math::
+
+    - s\, y(x) - b G(r_T, x) = - (b - s) G(r_T, x) - s\, y(r_T) \le - (b - s) \phi - s\, y(r_1; s) \le - b \phi + s \left( g(r_1) - g(x) - y(r_1; s) \right) ,
+
+and :math:`g(r_1) - y(r_1; s) \le \max(y(r_1; s_1) - y(r_1; s_2), 0)`; the bracket is at least 0, so :math:`s_2`
+can stand for :math:`s`.
+
+*Exact,* :math:`x \ge T`. Let :math:`\xi = H(x) - L = \pi_s H(x)`. The row adds
+:math:`\log b - \log(1 + s d_x) - \log \pi_s + \log \xi - \xi - \log(1 - e^{-(R - L)})`, and as
+:math:`R - L \ge \xi` the last three are at most :math:`\log(\xi / (e^\xi - 1)) = \log \eta(\xi)`, which is at
+most 0 and falls in :math:`\xi`. For :math:`x > T_2 \ge T`, :math:`\xi \ge z`. An :math:`x` in :math:`J` is
+before or after :math:`T`; both bounds are at most :math:`\log b - \log \pi + \max(- \log(1 + s d_x))`, and
+:math:`k` more in the first if :math:`r < \infty`. (That :math:`k` is not needed: if :math:`x \le T` then
+:math:`\xi = H(x) - L \le 1`, and the row adds the same as in this case, as nothing in it used :math:`x \ge T`.)
+
+*Ranges.* By Theorem 11e (a) the chance is at most :math:`(1 - e^{-Q}) / (1 - e^{-R})` and at most
+:math:`e^{-(P - L)}`. For :math:`q < T`: if :math:`r \ge T` the first is at most
+:math:`(1 - e^{-Q}) / (1 - 1 / e)`; if :math:`r < T`, :math:`Q = \rho R` with :math:`\rho = e^{-b G(r, q)}`, and
+the log of :math:`(1 - e^{-\rho R}) / (1 - e^{-R})` has the slope :math:`(\eta(\rho R) - \eta(R)) / R \ge 0` in
+:math:`R`, so that it is at most its value at :math:`R = 1`. In both cases :math:`(1 - e^{-z'}) / (1 - 1 / e)`
+with :math:`z' = e^{-b G(r_T, q)} \le e^{-b \phi_1}`. For :math:`p > T`,
+:math:`P - L = \pi_s H(p) \ge \pi e^{b G(p, T_2)}`.
+
+*All* :math:`b \ge b_0`. Put :math:`b` for :math:`b_0` in the numbers :math:`\tau`, but for :math:`\pi`, which
+can stay: that is what was shown. The slope of :math:`\log b` is at most :math:`1 / b_0`. The others fall in
+:math:`b` at least as fast as :math:`\phi`: with :math:`z = \pi e^{b G}`, :math:`- \log \eta(z)` has the slope
+:math:`(z - 1 + \eta(z)) G` and :math:`z` the slope :math:`z G`, which both grow with :math:`b`; and with
+:math:`z = e^{-b \phi_1}`, :math:`- \log(1 - e^{-z})` has the slope :math:`\eta(z) \phi_1`, which grows as
+:math:`z` falls. So the sum has a slope of at most :math:`N_x / b_0 - \sum n \phi \le 0` for :math:`b \ge b_0`.
+
+*The places* :math:`J_0`. Let :math:`j = y(T_0) - y(T) \ge 0`. A row with :math:`x = e_0 < r` has
+:math:`r \ge T_0`. If :math:`x \le T`, by the line above it adds at most
+:math:`\log b - \log \pi + k - (b - s) G(T, x) - s\, y(T)`; if :math:`x > T`, at most
+:math:`\log b - \log \pi - s\, y(x)`, and :math:`y(x) \ge y(T)`. So at most
+:math:`\log b - \log \pi + k - \log(1 + s d_{T_0}) + s j`. Each row after :math:`T_0` has a gap to :math:`T` of
+:math:`j` more than to :math:`T_0`, and adds at least :math:`b j \psi` less, as the slopes above grow with the
+gap. So :math:`\ell \le \sum n \tau + j (s_2 N_0 - b_0 \sum n \psi)`, with :math:`\tau` at :math:`b`, and the
+last is at most 0. :math:`\blacksquare`
+
+The places :math:`J_0` and finitely many :math:`J`, the last with :math:`T_2 = \infty`, are all. So the greatest
+of their sums is a ceiling for the strip :math:`s_1 \le s \le s_2` and every :math:`b \ge b_0`.
+
+**Theorem 11g.** *(The corner.) Take the laws with* :math:`0 \le s \le s_2` *and* :math:`0 < b \le b_0`, *where
+the offset reaches none of the ages for these* :math:`s`.
+
+*(a) An exact row with* :math:`l = -\infty` *adds at most* :math:`\log b_0 - \log(1 + s d_x)`, *and 1 less if*
+:math:`r = \infty`; *one with* :math:`l > -\infty` *at most*
+:math:`\log(1 / (y(x; s) - y(l; s)) + b_0) - \log(1 + s d_x)`; *a range with* :math:`l = -\infty < p` *at most*
+:math:`\log(e^{b_0 (y(q; s) - y(p; s))} - 1)`, *and every range at most 0. So if an exact row, or a range with*
+:math:`p > -\infty`, *has* :math:`l = -\infty`, :math:`\ell \to -\infty` *as* :math:`b_0 \to 0` *and*
+:math:`s_2 \to 0`.
+
+*(b) If there is no such row, let* :math:`\kappa` *be the hazard's own multiplier,*
+:math:`H = \kappa\, e^{b y} / b`. *Then* :math:`H(t) \ge \kappa\, e^{- b_0 \max(-y(t; s), 0)} / b_0`. *If
+ranges* :math:`(-\infty, -\infty, q, \infty)` *of the count* :math:`n_1` *and units*
+:math:`(-\infty, p, \infty, \infty)` *of the count* :math:`n_2` *are among the rows,* :math:`|y| \le \bar y` *at
+all these* :math:`q` *and* :math:`p`, *and* :math:`0 \le \vartheta < 1`, *they add together at most*
+
+.. math::
+
+    n_1 \log \frac{n_1}{n_1 + n_3} + n_3 \log \frac{n_3}{n_1 + n_3} - \vartheta \sum n H(p) , \qquad n_3 = (1 - \vartheta) n_2 e^{- 2 b_0 \bar y} ,
+
+*the sum being over the units of* :math:`n_2`.
+
+*Proof.* (a) With :math:`l = -\infty` an exact row adds
+:math:`\log b - \log(1 + s d_x) + \log H(x) - H(x) - \log(1 - e^{-R})`, where :math:`\log H - H \le -1`, and
+:math:`\log H(x) - H(x) - \log(1 - e^{-R}) \le \log \eta(H(x)) \le 0` if :math:`r < \infty`. With
+:math:`l > -\infty` it is as in Theorem 11f, :math:`\log b - \log(1 + s d_x) - \log(1 - e^{-b G})` and at most 0
+more; and :math:`v / (1 - e^{-v}) \le 1 + v` at :math:`v = b G`. For the range put :math:`Q = (1 + \epsilon) P`,
+:math:`\epsilon = e^{b (y(q) - y(p))} - 1`. As :math:`R \ge Q` its chance is at most
+:math:`(e^{-P} - e^{-Q}) / (1 - e^{-Q}) \le \epsilon P e^{-P} / (1 - e^{-P}) = \epsilon\, \eta(P) \le \epsilon`.
+(b) :math:`e^{b y} / b` is at least :math:`e^{- b_0 \max(-y, 0)} / b_0` for :math:`b \le b_0`. For the second,
+let :math:`H_1` be the greatest :math:`H(q)`. Every :math:`H(p) \ge e^{-2 b_0 \bar y} H_1`. So the ranges and
+the share :math:`1 - \vartheta` of the others add at most :math:`n_1 \log(1 - e^{-H_1}) - n_3 H_1`, which is
+greatest at :math:`e^{-H_1} = n_3 / (n_1 + n_3)`. :math:`\blacksquare`
+
+With (b) a cell that :math:`b = 0` is on has a ceiling too: that of Theorem 11d in the multiplier
+:math:`\kappa`, where what a unit watched from the start lived through is held at that least hazard, :math:`n_2`
+is cut to its share :math:`\vartheta`, and the ranges that were watched from the start, or whose entry the
+offset passes, are left out, as by Theorem 11e (a) a range without its chance to have failed is higher.
+
+**Theorem 11h.** *(The best.) (a) Let the strips* :math:`[s^{k - 1}, s^k]` *cover* :math:`[0, s_\infty]`, *and
+let each have a* :math:`b^k` *so that* :math:`\ell \le M` *on it for every* :math:`b \ge b^k` *and every scale
+(Theorem 11f), and finitely many cells on which* :math:`\ell \le M` *for every scale (Theorems 11d, 11e and 11g)
+and which cover its points with* :math:`c \ge 0` *and* :math:`b < b^k`. *Then no Weibull with an offset and a
+shape of 1 or more has* :math:`\ell > M`. *If one of them has* :math:`\ell \ge M - \epsilon`, *none is above it
+by more than* :math:`\epsilon`.
+
+*(b) These laws are limits of such Weibulls, so if one of them has* :math:`\ell \ge M - \epsilon` *there are
+Weibulls as close to that as one likes, and none above it by more than* :math:`\epsilon`:
+
+- *the Gumbel* :math:`H = e^{a + b d}`, :math:`b > 0`, *as* :math:`s \to 0`;
+- *the Exponential from* :math:`e_0` *on,* :math:`H = \kappa (t - e_0)_+`, *as* :math:`s \to s_\infty` *with*
+  :math:`\beta = 1`;
+- *if* :math:`r < \infty` *for every exact row and every range with* :math:`q < r`, *as the scale runs off,*
+  :math:`a \to -\infty`: *the law that gives an age in* :math:`(l, r]` *the density* :math:`E' / (E(r) - E(l))`,
+  *where* :math:`E = (t - \gamma)_+^\beta`, *a power;* :math:`E = e^{b d}`, *growth by the same factor over
+  equal times; or* :math:`E = t`, *level, which is the limit of both. There units still running without a
+  window's end add 0.*
+
+*Proof.* (a) Every Weibull with :math:`\gamma < e_0` and :math:`\beta \ge 1` is a point
+:math:`0 < s < s_\infty`, :math:`c \ge 0` with a scale; one with :math:`\gamma \ge e_0` has
+:math:`\ell = -\infty` or is a limit of these. (b) At a held :math:`a` and :math:`b > 0`, every :math:`H(t)` and
+:math:`\log h(t)` is continuous in :math:`s` at 0. With :math:`\beta = 1`,
+:math:`H(t) = (t - \gamma)_+ / \alpha` and :math:`h = 1 / \alpha` are continuous in :math:`\gamma` at
+:math:`e_0`. (If a range ends at :math:`e_0` then the limit is :math:`-\infty`, and that law is not among the
+best.) With :math:`H = e^a E` and :math:`a \to -\infty`,
+:math:`(e^{-P} - e^{-Q}) / (e^{-L} - e^{-R}) \to (E(q) - E(p)) / (E(r) - E(l))` if :math:`r < \infty`, likewise
+for a density, and :math:`e^{-(P - L)} \to 1`. For :math:`E = t` take :math:`\beta = 1` and an offset before all
+the ages. :math:`\blacksquare`
+
+*In the program.* The level of a law is worked out with an allowance for rounding, and so is every ceiling. A
+first set of strips and cells is cut until (a) holds with :math:`M` at most :math:`8 \cdot 10^{-7}` above the
+law that a search has found; if a higher law turns up on the way the walk starts again from that. The search
+settles nothing, and a fit is said to be the best only by the ceilings. Next to a peak within a cell the ceiling
+of Theorem 11d is as far above the peak as the cell's width squared, and the cell about it closes at once; an
+offset about the age at which a unit entered takes the most cells. If the work allowed is not enough, that is
+said, and nothing else.
+
+*What is not covered.* Shapes below 1: where the first known age is that of an exact failure and no range ends
+by then, Theorem 5 says that the likelihood has no upper limit there; else nothing is said of them. How many
+peaks there are. Rows that one age explains, if none is exact and that age is an end of one of them. Exact
+failures at :math:`e_0` in windows that end there, if they are not more than the units found failed by then
+(:math:`n_e \le n_h` in Theorem 11c (c)). And data that take more work than is allowed.
 
 Mixtures of a one-parameter family
 ----------------------------------

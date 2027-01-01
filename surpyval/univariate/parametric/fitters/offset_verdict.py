@@ -37,6 +37,13 @@ from .offset_formula import formula_peak, short_of_the_peak
 from .offset_profile import Peak, highest_peak, is_read_here
 from .offset_proof import seen_from
 from .offset_shapes import SHAPES, Edge, best_edge
+from .offset_windows_best import (
+    LIMITS,
+    best_in_windows,
+    is_windowed,
+    level_at,
+    windowed_rows,
+)
 
 #: The law that each family tends to as its offset runs off
 _FAR = {
@@ -368,6 +375,8 @@ def check_offset(model: Any) -> MaximumCheck:
     model._ensure_surv_data()
     dist, data, hr = model.dist, model.surv_data, float(model.hr)
     at = np.append(float(model.gamma), np.asarray(model.params, dtype=float))
+    if family_of(dist) == "Weibull_" and is_windowed(data):
+        return check_in_windows(dist, data, hr, at)
     known = offset_verdict(dist, data, hr, (at[0], at[1:]))
     if known is None:
         return MaximumCheck.not_known(
@@ -384,6 +393,84 @@ def check_offset(model: Any) -> MaximumCheck:
             "offset before the first failure"
         )
     return check_of(dist, data, hr, known, at)
+
+
+#: What the best with a shape of 1 or more rests on for data in windows
+_IN_WINDOWS = ["11c", "11d", "11e", "11f", "11g", "11h"]
+
+
+def check_in_windows(
+    dist: Any, data: Any, hr: float, at: npt.NDArray
+) -> MaximumCheck:
+    """What is known of a Weibull's fit ``at`` an offset, a scale and a shape
+    on data with right truncation, or with late entry and ranges: how it
+    compares with the best of all with a shape of 1 or more
+    (:mod:`.offset_windows_best`).
+
+    Examples
+    --------
+    >>> from surpyval import Weibull
+    >>> x = [12, 15, 17, 18, 19, 20, 21, 22, 23, 25]
+    >>> tr = [20, 30, 32, 31, 34, 29, 35, 33, 37, 40]
+    >>> check = Weibull.fit(x, tr=tr, offset=True).maximum_check()
+    >>> check.status, check.region
+    ('proven', 'all offset Weibulls with a shape (beta) of 1 or more')
+    """
+    best = best_in_windows(dist, data, hr)
+    if best is not None and best.nothing:
+        return replace(
+            MaximumCheck.none(best.why), theorem=f"{_PAGE}: Theorem 11c"
+        )
+    if best is None or not best.settled:
+        more = "" if best is None else f": {best.why}"
+        return MaximumCheck.not_known(
+            "the best offset Weibull with a shape (beta) of 1 or more could "
+            f"not be settled on these data, which have windows{more}"
+        )
+    named, unit = _named(_IN_WINDOWS), mean_weight(data.n, data.w)
+    fit = level_at(windowed_rows(data), at, hr)
+    gap = max(best.most - float(fit.lo), 0.0)
+    higher = best.level - float(fit.hi)
+    why = (
+        "bounds on the likelihood over cells of every offset before the "
+        "first known failure and every shape of 1 or more, at any scale, "
+        f"leave nothing higher than {_words_of(best)}"
+    )
+    if at[0] >= np.min(windowed_rows(data).end):
+        return MaximumCheck.not_known(
+            f"{why}; the fit's offset is on the first known failure, or past "
+            "it, where its likelihood is not one to compare with that"
+        )
+    if gap <= PROVEN_WITHIN and at[2] >= 1:
+        if best.params is None:
+            why += ", and the fit is as good, to within a millionth"
+        found = MaximumCheck.proven(gap * unit, why, exists=None)
+        return replace(found, region=SHAPES, theorem=named)
+    if gap <= PROVEN_WITHIN:
+        return MaximumCheck.not_known(
+            f"{why}, and the fit, with a shape below 1 ({at[2]:.6g}), is more "
+            "likely than that; of shapes below 1 nothing is known"
+        )
+    if higher > PROVEN_WITHIN:
+        found = MaximumCheck.beaten(best.params, higher * unit, why)
+        return replace(found, theorem=named)
+    return MaximumCheck.not_known(
+        f"{why}; the fit is lower than that by {gap * unit:.3g} at most"
+    )
+
+
+def _words_of(best: Any) -> str:
+    """The best of the Weibulls with an offset, as the end of a sentence."""
+    if best.params is None:
+        return (
+            f"the best {LIMITS[best.name]}, which the best of these Weibulls "
+            "come as close to as one likes"
+        )
+    gamma, alpha, beta = best.params
+    return (
+        f"the one with gamma = {gamma:.6g}, alpha = {alpha:.6g} and beta = "
+        f"{beta:.6g}"
+    )
 
 
 def is_covered(dist: Any, data: Any, hr: float = 1.0) -> bool:

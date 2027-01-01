@@ -89,6 +89,11 @@ from surpyval.univariate.parametric.fitters.offset_proof import (
 from surpyval.univariate.parametric.fitters.offset_verdict import (
     offset_verdict,
 )
+from surpyval.univariate.parametric.fitters.offset_windows_best import (
+    IN_A_FIT,
+    best_in_windows,
+    is_windowed,
+)
 from surpyval.univariate.parametric.fitters.one_peak import prove_one_peak
 from surpyval.univariate.parametric.fitters.runaway import (
     runaway_coefficients,
@@ -2639,15 +2644,59 @@ def _peaks_of_none(
     if not known.peaks:
         # (one with a shape below 1 is not ruled out by a count above it)
         return search, None if known.least_shape else bool(known.rises)
+    at = np.append(known.gamma, known.params)
+    return _taken_to(model, fun, search, at), None
+
+
+def _taken_to(
+    model: "Parametric",
+    fun: Callable[..., Any],
+    search: _Search,
+    values: npt.NDArray,
+) -> _Search:
+    """``search`` at a peak of a likelihood with an offset that was found
+    another way: ``values`` are the offset and the parameters."""
     res = OptimizeResult(search.res)
     with np.errstate(all="ignore"):
-        u = info["transform"](np.append(known.gamma, known.params))
-        res.x = np.asarray(u, dtype=float)
+        res.x = np.asarray(model.fitting_info["transform"](values), float)
         res.fun = float(fun(res.x, True, False, False, True))
     if not (np.all(np.isfinite(res.x)) and np.isfinite(res.fun)):
-        return search, None
+        return search
     res.success = True
-    return _Search(res, search.optimizer, True), None
+    return _Search(res, search.optimizer, True)
+
+
+def _best_in_windows(
+    model: "Parametric", fun: Callable[..., Any], search: _Search
+) -> _Search:
+    """``search``, of a Weibull with an offset on data in windows that ran
+    off or ended without a peak, taken to the best with a shape above 1
+    (``fitters.offset_windows_best``) where that is found, and is a peak."""
+    info, data = model.fitting_info, model.surv_data
+    if (
+        model.lfp
+        or model.zi
+        or info["fixed_idx"]
+        or (search.verified and not search.runaway)
+        or not is_windowed(data)
+    ):
+        return search
+    kept = _ONE_FIT.get()
+    kept = {} if kept is None else kept
+    if "windows" not in kept:
+        kept["windows"] = best_in_windows(
+            model.dist, data, float(model.hr), IN_A_FIT
+        )
+    best = kept["windows"]
+    if best is None or not best.settled or best.params is None:
+        return search
+    if best.params[2] == 1.0:
+        # (a slope is left there: a shape below 1 is more likely next to it)
+        return search
+    found = _taken_to(model, fun, search, best.params)
+    if offset_has_no_ceiling(model.dist, data, None, False):
+        return found
+    return found if found.res.fun <= search.res.fun else search
 
 
 def _to_the_formula(
@@ -3281,6 +3330,7 @@ def _mle(model: "Parametric") -> Any:
         no_peak = None
         if offset and gap is None and not estimates_only_active():
             search, no_peak = _peaks_of_none(model, fun, search)
+            search = _best_in_windows(model, fun, search)
         proven = gap is not None
         if not proven and not on_an_end and no_peak is None:
             search = _at_a_known_peak(model, fun, search)
