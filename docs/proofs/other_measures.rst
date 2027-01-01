@@ -2707,7 +2707,7 @@ middle of their ranges, and* :math:`\delta_l` *half of each range.*
        [\rho_i \kappa'(D_i)] = \left[ \rho^+ \kappa'(h_0 \rho^+) , \; \rho^- \kappa'(h_1 \rho^-) \right] , \quad
        \left[ \frac{C_i + \psi(C_i)}{\sigma_i} \right] = \left[ \frac{h_0 \sigma^- + \psi(h_0 \sigma^-)}{\sigma^+} , \; \frac{h_1 \sigma^+ + \psi(h_1 \sigma^+)}{\sigma^-} \right] ,
 
-   :math:`[\sigma_i \kappa'(C_i)]` *likewise,* :math:`[e(x_i)_j]` *that of 3 for a passed cell, and* :math:`[(\log \sigma_i)_j]` *that of Theorem 46, 1, 2 and 4. One of the two numbers can be infinite: by* :math:`c` *where* :math:`s_0 = 0` *or* :math:`\lambda_0 = 0`, *and by* :math:`s` *where* :math:`s_0 = 0` *or*
+   :math:`[\sigma_i \kappa'(C_i)]` *likewise,* :math:`[e(x_i)_j]` *that of 3 for a passed cell, and* :math:`[(\log \sigma_i)_j]` *that of Theorem 46, 1, 2 and 4. In these products* :math:`0 \cdot \infty` *is 0. One of the two numbers, or both, can be infinite: by* :math:`c` *where* :math:`s_0 = 0` *or* :math:`\lambda_0 = 0`, *and by* :math:`s` *where* :math:`s_0 = 0` *or*
    :math:`\lambda_0 < s_1`. *(Only a shape below 1 makes it so: then* :math:`\zeta^{\beta - 1}` *has no bound as* :math:`s u_i \to 1`. *The others come of how the numbers are worked out.)*
 
 *Proof.* *1.* The proof of Theorem 41, 2 holds for any function with such second derivatives, with :math:`|y|^2 \le \nu` for 3. The law at :math:`(h, c, s)` with :math:`\lambda > 0` has one :math:`\eta` among those that the bound is for. All this is so inside the ranges. At a side of the cell where a start is just passed, or an age just reached, :math:`S^\circ` need not have slopes, and at :math:`\lambda = 0` there is no :math:`\tilde S`; but
