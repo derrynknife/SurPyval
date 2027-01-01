@@ -307,3 +307,22 @@ def test_what_is_not_looked_for():
     for model in (held, other):
         assert model.maximum_check().status == "not known"
     assert not offsets.is_taken(sp.Weibull, spaced(x=[3, 5, 8, 9]))
+
+
+def test_a_start_within_rounding_of_an_age_is_fitted():
+    """The two come out as one age, and the cells next to it have no number.
+    The fit had raised an error of the ranges: now nothing is said of these
+    cells, and the fit warns that the best it found is not verified."""
+    start = np.nextafter(8, 0)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        model = sp.Weibull.fit(
+            [3, 4, 5, 6.5, 8, 11],
+            tl=[1, 1, 1, 1, start, 2],
+            how="MPS",
+            offset=True,
+        )
+    said = [str(w.message) for w in caught]
+    assert len(said) == 1 and "did not reach a verified optimum" in said[0]
+    assert np.all(np.isfinite([model.gamma, *model.params]))
+    assert model.maximum_check().status == "not known"
