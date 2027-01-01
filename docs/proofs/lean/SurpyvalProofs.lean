@@ -178,3 +178,6 @@ import SurpyvalProofs.TruncatedTouch
 import SurpyvalProofs.TruncatedBeside
 import SurpyvalProofs.TruncatedCurves
 import SurpyvalProofs.TruncatedWeibull
+import SurpyvalProofs.OffsetWindowRows
+import SurpyvalProofs.OffsetWindowChances
+import SurpyvalProofs.OffsetWindowExplained
