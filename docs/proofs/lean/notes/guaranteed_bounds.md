@@ -1,5 +1,7 @@
 # guaranteed_bounds.rst: a bound that holds at least its level
 
+Read: READY at d95ee7651
+
 Theorems 1, 1a and 2, whole. All of it is about exact numbers, and about the region: nothing here covers rounding, the search for the ends of the region, or that a seed mixed with the data acts as a fresh draw.
 
 - **The units** are `i : ι`, independent: the law of what is seen of them is `Measure.pi`, the product of `unitLaw μ p θ₀ i`, which has the density `p θ₀ i` for the measure `μ i`. `h1` is the page's (1).

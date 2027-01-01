@@ -6,6 +6,9 @@ Bounds That Hold at Least Their Level
 .. What Lean has, written by scripts/proof_record.py: edit LEAN in
    surpyval/utils/theorems.py
 
+**Checked by Lean:** every theorem of this page. :doc:`/What Is Proven` says what that
+means.
+
 .. (the end of what Lean has)
 
 *In plain words.* A 95% likelihood-ratio bound holds the true value in about 95% of the tests that could have been run, and with few units in fewer. ``method="guaranteed"`` gives a bound that holds it in *at least* 95% of them, with any number of units. The price is its width: from 20 units on about twice that of the likelihood-ratio bound, and with five units four times for the log of a quantile.

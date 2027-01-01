@@ -800,6 +800,25 @@ _FROM_NOTES: "dict[str, dict[str, tuple[InLean, ...]]]" = {
             ),
         ),
     },
+    "proofs/guaranteed_bounds": {
+        "Theorem 1": (
+            _in_lean(
+                "guaranteed_region split_mean_le_one outside_of_cut "
+                "sum_judges",
+            ),
+        ),
+        "Theorem 1a": (
+            _in_lean(
+                "guaranteed_any_order mean_over_deals",
+            ),
+        ),
+        "Theorem 2": (
+            _in_lean(
+                "weibullRow_total weibullRow_pos guaranteed_weibull "
+                "guaranteed_weibull_any_order weibull_between",
+            ),
+        ),
+    },
     "proofs/logistic_solved": {
         "Theorem 1": (
             _in_lean(
