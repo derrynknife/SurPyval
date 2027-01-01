@@ -185,3 +185,4 @@ import SurpyvalProofs.OffsetWindowCeiling
 import SurpyvalProofs.OffsetWindowBest
 import SurpyvalProofs.OffsetWindowSmooth
 import SurpyvalProofs.OffsetWindowPassed
+import SurpyvalProofs.OffsetWindowCorner
