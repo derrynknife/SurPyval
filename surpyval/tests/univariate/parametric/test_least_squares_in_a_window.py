@@ -1210,3 +1210,56 @@ def test_a_fit_to_many_ages_is_the_best():
     for dist in (sp.Exponential, sp.Weibull):
         model = dist.fit(x, tl=1, how="MSE")
         assert model.maximum_check().status == "proven"
+
+
+@pytest.mark.parametrize(
+    "x, c, options",
+    [
+        # (no failure at all, and the one failure at the end of its window)
+        ([2.0, 4.0, 7.0], [1, 1, 1], dict(tr=9)),
+        ([2.9, 6.3, 8.6], [1, 1, 0], dict(tl=2.5, tr=8.6)),
+    ],
+)
+@pytest.mark.parametrize(
+    "name", ["Weibull", "Exponential", "Rayleigh", "Gumbel", "GumbelLEV"]
+)
+def test_points_that_are_all_0_have_a_limit(name, x, c, options):
+    """No law has a chance of 0 at an age inside its window: the fit tends to
+    one that has, or to as near as its family comes to it."""
+    with pytest.warns(UserWarning, match="No best"):
+        model = getattr(sp, name).fit(x, c=c, how="MSE", **options)
+    assert not model.maximum_exists
+
+
+@pytest.mark.parametrize("name", ["Weibull", "Gumbel", "Normal"])
+@pytest.mark.parametrize("n", [[20, 20, 1], [4, 1, 4], [1, 1, 1]])
+def test_ages_all_but_the_same_are_fitted_as_one(name, n):
+    """The fit, its limits and its check are all of the data with one age."""
+    dist, some = getattr(sp, name), dict(tl=0.15, how="MSE")
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        two = dist.fit([0.1 + 0.2, 0.3, 1], n=n, **some)
+        one = dist.fit([0.3, 1], n=[n[0] + n[1], n[2]], **some)
+    assert two.maximum_exists == one.maximum_exists
+    assert two.maximum_check().status == one.maximum_check().status
+    for model in (two, one):
+        seen = seen_points(dist, model.data, 0.0)
+        assert seen.x.tolist() == [0.3, 1]
+    # (not where that would take one out of its window, or make a range none)
+    late = points_of([0.1 + 0.2, 0.3, 1], tl=[0.3, 0.1, 0.1])
+    assert np.unique(late.x).size == 3
+
+
+@pytest.mark.parametrize("name", ["Exponential", "Rayleigh", "Weibull"])
+def test_failures_at_the_ends_of_their_windows_alone_are_refused(name):
+    """Every law is as near to them: the start of the search was returned."""
+    data = dict(x=[5, 5, 9, 9], tl=[1, 1, 6, 6], tr=[5, 5, 9, 9])
+    with pytest.raises(ValueError, match=f"say nothing of the {name}"):
+        getattr(sp, name).fit(**data, how="MSE")
+
+
+def test_a_steep_fit_to_many_ages_gives_no_warning_of_numpy():
+    x = np.r_[1 + np.random.default_rng(1).weibull(2, 510), 1e3, 1e4]
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", RuntimeWarning)
+        sp.Gumbel.fit(x, tl=0.5, how="MSE")
