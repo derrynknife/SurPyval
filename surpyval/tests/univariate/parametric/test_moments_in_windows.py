@@ -1,0 +1,338 @@
+"""``how="MOM"`` on units seen through windows (``tl``, ``tr``): each age is
+held against the law given its own window (``fitters.moments_in_windows``, and
+Theorems 37 to 39 of ``docs/proofs/other_measures.rst``)."""
+
+import warnings
+
+import numpy as np
+import pytest
+from scipy.integrate import quad
+
+import surpyval as sp
+from surpyval.univariate.parametric.fitters import moments_in_windows as solved
+from surpyval.univariate.parametric.fitters.moments_given_a_window import (
+    moments_given,
+)
+from surpyval.utils.no_maximum import NoFiniteMaximumError
+
+X = [3.0, 5.0, 8.0, 13.0, 6.0]
+OWN = {"tl": [0, 1, 2, 3, 1], "tr": [9, 20, 30, 40, 12]}
+NESTED = {"tl": [0, 1, 2, 3, 1], "tr": [90, 20, 30, 40, 12]}
+WINDOWS = {
+    "late": {"tl": 2},
+    "late, each its own": {"tl": [1, 2, 3, 4, 5]},
+    "an end": {"tr": 20},
+    "both": {"tl": 2, "tr": 30},
+    "each its own": OWN,
+    "one inside another": NESTED,
+}
+
+
+def _given(law, low, high, power):
+    """The mean power of an age of ``law`` inside a window, by quadrature."""
+    top = high if np.isfinite(high) else float(law.qf(1 - 1e-13))
+    low = max(low, float(law.dist.support[0]), float(law.qf(1e-13)))
+    parts = np.linspace(low, top, 9)
+    mass, whole = (
+        sum(
+            quad(
+                lambda x: float(law.df(x)) * x**k, a, b, epsabs=0, limit=200
+            )[0]
+            for a, b in zip(parts, parts[1:])
+        )
+        for k in (0, power)
+    )
+    return whole / mass
+
+
+def _ends(**given):
+    tl = np.broadcast_to(given.get("tl", -np.inf), len(X))
+    tr = np.broadcast_to(given.get("tr", np.inf), len(X))
+    return tl, tr
+
+
+# -- the equations -----------------------------------------------------------
+
+TWO = ("Weibull", "Gamma", "LogLogistic", "Normal", "Gumbel", "GumbelLEV")
+TWO += ("Logistic", "InverseGaussian", "BirnbaumSaunders")
+
+
+@pytest.mark.parametrize("where", WINDOWS)
+@pytest.mark.parametrize("name", TWO)
+def test_the_moments_inside_the_windows_are_those_of_the_ages(name, where):
+    if name == "LogLogistic" and "tr" not in WINDOWS[where]:
+        pytest.skip("its far tail is too heavy for this check")
+    model = getattr(sp, name).fit(X, how="MOM", **WINDOWS[where])
+    for power in (1, 2):
+        got = [_given(model, *w, power) for w in zip(*_ends(**WINDOWS[where]))]
+        want = np.mean(np.power(X, power))
+        assert np.mean(got) == pytest.approx(want, rel=1e-6)
+
+
+@pytest.mark.parametrize("name", ["Exponential", "Rayleigh"])
+@pytest.mark.parametrize("where", WINDOWS)
+def test_one_parameter_has_the_mean(name, where):
+    model = getattr(sp, name).fit(X, how="MOM", **WINDOWS[where])
+    got = [_given(model, *w, 1) for w in zip(*_ends(**WINDOWS[where]))]
+    assert np.mean(got) == pytest.approx(np.mean(X), rel=1e-8)
+    assert model.maximum_exists is True
+
+
+def test_a_shape_held():
+    model = sp.Weibull.fit(X, how="MOM", fixed={"beta": 2}, **OWN)
+    got = [_given(model, *w, 1) for w in zip(*_ends(**OWN))]
+    assert model.params[1] == 2
+    assert np.mean(got) == pytest.approx(np.mean(X), rel=1e-8)
+    assert model.maximum_exists is True
+
+
+def test_a_scale_held():
+    model = sp.Weibull.fit(X, how="MOM", fixed={"alpha": 7.5}, tl=2)
+    assert model.params[0] == 7.5
+    assert _given(model, 2, np.inf, 1) == pytest.approx(np.mean(X), rel=1e-5)
+
+
+def test_counts_are_units():
+    x, n = [3.0, 5.0, 8.0], [2, 3, 4]
+    one = sp.Weibull.fit(x, n=n, tl=1, how="MOM")
+    other = sp.Weibull.fit(np.repeat(x, n), tl=1, how="MOM")
+    np.testing.assert_allclose(one.params, other.params, rtol=1e-12)
+
+
+@pytest.mark.parametrize("where", WINDOWS)
+@pytest.mark.parametrize("name", ["Normal", "LogNormal", "Exponential"])
+def test_the_equations_of_the_likelihood(name, where):
+    """Of these families the score is the ages (the logs of them) less their
+    mean in the window, and the same of their squares."""
+    family = getattr(sp, name)
+    model = family.fit(X, how="MOM", **WINDOWS[where])
+    best = family.fit(X, **WINDOWS[where])
+    np.testing.assert_allclose(model.params, best.params, rtol=1e-6)
+    assert model.maximum_exists is True
+    assert model.maximum_check().status == "proven"
+
+
+@pytest.mark.parametrize("given", [{"tl": 0}, {"tl": -3}, {"tr": np.inf}])
+def test_a_window_that_cuts_nothing_off_is_none(given):
+    plain = sp.Weibull.fit(X, how="MOM")
+    model = sp.Weibull.fit(X, how="MOM", **given)
+    np.testing.assert_array_equal(model.params, plain.params)
+
+
+def test_ages_in_another_unit():
+    model = sp.Weibull.fit(X, how="MOM", **OWN)
+    for unit in (1e-6, 1e9):
+        other = sp.Weibull.fit(
+            np.multiply(X, unit),
+            tl=np.multiply(OWN["tl"], unit),
+            tr=np.multiply(OWN["tr"], unit),
+            how="MOM",
+        )
+        want = model.params * [unit, 1]
+        np.testing.assert_allclose(other.params, want, rtol=1e-9)
+
+
+# -- whether there is an answer ----------------------------------------------
+
+
+def _late(a, x):
+    return solved.windows_of(x, np.ones(len(x)), [[a, np.inf]] * len(x))
+
+
+def _ended(b, x):
+    return solved.windows_of(x, np.ones(len(x)), [[0, b]] * len(x))
+
+
+@pytest.mark.parametrize("seed", range(20))
+def test_the_two_plain_rules(seed):
+    """One late entry, or one end, for all units: the spread that no Weibull
+    reaches is a formula of the mean (Theorem 38)."""
+    rng = np.random.default_rng(seed)
+    a, b = 5.0, 20.0
+    x = a + rng.gamma(0.4, 6.0, 5)
+    m, m2 = np.mean(x), np.mean(x**2)
+    there = m >= 2 * a or m2 < a**2 * m / (2 * a - m)
+    assert solved.weibull_settled(_late(a, x)).exists is bool(there)
+    x = b * rng.beta(0.5, 0.5, 5)
+    m, m2 = np.mean(x), np.mean(x**2)
+    there = m2 < b**2 * m / (2 * b - m)
+    assert solved.weibull_settled(_ended(b, x)).exists is bool(there)
+
+
+@pytest.mark.parametrize("seed", range(40))
+def test_it_is_fitted_exactly_where_there_is_one(seed):
+    """Ages of made up windows, close together and spread wide."""
+    rng = np.random.default_rng(1000 + seed)
+    k = int(rng.integers(3, 8))
+    tl = np.sort(rng.exponential(4.0, k)) * (rng.random() < 0.7)
+    tr = np.sort(rng.exponential(20.0, k)) + tl.max() + 1.0
+    tr = tr if rng.random() < 0.7 else np.full(k, np.inf)
+    top = np.where(np.isfinite(tr), tr, tl + 30.0)
+    x = tl + (top - tl) * rng.beta(0.3, rng.choice([0.3, 1.5]), k)
+    x = np.clip(x, tl + 1e-3, top)
+    t = np.column_stack([tl, tr])
+    seen = solved.windows_of(x, np.ones(k), t)
+    if seen is None:
+        pytest.skip("no window")
+    known = solved.weibull_settled(seen)
+    assert known.one and known.exists is not None
+    if known.exists:
+        model = sp.Weibull.fit(x, t=t, how="MOM")
+        assert model.res.fun < 1e-12
+        assert model.maximum_exists is True
+    else:
+        with pytest.raises(NoFiniteMaximumError, match="inside their windows"):
+            sp.Weibull.fit(x, t=t, how="MOM")
+
+
+@pytest.mark.parametrize("seed", range(10))
+def test_the_mean_square_falls_as_the_shape_rises(seed):
+    """Theorem 37, for windows that have an order."""
+    rng = np.random.default_rng(seed)
+    k = 4
+    tl = np.sort(rng.exponential(1.0, k)) * (rng.random(k) < 0.8).cumprod()
+    tl = np.sort(tl)
+    tr = np.sort(tl.max() + rng.exponential(5.0, k))
+    x = tl + (tr - tl) * rng.random(k)
+    seen = solved.windows_of(x, rng.integers(1, 9, k), np.c_[tl, tr])
+    assert seen.ordered
+    shapes = np.exp(np.linspace(np.log(0.05), np.log(20), 40))
+    held = [solved._at_shape(seen, float(b), 0.0) for b in shapes]
+    held = [one for one in held if one is not None]
+    assert len(held) > 5
+    assert all(one.slope < 0 for one in held)
+    assert np.all(np.diff([one.spread for one in held]) < 0)
+
+
+@pytest.mark.parametrize(
+    "x, t",
+    [
+        # every unit failed at the last age, or at the end of its window
+        ([7, 7, 7], [[2, 20]] * 3),
+        ([4, 6, 9, 9], [[0, 4], [1, 6], [1, 12], [2, 15]]),
+    ],
+)
+def test_ages_that_gather(x, t):
+    seen = solved.windows_of(x, np.ones(len(x)), t)
+    assert seen.gathered
+    assert solved.weibull_settled(seen).exists is False
+
+
+def test_an_exponential_whose_units_failed_late():
+    with pytest.raises(NoFiniteMaximumError, match="No Exponential"):
+        sp.Exponential.fit([8, 9], tr=10, how="MOM")
+    # (the mean of an even spread is 5)
+    assert sp.Exponential.fit([3, 6], tr=10, how="MOM").params[0] > 0
+
+
+def test_a_normal_that_no_window_allows():
+    with pytest.raises(NoFiniteMaximumError, match="No Normal"):
+        sp.Normal.fit([2.1, 2.1, 9.9, 9.8], tl=2, tr=10, how="MOM")
+
+
+def test_censored_units_are_refused():
+    with pytest.raises(ValueError, match="doesn't support censoring"):
+        sp.Weibull.fit(X, c=[0, 0, 1, 0, 0], tl=1, how="MOM")
+
+
+# -- windows inside one another ----------------------------------------------
+
+
+def test_two_weibulls_with_one_set_of_moments():
+    x = [7.6, *[0.05] * 8, 1.2, 1.85]
+    t = [[0, 89.15], *[[0.0122, 8.303]] * 10]
+    with pytest.warns(UserWarning, match="2 Weibulls have the mean") as told:
+        model = sp.Weibull.fit(x, t=t, how="MOM")
+    other = [
+        float(part.split(" = ")[1].rstrip("."))
+        for part in str(told[0].message).split("the rest are ")[1].split(", ")
+        if " = " in part
+        for part in [part.split(". ")[0]]
+    ]
+    of = [
+        solved.log_likelihood(x, np.ones(11), t, *params)
+        for params in (model.params, other)
+    ]
+    assert of[0] > of[1]
+    for params in (model.params, other):
+        law = sp.Weibull.from_params(list(params))
+        for power in (1, 2):
+            got = [
+                float(
+                    moments_given(
+                        sp.Weibull,
+                        np.asarray(params),
+                        (np.array([a]), np.array([b])),
+                        0.0,
+                        np.full(2, np.nan),
+                    )[power - 1, 0]
+                )
+                for a, b in t
+            ]
+            want = np.mean(np.power(x, power))
+            assert np.mean(got) == pytest.approx(want, rel=1e-3), law
+
+
+def test_one_inside_another_with_one_answer_is_silent():
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        model = sp.Weibull.fit(X, how="MOM", **NESTED)
+    assert model.maximum_exists is True
+
+
+# -- an offset, other families, and the truth --------------------------------
+
+
+def test_an_offset():
+    # (a Weibull of 10 and 1.5 after 20, at the chances 0.05, 0.15, ..., cut
+    # off at 22)
+    chance = np.arange(0.05, 1, 0.1)
+    x = 20 + np.asarray(sp.Weibull.qf(chance, 10.0, 1.5))
+    x = x[x > 22]
+    model = sp.Weibull.fit(x, tl=22, how="MOM", offset=True)
+    off = [_given(model, 22, np.inf, k) for k in (1, 2, 3)]
+    want = [np.mean(np.power(x, float(k))) for k in (1, 2, 3)]
+    np.testing.assert_allclose(off, want, rtol=1e-4)
+
+
+@pytest.mark.parametrize("name", ["Poisson", "Geometric", "NegativeBinomial"])
+def test_counts_in_a_window(name):
+    x = [3, 5, 8, 13, 6, 2, 3]
+    model = getattr(sp, name).fit(x, tl=1, tr=20, how="MOM")
+    at = np.arange(2, 21)
+    p = np.asarray(model.df(at))
+    assert p @ at / p.sum() == pytest.approx(np.mean(x), rel=1e-5)
+
+
+@pytest.mark.parametrize("name", ["Weibull", "Gamma", "Normal", "Gumbel"])
+def test_the_truth_is_found_from_units_seen_late(name):
+    """Seeds and bounds fixed before the results were seen."""
+    family = getattr(sp, name)
+    truth = family.from_params([5.0, 1.0] if name == "Gamma" else [10.0, 2.0])
+    rng = np.random.default_rng(37)
+    x = np.asarray(truth.random(20000, random_state=rng), dtype=float)
+    start = float(truth.qf(0.05))
+    tl = start + rng.random(x.size) * 0.5 * (float(truth.qf(0.9)) - start)
+    tr = tl + float(truth.qf(0.9)) - start
+    seen = (x > tl) & (x <= tr)
+    model = family.fit(x[seen], tl=tl[seen], tr=tr[seen], how="MOM")
+    np.testing.assert_allclose(model.params, truth.params, rtol=0.08)
+
+
+def test_bounds_by_the_bootstrap():
+    rng = np.random.default_rng(3)
+    x = np.asarray(sp.Weibull.random(60, 10, 2, random_state=rng))
+    x = x[x > 4]
+    model = sp.Weibull.fit(x, tl=4, how="MOM")
+    low, high = np.ravel(
+        model.cb(10.0, on="sf", method="bootstrap", n_boot=50, random_state=1)
+    )
+    assert low < float(model.sf(10.0)) < high
+
+
+def test_read_back_it_says_the_same_with_its_data():
+    model = sp.Weibull.fit(X, how="MOM", **OWN)
+    back = sp.Parametric.from_dict(model.to_dict(with_data=True))
+    assert back.maximum_exists is True
+    assert back.maximum_check().status == "proven"
+    np.testing.assert_allclose(back.params, model.params)

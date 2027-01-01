@@ -71,10 +71,10 @@ def test_mps_right_truncation_clamped_to_support():
     assert np.allclose(model.params, clamped.params)
 
 
-def test_mom_truncation_error_message():
-    # The error message referred to maximum product spacing.
+def test_mom_censoring_error_message():
+    # (moments take truncation, which they refused, and no censoring)
     with pytest.raises(ValueError, match="Method of moments"):
-        Weibull.fit(np.array([1.0, 2.0, 3.0]), how="MOM", tl=0.5)
+        Weibull.fit(np.array([1.0, 2.0, 3.0]), c=[0, 0, 1], how="MOM", tl=0.5)
 
 
 def test_zi_support_error_message():

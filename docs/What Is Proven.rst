@@ -142,7 +142,7 @@ Checked by Lean, for any data of the kind named:
        ages that are both later than the first age by which one had; and the rule for how
        much better than the fit any other offset, scale and shape can be
    * - Weibull, by moments, ``how="MOM"``
-     - Failures at known ages
+     - Failures at known ages, without truncation
      - Which data have an answer, and that there is only one; and that the five steps of the
        method find its shape
    * - Weibull, by least squares, ``how="MSE"``

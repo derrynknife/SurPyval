@@ -85,7 +85,7 @@ reasons for every entry are given there.
    * - MOM
      - match the sample moments
      - none
-     - none
+     - any, per observation
      - offset, ``fixed``
      - GeneralizedF
    * - MPP
@@ -295,7 +295,49 @@ so it needs no equation of its own. A Weibull with :math:`\beta` fixed at 2,
 for example, is fitted to the sample mean alone, with :math:`\alpha` the one
 unknown, and matches it exactly.
 
-The method of moments, although interesting, can produce incorrect results, and it can only be used with observed data, so it cannot account for truncation or censoring. It is also statistically inefficient: higher sample moments are dominated by the few most extreme observations, so they are noisy, and for heavy-tailed distributions (a LogLogistic with a small shape, say) the higher moments may not even exist. With an offset, matching three moments to three parameters is close to unidentifiable, so treat offset MOM fits with care. But it is good to understand as it is one of the oldest methods used to estimate the parameters of a distribution, and it is a quick cross-check on complete data.
+**Truncated data.** A unit that came under observation at an age, or that would have been left out had it failed late, is not a fair sample of all units: units followed from age 5 on have a mean above that of the distribution. So with ``tl`` or ``tr`` each age is held against what the distribution gives *inside its own window*,
+
+.. math::
+
+    \sum_i x_i^{k} = \sum_i E\left[X^{k} \,\middle|\, a_i < X \le b_i\right] , \qquad k = 1, 2, \ldots
+
+with :math:`a_i` the age at which unit :math:`i` came under observation (``tl``) and :math:`b_i` the age after which it would not be in the data (``tr``):
+
+.. jupyter-execute::
+
+    life = surv.Weibull.from_params([10, 2])
+    rng = np.random.default_rng(3)
+    entry = rng.uniform(0, 12, 2000)
+    age = life.random(2000, random_state=rng)
+    seen = age > entry
+    x_late, tl = age[seen], entry[seen]
+    print("Units seen     :", seen.sum())
+    print("Entry left out :", surv.Weibull.fit(x_late, how='MOM').params.round(2))
+    print("Entry used     :", surv.Weibull.fit(x_late, tl=tl, how='MOM').params.round(2))
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    used = surv.Weibull.fit(x_late, tl=tl, how='MOM')
+    left_out = surv.Weibull.fit(x_late, how='MOM')
+    assert np.allclose(used.params, [10, 2], rtol=0.1)
+    assert left_out.params[0] > 11
+
+For the Normal, LogNormal and Exponential these equations are those of maximum likelihood, and the two fits are the same.
+
+Unlike without truncation, there need not be an answer. Ages in a window can be spread wider than any member of the family is there: a Weibull inside a window comes at most as near to a power law as its shape can fall. For a Weibull SurPyval works out from the ages and the windows whether there is an answer (:doc:`proofs/other_measures`, Theorems 37 and 38), and refuses the data with the reason where there is none:
+
+.. jupyter-execute::
+
+    try:
+        surv.Weibull.fit([5.1, 5.1, 5.2, 5.2, 5.3, 30], tl=5, how='MOM')
+    except ValueError as error:
+        print(error)
+
+With one window for all units, late entries alone, or ends alone, there is never more than one answer. If one unit's window lies inside another's two Weibulls can match, which was seen only at shapes below 0.4; the fit then gives the one with the higher likelihood, and names the other in a warning.
+
+The method of moments, although interesting, can produce incorrect results, and it can only be used with units whose age at failure is known, so it cannot account for censoring. It is also statistically inefficient: higher sample moments are dominated by the few most extreme observations, so they are noisy, and for heavy-tailed distributions (a LogLogistic with a small shape, say) the higher moments may not even exist. With an offset, matching three moments to three parameters is close to unidentifiable, so treat offset MOM fits with care. But it is good to understand as it is one of the oldest methods used to estimate the parameters of a distribution, and it is a quick cross-check on complete data.
 
 Method of Probability Plotting (MPP)
 ------------------------------------

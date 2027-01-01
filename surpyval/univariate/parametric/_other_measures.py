@@ -40,6 +40,13 @@ from .fitters import (
 )
 from .fitters._truncated_maximum import windows_decide, windows_prove_none
 from .fitters.concave import family_of
+from .fitters.moments_in_windows import (
+    Settled,
+    family_in_windows,
+    one_is_wider,
+    weibull_settled,
+    windows_of,
+)
 from .fitters.spacings_in_a_window import Measured, measured
 from .fitters.squares_in_a_window import Seen, chance, seen_points
 from .fitters.windowed_edges import nearest_edge
@@ -489,6 +496,9 @@ def moments_exist(model: Any) -> Existence:
         info = getattr(model, "fitting_info", None) or {}
         if "fixed_idx" not in info:
             return Existence(None, _NOT_SAID)
+        seen = ages_seen(model)
+        if seen is not None:
+            return _moments_in_windows_exist(model, seen)
         if not info["fixed_idx"]:
             n = np.asarray(model.data["n"], dtype=int)
             offset = bool(model.offset)
@@ -498,6 +508,60 @@ def moments_exist(model: Any) -> Existence:
             by = "" if known is None else of_moments(model.dist, offset)
             return Existence(known, why, by)
     return Existence(None, _NO_RULE)
+
+
+def ages_seen(model: Any) -> Any:
+    """The data of a fit by moments to units seen through windows; ``None``
+    for any other."""
+    from .fitters.mom import ages_in_windows
+
+    return ages_in_windows(model)
+
+
+def moments_settled(model: Any, seen: Any) -> "Settled | None":
+    """What is known of the Weibulls with the moments of the ages in their
+    windows, for a fit of one with both parameters free."""
+    if family_of(model.dist) != "Weibull_" or model.offset:
+        return None
+    if model.fitting_info["fixed_idx"]:
+        return None
+    windows = windows_of(*seen)
+    return None if windows is None else weibull_settled(windows)
+
+
+def _moments_in_windows_exist(model: Any, seen: Any) -> Existence:
+    """Whether some member has the moments of the ages, each given the window
+    that it was seen through."""
+    from .fitters.mom import by_the_likelihood, equations_of_the_likelihood
+
+    if model.offset:
+        return Existence(None, _NO_RULE)
+    fixed = list(model.fitting_info["fixed_idx"])
+    settled = moments_settled(model, seen)
+    theorem = of_moments(model.dist, False, True)
+    if settled is not None:
+        known = settled.exists
+        beta = float(model.params[1])
+        if known is None and one_is_wider(windows_of(*seen), beta):
+            why = "a Weibull with the mean of the ages is spread wider"
+            return Existence(True, why, theorem)
+        return Existence(known, settled.why, "" if known is None else theorem)
+    if family_in_windows(model.dist) is not None and fixed in ([], [1]):
+        # (there is no such fit where there is none)
+        named = theorem.replace("38", "39")
+        why = "just one scale has the mean of the ages in their windows"
+        return Existence(True, why, named)
+    if not equations_of_the_likelihood(model):
+        return Existence(None, _NO_RULE)
+    other = by_the_likelihood(model)
+    of_it = other.maximum_check()
+    why = (
+        "the equations of these moments are those of the highest likelihood, "
+        "and the data have one"
+    )
+    if other.maximum_exists is not True:
+        return Existence(None, _NO_RULE)
+    return Existence(True, why, of_it.exists_theorem or of_it.theorem)
 
 
 #: What to do where the distance of a fit's moments says nothing

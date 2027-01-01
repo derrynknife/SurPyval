@@ -144,7 +144,8 @@ location/threshold `gamma`, e.g. 3-parameter Weibull), `zi=True`
 `rr`, `on_d_is_0` and `turnbull_estimator`; only MPP reads these four, and
 another `how` refuses them. MLE, MPS (**0.37** for intervals and a `tl`/`tr`
 per unit) and MSE (**0.37** for `tl`/`tr`) take any censoring and truncation;
-MOM takes exact failures alone. An
+MOM takes exact failures alone, with any truncation (**0.37** for `tl`/`tr`;
+it refuses ages spread wider in their windows than any Weibull's). An
 MPP fit's bounds are `method="pivotal"` on `cb`/`quantile_cb`/`param_cb`
 (exact for complete or type II samples; Weibull, LogNormal, LogLogistic,
 Normal, Logistic, Gumbel, GumbelLEV, Exponential). `model.rba()` gives an
