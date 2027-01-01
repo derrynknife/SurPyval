@@ -6,7 +6,7 @@ import SurpyvalProofs.OffsetWindowCorner
 **Theorem 11f** of `docs/proofs/offsets_mixtures.rst`, in the page's coordinates: a ceiling for every `b ≥ b₀`, by the place `T` at which the cumulative hazard is `1`.
 
 * A `PlaceCell` has the strip `s₁ ≤ s ≤ s₂`, the number `b₀`, the first known age `e₀`, `T₀`, and the stretch `(T₁, T₂]` of places; `T₁ = -∞` is the page's `J₀`, the places from the offset to
-  `T₂ = T₀`, and `T₂ = ∞` its last stretch. `PlaceCell.Good` is what the page asks of them. `one_place` says that every law has one place.
+  `T₂ = T₀`, and `T₂ = ∞` its last stretch. `PlaceCell.Good` is what the page asks of them. `one_hazard_place` says that every law has one place.
 * `cellAge` is the page's `g`, `share` its `π`, and `fall`, `push` and `ceil` are `φ`, `ψ` and `τ`, by the page's list of rows, the first that a row meets. In `ceil` the greatest
   `-log (1 + s d)` over the strip, or the other `λ` of the page, is a number `lam` of the row, and `LamOk` says what it has to be. (Over a strip that ends at `s∞` there is no such number for some
   rows at `e₀`, and then no ceiling of this kind: on the page it is infinite.)
@@ -369,7 +369,7 @@ end PlaceCell
 /-! ## The place of a law -/
 
 /-- **Every law has one place `T` with `H(T) = 1`, beyond its offset.** -/
-theorem one_place {s b : ℝ} (hs : 0 ≤ s) (hb : 0 < b) (a : ℝ) : ∃! d, 0 < 1 + s * d ∧ chartCum s a b d = 1 := by
+theorem one_hazard_place {s b : ℝ} (hs : 0 ≤ s) (hb : 0 < b) (a : ℝ) : ∃! d, 0 < 1 + s * d ∧ chartCum s a b d = 1 := by
   have key : ∀ d, 0 < 1 + s * d → (chartCum s a b d = 1 ↔ farAge s d = -a / b) := fun d h => by
     rw [chartCum_ahead h, exp_eq_one_iff, eq_div_iff hb.ne']; constructor <;> intro h <;> linarith
   have hex : ∃ d, 0 < 1 + s * d ∧ farAge s d = -a / b := by
@@ -908,7 +908,7 @@ theorem sharp_strip (hr : ∀ i, (rows i).Legal) {t : ℕ → ℝ} {n : ℕ} (ht
     | zero => exact ht0.ge
     | succ i ih => exact (ih (by omega)).trans (ht i (by omega)).le
   -- the place of the law, as an age
-  obtain ⟨d, ⟨h1, h2⟩, -⟩ := one_place (hg.start.trans hs.1) (hg.shape.trans_le hb) a
+  obtain ⟨d, ⟨h1, h2⟩, -⟩ := one_hazard_place (hg.start.trans hs.1) (hg.shape.trans_le hb) a
   have hu : 0 < c.u := hg.unit
   have hT : c.age (c.m + c.u * d) = d := by unfold PlaceCell.age; field_simp; ring
   rw [← hT] at h1 h2

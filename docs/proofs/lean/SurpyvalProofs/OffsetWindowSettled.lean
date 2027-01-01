@@ -10,6 +10,7 @@ What Theorem 11h (a) of `docs/proofs/offsets_mixtures.rst` asks of a strip (`Str
 * `settled_large`: every `b ≥ b₀` of a strip, from the sums of Theorem 11f over the stretches of places.
 * `settled_cell`: a cell, from a ceiling on the function of Theorem 11d that Theorem 11e (b) makes of it; `settled_cell_ceiling` is that with the ceiling of Theorem 11d (a), for a cell with two sides in
   which the ages that the offset reaches are in `V` or are those of Theorem 11e (c). `cell_of` is such a cell in the coordinates `(s, b)`.
+* `settled_can_hold`: where there is a ceiling there are such strips.
 -/
 
 open Real Set Filter Topology
@@ -68,5 +69,15 @@ theorem settled_cell_ceiling {c : WindowCell} {lo hi ω0 : ℝ × ℝ} (hΩ : c.
   refine settled_cell hg hr hf hC hm h0 (P := P) ?_
   rw [hΩ]
   exact cell_ceiling conc (s1.gradOn h1 h2) (fun j => (s2 j).gradOn h1 h2) hin hK hκ hμ hcurve near hC'
+
+/-- What Theorem 11h (a) asks for can always be had where there is a ceiling: if no Weibull with an offset and a shape of 1 or more is above `M`, one strip with one cell is settled. So the conditions of
+`best_by_cells` hold for some strips exactly if its conclusion does. -/
+theorem settled_can_hold {m u e0 M : ℝ} (hu : 0 < u) (hm : e0 < m) (h0 : FirstKnown rows e0) (hM : ∀ y ∈ heights rows, y + exactCount rows * log u ≤ M) :
+    (⟨0, lastPlace m u e0, 1, {univ}⟩ : Strip).Settled rows m u e0 M := by
+  have all : ∀ s, 0 < s → s < lastPlace m u e0 → ∀ b, s ≤ b → ∀ a, chartWindow rows m u s a b ≤ M := fun s hs hl b hb a => by
+    have hg : Before rows (m - u / s) := (before_iff h0 _).mpr ((ahead_iff hu hs).mp (before_last hu hm hl))
+    rw [chart_is_weibull hu hs (hs.trans_le hb) hg]
+    exact hM _ ⟨_, _, _, hg, mul_pos hu (farScale_pos hs a b), (one_le_div hs).mpr hb, rfl⟩
+  exact ⟨fun s _ h1 h2 b _ h3 a => all s h1 h2 b h3 a, fun _ _ p _ h1 h2 h3 a => all _ h1 h2 _ h3 a, fun s _ b _ _ => ⟨univ, rfl, mem_univ _⟩⟩
 
 end Surpyval.OffsetWindow

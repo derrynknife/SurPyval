@@ -82,7 +82,6 @@ theorem exact_le_without {g X L : ℝ} (R : WithTop ℝ) (hX : L ≤ X) : exactT
 lemma logWithin_zero (Q : WithTop ℝ) : logWithin 0 Q = log (1 - fade Q) := by rw [logWithin_eq, exp_zero, one_mul]
 
 lemma logWithin_anti {L L' : ℝ} {R : WithTop ℝ} (hL : L ≤ L') (hR : (L' : WithTop ℝ) < R) : logWithin L' R ≤ logWithin L R := by
-  have := exact_mono_start (g := 0) (X := 0) hL hR
   have h1 := fade_lt hR
   rw [logWithin_eq, logWithin_eq]
   have e1 : exp L' * fade R < 1 := by

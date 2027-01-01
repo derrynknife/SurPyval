@@ -12,6 +12,8 @@ rectangle `Icc lo hi` of the plane. `F = f(·, 1)` is `CellSum.F`; `S`, the slop
   where `𝒦` is an interval for each entry, and so that `C` can be it.
 * (d) `CellSum.hasGrad_F`, `CellSum.hasGrad_gradF`, `CellSum.slope_at_one`, `CellSum.hasGrad_S`, and `CellSum.second_along`, the second derivative along a segment, which is what (a) asks.
 
+`cell_can_hold` is an example.
+
 What the theorem does not need: that the `n_j` are at least `0`.
 -/
 
@@ -626,5 +628,31 @@ theorem cell_top_exists (h : lo ≤ hi) {K₁ K₂ : ℝ × ℝ × ℝ} (hK : K�
   exact hall (ω, K') (Set.mk_mem_prod hω hK')
 
 end Ceiling
+
+/-- The conditions of `cell_ceiling` can hold, and its ceiling be reached: `f = log x - x` on the square from `(0, 0)` to `(1, 1)`, with `ρ = 1/2`, `μ = 4/9` and the ceiling `F(ω0) + 0 = -1`. -/
+theorem cell_can_hold : ∃ (c : CellSum (Fin 1)) (φ' : ℝ × ℝ → ℝ × ℝ →L[ℝ] ℝ) (ζ' : Fin 1 → ℝ × ℝ → ℝ × ℝ →L[ℝ] ℝ), (∀ ω x, c.f ω x = log x - x) ∧
+    (∀ ω ∈ Icc ((0:ℝ), (0:ℝ)) (1, 1), ConcaveOn ℝ (Ioi 0) (c.f ω)) ∧ GradOn (Icc (0, 0) (1, 1)) c.φ φ' ∧ (∀ j, GradOn (Icc (0, 0) (1, 1)) (c.ζ j) (ζ' j)) ∧
+    c.BendsWithin (Icc (0, 0) (1, 1)) (0, 0) {(0, 0, 0)} ∧ (∀ ω ∈ Icc ((0:ℝ), (0:ℝ)) (1, 1), |c.gradS ζ' ω (1, 0)| ≤ 0 ∧ |c.gradS ζ' ω (0, 1)| ≤ 0) ∧
+    (∀ ω ∈ Icc ((0:ℝ), (0:ℝ)) (1, 1), ∀ x, 0 < x → |x - 1| ≤ 1 / 2 → 4 / 9 ≤ -deriv (deriv (c.f ω)) x) ∧ (∀ ω ∈ Icc ((0:ℝ), (0:ℝ)) (1, 1), |c.S ω| ≤ 1 / 2 * (4 / 9)) ∧
+    ∀ ω ∈ Icc ((0:ℝ), (0:ℝ)) (1, 1), ∀ K ∈ ({(0, 0, 0)} : Set (ℝ × ℝ × ℝ)),
+      c.gradF φ' ζ' (0, 0) (ω - (0, 0)) + quadForm K (ω - (0, 0)) / 2 + (|c.S (0, 0)| + 0 * |(ω - (0, 0)).1| + 0 * |(ω - (0, 0)).2|) ^ 2 / (2 * (4 / 9)) ≤ 0 := by
+  let c : CellSum (Fin 1) := ⟨1, fun _ => 0, fun _ => .alive, fun _ => 1, fun _ _ => 0⟩
+  have hf : ∀ ω x, c.f ω x = log x - x := fun ω x => by simp [c, CellSum.f, ScaleKind.val]; ring
+  have hS : ∀ ω, c.S ω = 0 := fun ω => by simp [c, CellSum.S, ScaleKind.slope]
+  have hF : ∀ ω, c.F ω = -1 := fun ω => by rw [CellSum.F, hf]; simp
+  have h0 : ∀ C : ℝ, GradOn (Icc ((0:ℝ), (0:ℝ)) (1, 1)) (fun _ => C) fun _ => 0 := fun C => ⟨continuousOn_const, fun ω _ => hasFDerivWithinAt_const _ _ _⟩
+  refine ⟨c, fun _ => 0, fun _ _ => 0, hf, fun ω _ => ?_, h0 0, fun _ => h0 0, fun ω _ => ⟨∅, fun t _ _ => ⟨0, ?_, _, rfl, by simp [quadForm]⟩⟩, fun ω _ => by simp [CellSum.gradS], fun ω _ x hx h => ?_, fun ω _ => ?_, ?_⟩
+  · rw [show c.f ω = fun x => log x - x from funext (hf ω)]
+    exact strictConcaveOn_log_Ioi.concaveOn.sub (convexOn_id (convex_Ioi 0))
+  · simp only [hF, deriv_const']; exact hasDerivAt_const _ _
+  · rw [c.deriv_scale2 ω hx]
+    have h1 := abs_le.mp h
+    have e : -((∑ j, c.n j * (c.kind j).bend (x * exp (c.ζ j ω)) - (c.N + ∑ j, c.n j * (c.kind j).slope (x * exp (c.ζ j ω)))) / x ^ 2) = 1 / x ^ 2 := by
+      simp [c, ScaleKind.bend, ScaleKind.slope]; ring
+    rw [e, le_div_iff₀ (by positivity)]
+    nlinarith
+  · rw [hS]; norm_num
+  · rintro ω - K rfl
+    rw [hS]; simp [CellSum.gradF, quadForm]
 
 end Surpyval.OffsetWindow
