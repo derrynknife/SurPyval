@@ -359,8 +359,8 @@ def weibull_settled(seen: Windows) -> Settled:
 
 
 def one_is_wider(seen: Windows, beta: float) -> bool:
-    """Whether some Weibull near the shape ``beta`` has the mean of the ages and
-    a spread above theirs: then some Weibull has both, as those of a large
+    """Whether some Weibull near the shape ``beta`` has the mean of the ages
+    and a spread above theirs: then some Weibull has both, as those of a large
     shape have a smaller one (Theorem 38, part 1).
 
     Examples
