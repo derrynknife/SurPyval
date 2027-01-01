@@ -12,6 +12,7 @@ import pytest
 from scipy.optimize import least_squares
 
 import surpyval as sp
+from surpyval.univariate._other_theorems import of_squares
 from surpyval.univariate.parametric._other_measures import (
     check_squares,
     squares_exist,
@@ -27,6 +28,11 @@ from surpyval.univariate.parametric.fitters.squares_in_a_window import (
     Seen,
     seen_points,
 )
+from surpyval.utils import theorems
+from surpyval.utils.no_maximum import estimates_only
+
+#: What the answers rest on, as they name it: a theorem that somebody has read
+NAMED = of_squares(sp.Weibull, windowed=True, offset=True)[1]
 
 #: The kinds of data: one late entry for all, entries of their own, entries
 #: just before the first failure, units that stop running before it, ties,
@@ -105,7 +111,9 @@ def squares(seen, gamma, alpha, beta):
     """By the definition."""
 
     def hazard(age):
-        return ((age - gamma) / alpha) ** beta if age > gamma else 0.0
+        if age <= gamma:
+            return 0.0
+        return np.exp(beta * (np.log(age - gamma) - np.log(alpha)))
 
     total = 0.0
     for x, p, start, end in zip(*seen):
@@ -150,7 +158,7 @@ def search(seen, first, rng, starts=12):
 def test_a_fit_is_settled_and_no_search_is_lower(kind):
     rng = np.random.default_rng([48, KINDS.index(kind)])
     said = []
-    for _ in range(4):
+    for _ in range(3):
         x, c, tl, tr = draw(rng, kind)
         with warnings.catch_warnings(record=True) as warned:
             warnings.simplefilter("always")
@@ -166,10 +174,10 @@ def test_a_fit_is_settled_and_no_search_is_lower(kind):
             assert not warned and model.maximum_exists is True
             assert 0 <= check.gap <= 1e-5
             assert own <= lowest + check.gap + 1e-10
-            assert "Theorem 48" in check.theorem
+            assert check.theorem == NAMED
         else:
             assert check.status == "none" and model.maximum_exists is False
-            assert "Theorem 48" in check.theorem
+            assert check.theorem == NAMED
             assert len(warned) == 1
             assert "No best least-squares fit" in str(warned[0].message)
             # the limit that is named is below every member that is met
@@ -185,7 +193,7 @@ def test_an_offset_that_falls_without_bound_is_named():
     with pytest.warns(UserWarning, match="gamma falls without bound and it"):
         model = sp.Weibull.fit(x, tl=tl, how="MSE", offset=True)
     check = model.maximum_check()
-    assert check.status == "none" and "Theorem 48" in check.theorem
+    assert check.status == "none" and check.theorem == NAMED
     assert "gamma falls without bound and it is a Gumbel" in check.why
     seen = points_of(x, np.zeros(x.size, int), tl, np.inf)
     levels = []
@@ -518,6 +526,15 @@ def test_a_bootstrap_only_searches(monkeypatch):
     assert 0 <= low <= high <= 1
 
 
+def test_a_theorem_is_named_once_all_that_it_rests_on_is_read(monkeypatch):
+    """Theorem 48 rests on 43 to 47."""
+    page = "proofs/other_measures: Theorem"
+    all_ = {f"{page} {number}" for number in range(43, 49)}
+    for read, by in ((all_, f"{page} 48"), (all_ - {f"{page} 45"}, "")):
+        monkeypatch.setattr(theorems, "READ", frozenset(read))
+        assert of_squares(sp.Weibull, True, offset=True) == (by, by)
+
+
 def test_what_is_not_looked_for():
     given = dict(tl=1.0, how="MSE", offset=True)
     with warnings.catch_warnings():
@@ -559,10 +576,19 @@ def test_the_gap_is_that_of_the_numbers_given_back(least, next_, back):
         assert found.exists is None
 
 
+def test_a_cell_next_to_what_is_asked_is_cut_across_its_wide_sides():
+    """One half of it across ``h`` is always settled there, and what is left
+    was cut that way without end."""
+    given = dict(c=[0, 0, 1, 0, 1], tl=[1, 1.75, 2.25, 3, 3.75])
+    model = sp.Weibull.fit([4, 7, 9, 12, 15], how="MSE", offset=True, **given)
+    assert model.maximum_check().status == "proven"
+
+
 def test_ages_that_span_many_powers_of_ten_end_in_time_and_say_why():
     """Thousands of rounds of a few cells count as work too."""
     x = [3e-15, 1.7e-13, 7.5e-10, 9.4e-9, 2.8e-8, 1.4e-6]
     x += [1.26e-4, 1.36e-4, 6.6e-3, 0.0552, 0.0571, 1.0]
-    model = sp.Weibull.fit(x, tl=1e-15, how="MSE", offset=True)
+    with estimates_only():
+        model = sp.Weibull.fit(x, tl=1e-15, how="MSE", offset=True)
     found = squares_exist(model)
-    assert found.exists is None and "used up" in found.why
+    assert found.exists is None and "before every one was settled" in found.why

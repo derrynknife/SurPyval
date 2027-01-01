@@ -554,7 +554,7 @@ def test_it_goes_to_the_truth_where_the_plain_fit_does_not():
     "name, options",
     [
         ("Weibull", {"fixed": {"beta": 2}}),
-        ("Weibull", {"offset": True}),
+        ("LogNormal", {"offset": True}),
         ("Gamma", {}),
         ("Poisson", {}),
         ("DiscreteWeibull", {}),

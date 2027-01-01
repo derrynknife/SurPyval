@@ -7469,6 +7469,30 @@ fit = ["proofs/other_measures: Theorem 36", "proofs/other_measures: Theorem 36a"
 
 [[row]]
 section = "Other measures"
+models = "Weibull, with ``how=\"MSE\"``, an offset and windows"
+data = "One window for all the units or one of its own for each, any censored units, where Turnbull's estimate settles the plotted chances, with no parameter held"
+measure = "MSE"
+exists = "when proven"
+none_where = "A law that the Weibulls tend to is nearer the plotted points than each of them, over the windows: a hazard that rises as an exponential of the age, as the offset falls without bound; the Weibulls whose offset is the first age by which one is known to have failed; a hazard that falls as one over the age from the offset, as the shape falls to 0; or, where the windows end, a chance that rises as a power of the age from the offset, as the scale rises without bound."
+proven = "some"
+on = "where the cells settle every offset, scale and shape: up to 500 plotted ages as it is fitted, more on request. Not where a simpler law (one that jumps at one age or two, or one of those limits) is as near the points as any Weibull, and not always where the ages span many powers of ten"
+where = ["univariate/parametric/fitters/offset_squares_windows.py", "Parametric Estimation"]
+examples = [
+    "sp.Weibull.fit(X, c=C, how=\"MSE\", offset=True, tl=2)",
+    "sp.Weibull.fit(X, c=C, how=\"MSE\", offset=True, tl=[x / 4 for x in X])",
+    "sp.Weibull.fit([3, 5, 6, 8, 9, 13, 21], how=\"MSE\", offset=True, tl=1, tr=40)",
+]
+just_short = [
+    "sp.Weibull.fit([1, 7, 10, 12, 13, 14, 14.5, 15], how=\"MSE\", offset=True, tl=0.5)",
+]
+peaks = "more than one"
+
+[row.proofs]
+none = ["proofs/other_measures: Theorem 43", "proofs/other_measures: Theorem 48"]
+fit = ["proofs/other_measures: Theorem 43", "proofs/other_measures: Theorem 44", "proofs/other_measures: Theorem 45", "proofs/other_measures: Theorem 46", "proofs/other_measures: Theorem 47", "proofs/other_measures: Theorem 48"]
+
+[[row]]
+section = "Other measures"
 models = "LogNormal, LogLogistic, Normal, Logistic, with ``how=\"MSE\"`` and windows"
 data = "One window for all the units or one of its own for each, any censored units, where Turnbull's estimate settles the plotted chances, with no offset and no parameter held"
 measure = "MSE"
@@ -7490,13 +7514,13 @@ existence = ["proofs/other_measures: Theorem 35", "proofs/other_measures: Theore
 [[row]]
 section = "Other measures"
 models = "The other fits with ``how=\"MSE\"``"
-data = "Other families, also in windows, an offset of those or in windows, and a fixed parameter"
+data = "Other families, also in windows, an offset of those, and a fixed parameter"
 measure = "MSE"
 exists = "not known"
 proven = "no"
 where = []
 examples = [
-    "sp.Weibull.fit(X, how=\"MSE\", offset=True, tl=2)",
+    "sp.LogNormal.fit(X, how=\"MSE\", offset=True, tl=2)",
     "sp.LogNormal.fit(X, how=\"MSE\", offset=True)",
     "sp.ExpoWeibull.fit(X, how=\"MSE\")",
     "sp.Gamma.fit(X, how=\"MSE\", tl=2)",

@@ -230,6 +230,10 @@ could be:
   through any windows, or on failures and units still running that entered late;
 - Gamma, on failures and units still running;
 - Uniform, on any censoring and any truncation;
+- Weibull with an offset, by least squares, on units seen through windows: how much nearer
+  the points than the fit any other offset, scale and shape can be, or that there is no best
+  one (without windows it is proven). The check says that it does not know where a simpler
+  law is as near as any Weibull, and where the work allowed runs out;
 - ``fit(..., solve=True)`` for a Gumbel and a GumbelLEV; and, without truncation, for an
   ExpoWeibull and a GeneralizedGamma, where there is a best answer clearly above the
   simpler laws that the family comes near to. Else the fit is that of the search, and says

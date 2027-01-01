@@ -59,8 +59,9 @@ _Array = npt.NDArray[np.float64]
 #: seconds), and on request
 IN_A_FIT, ON_REQUEST = 3_000_000, 30_000_000
 #: Cells times points worked out at once; what a cell costs with no points, a
-#: point with an end to its window next to one without, and a round of cuts
-_AT_ONCE, _EACH, _ENDED, _A_ROUND = 40_000, 15, 6, 3_000
+#: point with an end to its window next to one without, and a round of cuts,
+#: as they were timed
+_AT_ONCE, _EACH, _ENDED, _A_ROUND = 40_000, 15, 6, 9_000
 
 #: No member is to be lower than the fit by more than this share of its sum
 #: of squares, and this
@@ -293,12 +294,15 @@ def _by_halves(piece: _Piece, cells: _Array, need: _Array) -> _Array:
     each side are than that of the cell, or how much the chances change along
     it, where neither half of any is much nearer."""
     here = _Chances(piece, cells).least
+    # (next to what is asked one half of a side can always be settled, and
+    # the rest be as far from it: then it is the more that counts)
+    far = np.maximum(need - here, 0.05 * need)
     out = np.zeros((len(cells), 3))
     for j in range(3):
         for half in _cut(cells, np.full(len(cells), j)):
-            least = np.minimum(_Chances(piece, half).least, need)
+            least = np.minimum(_Chances(piece, half).least, here + far)
             out[:, j] += np.maximum(least - here, 0.0)
-    little = np.max(out, axis=1) < 0.05 * (need - here)
+    little = np.max(out, axis=1) < 0.05 * far
     if np.any(little):
         out[little] = _spread(piece, cells[little])
     return out
@@ -685,16 +689,21 @@ def _law_of(
 
 
 def look(
-    points: Places, params: Any = None, most: float = IN_A_FIT
+    points: Places,
+    params: Any = None,
+    most: float = IN_A_FIT,
+    alone: bool = False,
 ) -> "Look | None":
-    """The least sum of squares of the Weibulls with an offset, from the one
-    at ``params`` (the offset first) if there is one; ``None`` where none was
-    met. With no work allowed it is the lowest that was met."""
+    """The least sum of squares of the Weibulls with an offset, from some laws
+    all over the box and the one at ``params`` (the offset first) if there is
+    one, or from that ``alone``; ``None`` where none was met. With no work
+    allowed it is the lowest that was met."""
     pieces = _pieces(points)
     # (a fit that another makes on its way is searched for beside this)
     starts = _starts(points, pieces, 10 if most > 0 else 4)
     if params is not None:
         own = _law_of(points, pieces, params)
+        starts = starts * (not alone or own is None)
         starts += [own] if own is not None else []
     best = _lowest_met(points, pieces, starts)
     if best is None:
@@ -740,10 +749,15 @@ def _by_pivots(points: Places, params: Any, most: float) -> "Look | None":
     found = look(points, params, 0.5 * most)
     if found is None or found.exists is not None or found.tied:
         return found
-    if found.params is not None:
-        params = found.params
-    again = look(points._replace(k=k), params, 0.5 * most)
-    return found if again is None or again.exists is None else again
+    best = found.params
+    params = params if best is None else best
+    other = points._replace(k=k)
+    again = look(other, params, 0.5 * most, alone=best is not None)
+    if again is None or (
+        again.exists is None and found.squares < again.squares
+    ):
+        return found
+    return again
 
 
 #: What the members come nearer to, by the sides that it is on but for the

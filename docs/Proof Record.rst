@@ -3862,6 +3862,14 @@ Other measures
      - Open
      - At the fit, *worked out, not checked by Lean*: :doc:`Theorem 36 </proofs/other_measures>`, :doc:`Theorem 36a </proofs/other_measures>`, :doc:`Theorem 36b </proofs/other_measures>` (up to 500 plotted ages as it is fitted; more on request)
      - ``univariate/parametric/fitters/squares_in_a_window.py``, ``univariate/parametric/fitters/windowed_squares_proof.py``
+   * - Weibull, with ``how="MSE"``, an offset and windows
+     - One window for all the units or one of its own for each, any censored units, where Turnbull's estimate settles the plotted chances, with no parameter held
+     - MSE
+     - None on some data, *argued*
+     - More than one, the most not known, *argued*
+     - Open
+     - At the fit, *worked out, not checked by Lean*: :doc:`Theorem 43 </proofs/other_measures>`, :doc:`Theorem 44 </proofs/other_measures>`, :doc:`Theorem 45 </proofs/other_measures>`, :doc:`Theorem 46 </proofs/other_measures>`, :doc:`Theorem 47 </proofs/other_measures>`, :doc:`Theorem 48 </proofs/other_measures>` (where the cells settle every offset, scale and shape: up to 500 plotted ages as it is fitted, more on request. Not where a simpler law (one that jumps at one age or two, or one of those limits) is as near the points as any Weibull, and not always where the ages span many powers of ten)
+     - ``univariate/parametric/fitters/offset_squares_windows.py``, :doc:`Parametric Estimation`
    * - LogNormal, LogLogistic, Normal, Logistic, with ``how="MSE"`` and windows
      - One window for all the units or one of its own for each, any censored units, where Turnbull's estimate settles the plotted chances, with no offset and no parameter held
      - MSE
@@ -3871,7 +3879,7 @@ Other measures
      - Open
      - ``univariate/parametric/fitters/squares_in_a_window.py``, ``univariate/parametric/fitters/windowed_edges.py``
    * - The other fits with ``how="MSE"``
-     - Other families, also in windows, an offset of those or in windows, and a fixed parameter
+     - Other families, also in windows, an offset of those, and a fixed parameter
      - MSE
      - Open
      - Open
@@ -4212,11 +4220,16 @@ Other measures
   - *Just enough:* ``sp.Exponential.fit([4, 9, 12, 14, 15], how="MSE", tr=25)``
   - *Just short:* ``sp.Exponential.fit([4, 9, 12, 14, 15], how="MSE", tr=20)``
 
+- **Weibull, with how="MSE", an offset and windows** (One window for all the units or one of its own for each, any censored units, where Turnbull's estimate settles the plotted chances, with no parameter held)
+
+  - *There is none where:* (*worked out, not checked by Lean*: :doc:`Theorem 43 </proofs/other_measures>`, :doc:`Theorem 48 </proofs/other_measures>`) A law that the Weibulls tend to is nearer the plotted points than each of them, over the windows: a hazard that rises as an exponential of the age, as the offset falls without bound; the Weibulls whose offset is the first age by which one is known to have failed; a hazard that falls as one over the age from the offset, as the shape falls to 0; or, where the windows end, a chance that rises as a power of the age from the offset, as the scale rises without bound.
+  - *Just short:* ``sp.Weibull.fit([1, 7, 10, 12, 13, 14, 14.5, 15], how="MSE", offset=True, tl=0.5)``
+
 - **LogNormal, LogLogistic, Normal, Logistic, with how="MSE" and windows** (One window for all the units or one of its own for each, any censored units, where Turnbull's estimate settles the plotted chances, with no offset and no parameter held)
 
   - *Enough:* (*worked out, not checked by Lean*: :doc:`Theorem 35 </proofs/other_measures>`, :doc:`Theorem 36d </proofs/other_measures>`) The fit is nearer the plotted points than each law that the family tends to: a step at one age, and a hazard that rises or falls as one exponential of the age (of its log for the LogNormal and LogLogistic), or is even, over all the windows.
 
-- **The other fits with how="MSE"** (Other families, also in windows, an offset of those or in windows, and a fixed parameter)
+- **The other fits with how="MSE"** (Other families, also in windows, an offset of those, and a fixed parameter)
 
   - *Still refused by a count:* all
 
