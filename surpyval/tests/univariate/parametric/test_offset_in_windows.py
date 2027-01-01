@@ -12,6 +12,7 @@ from scipy.optimize import minimize, minimize_scalar
 from surpyval import Exponential, Gumbel, SurpyvalData, Weibull
 from surpyval.univariate.parametric.fitters.offset_windows import (
     Cells,
+    _Frame,
     best_scale,
     ceiling,
     read_rows,
@@ -266,6 +267,76 @@ def test_a_corner_where_the_offset_passes_an_entry_has_a_ceiling_that_holds():
             s = s2[i] * rng.random(6)
             holds(rows, read, top[i], zip(s, e2[i] * rng.random(6) ** 2))
     assert passed >= 10
+
+
+def test_a_cell_on_which_the_offset_passes_an_entry_after_its_middle():
+    """Theorem 11e (c), for shapes just past 2: at the middle of such a cell
+    the age that units entered at is where it is, with the slope that it has
+    there."""
+    rng = np.random.default_rng(1265)
+    shown = 0
+    for _ in range(40):
+        entry, size = 0.0, 6
+        first = rng.uniform(0.05, 1)
+        by, ran = first + rng.uniform(0.01, 2, 2)
+        # failures at two known ages and units that ran on
+        low = np.full(3, entry)
+        p, q = np.array([first, by, ran]), np.array([first, by, np.inf])
+        n = np.ceil([30 * rng.random(), 300 * rng.random(), 1])
+        n[2] = np.ceil(10 ** rng.uniform(0, 4))
+        exact = np.array([True, True, False])
+        rows = [low, p, q, np.full(3, np.inf), n, exact]
+        read = read_rows(*rows)
+        passed = -1 / read.d.mid.min()
+        half = 10 ** rng.uniform(-3, -1, size) * passed
+        s = passed - rng.uniform(0.5, 1, size) * half
+        s1, s2 = s - half, s + half
+        # (the shape is 2 or more on all of the cell, and hardly more)
+        c = (2 * s2 - s1) * (1 + 10 ** rng.uniform(-6, -3, size))
+        none, one = np.zeros(size), np.ones(size)
+        box = Cells(s1, s2, s, c, c, c, one, none, none, none)
+        found = ceiling(read, box, follow=True)
+        for i in np.flatnonzero(np.isfinite(found.top)):
+            shown += 1
+            for at in np.linspace(s1[i], s2[i], 5):
+                value = at_the_best_scale(rows, *law_at(read, at, c[i]))
+                value += n[exact].sum() * np.log(read.unit)
+                assert value <= found.top[i] + 1e-9 * (1 + abs(value))
+    assert shown >= 200
+
+
+def test_a_range_from_an_entry_that_is_passed_to_an_age_that_is_held():
+    """Theorem 11e (b) and (c) at once: at the middle of a cell the range ends
+    where its end is held, and starts where the entry is."""
+    inf = np.inf
+    read = read_rows(
+        np.array([0.0, 0, 0]),
+        np.array([0.0, 1, 2]),
+        np.array([0.01, 1, 2]),
+        np.array([inf, inf, inf]),
+        np.ones(3),
+        np.array([False, True, True]),
+    )
+    entry = int(np.argmin(read.d.mid))
+    passed, end = -1 / read.d.mid[entry], read.end
+    s1, s2 = np.array([0.98 * passed]), np.array([0.9999 * end])
+    s = (s1 + s2) / 2
+    none, one = np.zeros(1), np.ones(1)
+    c = 3 * s2
+    cell = Cells(s1, s2, s, c, c, c, one, none, none, none)
+    lo, hi = np.array([entry]), np.array([read.first])
+    with np.errstate(all="ignore"):  # as ``ceiling`` has it
+        frame = _Frame(read, cell, False)
+        found = frame.between(lo, hi)[0]
+    assert frame.soft[0, lo] and frame.passing[0, lo] and frame.passing[0, hi]
+    assert s[0] < passed < s2[0]
+    at_entry = 1 + s[0] * read.d.mid[entry]
+    size = np.log1p(s1[0] * read.d.mid[read.first]) / s1[0]
+    size -= np.log(at_entry) / s[0]
+    assert found.y.mid[0, 0] == pytest.approx(size, rel=1e-9)
+    slope = np.log(at_entry) / s[0] ** 2
+    slope -= read.d.mid[entry] / (s[0] * at_entry)
+    assert found.one.mid[0, 0] == pytest.approx(slope, rel=1e-9)
 
 
 @pytest.mark.parametrize("width", [3, 30, 100])

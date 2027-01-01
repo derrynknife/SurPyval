@@ -432,6 +432,8 @@ class _Frame:
 
         at, low, high = _ys(d, s, 1), _ys(d, s1), _ys(d, s2)
         self.held = held
+        #: At the points, and the same with the ages that are passed held
+        self.at = at
         self.middle = _Ys(hold(at.y, held), hold(at.one, none), none)
         self.whole = _Ys(
             hold(_hull(low.y, high.y), held),
@@ -455,8 +457,13 @@ class _Frame:
         u = Iv(self.s) * part
         a, b = _log_ratio(u.lo, 0)[0], _log_ratio(u.hi, 0)[0]
         top, low = self.y_of(self.middle, hi), self.y_of(self.middle, lo)
-        gap = choose(ok, part * Iv(b.lo, a.hi), top.y - low.y)
-        slope = top.one - low.one
+        # (an age that is soft is where it is, though the offset passes it;
+        # the one that the stretch ends at can be held all the same)
+        own = self.y_of(self.at, lo)
+        low_y, low_one = choose(ok, own.y, low.y), choose(ok, own.one, low.one)
+        near = ok & ~self.passing[:, hi]
+        gap = choose(near, part * Iv(b.lo, a.hi), top.y - low_y)
+        slope = top.one - low_one
         top, low = self.y_of(self.whole, hi), self.y_of(self.whole, lo)
         most = _across(d, self.s1, self.s2, lo, hi)
         g1, g2 = top.one - low.one, top.two - low.two
