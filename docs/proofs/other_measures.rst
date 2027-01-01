@@ -19,7 +19,7 @@ For each it gives the statements of :doc:`/Proofs That a Fit Has a Solution`:
 when there is a best answer, how many peaks the measure can have, whether a
 climb gets there, and what proves the fit in hand. A step that is not proven is
 marked **Not proven**, in its place. The last section lists them. Theorems 25
-to 33 and Lemma D were written after the others, and stand where they belong.
+to 34 and Lemma D were written after the others, and stand where they belong.
 
 "The likelihood page" is :doc:`/Proofs That a Fit Has a Solution`. Its Lemmas 1
 and 2 and its Theorems 1 to 6 are used by those names. As there, :math:`\Phi` is
@@ -972,9 +972,61 @@ A condition that can be worked out from the best limit law alone, and is
 *enough*: the slope of the measure in :math:`s` at that law is above 0. For then
 some member is above it.
 
-Without such a unit the question is left open here. (With one failure at an age
-after :math:`t_0` and none later, an offset that closes on :math:`t_0` can be
-better than all others.)
+Without such a unit the failures at known ages are at one age :math:`x` after
+:math:`t_0` at most.
+
+**Theorem 34.** (Too few ages for an offset.) *Let no unit be known to have failed
+between two ages that are both later than* :math:`t_0`, *let some failure be at a
+known age* :math:`x > t_0`, *and let the case of Theorem 11 not hold.*
+
+1. *With one failure at* :math:`t_0`, *one at* :math:`x`, *and besides them only
+   units that were still running when they left: each offset before* :math:`t_0`
+   *that is not before any of their ages has a best answer, and all of these are
+   equally good.*
+2. *Let two or more units have failed at* :math:`x`, *or let some unit have been
+   still running at an age between* :math:`t_0` *and* :math:`x`, *been found failed
+   at one after* :math:`x`, *or failed in a range from* :math:`t_0` *to one after*
+   :math:`x`. *If all other rows end at* :math:`t_0` *and* :math:`x` *only, a farther
+   offset is always better, and there is no best answer.*
+3. *Let one unit have failed at* :math:`x`, *and let some unit have been still
+   running at an age after* :math:`x`, *or been known to have failed by an age
+   between* :math:`t_0` *and* :math:`x`, *in a range that starts at* :math:`t_0` *or
+   before it if in one. If all other rows end at* :math:`t_0` *and* :math:`x` *only,
+   or are of units still running at an age before* :math:`t_0`, *or of ranges from such
+   an age to* :math:`t_0` *or* :math:`x`, *a nearer offset is always better, and there
+   is no best answer.*
+
+*Proof.* Hold :math:`z(t_0) = A` and :math:`z(x) = B` and move the offset. With
+:math:`s = 1 / (t_0 - \gamma)`, which rises as the offset comes nearer, an age
+:math:`t > \gamma` has
+
+.. math::
+
+    z(t) = A + (B - A) \, r(t) , \qquad
+    r(t) = \frac{\log \{1 + s (t - t_0)\}}{\log \{1 + s (x - t_0)\}} .
+
+The slope of :math:`\log |\log(1 + s d)|` in :math:`s` is :math:`g(s d) / s` with
+:math:`g(u) = u / \{(1 + u) \log(1 + u)\}`, which falls from above 1 for
+:math:`u < 0` to below it for :math:`u > 0`. So :math:`r(t)`, and with it the chance
+of failure by :math:`t`, rises with :math:`s` for :math:`t` between :math:`t_0` and
+:math:`x`, and falls for :math:`t` before :math:`t_0` (until it is 0) and after
+:math:`x`. The density at :math:`x` is :math:`\varphi(B) (B - A) / (x - t_0)` times
+:math:`u / \{(1 + u) \log(1 + u)\} = g(u)` at :math:`u = s (x - t_0)`, and falls as
+:math:`s` rises.
+
+The made-up rows, but for the densities of tied failures, hang on the chances of
+failure by :math:`t_0` and by :math:`x` only, and so do all rows that end there. Of the
+rows named in part 2 each is better for a smaller :math:`s`, and of those in part 3
+each for a larger one, but for those that say something of ages before :math:`t_0`
+only, which are no worse. So from every member one goes to a better one. In part 1
+the measure is :math:`\log \{p \, (q - p) (1 - q)\}` with the chances :math:`p` by
+:math:`t_0` and :math:`q` by :math:`x`, as the chance of failure at the offset or before
+it is 0. It is highest where :math:`p = 1/3` and :math:`q = 2/3`, which one member has
+for each offset. :math:`\blacksquare`
+
+**Left open:** data with rows of part 2 and of part 3, or with a unit that failed
+in a range from before :math:`t_0` to after :math:`x`, which pull both ways; and data
+with no failure at a known age after :math:`t_0`.
 
 **Corners.** The measure is smooth but for the offsets at which :math:`\gamma`
 passes the age of a unit still running or the earlier end of a range. There it
@@ -1722,14 +1774,15 @@ What is not proven here
 - *Moments:* that the search has no other low point; how far the parameters are
   from the solution when the moments nearly match; a fixed parameter; the
   families with three parameters or more.
-- *Spacings:* the most peaks over the offsets; data with an offset of which no
-  unit failed between two ages later than :math:`t_0`; a bound on rounding in the ceilings; any family in a window but
-  the Exponential and the Rayleigh; when there is a best answer with a parameter
+- *Spacings:* the most peaks over the offsets; what Theorem 34 leaves open of data with an
+  offset; a bound on rounding in the ceilings; an offset in a window; of fits in a window without one, what is open of the
+  likelihood of their made-up rows (:doc:`/proofs/truncated`); when there is a best answer with a parameter
   held at a value; the BirnbaumSaunders, Gamma, Beta and Gompertz, which are
   left to their likelihood; the families with three parameters or more.
 - *Least squares:* the most valleys; that the best answer goes to the truth with late entry, and on Turnbull's chances; case 4 of Theorem 16 for the Weibull and
-  the Gumbel, and for the others at the distances left open; rounding, and the
-  numbers 0.61, 0.17 and 0.60; an offset; a parameter held at a value; the
+  the Gumbel by the ages alone (there is a best answer exactly if some member is no worse than the
+  step), and for the others at the distances left open; rounding, and the
+  numbers 0.61 and 0.17, and the GumbelLEV's 0.60 (Lean has that of the Weibull and the Gumbel); an offset; a parameter held at a value; the
   families not named.
 - *Regressions:* log-rank weights, a CoxAalen with additive covariates that are
   more than groups, and BuckleyJames: when there is a root, how many, and

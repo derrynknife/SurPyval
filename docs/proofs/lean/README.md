@@ -37,6 +37,18 @@ nor a Normal with a `Power` life, nor a LogNormal with a `Linear` one.
 | A Weibull at least as likely as the number proves that there is a best answer. | Any rows, any truncation | `best_of_reaches` | `TruncatedBest.lean` |
 | Four things that can be read off the rows are enough for a best answer; they hold exactly if the number is minus infinity. | Any rows, any truncation | `best_of_four`, `number_bot_iff` | `TruncatedBest.lean` |
 | There is none if one age explains every row (with a failure at a known age, or some room about the age); if the ranges only touch at one age, in windows that nest; or if a law spread ever wider explains every row. | Any rows, any truncation; some row says something | `none_at_one_age`, `none_if_touch`, `none_if_spread_out` | `TruncatedBest.lean`, `TruncatedTouch.lean` |
+| **A Weibull fitted by product of spacings** (`how="MPS"`). The product is the likelihood of made-up rows. | Any rows, any truncation | `spacings_is_likelihood` | `MeasureSpacings.lean` |
+| There is one best answer, and no other peak, exactly if no one age explains every row. | Any rows, no truncation; failures at two ages or a tie, or a range that starts after age 0 | `spacings_best_iff`, `spacings_only_peak` | `MeasureSpacingsBest.lean`, `MeasureSpacingsClimb.lean` |
+| The same, if besides the units found failed have the higher mean log age, the one failure counted on both sides. | One failure at a known age or none, and units found failed and still running, no truncation | `spacings_one_failure_exists_iff` | `MeasureSpacingsOne.lean` |
+| A climb with halved steps reaches it, and four slopes say how far off a fit can still be. | Any rows, no truncation | `spacings_climb`, `spacings_gap` | `MeasureSpacingsClimb.lean` |
+| **With an offset, by product of spacings:** none if the first failure is tied with nothing known to have failed before it; else one exactly if some Weibull is as good as the best Gumbel. | Any rows, no truncation; some unit known to have failed between two ages later than the first by which one had | `offset_spacings_none`, `offset_spacings_best_iff` | `MeasureOffsetSpacings.lean` |
+| Where no unit did, every offset is equally good, or a farther one always better, or a nearer one. | The same rows, as the theorems list them | `offset_spacings_two_failures`, `offset_spacings_farther`, `offset_spacings_nearer` | `MeasureOffsetFew.lean` |
+| How much better than the fit any other offset, scale and shape can be: the highest of the numbers of the pieces. | As two rows above | `offset_spacings_best_by_pieces` | `MeasureOffsetPieces.lean` |
+| **By moments** (`how="MOM"`): exactly one Weibull has the mean and the variance of the ages if they are not all the same, and none if they are. | Failures at known ages | `moments_fit_iff` | `MeasureMoments.lean` |
+| Five steps find its shape to within `1e-16` of itself, but for rounding. | The same | `five_steps_sample` | `MeasureFiveSteps.lean` |
+| **By least squares** (`how="MSE"`): there is a best answer exactly if the plotted chances are not all the same and, where the first of them are 0, some Weibull is no worse than the step at the first age with a chance above 0. | Any plotted points at two ages or more | `weibull_least_iff`, `weibull_least_iff_step` | `MeasureSquares.lean` |
+| There is one if the first age is a failure's and a later one is too. | Failures and units still running, late entry or not | `watched_least_of_first` | `MeasureSquaresData.lean` |
+| If every rectangle of a cover is settled for a number, no Weibull has a smaller sum of squares than it. | The plotted points | `weibull_fit_by_cells` | `MeasureSquaresCells.lean` |
 | If one Weibull is more likely than all with either of two shapes, and its shape is between them, there is a peak between them. | Any rows, any truncation, if every shape has a best scale | `exists_peak_between` | `Between.lean` |
 | There is no limit to the number of peaks: for every `K` some data give at least `K`. | Units found failed and units still running, some in windows closed on both sides | `many_peaks` | `ManyPeaks.lean` |
 | 200 given units have at least three peaks. | The table of Theorem 7 of `counting_peaks.rst` | `three_peaks` | `ThreePeaks.lean` |
@@ -162,6 +174,8 @@ nor a Normal with a `Power` life, nor a LogNormal with a `Linear` one.
   inequality that SurPyval uses has its theorem (the table below). Two things are outside: that the code works out the numbers which the theorems name
   (its formulas, the scaling of the log ages, the rows made into stretches), which was read and tested, not proven; and that its floating point numbers are
   rounded outwards (`surpyval/utils/enclosures.py`).
+- Of a Weibull by spacings, moments and least squares: rounding; that the steps without a search by spacings are in the end squared (`direct_moments_and_spacings.rst`, Theorem 5) and how far
+  off SurPyval says that they are; least squares with an offset or a window; and which offsets are best where the rows of Theorem 34 pull both ways. No other family is in these files.
 - Of the probability plots: whatever is about chance (that the bounds from the pivot are exact, and that the line goes to the truth), how many peaks there are over
   the offset for more than three ages, and the offset of an Exponential or a Rayleigh (Theorems 29 and 31 of `other_measures.rst`, Lemma D, the second
   half of 27, and the paragraph after Theorem 1).
@@ -580,6 +594,9 @@ What was tried and found: [`notes/weibull_direct_regressions.md`](notes/weibull_
   `flatLimit` and `steepLimit`. For one sample, without covariates, the regression has none (`p = 0`).
 - `SurpyvalProofs/TruncatedLaws.lean`, `TruncatedLimits.lean`, `TruncatedBest.lean`, `TruncatedTouch.lean`, `TruncatedBeside.lean`, `TruncatedCurves.lean` and `TruncatedWeibull.lean`: Theorems 1 to
   6 of `truncated.rst` with its corollaries, for the Weibull. `numberToBeat` is the page's `B`. `notes/truncated_weibull.md` has them one by one, and how the statements read.
+- The sixteen `SurpyvalProofs/Measure*.lean`: a Weibull by the product of spacings (`MeasureSpacings*.lean`, and with an offset `MeasureOffset*.lean`), by moments (`MeasureMoments.lean`,
+  `MeasureFiveSteps.lean`) and by least squares (`MeasureSquares*.lean`): Theorems 4, 6, 7, 11 to 16, 18 and 34 of `other_measures.rst` and 1, 5 and 6 of
+  `direct_moments_and_spacings.rst`. `notes/other_measures_weibull.md` and `notes/direct_moments_and_spacings_weibull.md` have them one by one.
 - `SurpyvalProofs/NormalHazard.lean`: the hazard of the normal law. It rises at a rate between 0 and 1, its log is concave, and it is convex
   (Sampford's inequality); and what it is far out.
 - `SurpyvalProofs/LateNormal.lean`: Theorem 7 of `truncated.rst` for the LogNormal, with Corollary 2, on the rows of `LateEntry.lean`

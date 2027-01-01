@@ -524,3 +524,75 @@ def test_lives_in_several_rows_are_joined_where_every_entry_is_an_end():
         how="MPS",
     ).params
     assert np.allclose(whole, split, rtol=1e-8)
+
+
+#: Data with failures told apart by two ages alone, and where the best offset
+#: then is (Theorem 34 of ``docs/proofs/other_measures.rst``)
+FEW = {
+    "a tie at the later age": ([4, 9, 9], [0, 0, 0], "farther"),
+    "one running between": ([4, 6, 9], [0, 1, 0], "farther"),
+    "one found failed after": ([4, 9, 12], [0, 0, -1], "farther"),
+    "a range to after": ([4, 9, [4, 12]], [0, 0, 2], "farther"),
+    "one running after": ([4, 9, 12], [0, 0, 1], "nearer"),
+    "one found failed between": ([4, 9, [3, 6]], [0, 0, 2], "nearer"),
+    "and one running before": ([2, 4, 9, 12], [1, 0, 0, 1], "nearer"),
+    "two failures": ([4, 9], [0, 0], "equally well"),
+    "and one that ran to the first": ([4, 4, 9], [0, 1, 0], "equally well"),
+    "both ways": ([4, 9, 9, 12], [0, 0, 0, 1], "others for a nearer"),
+    "a range around both": ([4, 9, [3, 12]], [0, 0, 2], "others"),
+    "and one running before the first": (
+        [2, 4, 9, 9],
+        [1, 0, 0, 0],
+        "others",
+    ),
+    "one age": ([4, 9], [0, 1], "two ages later than the first"),
+}
+
+
+@pytest.mark.parametrize("dist", OFFSETS[:3], ids=lambda d: d.name)
+@pytest.mark.parametrize("what", FEW)
+def test_what_two_ages_say_of_the_offset(dist, what):
+    x, c, says = FEW[what]
+    if len({str(age) for age, k in zip(x, c) if k != 1}) < 3:
+        # (fewer ages of failure than parameters are refused)
+        with pytest.raises(NoFiniteMaximumError, match=says) as refused:
+            dist.fit(x, c, how="MPS", offset=True)
+        assert "fixed={'gamma': value}" in str(refused.value)
+        return
+    with pytest.warns(UserWarning, match=says):
+        model = dist.fit(x, c, how="MPS", offset=True)
+    check = model.maximum_check()
+    none = says in ("farther", "nearer")
+    assert check.status == ("none" if none else "not known")
+    assert (model.maximum_exists is False) == none
+    assert ("Theorem 34" in check.theorem) == none
+    assert says in str(check)
+
+
+@pytest.mark.parametrize("dist", OFFSETS[:3], ids=lambda d: d.name)
+@pytest.mark.parametrize(
+    "what", ["a tie at the later age", "one running after"]
+)
+def test_the_measure_rises_as_the_offset_moves_that_way(dist, what):
+    # With the chances to fail by the two ages held at 1/3 and 0.6
+    x, c, says = FEW[what]
+    data = sp.SurpyvalData(x, c)
+    data = {"x": data.x, "c": data.c, "n": data.n, "t": data.t}
+    spaced = measured(dist, data, True)
+    z = {
+        "Weibull": lambda p: np.log(-np.log1p(-p)),
+        "LogLogistic": lambda p: np.log(p / (1 - p)),
+        "LogNormal": lambda p: sp.Normal.qf(p, 0, 1),
+    }[dist.name]
+    low, high = z(np.array([1 / 3, 0.6]))
+    values = []
+    for gamma in (3.9, 3.0, 0.0, -20.0):
+        near, far = np.log(4 - gamma), np.log(9 - gamma)
+        slope = (high - low) / (far - near)
+        middle = near - low / slope
+        params = {
+            "LogNormal": (middle, 1 / slope),
+        }.get(dist.name, (np.exp(middle), slope))
+        values.append(-spaced.objective(dist, params, gamma))
+    up = np.diff(values) > 0
+    assert np.all(up) if says == "farther" else not np.any(up)

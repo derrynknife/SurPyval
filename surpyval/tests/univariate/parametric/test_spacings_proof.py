@@ -385,10 +385,8 @@ def test_a_tied_first_failure_leaves_no_best_answer(name):
 def test_other_fits_are_not_known():
     rows = spacings_of([1.0, 2.0, 4.0, 9.0], [0] * 4, [1] * 4)
     assert best_offset(sp.Gamma, rows) is None
-    assert (
-        best_offset(sp.Weibull, rows._replace(ages=rows.ages[:2])).exists
-        is None
-    )
+    two = rows._replace(ages=rows.ages[:2], ties=rows.ties[:2])
+    assert best_offset(sp.Weibull, two).exists is None
     assert best_exists(sp.Gamma, rows, offset=True)[0] is None
     assert prove_best(sp.Gamma, rows, [1.0, 1.0]) is None
 

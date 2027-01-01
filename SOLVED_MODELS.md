@@ -75,8 +75,10 @@ that of the search. The model says which it was.
 
 | Model | Way | Solved for | Worked out in | In Lean |
 | --- | --- | --- | --- | --- |
-| Weibull, Gumbel, GumbelLEV, Normal, LogNormal, Logistic, LogLogistic | `how="MPS"` | Failures, running, found failed, intervals; no windows | [direct_moments_and_spacings](docs/proofs/direct_moments_and_spacings.rst) | No |
-| Weibull, LogLogistic | `how="MOM"` | Failures | [direct_moments_and_spacings](docs/proofs/direct_moments_and_spacings.rst) | No |
+| Weibull | `how="MPS"` | Failures, running, found failed, intervals; no windows | [direct_moments_and_spacings](docs/proofs/direct_moments_and_spacings.rst) | Yes: exactly when there is a best answer, that there is only one, and a climb with halved steps. Not how far off the last step is, nor how fast the steps are | `spacings_best_iff`, `spacings_one_failure_exists_iff`, `spacings_only_peak`, `spacings_climb_on_line` |
+| Gumbel, GumbelLEV, Normal, LogNormal, Logistic, LogLogistic | `how="MPS"` | The same | [direct_moments_and_spacings](docs/proofs/direct_moments_and_spacings.rst) | No |
+| Weibull | `how="MOM"` | Failures | [direct_moments_and_spacings](docs/proofs/direct_moments_and_spacings.rst) | Yes, but for rounding | `moments_fit_iff`, `five_steps_sample` |
+| LogLogistic | `how="MOM"` | Failures | [direct_moments_and_spacings](docs/proofs/direct_moments_and_spacings.rst) | No |
 | `WeibullPH`, `WeibullAFT` | `how="MOM"`, `how="MPS"` | Failures | [regressions_by_moments](docs/proofs/regressions_by_moments.rst) | No |
 | `LogNormalAFT`, `AFT(LogLogistic)` | `how="MOM"`, `how="MPS"` | Failures | [regressions_by_moments_two_laws](docs/proofs/regressions_by_moments_two_laws.rst) | No |
 
