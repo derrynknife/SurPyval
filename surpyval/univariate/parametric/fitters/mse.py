@@ -203,11 +203,13 @@ def _prove(
     return res, None
 
 
-def _theorems(dist: Any, windowed: bool = False) -> "tuple[str, str]":
+def _theorems(
+    dist: Any, windowed: bool = False, by_limits: bool = False
+) -> "tuple[str, str]":
     # (that module reads the families of this package)
     from ..._other_theorems import of_squares
 
-    return of_squares(dist, windowed)
+    return of_squares(dist, windowed, by_limits)
 
 
 #: More plotted points than this and the proof is left for later: it would
@@ -303,7 +305,7 @@ def _in_windows(model: "Parametric", seen: Seen) -> Any:
         proof = MaximumCheck.proven(
             found.short_by, "by a bound on every member of the family"
         )
-        exists_by, fit_by = _theorems(dist, True)
+        exists_by, fit_by = _theorems(dist, True, found.by_limits)
         results["_proof"] = replace(
             proof, theorem=fit_by, exists_theorem=exists_by
         )
@@ -363,7 +365,8 @@ def _in_windows(model: "Parametric", seen: Seen) -> Any:
         proof = MaximumCheck.none(
             f"the squares keep falling towards a law with {found.why}"
         )
-        results["_proof"] = replace(proof, theorem=_theorems(dist, True)[0])
+        none_by = _theorems(dist, True, found.by_limits)[0]
+        results["_proof"] = replace(proof, theorem=none_by)
     return results
 
 

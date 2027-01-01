@@ -329,7 +329,7 @@ def test_data_without_a_best_answer_name_the_limit(name, x, window, towards):
     assert "No best least-squares fit" in str(caught[0].message)
     assert model.maximum_exists is False
     check = model.maximum_check()
-    assert check.status == "none" and check.theorem.endswith("Theorem 35")
+    assert check.status == "none" and check.theorem.endswith("Theorem 36c")
     # the squares go on falling: laws further out are nearer the points
     seen = points_of(x, tl=window[0], tr=window[1])
     own = float(np.sum((chance(dist, seen, model.params) - seen.p) ** 2))
@@ -1321,3 +1321,53 @@ def test_the_three_functions_to_the_last_digits():
         found = proof._log_share(at), proof._slope(at), proof._bend(at)
         for value, true in zip(found, sums(t)):
             assert abs(value[0] - true) < 1.2e-14, t
+
+
+def test_an_answer_says_whether_it_rests_on_the_limits():
+    """Theorem 36 for what the look over every law shows, and 36c for what
+    takes the limits: that there is no best, and that there is one where
+    another law is nearly as near."""
+    x, late, inf = np.array([5.6, 5.7, 12.3]), np.full(3, 4.5), np.full(3, INF)
+    seen = Seen(x, np.array([0.1, 0.51, 0.77]), late, inf)
+    found = proof.answer(sp.Weibull, seen)
+    assert found.exists is True and found.by_limits
+    points = proof.windowed_points(sp.Weibull, *seen)
+    assert proof._nearest_limit(points, seen)[0] > found.squares
+    held = proof.held_against(sp.Weibull, seen, found.squares)
+    assert held.exists and held.by_limits
+    seen = seen._replace(p=np.array([0.1, 0.3, 0.77]))
+    found = proof.answer(sp.Weibull, seen)
+    assert found.exists is True and not found.by_limits
+    # a step passes through every point
+    seen = seen._replace(p=np.array([0.0, 0.3, 1.0]))
+    found = proof.answer(sp.Weibull, seen)
+    assert found.exists is False and found.by_limits
+
+
+def test_a_slope_left_along_a_limit_is_held_against_the_one_up_from_it():
+    """Theorem 36c, part 1: that the squares bend up all over does not show
+    that they rise from a limit, where they still fall along it."""
+
+    class Bowl:
+        """Second derivatives 1 and 1, and the mixed one 1/2."""
+
+        points = proof.windowed_points(
+            sp.Weibull,
+            [4, 6, 9],
+            [0.2, 0.5, 0.8],
+            np.full(3, 2),
+            np.full(3, 99),
+        )
+
+        def __init__(self, along):
+            self.along = along
+
+        def slopes(self, h, beta):
+            bends = np.array([[1.0, 1.0, 0.5, 0.5]])
+            return np.zeros(1), np.array([[self.along, 0.1]]), bends
+
+    at = np.array([1.0, 0.0])
+    wide = proof._valley(Bowl(0.0), at)[0]
+    near = proof._valley(Bowl(0.2), at)[0]
+    # (by the slope up alone: 0.1 is more than 1/2 of half the side)
+    assert wide[0] > 0.2 > near[0] > 0
