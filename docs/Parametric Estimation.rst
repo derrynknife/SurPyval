@@ -745,6 +745,17 @@ where a law that jumps at one age or two is as near the points as any Weibull, a
 where every failure is known by an interval and all of them overlap, and where the work allowed runs out, as it can with ages that
 span many powers of ten.
 
+Units seen through windows (``tl``, ``tr``) are looked at in the same way (Theorem 48 of the same
+page). The chance is then that of failing by an age given the window, and it changes its form as
+the offset passes each start of a window, so there is more to look over: a fit takes
+about a second, and some take several. The best offset can be the start of a window. There can be other laws that
+the Weibulls come ever nearer to, and the warning names the one: a hazard that falls as one over
+the age from the offset, say, where the shape falls to 0. ``maximum_check()`` says "not known" in
+the two cases above, where a limit is as near the points as the best Weibull, and where the sum of squares of the
+answer, worked out a second time in more digits, does not agree with the first. Two ages that are all but the same, as an entry just before a
+failure, are told apart as far as their numbers are. The work runs out most often where
+the windows have ends (``tr``); ``maximum_check()`` has ten times as much of it as the fit had.
+
 Maximum Likelihood Estimation (MLE)
 -----------------------------------
 

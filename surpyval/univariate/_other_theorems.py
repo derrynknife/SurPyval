@@ -10,6 +10,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from surpyval.utils.theorems import is_read
+
 from .parametric.fitters.concave import family_of
 from .parametric.fitters.spacings_proof import first_is_tied, windowed
 
@@ -118,11 +120,14 @@ def of_squares(
     """That there is a least sum of squares, or none; and that a fit has
     it. ``windowed`` of points seen through windows: for the laws that are
     looked over the look says both, unless the limits say the first
-    (``by_limits``). With an ``offset`` only of a Weibull, and by a look."""
+    (``by_limits``). With an ``offset`` only of a Weibull, and by a look; in
+    windows too once somebody has read all that it rests on."""
     family = family_of(dist)
     if offset:
-        known = family == "Weibull_" and not windowed
-        return (named(42), named(42)) if known else ("", "")
+        by = named(48 if windowed else 42)
+        if windowed and not is_read(named(*range(43, 49))):
+            by = ""
+        return (by, by) if family == "Weibull_" else ("", "")
     if windowed:
         if family in _LOOKED:
             limits = f"{_PAGE}: Theorem 36c"
