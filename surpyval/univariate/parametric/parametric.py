@@ -3140,6 +3140,13 @@ class Parametric(
             return _pivotal.param_cb_pivotal(
                 self, name, alpha_ci, bound, n_sim, random_state
             )
+        if self._is_guaranteed(method):
+            check_option("bound", bound, BOUNDS)
+            from . import _guaranteed
+
+            return _guaranteed.param_cb(
+                self, name, alpha_ci, bound, random_state
+            )
         if self._is_exact("param_cb", method, bootstrap=True):
             check_option("bound", bound, BOUNDS)
             from . import _exact
@@ -5238,6 +5245,11 @@ class Parametric(
             )
         self._refuse_unbounded_fit(method)
         self._refuse_probability_model("cb")
+        if self._is_guaranteed(method):
+            check_option("bound", bound, BOUNDS)
+            from . import _guaranteed
+
+            return _guaranteed.cb(self, t, on, alpha_ci, bound, random_state)
         if self._is_exact("cb", method, bootstrap=True):
             check_option("bound", bound, BOUNDS)
             return self._cb_exact(t, on, alpha_ci, bound)
@@ -5479,6 +5491,12 @@ class Parametric(
 
             return _pivotal.quantile_cb_pivotal(
                 self, probs, alpha_ci, bound, n_sim, random_state
+            )
+        if self._is_guaranteed(method):
+            from . import _guaranteed
+
+            return _guaranteed.quantile_cb(
+                self, probs, alpha_ci, bound, random_state
             )
         kind = self._boot_kind(method)
         if self.dist.discrete and not kind:
@@ -6579,6 +6597,12 @@ class Parametric(
         """Whether ``method`` asks for the pivotal Monte Carlo bound of a
         probability-plotting fit (``_pivotal``)."""
         return isinstance(method, str) and method.lower() == "pivotal"
+
+    @staticmethod
+    def _is_guaranteed(method: Any) -> bool:
+        """Whether ``method`` asks for the bound that holds at least its
+        level (``_guaranteed``)."""
+        return isinstance(method, str) and method.lower() == "guaranteed"
 
     def _offers_pivotal(self) -> bool:
         """Whether this fit has the pivotal bound (``_pivotal``): a plain
