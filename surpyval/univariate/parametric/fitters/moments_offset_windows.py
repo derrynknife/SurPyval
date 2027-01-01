@@ -377,12 +377,12 @@ def limits_of(ratio: float) -> Limits:
 
     Examples
     --------
-    >>> from surpyval.univariate.parametric.fitters.moments_offset_windows import (
-    ...     limits_of,
+    >>> from surpyval.univariate.parametric.fitters import (
+    ...     moments_offset_windows as moments,
     ... )
-    >>> [round(v, 3) for v in limits_of(0.6)]
+    >>> [round(v, 3) for v in moments.limits_of(0.6)]
     [0.6, 0.85, 0.359]
-    >>> [round(v, 3) for v in limits_of(1.3)]
+    >>> [round(v, 3) for v in moments.limits_of(1.3)]
     [1.3, 2.944, 4.78]
     """
     moments, low, high = _OF_SHAPES["Weibull_"][:3]
