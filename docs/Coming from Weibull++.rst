@@ -220,8 +220,9 @@ is usually the better estimate, and it is SurPyval's default. Some
 practitioners prefer rank regression for very small complete samples,
 because the MLE of :math:`\beta` is biased upwards there; ``mle.rba()``
 gives the MLE with the reduced-bias adjustment of the shape instead (2.020
-here, from 2.102). A rank regression's bounds are ``method="pivotal"``,
-found by simulation.
+here, from 2.102). It adjusts the shape, not the lives, and it needs failures at
+known ages: it refuses inspection data. A rank regression's bounds are
+``method="pivotal"``, found by simulation.
 
 Suspensions
 -----------
