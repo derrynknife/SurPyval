@@ -6,23 +6,23 @@ Proofs for the Measures Other Than the Likelihood
 .. What Lean has, written by scripts/proof_record.py: edit LEAN in
    surpyval/utils/theorems.py
 
-**Checked by Lean in part.** In Lean: Theorems 1, 2, 3, 28, 30, 34, 35, 36, 36a, 36b,
-36c and 36d. In Lean with limits: Theorem 27 (left out: its second half); Theorem 6 (for
-``Weibull``, left out: the rows are as they are given to the measure: the package first
-joins the stays of a life, if every late entry is at the end of one; the climb of case 3
-is in `(alpha, beta)`, that of the others in the coordinates of the page too; that each
-slope is computed to within `ρ` is the premise: it is about rounding); Theorem 7 (for
-``Weibull``); Theorem 4 (for ``Weibull``, left out: (3): that the search lands on it is
-in `direct_moments_and_spacings_weibull.md`); Lemma C (for ``Weibull``); Theorem 16 (for
-``Weibull``, left out: the last remarks, on the GumbelLEV, the Logistic and the Normal.
-In case 4 the condition for the Weibull is that some Weibull reaches a number, not one
-on the ages; one age above 0. Other plotting positions, and units found failed or in
-ranges: there the theorems hold for the points, not from the rows); Theorem 18 (for
-``Weibull``, left out: rounding; the smallest extreme value (the Weibull and the Gumbel)
-only: not 0.61, 0.17, nor the GumbelLEV's 0.60); Theorem 11 (for ``Weibull``); Theorem
-12 (for ``Weibull``); Theorem 13 (for ``Weibull``, left out: rounding); Theorem 14 (for
-``Weibull``); Theorem 15 (for ``Weibull``, left out: rounding). Everything else is
-worked out here, and Lean has not checked it, also where this page calls it proven.
+**Checked by Lean in part.** In Lean: Theorems 1, 2, 3, 28, 30, 34, 37, 38, 39, 35, 36,
+36a, 36b, 36c and 36d. In Lean with limits: Theorem 27 (left out: its second half);
+Theorem 6 (for ``Weibull``, left out: the rows are as they are given to the measure: the
+package first joins the stays of a life, if every late entry is at the end of one; the
+climb of case 3 is in `(alpha, beta)`, that of the others in the coordinates of the page
+too; that each slope is computed to within `ρ` is the premise: it is about rounding);
+Theorem 7 (for ``Weibull``); Theorem 4 (for ``Weibull``, left out: (3): that the search
+lands on it is in `direct_moments_and_spacings_weibull.md`); Lemma C (for ``Weibull``);
+Theorem 16 (for ``Weibull``, left out: the last remarks, on the GumbelLEV, the Logistic
+and the Normal. In case 4 the condition for the Weibull is that some Weibull reaches a
+number, not one on the ages; one age above 0. Other plotting positions, and units found
+failed or in ranges: there the theorems hold for the points, not from the rows); Theorem
+18 (for ``Weibull``, left out: rounding; the smallest extreme value (the Weibull and the
+Gumbel) only: not 0.61, 0.17, nor the GumbelLEV's 0.60); Theorem 11 (for ``Weibull``);
+Theorem 12 (for ``Weibull``); Theorem 13 (for ``Weibull``, left out: rounding); Theorem
+14 (for ``Weibull``); Theorem 15 (for ``Weibull``, left out: rounding). Everything else
+is worked out here, and Lean has not checked it, also where this page calls it proven.
 :doc:`/What Is Proven` says what the difference is.
 
 .. (the end of what Lean has)
@@ -33,7 +33,7 @@ For each it gives the statements of :doc:`/Proofs That a Fit Has a Solution`:
 when there is a best answer, how many peaks the measure can have, whether a
 climb gets there, and what proves the fit in hand. A step that is not proven is
 marked **Not proven**, in its place. The last section lists them. Theorems 25
-to 36, 34a, 36a to 36d and Lemma D were written after the others, and stand where they belong.
+to 39, 34a, 36a to 36d and Lemma D were written after the others, and stand where they belong.
 
 "The likelihood page" is :doc:`/Proofs That a Fit Has a Solution`. Its Lemmas 1
 and 2 and its Theorems 1 to 6 are used by those names. As there, :math:`\Phi` is
@@ -674,6 +674,171 @@ that this has no other low point, so that a search gets to the solution
 the fit is called proven where a solution exists and the sum of the squared
 differences is at most :math:`10^{-6}`, in standard deviations and their powers.
 **Not proven:** how far the parameters can then be from those of the solution.
+
+Units seen through windows
+~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+With late entry (``tl``) or truncation on the right (``tr``) unit :math:`i` is in the data only because it
+failed in its window :math:`(a_i, b_i]`, with :math:`0 \le a_i < x_i \le b_i \le \infty`. Its age has the mean of the
+law *given the window*. So the equations of the moments are
+
+.. math::
+
+    \sum_i x_i^k = \sum_i E[X^k | a_i < X \le b_i] , \qquad k = 1, 2 .
+
+Without windows these are the ones above. Let :math:`m` be the mean of the ages and :math:`m_2` that of their
+squares. The Weibull has the cumulative hazard :math:`H(x) = c x^\beta`, with :math:`c = \alpha^{-\beta}`. :math:`E_i` and
+:math:`\operatorname{Cov}_i` are taken given the window of unit :math:`i`, and :math:`M_k` is the mean over the
+units of :math:`E_i X^k`.
+
+The *power law* with the exponent :math:`k`, any real number, has the density :math:`\propto x^{k - 1}` in each
+window. In a window from 0 it has all of its mass at 0 if :math:`k \le 0`. In one without an end that starts after 0 it needs
+:math:`k < 0`, and has a mean if :math:`k < -1` and a mean square if :math:`k < -2`; else they are infinite. In a window
+:math:`(0, \infty)` only exponents :math:`k < -1 / e` are counted: with a higher one the means of the Weibulls that tend to it go to infinity, and with
+:math:`-1 / e` itself they need not go to 0.
+
+**Theorem 37.** (One answer at most.) *For a Weibull and each* :math:`\beta` *there is at most one* :math:`c` *with*
+:math:`M_1 = m`. *There is one for no* :math:`\beta` *if every unit failed at the end of its window, and else for all those above some
+number (0 if some window has no end). Let the windows have an order in which their starts and their ends both rise (or stay). Then on these*
+:math:`\beta` :math:`M_2`, *with this* :math:`c`, *strictly falls as* :math:`\beta` *rises. So at most one Weibull solves the equations.*
+
+(One window for all the units is such a case. So are late entries alone, ends alone, and a stretch of the calendar in which units
+of different ages were watched.)
+
+*Proof.* *The scale.* The slope of :math:`E_i T(X)` in :math:`c` is :math:`-\operatorname{Cov}_i(T, q)` with
+:math:`q = x^\beta`. So :math:`M_1` strictly falls in :math:`c`. As :math:`c \to \infty` the laws gather at the starts
+of their windows, and :math:`M_1` goes to the mean of the :math:`a_i`, which is below :math:`m`. As
+:math:`c \to 0` it goes to infinity if some window has no end. If not it goes to the mean of the power
+law with :math:`k = \beta`, which strictly rises in :math:`k`, to the mean of the :math:`b_i`. So there is a :math:`c` for all
+:math:`\beta`, or for those at which that mean is above :math:`m`.
+
+*The slope.* The slope of :math:`E_i T(X)` in :math:`\beta` is :math:`\operatorname{Cov}_i(T, s)` with
+:math:`s = (1 - c x^\beta) \log x`. Hence, with :math:`M_1` held, the slope of :math:`M_2` in :math:`\beta`
+has the sign of
+
+.. math::
+
+    D = \sum_i \operatorname{Cov}_i(X, q) \sum_i \operatorname{Cov}_i(X^2, s)
+    - \sum_i \operatorname{Cov}_i(X^2, q) \sum_i \operatorname{Cov}_i(X, s) .
+
+As a function of :math:`q`, :math:`s = (1 - c q) \log(q) / \beta` has the slope
+:math:`r = (1 / q - c - c \log q) / \beta`, which strictly falls.
+
+*One window.* By Andréief's identity the :math:`2 \times 2` determinant of the covariances of
+:math:`(X, X^2)` with :math:`(q, s)` is a sixth of the mean, over three independent ages, of the product of
+the determinants of :math:`(1, x, x^2)` and of :math:`(1, q, s)` at the three. For three ages in order the first is above 0, and the second
+below 0 as :math:`s` is a strictly concave function of :math:`q`. Both change sign together. So it is below 0.
+
+*Several windows.* By Hoeffding's formula, for functions :math:`g` and :math:`h` of the age,
+
+.. math::
+
+    \operatorname{Cov}_i(g, h) = \iint K_i(u, v) \, dg(u) \, dh(v) , \qquad
+    K_i(u, v) = F_i(\min(u, v)) \{ 1 - F_i(\max(u, v)) \} .
+
+Let :math:`P_i = \operatorname{Cov}_i(X, q) > 0`, and divide :math:`K_i(u, v) \, du \, dq(v)` by it to get a law of two
+ages :math:`(u, v)`. Under it let :math:`\kappa_i` be the mean of :math:`2 u`, :math:`\sigma_i` that of :math:`r(v)`
+and :math:`\varepsilon_i` the covariance of the two. Then the other three covariances are :math:`P_i \kappa_i`
+:math:`(X^2, q)`, :math:`P_i \sigma_i` :math:`(X, s)` and :math:`P_i (\kappa_i \sigma_i + \varepsilon_i)` :math:`(X^2, s)`.
+The determinant of one window is :math:`P_i^2 \varepsilon_i`, so :math:`\varepsilon_i < 0`. And multiplied out
+
+.. math::
+
+    D = \sum_i P_i \sum_i P_i \varepsilon_i + \sum_{i < j} P_i P_j (\kappa_j - \kappa_i)(\sigma_j - \sigma_i) .
+
+It is left to show that :math:`\kappa_i \le \kappa_j` and :math:`\sigma_i \ge \sigma_j` if window :math:`j` starts and ends no
+earlier than window :math:`i`. The density of :math:`u` is :math:`\propto \operatorname{Cov}_i(1[X > u], q) =
+\int_u^{b} (q - \bar q) \, dF_i`, with :math:`\bar q = E_i q`. Move the start from :math:`a` to :math:`a' > a`, before the end, and with it
+:math:`\bar q` to :math:`\bar q' > \bar q`. The new density over the old is 0 before :math:`a'`, and after it proportional to
+
+.. math::
+
+    1 - \frac{\bar q' - \bar q}{E[q | u < X \le b] - \bar q} ,
+
+which rises in :math:`u`. So is it with the end moved from :math:`b` to :math:`b'`, by the same integral from the other side,
+:math:`\int_a^u (\bar q - q) \, dF_i`: the new over the old is proportional to
+:math:`1 + (\bar q' - \bar q) / (\bar q - E[q | a < X \le u])`, which rises up to :math:`b`, and the old density is 0
+after it. A density that rises relative to another has the higher mean of every rising function: :math:`\kappa` rises with
+either end. (If the new window starts at the end of the old one or after it all of its ages are later.) The law of :math:`v` has the density
+:math:`\propto \operatorname{Cov}_i(X, 1[X > v])` with respect to :math:`q(v)`. So with :math:`x` in the place of
+:math:`q` it moves to later ages too, and the mean of the falling :math:`r` falls. :math:`\blacksquare`
+
+**Theorem 38.** (When there is one.) *For a Weibull let some unit have failed neither at the last age nor at the end of its
+window. Then* :math:`M_1 = m` *with just one power law or with none, and there is none if and only if some windows are*
+:math:`(0, \infty)`, *the others all have an end, and the mean of the others' parts at* :math:`k = -1 / e`, *over all the units, is no more than*
+:math:`m`. *Let* :math:`W` *be the* :math:`M_2` *of that power law, and infinite if there is none, or if some window is*
+:math:`(0, \infty)` *and its exponent* :math:`k \ge -2 / e`.
+
+1. *If* :math:`m_2 < W` *some Weibull solves the equations. So it is if some Weibull with* :math:`M_1 = m` *has an*
+   :math:`M_2 \ge m_2`.
+2. *If* :math:`m_2 \ge W` *and the windows have the order of Theorem 37, none does.*
+
+*If each unit failed at the last age or at the end of its window, none does.*
+
+*With one late entry* :math:`a` *for all units* :math:`W` *is infinite if* :math:`m \ge 2 a` *and else* :math:`a^2 m / (2 a - m)`.
+*With one end* :math:`b` *it is* :math:`b^2 m / (2 b - m)`.
+
+*Proof.* Let :math:`V(\beta)` be :math:`M_2` with the :math:`c` of Theorem 37. It is continuous.
+
+*Large* :math:`\beta`. Let :math:`\alpha \to \alpha^*` in :math:`[0, \infty]` on a part of a sequence with :math:`\beta \to \infty`.
+Given its window the age goes in probability to :math:`\alpha^*` if that is inside, to the end if it is at or after it, and to the start if it is at or before
+it. This is :math:`t_i = \min(\max(\alpha^*, a_i), b_i)`. Without an end the hazard rises if :math:`\beta \ge 1`, and then the time beyond :math:`a_i` has a third moment
+of at most 6 times the cube of its mean, which is bounded as :math:`M_1` is held. So the mean squares go along, :math:`V \to` the mean of the
+:math:`t_i^2`, and the mean of the :math:`t_i` is :math:`m`. Of all numbers in the ranges :math:`[a_i, b_i]` with the mean :math:`m` these have the
+least mean square, and no others have it. So :math:`m_2` is above it, unless :math:`x_i = t_i` for each :math:`i`. As :math:`x_i > a_i`, that
+is :math:`x_i = \min(\alpha^*, b_i)`: each age is the last one or the end of its window. In that case every Weibull with :math:`M_1 = m`
+has an :math:`M_2` above the mean of the :math:`(E_i X)^2`, and so above :math:`m_2`.
+
+*The other end, if all windows have one.* The mean of the power laws rises in :math:`k` from that of the starts to that of the ends, so just one
+has the mean :math:`m`. If its :math:`k` is above 0 the shapes of Theorem 37 are those above :math:`k`, and as :math:`\beta \to k`
+is :math:`c \to 0`, and the laws tend to the power law. If :math:`k \le 0` all shapes have a :math:`c`. On the scale of :math:`y = \log x` the
+density is :math:`\propto \exp(\beta y - c e^{\beta y})`, with the slope :math:`\beta (1 - c e^{\beta y})` of its log. On a part of a sequence with :math:`\beta \to 0` let
+:math:`\beta (1 - c)` go to :math:`k'` in :math:`[-\infty, 0]`. Then the slope goes to :math:`k'` at each :math:`y`, and the law to the power law with
+:math:`k'`. (In a window from 0 the density falls or is all but level on any stretch before a given age, in the end, so the share of the mass after that
+age goes to 0.) Its mean is :math:`m`, so :math:`k' = k`. In both cases :math:`V \to W`, as the ages are bounded.
+
+*If some window has no end* each shape has a :math:`c`. Let :math:`\beta \to 0` and :math:`\beta c \to \lambda` in :math:`[0, \infty]`. In a window
+:math:`(a, \infty)` with :math:`a > 0` the chance to outlive :math:`x` is :math:`\exp \{-c (x^\beta - a^\beta)\} \to (x / a)^{-\lambda}`, and at most
+:math:`(x / a)^{-\beta c a^\beta}`. So the law tends to the power law with :math:`k = -\lambda`, with its mean if :math:`\lambda > 1`, with its mean
+square if :math:`\lambda > 2`, and else these go to infinity, by Fatou's lemma. In a window :math:`(0, \infty)` the mean is :math:`c^{-1/\beta} \Gamma(1 + 1 / \beta)`. By Stirling's
+formula its log is, but for what goes to 0,
+
+.. math::
+
+    - \frac 1 \beta \left\{ 1 + \log(\beta c) \right\} + \frac 12 \log \frac{2 \pi}{\beta} ,
+
+and that of the mean square :math:`-\frac 2 \beta \{ 1 + \log(\beta c / 2) \} + \frac 12 \log(4 \pi / \beta)`. So the mean goes to 0 if :math:`\lambda > 1 / e` and to infinity if it is below, and the mean
+square goes to 0 if :math:`\lambda > 2 / e` and to infinity if it is below.
+
+- *Some window* :math:`(a, \infty)`, :math:`a > 0`. :math:`M_1` is held, so :math:`\lambda > 1`, and it is finite, as :math:`\infty` would give the mean of the starts, which is below :math:`m`. The mean of the power laws rises from that of the starts to infinity on
+  :math:`k < -1`. So just one has the mean :math:`m`, :math:`\lambda = -k`, and :math:`V \to W`.
+- *If not*, the windows without an end are :math:`(0, \infty)`, and :math:`\lambda \ge 1 / e`, and it is finite as before. If the power law with :math:`k = -1 / e` has a mean above
+  :math:`m`, just one with a lower :math:`k` has the mean :math:`m`, :math:`\lambda = -k`, and :math:`V \to W` if :math:`\lambda \ne 2 / e`. At :math:`2 / e` the
+  other windows hold :math:`\beta c` within a multiple of :math:`\beta` of its limit, as their means change with the slope and the bend of the log density, so the term with
+  :math:`\log(4 \pi / \beta)` decides, and :math:`V \to \infty`. If that mean is at most :math:`m`, :math:`\lambda = 1 / e`, as with a larger one
+  :math:`M_1` would tend to less than :math:`m`. Then :math:`V \to \infty`.
+
+*1.* :math:`V` is above :math:`m_2` near the lower end, or at least it at the shape of that Weibull, and below it for large :math:`\beta`, and continuous. *2.* By Theorem 37
+:math:`V` falls strictly from :math:`W`, and is below it. *The two cases.* The power law :math:`k = -\lambda` on :math:`(a, \infty)` has the mean
+:math:`a \lambda / (\lambda - 1)` and the mean square :math:`a^2 \lambda / (\lambda - 2)`, and that on :math:`(0, b]` has :math:`b k / (k + 1)` and
+:math:`b^2 k / (k + 2)`. :math:`\blacksquare`
+
+*If one window lies inside another* :math:`V` can rise for a while, and there can be two answers. One unit watched from age 0 to 89.15 and ten from
+0.0122 to 8.303, with the mean 1 and the mean square 6, are an example: the shapes 0.051 and 0.316 both solve the equations. It was seen only at shapes below 0.5. The fit
+looks for others there, takes the one with the highest likelihood and names the rest. That it finds them all is **not proven**.
+
+**Theorem 39.** (One parameter.) *For an Exponential, a Rayleigh, or a Weibull with its shape held at* :math:`\beta`, *the equation of the mean has just one solution if some window has no end, or if the
+power law with* :math:`k = \beta` *has a mean above* :math:`m`. *Else it has none.*
+
+*Proof.* This is the first part of the proof of Theorem 37. :math:`\blacksquare`
+
+*The Exponential, the Normal and the LogNormal* (whose moments are those of the logs) need no theorem of their own. The log-likelihood of ages in windows has for them, in their natural parameters, the slopes
+:math:`\sum_i (T(x_i) - E_i T)`, with :math:`T` the age, or the age and its square, or the same of its log. So the equations of the moments are those of the highest likelihood, and the
+two fits are one. (Lean has this for the Exponential alone. For the Normal and the LogNormal the package calls it argued.)
+
+*The fit in hand.* For a Weibull the answer is found by halving and Newton's steps on :math:`V`, and its moments, worked out as integrals over the hazard or the chance of failure by nodes that crowd at both ends, are compared with those of
+the ages. **Not proven:** a bound on the error of these integrals and on their rounding. Where the two sides of a condition of Theorem 38 or 39 are equal but for their last digits (1e-9 of them, and 1e-14), and where every unit failed
+at the end of its window but for those, it is said neither that there is a fit nor that there is none: one that is found is given, and called not known, and else it is said that none was found. The Exponential, the Rayleigh and a Weibull with its shape held are worked out in the same way, by Theorem 39, and the Normal and the LogNormal by the highest likelihood. For the other families the equations are solved by a search, and that there is a solution where none was found is left open.
 
 
 Spacings (``MPS``)
@@ -2316,7 +2481,7 @@ of. Any other fit says "argued", or "not known".
   spacings; and the
   plots of Theorems 1 to 3, which take the plotted positions as they are given.
   Least squares take one for all units or one of its own for each, by Theorems 35 and 36 in the place of
-  16 to 18 and 26. Moments refuse it.
+  16 to 18 and 26. So do moments, by Theorems 37 to 39 in the place of Theorem 4, without an offset.
 - *An offset*: Theorems 2, 3, 5, 10 to 15, 30, 31, 34 and 34a.
 - *Ranges* (interval censoring) by spacings: Theorems 6 to 8, 10 to 15, 34 and 34a.
 - *A sample from a member of the family*: Theorems 27, 29, 32 and 33, for the plans that they name. They say nothing of one
@@ -2335,8 +2500,10 @@ What is not proven here
 - *Plots:* the most peaks over the offsets of four ages or more; a bound on rounding in the ceilings; that
   the line goes to the truth with late entry, and with censoring for some positions.
 - *Moments:* that the search has no other low point; how far the parameters are
-  from the solution when the moments nearly match; a fixed parameter; the
-  families with three parameters or more.
+  from the solution when the moments nearly match; a fixed parameter, but for the shape of a Weibull in
+  windows; the families with three parameters or more; in windows, when there is a solution for the
+  families but the Weibull, Exponential and Rayleigh, and those with the likelihood's equations (the
+  Normal and the LogNormal), that a Weibull is the only one where one window lies inside another, and an offset.
 - *Spacings:* the most peaks over the offsets; what Theorems 34 and 34a leave open of data with an
   offset; a bound on rounding in the ceilings; an offset in a window; of fits in a window without one, what is open of the
   likelihood of their made-up rows (:doc:`/proofs/truncated`); when there is a best answer with a parameter

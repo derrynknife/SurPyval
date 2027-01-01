@@ -31,7 +31,7 @@ from surpyval.utils.warnings import caller_stacklevel
 from surpyval.utils.weights import mean_weight
 
 from . import _solved_offset
-from ._other_measures import check_moments
+from ._other_measures import ages_seen, check_moments, moments_settled
 from ._other_peaks import (
     LEVEL,
     OtherPeak,
@@ -147,6 +147,12 @@ def _of_moments(model: Any) -> str:
     x = np.asarray(model.data["x"], dtype=float)
     if not (np.all(x > 0) and np.min(x) < np.max(x)):
         return ""
+    seen = ages_seen(model)
+    if seen is not None:
+        settled = moments_settled(model, seen)
+        if settled is None or not settled.one:
+            return ""
+        theorem = "proofs/other_measures: Theorem 37"
     return theorem if check_moments(model).status == "proven" else ""
 
 

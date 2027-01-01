@@ -6899,6 +6899,16 @@ The rows of 2026-10-29 and 2026-10-30 that were still proposed were reviewed by 
 | With an offset the ceiling over every offset is worked out at the fit where the best offset can be the age of a running unit or the start of an interval (up to a second). Elsewhere it is `maximum_check()`'s, as before. | proposed | The product has a corner there, on which a search by slopes ends short, with a warning. | done |
 | By spacings with an offset, data whose failures are told apart by two ages alone say why no offset is best: a farther one is always better, a nearer one, or many are as good (Theorems 34 and 34a of `docs/proofs/other_measures.rst`). Those with too few distinct failures are refused, as before, and the others are fitted with a warning. | proposed | The message said only that the data do not settle an offset. | done |
 
+### Moments in windows (1 Jan 2027)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| `how="MOM"` takes late entry and right truncation, one window for all units or one for each, for failures at known ages. | maintainer (1 Jan 2027) | Asked for. | done |
+| The sums of the ages and their powers are held against the sums of what the law gives inside each unit's window, and not against those of the plain law. | proposed | Units seen late are no fair sample: a Weibull of 10 and 2 with entries up to 12 came out with a scale above 11. | done |
+| A Weibull that cannot have the moments of the ages is refused, as a `NoFiniteMaximumError`, with the reason; it is not fitted as near as it goes. | proposed | The nearest Weibull there is a limit with a shape of 0 or so, which is no answer. The refusal is worked out from the ages and the windows (Theorem 38 of `docs/proofs/other_measures.rst`), not read off a search. | done |
+| Where one window lies inside another and two Weibulls have the moments, the one with the higher likelihood is given, with a warning that names the other. | proposed | The moments do not choose, and the likelihood is the one measure that the data settle. | done |
+| A Normal and a LogNormal are fitted by their likelihood. | proposed | Its equations are those of the moments in windows, and it has the proofs. | done |
+
 ### Least squares in windows (1 Jan 2027)
 
 | Decision | By | Reason | Status |

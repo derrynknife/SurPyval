@@ -123,9 +123,15 @@ def of_squares(
     return (named(17) if family == "Gamma_" else ""), ""
 
 
-def of_moments(dist: Any, offset: bool) -> str:
-    """That the equations of the moments have a solution, or none."""
+def of_moments(dist: Any, offset: bool, windowed: bool = False) -> str:
+    """That the equations of the moments have a solution, or none;
+    ``windowed`` of units seen through windows."""
     family = family_of(dist)
+    if windowed:
+        # (a Weibull's shape can be held)
+        number = 38 if family == "Weibull_" else 39
+        known = family == "Weibull_" or family in _ONE
+        return named(number) if known and not offset else ""
     if offset:
         takes = _LOGS | _ONE | {"Gamma_"}
         return named(5) if family in takes else ""

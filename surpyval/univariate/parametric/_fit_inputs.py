@@ -1549,13 +1549,6 @@ class FitInputsMixin:
             )
             raise ValueError(detail)
 
-        if np.isfinite(surv_data.t).any() and how == "MOM":
-            detail = (
-                "Method of moments doesn't support truncation (t, tl, tr). "
-                "Use how='MLE', which does."
-            )
-            raise ValueError(detail)
-
         if (lfp or zi) and (how != "MLE"):
             detail = (
                 "Limited failure or zero-inflated models"

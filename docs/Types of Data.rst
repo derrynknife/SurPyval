@@ -303,7 +303,7 @@ Not every estimator can use every type of data. For the univariate estimators:
      - No
      - No
      - No
-     - No
-     - No
+     - Yes
+     - Yes
 
 When in doubt, use Turnbull for a non-parametric view and MLE (the default ``how``) for a parametric fit: between them they handle every combination. Where a method cannot handle your data, SurPyval raises an error saying so rather than silently ignoring part of the data.
