@@ -226,8 +226,8 @@ def chance(dist: Any, seen: Seen, params: Any, gamma: Any = 0.0) -> Any:
     ``gamma``, by each of the ages given its window.
 
     It is worked out from the cumulative hazard, so that a window far out in
-    the tail keeps its digits; for a Normal, Logistic, LogNormal and
-    LogLogistic in a way that keeps them everywhere
+    the tail keeps its digits; for a law of a place and a spread, such as a
+    Weibull or a Normal, in a way that keeps them everywhere
     (``chance_in_a_window``).
 
     Examples

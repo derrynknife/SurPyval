@@ -74,6 +74,9 @@ from .spacings_proof import _LINES
 
 _Array = npt.NDArray[np.float64]
 
+#: Where a look for ever larger hazards, or ever steeper laws, is given up
+_ENDLESS = 1e12
+
 #: The most work of a look: rectangles times points
 _MOST = 4_000_000
 #: What a sum of squares has to be above another by to be taken for more: a
@@ -368,7 +371,9 @@ class _Plane:
         return np.where(self.ended, out + own, 0.0)
 
     def _given(self, h: Any, rho: Any, sigma: Any, share: Any) -> _Array:
-        """``(1 - exp(-h rho)) / (1 - exp(-h sigma))`` by the logs."""
+        """``(1 - exp(-h rho)) / (1 - exp(-h sigma))`` by the logs. With a
+        ``rho`` and a ``sigma`` from two places, of which the first can be the
+        larger, a number that is no less."""
         with np.errstate(all="ignore"):
             top = np.where(h == 0, 0.0, h * np.exp(rho))
             top = np.where(np.isinf(h), np.inf, top)
@@ -378,7 +383,7 @@ class _Plane:
             by = np.where(small, 1.0, -np.expm1(-end))
             out = np.where(
                 small,
-                np.exp(share) * (1.0 + 0.5 * (end - top)),
+                np.exp(share) * (1.0 + 0.5 * np.maximum(end - top, 0.0)),
                 -np.expm1(-top) / by,
             )
             return np.where(self.ended, out, -np.expm1(-top))
@@ -452,18 +457,99 @@ class _Plane:
         F = self.chances(h, beta)
         h, beta = (tuple(v[:, None] for v in r) for r in (h, beta))
         with np.errstate(all="ignore"):
-            plain = self._without_an_end(h, beta)
-            if not np.any(self.ended):
-                return (F, *plain)
-            ended = self._with_an_end(F, h, beta)
-        one, two = (
-            [
-                tuple(np.where(self.ended, v, u) for v, u in zip(*pair))
-                for pair in zip(*both)
-            ]
-            for both in zip(ended, plain)
-        )
+            one, two = self._without_an_end(h, beta)
+            if np.any(self.ended):
+                ended = self._with_an_end(F, h, beta)
+                one, two = (
+                    [
+                        tuple(np.where(self.ended, v, u) for v, u in zip(*w))
+                        for w in zip(*both)
+                    ]
+                    for both in zip(ended, (one, two))
+                )
+            started = np.isneginf(self.first) & np.isfinite(self.points.a)
+            if np.any(started):
+                # (both hold: whichever is the narrower)
+                other = self._by_rho_itself(F, h, beta)
+                one, two = (
+                    [
+                        (
+                            np.where(started, np.fmax(u[0], v[0]), u[0]),
+                            np.where(started, np.fmin(u[1], v[1]), u[1]),
+                        )
+                        for u, v in zip(*both)
+                    ]
+                    for both in zip((one, two), other)
+                )
         return F, one, two
+
+    def _by_rho_itself(self, F: Any, h: Any, beta: Any) -> Any:
+        """The same for the points that have a start where others have none,
+        by the slopes of ``rho = exp(beta y) - exp(beta a)`` and not of its
+        log, which have no bound where ``beta`` goes to 0."""
+        y, a, b = self.points.y, self.points.a, self._end
+        a = np.where(np.isfinite(a), a, y - 1.0)
+        # (numbers that could overflow are none)
+        known = beta[1] * np.maximum(b, 0.0) < 300.0
+
+        def of(to: _Array) -> Any:
+            # exp(beta t), and its slopes t exp(beta t) and t^2 exp(beta t),
+            # of which the first rises with beta
+            def ends(t: _Array, power: int) -> Any:
+                two = tuple(t**power * np.exp(v * t) for v in beta)
+                return np.minimum(*two), np.maximum(*two)
+
+            logs = self._log_rhos(beta[0], beta[1], to)
+            rho = np.exp(logs[0]), np.exp(logs[1])
+            return rho, *(_less(ends(to, k), ends(a, k)) for k in (1, 2))
+
+        rho, rho1, rho2 = of(y)
+        D, D1, D2 = (_times(h, v) for v in (rho, rho1, rho2))
+        out = np.exp(-D[1]), np.exp(-D[0])
+        less = 1.0 - D[1], 1.0 - D[0]
+        bent = _less(D2, _square(D1))
+        plain = [
+            _times(rho, out),
+            _times(D1, out),
+            _times((-(rho[1] ** 2), -(rho[0] ** 2)), out),
+            _times(_times(rho1, out), less),
+            _times(bent, out),
+        ]
+        parts = []
+        for to in (y, b):
+            rho, rho1, rho2 = of(to)
+            D, D1, D2 = (_times(h, v) for v in (rho, rho1, rho2))
+            k1 = _slope(D[0]), _slope(D[1])
+            k2 = _bend(D[1]), _bend(D[0])
+            # ... and of the log of the share rho / sigma
+            size = to - a
+            s1 = tuple(to + size * _slope(v * size) for v in beta)
+            s2 = tuple(size**2 * _bend(v * size) for v in beta[::-1])
+            parts.append(
+                (
+                    _times(rho, k1),
+                    _plus(_times(k1, D1), s1),
+                    _times(_square(rho), k2),
+                    _times(rho1, _plus(k1, _times(D, k2))),
+                    _plus(_times(k2, _square(D1)), _times(k1, D2), s2),
+                )
+            )
+        Lh, Lb, Lhh, Lhb, Lbb = (_less(u, v) for u, v in zip(*parts))
+        ended = [
+            _times(F, Lh),
+            _times(F, Lb),
+            _times(F, _plus(Lhh, _square(Lh))),
+            _times(F, _plus(Lhb, _times(Lh, Lb))),
+            _times(F, _plus(Lbb, _square(Lb))),
+        ]
+        found = [
+            tuple(
+                np.where(known, np.where(self.ended, v, u), np.nan)
+                for v, u in zip(*pair)
+            )
+            for pair in zip(ended, plain)
+        ]
+        return found[:2], found[2:]
 
     def _without_an_end(self, h: Any, beta: Any) -> Any:
         """Of ``1 - exp(-h rho)``."""
@@ -525,7 +611,7 @@ class _Plane:
         y, a, b = self.points.y, self.points.a, self._end
 
         def between(to: _Array, since: _Array) -> Any:
-            # H(to) (1 - exp(-beta (to - since)))
+            # the log of H(to) (1 - exp(-beta (to - since)))
             near, far = to - m1, to - m0
             with np.errstate(all="ignore"):
                 low = np.where(near >= 0, b0 * near, b1 * near)
@@ -535,12 +621,15 @@ class _Plane:
                 size = to - since
                 some = size > 0
                 return tuple(
-                    np.where(some, np.exp(z) * -np.expm1(-s * size), 0.0)
+                    np.where(some, z + np.log(-np.expm1(-s * size)), -np.inf)
                     for z, s in ((low, b0), (high, b1))
                 )
 
-        D, more = between(y, a), between(b, y)
         with np.errstate(all="ignore"):
+            D, more = (
+                tuple(np.exp(v) for v in between(*pair))
+                for pair in ((y, a), (b, y))
+            )
 
             def given(top: _Array, after: _Array, none: float) -> _Array:
                 # (``none`` where the hazard rounds to 0)
@@ -551,11 +640,13 @@ class _Plane:
 
             low = given(D[0], more[1], 0.0)
             high = given(D[1], more[0], 1.0)
-            # ``F`` rises with ``H(b) - H(a)`` and with ``rho / sigma``
+            # ``F`` rises with ``H(b) - H(a)`` and with ``rho / sigma`` (by the
+            # logs: the first can be past the largest number where the second
+            # is next to 0)
             whole = between(b, a)
             shares = self._log_share_of_end(b1), self._log_share_of_end(b0)
             other = [
-                self._given(1.0, share + np.log(end), np.log(end), share)
+                self._given(1.0, share + end, end, share)
                 for share, end in zip(shares, whole)
             ]
             low = np.where(self.ended, np.fmax(low, other[0]), low)
@@ -863,6 +954,16 @@ def _look(
         if not h0.size:
             break
         first = (h1 > 4.0 * h0) & ((h1 > 1e-3) | (b1 - b0 <= 1e-3))
+        endless = np.isinf(h1)
+        if only is None and np.any(endless):
+            # (along ``h`` where ``beta`` leaves little open at its least)
+            foot = (h0[endless],) * 2, (b0[endless], b1[endless])
+            low, high = plane.chances(*foot)
+            first[endless] = np.max(high - low, axis=1) < 0.25
+        if np.any(first & endless & (b0 == 0) & (h0 > _ENDLESS)):
+            # Points without a start that fail at once beside an even hazard
+            # look the same however far out: no number of cuts settles them
+            return None, seen
         hm, bm = _cut(h0, h1), np.where(
             np.isposinf(b1), 2.0 * b0, 0.5 * (b0 + b1)
         )
@@ -906,7 +1007,7 @@ def _look(
         if only is not None:
             first[:] = True
         else:
-            wide = ~small & ~first & (h0 > 0)
+            wide = ~small & ~first & ~endless & (h0 > 0)
             with np.errstate(all="ignore"):
                 first[wide] = (np.log(h1 / h0) > b1 - b0)[wide]
         cells = _halves(
@@ -930,6 +1031,9 @@ def _look(
         if seen > most:
             return None, seen
         m0, m1, b0, b1 = cells
+        if b0.max() > _ENDLESS:
+            # (a step is as low)
+            return None, seen
         keep = ~(plane.least(*plane.steep((m0, m1), (b0, b1))) >= floor)
         m0, m1, b0, b1 = (c[keep] for c in cells)
         if not m0.size:
@@ -1058,6 +1162,10 @@ def _line_is_above(plane: _Plane, floor: float, along: int) -> bool:
 # -- the answer ---------------------------------------------------------------
 
 
+#: How it is said that a limit is the least known, and may be the least
+AT_A_LIMIT = "the least known is a limit, "
+
+
 class Answer(NamedTuple):
     """What a look over every law and every limit says."""
 
@@ -1067,8 +1175,8 @@ class Answer(NamedTuple):
     why: str
     #: The parameters of the lowest member, where that is as low as any limit
     params: "_Array | None" = None
-    #: The least sum of squares, and the most that it can be above the least
-    #: there is
+    #: The least sum of squares known, of a limit where there are no
+    #: parameters, and the most that it can be above the least there is
     squares: float = np.inf
     short_by: float = np.inf
 
@@ -1123,8 +1231,10 @@ def answer(dist: Any, seen: Any, most: int = _MOST) -> "Answer | None":
     if points is None:
         return None
     p = points.p
-    if not (np.any(p > 0) and np.any(p < 1)):
+    if not np.any(p > 0):
         return Answer(None, "no point is above 0")
+    if not np.any(p < 1):
+        return Answer(None, "no point is below 1")
     if np.any((p > 0) & (p < _LEVEL)):
         return Answer(None, "a point is at 0 but for rounding")
     if points.only is None:
@@ -1136,13 +1246,13 @@ def answer(dist: Any, seen: Any, most: int = _MOST) -> "Answer | None":
             return Answer(False, what, None, points.rest, 0.0)
     found = lowest(points, most=most)
     if found is None:
-        return Answer(None, "that was not settled in the work allowed")
+        return Answer(None, "whether another law is lower was not settled")
     h, beta = found.at
     if min(h, beta) <= 0:
         what = _limit(points, h, beta)
         if found.alone:
             return Answer(False, what, None, found.value, found.loss)
-        return Answer(None, f"the least known is a limit, {what}")
+        return Answer(None, AT_A_LIMIT + what, None, found.value)
     params = _Plane(points).params(h, beta)
     if not np.all(np.isfinite(params)) or np.any(params == 0) and points.logs:
         return Answer(None, "the best is out of the reach of the numbers")
@@ -1202,9 +1312,11 @@ def held_against(dist: Any, seen: Any, squares: float) -> "Held | None":
 
 def _one_step(points: Windowed) -> "float | None":
     """The age of a step that passes through every point: 0 before it and 1
-    after it. No member does, as each has a chance between the two at every
-    age."""
+    after it. With points at other ages no member does, as each has a chance
+    between the two at every age."""
     ages = np.unique(points.y)
+    if ages.size == 1:
+        return None
     for at in ages:
         before, after = points.y < at, points.y > at
         here = points.p[points.y == at]

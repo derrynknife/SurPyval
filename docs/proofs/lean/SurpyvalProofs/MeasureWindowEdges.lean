@@ -18,7 +18,8 @@ be 0, and `u₁` and `v₁` are finite.
   (`WinsBack`).
 * `best_by_cells_and_bends`: both together, as the package uses them.
 * `gumbel_best_by_cells_to_limits` and `lev_best_by_cells_to_limits`: part 3 for the Gumbel and the GumbelLEV, which are fitted as Weibulls.
-* `rises_from_the_end`: part 4 with the shape held (the Exponential and the Rayleigh). Part 3 is for them `line_best_by_pieces` of `MeasureWindowOne.lean`.
+* `rises_from_the_end`: part 4 with the shape held (the Exponential and the Rayleigh). Part 3 is for them `line_best_in_piece`
+  and `line_none_by_cover`.
 
 **Taken as known:** that the numbers `A₁`, `A₂` and `B` bound the second derivatives over a rectangle and over `K` (the package works them out factor by factor). All of it
 is about exact numbers. A bound on the rounding is not proven.
@@ -409,6 +410,36 @@ theorem lev_best_by_cells_to_limits (hs : Ages w p m x b)
   obtain ⟨μ, σ, k, h⟩ := gumbel_best_by_cells_to_limits (turned_points hs) hc hu hv hσ₀ hin hf limits cover
   exact ⟨-μ, σ, by rwa [neg_neg], (lev_least hs).mpr (by rwa [neg_neg])⟩
 
+section Line
+
+variable {β : ℝ} {κ : Type*} {piece : κ → Piece}
+
+/-- **Theorem 36, part 3, with the shape held: a best answer, and one is in `K`.** As `line_best_by_pieces`, with the place of the best answer: its height is in the part left
+out of the cover. -/
+theorem line_best_in_piece {α₀ u₀ u₁ : ℝ} (hs : Points w p a x b) (hβ : 0 < β) (hA : 0 ≤ A) (hP : A < P) (hα₀ : 0 < α₀) (hin : height A P α₀ β ∈ Icc u₀ u₁)
+    (hu : 0 < u₀ ∨ u₀ = 0 ∧ squares w p a x b α₀ β ≤ off w p (powerAt a x b β)) (hf : squares w p a x b α₀ β ≤ f) (sides : ∀ k, 0 ≤ (piece k).h0)
+    (settled : ∀ k, PieceSettled w p a x b A P β f (piece k)) (cover : ∀ h, 0 < h → h ∈ Icc u₀ u₁ ∨ ∃ k, (piece k).Holds h) :
+    ∃ α, height A P α β ∈ Icc u₀ u₁ ∧ MeasureWindowOne.IsBest w p a x b β α := by
+  obtain ⟨α, h⟩ := line_best_by_pieces hs hβ hA hP hα₀ hin hu hf sides settled cover
+  rcases cover _ (height_pos hA hP h.1 hβ) with k | ⟨k, hk⟩
+  · exact ⟨α, k, h⟩
+  · refine ⟨α₀, hin, hα₀, fun α' h' => hf.trans ?_⟩
+    refine le_trans ?_ (h.2 α' h')
+    rw [squares_by_height hs hA hP h.1 hβ]
+    exact piece_bound hs hβ hA hP (sides k) (settled k) (height_pos hA hP h.1 hβ) hk
+
+/-- **Theorem 36, part 3, with the shape held: no best answer.** One of the two limits, the power law or the chance 1 at every age, is below `f`; the members for which `N` holds,
+those in the part left out of the cover, are all above it; and the pieces, settled for `f`, hold the others. Then there is no best answer. -/
+theorem line_none_by_cover {N : ℝ → Prop} {L : ι → ℝ} (hs : Points w p a x b) (hβ : 0 < β) (hA : 0 ≤ A) (hP : A < P) (hL : L = powerAt a x b β ∨ L = atOnce ι)
+    (hf : off w p L < f) (rises : ∀ α, 0 < α → N α → off w p L < squares w p a x b α β) (sides : ∀ k, 0 ≤ (piece k).h0)
+    (settled : ∀ k, PieceSettled w p a x b A P β f (piece k)) (cover : ∀ α, 0 < α → N α ∨ ∃ k, (piece k).Holds (height A P α β)) :
+    ¬∃ α, MeasureWindowOne.IsBest w p a x b β α :=
+  line_none_of_limit hs hβ hL fun α hα => (cover α hα).elim (rises α hα) fun ⟨k, hk⟩ => by
+    rw [squares_by_height hs hA hP hα hβ]
+    exact hf.trans_le (piece_bound hs hβ hA hP (sides k) (settled k) (height_pos hA hP hα hβ) hk)
+
+end Line
+
 end Surpyval.MeasureWindowEdges
 
 #print axioms Surpyval.MeasureWindowEdges.plane_smooth
@@ -423,3 +454,5 @@ end Surpyval.MeasureWindowEdges
 #print axioms Surpyval.MeasureWindowEdges.rises_from_the_end
 #print axioms Surpyval.MeasureWindowEdges.gumbel_best_by_cells_to_limits
 #print axioms Surpyval.MeasureWindowEdges.lev_best_by_cells_to_limits
+#print axioms Surpyval.MeasureWindowEdges.line_best_in_piece
+#print axioms Surpyval.MeasureWindowEdges.line_none_by_cover

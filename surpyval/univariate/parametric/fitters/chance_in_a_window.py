@@ -36,6 +36,11 @@ neither overflows nor rounds to 0 for an :math:`x \ge 0`, the chance between
 Over a window in which the density changes by a factor of :math:`e` at most
 this is the integral of a smooth function, and twelve points of Gauss and
 Legendre give it to the last digit.
+
+*Weibull, Exponential, Rayleigh and Gumbel,* with :math:`H = e^u`. Here the
+differences are :math:`H(x) - H(a) = e^u \{1 - e^{-(u - v)}\}` and the same
+with :math:`w` for :math:`u`, and where the second is next to 0 :math:`F_w` is
+their ratio. A GumbelLEV is a Gumbel turned round.
 """
 
 from __future__ import annotations
@@ -56,13 +61,21 @@ from .concave import family_of
 _Array = npt.NDArray[onp.float64]
 
 _NORMAL = ("Normal_", "LogNormal_")
-#: The laws of a place and a spread that are known here, and whether they are
+#: The laws with one peak of their density in the middle, and whether they are
 #: laws of the log of the age
 TOLD = {
     "Normal_": False,
     "Logistic_": False,
     "LogNormal_": True,
     "LogLogistic_": True,
+}
+#: The same of those with the hazard ``exp(u)``
+_SMALLEST = {
+    "Weibull_": True,
+    "Exponential_": True,
+    "Rayleigh_": True,
+    "Gumbel_": False,
+    "GumbelLEV_": False,
 }
 #: Places further from the middle than this are taken to be here
 _FAR = 1e150
@@ -152,6 +165,36 @@ def _normal(u: Any, v: Any, w: Any, ended: npt.NDArray, d: Any) -> Any:
     return np.where(narrow, thin, np.where(far, above, around))
 
 
+def _smallest(
+    u: Any, begun: npt.NDArray, ended: npt.NDArray, since: Any, until: Any
+) -> Any:
+    """``F_w`` for the cumulative hazard ``exp(u)``, with the distances from
+    the age to the start and to the end of its window."""
+    part = np.where(begun, -np.expm1(-since), 1.0)
+    top = np.exp(np.minimum(u, 700.0)) * part
+    alone = -np.expm1(-top)
+    size = np.where(begun, since + until, 1.0)
+    share = np.where(ended, np.exp(-until), 1.0) * part
+    share = share / np.where(begun, -np.expm1(-size), 1.0)
+    whole = np.exp(np.minimum(np.where(ended, u + until, 0.0), 700.0))
+    whole = whole * np.where(begun, -np.expm1(-size), 1.0)
+    small = _plain(whole) < 1e-8
+    within = alone / np.where(small, 1.0, -np.expm1(-whole))
+    within = np.where(small, share * (1.0 + 0.5 * (whole - top)), within)
+    return np.where(ended, within, alone)
+
+
+def _place_and_spread(family: str, params: Any) -> Any:
+    if family == "Exponential_":
+        return -np.log(params[0]), 1.0
+    if family == "Rayleigh_":
+        return np.log(params[0]) + 0.5 * onp.log(2.0), 0.5
+    place, spread = params
+    if family in ("LogLogistic_", "Weibull_"):
+        place, spread = np.log(place), 1.0 / spread
+    return place, spread
+
+
 def chance_by_place(
     dist: Any, x: _Array, start: _Array, end: _Array, params: Any, gamma: Any
 ) -> Any:
@@ -176,16 +219,16 @@ def chance_by_place(
     array([0.5])
     """
     family = family_of(dist)
-    if family not in TOLD:
+    if family not in TOLD and family not in _SMALLEST:
         return None
-    place, spread = params
-    if family == "LogLogistic_":
-        place, spread = np.log(place), 1.0 / spread
+    logs = TOLD[family] if family in TOLD else _SMALLEST[family]
+    with onp.errstate(divide="ignore"):
+        place, spread = _place_and_spread(family, params)
     begun, ended = onp.isfinite(start), onp.isfinite(end)
     at = x - gamma
     from_, to = np.where(begun, start, x) - gamma, np.where(ended, end, x)
     to = to - gamma
-    if TOLD[family]:
+    if logs:
         # (ages at and before the offset, or 0, are before every law)
         begun = begun & (_plain(from_) > 0)
         seen = _plain(at) > 0
@@ -208,6 +251,11 @@ def chance_by_place(
     begun, ended = (
         onp.broadcast_to(each, onp.shape(_plain(u))) for each in (begun, ended)
     )
+    if family == "GumbelLEV_":
+        out = 1.0 - _smallest(-u, ended, begun, until, since)
+        return np.where(seen, out, 0.0)
+    if family in _SMALLEST:
+        return np.where(seen, _smallest(u, begun, ended, since, until), 0.0)
     # Turned round where the window lies before the middle, or has no start
     turned = (ended & ~begun) | (ended & (_plain(v) + _plain(w) < 0))
     has_start = begun | turned

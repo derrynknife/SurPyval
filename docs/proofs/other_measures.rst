@@ -1752,9 +1752,9 @@ start it is the same the other way round.
 
 *A point with neither* has the chance :math:`\Phi((x - m) / s)`. With a finite :math:`k` that is not 0,
 :math:`|m| / s \to \infty`, with the sign of :math:`k`: for the Logistic :math:`1 / s` is bounded
-away from 0 and :math:`m \to \pm \infty`, and for the Normal :math:`m / s^2 \to k` needs the same,
-or :math:`s \to \infty` and with it :math:`|m| / s = s |m| / s^2 \to \infty`. So the chance goes to
-0, or to 1. With :math:`k = 0` is :math:`s \to \infty`, as a bounded :math:`s` with
+away from 0 and :math:`m \to \pm \infty`, and for the Normal a finite :math:`k` needs
+:math:`s \to \infty`, as a bounded :math:`s` with :math:`|m| \to \infty` has an infinite one, and with it
+:math:`|m| / s = s |m| / s^2 \to \infty`. So the chance goes to 0, or to 1. With :math:`k = 0` is :math:`s \to \infty`, as a bounded :math:`s` with
 :math:`|m| \to \infty` has another :math:`k`. Then :math:`(x - m) / s` tends to the limit of
 :math:`-m / s`, one for all such points, and any :math:`c` is reached with :math:`k = 0`: by
 :math:`m = -s \, \Phi^{-1}(c)` if :math:`0 < c < 1`, and 1 and 0 by :math:`m = \mp s^{3/2}` for the Normal
@@ -1800,7 +1800,8 @@ of their window:*
        - \tfrac 12 A_1^- d_1^2 - \tfrac 12 A_2^- d_2^2
        - \left( B - \sqrt{A_1^+ A_2^+} \right)^+ d_1 d_2 ,
 
-   *with the slopes at* :math:`c`, :math:`v^+ = \max(v, 0)` *and* :math:`v^- = \max(-v, 0)`.
+   *with the slopes at* :math:`c`, :math:`v^+ = \max(v, 0)` *and* :math:`v^- = \max(-v, 0)`. *So it is with any*
+   :math:`c` *of it that is no further than* :math:`d_1` *and* :math:`d_2` *from the others.*
 3. *Let rectangles of* :math:`(h, \beta)`, *and for both large of* :math:`m` *and*
    :math:`\beta`, *cover all members, and let* :math:`S` *be at least* :math:`f` *on each,
    by 1 or 2. Then no member has an* :math:`S` *below* :math:`f`, *and a member within*
@@ -1834,7 +1835,7 @@ is 0.410, 0.487 and 0.455 at :math:`\beta = 0`, 1 and 2 and :math:`h = 3`, :math
 
 *2.* By Taylor's formula with the remainder in the second derivative :math:`S` is at least
 :math:`S(c) - |S_h| d_1 - |S_\beta| d_2 + \frac 12 (A_1 e_1^2 + A_2 e_2^2 - 2 B |e_1 e_2|)` at a
-distance :math:`|e_1| \le d_1`, :math:`|e_2| \le d_2` from the middle, and :math:`A_1^+ e_1^2 +
+distance :math:`|e_1| \le d_1`, :math:`|e_2| \le d_2` from :math:`c`, and :math:`A_1^+ e_1^2 +
 A_2^+ e_2^2 \ge 2 \sqrt{A_1^+ A_2^+} |e_1 e_2|`.
 
 *3.* Every member is in some rectangle. In the second case :math:`S` is continuous on :math:`K` and has a lowest value
@@ -1844,7 +1845,7 @@ there, at most :math:`f`. If that is at a limit the member named is as low, and 
 :math:`-|S_h| h - |S_\beta| |e| + \frac 12 A_1 h^2 - B h |e| + \frac 12 A_2 e^2`, and
 :math:`\frac 12 A_2 e^2 - (|S_\beta| + B h) |e|` is at least the last term. :math:`\blacksquare`
 
-(Where the member has the :math:`\beta` of an end, 0, and :math:`S_\beta > 0`, only :math:`e \ge 0` counts, and :math:`-S_\beta` takes the place of :math:`|S_\beta|`.)
+(The same holds from a point of :math:`K` with :math:`\beta = 0`, which is itself a limit: there only :math:`e \ge 0` counts, and where :math:`S_\beta > 0`, :math:`-S_\beta` takes the place of :math:`|S_\beta|`.)
 
 *The second derivatives* are put between two numbers factor by factor. With :math:`\kappa(t) =
 \log \{(1 - e^{-t}) / t\}` and a finite :math:`A`,
@@ -1860,8 +1861,16 @@ there, at most :math:`f`. If that is at a limit the member named is as low, and 
 :math:`t \kappa'(t)` falls from 0 to -1. So each factor lies between its values at the two
 ends of a side, also where :math:`h` or :math:`\beta` is 0. (If :math:`A` is :math:`-\infty` is
 :math:`\rho_i = e^{\beta (x_i - P)} \{1 - e^{-\beta (x_i - a_i)}\}`, whose two factors are as simple.
-But for a point with a start the slope of its log goes as :math:`1 / \beta` near 0. So 2 says
-nothing of a rectangle that reaches :math:`\beta = 0`, and only 1 is used there.)
+But for a point with a start the slope of its log goes as :math:`1 / \beta` near 0. So the derivatives are put
+between two others there, of :math:`\rho_i` itself, and the narrower of the two ranges counts:
+
+.. math::
+
+    \frac{\partial^k \rho_i}{\partial \beta^k} = (x_i - P)^k e^{\beta (x_i - P)} - (a_i - P)^k e^{\beta (a_i - P)} , \qquad
+    \log \frac{\rho_i}{\sigma_i} = \beta (x_i - b_i) + \kappa(\beta (x_i - a_i)) - \kappa(\beta (b_i - a_i))
+    + \log \frac{x_i - a_i}{b_i - a_i} ,
+
+where each term again lies between its values at the two ends of a side.)
 
 *The cover.* The sides of the rectangles may be 0 and infinite, and those that end at infinity
 are bounded by 1. Where :math:`h` is above 1 and :math:`\beta` large, :math:`m` takes the place of
@@ -1870,7 +1879,12 @@ to rise from the side where a limit lies, is left out, and the others are
 halved until each is done. So with the lowest law found goes whether it is a member or a limit,
 that no other is as low, and how far the one found can be from the bottom. If the work allowed is used
 up first, the answer is "not known". So it is where the lowest law is a step, or where points
-without a start fail at once beside an even hazard, as no such rectangle is known around these.
+without a start fail at once beside an even hazard, as no such rectangle is known around these, and
+where such a limit is as low as the lowest member to the last digit: the cuts would go on without end.
+It is also "not known" where the lowest law is a limit from which :math:`S` has no slope towards the members. So
+it can be where one unit is watched from new and fails before the others come in, and those have both a start and an end. Its
+cumulative hazard is then put at 1 by the count of the units at risk, and with :math:`\beta = 0` and :math:`h = 1` the slope of
+:math:`F_i` in :math:`\beta` is :math:`\frac 12 (h - 1) (b_i - x_i) (x_i - a_i) / (b_i - a_i) = 0` for each of the others.
 
 *Two laws that are nearly as near.* If the lowest law met is a member, and another is as low to nine digits,
 that there is a best answer is shown by the limits alone: ranges of :math:`\lambda` and of :math:`\beta`
