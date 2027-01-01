@@ -1238,8 +1238,8 @@ worth knowing what they are, because they explain the warnings you may see.
    of these to within a millionth, names the limit that is better than all of
    them where there is one (a Gumbel, an Exponential from the first failure on,
    or a law within the windows as the scale runs off), or says that it was not
-   settled in the work allowed. It takes a second or so for 20 rows, and five
-   to ten for 100. A fit whose search ran off or ended without a peak is taken
+   settled in the work allowed. It takes about a second for 20 rows, and a few
+   for 100. A fit whose search ran off or ended without a peak is taken
    to that best one where it has a shape above 1
    (:doc:`/proofs/offsets_mixtures`, Theorems 11c to 11h).
 
