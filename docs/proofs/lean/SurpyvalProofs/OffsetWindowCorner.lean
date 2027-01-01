@@ -345,7 +345,7 @@ lemma corner_row_falls (hu : 0 < u) (hr : row.Legal) (hf : row.Falls) (K : ℝ) 
 
 variable {ι : Type*} [Fintype ι]
 
-/-- **Theorem 11g (a): with such a row the log-likelihood goes to minus infinity as `b₀ → 0` and `s₂ → 0`**, whatever the scale. The page does not say that the range has an end `q < ∞`;
+/-- **Theorem 11g (a): with such a row the log-likelihood goes to minus infinity as `b₀ → 0` and `s₂ → 0`**, whatever the scale. The range has an end `q < ∞`, as the page asks;
 `corner_running` is why it must. -/
 theorem corner_falls (hu : 0 < u) {rows : ι → WindowRow} (hr : ∀ i, (rows i).Legal) (hf : ∃ i, (rows i).Falls) (m K : ℝ) :
     ∃ s₂ > 0, ∃ b₀ > 0, ∀ s ∈ Icc 0 s₂, ∀ b ∈ Ioc 0 b₀, ∀ a, chartWindow rows m u s a b ≤ K := by
