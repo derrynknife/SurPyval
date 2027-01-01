@@ -822,18 +822,33 @@ class _Search:
         )
         if found.status != 0:
             return False, None
+        there = np.maximum(found.x[:-1], 0.0)
         pay = np.maximum(-found.ineqlin.marginals, 0.0)
+        pay[pay < 4.0 * _EPS] = 0.0
         y = -found.eqlin.marginals
         pay = pay / max(float(pay.sum()), 1.0)
+        for k in np.flatnonzero(self.free):
+            # (a free step may not gain: a rounding is taken off the lower
+            # ends that it is in)
+            gain = float(-(A[:, k] @ pay))
+            gain += 32.0 * _EPS * float(np.abs(A[:, k]) @ pay)
+            if gain <= 0:
+                continue
+            lower = np.where(A[:, k] < 0, pay, 0.0)
+            row = int(np.argmax(lower))
+            if lower[row] < 2.0 * gain:
+                return False, there
+            pay[row] -= 2.0 * gain
         gain = -(A.T @ pay) - curves.M.T @ y
-        gain += 32.0 * _EPS * (1.0 + np.abs(curves.M).T @ np.abs(y))
+        gain += 32.0 * _EPS * (np.abs(A).T @ pay)
+        gain += 32.0 * _EPS * (np.abs(curves.M).T @ np.abs(y))
         if np.any(gain[self.free] > 0):
-            return False, np.maximum(found.x[:-1], 0.0)
+            return False, there
         tied = ~self.free
         less = float(top @ pay + curves.b @ y + curves.off @ np.abs(y))
         less += float(np.maximum(gain[tied], 0.0) @ curves.most[tied])
         less += 128.0 * _EPS * float(np.abs(top) @ pay + curves.b @ np.abs(y))
-        return less < 0, np.maximum(found.x[:-1], 0.0)
+        return less < 0, there
 
     def _cut(self, c: _Array, box: _Box, u: _Array, out: _Array) -> Any:
         """The box in two, at the height that is the most out under its
@@ -842,9 +857,14 @@ class _Search:
         bare = (box.low <= 0) & (self.curves.V @ u <= 0)
         gap = np.where(wide & ((c < 0) | bare), out, -np.inf)
         if not np.any(gap > 0):
-            gap = np.where(wide, np.maximum(out, 0.0), -np.inf)
-            if not np.any(gap > 0):
+            if not np.any(wide):
                 return None
+            # (nothing says where: the one that is open the widest)
+            with np.errstate(all="ignore"):
+                open_ = self.paper.height(box.high) - self.paper.height(
+                    box.low
+                )
+            gap = np.where(wide, open_, -np.inf)
         i = int(np.argmax(gap))
         low, high = float(box.low[i]), float(box.high[i])
         at = float(self.curves.V[i] @ u)
