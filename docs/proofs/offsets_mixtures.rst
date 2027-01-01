@@ -1455,8 +1455,8 @@ more. That keeps the numbers small as :math:`b \to 0`.
     \frac{e^{-P} - e^{-Q}}{e^{-L} - e^{-R}} \le \frac{1 - e^{-Q}}{1 - e^{-R}} \le 1 \qquad \text{and} \qquad \frac{e^{-P} - e^{-Q}}{e^{-L} - e^{-R}} \le e^{-(P - L)} ,
 
 *and the left side rises with* :math:`L` *up to* :math:`P` *and with* :math:`Q` *up to* :math:`R`. *The term of
-an exact row in* :eq:`offset-window-rows` *rises with* :math:`L` *up to* :math:`H(x)`, *and is at most itself
-without* :math:`- (H(x) - L)`.
+an exact row in* :eq:`offset-window-rows` *rises with* :math:`L` *up to* :math:`H(x)` *while* :math:`L < R`,
+*and is at most itself without* :math:`- (H(x) - L)`.
 
 *(b) On a cell let* :math:`V` *be a set of ages, and for* :math:`t \in V` *let*
 :math:`\hat H(t) = e^{a + b\, y(t; s_1)}`. *Then* :math:`H(t) \le \hat H(t)` *for every* :math:`s \ge s_1`. *So*
@@ -1474,9 +1474,11 @@ without* :math:`- (H(x) - L)`.
 
 *provided that, for each row with* :math:`r < \infty` *that is not left out,* :math:`r \notin V`,
 :math:`\hat L < R` *all over the cell if* :math:`l \in V` *and the row is exact, and* :math:`\hat Q \le R` *all
-over it if* :math:`q \in V` *and* :math:`q < r`. *The sum is then of the kind of Theorem 11d: where every age
-that the offset reaches on the cell, without being past it all over, is in* :math:`V` *or is one of (c), the
-logs of its stretches are smooth, and it is concave in the scale.*
+over it if* :math:`q \in V` *and* :math:`q < r`. *This is for laws whose offset is before every* :math:`x` *and*
+:math:`q`. *The sum is then of the kind of Theorem 11d: where every age that the offset reaches on the cell,
+without being past it all over, is in* :math:`V`, *or is the* :math:`l` *of its own row with*
+:math:`\beta \ge 2` *all over the cell, as in (c), the logs of its stretches are smooth, and it is concave in
+the scale.*
 
 *(c) Let* :math:`\beta = b / s \ge 2` *all over the cell, and let* :math:`l` *have* :math:`d_l < 0`. *With*
 :math:`W = (1 + s d_l)_+`, *the log of the stretch from* :math:`l` *to* :math:`t`, *on a cell on which the
@@ -1539,7 +1541,7 @@ offset to* :math:`T_2 = T_0`. *With* :math:`k = - \log(1 - 1 / e)`, *let*
   :math:`\tau = \log b_0 - \log \pi + \lambda - b_0 \phi`, *and* :math:`k` *more if* :math:`r < \infty`, *where*
   :math:`\lambda = \max_s (-\log(1 + s d_x))` *or, for* :math:`d_x < 0`,
   :math:`\lambda = s_2 (y(r_1; s_1) - y(r_1; s_2) - g(x))`, :math:`y(r_1; s_1) - y(r_1; s_2)` *being raised to 0
-  if it is less;*
+  if it is less; and* :math:`\psi = 0`;
 - *exact,* :math:`x > T_2`: *with* :math:`z = \pi e^{b_0 (g(x) - g(T_2))}`, :math:`\psi = z - 1 + \eta(z)` *and*
   :math:`\phi = \psi (g(x) - g(T_2))`,
   :math:`\tau = \log b_0 - \log \pi + \max_s (- \log(1 + s d_x)) + \log \eta(z)`;
@@ -1556,7 +1558,9 @@ offset to* :math:`T_2 = T_0`. *With* :math:`k = - \log(1 - 1 / e)`, *let*
 
 *If* :math:`b_0 \sum n \phi \ge N_x`, *the count of the exact rows, and for* :math:`J_0` *also*
 :math:`b_0 \sum n \psi \ge s_2 N_0`, *then* :math:`\ell \le \sum n \tau` *for every law with such an* :math:`s`,
-:math:`b \ge b_0`, :math:`b \ge s` *and its place in* :math:`J`, *for a density in the unit* :math:`u`.
+:math:`b \ge b_0`, :math:`b \ge s` *and its place in* :math:`J`, *for a density in the unit* :math:`u`. *(On a
+strip that ends at* :math:`s_\infty` *the first* :math:`\lambda` *is infinite for* :math:`x = e_0`, *and the other
+for* :math:`r_1 = e_0`: *where both are, this says nothing.)*
 
 *Proof.* As :math:`1 / (1 + s v)` is least at :math:`s_1` for :math:`v < 0` and at :math:`s_2` for
 :math:`v > 0`, :math:`y(t; s) - y(t'; s) \ge g(t) - g(t')` for :math:`t > t'`, with :math:`-\infty` for the
@@ -1620,10 +1624,11 @@ the offset reaches none of the ages for these* :math:`s`.
 
 *(a) An exact row with* :math:`l = -\infty` *adds at most* :math:`\log b_0 - \log(1 + s d_x)`, *and 1 less if*
 :math:`r = \infty`; *one with* :math:`l > -\infty` *at most*
-:math:`\log(1 / (y(x; s) - y(l; s)) + b_0) - \log(1 + s d_x)`; *a range with* :math:`l = -\infty < p` *at most*
-:math:`\log(e^{b_0 (y(q; s) - y(p; s))} - 1)`, *and every range at most 0. So if an exact row, or a range with*
-:math:`p > -\infty`, *has* :math:`l = -\infty`, :math:`\ell \to -\infty` *as* :math:`b_0 \to 0` *and*
-:math:`s_2 \to 0`.
+:math:`\log(1 / (y(x; s) - y(l; s)) + b_0) - \log(1 + s d_x)`; *a range with* :math:`l = -\infty < p` *and*
+:math:`q < \infty` *at most* :math:`\log(e^{b_0 (y(q; s) - y(p; s))} - 1)`, *and every range at most 0. So if an
+exact row, or a range with* :math:`p > -\infty` *and* :math:`q < \infty`, *has* :math:`l = -\infty`,
+:math:`\ell \to -\infty` *as* :math:`b_0 \to 0` *and* :math:`s_2 \to 0`. *(Not so for a unit still running,*
+:math:`q = \infty`: *beside one found failed,* :math:`\ell` *stays above a number.)*
 
 *(b) If there is no such row, let* :math:`\kappa` *be the hazard's own multiplier,*
 :math:`H = \kappa\, e^{b y} / b`. *Then* :math:`H(t) \ge \kappa\, e^{- b_0 \max(-y(t; s), 0)} / b_0`. *If
@@ -1665,13 +1670,15 @@ by more than* :math:`\epsilon`.
 Weibulls as close to that as one likes, and none above it by more than* :math:`\epsilon`:
 
 - *the Gumbel* :math:`H = e^{a + b d}`, :math:`b > 0`, *as* :math:`s \to 0`;
-- *the Exponential from* :math:`e_0` *on,* :math:`H = \kappa (t - e_0)_+`, *as* :math:`s \to s_\infty` *with*
-  :math:`\beta = 1`;
+- *if no exact row has* :math:`x = r = e_0`, *and no range* :math:`q = e_0 < r`, *the Exponential from*
+  :math:`e_0` *on,* :math:`H = \kappa (t - e_0)_+`, *as* :math:`s \to s_\infty` *with* :math:`\beta = 1`. *There
+  a range with* :math:`q = r = e_0` *adds 0;*
 - *if* :math:`r < \infty` *for every exact row and every range with* :math:`q < r`, *as the scale runs off,*
   :math:`a \to -\infty`: *the law that gives an age in* :math:`(l, r]` *the density* :math:`E' / (E(r) - E(l))`,
   *where* :math:`E = (t - \gamma)_+^\beta`, *a power, which is level from the offset on for* :math:`\beta = 1`;
-  *or* :math:`E = e^{b d}`, *growth by the same factor over equal times; or* :math:`E = t`, *level all over, the
-  limit of both. There units still running without a window's end add 0.*
+  *or* :math:`E = e^{b d}`, *growth by the same factor over equal times; or, if* :math:`l > -\infty` *for every row
+  with* :math:`r < \infty`, :math:`E = t`, *level all over, the limit of both. There units still running
+  without a window's end add 0.*
 
 *Proof.* (a) Every Weibull with :math:`\gamma < e_0` and :math:`\beta \ge 1` is a point
 :math:`0 < s < s_\infty`, :math:`c \ge 0` with a scale; one with :math:`\gamma \ge e_0` has
@@ -1679,8 +1686,9 @@ Weibulls as close to that as one likes, and none above it by more than* :math:`\
 have been seen. (b) At a held :math:`a` and :math:`b > 0`, every :math:`H(t)` and
 :math:`\log h(t)` is continuous in :math:`s` at 0. With :math:`\beta = 1`,
 :math:`H(t) = (t - \gamma)_+ / \alpha` and :math:`h = 1 / \alpha` are continuous in :math:`\gamma` at
-:math:`e_0`. (If a range ends at :math:`e_0` and its window later, the limit is :math:`-\infty`, and that law is
-not among the best.) With :math:`H = e^a E` and :math:`a \to -\infty`,
+:math:`e_0`; a range with :math:`q = r = e_0` has a chance of 1 in its window once the offset is past its
+:math:`p`. (If a range ends at :math:`e_0` and its window later, and no exact row has :math:`x = r = e_0`, the
+limit is :math:`-\infty`, and that law is not among the best.) With :math:`H = e^a E` and :math:`a \to -\infty`,
 :math:`(e^{-P} - e^{-Q}) / (e^{-L} - e^{-R}) \to (E(q) - E(p)) / (E(r) - E(l))` if :math:`r < \infty`, likewise
 for a density, and :math:`e^{-(P - L)} \to 1`. For :math:`E = t` take :math:`\beta = 1` and an offset before all
 the ages. :math:`\blacksquare`
