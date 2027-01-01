@@ -1339,6 +1339,16 @@ worth knowing what they are, because they explain the warnings you may see.
    search ``model.maximum_check()`` and ``solution.count_optima()`` say the
    same on request.
 
+   A fit without ``solve=True`` looks for a higher peak as well. It reads the
+   slope of the likelihood at some 50 offsets, from far below the data to
+   close to the first failure, each with its best scale and shape, and goes to
+   the highest peak that it sees. The highest can be a narrow one next to the
+   first failure, which a search from farther out passes by: of 17 data sets
+   with two peaks or more, made for the purpose, the search alone stopped
+   short on 11, and with the look on none. It takes some 10 to 20 milliseconds on up to 300
+   ages. Two peaks between the same two offsets are not seen, so nothing is
+   claimed of it.
+
    An offset fit on lives entered late (``tl=``) can have two peaks too. A
    life counts by its survival past its entry time :math:`t_l`, and that is
    1 once the offset is beyond :math:`t_l`: the likelihood has a kink there,

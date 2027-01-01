@@ -2092,10 +2092,26 @@ class Parametric(
         in three), and the (log)normal ``sigma`` comes out too small. The
         adjustment shrinks the shape (or stretches ``sigma``) by a factor
         that depends only on the number of failures ``r`` and tends to 1
-        as ``r`` grows, so that the estimate is as often above the truth
-        as below it (``basis="median"``, the RBA), or right on average
+        as ``r`` grows, so that on a complete sample (every unit failed,
+        at a known age) the estimate is about as often above the truth as
+        below it (``basis="median"``, the RBA), or about right on average
         (``basis="mean"``). It moves the point estimate only; it is not a
         bound, and it removes a bias of the estimate, not its spread.
+
+        The factors are derived for complete samples. Where many units
+        are still running the adjustment removes most of the bias, not
+        all. With 10 failures the Weibull shape is, in the median, 1.11
+        times the truth if 10 units were tested and 1.15 times if 100
+        were; after the adjustment it is 1.00 and 1.04 times (simulated,
+        tests stopped at the last of those failures). Units found failed
+        (``c=-1``) or failed in an interval (``c=2``) have no known age,
+        so data with any are refused.
+
+        It adjusts the shape, not the lives. An early life read from the
+        adjusted model, such as the B10, is not nearer the truth: in the
+        same simulation the typical (root mean square) error of its log
+        went from 0.74 to 0.78 with 10 units, and from 0.33 to 0.42 with
+        100. Read lives, and their bounds, from the fit itself.
 
         With :math:`C_4(r) = \sqrt{2 / (r - 1)}\,\Gamma(r / 2) /
         \Gamma((r - 1) / 2)`, the Weibull shape is multiplied by
@@ -2103,7 +2119,7 @@ class Parametric(
         and the (log)normal ``sigma`` by :math:`\sqrt{r / (r - 1)} / C_4`
         (which makes a complete sample's ``sigma`` the mean-unbiased
         :math:`s / C_4`); the other parameter is kept. ``r`` counts the
-        units that were not right censored. These are R ``WeibullR``'s
+        failures. These are R ``WeibullR``'s
         ``rba`` factors and its ``"mle-rba"`` fit, which applies them to
         maximum-likelihood fits only, as here (Abernethy, *The New
         Weibull Handbook*, 5th ed., chapter 5); the factors are exact
@@ -2129,8 +2145,10 @@ class Parametric(
         ValueError
             For a fit that is not a plain two-parameter maximum-likelihood
             fit of the Weibull, LogNormal or Normal (an offset, ``lfp``,
-            ``zi``, weights, truncation, a fixed shape), or with fewer
-            than 3 failures: the message says what to use instead.
+            ``zi``, weights, truncation, a fixed shape), for data with
+            units found failed (``c=-1``) or failed in an interval
+            (``c=2``), or with fewer than 3 failures: the message says
+            what to use instead.
 
         Examples
         --------

@@ -6960,3 +6960,10 @@ The rows of 2026-10-29 and 2026-10-30 that were still proposed were reviewed by 
 | Data whose every failure is at the end of its window are refused. | delegated | All units of a window have failed by its end whatever the law, so every law is as near, and the start of the search was returned. | done |
 | Least squares without truncation is as it was. | proposed | | done |
 
+### A higher peak of a fit with an offset (1 Jan 2027)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| A likelihood fit of a Weibull or LogLogistic with an offset looks over the offsets, all at once, and goes to a higher peak that it sees (`fitters/offset_higher_peak.py`). | wanted by the maintainer (1 Jan 2027: #2564) | The search stopped at the lower of two in silence. The full count (`highest_peak`) takes 0.3 s and more, so it stays on request; the look takes 10 to 20 ms. Of 17 data sets with two peaks or more, made for the purpose, the fit was short on 11, and after the look on none. | done |
+| The look is made in a bootstrap's refits too. | proposed | They are to do what the fit does. | done |
+| Nothing is claimed of it: the fit is a "local maximum" as before. | proposed | Two peaks between the same two offsets are not seen. | done |

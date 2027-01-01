@@ -150,7 +150,9 @@ MPP fit's bounds are `method="pivotal"` on `cb`/`quantile_cb`/`param_cb`
 (exact for complete or type II samples; Weibull, LogNormal, LogLogistic,
 Normal, Logistic, Gumbel, GumbelLEV, Exponential). `model.rba()` gives an
 MLE fit's small-sample (reduced bias) adjusted Weibull shape or (log)normal
-`sigma`, opt-in.
+`sigma`, opt-in; exact failures and running units only (**0.37** refuses
+`c=-1` and `c=2`), and an early life (B10) read from it is typically no nearer
+the truth.
 **Note:** `offset`/`zi`/`lfp` are univariate-distribution features only — the
 **regression** fitters do not accept them (they raise `TypeError`).
 
