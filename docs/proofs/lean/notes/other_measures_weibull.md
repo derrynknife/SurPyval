@@ -1,6 +1,6 @@
 # other_measures.rst: a Weibull fitted by spacings, moments and least squares
 
-Read: READY at 629ea65049b076bba9b374cc8a360c5ed4c6c89a
+Read: READY at 253e5b5603d20171fd63522332e8040edb40dae5
 
 (The rows were read against Lean at 263529026. At the commit above it was compared that none of their theorems, on the page or in Lean, has changed since.)
 
