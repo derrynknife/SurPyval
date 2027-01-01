@@ -1,6 +1,6 @@
 # other_measures.rst: moments of units seen through windows
 
-Read: READY at 629ea65049b076bba9b374cc8a360c5ed4c6c89a
+Read: READY at 253e5b5603d20171fd63522332e8040edb40dae5
 
 Theorems 37 to 39. All of it is about exact numbers: no theorem here covers rounding, or the error of an integral worked out at points.
 

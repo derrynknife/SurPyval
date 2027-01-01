@@ -3869,7 +3869,7 @@ Other measures
      - None on some data, *argued*
      - More than one, the most not known, *argued*
      - Open
-     - At the fit, *worked out, not checked by Lean*: :doc:`Theorem 43 </proofs/other_measures>`, :doc:`Theorem 44 </proofs/other_measures>`, :doc:`Theorem 45 </proofs/other_measures>`, :doc:`Theorem 46 </proofs/other_measures>`, :doc:`Theorem 47 </proofs/other_measures>`, :doc:`Theorem 48 </proofs/other_measures>` (where the cells settle every offset, scale and shape: up to 500 plotted ages as it is fitted, more on request. Not where a simpler law (one that jumps at one age or two, or one of those limits) is as near the points as any Weibull, and not always where the ages span many powers of ten)
+     - At the fit, *proven*: :doc:`Theorem 43 </proofs/other_measures>`, :doc:`Theorem 44 </proofs/other_measures>`, :doc:`Theorem 45 </proofs/other_measures>`, :doc:`Theorem 46 </proofs/other_measures>`, :doc:`Theorem 47 </proofs/other_measures>`, :doc:`Theorem 48 </proofs/other_measures>` (where the cells settle every offset, scale and shape: up to 500 plotted ages as it is fitted, more on request. Not where a simpler law (one that jumps at one age or two, or one of those limits) is as near the points as any Weibull, and not always where the ages span many powers of ten)
      - ``univariate/parametric/fitters/offset_squares_windows.py``, :doc:`Parametric Estimation`
    * - LogNormal, LogLogistic, Normal, Logistic, with ``how="MSE"`` and windows
      - One window for all the units or one of its own for each, any censored units, where Turnbull's estimate settles the plotted chances, with no offset and no parameter held
@@ -4255,7 +4255,7 @@ Other measures
 
 - **Weibull, with how="MSE", an offset and windows** (One window for all the units or one of its own for each, any censored units, where Turnbull's estimate settles the plotted chances, with no parameter held)
 
-  - *There is none where:* (*worked out, not checked by Lean*: :doc:`Theorem 43 </proofs/other_measures>`, :doc:`Theorem 48 </proofs/other_measures>`) A law that the Weibulls tend to is nearer the plotted points than each of them, over the windows: a hazard that rises as an exponential of the age, as the offset falls without bound; the Weibulls whose offset is the first age by which one is known to have failed; a hazard that falls as one over the age from the offset, as the shape falls to 0; or, where the windows end, a chance that rises as a power of the age from the offset, as the scale rises without bound.
+  - *There is none where:* (*proven*: :doc:`Theorem 43 </proofs/other_measures>`, :doc:`Theorem 48 </proofs/other_measures>`) A law that the Weibulls tend to is nearer the plotted points than each of them, over the windows: a hazard that rises as an exponential of the age, as the offset falls without bound; the Weibulls whose offset is the first age by which one is known to have failed; a hazard that falls as one over the age from the offset, as the shape falls to 0; or, where the windows end, a chance that rises as a power of the age from the offset, as the scale rises without bound.
   - *Just short:* ``sp.Weibull.fit([1, 7, 10, 12, 13, 14, 14.5, 15], how="MSE", offset=True, tl=0.5)``
 
 - **LogNormal, LogLogistic, Normal, Logistic, with how="MSE" and windows** (One window for all the units or one of its own for each, any censored units, where Turnbull's estimate settles the plotted chances, with no offset and no parameter held)
@@ -4434,6 +4434,11 @@ Other measures
 
   - *Is the fit in hand it?* ``settled_for_the_data``, ``settled_by_numbers``, ``offset_fit_by_cells``, ``offset_best_by_cells``, ``offset_best_near_E``, ``better_than_at_E``, ``members_are_the_box``, ``squares_over_the_box``, ``squares_together``, ``corners_bound``, ``bends_between``, ``parabola_by_numbers``, ``steep_number_holds``, ``squares_far_above``, ``squares_far_below``, ``outside_by_numbers``
   - *Which data have none?* ``settled_for_the_data``, ``offset_none_by_cells``, ``near_the_sides``, ``side_of_gumbels``, ``side_of_offset_E``, ``slope_within``, ``edge_slope``, ``never_rises``, ``rises_by_numbers``, ``falls_by_numbers``
+
+- **Weibull, with how="MSE", an offset and windows** (One window for all the units or one of its own for each, any censored units, where Turnbull's estimate settles the plotted chances, with no parameter held)
+
+  - *Is the fit in hand it?* ``seen_settled_by_numbers``, ``seen_best_by_numbers``, ``window_fit_by_cells``, ``window_best_by_cells``, ``window_best_near_E``, ``members_are_points``, ``squares_over_the_points``, ``given_the_window``, ``chance_in_cell``, ``cell_squares``, ``numbers_if_reached``, ``steep_laws_any_order``, ``pivot_off``, ``bends_in_fast``, ``bends_in_slow``, ``factors_over_a_cell``, ``rest_by_start_bends``, ``parabola_over_cell``, ``parabola_by_start``, ``slope_of_rest``, ``slope_of_rest_by_start``, ``loose_sum_numbers``, ``power_rate_between``, ``power_place_between``
+  - *Which data have none?* ``seen_none_by_numbers``, ``window_none_by_cells``, ``follow_point``, ``side_gumbel``, ``side_offset_E``, ``side_log``, ``side_no_height``, ``side_no_height_flat``, ``box_is_limits``
 
 - **Weibull, with how="MOM"** (Failures)
 

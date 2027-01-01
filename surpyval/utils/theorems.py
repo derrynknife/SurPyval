@@ -1017,6 +1017,75 @@ _FROM_NOTES: "dict[str, dict[str, tuple[InLean, ...]]]" = {
                 "settled_for_the_data",
             ),
         ),
+        "Theorem 43": (
+            _in_lean(
+                "members_are_points squares_over_the_points "
+                "given_the_window height_by_place seenSquares_continuous "
+                "chance_continuous_in box_is_limits good_above side_gumbel "
+                "side_offset_E side_log side_no_height side_no_height_flat "
+                "level_line level_hazard windows_together",
+            ),
+        ),
+        "Theorem 44": (
+            _in_lean(
+                "spread_is share_by_slope share_in_cell two_laws "
+                "ratio_products ratio_in_cell share_by_products "
+                "part_between chance_in_range chance_in_cell cell_squares "
+                "numbers_if_reached example_cell_seen",
+            ),
+        ),
+        "Theorem 45": (
+            _in_lean(
+                "chance_least chance_most steep_laws_seen "
+                "steep_laws_any_order ordered_by_age example_steep_seen "
+                "pivot_least pivot_low pivot_off",
+            ),
+        ),
+        "Theorem 46": (
+            _in_lean(
+                "log_ratio log_ratio_ahead psi_closed way_line_bends "
+                "start_bends rate_bends log_ratio_bends "
+                "log_ratio_bends_ahead line_grows start_grows psi_falls "
+                "psi1_rises by_way by_rate factors_over_a_cell "
+                "factors_to_a_start half_square_bends chanceLog_bends "
+                "half_square_bends_end y_by_kappa chance_by_logs "
+                "bends_in_fast bends_in_slow log_ratio_by point_bends "
+                "rest_bends chance_by_start sum_by_start rest_by_start "
+                "no_number_at_zero age_over_start_bends "
+                "pivot_over_start_bends tau_goes rest_by_start_bends",
+            ),
+        ),
+        "Theorem 47": (
+            _in_lean(
+                "parabola_below_any floor_to_sides loose_low "
+                "parabola_over_cell rate_inside chanceBy_continuous "
+                "parabola_by_start some_mu_for no_eigenvalue_below "
+                "example_parabola_seen example_parabola_by_start_seen "
+                "slope_over_box slope_of_rest slope_of_rest_by_start "
+                "rest_bends point_slope_is formula_range_open "
+                "formula_range_end rest_slope_range slopes_by_start "
+                "start_slope_between slopes_by_start_between "
+                "slope_by_start_height hazard_is_power power_at_zero "
+                "power_slope_rate power_slope_place zeta_falls "
+                "power_log_falls power_log_hump power_falls shape_between "
+                "log_over_cell way_over_cell power_rate_between "
+                "power_place_between chance_slope_height chance_slope_open "
+                "chance_slope_end loose_passed loose_slopes square_slope "
+                "loose_numbers loose_sum_numbers loose_numbers_finite "
+                "loose_slopes_bounded pow_no_bound",
+            ),
+        ),
+        "Theorem 48": (
+            _in_lean(
+                "follow_near window_fit_by_cells seen_settled_by_numbers "
+                "rise_step fall_step cell_rises_by_slope "
+                "cell_falls_by_slope pieces_cover first_cells_cover "
+                "outside_seen example_best_seen window_best_by_cells "
+                "seen_best_by_numbers follow_point window_none_by_cells "
+                "seen_none_by_numbers example_none_seen lower_near_E "
+                "window_best_near_E example_best_near_E_seen",
+            ),
+        ),
         "Theorem 6": (
             _in_lean(
                 "spacings_is_likelihood chosen_is ageBefore_is "

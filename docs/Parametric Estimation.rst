@@ -746,7 +746,7 @@ where every failure is known by an interval and all of them overlap, and where t
 span many powers of ten.
 
 Units seen through windows (``tl``, ``tr``) are looked at in the same way (Theorem 48 of the same
-page, which Lean has not checked yet). The chance is then that of failing by an age given the window, and it changes its form as
+page). The chance is then that of failing by an age given the window, and it changes its form as
 the offset passes each start of a window, so there is more to look over: a fit takes
 about a second, and some take several. The best offset can be the start of a window. There can be other laws that
 the Weibulls come ever nearer to, and the warning names the one: a hazard that falls as one over

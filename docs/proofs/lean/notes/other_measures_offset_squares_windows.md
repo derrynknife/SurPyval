@@ -1,6 +1,6 @@
 # other_measures.rst: a Weibull with an offset by least squares, on units seen through windows
 
-Read: not yet
+Read: READY at 253e5b5603d20171fd63522332e8040edb40dae5
 
 The rows are for Theorems 43 to 48 of the section "An offset, and units seen through windows". All of it is about exact numbers: nothing here covers rounding, or shows that a cover of cells ends.
 
