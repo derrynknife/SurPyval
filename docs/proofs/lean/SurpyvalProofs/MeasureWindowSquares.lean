@@ -12,7 +12,7 @@ The measure is `S (α, β) = Σ w i (given i - p i) ^ 2` (`squares`), to be made
 * `IsLimitLaw` lists the limit laws of the page, on the scale of the ages: the steps; the even hazard on the log scale, `1 - (a / x) ^ l` over `1 - (a / b) ^ l`, with
   `0 ≤ l ≤ ∞`; and the power law.
 * `closure_members`: the list is exactly right. The laws that Weibulls come as near to as one likes, at the points, are the Weibulls themselves and these, and no others.
-* `least_iff_no_worse` (Theorem 35, part 1): there is a best answer if and only if some Weibull is no worse than every limit law.
+* `window_least_iff_no_worse` (Theorem 35, part 1): there is a best answer if and only if some Weibull is no worse than every limit law.
 * `lowest_exists`: of the Weibulls and the limit laws together one is always the lowest.
 * `none_of_limit`: a limit law that is better than every Weibull leaves no best answer.
 -/
@@ -714,7 +714,7 @@ theorem lowest_exists (hs : Points w p a x b) :
   exact ⟨v, hv, fun L' h => hmin h⟩
 
 /-- **Theorem 35, part 1, for the Weibull.** There is a best answer if and only if some Weibull is no worse than every limit law. -/
-theorem least_iff_no_worse (hs : Points w p a x b) :
+theorem window_least_iff_no_worse (hs : Points w p a x b) :
     (∃ α β, IsLeast w p a x b α β) ↔ ∃ α β, 0 < α ∧ 0 < β ∧ ∀ L, IsLimitLaw a x b L → squares w p a x b α β ≤ off w p L := by
   constructor
   · rintro ⟨α, β, h1, h2, h⟩
@@ -731,7 +731,7 @@ theorem least_iff_no_worse (hs : Points w p a x b) :
 /-- One limit law that is better than every Weibull leaves no best answer. -/
 theorem none_of_limit (hs : Points w p a x b) {L : ι → ℝ} (hL : IsLimitLaw a x b L) (h : ∀ α β, 0 < α → 0 < β → off w p L < squares w p a x b α β) :
     ¬∃ α β, IsLeast w p a x b α β := by
-  rw [least_iff_no_worse hs]
+  rw [window_least_iff_no_worse hs]
   rintro ⟨α, β, h1, h2, k⟩
   exact absurd (k L hL) (not_le.mpr (h α β h1 h2))
 
@@ -739,5 +739,5 @@ end Surpyval.MeasureWindowSquares
 
 #print axioms Surpyval.MeasureWindowSquares.closure_members
 #print axioms Surpyval.MeasureWindowSquares.lowest_exists
-#print axioms Surpyval.MeasureWindowSquares.least_iff_no_worse
+#print axioms Surpyval.MeasureWindowSquares.window_least_iff_no_worse
 #print axioms Surpyval.MeasureWindowSquares.none_of_limit

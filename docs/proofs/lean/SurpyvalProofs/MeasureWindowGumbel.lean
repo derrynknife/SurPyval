@@ -544,7 +544,7 @@ theorem lev_lowest_exists (hs : Ages w p a x b) :
 /-- **Theorem 35, part 1, for the Gumbel.** There is a best answer if and only if some Gumbel is no worse than every limit law. -/
 theorem gumbel_least_iff (hs : Ages w p a x b) :
     (∃ μ σ, Best (gumbelSquares w p a x b) μ σ) ↔ ∃ μ σ, 0 < σ ∧ ∀ L, IsGumbelLimit a x b L → gumbelSquares w p a x b μ σ ≤ off w p L := by
-  rw [gumbel_exists, least_iff_no_worse (weibull_points hs)]
+  rw [gumbel_exists, window_least_iff_no_worse (weibull_points hs)]
   simp only [gumbel_limit_iff]
   constructor
   · rintro ⟨α, β, hα, hβ, h⟩; exact ⟨log α, 1 / β, one_div_pos.mpr hβ, fun L hL => (weibull_squares hα hβ).symm.trans_le (h L hL)⟩

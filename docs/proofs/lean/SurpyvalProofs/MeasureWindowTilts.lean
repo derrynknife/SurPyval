@@ -9,7 +9,7 @@ but not both for one point (`Points`). The points are numbered by any finite set
 `(F (x i) - F (a i)) / (F (b i) - F (a i))` with `F ⊥ = 0` and `F ⊤ = 1` (`given`), and the measure is `Σ w i (given i - p i) ^ 2` (`squares`), to be made small.
 
 * `tilt` is the tilt of the page, for the three kinds of window, and `IsLimitLaw` lists the limit laws: the steps, with 0 everywhere and 1 everywhere, and the tilts.
-* `tilt_falls`: the tilt's chance at a point falls as `k` rises, strictly if the window has two ends (`tilt_falls_strictly`). It tends to 1 as `k` goes to minus infinity and
+* `window_tilt_falls`: the tilt's chance at a point falls as `k` rises, strictly if the window has two ends (`tilt_falls_strictly`). It tends to 1 as `k` goes to minus infinity and
   to 0 as `k` goes to infinity (`tilt_to_one`, `tilt_to_zero`). `tilt_between`: over a range of `k`, which can go to one of the infinities or both, it lies between its values
   at the two ends.
 * `least_iff_of_closure`, `lowest_of_closure`, `none_of_closure`: for any family with chances from 0 to 1 whose limits are its members and the laws of some list, there is a
@@ -138,7 +138,7 @@ variable {a b : EReal} {x : ℝ} (ha : a < x) (hb : (x : EReal) < b) (he : a ≠
 include ha hb he
 
 /-- **The tilt's chance falls as `k` rises**, for a window of any of the three kinds. (Without an end it is 0 from `k = 0` on, and without a start 1 up to `k = 0`.) -/
-theorem tilt_falls : Antitone fun k => tilt k a x b := by
+theorem window_tilt_falls : Antitone fun k => tilt k a x b := by
   have top : ∀ a x : ℝ, a < x → Antitone fun k => tilt k a x ⊤ := fun a x ha k k' h => by
     simp only [tilt_top]
     split_ifs with h1 h2 h2
@@ -239,11 +239,11 @@ theorem tilt_between {a b : EReal} {x : ℝ} (ha : a < x) (hb : (x : EReal) < b)
   · induction k1 with
     | bot => simp at h1
     | top => exact m.1
-    | coe k1 => exact tilt_falls ha hb he (EReal.coe_le_coe_iff.mp h1)
+    | coe k1 => exact window_tilt_falls ha hb he (EReal.coe_le_coe_iff.mp h1)
   · induction k0 with
     | bot => exact m.2
     | top => simp at h0
-    | coe k0 => exact tilt_falls ha hb he (EReal.coe_le_coe_iff.mp h0)
+    | coe k0 => exact window_tilt_falls ha hb he (EReal.coe_le_coe_iff.mp h0)
 
 /-! ## The points, and the limit laws -/
 
@@ -440,7 +440,7 @@ end Ranges
 
 end Surpyval.MeasureWindowTilts
 
-#print axioms Surpyval.MeasureWindowTilts.tilt_falls
+#print axioms Surpyval.MeasureWindowTilts.window_tilt_falls
 #print axioms Surpyval.MeasureWindowTilts.tilt_falls_strictly
 #print axioms Surpyval.MeasureWindowTilts.tilt_to_zero
 #print axioms Surpyval.MeasureWindowTilts.tilt_to_one
