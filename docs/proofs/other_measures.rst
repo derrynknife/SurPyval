@@ -1789,8 +1789,8 @@ With :math:`D`, :math:`C` and :math:`E` for the three hazards is :math:`F_i = (1
 
 (The package works with the logs of these numbers, and measures the ages from the last one in units of their range, and :math:`\beta` in one over it, which changes
 none of them. It also takes the numbers :math:`r(\beta_0)` and :math:`r(\beta_1)` into each range, which lie in it as they are. Next to 0 it has two short forms:
-:math:`q \{1 + (E - E q) / 2\}` for :math:`G(E, q)` where :math:`E < 10^{-8}`, which is at most :math:`\frac 14 q E^2` away from it, and :math:`-\frac t2` for :math:`\kappa(t)` where
-:math:`t < 10^{-5}`, which is at most :math:`\frac 1{24} t^2` below it. What these leave out, and the series for :math:`\kappa'` and :math:`\kappa''` where :math:`t < 0.1`, is
+:math:`q \{1 + (E - E q) / 2\}` for :math:`G(E, q)` where :math:`E < 10^{-8}`, which is at most :math:`\frac 14 q E^2` away from it, and :math:`-\frac t2 + \frac 1{24} t^2` for :math:`\kappa(t)` where
+:math:`t < 10^{-5}`, which is above it by less than :math:`10^{-23}`. What these leave out, and the series for :math:`\kappa'` and :math:`\kappa''` where :math:`t < \frac 14`, which are right to 16 digits, is
 no more in the bounds than the rounding is.)
 
 *The second derivatives* are put between two numbers factor by factor. With the :math:`\kappa` of Theorem 36a, and

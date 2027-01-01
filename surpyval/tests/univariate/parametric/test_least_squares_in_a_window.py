@@ -1295,3 +1295,29 @@ def test_a_look_that_goes_out_without_end_gives_no_warning_of_numpy():
         warnings.simplefilter("error", RuntimeWarning)
         model = sp.GumbelLEV.fit(x, c=c, n=n, tl=start, how="MSE")
     assert model.maximum_exists is None
+
+
+def test_the_three_functions_to_the_last_digits():
+    """``log((1 - exp(-t)) / t)`` and its two slopes, held against exact sums
+    of fractions: by a short form near 0, where the plain one cancels."""
+    from fractions import Fraction
+    from math import factorial
+
+    def sums(t):
+        # (1 - exp(-t)) / t = a and its slopes: sums of (-t)^k / (k + 1)!
+        t, terms = Fraction(t), range(60)
+        a = sum((-t) ** k / factorial(k + 1) for k in terms)
+        b = sum(-k * (-t) ** (k - 1) / factorial(k + 1) for k in terms[1:])
+        c = sum(
+            k * (k - 1) * (-t) ** (k - 2) / factorial(k + 1) for k in terms[2:]
+        )
+        # log(a) = 2 artanh((a - 1) / (a + 1))
+        z = (a - 1) / (a + 1)
+        log = 2 * sum(z ** (2 * k + 1) / (2 * k + 1) for k in range(25))
+        return float(log), float(b / a), float(c / a - (b / a) ** 2)
+
+    for t in (1e-9, 9.9e-6, 1.1e-5, 1e-3, 0.099, 0.11, 0.249, 0.251, 0.7, 2.0):
+        at = np.array([t])
+        found = proof._log_share(at), proof._slope(at), proof._bend(at)
+        for value, true in zip(found, sums(t)):
+            assert abs(value[0] - true) < 1.2e-14, t

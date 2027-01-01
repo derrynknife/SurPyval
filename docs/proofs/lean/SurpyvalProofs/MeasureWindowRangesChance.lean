@@ -16,7 +16,7 @@ no end (`Rect`).
   more is settled for `f`, which is what Theorem 36, part 3, takes.
 * `steep_hazards`, `steep_between`, `steep_ranges` (part 5): the same over a steep rectangle of `(α, β)`, where the package also takes 1 if that is less.
 * `squares_least`: the package's way to write how far a plotted chance is outside a range. `short_chance`: its short form of a chance for `h σ` next to 0 is off by less than
-  `(h σ) ^ 2 / 4` of it, and `kappa_short`: that of `κ t` for `t` next to 0 by `t ^ 2 / 24` at most.
+  `(h σ) ^ 2 / 4` of it, and `kappa_short`: `κ t` is between `-t / 2` and that of the package for `t` next to 0.
 * `gumbel_ranges_bound`, `lev_ranges_bound`, `line_ranges_bound`: the Gumbel, the GumbelLEV, and a Weibull with its shape held (an Exponential, a Rayleigh), which follow.
   `line_ranges_settled`: with the shape held, a piece that the package's numbers settle is settled by the chances at its ends.
 
@@ -290,7 +290,7 @@ lemma kappa_bounds : MonotoneOn (fun t => kappa t + t / 2) (Ici 0) ∧ AntitoneO
     refine antitoneOn_of_deriv_nonpos (convex_Ici 0) (fun t _ => (d t).continuousAt.continuousWithinAt) (fun t _ => (d t).differentiableAt.differentiableWithinAt) fun t ht => ?_
     rw [interior_Ici] at ht; rw [(d t).deriv, kappa1_eq]; linarith [sigma_line ht]
 
-/-- **For `t` next to 0** the package takes `-t / 2` for `κ t`, which is below it, by `t ^ 2 / 24` at most. -/
+/-- **For `t` next to 0** the package takes `-t / 2 + t ^ 2 / 24` for `κ t`, which is not below it, nor above it by more than `t ^ 2 / 24`. -/
 theorem kappa_short {t : ℝ} (ht : 0 ≤ t) : -(t / 2) ≤ kappa t ∧ kappa t ≤ -(t / 2) + t ^ 2 / 24 := by
   obtain ⟨up, down⟩ := kappa_bounds
   have k1 := up (mem_Ici.mpr le_rfl) (mem_Ici.mpr ht) ht
