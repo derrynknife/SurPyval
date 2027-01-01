@@ -175,7 +175,7 @@ def _places(rows: WindowRows, s1: Array, s2: Array, pieces: int) -> _Places:
         g[:, :n],
         Iv(ends(g.lo, True), ends(g.hi, True)),
         Iv(ends(g.lo, False), ends(g.hi, False)),
-        u1.lo[:, :n] <= -1.0,
+        u1.hi[:, :n] <= -1.0,
         most[:, :n],
         most[:, n],
         move[:, :n],

@@ -678,7 +678,8 @@ def _split_at_corner(f: _Frame) -> "tuple[Array, Array]":
     left = np.minimum(np.sqrt(f.b.hi), 0.5)
     least = (Iv(np.where(use, ran, 1.0)) * (1.0 - Iv(left)) / wide.square()).lo
     rest = Iv(np.where(least > 0, least, 1.0))
-    use &= np.isfinite(wide.hi)
+    # (none is left to hold the hazard down where that runs over the numbers)
+    use &= np.isfinite(wide.hi) & (least > 0)
     had = Iv(found if found > 0 else 1.0)
     both = rest + had
     most = had * iv_log(had / both) + rest * iv_log(rest / both)

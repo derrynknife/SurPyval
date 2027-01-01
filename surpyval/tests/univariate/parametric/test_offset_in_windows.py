@@ -269,6 +269,38 @@ def test_a_corner_where_the_offset_passes_an_entry_has_a_ceiling_that_holds():
     assert passed >= 10
 
 
+def test_a_corner_whose_hazards_run_over_the_numbers_has_a_ceiling():
+    """Theorem 11g (b) and (c): one unit was found failed and one had run on
+    long before, both watched from the start, and the largest shape of the
+    cell sets their hazards further apart than a number can be."""
+    inf = np.inf
+    late = np.array([99.85, 99.9, 99.88, 99.93, 99.95])
+    at = np.array([99.92, 99.97, 100.0, 100.03, 100.08])
+    exact = np.arange(7) < 5
+    rows = [
+        np.r_[late, -inf, -inf],
+        np.r_[at, -inf, 10],
+        np.r_[at, 100, inf],
+        np.full(7, inf),
+        np.ones(7),
+        exact,
+    ]
+    read = read_rows(*rows)
+    none, one = np.zeros(6), np.ones(6)
+    b = np.array([10.0, 100, 350, 360, 500, 700])
+    s2 = np.full(6, 1e-3)
+    e2 = b - s2
+    box = Cells(none, s2, s2 / 2, none, e2, e2 / 2, one, none, none, none)
+    top = ceiling(read, box, True, corner=True).top
+    assert np.all(np.isfinite(top))
+    for i in range(6):
+        for share in (0.05, 0.5, 1):
+            s = 0.999 * s2[i]
+            value = at_the_best_scale(rows, *law_at(read, s, share * e2[i]))
+            value += 5 * np.log(read.unit)
+            assert value <= top[i] + 1e-7
+
+
 def test_a_cell_on_which_the_offset_passes_an_entry_after_its_middle():
     """Theorem 11e (c), for shapes just past 2: at the middle of such a cell
     the age that units entered at is where it is, with the slope that it has
