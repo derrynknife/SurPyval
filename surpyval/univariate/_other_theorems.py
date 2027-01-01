@@ -115,7 +115,7 @@ def of_squares(
         if family in _LOOKED:
             limits = f"{_PAGE}: Theorem 36c"
             return limits if by_limits else named(36), named(36)
-        return named(35) if family in _SEVEN else "", ""
+        return f"{_PAGE}: Theorem 36d" if family in _SEVEN else "", ""
     if family in _ONE:
         return named(26), named(18)
     if family in _SEVEN:
