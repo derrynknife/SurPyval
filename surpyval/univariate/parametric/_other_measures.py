@@ -24,7 +24,13 @@ import numpy.typing as npt
 from surpyval.utils.maximum_check import Existence, MaximumCheck
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
 
-from .._other_theorems import named, of_moments, of_spacings, of_squares
+from .._other_theorems import (
+    named,
+    of_few_ages,
+    of_moments,
+    of_spacings,
+    of_squares,
+)
 from .fitters import (
     moments_proof,
     offset_spacings,
@@ -132,6 +138,37 @@ def data_have_one(
         found = windowed_squares_proof.answer(dist, seen)
         return found is not None and bool(found.exists)
     return bool(squares_proof.best_exists(dist, seen.x, seen.p)[0])
+
+
+def offset_of_two_ages(dist: Any, surv_data: Any) -> str:
+    """Why a fit by spacings with an offset has no single best answer where
+    failures are told apart by two ages alone, or the first failure is tied,
+    and what to do instead; ``""`` for other data and families, and in a
+    window.
+
+    Examples
+    --------
+    >>> import surpyval as sp
+    >>> from surpyval.univariate.parametric._other_measures import (
+    ...     offset_of_two_ages,
+    ... )
+    >>> offset_of_two_ages(sp.Weibull, sp.SurpyvalData([4, 9, 9]))[:58]
+    'The data have no one best Weibull with an offset by spacin'
+    """
+    if not _can_be_taken(dist, surv_data, "MPS", True):
+        return ""
+    data = {k: getattr(surv_data, k) for k in "xcnt"}
+    spaced = measured(dist, data, True)
+    if not spaced.seen_whole:
+        return ""
+    rows = spacings_proof.spacings_of(spaced.x, spaced.c, spaced.n, dist, True)
+    few = offset_spacings.no_answer(dist, rows)
+    if few is None:
+        return ""
+    return (
+        f"The data have no one best {dist.name} with an offset by spacings "
+        f"(how='MPS'): {few.reason}. {offset_spacings.FEW_AGES}"
+    )
 
 
 _FOR_EVER = "a unit is still running at an infinite age"
@@ -260,7 +297,8 @@ def check_spacings(model: Any) -> MaximumCheck:
     if found.short_by is None:
         said_by = "" if found.exists is None else exists_by
         if found.exists is False and said_by == named(12):
-            said_by = named(14, 15)
+            few = offset_spacings.too_few_ages(model.dist, rows)
+            said_by = named(14, 15) if few is None else of_few_ages(model.dist)
         return _said(found.exists, found.reason, said_by)
     if found.better is not None:
         # (more than PROVEN_WITHIN better, by the ceiling's own arithmetic)

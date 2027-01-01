@@ -699,19 +699,83 @@ def _after(rows: Spacings, end: float) -> _Array:
     return np.concatenate([rows.low[after], rows.high[after]])
 
 
-def too_few_ages(dist: Any, rows: Spacings) -> bool:
-    """Whether no unit is known to have failed between two ages that are both
-    after the first that follows the offset: several offsets of a family here
-    can then space the data equally well, or an offset closing on that age best
-    of all."""
+#: What to do where failures are told apart by too few ages for an offset
+FEW_AGES = (
+    "An offset needs failures at three different ages: hold it at a value you "
+    "know, fixed={'gamma': value}, or fit without offset=True"
+)
+
+
+def too_few_ages(dist: Any, rows: Spacings) -> "Verdict | None":
+    """What is known where no unit is known to have failed between two ages
+    that are both after ``t0``, the first by which one had failed (Theorem 34
+    of ``other_measures.rst``); ``None`` for other data and families.
+
+    The failures are then at one age ``x`` after ``t0`` at most. With the
+    chances to fail by those two ages held, the chance to fail by an age
+    between them falls as the offset does, and that by any other age and the
+    density at ``x`` rise. So a farther offset is better for some rows, and a
+    nearer one for others.
+
+    A first failure that is tied, with none known before it (Theorem 11), must
+    be ruled out first: :func:`no_answer` does."""
     if family_of(dist) not in _FAMILIES:
-        return False
+        return None
     end = _end(rows)
-    return bool(np.sum(rows.ages > end) < 2 and not _after(rows, end).size)
+    later = rows.ages > end
+    if np.sum(later) > 1 or _after(rows, end).size:
+        return None
+    if not np.any(later):
+        return Verdict(
+            None,
+            "no unit is known to have failed between two ages later than the "
+            f"first by which one had, {end:g}",
+        )
+    x = float(rows.ages[later][0])
+    left, right, low, high = rows.left, rows.right, rows.low, rows.high
+    farther = (
+        rows.ties[later][0] > 1
+        or np.any(left > x)
+        or np.any((right > end) & (right < x))
+        or np.any((low == end) & (high > x))
+    )
+    nearer = (
+        np.any(right > x)
+        or np.any((left > end) & (left < x))
+        or np.any((low <= end) & (high > end) & (high < x))
+    )
+    only = f"{end:g} and {x:g} are the only two ages by which failures"
+    if (
+        np.any((low < end) & (high > x))
+        or farther
+        and (nearer or np.any(right < end) or np.any(low < end))
+    ):
+        return Verdict(
+            None,
+            f"{only} are told apart, and some units speak for a farther "
+            "offset and others for a nearer",
+        )
+    if farther:
+        return Verdict(
+            False,
+            f"{only} are told apart, and a farther offset always spaces the "
+            "data better",
+        )
+    if nearer:
+        return Verdict(
+            False,
+            f"{only} are told apart, and an offset nearer to {end:g} always "
+            "spaces the data better",
+        )
+    return Verdict(
+        None,
+        f"{only} are told apart, and many offsets space the data equally well",
+    )
 
 
-def _no_answer(dist: Any, rows: Spacings) -> "Verdict | None":
-    """What is known before any search."""
+def no_answer(dist: Any, rows: Spacings) -> "Verdict | None":
+    """What is known of the best offset before any search: a first failure
+    that is tied, or too few ages (:func:`too_few_ages`)."""
     if rows.ages.size and rows.ages[0] <= rows.found and rows.ties[0] > 1:
         return Verdict(
             False,
@@ -719,14 +783,7 @@ def _no_answer(dist: Any, rows: Spacings) -> "Verdict | None":
             f"({rows.ages[0]:g}), whose density has no upper limit as the "
             "offset closes on it",
         )
-    if too_few_ages(dist, rows):
-        return Verdict(
-            None,
-            "no unit is known to have failed between two ages later than the "
-            "first failure: several offsets can space the data equally well, "
-            "or none be the best",
-        )
-    return None
+    return too_few_ages(dist, rows)
 
 
 def best_offset(
@@ -761,7 +818,7 @@ def best_offset(
     """
     if family_of(dist) not in _FAMILIES or not np.isfinite(_end(rows)):
         return None
-    known = _no_answer(dist, rows)
+    known = no_answer(dist, rows)
     if known is not None:
         return known
     with np.errstate(all="ignore"):
@@ -773,7 +830,7 @@ def beats_the_limit(dist: Any, rows: Spacings, params: npt.ArrayLike) -> bool:
     limit law, which proves that there is a best answer: a quick test."""
     if family_of(dist) not in _FAMILIES or not np.isfinite(_end(rows)):
         return False
-    if _no_answer(dist, rows) is not None:
+    if no_answer(dist, rows) is not None:
         return False
     with np.errstate(all="ignore"):
         over = _Offsets(dist, rows)

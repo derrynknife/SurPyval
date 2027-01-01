@@ -135,6 +135,13 @@ v0.37 (unreleased)
   the best, and so is a ``Weibull``, ``LogNormal`` or ``LogLogistic`` with an offset whose
   best value can be the age of a unit still running or the start of an interval, where the
   search used to stop short. That takes up to a second.
+- **A Weibull by spacings, moments and least squares is proven.** Lean has checked which
+  data have a best ``Weibull`` by ``how="MPS"``, ``"MOM"`` and ``"MSE"``, and by ``"MPS"``
+  with an offset; :doc:`What Is Proven` has the details.
+- ``how="MPS"`` with ``offset=True`` says what two ages of failure can tell. Where no unit is
+  known to have failed between two ages later than the first one, ``maximum_check()`` said
+  "not known". It now says whether a farther or a nearer offset always fits better, or many
+  equally well (failures at 4 and 9 alone), and the warning or the refusal gives the reason.
 - **Fits by product of spacings to data seen in one window.** With ``tl``, ``tr`` or both,
   the same for every unit, ``how="MPS"`` for a ``Weibull``, ``Gumbel``, ``GumbelLEV``,
   ``Normal``, ``LogNormal``, ``Logistic`` or ``LogLogistic`` looks for every peak and takes

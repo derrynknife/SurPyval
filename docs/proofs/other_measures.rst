@@ -19,7 +19,7 @@ For each it gives the statements of :doc:`/Proofs That a Fit Has a Solution`:
 when there is a best answer, how many peaks the measure can have, whether a
 climb gets there, and what proves the fit in hand. A step that is not proven is
 marked **Not proven**, in its place. The last section lists them. Theorems 25
-to 33 and Lemma D were written after the others, and stand where they belong.
+to 36 and Lemma D were written after the others, and stand where they belong.
 
 "The likelihood page" is :doc:`/Proofs That a Fit Has a Solution`. Its Lemmas 1
 and 2 and its Theorems 1 to 6 are used by those names. As there, :math:`\Phi` is
@@ -972,9 +972,70 @@ A condition that can be worked out from the best limit law alone, and is
 *enough*: the slope of the measure in :math:`s` at that law is above 0. For then
 some member is above it.
 
-Without such a unit the question is left open here. (With one failure at an age
-after :math:`t_0` and none later, an offset that closes on :math:`t_0` can be
-better than all others.)
+Without such a unit the failures at known ages are at one age :math:`x` after
+:math:`t_0` at most.
+
+**Theorem 34.** (Too few ages for an offset.) *For a Weibull let no unit be known to
+have failed between two ages that are both later than* :math:`t_0`, *let some failure be at a
+known age* :math:`x > t_0`, *and let the case of Theorem 11 not hold.*
+
+1. *With one failure at* :math:`t_0`, *one at* :math:`x`, *and besides them only
+   units that were still running when they left: each offset before* :math:`t_0`
+   *that is not before any of their ages has a best answer, and all of these are
+   equally good.*
+2. *Let two or more units have failed at* :math:`x`, *or let one unit or more have
+   been still running at an age between* :math:`t_0` *and* :math:`x`, *been found
+   failed at one after* :math:`x`, *or failed in a range from* :math:`t_0` *to one
+   after* :math:`x`. *If all rows but those end at* :math:`t_0` *and* :math:`x` *only,
+   a farther offset is always better, and there is no best answer.*
+3. *Let one unit have failed at* :math:`x`, *and let one unit or more have been still
+   running at an age after* :math:`x`, *or been known to have failed by an age
+   between* :math:`t_0` *and* :math:`x`, *in a range that starts at* :math:`t_0` *or
+   before it if in one. If all rows but those end at* :math:`t_0` *and* :math:`x` *only,
+   or are of units still running at an age before* :math:`t_0`, *or of ranges from such
+   an age to* :math:`t_0` *or* :math:`x`, *a nearer offset is always better, and there
+   is no best answer.*
+
+*Proof.* Hold :math:`z(t_0) = A` and :math:`z(x) = B` and move the offset. With
+:math:`s = 1 / (t_0 - \gamma)`, which rises as the offset comes nearer, an age
+:math:`t > \gamma` has
+
+.. math::
+
+    z(t) = A + (B - A) \, r(t) , \qquad
+    r(t) = \frac{\log \{1 + s (t - t_0)\}}{\log \{1 + s (x - t_0)\}} .
+
+The slope of :math:`\log |\log(1 + s d)|` in :math:`s` is :math:`g(s d) / s` with
+:math:`g(u) = u / \{(1 + u) \log(1 + u)\}`, which falls, as
+:math:`(1 + u) \log(1 + u)` is convex and 0 at 0, from above 1 for :math:`u < 0` to
+below it for :math:`u > 0`. So :math:`r(t)`, and with it the chance
+of failure by :math:`t`, rises with :math:`s` for :math:`t` between :math:`t_0` and
+:math:`x`, and falls for :math:`t` before :math:`t_0` (until it is 0) and after
+:math:`x`. The density at :math:`x` is :math:`\varphi(B) (B - A) / (x - t_0)` times
+:math:`u / \{(1 + u) \log(1 + u)\} = g(u)` at :math:`u = s (x - t_0)`, and falls as
+:math:`s` rises.
+
+The made-up rows, but for the densities of tied failures, hang on the chances of
+failure by :math:`t_0` and by :math:`x` only, and so do all rows that end there. Of the
+rows named in part 2 each is better for a smaller :math:`s`, and of those in part 3
+each for a larger one, but for those that say something of an age before
+:math:`t_0`, which are no worse. So from every member one goes to a better one. In part 1
+the measure is :math:`\log \{p \, (q - p) (1 - q)\}` with the chances :math:`p` by
+:math:`t_0` and :math:`q` by :math:`x`, as the chance of failure at the offset or before
+it is 0. It is highest where :math:`p = 1/3` and :math:`q = 2/3`, which one member has
+for each offset. :math:`\blacksquare`
+
+**Theorem 34a.** *The same holds for a LogNormal and a LogLogistic.*
+
+*Proof.* That of Theorem 34. It asks of the law only that its chance of failure rises
+from 0 to 1 and has a density. :math:`\blacksquare`
+
+**Left open:** data with a row of part 2 beside one of part 3 or one that says
+something of an age before :math:`t_0`, or with a unit that failed in a range from
+before :math:`t_0` to after :math:`x`, which pull both ways; data with one failure at
+:math:`x`, no row of part 2 or 3, and not as in part 1, where many offsets are equally
+good but it is not said whether there is a best answer; and data with no failure at a
+known age after :math:`t_0`.
 
 **Corners.** The measure is smooth but for the offsets at which :math:`\gamma`
 passes the age of a unit still running or the earlier end of a range. There it
@@ -1392,6 +1453,218 @@ numbers :math:`Q_i` are at most the highest value of
 (Normal), 0.17 (Logistic) and 0.60 (the Gumbels). These were worked out
 numerically and rounded up, not enclosed.
 
+Units seen through windows
+~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+With late entry (``tl``) or truncation on the right (``tr``) the plotted chance at an age
+is one *given a window* :math:`(a, b]`, and so is that of the law:
+
+.. math::
+
+    F_w(x) = \frac{F(x) - F(a)}{F(b) - F(a)} , \qquad a < x \le b .
+
+:math:`a` is the earliest age at which any unit came under observation, and :math:`b` the
+latest at which one could have been seen to fail, infinite if some unit has no such end. If
+there are ages between at which no unit was under observation, the units fall into groups,
+each with a curve and a window of its own, and :math:`S` is the sum over the points of them
+all. So each point has a window :math:`(a_i, b_i]`. (By :math:`x` the age or its log is
+meant, so a unit watched from age 0 has :math:`a_i = -\infty` on the log scale. A point with
+:math:`x_i = b_i` has :math:`F_w = 1` under every law and adds a constant, and is left out.)
+
+**Theorem 35.** (When there is a best answer.) *There is one if and only if some member is no
+worse than every limit law. For every family here but the Exponential and the Rayleigh the
+steps are limits: 0 before some age, any* :math:`q` *at it, the same for all points there,
+and 1 after it; with the age before or after all of them the chance is 1, or 0, at each.
+The others are:*
+
+1. *For a Weibull or Gumbel, with* :math:`H(x) = e^{\beta (x - m)}` *on the scale of*
+   :math:`x`: *the even hazard,*
+
+   .. math::
+
+       F_w = \frac{1 - e^{-\lambda (x - a)}}{1 - e^{-\lambda (b - a)}} ,
+       \qquad 0 \le \lambda \le \infty ,
+
+   *and for points without a start the chance* :math:`1 - e^{-h}` *if they have no end and 1
+   if they have, with one* :math:`h` *for all (if* :math:`\lambda > 0` *it is infinite); and
+   the power law*
+
+   .. math::
+
+       F_w = \frac{e^{\beta x} - e^{\beta a}}{e^{\beta b} - e^{\beta a}} ,
+       \qquad 0 < \beta < \infty ,
+
+   *which is 0 without an end. For a GumbelLEV they are the same with the ages turned round
+   and* :math:`1 - F_w` *for* :math:`F_w`.
+2. *For an Exponential or a Rayleigh the limits are two: the power law with their own*
+   :math:`\beta` *(1 and 2 on the log scale), and the chance 1 at every age.*
+3. *For a Normal, Logistic, LogNormal or LogLogistic, if every point has a start or an end:
+   the tilts*
+
+   .. math::
+
+       F_w = \frac{e^{k (x - a)} - 1}{e^{k (b - a)} - 1} , \qquad -\infty < k < \infty ,
+
+   *with one* :math:`k` *for all points, and* :math:`(x - a) / (b - a)` *for* :math:`k = 0`.
+   *Without an end it is* :math:`1 - e^{k (x - a)}` *for* :math:`k < 0` *and else 0; without a
+   start* :math:`e^{k (x - b)}` *for* :math:`k > 0` *and else 1.*
+
+*Proof.* Take members whose :math:`S` tends to the bound. If a part of the sequence tends to a
+member at every point, that one has the lowest :math:`S`. If not, a part of it tends to a
+limit law, and a member that is no worse has it. The other way round, every limit law is a
+limit of members, so a best answer is no worse than any. It is left to show what the limits
+are.
+
+*1.* Let :math:`P` be the last age and :math:`A` the first start, and :math:`h = H(P) - H(A)`.
+Then :math:`H(x_i) - H(a_i) = h \rho_i` and :math:`H(b_i) - H(a_i) = h \sigma_i` with
+
+.. math::
+
+    \rho_i = \frac{e^{\beta x_i} - e^{\beta a_i}}{e^{\beta P} - e^{\beta A}} , \qquad
+    \sigma_i = \frac{e^{\beta b_i} - e^{\beta a_i}}{e^{\beta P} - e^{\beta A}} , \qquad
+    F_i = \frac{1 - e^{-h \rho_i}}{1 - e^{-h \sigma_i}} .
+
+The members are the :math:`0 < h, \beta < \infty`. On a part of the sequence both converge in
+:math:`[0, \infty]`.
+
+- :math:`\beta \to 0`. If :math:`A` is finite :math:`\rho_i \to (x_i - a_i) / (P - A)`, and the
+  same with :math:`b_i`: the even hazard with :math:`\lambda = \lim h / (P - A)`. If not,
+  :math:`\rho_i \to 1` for a point without a start, and for one with a start
+  :math:`\rho_i / \beta \to x_i - a_i`. So with :math:`\lambda = \lim h \beta` the points with
+  a start tend to the even hazard, and those without to what is stated;
+  :math:`\lambda > 0` needs :math:`h \to \infty`.
+- :math:`h \to 0` and :math:`\beta \to \beta^*` in :math:`(0, \infty)`: :math:`F_i \to \rho_i /
+  \sigma_i`, the power law.
+- :math:`h \to \infty` and :math:`\beta \to \beta^*`: the chance 1, as :math:`\rho_i > 0`.
+- :math:`\beta \to \infty`. Let :math:`m \to m^*` in :math:`[-\infty, \infty]`. For
+  :math:`x_i > m^*` is :math:`H(x_i) - H(a_i) = H(x_i) \{1 - e^{-\beta (x_i - a_i)}\} \to
+  \infty`, and :math:`F_i \to 1`. For :math:`x_i < m^*` it goes to 0. So :math:`F_i \to 0`
+  if the hazard to the end does not go to 0, and if it does :math:`F_i` goes as
+  :math:`\rho_i / \sigma_i`, which tends to 0 as :math:`x_i < b_i`. For
+  :math:`x_i = m^*` the hazard to the end goes to infinity, and :math:`F_i` tends to
+  :math:`1 - e^{-H}` with the limit of :math:`H(m^*)`, one number for all points there. This
+  is a step.
+
+*2.* As in 1 with :math:`\beta` held: what is left is :math:`h \to 0` and :math:`h \to
+\infty`.
+
+*3.* The standard density is :math:`e^{\psi}` with :math:`\psi'(z) = -z` for the Normal and
+:math:`-\tanh(z / 2)` for the Logistic. The slope of the log density of a member with the
+location :math:`m` and the spread :math:`s` is :math:`\psi'((x - m) / s) / s`, which falls. Let
+:math:`I` be a bounded interval that holds all ages and all ends of windows that are finite. On
+a part of the sequence :math:`s` and :math:`m` converge in the wide sense. If :math:`s \to s^*`
+in :math:`(0, \infty)` and :math:`m` has a finite limit, the members tend to a member. If
+:math:`s \to 0` and :math:`m \to m^*`, finite, the slope goes to :math:`\infty` on each
+closed part of :math:`I` before :math:`m^*` and to :math:`-\infty` on each after it. Else a
+part of the sequence has a slope that goes to one :math:`k` in :math:`[-\infty, \infty]`,
+evenly on :math:`I`: for the Normal it is :math:`(m - x) / s^2` and goes as
+:math:`m / s^2`, with :math:`s \to \infty` or :math:`|m| \to \infty`; for the Logistic it
+goes to 0 if :math:`s \to \infty`, and to :math:`\pm \lim 1 / s` if :math:`m \to \pm \infty`.
+
+*A finite* :math:`k`. The density over that at a point :math:`c` of :math:`I` tends to
+:math:`e^{k (x - c)}` evenly on :math:`I`, which gives the tilt for a window with two ends. For
+one without an end take the density beyond :math:`a`, over that at :math:`a`. It tends to
+:math:`e^{k (x - a)}` at each age (:math:`I` can be made longer). If :math:`k < 0` it lies
+below :math:`e^{k' (x - a)}` with a :math:`k' < 0`, in the end, as the log density is concave.
+So its integrals converge, and :math:`F_w \to 1 - e^{k (x - a)}`. If :math:`k \ge 0` the
+integral beyond any age goes to infinity by Fatou's lemma, and :math:`F_w \to 0`. Without a
+start it is the same the other way round.
+
+*An infinite slope.* If the slope between two ages :math:`x < x'` is above a number
+:math:`K`, and so before them, the chance of failure before :math:`x` is at most
+:math:`e^{-K (x' - x)} / (1 - e^{-K (x' - x)})` times that between them. As
+:math:`K \to \infty` the chance of failure by :math:`x` therefore goes to 0 as a share of
+that by :math:`x'`. So :math:`F_w \to 0` at every age below :math:`m^*`, or at all of them
+if :math:`k = \infty` (points at the end of their window were left out), and the other way
+round :math:`F_w \to 1` at those above. An age at :math:`m^*` lies inside its window, all of
+the mass of which gathers there, and :math:`F_w` tends to the limit of
+:math:`\Phi((m^* - m) / s)`, one number for all. This is a step. :math:`\blacksquare`
+
+A point with no start and no end beside others with a window would need a group that was
+watched at all ages, and then there is no other group. So part 3 covers all data with
+windows.
+
+**Theorem 36.** (The fit in hand.) *For the laws of parts 1 and 2 of Theorem 35, with*
+:math:`h`, :math:`\rho_i` *and* :math:`\sigma_i` *as in its proof, for points that lie before the end
+of their window:*
+
+1. :math:`F_i` *rises with* :math:`h`. *If* :math:`a_i = A` *and* :math:`b_i \ge P` *it falls as*
+   :math:`\beta` *rises. In any case it rises with* :math:`h \sigma_i` *and with*
+   :math:`\rho_i / \sigma_i`, *and the second falls as* :math:`\beta` *rises; without an end it
+   rises with* :math:`h \rho_i`. *So over a rectangle
+   of* :math:`(h, \beta)` *it lies between two numbers* :math:`l_i \le u_i` *worked out at its corners, and*
+
+   .. math::
+
+       S \ge \sum_i w_i \left[ \max \left( 0, \; l_i - p_i, \; p_i - u_i \right) \right]^2 .
+
+2. *Over a rectangle with the middle* :math:`c` *and half the sides* :math:`d_1` *and*
+   :math:`d_2`, *on which the second derivatives of* :math:`S` *are at least* :math:`A_1` *(by*
+   :math:`h`) *and* :math:`A_2` *(by* :math:`\beta`) *and the mixed one at most* :math:`B` *in size,*
+
+   .. math::
+
+       S \ge S(c) - |S_h| d_1 - |S_\beta| d_2
+       - \tfrac 12 A_1^- d_1^2 - \tfrac 12 A_2^- d_2^2
+       - \left( B - \sqrt{A_1^+ A_2^+} \right)^+ d_1 d_2 ,
+
+   *with the slopes at* :math:`c`, :math:`v^+ = \max(v, 0)` *and* :math:`v^- = \max(-v, 0)`.
+3. *Let rectangles of* :math:`(h, \beta)`, *and for both large of* :math:`m` *and*
+   :math:`\beta`, *cover all members and limits, and let* :math:`S` *be at least* :math:`f` *on each,
+   by 1 or 2. Then no member has an* :math:`S` *below* :math:`f`. *If the best member met is within*
+   :math:`\varepsilon` *of it, it is within* :math:`\varepsilon` *of the best there is; and if* :math:`f`
+   *is above the* :math:`S` *of a limit that was met, there is no best answer.*
+
+*Proof.* *1.* Write :math:`r = \rho_i \le \sigma_i = t`. The slope of :math:`\log F_i` in
+:math:`h` is :math:`r / (e^{h r} - 1) - t / (e^{h t} - 1) \ge 0`, as
+:math:`v / (e^{h v} - 1)` falls in :math:`v`. With :math:`E = h t` and :math:`q = r / t \le 1` is
+:math:`F_i = (1 - e^{-E q}) / (1 - e^{-E})`, which rises with :math:`q`, and with :math:`E` by
+what was just said. :math:`\rho_i / \sigma_i = (e^{\beta x_i} - e^{\beta a_i}) / (e^{\beta b_i} -
+e^{\beta a_i})` is the chance of failure by :math:`x_i` of a density :math:`\propto e^{\beta x}` on
+the window, which moves to later ages as :math:`\beta` rises. If :math:`a_i = A`,
+:math:`\rho_i` is the same with :math:`P` for :math:`b_i`, and falls, and :math:`\sigma_i` is one over the
+same with :math:`P` for :math:`x_i` and rises. :math:`F_i = (1 - e^{-h r}) / (1 - e^{-h t})` rises
+with :math:`r` and falls with :math:`t`.
+
+*2.* By Taylor's formula with the remainder in the second derivative :math:`S` is at least
+:math:`S(c) - |S_h| d_1 - |S_\beta| d_2 + \frac 12 (A_1 e_1^2 + A_2 e_2^2 - 2 B |e_1 e_2|)` at a
+distance :math:`|e_1| \le d_1`, :math:`|e_2| \le d_2` from the middle, and :math:`A_1^+ e_1^2 +
+A_2^+ e_2^2 \ge 2 \sqrt{A_1^+ A_2^+} |e_1 e_2|`.
+
+*3.* Every member is in some rectangle. In the second case its :math:`S` is above that of a
+limit, which members come as near to as one likes. :math:`\blacksquare`
+
+*The second derivatives* are put between two numbers factor by factor. With :math:`\kappa(t) =
+\log \{(1 - e^{-t}) / t\}` and a finite :math:`A`,
+
+.. math::
+
+    \log F_i = \kappa(h \rho_i) - \kappa(h \sigma_i) + \log \frac{\rho_i}{\sigma_i} , \qquad
+    \log \rho_i = \beta (x_i - P) + \kappa(\beta (x_i - a_i)) - \kappa(\beta (P - A))
+    + \log \frac{x_i - a_i}{P - A} .
+
+:math:`\kappa'(t) = 1 / (e^t - 1) - 1 / t` rises from :math:`-\frac 12` to 0,
+:math:`\kappa''(t) = 1 / t^2 - 1 / \{4 \sinh^2(t / 2)\}` falls from :math:`\frac 1{12}` to 0, and
+:math:`t \kappa'(t)` falls from 0 to -1. So each factor lies between its values at the two
+ends of a side, also where :math:`h` or :math:`\beta` is 0. (If :math:`A` is :math:`-\infty` is
+:math:`\rho_i = e^{\beta (x_i - P)} \{1 - e^{-\beta (x_i - a_i)}\}`, whose two factors are as simple.)
+
+*The cover.* The sides of the rectangles may be 0 and infinite, and those that end at infinity
+are bounded by 1. Where :math:`h` is above 1 and :math:`\beta` large, :math:`m` takes the place of
+:math:`h`. A rectangle around the lowest law met, on which the second derivatives show :math:`S` to be convex, or
+to rise from the side where a limit lies, is left out, and the others are
+halved until each is done. So with the lowest law found goes whether it is a member or a limit,
+that no other is as low, and how far the one found can be from the bottom.
+
+*For the laws of part 3* the fit is searched for, and only that there is a best answer is shown:
+:math:`F_w` falls as :math:`k` rises, for a tilt as for :math:`\rho_i / \sigma_i`, so over a range
+of :math:`k` it lies between its values at the two ends, and ranges are halved until every one
+is further from the points than the fit is. With the steps, of which the best one has at each
+age the mean of the plotted chances there, no limit is as near as the fit, and Theorem 35
+says that there is a best answer. That the fit is it is **not proven**.
+
+*These are proofs by computation.* **Not proven:** a bound on their rounding.
+
 The fit and the truth
 ~~~~~~~~~~~~~~~~~~~~~
 
@@ -1722,14 +1995,16 @@ What is not proven here
 - *Moments:* that the search has no other low point; how far the parameters are
   from the solution when the moments nearly match; a fixed parameter; the
   families with three parameters or more.
-- *Spacings:* the most peaks over the offsets; data with an offset of which no
-  unit failed between two ages later than :math:`t_0`; a bound on rounding in the ceilings; any family in a window but
-  the Exponential and the Rayleigh; when there is a best answer with a parameter
+- *Spacings:* the most peaks over the offsets; what Theorem 34 leaves open of data with an
+  offset; a bound on rounding in the ceilings; an offset in a window; of fits in a window without one, what is open of the
+  likelihood of their made-up rows (:doc:`/proofs/truncated`); when there is a best answer with a parameter
   held at a value; the BirnbaumSaunders, Gamma, Beta and Gompertz, which are
   left to their likelihood; the families with three parameters or more.
 - *Least squares:* the most valleys; that the best answer goes to the truth with late entry, and on Turnbull's chances; case 4 of Theorem 16 for the Weibull and
-  the Gumbel, and for the others at the distances left open; rounding, and the
-  numbers 0.61, 0.17 and 0.60; an offset; a parameter held at a value; the
+  the Gumbel by the ages alone (there is a best answer exactly if some member is no worse than the
+  step), and for the others at the distances left open; rounding, and the
+  numbers 0.61 and 0.17, and the GumbelLEV's 0.60 (Lean has that of the Weibull and the Gumbel); in
+  windows, that the fit of a Normal, Logistic, LogNormal or LogLogistic is the best, and both of a Gamma; an offset; a parameter held at a value; the
   families not named.
 - *Regressions:* log-rank weights, a CoxAalen with additive covariates that are
   more than groups, and BuckleyJames: when there is a root, how many, and

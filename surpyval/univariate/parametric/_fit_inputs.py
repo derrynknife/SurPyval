@@ -50,7 +50,7 @@ from ._maximum_exists import (
     position_is_fixed,
     read_data,
 )
-from ._other_measures import data_have_one
+from ._other_measures import data_have_one, offset_of_two_ages
 from .fitters import direct_uniform, offset_step
 from .fitters._truncated_maximum import (
     best_limit,
@@ -579,7 +579,10 @@ class FitInputsMixin:
             and not (lfp or zi)
             and data_have_one(self, surv_data, how, offset, fixed)
         ):
-            raise NoFiniteMaximumError(self._too_few(n_free, distinct))
+            few = ""
+            if how == "MPS" and offset and not fixed:
+                few = offset_of_two_ages(self, surv_data)
+            raise NoFiniteMaximumError(few or self._too_few(n_free, distinct))
 
     def _too_few(self, n_free: int, distinct: int | None) -> str:
         """Why the count of :meth:`_check_identifiable` refuses data."""

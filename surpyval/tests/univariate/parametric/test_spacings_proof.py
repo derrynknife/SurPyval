@@ -232,7 +232,7 @@ def test_a_piece_lies_above_the_measure(name):
             name, WITH_OFFSET[name], 400 + seed, (0, 0, 1, -1), 3
         )
         rows = spacings_of(x, c, np.ones(x.size))
-        if offset_spacings._no_answer(dist, rows) is not None:
+        if offset_spacings.no_answer(dist, rows) is not None:
             continue
         over = offset_spacings._Offsets(dist, rows)
         for _ in range(25):
@@ -385,10 +385,8 @@ def test_a_tied_first_failure_leaves_no_best_answer(name):
 def test_other_fits_are_not_known():
     rows = spacings_of([1.0, 2.0, 4.0, 9.0], [0] * 4, [1] * 4)
     assert best_offset(sp.Gamma, rows) is None
-    assert (
-        best_offset(sp.Weibull, rows._replace(ages=rows.ages[:2])).exists
-        is None
-    )
+    two = rows._replace(ages=rows.ages[:2], ties=rows.ties[:2])
+    assert best_offset(sp.Weibull, two).exists is None
     assert best_exists(sp.Gamma, rows, offset=True)[0] is None
     assert prove_best(sp.Gamma, rows, [1.0, 1.0]) is None
 
@@ -509,7 +507,7 @@ def test_a_piece_is_concave_from_its_start(name):
             name, WITH_OFFSET[name], 700 + seed, (0, 0, 1, -1), 4
         )
         rows = spacings_of(x, c, np.ones(x.size))
-        if offset_spacings._no_answer(dist, rows) is not None:
+        if offset_spacings.no_answer(dist, rows) is not None:
             continue
         over = offset_spacings._Offsets(dist, rows)
         with np.errstate(all="ignore"):

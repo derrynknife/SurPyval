@@ -36,7 +36,7 @@ from ._far_offset import FALLS, far_offset
 from ._least_squares_starts import laws_over
 from .direct_moments_and_spacings import same_chances, solve_spacings
 from .direct_shape import DIRECT
-from .offset_spacings import best_offset, too_few_ages
+from .offset_spacings import FEW_AGES, Verdict, best_offset, too_few_ages
 from .spacings_in_a_window import (
     Measured,
     Windowed,
@@ -889,7 +889,11 @@ def mps(model: "Parametric") -> Any:
             if was and over.there_is is not False:
                 # (a peak, which the ceiling did not settle)
                 res.success = verified = True
-    gathers, few = _gathers(model), _too_few_for_an_offset(model)
+    gathers = _gathers(model)
+    settled = none is not None or gathers is not None
+    few = None if settled else _too_few_for_an_offset(model)
+    if few is not None:
+        over = over._replace(there_is=None, gap=None)
     # (one that is not verified is warned of below in any case)
     passes = verified and gap is None and not over.there_is
     wrong = runs_off.by_a_far_offset(res, params) if passes else ""
@@ -908,6 +912,8 @@ def mps(model: "Parametric") -> Any:
                 else "provide more distinct failure times"
             ),
         )
+    elif few is not None:
+        _warn_of_few_ages(few)
     elif (
         not verified
         and runs
@@ -938,21 +944,6 @@ def mps(model: "Parametric") -> Any:
             "meaningless",
             "a fit needs a unit whose age at failure is known, or ranges that "
             "do not all meet at one age",
-        )
-    elif over.there_is is None and gap is None and few:
-        from surpyval.utils.warnings import caller_stacklevel
-
-        warnings.warn(
-            "The data do not settle an offset: no unit is known to have "
-            "failed between two ages later than the first failure, as with "
-            "failures at fewer than three different ages. Several offsets can "
-            "then space the failures equally well, or one closing on the "
-            "first of them, or falling without end, best of all. "
-            "The parameters returned are where the search stopped. Hold the "
-            "offset at a value you know, fixed={'gamma': value}, fit without "
-            "offset=True, or provide more distinct failure times.",
-            UserWarning,
-            stacklevel=caller_stacklevel(),
         )
     elif (res.success is False) or (np.isnan(res.x).any()):
         from surpyval.utils.warnings import caller_stacklevel
@@ -992,6 +983,12 @@ def mps(model: "Parametric") -> Any:
     if proof is not None:
         by_ceiling = over.there_is is False
         results["_proof"] = _by_theorem(model, proof, by_ceiling)
+    if few is not None and few.exists is False:
+        from ..._other_theorems import of_few_ages
+
+        results["_proof"] = replace(
+            MaximumCheck.none(few.reason), theorem=of_few_ages(dist)
+        )
     if towards is not None or gathers is not None:
         results["maximum"] = "no finite maximum"
     results["_other_peaks"] = others
@@ -1016,12 +1013,34 @@ def _refuse_empty_windows(model: "Parametric") -> None:
         )
 
 
-def _too_few_for_an_offset(model: "Parametric") -> bool:
-    """Whether a free offset has too few different ages to be settled by
-    (``offset_spacings``)."""
+def _too_few_for_an_offset(model: "Parametric") -> "Verdict | None":
+    """What is known of the best offset where there are too few different ages
+    for one (``offset_spacings.too_few_ages``)."""
     if not model.offset or len(model.fitting_info["fixed_idx"]):
-        return False
+        return None
+    if not model.fitting_info["spaced"].seen_whole:
+        return None
     return too_few_ages(model.dist, _rows_of(model))
+
+
+def _warn_of_few_ages(few: Verdict) -> None:
+    advice = FEW_AGES[0].lower() + FEW_AGES[1:]
+    if few.exists is False:
+        warn_no_maximum(
+            few.reason,
+            "The reported parameters are where the search stopped and are "
+            "meaningless",
+            advice,
+        )
+        return
+    from surpyval.utils.warnings import caller_stacklevel
+
+    warnings.warn(
+        f"The data do not settle an offset: {few.reason}. The parameters "
+        f"returned are where the search stopped; {advice}.",
+        UserWarning,
+        stacklevel=caller_stacklevel(),
+    )
 
 
 def _gathers(model: "Parametric") -> "float | None":
