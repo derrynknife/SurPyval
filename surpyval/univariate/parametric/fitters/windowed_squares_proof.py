@@ -400,6 +400,13 @@ class _Plane:
             )
             for hs, own, end, share in zip((h0, h1), rho, sigma, shares)
         )
+        # ... and with ``h`` and ``rho``, and falls as ``sigma`` rises
+        other = [
+            self._given(hs, own, end, np.minimum(own - end, 0.0))
+            for hs, own, end in zip((h0, h1), rho, sigma[::-1])
+        ]
+        lower = np.fmax(lower, other[0])
+        upper = np.fmin(upper, np.fmin(other[1], 1.0))
         return (
             np.where(self.level, low, lower),
             np.where(self.level, high, upper),
@@ -583,6 +590,8 @@ class Lowest(NamedTuple):
     loss: float
     #: Whether every other law, and every limit, is above it
     alone: bool
+    #: Whether every limit is, where that is not so or not settled
+    from_limits: bool = False
 
 
 def _polished(plane: _Plane, at: "tuple[float, float]") -> _Array:
@@ -923,8 +932,10 @@ def lowest(
         ):
             if alone and not above > _ROUNDING * max(best, _NOTHING):
                 continue
+            # (that no other is as low can take long, where many nearly are)
+            share = 4 if alone else 1
             left, work = _look(
-                plane, now, half, best, floor, (most - seen) // 2
+                plane, now, half, best, floor, (most - seen) // share
             )
             seen += work
             if left is not None:
@@ -933,11 +944,63 @@ def lowest(
             return None
         if not left.size:
             loss = loss if alone else loss + 1e3 * more
-            return Lowest((float(now[0]), float(now[1])), best, loss, alone)
+            apart = not alone and min(now) > 0 and _off_the_limits(plane, best)
+            at = float(now[0]), float(now[1])
+            return Lowest(at, best, loss, alone, apart)
         lower = _polished(plane, (float(left[0]), float(left[1])))
         if not plane.squares(*lower) < best:
             return None
         now = lower
+
+
+def _off_the_limits(plane: _Plane, best: float) -> bool:
+    """Whether every limit of the laws (Theorem 35) has a sum of squares above
+    ``best``."""
+    points, p, w = plane.points, plane.points.p, plane.points.weight
+    floor = best + max(1e-12 * best, 1e-15)
+    at_once = float((1.0 - p) ** 2 @ w) + points.rest
+    if points.only is not None:
+        zero, only = np.zeros(1), np.full(1, points.only)
+        F = plane.chance(zero, only)
+        return bool(min(at_once, plane.least(F, F)[0]) >= floor)
+    for at in np.unique(points.y):
+        F = np.where(points.y > at, 1.0, 0.0)
+        here = points.y == at
+        F[here] = np.average(p[here], weights=w[here])
+        if (F - p) ** 2 @ w + points.rest < floor:
+            return False
+    if not _line_is_above(plane, floor, 1):
+        return False
+    lone = np.isneginf(points.a)
+    if np.any(lone) and not np.all(lone):
+        # (those without a start fail at once, the others evenly)
+        some = (v[~lone] for v in (p, points.weight, points.a, points.b))
+        rest = points.rest + float((1.0 - p[lone]) ** 2 @ w[lone])
+        q, v, a, b = some
+        plane = _Plane(
+            points._replace(
+                y=points.y[~lone], p=q, weight=v, a=a, b=b, rest=rest
+            )
+        )
+    return _line_is_above(plane, floor, 0)
+
+
+def _line_is_above(plane: _Plane, floor: float, along: int) -> bool:
+    """Whether the sum of squares is above ``floor`` at every ``(h, 0)``, or
+    with ``along`` at 1 every ``(0, beta)``."""
+    low, high = np.array([0.0, 0.25, 1, 4]), np.array([0.25, 1, 4, np.inf])
+    for _ in range(80):
+        sides = [(np.zeros(low.size),) * 2] * 2
+        sides[along] = low, high
+        keep = ~(plane.least(*plane.chances(*sides)) >= floor)
+        low, high = low[keep], high[keep]
+        if not low.size:
+            return True
+        if low.size > 2000:
+            break
+        cut = _cut(low, high)
+        low, high = np.r_[low, cut], np.r_[cut, high]
+    return False
 
 
 # -- the answer ---------------------------------------------------------------
@@ -1031,7 +1094,7 @@ def answer(dist: Any, seen: Any, most: int = _MOST) -> "Answer | None":
     params = _Plane(points).params(h, beta)
     if not np.all(np.isfinite(params)) or np.any(params == 0) and points.logs:
         return Answer(None, "the best is out of the reach of the numbers")
-    if found.alone:
+    if found.alone or found.from_limits:
         return Answer(True, "", params, found.value, found.loss)
     why = "another law, or a limit, is as low to nine digits"
     return Answer(None, why, params, found.value, found.loss)

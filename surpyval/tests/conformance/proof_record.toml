@@ -7228,8 +7228,80 @@ existence = [
 
 [[row]]
 section = "Other measures"
+models = "Weibull, Gumbel, GumbelLEV, with ``how=\"MSE\"`` and windows"
+data = "One window for all the units or one of its own for each, any censored units, where Turnbull's estimate settles the plotted chances, with no offset and no parameter held"
+measure = "MSE"
+exists = "depends"
+needs = "Some member is at least as near the plotted points as each law that the family tends to: a step at one age, the same hazard at every age (at every log age for the Weibull), and a chance of failure, given the window, that rises as the exponential of the age (as a power of it for the Weibull). For the GumbelLEV these are of the ages turned round. The fit is compared with all of them."
+needs_is = "exact"
+proven = "yes"
+on = "up to 500 plotted ages as it is fitted; more on request"
+peak = "no"
+where = ["univariate/parametric/fitters/squares_in_a_window.py", "univariate/parametric/fitters/windowed_squares_proof.py"]
+examples = [
+    "sp.Weibull.fit(X, how=\"MSE\", tl=2)",
+    "sp.Weibull.fit(X, c=C, how=\"MSE\", tl=[x / 2 for x in X])",
+    "sp.Weibull.fit(X, how=\"MSE\", tl=2, tr=20)",
+    "sp.Gumbel.fit(X, how=\"MSE\", tr=20)",
+    "sp.GumbelLEV.fit(X, how=\"MSE\", tl=2)",
+]
+just_short = [
+    "sp.Weibull.fit([4, 5, 6], how=\"MSE\", tl=3.9, tr=6.1)",
+]
+peaks = "more than one"
+
+[row.proofs]
+existence = ["proofs/other_measures: Theorem 35"]
+fit = ["proofs/other_measures: Theorem 36"]
+
+[[row]]
+section = "Other measures"
+models = "Exponential, Rayleigh, with ``how=\"MSE\"`` and windows"
+data = "One window for all the units or one of its own for each, any censored units, where Turnbull's estimate settles the plotted chances, with no offset and no parameter held"
+measure = "MSE"
+exists = "depends"
+needs = "Some member is at least as near the plotted points as the two laws that the family tends to: a chance of 1 at every age, and, given the window, one that rises evenly with the age (Exponential) or with its square (Rayleigh). The fit is compared with both."
+needs_is = "exact"
+proven = "yes"
+on = "up to 500 plotted ages as it is fitted; more on request"
+peak = "no"
+where = ["univariate/parametric/fitters/squares_in_a_window.py", "univariate/parametric/fitters/windowed_squares_proof.py"]
+examples = [
+    "sp.Exponential.fit(X, how=\"MSE\", tl=2, tr=20)",
+    "sp.Rayleigh.fit(X, c=C, how=\"MSE\", tl=2)",
+]
+just_short = [
+    "sp.Exponential.fit([4, 9, 12, 14, 15], how=\"MSE\", tr=16)",
+]
+
+[row.proofs]
+existence = ["proofs/other_measures: Theorem 35"]
+fit = ["proofs/other_measures: Theorem 36"]
+
+[[row]]
+section = "Other measures"
+models = "LogNormal, LogLogistic, Normal, Logistic, with ``how=\"MSE\"`` and windows"
+data = "One window for all the units or one of its own for each, any censored units, where Turnbull's estimate settles the plotted chances, with no offset and no parameter held"
+measure = "MSE"
+exists = "when proven"
+needs = "The fit is nearer the plotted points than each law that the family tends to: a step at one age, and a hazard that rises or falls as one exponential of the age (of its log for the LogNormal and LogLogistic), or is even, over all the windows."
+needs_is = "enough"
+proven = "no"
+where = ["univariate/parametric/fitters/squares_in_a_window.py", "univariate/parametric/fitters/windowed_edges.py"]
+examples = [
+    "sp.LogNormal.fit(X, how=\"MSE\", tl=2)",
+    "sp.LogLogistic.fit(X, c=C, how=\"MSE\", tl=2, tr=20)",
+    "sp.Normal.fit(X, how=\"MSE\", tl=2, tr=20)",
+    "sp.Logistic.fit(X, how=\"MSE\", tr=20)",
+]
+
+[row.proofs]
+existence = ["proofs/other_measures: Theorem 35"]
+
+[[row]]
+section = "Other measures"
 models = "The other fits with ``how=\"MSE\"``"
-data = "Other families, an offset, and a fixed parameter"
+data = "Other families, also in windows, an offset, and a fixed parameter"
 measure = "MSE"
 exists = "not known"
 proven = "no"
@@ -7237,6 +7309,7 @@ where = []
 examples = [
     "sp.Weibull.fit(X, how=\"MSE\", offset=True)",
     "sp.ExpoWeibull.fit(X, how=\"MSE\")",
+    "sp.Gamma.fit(X, how=\"MSE\", tl=2)",
 ]
 counted = "all"
 counted_fits = ['sp.Weibull.fit(X, how="MSE")']

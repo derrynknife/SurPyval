@@ -2,10 +2,10 @@ r"""The points of a least-squares fit to units seen through windows.
 
 A least-squares fit (``how="MSE"``) goes through the non-parametric estimate of
 the chance of failure. Units that came under observation late (``tl``), or that
-would not be in the data had they failed after some age (``tr``), say nothing of
-the ages outside their windows, and the estimate is then of a chance *given* a
-window: with ``a`` the earliest age at which any unit came under observation and
-``b`` the latest end, it estimates
+would not be in the data had they failed after some age (``tr``), say nothing
+of the ages outside their windows, and the estimate is then of a chance *given*
+a window: with ``a`` the earliest age at which any unit came under observation
+and ``b`` the latest end, it estimates
 
 .. math::
 
@@ -13,26 +13,27 @@ window: with ``a`` the earliest age at which any unit came under observation and
 
 (without the denominator where some unit has no end), and that is what the fit
 holds against it. Holding ``F`` itself against it takes a late start for a long
-life: a Weibull of shape 2 and scale 10 whose units all came under observation at
-8 was put at a scale of 11.6 and a shape of 4.4.
+life: a Weibull of shape 2 and scale 10 whose units all came under observation
+at 8 was put at a scale of 11.6 and a shape of 4.4.
 
-*Ages that nobody was seen at.* If the last unit under observation left at 5 and
-the next came at 8, nothing is known of the ages between, and no estimate runs
-over them. The units then fall into groups, one after the other. Each has a curve
-and a window of its own, and the sum of squares is over the points of them all.
-A unit without an end is seen until it was last heard of; one with an end over
-its whole window, whatever happened to it.
+*Ages that nobody was seen at.* If the last unit under observation left at 5
+and the next came at 8, nothing is known of the ages between, and no estimate
+runs over them. The units then fall into groups, one after the other. Each has
+a curve and a window of its own, and the sum of squares is over the points of
+them all. A unit without an end is seen until it was last heard of; one with an
+end over its whole window, whatever happened to it.
 
 *Points.* An age at which something happened to a unit is one: a failure, the
-age at which it was last seen running, an end of a range. The ends of the windows
-are not. Without a window they are the ages that a least-squares fit always took:
-with failures at known ages and units still running alone one point for each age,
-the chance of failure by it, and with ranges, or units found failed, those of
-Turnbull's curve, which has the chance just before an age too. So a window that
-cuts next to nothing off changes a fit next to nothing.
+age at which it was last seen running, an end of a range. The ends of the
+windows are not. Without a window they are the ages that a least-squares fit
+always took: with failures at known ages and units still running alone one
+point for each age, the chance of failure by it, and with ranges, or units
+found failed, those of Turnbull's curve, which has the chance just before an
+age too. So a window that cuts next to nothing off changes a fit next to
+nothing.
 
-*A curve that the data do not settle* (Turnbull's estimate does not exist, or is
-one of many) is no curve to fit to, and the fit is refused.
+*A curve that the data do not settle* (Turnbull's estimate does not exist, or
+is one of many) is no curve to fit to, and the fit is refused.
 """
 
 from __future__ import annotations
@@ -94,7 +95,7 @@ def seen_points(dist: Any, data: Any, offset: bool = False) -> Seen:
     Examples
     --------
     >>> import surpyval as sp
-    >>> from surpyval.univariate.parametric.fitters.squares_in_a_window import (
+    >>> from surpyval.univariate.parametric.fitters.squares_in_a_window import (  # noqa: E501
     ...     seen_points,
     ... )
     >>> data = sp.SurpyvalData([4, 6, 9], tl=[1, 5, 2])
@@ -228,7 +229,7 @@ def chance(dist: Any, seen: Seen, params: Any, gamma: Any = 0.0) -> Any:
     Examples
     --------
     >>> import surpyval as sp
-    >>> from surpyval.univariate.parametric.fitters.squares_in_a_window import (
+    >>> from surpyval.univariate.parametric.fitters.squares_in_a_window import (  # noqa: E501
     ...     Seen,
     ...     chance,
     ... )
@@ -252,12 +253,18 @@ def chance(dist: Any, seen: Seen, params: Any, gamma: Any = 0.0) -> Any:
         return np.where(some, dist.Hf(at, *params), 0.0)
 
     entry = hazard(seen.start, onp.isfinite(seen.start))
+    # (a law so far before a window that none of it is left there fails at
+    # once in it; and one so far after it that none of it is there yet, not
+    # before its end)
+    left = onp.isfinite(onp.asarray(_value(entry), dtype=float))
+    entry = np.where(left, entry, 0.0)
     ended = onp.isfinite(seen.end)
     top = -np.expm1(entry - hazard(seen.x, onp.ones(seen.x.size, dtype=bool)))
-    if not onp.any(ended):
-        return top
-    whole = -np.expm1(entry - hazard(seen.end, ended))
-    return top / np.where(ended, whole, 1.0)
+    if onp.any(ended):
+        whole = -np.expm1(entry - hazard(seen.end, ended))
+        some = ended & (onp.asarray(_value(whole), dtype=float) > 0)
+        top = top / np.where(some, whole, 1.0)
+    return np.where(left, top, 1.0)
 
 
 def chance_of_many(

@@ -1,0 +1,408 @@
+"""Fits by least squares (``how="MSE"``) to units seen through windows: the
+points, the limits of the families and the look over all of them (Theorems 35
+and 36 of ``docs/proofs/other_measures.rst``)."""
+
+import warnings
+
+import numpy as np
+import pytest
+from scipy import optimize, stats
+
+import surpyval as sp
+from surpyval.univariate.parametric.fitters import windowed_edges as edges
+from surpyval.univariate.parametric.fitters import (
+    windowed_squares_proof as proof,
+)
+from surpyval.univariate.parametric.fitters.squares_in_a_window import (
+    Seen,
+    chance,
+    chance_of_many,
+    seen_points,
+)
+
+INF = np.inf
+X = [12, 15, 17, 21, 24, 30, 33]
+LOOKED = ["Weibull", "Gumbel", "GumbelLEV", "Exponential", "Rayleigh"]
+TILTED = ["Normal", "Logistic", "LogNormal", "LogLogistic"]
+
+
+def points_of(x, **data):
+    data = sp.SurpyvalData(x, **data)
+    return seen_points(sp.Weibull, {k: getattr(data, k) for k in "xcnt"})
+
+
+def quiet(dist, x, **options):
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        return dist.fit(x, how="MSE", **options)
+
+
+def some_points(rng, count, kind):
+    """Points in one window (``"late"``, ``"ended"``, ``"both"``) or in
+    several (``"two"``)."""
+    x = np.sort(rng.uniform(2, 20, count))
+    p = np.sort(rng.uniform(0.02, 0.98, count))
+    start, end = np.full(count, -INF), np.full(count, INF)
+    if kind in ("late", "both"):
+        start[:] = x[0] * rng.uniform(0.1, 0.9)
+    if kind in ("ended", "both"):
+        end[:] = x[-1] * rng.uniform(1.05, 2)
+    if kind == "two":
+        k = count // 2
+        gap = x[k] - x[k - 1]
+        end[:k], start[k:] = x[k - 1] + 0.3 * gap, x[k - 1] + 0.6 * gap
+        end[k:] = rng.choice([INF, 1.3 * x[-1]])
+        p[:k], p[k:] = np.sort(rng.random(k)), np.sort(rng.random(count - k))
+    return Seen(x, p, start, end)
+
+
+KINDS = ["late", "ended", "both", "two"]
+
+
+# -- the points ---------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        {},
+        {"c": [0, 1, 0, 0, 1, 0, 0]},
+        {"c": [1, 0, 0, 0, 1, 0, 1], "n": [1, 3, 1, 2, 1, 1, 1]},
+        {"c": [0, -1, 0, 0, 1, 0, 0]},
+    ],
+    ids=["failures", "running", "counts", "found failed"],
+)
+@pytest.mark.parametrize(
+    "window", [{"tl": 1e-6}, {"tr": 1e6}, {"tl": 1e-6, "tr": 1e6}]
+)
+def test_a_window_that_cuts_nothing_off_changes_nothing(data, window):
+    plain = sp.Weibull.fit(X, how="MSE", **data).params
+    seen = sp.Weibull.fit(X, how="MSE", **data, **window).params
+    assert seen == pytest.approx(plain, rel=1e-6)
+
+
+def test_late_entries_at_the_end_of_a_stay_join_it():
+    # the third unit's life is given as two stays: to 14 and from there
+    split = {"c": [0, 1] + [0] * 6, "tl": [0, 0, 14] + [0] * 5}
+    plain = sp.Weibull.fit(X, how="MSE").params
+    seen = sp.Weibull.fit([12, 14, *X[1:]], how="MSE", **split).params
+    assert seen == pytest.approx(plain, rel=1e-6)
+
+
+def test_the_points_are_given_the_window():
+    seen = points_of([4, 6, 9], tl=[1, 5, 2])
+    assert seen.start.tolist() == [1, 1, 1] and np.all(seen.end == INF)
+    # at risk: the first and the third, then all that are left
+    assert seen.p == pytest.approx(1 - np.exp(-np.cumsum([1 / 2, 1 / 2, 1])))
+
+
+def test_ages_at_which_nobody_was_seen_part_the_units():
+    data = {"tl": [0, 0, 8, 8, 8], "tr": [5, 5, 20, 20, 20]}
+    seen = points_of([2, 4, 9, 12, 15], **data)
+    assert seen.start.tolist() == [-INF] * 2 + [8] * 3
+    assert seen.end.tolist() == [5] * 2 + [20] * 3
+    apart = [
+        points_of([2, 4], tr=5).p,
+        points_of([9, 12, 15], tl=8, tr=20).p,
+    ]
+    assert seen.p == pytest.approx(np.concatenate(apart))
+    # and if the later ones came as the earlier were last heard of, not
+    ongoing = points_of([2, 5, 9, 12], c=[0, 1, 0, 0], tl=[0, 0, 5, 5])
+    assert np.all(ongoing.start == -INF)
+
+
+@pytest.mark.parametrize(
+    "x, tl, tr",
+    [([2, 7], [0, 4], [5, 9]), ([2, 4.5, 7], [0, 0, 4], [5, 5, 9])],
+)
+def test_windows_that_settle_no_curve_are_refused(x, tl, tr):
+    with pytest.raises(ValueError, match="do not settle the curve") as refused:
+        sp.Weibull.fit(x, tl=tl, tr=tr, how="MSE")
+    assert "how='MLE' or how='MPS'" in str(refused.value)
+    quiet(sp.Normal, [1, 2, 4], tl=0)
+
+
+@pytest.mark.parametrize("name", [*LOOKED, *TILTED, "Gamma"])
+@pytest.mark.parametrize("kind", KINDS)
+def test_the_chance_given_a_window(name, kind):
+    rng = np.random.default_rng(3)
+    dist, seen = getattr(sp, name), some_points(rng, 6, kind)
+    params = {
+        "Exponential": (0.1,),
+        "Rayleigh": (9,),
+        "LogNormal": (2, 0.6),
+        "Gamma": (2, 0.2),
+    }.get(name, (9, 2.5))
+
+    def by(ages):
+        inside = np.where(np.isfinite(ages), ages, 1.0)
+        return np.where(
+            np.isfinite(ages), dist.ff(inside, *params), 1.0 * (ages > 0)
+        )
+
+    low, high = by(seen.start), by(seen.end)
+    if name in ("Normal", "Logistic", "Gumbel", "GumbelLEV"):
+        low = np.where(np.isfinite(seen.start), low, 0.0)
+    wanted = (by(seen.x) - low) / (high - low)
+    assert chance(dist, seen, params) == pytest.approx(wanted, rel=1e-9)
+    many = chance_of_many(dist, seen, np.array([params, params], dtype=float))
+    assert many == pytest.approx(np.array([wanted, wanted]), rel=1e-9)
+
+
+# -- the look over every law and every limit ----------------------------------
+
+
+@pytest.mark.parametrize("kind", KINDS)
+@pytest.mark.parametrize("name", LOOKED[:3])
+def test_bounds_hold_over_rectangles(name, kind):
+    """Parts 1 and 2 of Theorem 36, at laws from all over the rectangle."""
+    rng = np.random.default_rng([11, LOOKED.index(name), KINDS.index(kind)])
+    dist = getattr(sp, name)
+    for _ in range(12):
+        seen = some_points(rng, int(rng.integers(3, 8)), kind)
+        plane = proof._Plane(proof.windowed_points(dist, *seen))
+        h = np.exp(rng.uniform(-4, 3)) * np.array([1, 1 + rng.uniform(0, 2)])
+        b = np.exp(rng.uniform(-3, 2)) * np.array([1, 1 + rng.uniform(0, 2)])
+        sides = (h[:1], h[1:]), (b[:1], b[1:])
+        low, high = plane.chances(*sides)
+        inside = rng.uniform(h[0], h[1], 400), rng.uniform(b[0], b[1], 400)
+        F = plane.chance(*inside)
+        assert np.all(F >= low - 1e-12) and np.all(F <= high + 1e-12)
+        values = plane.least(F, F)
+        assert np.all(values >= plane.least(low, high) - 1e-12)
+        there, slope, (hh, bb, *mixed) = (v[0] for v in plane.slopes(*sides))
+        a, c = 0.5 * np.diff(h)[0], 0.5 * np.diff(b)[0]
+        both = np.sqrt(max(hh, 0) * max(bb, 0))
+        least = there - abs(slope[0]) * a - abs(slope[1]) * c
+        least -= 0.5 * (max(-hh, 0) * a**2 + max(-bb, 0) * c**2)
+        least -= max(np.max(np.abs(mixed)) - both, 0) * a * c
+        assert np.all(values >= least - 1e-12)
+
+
+@pytest.mark.parametrize("name", LOOKED)
+@pytest.mark.parametrize("kind", KINDS)
+def test_no_law_is_nearer_than_the_answer(name, kind):
+    rng = np.random.default_rng([7, LOOKED.index(name), KINDS.index(kind)])
+    dist, found = getattr(sp, name), set()
+    for _ in range(6):
+        seen = some_points(rng, int(rng.integers(3, 9)), kind)
+        answer = proof.answer(dist, seen)
+        found.add(answer.exists)
+        plane = proof._Plane(proof.windowed_points(dist, *seen))
+        if answer.exists is None:
+            # as near as a limit is a member well away from it
+            limit = proof.lowest(plane.points)
+            assert min(limit.at) == 0
+            near = optimize.minimize_scalar(
+                lambda h: plane.squares(h, limit.at[1] + 0.05),
+                bounds=(0.0, 2 * limit.at[0]),
+                method="bounded",
+                options={"xatol": 1e-12},
+            )
+            assert near.fun == pytest.approx(limit.value, rel=1e-9)
+            continue
+        h, b = np.exp(rng.uniform(-9, 6, 4000)), np.exp(
+            rng.uniform(-6, 5, 4000)
+        )
+        if plane.points.only is not None:
+            b[:] = plane.points.only
+        F = plane.chance(h, b)
+        least = np.min(plane.least(F, F))
+        if answer.exists:
+            own = np.sum((chance(dist, seen, answer.params) - seen.p) ** 2)
+            assert answer.squares == pytest.approx(own, rel=1e-9)
+            assert least >= answer.squares - answer.short_by - 1e-12
+    assert found & {True, False}
+
+
+@pytest.mark.parametrize(
+    "name, x, window, towards",
+    [
+        ("Weibull", [4, 5, 6], (3.9, 6.1), "falls as one over the age"),
+        ("Gumbel", [4, 4.1, 4.3, 5], (3.9, INF), "the same hazard at every"),
+        ("Weibull", [4, 8, 12, 15, 15.5], (3.9, 16), "rises as a power"),
+        ("Exponential", [4, 9, 12, 14, 15], (0, 16), "rises evenly with the"),
+        ("Rayleigh", [9, 13, 15, 15.5], (0, 16), "rises as the square of"),
+    ],
+)
+def test_data_without_a_best_answer_name_the_limit(name, x, window, towards):
+    dist = getattr(sp, name)
+    with pytest.warns(UserWarning, match=towards) as caught:
+        model = dist.fit(x, tl=window[0], tr=window[1], how="MSE")
+    assert "No best least-squares fit" in str(caught[0].message)
+    assert model.maximum_exists is False
+    check = model.maximum_check()
+    assert check.status == "none" and check.theorem.endswith("Theorem 35")
+    # the squares go on falling: laws further out are nearer the points
+    seen = points_of(x, tl=window[0], tr=window[1])
+    own = float(np.sum((chance(dist, seen, model.params) - seen.p) ** 2))
+    plane = proof._Plane(proof.windowed_points(dist, *seen))
+    limit = proof.lowest(plane.points)
+    assert min(limit.at) == 0 and limit.value <= own * (1 + 1e-9)
+
+
+def test_a_gumbel_lev_is_a_gumbel_turned_round():
+    rng = np.random.default_rng(5)
+    for kind in KINDS:
+        x, p, start, end = some_points(rng, 6, kind)
+        one = proof.answer(sp.GumbelLEV, Seen(x, p, start, end))
+        other = proof.answer(sp.Gumbel, Seen(-x, 1 - p, -end, -start))
+        assert one.exists == other.exists
+        if one.exists:
+            turned = other.params * [-1, 1]
+            assert one.params == pytest.approx(turned, rel=1e-6)
+
+
+# -- the limits of the other families -----------------------------------------
+
+
+@pytest.mark.parametrize("kind", KINDS)
+@pytest.mark.parametrize("name", TILTED)
+def test_far_laws_are_no_nearer_than_the_nearest_limit(name, kind):
+    rng = np.random.default_rng([9, TILTED.index(name), KINDS.index(kind)])
+    dist, logs = getattr(sp, name), name.startswith("Log")
+    for _ in range(4):
+        seen = some_points(rng, int(rng.integers(3, 8)), kind)
+        edge = edges.nearest_edge(dist, seen, 0.0)
+        k = rng.normal(0, 1.5, 300)
+        if name.endswith("Normal"):
+            s = np.full(k.size, 1e3)
+            m = k * s**2
+        else:
+            s = 1 / np.abs(k)
+            m = np.sign(k) * 60 * s + np.where(k > 0, 45, 0)
+        if logs:
+            k = k * 5
+            s, m = s / 5, m / 5
+        if name == "LogLogistic":
+            m, s = np.exp(m), 1 / s
+            s, m = s[(m > 0) & (m < INF)], m[(m > 0) & (m < INF)]
+        with np.errstate(all="ignore"):
+            F = chance_of_many(dist, seen, np.column_stack([m, s]))
+        F = F[np.all(np.isfinite(F), axis=1)]
+        assert len(F) > 50
+        far = np.sum((F - seen.p) ** 2, axis=1)
+        assert np.min(far) >= edge.squares - 1e-3
+
+
+@pytest.mark.parametrize("name", TILTED)
+def test_a_fit_nearer_than_every_limit_has_a_best_answer(name):
+    model = getattr(sp, name).fit(X, tl=10, tr=40, how="MSE")
+    assert model.maximum_exists is True
+    check = model.maximum_check()
+    assert check.status == "exists" and check.theorem.endswith("Theorem 35")
+
+
+# -- the fit ------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("name", LOOKED)
+@pytest.mark.parametrize(
+    "window", [{"tl": 10}, {"tr": 60}, {"tl": 10, "tr": 60}]
+)
+def test_a_fit_is_the_answer_of_the_look(name, window):
+    dist = getattr(sp, name)
+    model = quiet(dist, X, **window)
+    answer = proof.answer(dist, points_of(X, **window))
+    assert model.maximum_exists is answer.exists
+    if not answer.exists:
+        return
+    assert model.params == pytest.approx(answer.params, rel=1e-6)
+    check = model.maximum_check()
+    assert check.status == "proven" and check.theorem.endswith("Theorem 36")
+    back = sp.Parametric.from_dict(model.to_dict(with_data=True))
+    assert back.maximum_check().status == "proven"
+
+
+def test_a_model_moved_from_the_answer_is_not_the_best():
+    held = proof.held_against(sp.Weibull, points_of(X, tl=10), 1.0)
+    assert held.exists and held.short_by is None
+    model = sp.Weibull.fit(X, tl=10, how="MSE")
+    assert held.better == pytest.approx(model.params, rel=1e-6)
+    model.params = model.params * 1.1
+    assert model.maximum_check().status != "proven"
+
+
+def test_the_limits_settle_it_where_laws_are_nearly_tied():
+    """Two groups, and a valley along which a second law is nearly as near:
+    that the lowest is above every limit is shown by the limits alone."""
+    x = [2.0, 5.0, 9.0, 10.0, 12.0]
+    p = [0.1, 0.3, 0.1, 0.3, 0.9]
+    seen = Seen(
+        *(
+            np.array(v, dtype=float)
+            for v in (x, p, [-INF] * 2 + [8] * 3, [6] * 2 + [INF] * 3)
+        )
+    )
+    plane = proof._Plane(proof.windowed_points(sp.Weibull, *seen))
+    lowest = proof.lowest(plane.points)
+    assert min(lowest.at) > 0
+    assert proof._off_the_limits(plane, lowest.value)
+    limits = [plane.squares(h, 0.0) for h in (0.1, 1, 9)]
+    limits += [plane.squares(0.0, b) for b in (0.1, 1, 9)]
+    for limit in limits:
+        assert not proof._off_the_limits(plane, limit + 1e-9)
+
+
+def test_it_goes_to_the_truth_where_the_plain_fit_does_not():
+    """10,000 lives of a Weibull of 10 and 2, each in a window of its own."""
+    rng = np.random.default_rng(20270101)
+    life = 10 * rng.weibull(2, 60_000)
+    start = rng.uniform(0, 10, life.size)
+    end = start + rng.uniform(5, 15, life.size)
+    seen = np.flatnonzero((life > start) & (life <= end))[:10_000]
+    x, tl, tr = np.round(life[seen], 1), start[seen], end[seen]
+    keep = (x > tl) & (x <= tr)
+    x, tl, tr = x[keep], tl[keep], tr[keep]
+    model = quiet(sp.Weibull, x, tl=tl, tr=tr)
+    assert model.params == pytest.approx([10, 2], rel=0.05)
+    plain = quiet(sp.Weibull, x)
+    assert abs(plain.params[1] / 2 - 1) > 0.15
+
+
+@pytest.mark.parametrize(
+    "name, options",
+    [
+        ("Weibull", {"fixed": {"beta": 2}}),
+        ("Weibull", {"offset": True}),
+        ("Gamma", {}),
+        ("Poisson", {}),
+        ("DiscreteWeibull", {}),
+    ],
+)
+def test_other_fits_are_searched_for(name, options):
+    x = [2, 3, 3, 4, 6, 9, 13]
+    model = quiet(getattr(sp, name), x, tl=1, **options)
+    own = quiet(getattr(sp, name), x, **options)
+    assert model.maximum_check().status == "not known"
+    data = points_of(x, tl=1)
+    gamma = getattr(model, "gamma", 0.0)
+
+    def squares(params, offset):
+        F = chance(model.dist, data, params, offset)
+        return float(np.sum((F - data.p) ** 2))
+
+    fitted = squares(model.params, gamma)
+    assert fitted <= squares(own.params, getattr(own, "gamma", 0.0)) + 1e-12
+    free = [
+        k
+        for k, name in enumerate(model.dist.parameter_names)
+        if name not in options.get("fixed", {})
+    ]
+    for step in np.linspace(-1e-2, 1e-2, 5):
+        for k in free:
+            moved = np.array(model.params, dtype=float)
+            moved[k] *= 1 + step
+            assert fitted <= squares(moved, gamma) + 1e-7
+
+
+def test_the_exponential_in_a_window_by_hand():
+    """One failure at 3 in (1, 7], so a chance of 1 - exp(-1) of... the
+    estimate puts 1 - exp(-1) at 3, and one rate gives that."""
+    seen = points_of([3], tl=1, tr=7)
+    model = quiet(sp.Exponential, [3], tl=1, tr=7)
+    rate = float(model.params[0])
+    wanted = stats.expon.cdf(2, scale=1 / rate) / stats.expon.cdf(
+        6, scale=1 / rate
+    )
+    assert seen.p[0] == pytest.approx(wanted, abs=1e-6)

@@ -3,11 +3,11 @@ to units seen through windows (``squares_in_a_window``).
 
 ``windowed_squares_proof`` settles the fit of a Weibull, an Exponential, a
 Rayleigh, a Gumbel and a GumbelLEV over every law and every limit at once. The
-other fits are searched for, and their answer is held against what is here: if a
-limit is as near the points as the answer is, there may be no best answer.
+other fits are searched for, and their answer is held against what is here: if
+a limit is as near the points as the answer is, there may be no best answer.
 
-With a location ``m`` and a spread ``s`` on the age or its log ``y``, the chance
-of failure given a window :math:`(a, b]` tends to
+With a location ``m`` and a spread ``s`` on the age or its log ``y``, the
+chance of failure given a window :math:`(a, b]` tends to
 
 - *a step*, as ``s`` falls to 0: 0 before some age, any one number at it, and 1
   after it. Before a window it is 1 at every age in it, and after one it is 0;
@@ -18,12 +18,12 @@ of failure given a window :math:`(a, b]` tends to
       F_w(y) = \frac{e^{k (y - a)} - 1}{e^{k (b - a)} - 1} ,
 
   with one number ``k`` for all the windows. Far out in its upper tail a
-  Logistic has :math:`k = -1 / s`, and far down in the lower one
-  :math:`k = 1 / s`; a Normal has a spread that grows with the distance, and
-  :math:`k = (m - y) / s^2`. At :math:`k = 0` it rises evenly. Without an end to
-  the window it is :math:`1 - e^{k (y - a)}` for ``k`` below 0, and else 0; and
-  without a start :math:`e^{k (y - b)}` for ``k`` above 0, and else 1. Where
-  ``k`` is infinite it is a step.
+  Logistic has :math:`k = -1 / s`, and far down in the lower one :math:`k = 1 /
+  s`; a Normal has a spread that grows with the distance, and :math:`k = (m -
+  y) / s^2`. At :math:`k = 0` it rises evenly. Without an end to the window it
+  is :math:`1 - e^{k (y - a)}` for ``k`` below 0, and else 0; and without a
+  start :math:`e^{k (y - b)}` for ``k`` above 0, and else 1. Where ``k`` is
+  infinite it is a step.
 
 For a Normal, a Logistic, a LogNormal and a LogLogistic these are all there
 are, as a sequence of members has one on which ``s``, :math:`m / s` and ``k``
@@ -47,8 +47,8 @@ from .squares_in_a_window import Seen
 
 _Array = npt.NDArray[np.float64]
 
-#: The families whose limits in windows are the steps and the tilts, and whether
-#: they are laws of the log of the age
+#: The families whose limits in windows are the steps and the tilts, and
+#: whether they are laws of the log of the age
 _TILTED = {
     "Normal_": False,
     "Logistic_": False,
@@ -81,7 +81,7 @@ def nearest_edge(dist: Any, seen: Seen, reached: float) -> "Edge | None":
     --------
     >>> import numpy as np
     >>> import surpyval as sp
-    >>> from surpyval.univariate.parametric.fitters.squares_in_a_window import (
+    >>> from surpyval.univariate.parametric.fitters.squares_in_a_window import (  # noqa: E501
     ...     Seen,
     ... )
     >>> from surpyval.univariate.parametric.fitters.windowed_edges import (
