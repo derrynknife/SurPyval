@@ -108,13 +108,19 @@ def of_few_ages(dist: Any) -> str:
 
 
 def of_squares(
-    dist: Any, windowed: bool = False, by_limits: bool = False
+    dist: Any,
+    windowed: bool = False,
+    by_limits: bool = False,
+    offset: bool = False,
 ) -> "tuple[str, str]":
     """That there is a least sum of squares, or none; and that a fit has
     it. ``windowed`` of points seen through windows: for the laws that are
     looked over the look says both, unless the limits say the first
-    (``by_limits``)."""
+    (``by_limits``). With an ``offset`` only of a Weibull, and by a look."""
     family = family_of(dist)
+    if offset:
+        known = family == "Weibull_" and not windowed
+        return (named(42), named(42)) if known else ("", "")
     if windowed:
         if family in _LOOKED:
             limits = f"{_PAGE}: Theorem 36c"

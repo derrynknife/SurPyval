@@ -1632,6 +1632,205 @@ numbers :math:`Q_i` are at most the highest value of
 (Normal), 0.17 (Logistic) and 0.60 (the Gumbels). These were worked out
 numerically and rounded up, not enclosed.
 
+A Weibull with an offset
+~~~~~~~~~~~~~~~~~~~~~~~~
+
+Here the chance of failure by the age :math:`x` is :math:`1 - \exp \{-((x - \gamma) / \alpha)^\beta\}`, and 0
+up to the offset :math:`\gamma`. Let :math:`E` be the first age by which a unit is known to have failed: the
+offset has to be below it. The points are at ages :math:`x_i`, with chances :math:`p_i` and weights
+:math:`w_i > 0`, and :math:`m > E` is the last of the ages. Write
+
+.. math::
+
+    u_i = \frac{m - x_i}{m - E} \ge 0 , \qquad
+    N_i(s) = \int_v^{u_i} \frac{dt}{1 - s t} \quad \text{where } s u_i < 1 , \qquad
+    G(z) = 1 - e^{-e^z} ,
+
+with :math:`v = u_k < 1` for one of the points, *the pivot* :math:`k`. So :math:`u_i = 0` at the last age,
+1 at :math:`E`, and more at an age before it. :math:`N_i(s)` is
+:math:`\frac 1s \log \frac{1 - s v}{1 - s u_i}`, and :math:`u_i - v` at :math:`s = 0`. For numbers
+:math:`b`, :math:`\lambda \ge 0` and :math:`0 \le s \le 1` let
+
+.. math::
+
+    F_i(b, \lambda, s) = G \left( b - \lambda N_i(s) \right) \quad \text{where } s u_i < 1 ,
+    \quad \text{and 0 elsewhere,} \qquad
+    S(b, \lambda, s) = \sum_i w_i (F_i - p_i)^2 .
+
+**Theorem 40.** (The box.)
+
+1. *The Weibulls with an offset below* :math:`E` *are the points of the box with* :math:`b` *any number,*
+   :math:`\lambda > 0` *and* :math:`0 < s < 1`, *each once, by*
+
+   .. math::
+
+       s = \frac{m - E}{m - \gamma} , \qquad \lambda = \beta s , \qquad
+       b = \beta \log \frac{x_k - \gamma}{\alpha} ,
+
+   *and* :math:`F_i` *is the chance of failure by* :math:`x_i`.
+2. *The side* :math:`s = 0`, *with* :math:`\lambda > 0`, *is all Gumbels, and the side* :math:`s = 1` *all
+   Weibulls with the offset* :math:`E`, *with the shape* :math:`\lambda`. *These are no members, but*
+   :math:`S(b, \lambda, s)` *goes to* :math:`S(b, \lambda, 0)` *as* :math:`s \to 0` *and to*
+   :math:`S(b, \lambda, 1)` *as* :math:`s \to 1`.
+3. *For* :math:`u_i > v` :math:`F_i` *rises with* :math:`b` *and falls as* :math:`\lambda` *and as* :math:`s`
+   *rise. For* :math:`u_i < v` *it rises with all three, and for* :math:`u_i = v` *it is* :math:`G(b)`. *So over a
+   cell* :math:`b_0 \le b \le b_1`, :math:`\lambda_0 \le \lambda \le \lambda_1 \le \infty`,
+   :math:`s_0 \le s \le s_1` *it lies between its values* :math:`l_i \le h_i` *at two corners (with* :math:`\lambda_1
+   = \infty` *the lower is 0 in the first case, and the higher 1 in the second), and*
+
+   .. math::
+
+       S \ge \sum_i w_i \left[ \max (0, \; l_i - p_i, \; p_i - h_i) \right]^2 .
+
+4. *Points at one age can be taken together. Let* :math:`W` *be the sum of their weights and* :math:`\bar p` *the mean
+   of their chances with these weights. Then their part of* :math:`S` *is* :math:`W (F_i - \bar p)^2` *and a sum*
+   :math:`\sum_j w_j (p_j - \bar p)^2` *that no law changes.*
+
+*Proof.* *1.* :math:`x_i - \gamma = (m - \gamma) - (m - x_i) = (m - \gamma)(1 - s u_i)`. So :math:`x_i > \gamma`
+exactly if :math:`s u_i < 1`, and then :math:`\beta \log \{(x_i - \gamma) / \alpha\} = b + \beta \log \{(1 - s
+u_i) / (1 - s v)\} = b - \lambda N_i(s)`. From :math:`s` one has :math:`\gamma`, then :math:`\beta`, then
+:math:`\alpha`. *2.* At :math:`s = 0` :math:`b - \lambda (u_i - v)` is a line in the age that rises. At
+:math:`s = 1` the formulas of 1 give :math:`\gamma = E` and :math:`\beta = \lambda`. Each :math:`N_i` is continuous in :math:`s` where :math:`s u_i < 1`, and if
+:math:`u_i = 1` it goes to infinity as :math:`s \to 1`, so :math:`F_i` goes to 0, which it is at
+:math:`s = 1`; if :math:`u_i > 1` it is 0 from :math:`s = 1 / u_i` on. *3.* :math:`1 / (1 - s t)` is above 0 and
+rises with :math:`s`. So :math:`N_i` has the sign of :math:`u_i - v`, and its size rises with :math:`s`; where
+:math:`u_i > v` the chance goes to 0 as :math:`s u_i \to 1` and stays there. *4.* They have one
+:math:`F_i`, and :math:`\sum_j w_j (p_j - \bar p) = 0`. :math:`\blacksquare`
+
+So from here on the points can be at different ages, :math:`u_1 > u_2 > \dots > u_n`, and the fixed sum is a part of each
+:math:`S` and of each bound of it. (The theorems do not ask for that, but for Theorem 41a.)
+
+**Theorem 41.** (A parabola below.) *Let all sides of a cell be finite, let* :math:`c` *be its middle, and let*
+:math:`R` *be the sum of Theorem 40, 3 over the points with* :math:`s_1 u_i \ge 1`. *Let* :math:`S^*` *be the sum
+of the squares of the others.*
+
+1. :math:`N_i' = \int_v^{u_i} t / (1 - s t)^2 \, dt` *and* :math:`N_i'' = \int_v^{u_i} 2 t^2 / (1 - s t)^3 \, dt`
+   *have the sign of* :math:`u_i - v`, *and grow in size with* :math:`s`. *With* :math:`z = b - \lambda N_i`,
+   :math:`g = e^{z - e^z}` *and a step* :math:`(\dot b, \dot \lambda, \dot s)` *the second derivative of*
+   :math:`S^*` *along it is*
+
+   .. math::
+
+       2 \sum_i w_i \left\{ \left( g^2 + (F_i - p_i) g (1 - e^z) \right) \dot z^2
+       + (F_i - p_i) g \, \ddot z \right\} , \qquad
+       \dot z = \dot b - N_i \dot \lambda - \lambda N_i' \dot s , \quad
+       \ddot z = - 2 N_i' \dot \lambda \dot s - \lambda N_i'' \dot s^2 .
+
+   *So each entry of the matrix of second derivatives lies between two numbers over the cell, which the
+   ranges of* :math:`z`, :math:`\lambda`, :math:`N_i`, :math:`N_i'` *and* :math:`N_i''`, *each between its values at
+   two corners, give.*
+2. *Measure each side from* :math:`c` *in halves of it, so that the cell is* :math:`[-1, 1]^3`. *Let* :math:`q` *be the
+   slopes of* :math:`S^*` *at* :math:`c`, *let the entries of the matrix of second derivatives be within* :math:`D_{jl}` *of*
+   :math:`M_{jl}` *over the cell, and* :math:`T = M - \operatorname{diag} ( \sum_l D_{jl} )`. *Let* :math:`\mu \ge 0` *be such
+   that* :math:`T_\mu = T + \mu I` *has no eigenvalue below 0. Then for any* :math:`e` *in* :math:`[-1, 1]^3`, *with*
+   :math:`r = q + T_\mu e`,
+
+   .. math::
+
+       S \ge R + S^*(c) + q^{\mathsf T} e + \tfrac 12 e^{\mathsf T} T_\mu e
+       - \sum_j \left( |r_j| + r_j e_j \right) - \tfrac 32 \mu \qquad \text{on the cell.}
+
+*Proof.* *1.* The slope of :math:`G` is :math:`g`, and that of :math:`g` is :math:`g (1 - e^z)`. *2.* For a step
+:math:`y` in :math:`[-1, 1]^3` the second derivative along it is at least :math:`y^{\mathsf T} M y - \sum_{jl} D_{jl}
+|y_j| |y_l| \ge y^{\mathsf T} T y`, as :math:`2 |y_j| |y_l| \le y_j^2 + y_l^2` and :math:`D` is symmetric. So by
+Taylor's formula :math:`S^*(c + y) \ge S^*(c) + q^{\mathsf T} y + \frac 12 y^{\mathsf T} T_\mu y - \frac 12 \mu |y|^2`,
+and :math:`|y|^2 \le 3`. The parabola with :math:`T_\mu` is convex, so above its tangent at :math:`e`, which is
+:math:`q^{\mathsf T} e + \frac 12 e^{\mathsf T} T_\mu e + r^{\mathsf T} (y - e)`, and :math:`r_j (y_j - e_j) \ge
+- |r_j| - r_j e_j`. :math:`\blacksquare`
+
+**Theorem 41a.** (Steep laws, and those far out.) *Let* :math:`\Lambda > 0` *and* :math:`B > 0`, *and write* :math:`y^+`
+*for* :math:`\max(y, 0)`.
+
+1. *At a member with* :math:`\lambda \ge \Lambda` :math:`S` *is at least the least of the numbers*
+
+   .. math::
+
+       \sum_{j \le m} w_j \left[ \left( p_j - G(-\Lambda (u_j - u_m) - a) \right)^+ \right]^2
+       + \sum_{i > m} w_i \left[ \left( G(\Lambda (u_{m + 1} - u_i) + a') - p_i \right)^+ \right]^2
+
+   *over* :math:`m = 0, \dots, n` *and, with* :math:`d = \frac 12 \Lambda (u_m - u_{m + 1})` *(0 if* :math:`m` *is 0 or*
+   :math:`n`), *over* :math:`(a, a') = (d, 0)` *and* :math:`(0, d)`.
+2. *At a member with* :math:`\lambda \le \Lambda` *and* :math:`b \ge B`, :math:`F_i \ge G(B - \Lambda N_i(1)^+)`, *where
+   that is 0 if* :math:`u_i \ge 1`. *At one with* :math:`\lambda \le \Lambda` *and* :math:`b \le -B`, :math:`F_i \le G(-B +
+   \Lambda (-N_i(1))^+)`. *So* :math:`S` *is at least* :math:`\sum_i w_i [(G(B - \Lambda N_i(1)^+) - p_i)^+]^2` *in the
+   first case, and* :math:`\sum_i w_i [(p_i - G(-B + \Lambda (-N_i(1))^+))^+]^2` *in the second.*
+
+*Proof.* *1.* Let :math:`z_i = b - \lambda N_i(s)`, and :math:`-\infty` where :math:`s u_i \ge 1`, so that :math:`F_i =
+G(z_i)`. For :math:`u_j > u_i` is :math:`z_i - z_j \ge \Lambda (u_j - u_i)`, as :math:`1 / (1 - s t) \ge 1` for
+:math:`t \ge 0`. So the :math:`z_i` rise with the age. Let :math:`m` be how many are at most 0. Then :math:`z_j \le
+z_m - \Lambda (u_j - u_m)` for :math:`j \le m`, :math:`z_i \ge z_{m + 1} + \Lambda (u_{m + 1} - u_i)` for
+:math:`i > m`, and :math:`z_m \le 0 < z_{m + 1}`. These two are :math:`2 d` or more apart, so :math:`z_m \le -d` or
+:math:`z_{m + 1} \ge d`. *2.* :math:`\lambda N_i(s)` is at most :math:`\Lambda N_i(1)^+` and at least :math:`-\Lambda
+(-N_i(1))^+`, by what Theorem 40, 3 says of :math:`N_i`. :math:`\blacksquare`
+
+**Theorem 42.** (The fit in hand.) *Let* :math:`S > f` *at every member whose* :math:`b` *is outside* :math:`[b_0, b_1]`, *and let
+finitely many cells cover the box* :math:`[b_0, b_1] \times [0, \infty] \times [0, 1]` *of* :math:`(b, \lambda, s)`.
+*(The first is so where* :math:`w_k (G(b) - p_k)^2 > f` *for each such* :math:`b`, *or by Theorem 41a, which also gives
+cells from* :math:`\Lambda` *to* :math:`\infty` *with* :math:`S > f` *at each member.)*
+
+1. *If* :math:`S \ge f` *at every member in every cell, no member has an* :math:`S` *below* :math:`f`, *and one
+   within* :math:`\varepsilon` *of* :math:`f` *is within* :math:`\varepsilon` *of every other.*
+2. *If some member has an* :math:`S` *of at most* :math:`f`, *and every cell that reaches* :math:`\lambda = 0`,
+   :math:`\lambda = \infty`, :math:`s = 0` *or* :math:`s = 1` *has* :math:`S > f` *at each of its members, there is a best
+   answer.*
+3. *Let* :math:`f` *be the* :math:`S` *of a law of the side* :math:`s = 0` *or* :math:`s = 1`. *Let each cell be of one
+   of two kinds:* :math:`S > f` *at each of its members; or at each of its members* :math:`S` *rises with* :math:`s`, *or
+   at each it falls. Then there is no best answer: for every member there is a better one.*
+4. *Over a cell with finite sides the slope of* :math:`S^*` *in* :math:`s` *is within* :math:`\sum_l B_l d_l` *of that at*
+   :math:`c`, *with* :math:`d_l` *half the sides and* :math:`B_l` *the largest size of the second derivative by* :math:`s` *and
+   the* :math:`l` *th. If* :math:`s_1 = 1`, :math:`s_0 > 0` *and* :math:`\lambda_0 \ge 1`, *the square of a point with*
+   :math:`u_i = 1` *has a slope in* :math:`s` *of at most*
+
+   .. math::
+
+       2 w_i p_i \lambda_1 e^{b_1} \frac{(1 - s_0)^{\lambda_0 - 1}}{s_0 (1 - v)^{\lambda_0}} ,
+
+   *and that of a point with* :math:`u_i > 1` *and* :math:`p_i = 0` *never rises.*
+5. *Let* :math:`p_i > 0` *for some point with* :math:`u_i = 1`. *Then for each law of the side* :math:`s = 1` *with*
+   :math:`0 < \lambda < 1` *there is a member with a lower* :math:`S`. *So in 2 nothing need be asked of the cells
+   with* :math:`\lambda_0 > 0`, :math:`\lambda_1 < 1` *and* :math:`s_0 > 0`, *also if* :math:`s_1 = 1`.
+
+*Proof.* *1.* A member is in a cell, or has an :math:`S` above :math:`f`. *2.* The other cells are
+closed, bounded and inside the box, where :math:`S` is continuous: at :math:`s u_i = 1` by the limit in Theorem 40, 2. So it has a lowest value
+there, unless there are none; and every member with an :math:`S` of at most :math:`f` is in one of them, of which there is one. *3.* Members
+come as near to :math:`f` as one likes, by Theorem 40, 2. So for a member with :math:`S > f` there is a better one, and a member
+outside all cells is one of these. In the second kind a member with a slightly lower, or a slightly higher, :math:`s` is better:
+as :math:`0 < s < 1` there is one. *4.* The first is the mean value theorem. For the second, the slope is
+:math:`2 w_i (p_i - F_i) g \lambda N_i' \le 2 w_i p_i e^z \lambda N_i'`, and with :math:`N_i = \frac 1s \log \frac{1 - s v}{1 - s}`
+
+.. math::
+
+    e^z = e^b \left( \frac{1 - s}{1 - s v} \right)^{\lambda / s} \le e^{b_1} \frac{(1 - s)^{\lambda_0}}{(1 - v)^{\lambda_0}} ,
+    \qquad
+    N_i' \le \frac 1s \cdot \frac 1{1 - s} ,
+
+as :math:`\lambda / s \ge \lambda_0`. With :math:`p_i = 0` the square is :math:`w_i F_i^2`, and :math:`F_i` does not rise with
+:math:`s`. *5.* Hold :math:`b` and :math:`\lambda` and let :math:`s = 1 - t` with :math:`t \to 0`. The chance at a point with
+:math:`u_i = 1` goes to 0 as a constant above 0 times :math:`t^\lambda`, by the formula for :math:`e^z` above, so
+its square, which has :math:`p_i > 0`, falls by as much; those with :math:`p_i = 0` rise by :math:`t^{2 \lambda}`. The other points add no more than a constant
+times :math:`t`: the chance is 0 near :math:`s = 1` where :math:`u_i > 1`, and has a slope in :math:`s` where :math:`u_i < 1`. As
+:math:`\lambda < 1` the first is the largest. For 2, take those cells with the others that are closed and bounded.
+On them :math:`S` is continuous, by Theorem 40, 2, so it has a lowest value. A law of the side :math:`s = 1` does not
+have it: a member with a lower :math:`S` would have one below :math:`f`, and so be in one of these cells too.
+:math:`\blacksquare`
+
+*The cover.* :math:`\Lambda`, and :math:`B` where the pivot does not bound :math:`b`, are doubled until Theorem 41a puts all beyond
+them above the best met. The cells are halved until each is done, or an allowance is used up, and then nothing is said. Where the best
+met is a member, a cell that reaches no side, or only the one that part 5 is of, is done when its bound is within a millionth of that
+:math:`S` (or :math:`10^{-13}`), and any other when its bound is above that :math:`S` by a share of :math:`10^{-9}`. Where a law of a
+side is the best met, each cell has to be above it by that share, or have a slope in :math:`s` that is nowhere 0.
+
+*Where nothing is said.* A law that jumps from 0 to 1 at one age, or one with the same chance at every age after some
+offset, can be as good as the best Weibull or better: then no cover ends. That takes few ages of failure, as a
+rule two or three. Of 1,579 random samples, with every kind of censoring and ties, 29 were so, and the others were
+settled.
+
+*Where a side has the best law.* With :math:`s = 0` it is a Gumbel, and no offset is best: a farther one is always better. With
+:math:`s = 1` it is a Weibull that starts at :math:`E`: the squares fall for as long as the offset comes nearer to that age. Of 120
+random samples of 4 to 24 failures from Weibulls with a shape of 0.7 to 4 the first was so in 16 and the second in 10.
+
+*This is a proof by computation.* **Not proven:** a bound on its rounding.
+
 Units seen through windows
 ~~~~~~~~~~~~~~~~~~~~~~~~~~
 
