@@ -1,5 +1,6 @@
 import SurpyvalProofs.OffsetWindowBest
 import SurpyvalProofs.OffsetWindowPassed
+import SurpyvalProofs.OffsetWindowCorner
 import SurpyvalProofs.OffsetWindowSharp
 
 /-!
@@ -10,6 +11,7 @@ What Theorem 11h (a) of `docs/proofs/offsets_mixtures.rst` asks of a strip (`Str
 * `settled_large`: every `b ≥ b₀` of a strip, from the sums of Theorem 11f over the stretches of places.
 * `settled_cell`: a cell, from a ceiling on the function of Theorem 11d that Theorem 11e (b) makes of it; `settled_cell_ceiling` is that with the ceiling of Theorem 11d (a), for a cell with two sides in
   which the ages that the offset reaches are in `V` or are those of Theorem 11e (c). `cell_of` is such a cell in the coordinates `(s, b)`.
+* `settled_corner`: the corner of small `s` and `b`, from Theorem 11g (a), where a row makes the log-likelihood go to minus infinity there.
 * `settled_can_hold`: where there is a ceiling there are such strips.
 -/
 
@@ -69,6 +71,12 @@ theorem settled_cell_ceiling {c : WindowCell} {lo hi ω0 : ℝ × ℝ} (hΩ : c.
   refine settled_cell hg hr hf hC hm h0 (P := P) ?_
   rw [hΩ]
   exact cell_ceiling conc (s1.gradOn h1 h2) (fun j => (s2 j).gradOn h1 h2) hin hK hκ hμ hcurve near hC'
+
+/-- **The corner**: with a row as in Theorem 11g (a), for every `M` there are `s₂` and `b₀` above `0` so that the cell `s ≤ s₂`, `b ≤ b₀` is settled for `M`. -/
+theorem settled_corner {m u e0 : ℝ} (hu : 0 < u) (hr : ∀ i, (rows i).Legal) (hf : ∃ i, (rows i).Falls) (M : ℝ) : ∃ s₂ > 0, ∃ b₀ > 0, ∀ p ∈ Icc 0 s₂ ×ˢ Iic b₀, 0 < p.1 → p.1 < lastPlace m u e0 →
+    p.1 ≤ p.2 → ∀ a, chartWindow rows m u p.1 a p.2 ≤ M := by
+  obtain ⟨s₂, h1, b₀, h2, h⟩ := corner_falls hu hr hf m M
+  exact ⟨s₂, h1, b₀, h2, fun p hp h3 _ h4 a => h p.1 hp.1 p.2 ⟨h3.trans_le h4, hp.2⟩ a⟩
 
 /-- What Theorem 11h (a) asks for can always be had where there is a ceiling: if no Weibull with an offset and a shape of 1 or more is above `M`, one strip with one cell is settled. So the conditions of
 `best_by_cells` hold for some strips exactly if its conclusion does. -/
