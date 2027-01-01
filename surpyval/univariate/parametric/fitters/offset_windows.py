@@ -402,12 +402,12 @@ class _Frame:
         #: The slope of ``c`` in ``e``, with its own in ``s``; ``b = c + s``
         self.L, self.turn = _hull(A + turn * Iv(s1), A + turn * Iv(s2)), turn
         self.L_at = A + turn * Iv(s)
-        low, rise = Iv(cells.C)[:, None], Iv(cells.D)[:, None]
-        base = _hull(low + rise * Iv(s1), low + rise * Iv(s2))
+        base, rise = Iv(cells.C)[:, None], Iv(cells.D)[:, None]
+        least = _hull(base + rise * Iv(s1), base + rise * Iv(s2))
         self.e = Iv(cells.e1[:, None], cells.e2[:, None])
         self.e_at = Iv(cells.e[:, None])
-        self.c = (base + self.e * self.L).clip(low=0.0)
-        self.c_at = (low + rise * Iv(s) + self.e_at * self.L_at).clip(low=0.0)
+        self.c = (least + self.e * self.L).clip(low=0.0)
+        self.c_at = (base + rise * Iv(s) + self.e_at * self.L_at).clip(low=0.0)
         #: The slope of ``c`` in ``s``
         self.c_s = rise + self.e * turn
         self.c_s_at = rise + self.e_at * turn
@@ -1008,9 +1008,9 @@ def _ceiling(
         top[k] = np.fmin(top[k], (value[k] + Iv(plain[k]) + more).hi)
     top = np.where(np.isnan(top) | bad[:, None], np.inf, top)
     by = []
-    for D, k, w, bent in ((D_s, K[0], ds, S_s), (D_e, K[2], de, S_e)):
+    for D, bends, w, bent in ((D_s, K[0], ds, S_s), (D_e, K[2], de, S_e)):
         h = np.maximum(-w.lo, w.hi)
-        less = D.size * h + 0.5 * np.maximum(k.hi, 0.0) * h**2
+        less = D.size * h + 0.5 * np.maximum(bends.hi, 0.0) * h**2
         # (where the scale's best is not known to be near, by its slope)
         gain = 0.5 * (bent.size * h) ** 2 / np.maximum(bend, 1e-300)
         by.append(less + np.where(close, gain, bent.size * h))

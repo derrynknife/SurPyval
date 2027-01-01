@@ -552,8 +552,8 @@ class _Walk:
             edges = edges[(edges < b1) | (edges > b2)]
             edges = np.unique([*edges, b1, b2, 0.0, self.end])
         s1, s2 = edges[:-1], edges[1:]
-        line = np.interp(0.5 * (s1 + s2), self.grid, self.ridge)
-        A, B = self._lines(s1, s2, line, 1.0)
+        ridge = np.interp(0.5 * (s1 + s2), self.grid, self.ridge)
+        A, B = self._lines(s1, s2, ridge, 1.0)
         mid = np.zeros(s1.size, bool)
         if box is not None:
             mid = (s1 >= b1) & (s2 <= b2)
@@ -565,7 +565,7 @@ class _Walk:
             low = [around if k else _SHAPES for k in mid]
         last = np.array([v[-1] for v in low])
         C, D = last * A, last * B
-        A_, B_ = self._lines(s1, s2, line, 8.0)
+        A_, B_ = self._lines(s1, s2, ridge, 8.0)
         # (C and D are rounded: the cells before go on to where they begin)
         joint = [
             ((Iv(C) + Iv(D) * Iv(v)) / (Iv(A) + Iv(B) * Iv(v))).hi
