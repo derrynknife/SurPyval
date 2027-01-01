@@ -161,6 +161,7 @@ import SurpyvalProofs.MeasureOffset
 import SurpyvalProofs.MeasureOffsetCeiling
 import SurpyvalProofs.MeasureOffsetFew
 import SurpyvalProofs.MeasureOffsetPieces
+import SurpyvalProofs.MeasureOffsetWindowKept
 import SurpyvalProofs.MeasureOffsetWindowSpacings
 import SurpyvalProofs.MeasureOffsetSquares
 import SurpyvalProofs.MeasureOffsetSquaresBend

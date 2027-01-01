@@ -32,6 +32,7 @@ from surpyval.utils.no_maximum import no_maximum_refusal
 from surpyval.utils.theorems import is_read
 from surpyval.utils.weights import mean_weight
 
+from ._truncated_maximum import first_known
 from .concave import family_of
 from .offset_formula import formula_peak, short_of_the_peak
 from .offset_profile import Peak, highest_peak, is_read_here
@@ -400,12 +401,16 @@ _IN_WINDOWS = ["11c", "11d", "11e", "11f", "11g", "11h"]
 
 
 def check_in_windows(
-    dist: Any, data: Any, hr: float, at: npt.NDArray
+    dist: Any,
+    data: Any,
+    hr: float,
+    at: npt.NDArray,
+    until: float = np.inf,
 ) -> MaximumCheck:
     """What is known of a Weibull's fit ``at`` an offset, a scale and a shape
     on data with right truncation, or with late entry and ranges: how it
     compares with the best of all with a shape of 1 or more
-    (:mod:`.offset_windows_best`).
+    (:mod:`.offset_windows_best`), of those with an offset below ``until``.
 
     Examples
     --------
@@ -416,7 +421,7 @@ def check_in_windows(
     >>> check.status, check.region
     ('proven', 'all offset Weibulls with a shape (beta) of 1 or more')
     """
-    best = best_in_windows(dist, data, hr)
+    best = best_in_windows(dist, data, hr, until=until)
     if best is not None and best.nothing:
         return replace(
             MaximumCheck.none(best.why), theorem=f"{_PAGE}: Theorem 11c"
@@ -436,7 +441,7 @@ def check_in_windows(
         "first known failure and every shape of 1 or more, at any scale, "
         f"leave nothing higher than {_words_of(best)}"
     )
-    if at[0] >= np.min(windowed_rows(data).end):
+    if at[0] >= min(until, first_known(data)):
         return MaximumCheck.not_known(
             f"{why}; the fit's offset is on the first known failure, or past "
             "it, where its likelihood is not one to compare with that"

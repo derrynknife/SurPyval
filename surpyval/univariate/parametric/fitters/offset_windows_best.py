@@ -37,7 +37,7 @@ from surpyval.utils.enclosures import (
     trusted,
 )
 
-from ._truncated_maximum import Rows, rows_of
+from ._truncated_maximum import Rows, first_known, rows_of
 from .concave import family_of
 from .offset_windows import (
     Cells,
@@ -130,11 +130,16 @@ def is_windowed(data: Any) -> bool:
 
 
 def best_in_windows(
-    dist: Any, data: Any, hr: float = 1.0, work: int = ON_REQUEST
+    dist: Any,
+    data: Any,
+    hr: float = 1.0,
+    work: int = ON_REQUEST,
+    until: float = np.inf,
 ) -> "WindowsBest | None":
     """The best Weibull (``dist``) with an offset and a shape of 1 or more on
     ``data``, or the limit that is better than all of them; ``None`` for
-    another family.
+    another family. The offset is below the first age by which a unit is known
+    to have failed, and below ``until``.
 
     Examples
     --------
@@ -158,11 +163,14 @@ def best_in_windows(
     if not np.any(known):
         return WindowsBest(np.inf, "no unit is known to have failed")
     first = float(np.min(given.end[known]))
+    # (a unit whose range is its whole window is not among the rows, but the
+    # offset is before the end of it)
+    until = min(until, first_known(data), first)
     ran = float(np.max(given.start))
-    if np.all(given.end == given.tr) and ran < first:
+    if np.all(given.end == given.tr) and ran < until:
         # (an offset in between: every unit is sure to run until it, and every
         # failure to be by the end of its window)
-        at = np.array([0.5 * (ran + first), first - ran, 1.0])
+        at = np.array([0.5 * (ran + until), until - ran, 1.0])
         return WindowsBest(0.0, "", "Weibull", 0.0, at)
     # (without an age after the first failure, that one explains all: just
     # before it, unless a unit was still running then, or just after it,
@@ -185,7 +193,7 @@ def best_in_windows(
     if rows is None or one is None:
         why = "one age explains every row, and it is on the end of a range"
         return WindowsBest(np.inf, why)
-    closes = closes_at_first(rows)
+    closes = closes_at_first(rows) if until == first else False
     if closes is not False:
         why = "a unit failed at the first known age, and was seen only if by "
         why += "then"
@@ -196,7 +204,12 @@ def best_in_windows(
     if _FEWEST * rows.size > work:
         why = "there are too many rows for the work allowed"
         return WindowsBest(np.inf, why)
-    found = _Walk(rows).best(work)
+    found = _Walk(rows, until if until < first else None).best(work)
+    if until < first and found.s >= _place(rows, until) * (1 - 1e-9):
+        why = "the nearer the offset comes to the end of the window of a unit "
+        why += f"that is known to have failed by then ({until:g}), the higher "
+        why += "is the likelihood"
+        return WindowsBest(np.inf, why)
     # (the density was in units of ``rows.unit``)
     unit = float(np.sum(rows.nx)) * iv_log(Iv(rows.unit))
     level = float((Iv(found.level) - unit).mid)
@@ -204,12 +217,17 @@ def best_in_windows(
     if found.name == "Weibull":
         params = _as_weibull(rows, found.s, found.c, found.a, hr)
         # (far from 0 it can be rounded onto the first known failure)
-        params[0] = min(params[0], np.nextafter(first, -np.inf))
+        params[0] = min(params[0], np.nextafter(until, -np.inf))
         level = float(level_at(given, params, hr).lo)
     most = np.inf
     if np.isfinite(found.most):
         most = float((Iv(found.most) - unit).hi)
     return WindowsBest(most, found.why, found.name, level, params, found.cells)
+
+
+def _place(rows: WindowRows, gamma: float) -> float:
+    """The ``s`` of an offset."""
+    return rows.unit / (rows.middle - gamma)
 
 
 def _as_weibull(
@@ -360,9 +378,10 @@ class _Plain:
 class _Walk:
     """The search for the best and the walk that shows it to be."""
 
-    def __init__(self, rows: WindowRows) -> None:
+    def __init__(self, rows: WindowRows, until: "float | None") -> None:
         self.rows, self.plain = rows, _Plain(rows)
-        self.end = rows.end
+        #: The last of the offsets: at the first known failure, or ``until``
+        self.end = rows.end if until is None else _place(rows, until)
         self.last = self.end * (1 - 1e-12)
         r = rows
         #: Whether a unit that was watched from the start failed at a known age

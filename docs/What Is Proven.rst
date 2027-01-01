@@ -143,7 +143,7 @@ Checked by Lean, for any data of the kind named:
        windows: that the product is the likelihood of other rows, and so what is proven of
        those
    * - Weibull with an offset, by product of spacings
-     - Any censoring
+     - Any censoring, without truncation
      - Which data have a best answer, where some unit is known to have failed between two
        ages that are both later than the first age by which one had; and the rule for how
        much better than the fit any other offset, scale and shape can be
