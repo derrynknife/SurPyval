@@ -91,6 +91,7 @@ def _held_to(model, row):
         said = model.maximum_check()
         if row["proven"] == "no" and "on_request" in row:
             # (proven when it is asked for, and not by the fit as it is made)
+            assert said.status == "proven", "not proven on request"
             said = model.__dict__.get("_proof")
         verified = said is not None and said.status in ("proven", "root")
     if row["measure"] != "none":

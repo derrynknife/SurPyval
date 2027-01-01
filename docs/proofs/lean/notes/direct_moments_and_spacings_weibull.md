@@ -1,6 +1,6 @@
 # direct_moments_and_spacings.rst: a Weibull fitted by moments and by spacings
 
-Read: READY at 8d761c73c
+Read: READY at 3c7702057
 
 Families: Weibull
 

@@ -6,19 +6,20 @@ Moments and Spacings Without a Search
 .. What Lean has, written by scripts/proof_record.py: edit LEAN in
    surpyval/utils/theorems.py
 
-**Checked by Lean in part.** In Lean with limits: Lemma 1 (for ``Weibull``, left out:
-the formulas with the digamma function, the slopes at 0 and their bounds, that `G` is
-strictly convex, and the sign of the third slope: the Lean proof goes by a product
-instead); Lemma 2 (for ``Weibull``, left out: that it is strictly so; the slope at 0);
-Theorem 1 (for ``Weibull``, left out: rounding; rounding); Theorem 5 (for ``Weibull``,
-left out: that both eigenvalues of the matrix of second slopes are below 0. The climb
-halves its step until the measure gains enough, and takes any matrices whose eigenvalues
-stay between two numbers above 0: that those of the page's steps do so, that the whole
-step is taken from some step on, and that the distance is then squared, are not proven.
-Lemma 5 is not in these files); Theorem 6 (for ``Weibull``, left out: the rows are as
-they are given to the measure: that the package first joins the stays of a life is not
-in it). Everything else is worked out here, and Lean has not checked it, also where this
-page calls it proven. :doc:`/What Is Proven` says what the difference is.
+**Checked by Lean in part.** In Lean: Theorem 6a. In Lean with limits: Lemma 1 (for
+``Weibull``, left out: the formulas with the digamma function, the slopes at 0 and their
+bounds, that `G` is strictly convex, and the sign of the third slope: the Lean proof
+goes by a product instead); Lemma 2 (for ``Weibull``, left out: that it is strictly so;
+the slope at 0); Theorem 1 (for ``Weibull``, left out: rounding; rounding); Theorem 5
+(for ``Weibull``, left out: that both eigenvalues of the matrix of second slopes are
+below 0. The climb halves its step until the measure gains enough, and takes any
+matrices whose eigenvalues stay between two numbers above 0: that those of the page's
+steps do so, that the whole step is taken from some step on, and that the distance is
+then squared, are not proven. Lemma 5 is not in these files); Theorem 6 (for
+``Weibull``, left out: the rows are as they are given to the measure: that the package
+first joins the stays of a life is not in it). Everything else is worked out here, and
+Lean has not checked it, also where this page calls it proven. :doc:`/What Is Proven`
+says what the difference is.
 
 .. (the end of what Lean has)
 

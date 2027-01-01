@@ -1,6 +1,6 @@
 # direct_moments_and_spacings.rst: a Weibull with an offset fitted by spacings, in windows
 
-Read: not yet
+Read: READY at 3c7702057
 
 The rows are for Theorem 6a of the section "Spacings in windows". It is about Weibulls with an offset, a scale and a shape, and so are these files. All of it is about exact numbers: nothing here covers
 rounding, the search, or whether the cells of a given fit are settled, which the program works out.

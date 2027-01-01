@@ -725,6 +725,16 @@ _FROM_NOTES: "dict[str, dict[str, tuple[InLean, ...]]]" = {
         ),
     },
     "proofs/direct_moments_and_spacings": {
+        "Theorem 6a": (
+            _in_lean(
+                "windowSpacings_is_likelihood windowSpacings_log "
+                "spaced_row_at_most windowSpacings_no_exact first_gap_start "
+                "windowSpacings_ceiling windowSpacings_within keptRows_same "
+                "keptRows_ceiling keptRows_within program_ceiling "
+                "spaced_ceiling_can_hold windowSpacings_no_limit "
+                "windowSpacings_no_best tied_first_can_hold",
+            ),
+        ),
         "Lemma 1": (
             _in_lean(
                 "logRatio_convex logRatio_le_line logRatio_le_square "
