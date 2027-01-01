@@ -699,7 +699,11 @@ def _after(rows: Spacings, end: float) -> _Array:
     return np.concatenate([rows.low[after], rows.high[after]])
 
 
-#: What to do where failures are told apart by too few ages for an offset
+#: What to do where no offset is best, and where that is for too few ages
+HOLD_IT = (
+    "Hold the offset at a value you know, fixed={'gamma': value}, or fit "
+    "without offset=True"
+)
 FEW_AGES = (
     "An offset needs failures at three different ages: hold it at a value you "
     "know, fixed={'gamma': value}, or fit without offset=True"
@@ -709,7 +713,8 @@ FEW_AGES = (
 def too_few_ages(dist: Any, rows: Spacings) -> "Verdict | None":
     """What is known where no unit is known to have failed between two ages
     that are both after ``t0``, the first by which one had failed (Theorem 34
-    of ``other_measures.rst``); ``None`` for other data and families.
+    of ``other_measures.rst`` for a Weibull, 34a for a LogNormal and a
+    LogLogistic); ``None`` for other data and families.
 
     The failures are then at one age ``x`` after ``t0`` at most. With the
     chances to fail by those two ages held, the chance to fail by an age
@@ -773,10 +778,18 @@ def too_few_ages(dist: Any, rows: Spacings) -> "Verdict | None":
     )
 
 
+def first_is_tied(rows: Spacings) -> bool:
+    """Whether several units failed at the first age, and none is known to
+    have failed before it (Theorem 11)."""
+    return bool(
+        rows.ages.size and rows.ages[0] <= rows.found and rows.ties[0] > 1
+    )
+
+
 def no_answer(dist: Any, rows: Spacings) -> "Verdict | None":
     """What is known of the best offset before any search: a first failure
     that is tied, or too few ages (:func:`too_few_ages`)."""
-    if rows.ages.size and rows.ages[0] <= rows.found and rows.ties[0] > 1:
+    if first_is_tied(rows):
         return Verdict(
             False,
             f"{rows.ties[0]:g} units failed at the first age "

@@ -19,7 +19,7 @@ For each it gives the statements of :doc:`/Proofs That a Fit Has a Solution`:
 when there is a best answer, how many peaks the measure can have, whether a
 climb gets there, and what proves the fit in hand. A step that is not proven is
 marked **Not proven**, in its place. The last section lists them. Theorems 25
-to 34 and Lemma D were written after the others, and stand where they belong.
+to 34, 34a and Lemma D were written after the others, and stand where they belong.
 
 "The likelihood page" is :doc:`/Proofs That a Fit Has a Solution`. Its Lemmas 1
 and 2 and its Theorems 1 to 6 are used by those names. As there, :math:`\Phi` is
@@ -1763,8 +1763,8 @@ of. Any other fit says "argued", or "not known".
   spacings; and the
   plots of Theorems 1 to 3, which take the plotted positions as they are given.
   Moments and least squares refuse it.
-- *An offset*: Theorems 2, 3, 5, 10 to 15, 30 and 31.
-- *Ranges* (interval censoring) by spacings: Theorems 6 to 8 and 10 to 15.
+- *An offset*: Theorems 2, 3, 5, 10 to 15, 30, 31, 34 and 34a.
+- *Ranges* (interval censoring) by spacings: Theorems 6 to 8, 10 to 15, 34 and 34a.
 - *A sample from a member of the family*: Theorems 27, 29, 32 and 33, for the plans that they name. They say nothing of one
   fit in hand. Theorem 28 is about any plot.
 - *A parameter held at a value*: only that a fit by spacings is the best on what
@@ -1783,7 +1783,7 @@ What is not proven here
 - *Moments:* that the search has no other low point; how far the parameters are
   from the solution when the moments nearly match; a fixed parameter; the
   families with three parameters or more.
-- *Spacings:* the most peaks over the offsets; what Theorem 34 leaves open of data with an
+- *Spacings:* the most peaks over the offsets; what Theorems 34 and 34a leave open of data with an
   offset; a bound on rounding in the ceilings; an offset in a window; of fits in a window without one, what is open of the
   likelihood of their made-up rows (:doc:`/proofs/truncated`); when there is a best answer with a parameter
   held at a value; the BirnbaumSaunders, Gamma, Beta and Gompertz, which are

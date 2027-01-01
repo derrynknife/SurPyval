@@ -1433,12 +1433,15 @@ def test_a_limited_share_or_zeros_with_few_failure_times(options, data):
     assert 0 <= share <= 1
 
 
-def test_the_other_methods_keep_the_count():
+def test_data_with_one_distinct_failure_and_a_best_answer():
+    """The product of spacings has one here too, and is fitted (the count of
+    distinct failures used to refuse it)."""
     data = {"x": [4, 4, 7], "c": [0, 0, 1], "tl": 1}
-    with pytest.raises(NoFiniteMaximumError, match="1 distinct"):
-        sp.Weibull.fit(**data, how="MPS")
     model, _ = fitted("Weibull", **data)
     assert passed(model)
+    spaced = sp.Weibull.fit(**data, how="MPS")
+    assert spaced.maximum_exists is True
+    assert spaced.maximum_check().status == "proven"
 
 
 def test_ages_that_differ_by_rounding_are_the_same():

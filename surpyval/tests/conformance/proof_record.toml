@@ -6996,7 +6996,7 @@ models = "LogNormal, LogLogistic, with ``how=\"MPS\"`` and an offset"
 data = "Any censored units, with no window; and a unit known to have failed between two ages that are both later than the first age by which one had failed, as three different ages of failure show"
 measure = "MPS"
 exists = "when proven"
-needs = "The first failure is not tied, or a unit is known to have failed by an age before it; and some member spaces the data better than the best law that the family tends to as the offset falls without bound (a Normal or Logistic). It does on data skewed to the right, and the fit is compared with that law."
+needs = "The first failure is not tied, or a unit is known to have failed by an age before it; and some member spaces the data at least as well as the best law that the family tends to as the offset falls without bound (a Normal or Logistic). It does on data skewed to the right, and the fit is compared with that law."
 needs_is = "exact"
 proven = "some"
 on = "On request, where there is a best answer (``maximum_check()``, about a second)"
@@ -7029,8 +7029,9 @@ measure = "MPS"
 exists = "depends"
 none_where = "The failures at known ages are at one age alone after that first one, the first is not tied, and either one unit or more speaks for a farther offset, as a second failure at the later age does, and none speaks for a nearer one or says anything of an age before the first; or one or more speaks for a nearer one, as a unit still running after the later age does, and none for a farther. One failure at each of two ages alone leaves every offset with a best answer, all equally good."
 proven = "no"
+peak = "no"
 where = ["univariate/parametric/fitters/offset_spacings.py"]
-examples = [
+just_short = [
     "sp.Weibull.fit([4, 5, 5], how=\"MPS\", offset=True)",
     "sp.Weibull.fit([4, 5, 7], c=[0, 0, 1], how=\"MPS\", offset=True)",
 ]
@@ -7039,7 +7040,7 @@ examples = [
 none = ["proofs/other_measures: Theorem 34"]
 
 [row.lean]
-none = ["offset_spacings_farther", "offset_spacings_nearer"]
+none = ["offset_spacings_farther", "offset_spacings_nearer", "offset_spacings_two_failures"]
 
 [[row]]
 section = "Other measures"
@@ -7049,8 +7050,9 @@ measure = "MPS"
 exists = "depends"
 none_where = "The failures at known ages are at one age alone after that first one, the first is not tied, and either one unit or more speaks for a farther offset, as a second failure at the later age does, and none speaks for a nearer one or says anything of an age before the first; or one or more speaks for a nearer one, as a unit still running after the later age does, and none for a farther. One failure at each of two ages alone leaves every offset with a best answer, all equally good."
 proven = "no"
+peak = "no"
 where = ["univariate/parametric/fitters/offset_spacings.py"]
-examples = [
+just_short = [
     "sp.LogLogistic.fit([4, 5, 5], how=\"MPS\", offset=True)",
     "sp.LogNormal.fit([4, 5, 7], c=[0, 0, 1], how=\"MPS\", offset=True)",
 ]
