@@ -3886,6 +3886,30 @@ Other measures
      - Open
      - At the fit, *argued* (Where the moments have a member)
      - ``univariate/parametric/fitters/moments_proof.py``
+   * - Weibull, with ``how="MOM"`` and windows
+     - Failures, with one window for all the units or one of its own for each, and no window inside another (a start and an end both no earlier, for one unit than for the next), with no offset and no parameter held
+     - MOM
+     - Exact condition, *worked out, not checked by Lean*: :doc:`Theorem 38 </proofs/other_measures>`
+     - One, *worked out, not checked by Lean*: :doc:`Theorem 37 </proofs/other_measures>`
+     - Open
+     - At the fit, *argued*
+     - ``univariate/parametric/fitters/moments_in_windows.py``
+   * - Exponential, Rayleigh, with ``how="MOM"`` and windows
+     - Failures, with any window for each unit, and no offset
+     - MOM
+     - Exact condition, *worked out, not checked by Lean*: :doc:`Theorem 39 </proofs/other_measures>`
+     - One, *worked out, not checked by Lean*: :doc:`Theorem 39 </proofs/other_measures>`
+     - Open
+     - At the fit, *argued*
+     - ``univariate/parametric/fitters/moments_in_windows.py``
+   * - Normal, LogNormal, with ``how="MOM"`` and windows
+     - Failures, with any window for each unit, no offset and no parameter held
+     - MOM
+     - Exact condition, *argued*
+     - Open
+     - Open
+     - At the fit, *argued* (Where the likelihood's fit is shown to be the best)
+     - ``univariate/parametric/fitters/mom.py``
    * - Weibull, LogNormal, LogLogistic, Gamma, Exponential, Rayleigh, with ``how="MOM"`` and an offset
      - Failures
      - MOM
@@ -3895,7 +3919,7 @@ Other measures
      - At the fit, *argued* (Where the moments have a member)
      - ``univariate/parametric/fitters/moments_proof.py``
    * - The other fits with ``how="MOM"``
-     - Other families, and a fixed parameter
+     - Other families, also in windows, and a fixed parameter; and a Weibull where one window lies inside another (that there is an answer is mostly known)
      - MOM
      - Open
      - Open
@@ -4186,13 +4210,31 @@ Other measures
   - *Just enough:* ``sp.BirnbaumSaunders.fit([1, 1, 1, 1, 1, 70], how="MOM")``
   - *Just short:* ``sp.BirnbaumSaunders.fit([1, 1, 1, 1, 1, 1, 1, 1000], how="MOM")``
 
+- **Weibull, with how="MOM" and windows** (Failures, with one window for all the units or one of its own for each, and no window inside another (a start and an end both no earlier, for one unit than for the next), with no offset and no parameter held)
+
+  - *Exactly when:* (*worked out, not checked by Lean*: :doc:`Theorem 38 </proofs/other_measures>`) The ages are less spread than those of every law that the Weibull tends to as its shape goes to 0, a power law of the age over the windows: their mean square is below the one that such a law with their mean has. With one late entry for all the units that is a formula of the mean, and so with one end. Ages all at the first failure, or all at the ends of their windows, have none.
+  - *Just enough:* ``sp.Weibull.fit([5.1, 5.3, 6, 9], how="MOM", tl=5)``
+  - *Just short:* ``sp.Weibull.fit([5.1, 5.2, 5.6, 9], how="MOM", tl=5)``
+
+- **Exponential, Rayleigh, with how="MOM" and windows** (Failures, with any window for each unit, and no offset)
+
+  - *Exactly when:* (*worked out, not checked by Lean*: :doc:`Theorem 39 </proofs/other_measures>`) The mean of the ages is below that of the law that the family tends to as its scale grows: over its window one that is even (Exponential), or that rises with the age (Rayleigh). So it is if some window has no end.
+  - *Just enough:* ``sp.Exponential.fit([4, 5, 5.9], how="MOM", tr=10)``
+  - *Just short:* ``sp.Exponential.fit([4, 5, 6.1], how="MOM", tr=10)``
+
+- **Normal, LogNormal, with how="MOM" and windows** (Failures, with any window for each unit, no offset and no parameter held)
+
+  - *Exactly when:* (*argued*) What the likelihood needs on the same data: its equations are those of the moments, and the fit is the likelihood's.
+  - *Just enough:* ``sp.Normal.fit([3, 5, 6, 7, 9], how="MOM", tl=2, tr=10)``
+  - *Just short:* ``sp.Normal.fit([2.1, 3, 6, 9, 9.9], how="MOM", tl=2, tr=10)``
+
 - **Weibull, LogNormal, LogLogistic, Gamma, Exponential, Rayleigh, with how="MOM" and an offset** (Failures)
 
   - *Exactly when:* (*worked out, not checked by Lean*: :doc:`Theorem 5 </proofs/other_measures>`) The skewness of the ages is above 0 (above -1.1395 for the Weibull; any for the Exponential and the Rayleigh), and the one member with their moments starts before the first failure.
   - *Just enough:* ``sp.Gamma.fit([10, 11, 13, 17, 27.5, 48], how="MOM", offset=True)``
   - *Just short:* ``sp.Gamma.fit([10, 14, 16, 17, 17.5, 18], how="MOM", offset=True)``
 
-- **The other fits with how="MOM"** (Other families, and a fixed parameter)
+- **The other fits with how="MOM"** (Other families, also in windows, and a fixed parameter; and a Weibull where one window lies inside another (that there is an answer is mostly known))
 
   - *Still refused by a count:* all
 

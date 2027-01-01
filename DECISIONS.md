@@ -6907,6 +6907,16 @@ The rows of 2026-10-29 and 2026-10-30 that were still proposed were reviewed by 
 | There the best law is settled by cells that cover every offset and every shape of 1 or more, with the most that the likelihood can be on each. The peaks are not counted. | proposed | At a held offset there can be several peaks, and the count of them over the offsets rests on there being one. | done |
 | The allowance is 2,000,000 (cells times rows) where it is asked for, and 180,000 inside a fit. Where it is not enough the answer is "not known". | proposed | About 1 s for 20 rows; a fit must not wait for half a minute. | done |
 | A fit whose search ran off or ended without a peak is taken to the best law where that has a shape above 1. No data are refused on the strength of this. | proposed | At a shape of 1 a shape below it is more likely next to it, so that law is no peak. | done |
+### Moments in windows (1 Jan 2027)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| `how="MOM"` takes late entry and right truncation, one window for all units or one for each, for failures at known ages. | maintainer (1 Jan 2027) | Asked for. | done |
+| The sums of the ages and their powers are held against the sums of what the law gives inside each unit's window, and not against those of the plain law. | proposed | Units seen late are no fair sample: a Weibull of 10 and 2 with entries up to 12 came out with a scale above 11. | done |
+| A Weibull that cannot have the moments of the ages is refused, as a `NoFiniteMaximumError`, with the reason; it is not fitted as near as it goes. | proposed | The nearest Weibull there is a limit with a shape of 0 or so, which is no answer. The refusal is worked out from the ages and the windows (Theorem 38 of `docs/proofs/other_measures.rst`), not read off a search. | done |
+| Where one window lies inside another and two Weibulls have the moments, the one with the higher likelihood is given, with a warning that names the other. | proposed | The moments do not choose, and the likelihood is the one measure that the data settle. | done |
+| A Normal and a LogNormal are fitted by their likelihood. | proposed | Its equations are those of the moments in windows, and it has the proofs. | done |
+
 ### Least squares in windows (1 Jan 2027)
 
 | Decision | By | Reason | Status |

@@ -7503,6 +7503,81 @@ peaks = [
 
 [[row]]
 section = "Other measures"
+models = "Weibull, with ``how=\"MOM\"`` and windows"
+data = "Failures, with one window for all the units or one of its own for each, and no window inside another (a start and an end both no earlier, for one unit than for the next), with no offset and no parameter held"
+measure = "MOM"
+exists = "tested"
+needs = "The ages are less spread than those of every law that the Weibull tends to as its shape goes to 0, a power law of the age over the windows: their mean square is below the one that such a law with their mean has. With one late entry for all the units that is a formula of the mean, and so with one end. Ages all at the first failure, or all at the ends of their windows, have none."
+needs_is = "exact"
+proven = "yes"
+where = ["univariate/parametric/fitters/moments_in_windows.py"]
+examples = [
+    "sp.Weibull.fit(X, how=\"MOM\", tl=2)",
+    "sp.Weibull.fit(X, how=\"MOM\", tr=20)",
+    "sp.Weibull.fit(X, how=\"MOM\", tl=[x / 2 for x in X], tr=[2 * x for x in X])",
+]
+just_enough = [
+    "sp.Weibull.fit([5.1, 5.3, 6, 9], how=\"MOM\", tl=5)",
+]
+just_short = [
+    "sp.Weibull.fit([5.1, 5.2, 5.6, 9], how=\"MOM\", tl=5)",
+]
+peaks = "one"
+
+[row.proofs]
+existence = ["proofs/other_measures: Theorem 38"]
+peaks = ["proofs/other_measures: Theorem 37"]
+
+[[row]]
+section = "Other measures"
+models = "Exponential, Rayleigh, with ``how=\"MOM\"`` and windows"
+data = "Failures, with any window for each unit, and no offset"
+measure = "MOM"
+exists = "tested"
+needs = "The mean of the ages is below that of the law that the family tends to as its scale grows: over its window one that is even (Exponential), or that rises with the age (Rayleigh). So it is if some window has no end."
+needs_is = "exact"
+proven = "yes"
+where = ["univariate/parametric/fitters/moments_in_windows.py"]
+examples = [
+    "sp.Exponential.fit(X, how=\"MOM\", tl=2, tr=20)",
+    "sp.Rayleigh.fit(X, how=\"MOM\", tr=20)",
+]
+just_enough = [
+    "sp.Exponential.fit([4, 5, 5.9], how=\"MOM\", tr=10)",
+]
+just_short = [
+    "sp.Exponential.fit([4, 5, 6.1], how=\"MOM\", tr=10)",
+]
+peaks = "one"
+
+[row.proofs]
+existence = ["proofs/other_measures: Theorem 39"]
+peaks = ["proofs/other_measures: Theorem 39"]
+
+[[row]]
+section = "Other measures"
+models = "Normal, LogNormal, with ``how=\"MOM\"`` and windows"
+data = "Failures, with any window for each unit, no offset and no parameter held"
+measure = "MOM"
+exists = "when proven"
+needs = "What the likelihood needs on the same data: its equations are those of the moments, and the fit is the likelihood's."
+needs_is = "exact"
+proven = "some"
+on = "Where the likelihood's fit is shown to be the best"
+where = ["univariate/parametric/fitters/mom.py"]
+examples = [
+    "sp.Normal.fit(X, how=\"MOM\", tl=2)",
+    "sp.LogNormal.fit(X, how=\"MOM\", tl=2, tr=20)",
+]
+just_enough = [
+    "sp.Normal.fit([3, 5, 6, 7, 9], how=\"MOM\", tl=2, tr=10)",
+]
+just_short = [
+    "sp.Normal.fit([2.1, 3, 6, 9, 9.9], how=\"MOM\", tl=2, tr=10)",
+]
+
+[[row]]
+section = "Other measures"
 models = "Weibull, LogNormal, LogLogistic, Gamma, Exponential, Rayleigh, with ``how=\"MOM\"`` and an offset"
 data = "Failures"
 measure = "MOM"
@@ -7534,13 +7609,14 @@ peaks = [
 [[row]]
 section = "Other measures"
 models = "The other fits with ``how=\"MOM\"``"
-data = "Other families, and a fixed parameter"
+data = "Other families, also in windows, and a fixed parameter; and a Weibull where one window lies inside another (that there is an answer is mostly known)"
 measure = "MOM"
 exists = "not known"
 proven = "no"
 where = []
 examples = [
     "sp.ExpoWeibull.fit(X, how=\"MOM\")",
+    "sp.Gamma.fit(X, how=\"MOM\", tl=2)",
 ]
 counted = "all"
 counted_fits = ['sp.Weibull.fit(X, how="MOM")']

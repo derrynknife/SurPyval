@@ -60,7 +60,7 @@ _READ = {
         "1-18, 2a, 7a, 7b, 8a, 9a, 9b, 10a, 10b, 11a, 11b, 11c, 11d, 11e, "
         "11f, 11g, 11h"
     ),
-    "proofs/other_measures": ("1-36, 36a, 36b, 36c, 36d; Lemma A, B, C, D"),
+    "proofs/other_measures": ("1-39, 36a, 36b, 36c, 36d; Lemma A, B, C, D"),
     "proofs/ph_one_curve": (
         "1-10, 2a, 5a, 6a, 7a, 7b, 8a; Lemma 1-3; Corollary 1, 1a, 2"
     ),
@@ -1001,6 +1001,24 @@ _FROM_NOTES: "dict[str, dict[str, tuple[InLean, ...]]]" = {
                 but=(
                     "rounding"
                 ),
+            ),
+        ),
+        "Theorem 37": (
+            _in_lean(
+                "one_scale shapes_upward shapes_exactly shape_held "
+                "squares_fall one_answer",
+            ),
+        ),
+        "Theorem 38": (
+            _in_lean(
+                "solves_if solves_of_above none_if_gathered answer "
+                "power_finite power_late power_whole one_window late_entry "
+                "common_end",
+            ),
+        ),
+        "Theorem 39": (
+            _in_lean(
+                "shape_held",
             ),
         ),
         "Theorem 35": (

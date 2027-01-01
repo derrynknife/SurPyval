@@ -146,6 +146,15 @@ v0.37 (unreleased)
   where there is no closest one the fit warns and says what it runs towards. Data that do not
   settle the non-parametric curve are refused, and so are data whose every failure is at the
   end of its window, which every distribution is as close to.
+- **Moments of truncated data.** ``how="MOM"`` takes ``tl`` and ``tr``, one for all units or
+  one for each, with every distribution that it fits; it refused them. Each age is held
+  against what the distribution gives inside its own window. For a ``Weibull``,
+  ``Exponential`` or ``Rayleigh`` the answer is worked out, in milliseconds, and where no
+  member has the moments of the ages the fit refuses them and says why: ages can be
+  spread wider inside a window than any ``Weibull`` is there. For a ``Normal``, ``LogNormal`` or
+  ``Exponential`` it is the maximum likelihood fit. If one unit's window lies inside another's two Weibulls
+  can have the same moments: then the fit is the one with the higher likelihood, and it warns
+  of the other.
 - **A Weibull by spacings, moments and least squares is proven.** Lean has checked which
   data have a best ``Weibull`` by ``how="MPS"``, ``"MOM"`` and ``"MSE"``, and by ``"MPS"``
   with an offset; :doc:`What Is Proven` has the details.
