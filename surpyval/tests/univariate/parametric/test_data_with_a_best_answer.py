@@ -60,8 +60,12 @@ def test_every_small_sample(name, how):
         # (all that the count gets wrong, and some of the others)
         if not (counted_out and exists) and k % every:
             continue
-        if counted_out and (many or not exists):
-            with pytest.raises(NoFiniteMaximumError, match="too few to pin"):
+        # With no failure at a known age the product of spacings is the
+        # likelihood, and what that refuses is refused, in its words
+        same = how == "MPS" and 0 not in c
+        if (counted_out or same) and (many or not exists):
+            why = f"{name} likelihood has no|" * same + "too few to pin"
+            with pytest.raises(NoFiniteMaximumError, match=why):
                 dist.fit(x, c=c, how=how)
             continue
         overruled += counted_out

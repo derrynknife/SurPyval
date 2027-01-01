@@ -6735,7 +6735,53 @@ existence = ["proofs/degradation_joint: Theorem 18", "proofs/degradation_joint: 
 
 [[row]]
 section = "Other measures"
-models = "Weibull, LogNormal, LogLogistic, Normal, Logistic, Gumbel, GumbelLEV, with ``how=\"MPS\"``"
+models = "Weibull, with ``how=\"MPS\"``"
+data = "Failures at two different ages or more, and any censored units, with no window"
+measure = "MPS"
+exists = "always"
+needs = "Failures at two different ages. Or failures at one age alone, with a unit found failed before that age, still running after it, or failed in an interval that ends before it or starts after it. Without an exact failure: that no one age explains every unit. Where there is no interval and a single failure, or no exact failure at all and some unit found failed is younger than some still running, the units found failed must also have a higher mean log age than those still running (a single failure counts among both). (With every row at one age and no two failures tied, a single failure for example, a whole line of answers are equally good, and the fit is refused.)"
+needs_is = "exact"
+proven = "yes"
+where = ["univariate/parametric/fitters/spacings_proof.py"]
+examples = [
+    "sp.Weibull.fit(X, how=\"MPS\")",
+    "sp.Weibull.fit(X, c=C, how=\"MPS\")",
+    "sp.Weibull.fit(xl=X, xr=[x + 1 for x in X], how=\"MPS\")",
+]
+just_enough = [
+    "sp.Weibull.fit([4, 5], how=\"MPS\")",
+]
+just_short = [
+    "sp.Weibull.fit([4, 5], c=[0, -1], how=\"MPS\")",
+]
+peaks = "one"
+
+[row.proofs]
+existence = [
+    "proofs/other_measures: Theorem 6",
+    "proofs/other_measures: Theorem 7",
+    "Proofs That a Fit Has a Solution: Theorem 2",
+    "Proofs That a Fit Has a Solution: Theorem 3",
+]
+peaks = [
+    "proofs/other_measures: Theorem 6",
+    "Proofs That a Fit Has a Solution: Theorem 1",
+]
+fit = [
+    "proofs/other_measures: Theorem 6",
+    "Proofs That a Fit Has a Solution: Theorem 5",
+]
+
+[row.lean]
+existence = ["spacings_best_iff", "spacings_one_failure_iff", "spacings_one_failure_exists_iff", "spacings_line"]
+peaks = ["spacings_only_peak", "spacings_top_is_best"]
+
+[row.lean_part]
+fit = "Lean has a rule by which four slopes say how far a fit can be from the best (``spacings_gap``). The fits that are solved without a search use a rule of their own, which it does not have."
+
+[[row]]
+section = "Other measures"
+models = "LogNormal, LogLogistic, Normal, Logistic, Gumbel, GumbelLEV, with ``how=\"MPS\"``"
 data = "Failures at two different ages or more, and any censored units, with no window"
 measure = "MPS"
 exists = "always"
@@ -6744,18 +6790,15 @@ needs_is = "exact"
 proven = "yes"
 where = ["univariate/parametric/fitters/spacings_proof.py"]
 examples = [
-    "sp.Weibull.fit(X, how=\"MPS\")",
-    "sp.Weibull.fit(X, c=C, how=\"MPS\")",
-    "sp.Weibull.fit(xl=X, xr=[x + 1 for x in X], how=\"MPS\")",
     "sp.Normal.fit(X, how=\"MPS\")",
+    "sp.LogNormal.fit(X, c=C, how=\"MPS\")",
     "sp.GumbelLEV.fit(X, how=\"MPS\")",
-    "sp.Weibull.fit(X, how=\"MPS\", fixed={\"beta\": 2.0})",
 ]
 just_enough = [
-    "sp.Weibull.fit([4, 5], how=\"MPS\")",
+    "sp.LogNormal.fit([4, 5], how=\"MPS\")",
 ]
 just_short = [
-    "sp.Weibull.fit([4, 5], c=[0, -1], how=\"MPS\")",
+    "sp.LogNormal.fit([4, 5], c=[0, -1], how=\"MPS\")",
 ]
 peaks = "one"
 
@@ -6914,11 +6957,11 @@ just_enough = [
 
 [[row]]
 section = "Other measures"
-models = "Weibull, LogNormal, LogLogistic, with ``how=\"MPS\"`` and an offset"
+models = "Weibull, with ``how=\"MPS\"`` and an offset"
 data = "Any censored units, with no window; and a unit known to have failed between two ages that are both later than the first age by which one had failed, as three different ages of failure show"
 measure = "MPS"
 exists = "when proven"
-needs = "The first failure is not tied, or a unit is known to have failed by an age before it; and some member spaces the data better than the best law that the family tends to as the offset falls without bound (a Gumbel, Normal or Logistic). It does on data skewed to the right, and the fit is compared with that law."
+needs = "The first failure is not tied, or a unit is known to have failed by an age before it; and some member spaces the data at least as well as the best law that the family tends to as the offset falls without bound (a Gumbel). It does on data skewed to the right, and the fit is compared with that law."
 needs_is = "exact"
 proven = "some"
 on = "On request, where there is a best answer (``maximum_check()``, about a second)"
@@ -6943,6 +6986,80 @@ fit = [
     "Proofs That a Fit Has a Solution: Theorem 5",
 ]
 
+[row.lean]
+existence = ["offset_spacings_none", "offset_spacings_best_iff"]
+fit = ["ceiling_above", "ceiling_concave", "piece_bound", "offset_spacings_best_by_pieces"]
+
+[[row]]
+section = "Other measures"
+models = "LogNormal, LogLogistic, with ``how=\"MPS\"`` and an offset"
+data = "Any censored units, with no window; and a unit known to have failed between two ages that are both later than the first age by which one had failed, as three different ages of failure show"
+measure = "MPS"
+exists = "when proven"
+needs = "The first failure is not tied, or a unit is known to have failed by an age before it; and some member spaces the data at least as well as the best law that the family tends to as the offset falls without bound (a Normal or Logistic). It does on data skewed to the right, and the fit is compared with that law."
+needs_is = "exact"
+proven = "some"
+on = "On request, where there is a best answer (``maximum_check()``, about a second)"
+where = ["univariate/parametric/fitters/offset_spacings.py"]
+examples = [
+    "sp.LogNormal.fit(X, how=\"MPS\", offset=True)",
+]
+just_enough = [
+    "sp.LogNormal.fit([10, 11, 13, 17, 27.5, 48], how=\"MPS\", offset=True)",
+]
+just_short = [
+    "sp.LogNormal.fit([4, 4, 7, 9, 12, 15], how=\"MPS\", offset=True)",
+]
+
+[row.proofs]
+existence = [
+    "proofs/other_measures: Theorem 11",
+    "proofs/other_measures: Theorem 12",
+]
+fit = [
+    "proofs/other_measures: Theorem 13",
+    "Proofs That a Fit Has a Solution: Theorem 5",
+]
+
+[[row]]
+section = "Other measures"
+models = "Weibull, with ``how=\"MPS\"`` and an offset"
+data = "No window, and no unit known to have failed between two ages that are both later than the first age by which one had failed"
+measure = "MPS"
+exists = "depends"
+none_where = "The failures at known ages are at one age alone after that first one, the first is not tied, and either one unit or more speaks for a farther offset, as a second failure at the later age does, and none speaks for a nearer one or says anything of an age before the first; or one or more speaks for a nearer one, as a unit still running after the later age does, and none for a farther. One failure at each of two ages alone leaves every offset with a best answer, all equally good."
+proven = "no"
+peak = "no"
+where = ["univariate/parametric/fitters/offset_spacings.py"]
+just_short = [
+    "sp.Weibull.fit([4, 5, 5], how=\"MPS\", offset=True)",
+    "sp.Weibull.fit([4, 5, 7], c=[0, 0, 1], how=\"MPS\", offset=True)",
+]
+
+[row.proofs]
+none = ["proofs/other_measures: Theorem 34"]
+
+[row.lean]
+none = ["offset_spacings_farther", "offset_spacings_nearer", "offset_spacings_two_failures"]
+
+[[row]]
+section = "Other measures"
+models = "LogNormal, LogLogistic, with ``how=\"MPS\"`` and an offset"
+data = "No window, and no unit known to have failed between two ages that are both later than the first age by which one had failed"
+measure = "MPS"
+exists = "depends"
+none_where = "The failures at known ages are at one age alone after that first one, the first is not tied, and either one unit or more speaks for a farther offset, as a second failure at the later age does, and none speaks for a nearer one or says anything of an age before the first; or one or more speaks for a nearer one, as a unit still running after the later age does, and none for a farther. One failure at each of two ages alone leaves every offset with a best answer, all equally good."
+proven = "no"
+peak = "no"
+where = ["univariate/parametric/fitters/offset_spacings.py"]
+just_short = [
+    "sp.LogLogistic.fit([4, 5, 5], how=\"MPS\", offset=True)",
+    "sp.LogNormal.fit([4, 5, 7], c=[0, 0, 1], how=\"MPS\", offset=True)",
+]
+
+[row.proofs]
+none = ["proofs/other_measures: Theorem 34a"]
+
 [[row]]
 section = "Other measures"
 models = "Weibull, Gumbel, GumbelLEV, Normal, LogNormal, Logistic, LogLogistic, with ``how=\"MPS\"`` and windows"
@@ -6962,6 +7079,9 @@ examples = [
 [row.proofs]
 fit = ["proofs/direct_moments_and_spacings: Theorem 6", "proofs/counting_peaks: Theorem 10a", "proofs/counting_peaks: Theorem 10b", "proofs/counting_peaks: Theorem 11", "proofs/counting_peaks: Theorem 13", "proofs/counting_peaks: Theorem 14", "proofs/counting_peaks: Theorem 15", "proofs/logistic_peaks: Theorem 4", "proofs/logistic_peaks: Theorem 5", "proofs/logistic_peaks: Theorem 6", "proofs/logistic_peaks: Theorem 7", "proofs/logistic_peaks: Theorem 8"]
 
+[row.lean_part]
+fit = "For the Weibull Lean has that the product is the likelihood of the made up rows (``spacings_is_likelihood``), and so all that it has of a Weibull's likelihood in windows."
+
 [[row]]
 section = "Other measures"
 models = "The other fits with ``how=\"MPS\"``"
@@ -6979,27 +7099,66 @@ counted_fits = ['sp.Weibull.fit(X, how="MPS")']
 
 [[row]]
 section = "Other measures"
-models = "Weibull, LogNormal, LogLogistic, Normal, Logistic, Gumbel, GumbelLEV, with ``how=\"MSE\"``"
+models = "Weibull, with ``how=\"MSE\"``"
 data = "The first age is that of a failure, and there are failures at two different ages or more"
 measure = "MSE"
 exists = "always"
 needs = "The plotted chances of failure are not the same at every age, and that at the first age is above 0, as it is where that age is a failure's."
 needs_is = "enough"
-none_where = "The plotted chances are the same, above 0, at two ages or more; or 0 at every age but the last. With units withdrawn before the first failure and later points it depends on the ages, taken as their logs for the LogNormal, LogLogistic and Weibull. There is a best answer for every GumbelLEV; and where the step from the first age with a chance above 0 to the next is less than 1.414 times (Normal, LogNormal) or twice (Logistic, LogLogistic) the step up to it from the age before. Otherwise the fit is compared with the law that has all of its mass at that failure."
+none_where = "The plotted chances are the same, above 0, at two ages or more; or 0 at every age but the last. With units withdrawn before the first failure and later points there is none exactly if the step at that failure (a chance of 0 before it, the plotted one at it and 1 after it) is nearer the points than every Weibull is. The fit is compared with that step."
 proven = "yes"
 on = "up to 500 plotted ages as it is fitted; more on request"
 where = ["univariate/parametric/fitters/squares_proof.py"]
 examples = [
     "sp.Weibull.fit(X, how=\"MSE\")",
     "sp.Weibull.fit(X, c=C, how=\"MSE\")",
-    "sp.Normal.fit(X, how=\"MSE\")",
-    "sp.GumbelLEV.fit(X, how=\"MSE\")",
 ]
 just_enough = [
     "sp.Weibull.fit([4, 5], how=\"MSE\")",
 ]
 just_short = [
     "sp.Weibull.fit([4, 5], c=[-1, 1], how=\"MSE\")",
+]
+peaks = "more than one"
+
+[row.proofs]
+existence = [
+    "proofs/other_measures: Theorem 16",
+]
+none = [
+    "proofs/other_measures: Theorem 16",
+]
+fit = [
+    "proofs/other_measures: Theorem 18",
+]
+
+[row.lean]
+existence = ["weibull_least_iff", "weibull_least_of_first", "watched_least_of_first"]
+none = ["weibull_none_of_level", "weibull_none_of_last", "weibull_least_iff_step"]
+fit = ["cell_range", "cell_parabola", "cell_bowl", "cell_box", "change_between", "change_everywhere", "weibull_fit_by_cells"]
+
+[[row]]
+section = "Other measures"
+models = "LogNormal, LogLogistic, Normal, Logistic, Gumbel, GumbelLEV, with ``how=\"MSE\"``"
+data = "The first age is that of a failure, and there are failures at two different ages or more"
+measure = "MSE"
+exists = "always"
+needs = "The plotted chances of failure are not the same at every age, and that at the first age is above 0, as it is where that age is a failure's."
+needs_is = "enough"
+none_where = "The plotted chances are the same, above 0, at two ages or more; or 0 at every age but the last. With units withdrawn before the first failure and later points it depends on the ages, taken as their logs for the LogNormal and LogLogistic. There is a best answer for every GumbelLEV; and where the step from the first age with a chance above 0 to the next is less than 1.414 times (Normal, LogNormal) or twice (Logistic, LogLogistic) the step up to it from the age before. Otherwise the fit is compared with the law that has all of its mass at that failure."
+proven = "yes"
+on = "up to 500 plotted ages as it is fitted; more on request"
+where = ["univariate/parametric/fitters/squares_proof.py"]
+examples = [
+    "sp.LogNormal.fit(X, c=C, how=\"MSE\")",
+    "sp.Normal.fit(X, how=\"MSE\")",
+    "sp.GumbelLEV.fit(X, how=\"MSE\")",
+]
+just_enough = [
+    "sp.LogNormal.fit([4, 5], how=\"MSE\")",
+]
+just_short = [
+    "sp.LogNormal.fit([4, 5], c=[-1, 1], how=\"MSE\")",
 ]
 peaks = "more than one"
 
@@ -7084,7 +7243,40 @@ counted_fits = ['sp.Weibull.fit(X, how="MSE")']
 
 [[row]]
 section = "Other measures"
-models = "Normal, Logistic, Gumbel, GumbelLEV, Uniform, LogNormal, Gamma, InverseGaussian, Beta, Weibull, LogLogistic, Exponential, Rayleigh, with ``how=\"MOM\"``"
+models = "Weibull, with ``how=\"MOM\"``"
+data = "Failures"
+measure = "MOM"
+exists = "always"
+needs = "Two different ages."
+needs_is = "exact"
+proven = "yes"
+where = ["univariate/parametric/fitters/moments_proof.py"]
+examples = [
+    "sp.Weibull.fit(X, how=\"MOM\")",
+]
+just_enough = [
+    "sp.Weibull.fit([4, 5], how=\"MOM\")",
+]
+just_short = [
+    "sp.Weibull.fit([4, 4], how=\"MOM\")",
+]
+peaks = "one"
+
+[row.proofs]
+existence = [
+    "proofs/other_measures: Theorem 4",
+]
+peaks = [
+    "proofs/other_measures: Theorem 4",
+]
+
+[row.lean]
+existence = ["moments_fit_iff"]
+peaks = ["moments_fit_iff", "one_weibull_by_moments"]
+
+[[row]]
+section = "Other measures"
+models = "Normal, Logistic, Gumbel, GumbelLEV, Uniform, LogNormal, Gamma, InverseGaussian, Beta, LogLogistic, Exponential, Rayleigh, with ``how=\"MOM\"``"
 data = "Failures"
 measure = "MOM"
 exists = "always"
@@ -7093,16 +7285,15 @@ needs_is = "exact"
 proven = "yes"
 where = ["univariate/parametric/fitters/moments_proof.py"]
 examples = [
-    "sp.Weibull.fit(X, how=\"MOM\")",
     "sp.Gamma.fit(X, how=\"MOM\")",
     "sp.LogLogistic.fit(X, how=\"MOM\")",
     "sp.Exponential.fit(X, how=\"MOM\")",
 ]
 just_enough = [
-    "sp.Weibull.fit([4, 5], how=\"MOM\")",
+    "sp.Gamma.fit([4, 5], how=\"MOM\")",
 ]
 just_short = [
-    "sp.Weibull.fit([4, 4], how=\"MOM\")",
+    "sp.Gamma.fit([4, 4], how=\"MOM\")",
 ]
 peaks = "one"
 

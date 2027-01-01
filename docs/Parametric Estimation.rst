@@ -2323,7 +2323,10 @@ Normal for the LogNormal and the Gamma, the ``Logistic`` for the
 LogLogistic, the ``Gumbel`` for the Weibull). Where BFGS stops short with
 the offset moved down and the limit's own MPS fit spacing the data at least
 as well, the fit stops there and warns "No finite maximum", recommending the
-limit.
+limit. An offset also needs failures at three different ages, or one between two
+ages later than the first. Failures at two ages are fitted equally well by every
+offset before them; with a second failure at the later age a farther offset is
+always better, and with a unit still running after it a nearer one.
 
 Trading the density for spacings costs nothing asymptotically: under the usual regularity conditions MPS is consistent and asymptotically as efficient as MLE, attaining the same asymptotic variance. Its advantage is that it *stays* consistent in the awkward cases — J- or U-shaped densities, and distributions with unknown support — where the maximum likelihood estimate is inconsistent or fails to exist at all. In surpyval it is requested with ``how='MPS'`` and, like every other estimator, returns a fully-featured model (see the :doc:`Parametric SurPyval Modelling` notes for the code). This makes it a robust fall-back whenever an MLE fit struggles with an offset or a bounded support.
 

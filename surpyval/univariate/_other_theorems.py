@@ -90,6 +90,14 @@ def of_spacings(
     return (named(7) if failed and not held else ""), named(6)
 
 
+def of_few_ages(dist: Any) -> str:
+    """That no offset is best by spacings, where failures are told apart by
+    two ages alone."""
+    if family_of(dist) == "Weibull_":
+        return named(34)
+    return f"{_PAGE}: Theorem 34a"
+
+
 def of_squares(dist: Any) -> "tuple[str, str]":
     """That there is a least sum of squares, or none; and that a fit has
     it."""
