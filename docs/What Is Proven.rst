@@ -163,6 +163,10 @@ Checked by Lean, for any data of the kind named:
        the starts and the ends of the windows rise together, as late entries alone do; with
        other windows some data are known to have an answer, and that there is only one is
        not known
+   * - Weibull, Exponential, Rayleigh, Gamma and LogNormal with an offset, by moments
+     - Failures at known ages, without truncation
+     - Which data have an answer, and that there is only one; and its offset, which has to be
+       before the first failure
    * - Weibull with an offset, by moments
      - Failures at known ages, with one late entry for all
      - Which data have an answer, how many there are (two at most), and when every offset fits
