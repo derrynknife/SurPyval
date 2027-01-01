@@ -60,26 +60,52 @@ def _sets(how_many):
         yield surv.SurpyvalData(x=x, c=c, n=n)
 
 
-@pytest.mark.parametrize("dist", [surv.Weibull, surv.LogLogistic])
-def test_the_look_sees_the_highest_peak(dist):
-    """From the lowest peak: the highest of all that there are. Several of
-    these sets have more than one (so that the test is of something)."""
+def _sees_the_highest(dist, data, every):
+    """From the lowest peak, the look finds the highest of ``every``; and
+    from the highest it finds none."""
+    top, low = every.tops[0], every.tops[-1]
+    found = higher_offset_peak(dist, data, low.gamma, low.log_likelihood)
+    assert found.gamma == pytest.approx(top.gamma, abs=1e-9)
+    assert found.log_likelihood == pytest.approx(top.log_likelihood)
+    at = top.gamma, top.log_likelihood
+    assert higher_offset_peak(dist, data, *at) is None
+
+
+def test_the_look_sees_the_highest_peak():
+    """Several of these sets have more than one (so that the test is of
+    something)."""
     several = 0
     for data in _sets(20):
-        every = highest_peak(dist, data)
-        if every is None or every.peaks < 2:
-            continue
-        several += 1
-        top, low = every.tops[0], every.tops[-1]
-        found = higher_offset_peak(dist, data, low.gamma, low.log_likelihood)
-        assert found.gamma == pytest.approx(top.gamma, abs=1e-9)
-        assert found.log_likelihood == pytest.approx(top.log_likelihood)
-        # and from the highest there is none
-        assert (
-            higher_offset_peak(dist, data, top.gamma, top.log_likelihood)
-            is None
-        )
+        every = highest_peak(surv.Weibull, data)
+        if every is not None and every.peaks > 1:
+            several += 1
+            _sees_the_highest(surv.Weibull, data, every)
     assert several >= 2
+
+
+@pytest.mark.parametrize(
+    "x, c, n, peaks",
+    [
+        ([10, 11, 33.3, 64.3], [0] * 4, [1, 66, 138, 21], 2),
+        (
+            # (each just before the age of a unit still running)
+            [10.181100268, 10.13252981, 10.103915733, 7.40014956725]
+            + [13.8021217391, 15.9687957282, 10.5709704519, 18.2533957684] * 2,
+            [1] * 4 + [0] * 4 + [1] * 4,
+            [6] * 4 + [1] * 4 + [5] * 4,
+            3,
+        ),
+    ],
+)
+def test_the_look_sees_the_highest_peak_of_a_loglogistic(x, c, n, peaks):
+    data = surv.SurpyvalData(x, c=c, n=n)
+    every = highest_peak(surv.LogLogistic, data)
+    assert every.peaks == peaks
+    _sees_the_highest(surv.LogLogistic, data, every)
+    model = surv.LogLogistic.fit(x, c=c, n=n, offset=True)
+    # (where the search stopped: on the same peak, and as high)
+    assert model.gamma == pytest.approx(every.gamma, rel=1e-5)
+    assert -model.neg_ll() == pytest.approx(every.log_likelihood, abs=1e-6)
 
 
 @pytest.mark.parametrize("dist", [surv.Weibull, surv.LogLogistic])
