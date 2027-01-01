@@ -555,17 +555,19 @@ def _moments_in_windows_exist(model: Any, seen: Any) -> Existence:
         return Existence(True, why, named)
     if not equations_of_the_likelihood(model):
         return Existence(None, _NO_RULE)
-    other = by_the_likelihood(model)
-    of_it = other.maximum_check()
     why = (
         "the equations of these moments are those of the highest likelihood, "
         "and the data have one"
     )
-    if other.maximum_exists is not True:
+    if by_the_likelihood(model).maximum_exists is not True:
         return Existence(None, _NO_RULE)
-    return Existence(True, why, of_it.exists_theorem or of_it.theorem)
+    # (the page shows that the equations are the same, and no theorem does)
+    return Existence(True, why)
 
 
+#: The distance between two sets of moments that can be seen: below it is the
+#: rounding of both
+_SEEN = 1e-20
 #: What to do where the distance of a fit's moments says nothing
 _NOT_COMPARED = (
     "How far the fit is from it cannot be said: the powers of ages of this "
@@ -610,6 +612,6 @@ def check_moments(model: Any) -> MaximumCheck:
         return _said(known.exists, why, known.theorem)
     if known.exists and off <= MATCHED:
         # (that the moments agree is seen, to a tolerance, and no theorem)
-        said = MaximumCheck.proven(off, known.why)
+        said = MaximumCheck.proven(max(off, _SEEN), known.why)
         return replace(said, exists_theorem=known.theorem)
     return _said(*known)

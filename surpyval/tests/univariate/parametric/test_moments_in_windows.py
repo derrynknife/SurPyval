@@ -479,11 +479,13 @@ def test_censored_units_are_refused():
 def test_two_weibulls_with_one_set_of_moments():
     x = [7.6, *[0.05] * 8, 1.2, 1.85]
     t = [[0, 89.15], *[[0.0122, 8.303]] * 10]
-    with pytest.warns(UserWarning, match="2 Weibulls have the mean") as told:
+    with pytest.warns(UserWarning, match="2 Weibulls were found with") as told:
         model = sp.Weibull.fit(x, t=t, how="MOM")
     other = [
         float(part.split(" = ")[1].rstrip("."))
-        for part in str(told[0].message).split("the rest are ")[1].split(", ")
+        for part in str(told[0].message)
+        .split("the other found is ")[1]
+        .split(", ")
         if " = " in part
         for part in [part.split(". ")[0]]
     ]
@@ -515,7 +517,7 @@ def test_one_of_two_weibulls_is_beyond_the_numbers(monkeypatch):
     """The other one is still the fit."""
     x = [7.6, *[0.05] * 8, 1.2, 1.85]
     t = [[0, 89.15], *[[0.0122, 8.303]] * 10]
-    with pytest.warns(UserWarning, match="2 Weibulls have the mean"):
+    with pytest.warns(UserWarning, match="2 Weibulls were found with"):
         shape = sp.Weibull.fit(x, t=t, how="MOM").params[1]
     monkeypatch.setattr(
         solved, "within_reach", lambda one: abs(one.beta / shape - 1) > 1e-6
@@ -588,3 +590,65 @@ def test_read_back_it_says_the_same_with_its_data():
     assert back.maximum_exists is True
     assert back.maximum_check().status == "proven"
     np.testing.assert_allclose(back.params, model.params)
+
+
+@pytest.mark.parametrize("name", ["Normal", "Gumbel", "Logistic"])
+def test_windows_from_0_are_as_from_1(name):
+    """A start of 0 once gave a step of 0 to the look for how far a law goes
+    whose bulk is left out, and all of the mass was put at 0."""
+    law, x = getattr(sp, name), np.array([1.0, 2.0, 3.0, 12.3])
+    params = {"Normal": [-324.4585, 39.0605], "Logistic": [-80.0, 4.5]}
+    params = np.array(params.get(name, [-70.0, 20.0]))
+    start, end, whole = np.zeros(1), np.full(1, np.inf), np.ones(2)
+    by_one = np.array([1.0, 0.0])
+    here = moments_given(law, params, (start, end), 4.0, whole)
+    there = moments_given(law, params + by_one, (start + 1, end), 5.0, whole)
+    assert np.allclose(here, there, rtol=1e-9)
+    assert not np.allclose(here[:, 0], [-4.0, 16.0], rtol=0.1)
+    if name == "Normal":
+        fits = [law.fit(x + s, tl=s, how="MOM") for s in (0.0, 1.0)]
+        assert [m.maximum_check().status for m in fits] == ["proven"] * 2
+        assert np.allclose(fits[1].params - by_one, fits[0].params, rtol=1e-6)
+
+
+def test_ages_at_the_ends_but_for_their_last_digits():
+    """The power of the widest law was given up, and its spread taken as 0:
+    "No Weibull has" them was then said of ages that one has."""
+    x, t = [1, 2 - 4e-12, 2], np.array([[-np.inf, 1], [-np.inf, 2]] + [[0, 2]])
+    known = solved.weibull_settled(solved.windows_of(x, np.ones(3), t))
+    assert known.exists is None and "last digits" in known.why
+    with pytest.raises(NoFiniteMaximumError, match="No Weibull was found"):
+        sp.Weibull.fit(x, tr=[1, 2, 2], how="MOM")
+
+
+def test_a_mean_at_the_limit_of_every_exponential():
+    """The ages add up to what the middles of the windows do: no Exponential
+    has their mean, and the last digits once said that one has."""
+    late = {"tl": [0.7, 2.2, 2.3], "tr": [6.2, 4.3, 9.0], "how": "MOM"}
+    with pytest.raises(NoFiniteMaximumError, match="at the limit"):
+        sp.Exponential.fit([5.35, 2.85, 4.15], **late)
+    model = sp.Exponential.fit([5.35 - 1e-9, 2.85, 4.15], **late)
+    assert model.maximum_exists and 0 < model.params[0] < 1e-8
+    with pytest.raises(NoFiniteMaximumError, match="above that of every one"):
+        sp.Exponential.fit([5.35 + 1e-9, 2.85, 4.15], **late)
+
+
+def test_a_shape_past_those_that_are_looked_at():
+    top, other = 2e9, 1.001
+    x = [1 - 1 / top, other - 3 * other / top, other - other / top]
+    with pytest.raises(ValueError, match="none of those that are looked at"):
+        sp.Weibull.fit(x, tr=[1, other, other], how="MOM")
+
+
+def test_a_normal_says_what_is_known():
+    """A LogNormal's moments are those of the logs; that the two fits are one
+    is on the page, and no theorem of Lean's."""
+    with pytest.raises(NoFiniteMaximumError, match="of the logs of these"):
+        sp.LogNormal.fit([5.01] * 9 + [3000], tl=5, how="MOM")
+    for x, tr in ([3, 5, 8], [3, 5, 8]), ([5, 5, 4], [5, 9, 4]):
+        with pytest.raises(NoFiniteMaximumError, match="every unit failed at"):
+            sp.Normal.fit(x, tr=tr, how="MOM")
+    check = sp.Normal.fit(X, tl=2, how="MOM").maximum_check()
+    assert check.status == "proven" and check.exists_theorem == ""
+    # (nothing nearer than the rounding can be seen)
+    assert check.gap == 1e-20

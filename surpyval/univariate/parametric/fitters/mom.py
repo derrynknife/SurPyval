@@ -528,6 +528,15 @@ def by_the_likelihood(model: "Parametric") -> "Parametric":
         return model.dist.fit(data["x"], n=data["n"], t=data["t"])
 
 
+def _gathered(seen: AgesInWindows) -> bool:
+    """Whether every unit failed at one age, or at the end of its window
+    before that."""
+    ended = seen.x >= seen.t[:, 1]
+    ages = seen.x[~ended]
+    last = onp.max(seen.x)
+    return bool(ages.size == 0 or (onp.all(ages == last)))
+
+
 #: What the likelihood says of data that no member fits best
 _HAS_NONE = ("no finite maximum",)
 
@@ -539,14 +548,24 @@ def _with_the_likelihood(model: "Parametric", seen: AgesInWindows) -> Any:
         found = other.maximum not in _HAS_NONE
     except NoFiniteMaximumError:
         found = False
+    name, logs = model.dist.name, family_of(model.dist) == "LogNormal_"
     if not found:
+        whose = "the logs of these ages" if logs else "these ages"
+        if _gathered(seen):
+            raise NoFiniteMaximumError(
+                f"No {name} has the mean and the spread of {whose} inside "
+                "their windows (tl, tr): every unit failed at one age, or at "
+                f"the end of its window before that, and every {name} is "
+                "spread wider. Provide failures at different ages before the "
+                "ends of their windows"
+            )
         raise NoFiniteMaximumError(
-            f"No {model.dist.name} has the mean and the spread of these ages "
-            "inside their windows (tl, tr): they are spread wider than those "
-            "of any. Use another distribution, or how='MPS'"
+            f"No {name} was found with the mean and the spread of {whose} "
+            "inside their windows (tl, tr): by the likelihood, whose "
+            "equations these are, they are spread wider than those of any. "
+            "Use another distribution, or how='MPS'"
         )
     params = onp.asarray(other.params, dtype=float)
-    logs = family_of(model.dist) == "LogNormal_"
     if logs:
         from surpyval import Normal
 
@@ -564,6 +583,14 @@ def _with_the_likelihood(model: "Parametric", seen: AgesInWindows) -> Any:
         message="The equations of the moments are those of the likelihood.",
         optimizer=getattr(other, "optimizer", None),
     )
+    if not res.fun <= MATCHED:
+        _warn_of(
+            model.dist,
+            _central(target.of_model(params), target.at),
+            _central(target.sample, target.at),
+            target.sd,
+            f" inside the windows{', of the logs,' if logs else ''}",
+        )
     return _mom_results(params, False, res)
 
 
@@ -585,6 +612,14 @@ def _worked_out(
         info = model.fitting_info
         shape = float(info["inv_trans"](info["const"](info["init"]))[1])
     if shape > 0:
+        if not in_windows.scale_is_settled(windows, shape):
+            raise NoFiniteMaximumError(
+                f"No {name} was found with the mean of these ages inside "
+                "their windows: it is at the limit of those of them all but "
+                "for the last digits, as the units failed late in windows "
+                "that all have an end (tr). Use a distribution with another "
+                "parameter"
+            )
         one = in_windows.weibull_of_shape(windows, shape)
         if one is None:
             raise NoFiniteMaximumError(
@@ -617,10 +652,15 @@ def _worked_out_weibull(
     within = [one for one in all_found if in_windows.within_reach(one)]
     if not within:
         if known.exists or all_found:
+            beyond = (
+                "its parameters are beyond the numbers of the computer"
+                if all_found
+                else "its shape is none of those that are looked at (0.001 "
+                "to 1e9)"
+            )
             raise ValueError(
                 "A Weibull has the mean and the spread of these ages inside "
-                "their windows, but its parameters are beyond the numbers of "
-                "the computer. Use how='MLE'"
+                f"their windows, but {beyond}. Use how='MLE'"
             )
         found = "has" if known.exists is False else "was found with"
         raise NoFiniteMaximumError(
@@ -647,10 +687,11 @@ def _worked_out_weibull(
         ]
     )
     warnings.warn(
-        f"{len(all_found)} Weibulls have the mean and the spread of these "
-        "ages inside their windows, one of which lies inside another: this "
-        f"is the one with the highest likelihood, and the rest are {others}. "
-        "Use how='MLE', which compares them",
+        f"{len(all_found)} Weibulls were found with the mean and the spread "
+        "of these ages inside their windows, one of which lies inside "
+        "another: this is the one with the highest likelihood, and the other "
+        f"found {'is' if len(all_found) == 2 else 'ones are'} {others}. Use "
+        "how='MLE', which compares them",
         stacklevel=caller_stacklevel(),
     )
     return pairs[best], within[best].off

@@ -7488,9 +7488,6 @@ just_short = [
     "sp.Normal.fit([2.1, 3, 6, 9, 9.9], how=\"MOM\", tl=2, tr=10)",
 ]
 
-[row.proofs]
-existence = ["proofs/truncated: Theorem 2", "proofs/truncated: Theorem 7"]
-
 [[row]]
 section = "Other measures"
 models = "Weibull, LogNormal, LogLogistic, Gamma, Exponential, Rayleigh, with ``how=\"MOM\"`` and an offset"

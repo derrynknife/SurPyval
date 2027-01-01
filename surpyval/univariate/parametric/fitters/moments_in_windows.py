@@ -322,7 +322,8 @@ def _near(seen: Windows) -> float:
 class Widest(NamedTuple):
     """The law that the Weibulls with the mean of the ages tend to as their
     shape falls: a power ``x^(k - 1)`` of the age, or ``None`` if their spread
-    has no bound."""
+    has no bound. ``inf`` where the ages are so close to the ends of their
+    windows that the power was not found."""
 
     power: "float | None"
     spread: float
@@ -355,7 +356,6 @@ def widest(seen: Windows) -> Widest:
             step *= 2.0
             high += step
             if step > 1e12:
-                # (every unit failed at the end of its window)
                 return Widest(np.inf, 0.0)
     else:
         high, step = top, 1.0
@@ -393,6 +393,12 @@ _GATHERED = (
 )
 
 
+_AT_THE_ENDS = (
+    "every unit failed at the end of its window but for the last digits of "
+    "the ages"
+)
+
+
 def weibull_settled(seen: Windows) -> Settled:
     """Whether some Weibull has the mean and the mean square of the ages, each
     given its window (Theorems 37 and 38).
@@ -416,7 +422,9 @@ def weibull_settled(seen: Windows) -> Settled:
     """
     if seen.gathered:
         return Settled(False, _GATHERED, seen.ordered)
-    most = widest(seen).spread
+    power, most = widest(seen)
+    if power is not None and np.isinf(power):
+        return Settled(None, _AT_THE_ENDS, seen.ordered)
     near = _near(seen)
     if seen.spread < most * (1.0 - near):
         why = "some Weibull has the mean and the spread of the ages"
@@ -497,6 +505,31 @@ def within_reach(one: Solved) -> bool:
     [False, False, True]
     """
     return bool(np.finfo(float).tiny <= one.alpha < np.inf)
+
+
+def scale_is_settled(seen: Windows, beta: float) -> bool:
+    """Whether the ages tell, with digits to spare, if some Weibull of the
+    shape ``beta`` has their mean: where every window has an end that is so
+    if the power law of this shape has a larger one (Theorem 39), and the two
+    means can be equal but for their last digits.
+
+    Examples
+    --------
+    Three units whose ages add up to what the middles of their windows do:
+
+    >>> import numpy as np
+    >>> from surpyval.univariate.parametric.fitters.moments_in_windows import (
+    ...     scale_is_settled, windows_of,
+    ... )
+    >>> t = np.array([[0.7, 6.2], [2.2, 4.3], [2.3, 9.0]])
+    >>> scale_is_settled(windows_of([5.35, 2.85, 4.15], [1] * 3, t), 1.0)
+    False
+    >>> scale_is_settled(windows_of([5.25, 2.85, 4.15], [1] * 3, t), 1.0)
+    True
+    """
+    if not np.all(np.isfinite(seen.end)):
+        return True
+    return abs(_power_mean(seen, beta) - 1.0) > 1e-14
 
 
 def weibull_of_shape(seen: Windows, beta: float) -> "Solved | None":

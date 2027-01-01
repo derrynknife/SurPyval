@@ -181,6 +181,9 @@ def _by_density(
 
     size = np.where(np.isfinite(start), np.abs(start), 0.0)
     size = np.maximum(size, np.where(np.isfinite(end), np.abs(end), 0.0))
+    # (where the one end is at 0 that says nothing of how far the law goes)
+    one = np.where(np.isfinite(start), start, _some(end))
+    size = np.maximum(size, np.abs(one - at))
     # an end that is not there: as far as the density falls by 1e-17
     low, high = start.copy(), end.copy()
     for ends, other, sign in ((low, high, -1.0), (high, low, 1.0)):
