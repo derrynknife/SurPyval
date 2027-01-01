@@ -6994,3 +6994,13 @@ The rows of 2026-10-29 and 2026-10-30 that were still proposed were reviewed by 
 | A likelihood fit of a Weibull or LogLogistic with an offset looks over the offsets, all at once, and goes to a higher peak that it sees (`fitters/offset_higher_peak.py`). | wanted by the maintainer (1 Jan 2027: #2564) | The search stopped at the lower of two in silence. The full count (`highest_peak`) takes 0.3 s and more, so it stays on request; the look takes 10 to 20 ms. Of 17 data sets with two peaks or more, made for the purpose, the fit was short on 11, and after the look on none. | done |
 | The look is made in a bootstrap's refits too. | proposed | They are to do what the fit does. | done |
 | Nothing is claimed of it: the fit is a "local maximum" as before. | proposed | Two peaks between the same two offsets are not seen. | done |
+
+### Bounds that hold at least their level (2 Jan 2027)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| `method="guaranteed"` gives a Weibull a bound that holds the truth with at least its level, with any number of units. For the release after 0.37. | maintainer (1 Jan 2027) | No bound can hold exactly 95% for arbitrary data; one that holds at least 95% is possible, and a promise of some kind is wanted. | done |
+| It is the split likelihood ratio of Wasserman, Ramdas and Balakrishnan (2020), with five parts that take turns at judging and up to 20 deals, and the guesses of a part weighted over 49 points. | delegated | It asks nothing of the model or the number of units. With turns and a geometric mean the region is a likelihood-ratio region with a cut-off of its own, so its ends are found directly. Of 3, 5, 8 and 10 parts 5 gave the narrowest bounds, by a few per cent. | done |
+| It is never the default, and `"lr"` is as it was. | delegated | It is about twice as wide. | done |
+| A test that looks as if it was stopped at its last failure gets the bound with a warning. | delegated | The promise is not worked out there, and the data can't tell it from one stopped at that age. `"exact"` holds its level on such a test. | done |
+| Refused for now: truncation, an offset, a fixed parameter, weights, and the hazard rate, the density and the mean. | delegated | With truncation the region can be in several pieces, and the bound has to hold them all. Theorem 2 of `docs/proofs/guaranteed_bounds.rst` has truncated rows already. | open |
