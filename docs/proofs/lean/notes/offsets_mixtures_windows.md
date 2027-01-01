@@ -1,8 +1,6 @@
 # offsets_mixtures.rst: the best Weibull with a shape of 1 or more, in windows
 
-Read: not yet
-
-Families: Weibull
+Read: READY at 4e69bf3bbac799d3ce0b003d5503e578fb0aabcd
 
 The rows are for the section "The best Weibull with a shape of 1 or more, in windows": Theorems 11c to 11h. All of it is about exact numbers: no theorem here covers rounding, the search, or the order in
 which the program cuts its cells.

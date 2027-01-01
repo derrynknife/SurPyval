@@ -131,8 +131,9 @@ Checked by Lean, for any data of the kind named:
    * - Weibull with an offset
      - Any censoring, any truncation
      - How much better than the fit any other offset, scale and shape can be, with a shape
-       (beta) of 1 or more; or which limit is better than all of them. Where the first
-       failure is at a known age there is no best one of every shape
+       (beta) of 1 or more; or which limit is better than all of them. Some data seen through
+       windows are not settled, and the check says so. Where the first failure is at a known
+       age there is no best one of every shape
    * - Weibull, by product of spacings, ``how="MPS"``
      - Any censoring
      - Which data have exactly one best answer, and that it is then the only peak; and that a

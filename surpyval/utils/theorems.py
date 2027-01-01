@@ -819,6 +819,67 @@ _FROM_NOTES: "dict[str, dict[str, tuple[InLean, ...]]]" = {
             ),
         ),
     },
+    "proofs/offsets_mixtures": {
+        "Theorem 11c": (
+            _in_lean(
+                "explained_no_limit explained_climbs explained_limit_zero "
+                "top_reached_by top_reached_iff explained_any_shape "
+                "top_not_reached_any_shape likelihood_late_any_shape "
+                "ends_no_limit ends_climb",
+            ),
+        ),
+        "Theorem 11d": (
+            _in_lean(
+                "cell_ceiling cell_top_exists cell_can_hold "
+                "cell_with_numbers cell_ceiling_falling cell_ceiling_steps "
+                "hasGrad_F hasGrad_gradF slope_at_one hasGrad_S "
+                "second_along window_chi",
+            ),
+        ),
+        "Theorem 11e": (
+            _in_lean(
+                "chance_mono_start chance_mono_end chance_le_found "
+                "chance_le_alive exact_mono_start exact_le_without "
+                "own_le_hat row_le_changed chart_le_changed changed_is_sum "
+                "changed_smooth changed_concave chart_le_sum changed_curve "
+                "passed_can_hold end_own end_held stretchLog_eq "
+                "stretchLog_smooth stretchLog_grad stretchLog_second "
+                "stretch_second_all stretch_second_held passed_products "
+                "passed_bounds stretch_share_below stretch_bounded "
+                "stretch_is_log",
+            ),
+        ),
+        "Theorem 11f": (
+            _in_lean(
+                "sharp_ceiling row_below_line one_hazard_place "
+                "sharp_can_hold sharp_strip",
+            ),
+        ),
+        "Theorem 11g": (
+            _in_lean(
+                "corner_exact_start corner_exact_entry corner_range "
+                "corner_range_le_zero corner_sum corner_falls "
+                "corner_running corner_multiplier corner_found_and_running "
+                "late_bound late_smooth late_concave late_is_sum late_curve "
+                "rateGap_eq rateGap_zero rateGap_tendsto settled_late "
+                "settled_late_ceiling late_can_hold",
+            ),
+        ),
+        "Theorem 11h": (
+            _in_lean(
+                "best_by_cells best_by_cells_within best_by_cells_all "
+                "best_by_cells_all_within likelihood_late likelihood_limit "
+                "window_has_chance settled_can_hold settled_large "
+                "settled_cell settled_cell_ceiling settled_cell_falling "
+                "settled_cell_steps scale_names settled_rate_ceiling "
+                "settled_rate_falling settled_rate_steps settled_corner_sum "
+                "settled_corner settled_late settled_late_ceiling "
+                "settled_late_falling settled_late_steps gumbel_edge "
+                "exponential_edge power_edge growth_edge level_edge "
+                "edge_within exponential_edge_falls",
+            ),
+        ),
+    },
     "proofs/other_measures": {
         "Theorem 34": (
             _in_lean(

@@ -6,13 +6,14 @@ Proofs: Offsets, a Known Hazard Ratio, Mixtures and a Cured Share
 .. What Lean has, written by scripts/proof_record.py: edit LEAN in
    surpyval/utils/theorems.py
 
-**Checked by Lean in part.** In Lean: Theorems 8a, 11a and 11b. In Lean with limits:
-Theorem 1 (for ``Weibull``, left out: (b)); Theorem 2a (for ``Exponential``); Theorem 5
-(for ``Weibull``); Theorem 8 (for ``Weibull``); Theorem 9 (for ``Weibull``); Theorem 9a
-(for ``Weibull``); Theorem 9b (for ``Weibull``); Theorem 10 (for ``Weibull``); Theorem
-10a (for ``Weibull``); Theorem 10b (for ``Weibull``); Theorem 11 (for ``Weibull``).
-Everything else is worked out here, and Lean has not checked it, also where this page
-calls it proven. :doc:`/What Is Proven` says what the difference is.
+**Checked by Lean in part.** In Lean: Theorems 8a, 11a, 11b, 11c, 11d, 11e, 11f, 11g and
+11h. In Lean with limits: Theorem 1 (for ``Weibull``, left out: (b)); Theorem 2a (for
+``Exponential``); Theorem 5 (for ``Weibull``); Theorem 8 (for ``Weibull``); Theorem 9
+(for ``Weibull``); Theorem 9a (for ``Weibull``); Theorem 9b (for ``Weibull``); Theorem
+10 (for ``Weibull``); Theorem 10a (for ``Weibull``); Theorem 10b (for ``Weibull``);
+Theorem 11 (for ``Weibull``). Everything else is worked out here, and Lean has not
+checked it, also where this page calls it proven. :doc:`/What Is Proven` says what the
+difference is.
 
 .. (the end of what Lean has)
 
