@@ -71,7 +71,8 @@ _AT_ONCE = 60_000
 #: the cells do, as multiples of about the best one at each offset
 _STRIPS = np.array([1, 0.85, 0.7, 0.55, 0.4, 0.28, 0.18, 0.1, 0.05, 0.02, 0])
 _SHAPES = np.array([0, 0.5, 0.8, 1.25, 1.8])
-_PAST = np.array([2.5, 3.5, 5, 7.5, 12, 20, 40, 100, 300, 1e3, 1e4])
+#: How far beyond the last of these it may take until no shape is as good
+_PAST = np.array([0.7, 1.7, 3.2, 5.7, 10, 18, 38, 98, 300, 1e3, 1e4])
 
 
 class WindowsBest(NamedTuple):
@@ -440,7 +441,7 @@ class _Walk:
         """The slope and the second derivatives of the log-likelihood at the
         best scale, in ``s`` and ``c``, in plain numbers."""
         one = np.ones_like(s)
-        cells = Cells(s, s, s, c, c, c, one, 0 * one)
+        cells = Cells(s, s, s, c, c, c, one, 0 * one, 0 * one, 0 * one)
         found = self.ceiling(cells, follow=True)
         D = np.stack([v.mid for v in found.slopes], -1)
         ss, se, ee = (v.mid for v in found.bends)
@@ -525,6 +526,8 @@ class _Walk:
             e * one,
             (line - turn * s) * one,
             turn * one,
+            0 * one,
+            0 * one,
         )
         up = np.minimum(box.A + turn * box.s1, box.A + turn * box.s2) > 0
         box = box.pick(up)
@@ -541,7 +544,7 @@ class _Walk:
     ) -> "Array | None":
         """Cells that together with the box about the best, and the shapes
         past theirs, are every offset and every shape: a row each, of ``s1, s2,
-        e1, e2, A, B``."""
+        e1, e2, A, B, C, D``."""
         box = self._about(s, c, target)
         edges = self.end * (1 - _STRIPS)
         if box is not None:
@@ -549,32 +552,65 @@ class _Walk:
             edges = edges[(edges < b1) | (edges > b2)]
             edges = np.unique([*edges, b1, b2, 0.0, self.end])
         s1, s2 = edges[:-1], edges[1:]
-        L = np.interp(edges, self.grid, self.ridge)
-        B = (L[1:] - L[:-1]) / (s2 - s1)
-        A = L[:-1] - B * s1
+        line = np.interp(0.5 * (s1 + s2), self.grid, self.ridge)
+        A, B = self._lines(s1, s2, line, 1.0)
         mid = np.zeros(s1.size, bool)
         if box is not None:
             mid = (s1 >= b1) & (s2 <= b2)
             A[mid], B[mid] = box[1]
-        past = self._past(s1, s2, A, B, target)
+        # (the cells of larger shapes follow lines of their own)
+        low = [_SHAPES] * s1.size
+        if box is not None:
+            around = np.unique([0.0, 0.6 * e1, e1, e2, 1.6 * e2])
+            low = [around if k else _SHAPES for k in mid]
+        last = np.array([v[-1] for v in low])
+        C, D = last * A, last * B
+        A_, B_ = self._lines(s1, s2, line, 8.0)
+        # (C and D are rounded: the cells before go on to where they begin)
+        joint = [
+            ((Iv(C) + Iv(D) * Iv(v)) / (Iv(A) + Iv(B) * Iv(v))).hi
+            for v in (s1, s2)
+        ]
+        low = [
+            np.append(e[:-1], max(e[-1], one, two))
+            for e, one, two in zip(low, *joint)
+        ]
+        past = self._past(s1, s2, (A_, B_, C, D), target)
         if past is None:
             return None
         out = []
         for i in range(s1.size):
-            e = _SHAPES
-            if mid[i]:
-                e = np.array([0.0, 0.6 * e1, e1, e2, 1.6 * e2])
-            more = e[-1] * 2.0 ** np.arange(1, np.log2(past[i] / e[-1] + 1))
-            e = np.append(e, more)
-            e = np.unique(np.append(e[e < past[i]], past[i]))
-            for k in range(e.size - 1):
-                if mid[i] and e[k] == e1:
-                    continue
-                out.append((s1[i], s2[i], e[k], e[k + 1], A[i], B[i]))
+            for e, line in (
+                (low[i], (A[i], B[i], 0.0, 0.0)),
+                (_doubled(past[i]), (A_[i], B_[i], C[i], D[i])),
+            ):
+                for k in range(e.size - 1):
+                    if mid[i] and line[2] == 0 and e[k] == e1:
+                        continue
+                    out.append((s1[i], s2[i], e[k], e[k + 1], *line))
         return np.array(out)
 
+    def _lines(
+        self, s1: Array, s2: Array, c: Array, times: float
+    ) -> "tuple[Array, Array]":
+        """The lines that the cells of some strips follow, through ``c`` in the
+        middle of each: those on which the hazard grows at the same rate at the
+        place where the law of ``times`` that ``c`` has its failures, at the
+        best scale. All that is near there changes little along them."""
+        ages = self.rows.d.mid[self.rows.first :]
+        s = 0.5 * (s1 + s2)
+        _, a, none = self.plain.at(s, times * c)
+        b = times * c + s
+        with np.errstate(all="ignore"):
+            y = (np.log(b) - a) / b
+            place = np.where(s * y > 1e-9, np.expm1(s * y) / s, y)
+        place = np.where(none | np.isnan(place), ages[-1], place)
+        place = np.clip(place, np.mean(ages[:2]), ages[-1])
+        A = c / (1.0 + s * place)
+        return A, A * place
+
     def _past(
-        self, s1: Array, s2: Array, A: Array, B: Array, target: float
+        self, s1: Array, s2: Array, line: "tuple[Array, ...]", target: float
     ) -> "Array | None":
         """For each strip an ``e`` past which no shape is above ``target``."""
         out = np.zeros(s1.size)
@@ -583,8 +619,9 @@ class _Walk:
             if not k.size:
                 break
             # (b is linear in s on a strip: least at one of its ends)
+            A, B, C, D = (Iv(v[k]) for v in line)
             ends = [
-                (Iv(v[k]) + e * (Iv(A[k]) + Iv(B[k]) * Iv(v[k]))).lo
+                (Iv(v[k]) + C + D * Iv(v[k]) + e * (A + B * Iv(v[k]))).lo
                 for v in (s1, s2)
             ]
             least = np.minimum(*ends)
@@ -606,28 +643,31 @@ class _Walk:
         while len(cells):
             if (self.cells + len(cells)) * size > work:
                 return np.inf
-            s1, s2, e1, e2, A, B = cells.T
-            box = Cells(s1, s2, 0.5 * (s1 + s2), e1, e2, 0.5 * (e1 + e2), A, B)
+            s1, s2, e1, e2, *line = cells.T
+            box = Cells(
+                s1, s2, 0.5 * (s1 + s2), e1, e2, 0.5 * (e1 + e2), *line
+            )
             at = np.minimum(box.s, self.last), box.c
             value = self.plain.at(*at)[0]
             top = int(np.argmax(value))
             if value[top] > target:
                 return float(at[0][top]), float(at[1][top])
-            most, by_s, by_e = self._tops(box)
+            most, by_s, by_e, near = self._tops(box)
             keep = ~(most <= target)
             cells = _cut(
                 cells[keep],
                 by_s[keep],
                 by_e[keep],
-                most[keep] - target,
+                np.where(near[keep] > 0, most[keep] - target, np.inf),
                 self.end,
             )
         return target
 
-    def _tops(self, box: Cells) -> "tuple[Array, Array, Array]":
-        """The most on each cell, and how much of it each side adds."""
-        out = np.full((3, box.size), np.inf)
-        level = (box.s1 == 0) & (box.e1 == 0)
+    def _tops(self, box: Cells) -> Array:
+        """The most on each cell, how much of it each side adds, and whether
+        the best scale is near."""
+        out = np.full((4, box.size), np.inf)
+        level = (box.s1 == 0) & (box.e1 == 0) & (box.C == 0)
         if self.from_start and np.any(level):
             self.cells += int(np.sum(level))
             out[0, level] = corner(self.rows, box.pick(level))
@@ -642,14 +682,23 @@ class _Walk:
                 found = self.ceiling(box.pick(some), corner=is_corner)
                 out[0, some] = found.top
                 out[1, some], out[2, some] = found.by_s, found.by_e
-        return out[0], out[1], out[2]
+                out[3, some] = found.near
+        return out
+
+
+def _doubled(last: float) -> Array:
+    """From 0 to ``last``, by steps that double."""
+    steps = np.array([0.0, 0.7, 1.7, 3.2])
+    more = steps[-1] * 2.0 ** np.arange(1, 1 + max(np.log2(last), 0))
+    steps = np.append(steps, more)
+    return np.append(steps[steps < last], last)
 
 
 def _cut(
     cells: Array, by_s: Array, by_e: Array, over: Array, end: float
 ) -> Array:
     """The cells in two, across the side that adds more to what they can be,
-    or in four."""
+    or in four where each side alone adds much of what they are ``over``."""
     s1, s2, e1, e2 = cells.T[:4]
     known = np.isfinite(by_s) & np.isfinite(by_e)
     wide = (s2 - s1) / (end - s1) > (e2 - e1) / (e2 + 0.3)

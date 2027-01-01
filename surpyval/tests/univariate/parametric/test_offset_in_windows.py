@@ -184,7 +184,10 @@ def test_no_law_on_a_cell_is_above_its_ceiling(seed):
     A, B = 10 ** rng.uniform(-0.5, 1, size), rng.uniform(0, 1, size) / end
     e1 = rng.uniform(0, 1.5, size)
     e2 = e1 + 10 ** rng.uniform(-3, -0.5, size)
-    cells = Cells(s1, s2, (s1 + s2) / 2, e1, e2, (e1 + e2) / 2, A, B)
+    more = np.random.default_rng(1150 + seed)
+    C = np.where(more.random(size) < 0.5, 0.0, more.uniform(0, 15, size))
+    D = C * more.uniform(-0.8, 1.5, size) / end
+    cells = Cells(s1, s2, (s1 + s2) / 2, e1, e2, (e1 + e2) / 2, A, B, C, D)
     shown = 0
     for rate in (False, True):
         found = ceiling(read, cells, rate)
@@ -192,8 +195,8 @@ def test_no_law_on_a_cell_is_above_its_ceiling(seed):
             shown += 1
             s = rng.uniform(s1[i], s2[i], 4)
             e = np.array([e1[i], e2[i], *rng.uniform(e1[i], e2[i], 2)])
-            points = zip(s, e * (A[i] + B[i] * s))
-            holds(rows, read, found.top[i], points)
+            c = C[i] + D[i] * s + e * (A[i] + B[i] * s)
+            holds(rows, read, found.top[i], zip(s, c))
     assert shown >= 8
 
 
@@ -219,7 +222,7 @@ def test_no_law_is_above_the_ceilings_at_the_edges(seed):
     none, one = np.zeros(size), np.ones(size)
     s2 = 10 ** rng.uniform(-3, -0.3, size) * read.end
     e2 = 10 ** rng.uniform(-3, 0, size)
-    cells = Cells(none, s2, s2 / 2, none, e2, e2 / 2, one, none)
+    cells = Cells(none, s2, s2 / 2, none, e2, e2 / 2, one, none, none, none)
     if np.any(np.isneginf(low) & (exact | np.isfinite(p))):
         top = corner(read, cells)
     else:
@@ -251,7 +254,9 @@ def test_a_corner_where_the_offset_passes_an_entry_has_a_ceiling_that_holds():
         none, one = np.zeros(size), np.ones(size)
         s2 = 10 ** rng.uniform(-1.2, -0.02, size) * read.end
         e2 = 10 ** rng.uniform(-3, -0.3, size)
-        cells = Cells(none, s2, s2 / 2, none, e2, e2 / 2, one, none)
+        cells = Cells(
+            none, s2, s2 / 2, none, e2, e2 / 2, one, none, none, none
+        )
         top = ceiling(read, cells, True, corner=True).top
         for i in np.flatnonzero(np.isfinite(top)):
             passed += bool(1 + s2[i] * read.d.lo[0] < 0)

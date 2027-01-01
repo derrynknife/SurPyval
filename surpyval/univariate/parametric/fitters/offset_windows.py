@@ -163,8 +163,8 @@ def read_rows(
 
 class Cells(NamedTuple):
     """Cells of the offset and the shape: ``s`` from ``s1`` to ``s2``, and ``c
-    = e (A + B s)`` with ``e`` from ``e1`` to ``e2``. Each is looked at from
-    the point ``s, e`` in it. Columns of one length."""
+    = (C + D s) + e (A + B s)`` with ``e`` from ``e1`` to ``e2``. Each is
+    looked at from the point ``s, e`` in it. Columns of one length."""
 
     s1: Array
     s2: Array
@@ -174,6 +174,8 @@ class Cells(NamedTuple):
     e: Array
     A: Array
     B: Array
+    C: Array
+    D: Array
 
     def pick(self, keep: Any) -> "Cells":
         """Some of them."""
@@ -187,7 +189,8 @@ class Cells(NamedTuple):
     @property
     def c(self) -> Array:
         """``c`` at the points, in plain numbers."""
-        return self.e * (self.A + self.B * self.s)
+        line = self.A + self.B * self.s
+        return np.maximum(self.C + self.D * self.s + self.e * line, 0.0)
 
 
 # -- averages of a power and of an exponential, and their derivatives ---------
@@ -396,13 +399,18 @@ class _Frame:
         near = 1.0 + u2.lo < _NEAR * (1.0 + u1.hi)
         self.passing = near & ~self.past
         A, turn = Iv(cells.A)[:, None], Iv(cells.B)[:, None]
-        #: ``c = e L``, with the slope of ``L`` in ``s``; ``b = c + s``
+        #: The slope of ``c`` in ``e``, with its own in ``s``; ``b = c + s``
         self.L, self.turn = _hull(A + turn * Iv(s1), A + turn * Iv(s2)), turn
         self.L_at = A + turn * Iv(s)
+        low, rise = Iv(cells.C)[:, None], Iv(cells.D)[:, None]
+        base = _hull(low + rise * Iv(s1), low + rise * Iv(s2))
         self.e = Iv(cells.e1[:, None], cells.e2[:, None])
         self.e_at = Iv(cells.e[:, None])
-        self.c = (self.e * self.L).clip(low=0.0)
-        self.c_at = self.e_at * self.L_at
+        self.c = (base + self.e * self.L).clip(low=0.0)
+        self.c_at = (low + rise * Iv(s) + self.e_at * self.L_at).clip(low=0.0)
+        #: The slope of ``c`` in ``s``
+        self.c_s = rise + self.e * turn
+        self.c_s_at = rise + self.e_at * turn
         self.b, self.b_at = self.c + Iv(s1, s2), self.c_at + Iv(s)
         #: The shape less 2, and the ages that units entered at whose hazard
         #: has a second derivative as the offset passes them: those before the
@@ -492,8 +500,8 @@ def _logs(f: _Frame, mid: bool, hi: Array, gap: _Ys, whole: Array) -> _Logs:
     their ends; from the start where ``whole``. The scale is the log of the
     multiplier of ``H``, or, for a frame with ``rate``, that of the hazard."""
     at = f.y_of(f.middle if mid else f.whole, hi)
-    b, e, L = (f.b_at, f.e_at, f.L_at) if mid else (f.b, f.e, f.L)
-    b_s = 1.0 + e * f.turn
+    b, L = (f.b_at, f.L_at) if mid else (f.b, f.L)
+    b_s = 1.0 + (f.c_s_at if mid else f.c_s)
     size = choose(whole, _ONE, gap.y)
     w = b * size
     none = Iv(np.zeros_like(w.lo))
@@ -557,7 +565,7 @@ def _soft(
     W = Iv(np.where(use, np.maximum(W.lo, 0.0), 0.5), np.where(use, W.hi, 1.0))
     over = s.inverse()
     at = f.y_of(f.whole, hi)
-    b, L, b_s = f.b, f.L, 1.0 + f.e * f.turn
+    b, L, b_s = f.b, f.L, 1.0 + f.c_s
     # W log W, which falls up to 1/e and rises from there
     log_W = iv_log(W)
     ends = [Iv(x) * iv_log(Iv(x)) for x in (np.fmax(W.lo, 1e-300), W.hi)]
@@ -841,13 +849,15 @@ def _plane(
 class Found(NamedTuple):
     """Of each cell: what the log-likelihood is at its point, the most
     anywhere on it, and about how much of the difference comes of the width
-    in ``s`` and in ``e``; the log of the scale that it was looked at with,
-    and the slopes and second derivatives along the plane."""
+    in ``s`` and in ``e``; whether the best scale is shown to be near the one
+    that it was looked at with, whose log is next; and the slopes and second
+    derivatives along the plane."""
 
     at: Iv
     top: Array
     by_s: Array
     by_e: Array
+    near: Array
     a: Array
     slopes: "tuple[Iv, Iv]"
     bends: "tuple[Iv, Iv, Iv]"
@@ -945,36 +955,103 @@ def _ceiling(
         x[4] + added(z * (se + R.se), eta * R.se + two * se),
         x[5] + added(z * (ee + R.ee), eta * R.ee + two * ee),
     )
+    # (without what is a square times a number below 0: on a wide cell that
+    # is a large number of either sign, taken entry by entry)
+    seen = np.zeros_like(t.n)
+    seen[:, t.windows] = 1.0
+    two_ = two * Iv(seen)
+    K_ = (
+        x[3] + added(z * R.ss, eta * R.ss + two_ * ss),
+        x[4] + added(z * R.se, eta * R.se + two_ * se),
+        x[5] + added(z * R.ee, eta * R.ee + two_ * ee),
+    )
     S_s, S_e = added(z * g_s, two * g_s), added(z * g_e, two * g_e)
     all_S = S + S_s * ds + S_e * de
     bend, far = _least_bend(f, t, z, np.maximum(all_S.hi, -all_S.lo))
-    step = _Steps(ds, de, (D_s, D_e), K)
     close = np.maximum(all_S.hi, -all_S.lo) <= far * bend
     close |= (far >= 1.0) & (all_S.hi <= far * bend)
     close &= bend > 0
     mu = Iv(np.where(close, bend, 1.0))
     gain = (S.size, S_s.size, S_e.size)
-    top = np.where(close, (value + step.most(*gain, mu)).hi, np.inf)
-    # (or, where the scale is above its best all over, by its slope)
+    steps = [_Steps(ds, de, (D_s, D_e), k) for k in (K, K_)]
+    most = [(value + v.most(*gain, mu)).hi for v in steps]
+    top = np.where(close, np.fmin(*most), np.inf)
+    # (or by the slope in the scale: where it falls all over, by what it is;
+    # else, where the best scale is not shown to be near, by what it is at
+    # some multiples of this one)
     none = np.zeros_like(top)
+    plain = np.fmin(*(v.most(none, none, none, _ONE).hi for v in steps))
     back = Iv(np.fmax(-all_S.lo, 0.0))
-    other = (value + step.most(none, none, none, _ONE) + back).hi
-    top = np.minimum(top, np.where(all_S.hi <= 0, other, np.inf))
+    other = (value + Iv(plain) + back).hi
+    top = np.fmin(top, np.where(all_S.hi <= 0, other, np.inf))
+    k = np.flatnonzero(~close[:, 0] & ~bad)
+    if k.size:
+        more = Iv(_gain(rows, t, z[k], all_S[k], k))
+        top[k] = np.fmin(top[k], (value[k] + Iv(plain[k]) + more).hi)
     top = np.where(np.isnan(top) | bad[:, None], np.inf, top)
     by = []
     for D, k, w, bent in ((D_s, K[0], ds, S_s), (D_e, K[2], de, S_e)):
         h = np.maximum(-w.lo, w.hi)
         less = D.size * h + 0.5 * np.maximum(k.hi, 0.0) * h**2
-        by.append(less + 0.5 * (bent.size * h) ** 2 / np.maximum(bend, 1e-300))
+        # (where the scale's best is not known to be near, by its slope)
+        gain = 0.5 * (bent.size * h) ** 2 / np.maximum(bend, 1e-300)
+        by.append(less + np.where(close, gain, bent.size * h))
     return Found(
         value[:, 0],
         top[:, 0],
         by[0][:, 0],
         by[1][:, 0],
+        close[:, 0],
         a.lo[:, 0],
         (D_s[:, 0], D_e[:, 0]),
         (K[0][:, 0], K[1][:, 0], K[2][:, 0]),
     )
+
+
+#: The multiples of the scale at which :func:`_gain` looks at the slope
+_ABOVE = np.array([1, 1.2, 1.5, 2, 3, 5, 10, 30, 200, 1e4, 1e7])
+_UNDER = np.array([1, 0.8, 0.6, 0.4, 0.2, 0.05, 0])
+
+
+def _gain(
+    rows: WindowRows, t: _Terms, z: Iv, all_S: Iv, cells: Array
+) -> Array:
+    """The most that any scale adds to what the plane's gives, on cells where
+    the stretches have the hazards ``z`` and ``all_S`` is the slope in the
+    scale (Theorem 11d (c)). That slope falls as the scale grows: between two
+    multiples of it, it is at most what it is at the lower one."""
+    n = t.n[cells]
+    failed = float(np.sum(rows.nx))
+    before, across, windows = (
+        Iv(n[:, k]) for k in (t.before, t.across, t.windows)
+    )
+
+    def slope(x: float, up: bool) -> Iv:
+        """``x`` times it: bounded from above for ``up``, else from below."""
+        v = x * z
+        low, high = (v.lo, v.hi) if up else (v.hi, v.lo)
+        out = _sum(-(before * Iv(low[:, t.before])))
+        out = out + _sum(across * _eta_at(low[:, t.across]))
+        return out - _sum(windows * _eta_at(high[:, t.windows])) + failed
+
+    def added(multiples: Array, up: bool) -> Array:
+        total = np.zeros((cells.size, 1))
+        open_ = np.ones((cells.size, 1), bool)
+        for k, x in enumerate(multiples[:-1]):
+            if up:
+                S = slope(x, True).hi
+                S = np.fmin(S, all_S.hi) if k == 0 else S
+            else:
+                S = -slope(x, False).lo
+                S = np.fmin(S, -all_S.lo) if k == 0 else S
+            open_ &= ~(S <= 0)
+            if not np.any(open_):
+                return total
+            step = Iv(abs(multiples[k + 1] - x)) / Iv(x)
+            total = np.where(open_, (Iv(total) + Iv(S) * step).hi, total)
+        return np.where(open_ & up, np.inf, total)
+
+    return np.maximum(added(_ABOVE, True), added(_UNDER, False))
 
 
 def _at_known_ages(
@@ -990,10 +1067,10 @@ def _at_known_ages(
     at, all_ = f.y_of(f.middle, r.x), f.y_of(f.whole, r.x)
     y, y1 = _sum(nx * at.y), _sum(nx * at.one)
     Y, Y1, Y2 = (_sum(nx * v) for v in all_)
-    bent = f.e * f.turn
+    bent = f.c_s
     out = [
         N * a + f.c_at * y,
-        N * a_s + f.e_at * f.turn * y + f.c_at * y1,
+        N * a_s + f.c_s_at * y + f.c_at * y1,
         N * a_e + f.L_at * y,
         2.0 * bent * Y1 + f.c * Y2,
         f.turn * Y + f.L * Y1,
@@ -1002,7 +1079,7 @@ def _at_known_ages(
     if rate:
         return tuple(out)
     over, over_at = f.b.inverse(), f.b_at.inverse()
-    b_s, b_s_at = 1.0 + bent, 1.0 + f.e_at * f.turn
+    b_s, b_s_at = 1.0 + bent, 1.0 + f.c_s_at
     return (
         out[0] + N * iv_log(f.b_at),
         out[1] + N * (b_s_at * over_at),

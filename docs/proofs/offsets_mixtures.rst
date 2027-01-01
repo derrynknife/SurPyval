@@ -1346,8 +1346,8 @@ in* :math:`s` *for every* :math:`d \neq 0`. The *log of a stretch* from :math:`l
     \zeta = b\, y(t) + \log(1 - e^{-w}) , \qquad \text{and } b\, y(t) \text{ from the start, } H(l) = 0 .
 
 *The functions in it.* With :math:`z > 0` let :math:`\eta(z) = z / (e^z - 1)`, which falls from 1 to 0,
-:math:`\eta_2(z) = \eta (1 - z - \eta)` and :math:`\chi(z) = 1 - ((z / 2) / \sinh(z / 2))^2`, which rises from 0
-to 1. The derivative of :math:`\log(1 - e^{-z})` in :math:`\log z` is :math:`\eta`, that of :math:`\eta` is
+:math:`\eta_2(z) = \eta (1 - z - \eta)`, which is below 0 as :math:`(1 - z) e^z < 1`, and
+:math:`\chi(z) = 1 - ((z / 2) / \sinh(z / 2))^2`, which rises from 0 to 1. The derivative of :math:`\log(1 - e^{-z})` in :math:`\log z` is :math:`\eta`, that of :math:`\eta` is
 :math:`\eta_2`, and
 
 .. math::
@@ -1369,7 +1369,7 @@ to 1. The derivative of :math:`\log(1 - e^{-z})` in :math:`\log z` is :math:`\et
 :math:`D = \nabla F(\omega^0)`, :math:`S_0 = S(\omega^0)`, *and* :math:`\delta = \omega - \omega^0`. *Let*
 :math:`\mathcal K` *be a set of symmetric matrices (an interval for each entry), so that along every segment in*
 :math:`\Omega` *with the direction* :math:`\delta` *the second derivative of* :math:`F` *is, at all but finitely
-many points, a* :math:`\delta^{\mathsf T} K \delta` *with* :math:`K \in \mathcal K`. *Let*
+many points, at most a* :math:`\delta^{\mathsf T} K \delta` *with* :math:`K \in \mathcal K`. *Let*
 :math:`|\partial S / \partial \omega_i| \le \kappa_i` *on* :math:`\Omega`. *Let* :math:`\mu > 0` *and*
 :math:`\rho > 0` *be such that* :math:`- \partial^2 f / \partial x^2 \ge \mu` *for every*
 :math:`\omega \in \Omega` *and* :math:`x > 0` *with* :math:`|x - 1| \le \rho`.
@@ -1385,7 +1385,18 @@ many points, a* :math:`\delta^{\mathsf T} K \delta` *with* :math:`K \in \mathcal
 *(b) If* :math:`S \le 0` *on* :math:`\Omega`, *then*
 :math:`f(\omega, x) \le F(\omega^0) + \max_{\omega, K} \{ D \cdot \delta + \tfrac12 \delta^{\mathsf T} K \delta \} + \max_\Omega (- S)`.
 
-*(c) The derivatives in it are, with* :math:`z_j = e^{\zeta_j}`, *sums over* :math:`j` *of* :math:`n_j` *times:
+*(c) Let* :math:`1 = x_0 < x_1 < \dots < x_m` *and* :math:`1 = y_0 > y_1 > \dots > y_k = 0`, *and let*
+:math:`u_i \ge 0` *be at least* :math:`x \, \partial f / \partial x` *at* :math:`x = x_i` *and*
+:math:`v_i \ge 0` *at least* :math:`- x \, \partial f / \partial x` *at* :math:`x = y_i`, *for every*
+:math:`\omega \in \Omega`. *If* :math:`\partial f / \partial x \le 0` *at* :math:`x_m` *on* :math:`\Omega`,
+*then*
+
+.. math::
+
+    f(\omega, x) \le F(\omega^0) + \max_{\omega, K} \left\{ D \cdot \delta + \tfrac12 \delta^{\mathsf T} K \delta \right\}
+    + \max \left\{ \sum_{i < m} u_i \frac{x_{i + 1} - x_i}{x_i}, \; \sum_{i < k} v_i \frac{y_i - y_{i + 1}}{y_i} \right\} .
+
+*(d) The derivatives in it are, with* :math:`z_j = e^{\zeta_j}`, *sums over* :math:`j` *of* :math:`n_j` *times:
 for* :math:`T = - z`, :math:`- z \nabla \zeta` *in* :math:`\nabla F`,
 :math:`- z (\nabla \zeta \nabla \zeta^{\mathsf T} + \zeta'')` *in* :math:`F''`, :math:`- z` *in* :math:`S` *and*
 :math:`- z \nabla \zeta` *in* :math:`\nabla S`; *for* :math:`T = \log(1 - e^{-z})`, :math:`\eta \nabla \zeta`,
@@ -1405,10 +1416,20 @@ after :math:`1 + \rho`, nor is it above :math:`g(1)` before 1. If :math:`S < 0` 
 after 1. Before 1, either :math:`\rho \ge 1`, and all :math:`x \in (0, 1)` are within :math:`\rho`; or
 :math:`g'(1 - \rho) \ge S + \mu \rho \ge 0`, and :math:`g` is no higher before :math:`1 - \rho` than there. (b)
 As :math:`g` is concave, :math:`g(x) \le g(1) + S (x - 1)`, which is at most :math:`g(1) - S` for :math:`x > 0`
-and :math:`S \le 0`. (c) is the chain rule, with what is said of :math:`\eta` above. :math:`\blacksquare`
+and :math:`S \le 0`. (c) Between :math:`x_i` and :math:`x_{i + 1}` the slope :math:`g'` is at most that at
+:math:`x_i`, which is at most :math:`u_i / x_i`, so :math:`g` gains at most
+:math:`u_i (x_{i + 1} - x_i) / x_i` there, and nothing after :math:`x_m`. Going down from :math:`y_i` to
+:math:`y_{i + 1}`, :math:`- g'` is at most that at :math:`y_i`. So :math:`g(x) - g(1)` is at most the one sum
+for :math:`x > 1` and the other for :math:`x < 1`. (d) is the chain rule, with what is said of :math:`\eta`
+above. :math:`\blacksquare`
 
-*How it is used.* A cell is :math:`s_1 \le s \le s_2`, :math:`e_1 \le e \le e_2`, with :math:`c = e (A + B s)`,
-:math:`A + B s \ge 0` there, and :math:`\omega = (s, e)`. The scale is :math:`e^a = x \, e^{P(\omega)}` for a
+*How it is used.* A cell is :math:`s_1 \le s \le s_2`, :math:`e_1 \le e \le e_2`, with
+:math:`c = C + D s + e (A + B s)`, where :math:`C + D s` and :math:`A + B s` are at least 0 there, and
+:math:`\omega = (s, e)`. The lines :math:`C + D s` and :math:`A + B s` can be any: those on which the likely laws
+of a strip lie take the fewest cells. In :math:`F''` the terms
+:math:`- z \nabla \zeta \nabla \zeta^{\mathsf T}` and, for an age in a stretch,
+:math:`\eta_2 \nabla \zeta \nabla \zeta^{\mathsf T}` are a square times a number of at most 0 along any
+direction, so they can also be left out of :math:`\mathcal K`; the lower of the two ceilings is taken. The scale is :math:`e^a = x \, e^{P(\omega)}` for a
 plane :math:`P(\omega) = a_0 + a_s s + a_e e`, *any* plane: the theorem is true of each, and the one that
 follows the best scale to first order gives a low ceiling. So :math:`e^{\zeta_j}` of the theorem is :math:`e^P`
 times a stretch, and :math:`\varphi = \sum n (P + \log b + c\, y(x))` over the exact rows. :math:`\ell` is
