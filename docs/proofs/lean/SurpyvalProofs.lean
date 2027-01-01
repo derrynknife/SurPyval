@@ -157,6 +157,10 @@ import SurpyvalProofs.OffsetKinkCells
 import SurpyvalProofs.OffsetVerified
 import SurpyvalProofs.MeasureFiveSteps
 import SurpyvalProofs.MeasureMoments
+import SurpyvalProofs.MeasureMomentsOffset
+import SurpyvalProofs.MeasureMomentsOffsetGumbel
+import SurpyvalProofs.MeasureMomentsOffsetExamples
+import SurpyvalProofs.MeasureMomentsOffsetOthers
 import SurpyvalProofs.MeasureOffset
 import SurpyvalProofs.MeasureOffsetCeiling
 import SurpyvalProofs.MeasureOffsetFew
