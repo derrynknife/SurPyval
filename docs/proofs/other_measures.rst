@@ -1769,7 +1769,9 @@ of their window:*
    :math:`\rho_i / \sigma_i`, *and the second falls as* :math:`\beta` *rises; without an end it
    rises with* :math:`h \rho_i`. *And with* :math:`h` *held it rises with* :math:`\rho_i` *and falls as*
    :math:`\sigma_i` *rises. So over a rectangle
-   of* :math:`(h, \beta)` *it lies between two numbers* :math:`l_i \le u_i` *worked out at its corners, and*
+   of* :math:`(h, \beta)` *it lies between two numbers* :math:`l_i \le u_i`: *in the first case its values at two
+   corners, and else what numbers between which* :math:`\rho_i`, :math:`\sigma_i` *and* :math:`\rho_i / \sigma_i`
+   *lie over the side of* :math:`\beta` *give with the two ends of the side of* :math:`h`. *And*
 
    .. math::
 
@@ -1787,10 +1789,22 @@ of their window:*
 
    *with the slopes at* :math:`c`, :math:`v^+ = \max(v, 0)` *and* :math:`v^- = \max(-v, 0)`.
 3. *Let rectangles of* :math:`(h, \beta)`, *and for both large of* :math:`m` *and*
-   :math:`\beta`, *cover all members and limits, and let* :math:`S` *be at least* :math:`f` *on each,
-   by 1 or 2. Then no member has an* :math:`S` *below* :math:`f`. *If the best member met is within*
-   :math:`\varepsilon` *of it, it is within* :math:`\varepsilon` *of the best there is; and if* :math:`f`
-   *is above the* :math:`S` *of a limit that was met, there is no best answer.*
+   :math:`\beta`, *cover all members, and let* :math:`S` *be at least* :math:`f` *on each,
+   by 1 or 2. Then no member has an* :math:`S` *below* :math:`f`, *and a member within*
+   :math:`\varepsilon` *of* :math:`f` *is within* :math:`\varepsilon` *of the best there is. Let them cover all but
+   a part* :math:`K`. *If* :math:`K` *is a closed rectangle of* :math:`h \ge 0` *and* :math:`\beta \ge 0`, *and holds a member with an*
+   :math:`S` *of at most* :math:`f`, *and no more than that of any limit in* :math:`K`, *there is a best answer, and one is in* :math:`K`.
+   *(The limits in* :math:`K` *are its points with* :math:`h` *or* :math:`\beta` *at 0. There are none if both are above 0 in it.)
+   If a limit has an* :math:`S` *below* :math:`f`, *and every member in* :math:`K` *is above it, there is no best answer.*
+4. *Let* :math:`K` *reach* :math:`h = 0`, *with the second derivatives on it at least* :math:`A_1` *and* :math:`A_2 > 0` *and
+   the mixed one at most* :math:`B` *in size. At a member* :math:`(h, \beta)` *in it with*
+
+   .. math::
+
+       \tfrac 12 A_1 h^2 - |S_h| h - \frac{\left( |S_\beta| + B h \right)^2}{2 A_2} > 0
+
+   :math:`S` *is below that of every limit in* :math:`K` *with* :math:`h = 0`. *With* :math:`\beta` *held the last term
+   falls away. The same holds with* :math:`h` *and* :math:`\beta` *changed about.*
 
 *Proof.* *1.* Write :math:`r = \rho_i \le \sigma_i = t`. The slope of :math:`\log F_i` in
 :math:`h` is :math:`r / (e^{h r} - 1) - t / (e^{h t} - 1) \ge 0`, as
@@ -1801,15 +1815,21 @@ e^{\beta a_i})` is the chance of failure by :math:`x_i` of a density :math:`\pro
 the window, which moves to later ages as :math:`\beta` rises. If :math:`a_i = A`,
 :math:`\rho_i` is the same with :math:`P` for :math:`b_i`, and falls, and :math:`\sigma_i` is one over the
 same with :math:`P` for :math:`x_i` and rises. :math:`F_i = (1 - e^{-h r}) / (1 - e^{-h t})` rises
-with :math:`r` and falls with :math:`t`.
+with :math:`r` and falls with :math:`t`. (With another start :math:`\rho_i` can rise and then fall, and the
+highest chance be at no corner. With the first start 1 and the last age 10 the chance by age 6 from age 4, without an end,
+is 0.410, 0.487 and 0.455 at :math:`\beta = 0`, 1 and 2 and :math:`h = 3`, :math:`e^{\beta x}` being :math:`x^\beta` of the ages.)
 
 *2.* By Taylor's formula with the remainder in the second derivative :math:`S` is at least
 :math:`S(c) - |S_h| d_1 - |S_\beta| d_2 + \frac 12 (A_1 e_1^2 + A_2 e_2^2 - 2 B |e_1 e_2|)` at a
 distance :math:`|e_1| \le d_1`, :math:`|e_2| \le d_2` from the middle, and :math:`A_1^+ e_1^2 +
 A_2^+ e_2^2 \ge 2 \sqrt{A_1^+ A_2^+} |e_1 e_2|`.
 
-*3.* Every member is in some rectangle. In the second case its :math:`S` is above that of a
-limit, which members come as near to as one likes. :math:`\blacksquare`
+*3.* Every member is in some rectangle. In the second case :math:`S` is continuous on :math:`K` and has a lowest value
+there, at most :math:`f`. If that is at a limit the member named is as low, and so the lowest. In the third every member is above a limit, which members come as near to as one likes.
+
+*4.* By Taylor's formula from the member to a limit :math:`(0, \beta + e)` in :math:`K` the second is higher by at least
+:math:`-|S_h| h - |S_\beta| |e| + \frac 12 A_1 h^2 - B h |e| + \frac 12 A_2 e^2`, and
+:math:`\frac 12 A_2 e^2 - (|S_\beta| + B h) |e|` is at least the last term. :math:`\blacksquare`
 
 *The second derivatives* are put between two numbers factor by factor. With :math:`\kappa(t) =
 \log \{(1 - e^{-t}) / t\}` and a finite :math:`A`,
@@ -1839,10 +1859,10 @@ are halved until each even hazard and each power law is further from the points,
 Then the fit says that there is a best answer, and how far off it can be by the bound of 3.
 
 *For the laws of part 3* the fit is searched for, and only that there is a best answer is shown:
-:math:`F_w` falls as :math:`k` rises, for a tilt as for :math:`\rho_i / \sigma_i`, so over a range
+:math:`F_w` falls as :math:`k` rises (without an end or a start it can also stay), for a tilt as for :math:`\rho_i / \sigma_i`, so over a range
 of :math:`k` it lies between its values at the two ends, and ranges are halved until every one
-is further from the points than the fit is. With the steps, of which the best one has at each
-age the mean of the plotted chances there, no limit is as near as the fit, and Theorem 35
+is further from the points than the fit is. With the steps, of which the best one is at one of the ages
+and has the mean of the plotted chances there, no limit is as near as the fit, and Theorem 35
 says that there is a best answer. That the fit is it is **not proven**.
 
 *These are proofs by computation.* **Not proven:** a bound on their rounding.

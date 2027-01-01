@@ -241,6 +241,44 @@ def test_data_without_a_best_answer_name_the_limit(name, x, window, towards):
     assert min(limit.at) == 0 and limit.value <= own * (1 + 1e-9)
 
 
+@pytest.mark.parametrize("name", ["Exponential", "Rayleigh", "Weibull"])
+@pytest.mark.parametrize("parts", [4, 5, 10, 11])
+def test_points_on_a_limit_have_no_best_answer(name, parts):
+    """Chances that rise evenly (as the square, for a Rayleigh) over a window
+    from 0 are those of a limit. Rounding can leave a law of a scale of 1e15
+    next to it, which is not to be taken for a best answer."""
+    at = np.arange(1, parts) / parts
+    p = at**2 if name == "Rayleigh" else at
+    seen = Seen(10 * at, p, np.zeros(at.size), np.full(at.size, 10.0))
+    found = proof.answer(getattr(sp, name), seen)
+    assert found.exists is not True
+    assert "a chance of failure that rises" in found.why
+
+
+@pytest.mark.parametrize("name", ["Exponential", "Weibull", "Rayleigh"])
+def test_a_law_near_a_limit_is_told_from_it(name):
+    """A point moved by 1e-4 from a limit, either way: what the look says is
+    what the slope of the squares at that limit says."""
+    dist = getattr(sp, name)
+    at = np.array([2.0, 4.0, 6.0, 8.0])
+    said = []
+    for by in (1e-4, -1e-4):
+        on_it = (at / 10) ** (2 if name == "Rayleigh" else 1)
+        p = on_it + by * (at == 4.0)
+        seen = Seen(at, p, np.zeros(4), np.full(4, 10.0))
+        found = proof.answer(dist, seen)
+        said.append(found.exists)
+        if found.exists:
+            plane = proof._Plane(proof.windowed_points(dist, *seen))
+            h, beta = plane.of(found.params)
+            sides = plane.squares(0.0, beta), plane.squares(h, 0.0)
+            assert found.squares < min(sides)
+    assert None not in said
+    if name != "Weibull":
+        # (the one parameter has one way to go from the limit)
+        assert said == [True, False]
+
+
 def test_a_gumbel_lev_is_a_gumbel_turned_round():
     rng = np.random.default_rng(5)
     for kind in KINDS:

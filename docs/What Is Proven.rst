@@ -149,6 +149,14 @@ Checked by Lean, for any data of the kind named:
      - Any plotted points at two ages or more, without truncation
      - Which plots have a best answer, and the rule for how much nearer the points than the
        fit any other Weibull can be
+   * - Weibull, Gumbel, GumbelLEV, Exponential and Rayleigh, by least squares
+     - Units seen through windows, one for all or one for each, where they settle the
+       non-parametric curve, with any censoring
+     - Which plots have a best answer, and the rule for how much nearer the points than the
+       fit any other member can be
+   * - Normal, LogNormal, Logistic and LogLogistic, by least squares
+     - Units seen through windows, as above
+     - Which plots have a best answer. Not that the fit is it
    * - Gompertz with ``solve=True``
      - Any censoring, any truncation
      - The same limits, over a strip of shapes and for hazards that fall steeply

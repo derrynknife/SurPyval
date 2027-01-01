@@ -7245,6 +7245,9 @@ examples = [
     "sp.Gumbel.fit(X, how=\"MSE\", tr=20)",
     "sp.GumbelLEV.fit(X, how=\"MSE\", tl=2)",
 ]
+just_enough = [
+    "sp.Weibull.fit([4.5, 5, 5.2], how=\"MSE\", tl=3.9, tr=6.1)",
+]
 just_short = [
     "sp.Weibull.fit([4, 5, 6], how=\"MSE\", tl=3.9, tr=6.1)",
 ]
@@ -7270,8 +7273,11 @@ examples = [
     "sp.Exponential.fit(X, how=\"MSE\", tl=2, tr=20)",
     "sp.Rayleigh.fit(X, c=C, how=\"MSE\", tl=2)",
 ]
+just_enough = [
+    "sp.Exponential.fit([4, 9, 12, 14, 15], how=\"MSE\", tr=25)",
+]
 just_short = [
-    "sp.Exponential.fit([4, 9, 12, 14, 15], how=\"MSE\", tr=16)",
+    "sp.Exponential.fit([4, 9, 12, 14, 15], how=\"MSE\", tr=20)",
 ]
 
 [row.proofs]
