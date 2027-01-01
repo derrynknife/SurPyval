@@ -103,15 +103,19 @@ def of_few_ages(dist: Any) -> str:
     return f"{_PAGE}: Theorem 34a"
 
 
-def of_squares(dist: Any, windowed: bool = False) -> "tuple[str, str]":
+def of_squares(
+    dist: Any, windowed: bool = False, by_limits: bool = False
+) -> "tuple[str, str]":
     """That there is a least sum of squares, or none; and that a fit has
-    it. ``windowed`` of points seen through windows."""
+    it. ``windowed`` of points seen through windows: for the laws that are
+    looked over the look says both, unless the limits say the first
+    (``by_limits``)."""
     family = family_of(dist)
     if windowed:
-        exists = family in _SEVEN | _ONE
-        return named(35) if exists else "", (
-            named(36) if family in _LOOKED else ""
-        )
+        if family in _LOOKED:
+            limits = f"{_PAGE}: Theorem 36c"
+            return limits if by_limits else named(36), named(36)
+        return named(35) if family in _SEVEN else "", ""
     if family in _ONE:
         return named(26), named(18)
     if family in _SEVEN:

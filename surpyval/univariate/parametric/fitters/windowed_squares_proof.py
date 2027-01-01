@@ -493,7 +493,10 @@ class _Plane:
         """The sum of squares in the middle of rectangles with finite sides,
         its gradient there, and of its second derivatives over the rectangle
         the least of the ``hh`` and of the ``beta beta``, and the range of the
-        ``h beta``."""
+        ``h beta``. The last are bounds where the ends of both sides are above
+        0 (Theorem 36b). At a single point with ``h`` or ``beta`` at 0 the
+        ``beta beta`` can be wrong, for points with and without a start
+        together: there they are for the length of a step alone."""
         points, w = self.points, self.points.weight
         middle = tuple((0.5 * (v[0] + v[1]),) * 2 for v in (h, beta))
         F, one = self._derivatives(*middle)[:2]
@@ -872,7 +875,12 @@ def _valley(plane: _Plane, at: _Array) -> "tuple[_Array, float]":
                 hh > 0 or (edge[0] and slope[0] + 0.5 * hh * half[0] > 0)
             )
         if hh > 0 and bb > 0 and hh * bb > cross**2 * (1.0 + 1e-9):
-            return True
+            # (beside a limit the slope left along it is to be next to none
+            # of the one up from it: Theorem 36c, part 1)
+            along = np.where(edge, 0.0, np.abs(slope))[::-1]
+            left = 2.0 * np.array([hh, bb]) * along
+            if not np.any(at <= 0) or np.any(edge & (left < cross * slope)):
+                return True
         # At an edge the slope up from it does as well
         up = slope + 0.5 * np.minimum([hh, bb], 0.0) * half
         if edge[1] and up[1] > cross * half[0]:
@@ -1359,6 +1367,9 @@ class Answer(NamedTuple):
     #: shown, and the limit, to follow "a law with": a fit that is not below it
     #: runs towards it
     limit: "tuple[float, str] | None" = None
+    #: Whether the limits say if there is a best member (Theorem 36c), and not
+    #: the look over every member alone (Theorem 36)
+    by_limits: bool = False
 
 
 def _even(points: Windowed) -> str:
@@ -1459,7 +1470,7 @@ def _answer(dist: Any, seen: Seen, most: int) -> "Answer | None":
         at = _one_step(points)
         if at is not None:
             what = f"all of its mass at {at:g}, which fits every point"
-            return Answer(False, what, None, points.rest, 0.0)
+            return Answer(False, what, None, points.rest, 0.0, by_limits=True)
         if points.finest < _TOLD_APART:
             limit = _nearest_limit(points, seen)
             why = "some ages are too near each other, for the range of all"
@@ -1473,7 +1484,8 @@ def _answer(dist: Any, seen: Seen, most: int) -> "Answer | None":
     if min(h, beta) <= 0:
         what = _limit(points, h, beta)
         if found.alone:
-            return Answer(False, what, None, found.value, found.loss)
+            squares, loss = found.value, found.loss
+            return Answer(False, what, None, squares, loss, by_limits=True)
         why = f"the least known is a limit, {what}"
         limit = found.value, what
         return Answer(None, why, None, found.value, limit=limit)
@@ -1483,7 +1495,8 @@ def _answer(dist: Any, seen: Seen, most: int) -> "Answer | None":
         limit = _nearest_limit(points, seen)
         return Answer(None, why, None, limit[0], limit=limit)
     if found.alone or found.from_limits:
-        return Answer(True, "", params, found.value, found.loss)
+        squares, loss, by = found.value, found.loss, not found.alone
+        return Answer(True, "", params, squares, loss, by_limits=by)
     why = "another law, or a limit, is as low to nine digits"
     near: "tuple[float, str] | None" = _nearest_limit(points, seen)
     if near is not None and near[0] > found.value * (1.0 + 1e-9) + _NOTHING:
@@ -1541,6 +1554,8 @@ class Held(NamedTuple):
     #: as good as nothing; else better parameters, where there are some
     short_by: "float | None" = None
     better: "_Array | None" = None
+    #: As that of an :class:`Answer`
+    by_limits: bool = False
 
 
 def held_against(dist: Any, seen: Any, squares: float) -> "Held | None":
@@ -1566,13 +1581,15 @@ def held_against(dist: Any, seen: Any, squares: float) -> "Held | None":
     if found is None:
         return None
     if found.params is None:
-        return Held(found.exists, found.why)
+        return Held(found.exists, found.why, by_limits=found.by_limits)
     above = squares - found.squares
     if above <= _SHORT * found.squares + 1e-3 * _LEVEL:
         # (a fit can be lower than the look's own by rounding)
         short_by = max(above, 0.0) + found.short_by
-        return Held(found.exists, found.why, short_by)
-    return Held(found.exists, found.why, None, found.params)
+        return Held(
+            found.exists, found.why, short_by, by_limits=found.by_limits
+        )
+    return Held(found.exists, found.why, None, found.params, found.by_limits)
 
 
 def _one_step(points: Windowed) -> "float | None":

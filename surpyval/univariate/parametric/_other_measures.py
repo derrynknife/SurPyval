@@ -355,7 +355,8 @@ def _in_windows(model: Any, seen: Seen) -> "tuple[Existence, Any]":
     which there is one."""
     squares = _squares(model, seen, model.params)
     held = windowed_squares_proof.held_against(model.dist, seen, squares)
-    by = of_squares(model.dist, True)[0]
+    limits = held is not None and held.by_limits
+    by = of_squares(model.dist, True, limits)[0]
     if held is not None:
         why = held.why
         if held.exists is False:

@@ -193,6 +193,10 @@ import SurpyvalProofs.MeasureWindowBends
 import SurpyvalProofs.MeasureWindowBendsRules
 import SurpyvalProofs.MeasureWindowBendsFit
 import SurpyvalProofs.MeasureWindowBendsKnown
+import SurpyvalProofs.MeasureWindowNone
+import SurpyvalProofs.MeasureWindowNoneLaws
+import SurpyvalProofs.MeasureWindowByLimits
+import SurpyvalProofs.MeasureWindowOneStep
 import SurpyvalProofs.MeasureWindowFree
 import SurpyvalProofs.MeasureWindowCrossing
 import SurpyvalProofs.MeasureWindowMeans
