@@ -462,6 +462,74 @@ def test_data_that_are_not_settled_say_so():
     assert not found.settled and "work" in found.why
 
 
+def test_an_age_that_touches_two_ranges_is_not_said_to_have_no_best():
+    """No age is known after 5, by which some were found failed and at which
+    others were running: every Weibull with an offset from 4 on and a hazard
+    of ``-log(3 / 8)`` at 5 is the best (Theorem 11c (b) asks for an age that
+    is on no end)."""
+    data = SurpyvalData(
+        [[3, 5], [5, 5], [4, 5], [2, 5], [5, 5]],
+        c=[2, -1, 2, 2, 1],
+        n=[1, 2, 1, 1, 3],
+        tl=[1, 2, 1, 0, 1],
+    )
+    found = best_in_windows(Weibull, data)
+    assert not found.nothing and not found.settled
+    top = 5 * np.log(5 / 8) + 3 * np.log(3 / 8)
+    law = [4.5, 0.5 / -np.log(3 / 8), 1.0]
+    level = level_at(windowed_rows(data), law).mid
+    assert level == pytest.approx(top, abs=1e-12)
+    for law in ([4.2, 0.8, 3.0], [3.9, 1.1, 4.0], [4.9, 0.1, 1.2]):
+        assert level_at(windowed_rows(data), law).lo <= top
+
+
+def test_ages_far_from_0_are_not_taken_as_the_same():
+    """Ages in nanoseconds since 1970, a few milliseconds apart at most."""
+    x, tr = np.array([2, 10, 11, 13, 14.0]), np.array([5, 30, 30, 40, 22.0])
+    c = [1, 0, 0, 0, 0]
+    near = best_in_windows(Weibull, SurpyvalData(x, c=c, tr=tr))
+    far = [256e3 * v + 1.7e18 for v in (x, tr)]
+    found = best_in_windows(Weibull, SurpyvalData(far[0], c=c, tr=far[1]))
+    assert near.settled and found.settled
+    assert found.most == pytest.approx(near.most - 4 * np.log(256e3), abs=1e-6)
+    # (the offset is not rounded onto the first known failure)
+    assert found.most - found.level < 1e-3 and found.params[0] < far[1][0]
+
+
+def test_few_failures_among_millions_do_not_make_the_scale_run_off():
+    """A failure whose window has no end keeps the scale from running off
+    (Theorem 11h (b)), however small the best hazard is."""
+    share = (np.arange(12) + 0.6) / 12
+    high = np.append(np.round(20 + 80 * share ** (1 / 3), 1), 100.0)
+    low = high - np.array([3, 0, 0, 2] + [0] * 9)
+    c = [2, 0, 0, 2] + [0] * 8 + [1]
+    levels = []
+    for ran in (10**6, 8 * 10**6, 10**9):
+        data = SurpyvalData(
+            np.stack([low, high], 1),
+            c=c,
+            n=[1] * 12 + [ran],
+            tl=np.full(13, 10.0),
+        )
+        found = best_in_windows(Weibull, data)
+        assert found.settled and found.name == "Weibull"
+        level = level_at(windowed_rows(data), found.params).mid
+        assert found.most == pytest.approx(level, abs=1e-6)
+        levels.append(level)
+    # (12 failures, and next to nothing else, in the scale)
+    fall = -12 * np.diff(np.log([10**6, 8 * 10**6, 10**9]))
+    assert np.diff(levels) == pytest.approx(fall, abs=1e-3)
+
+
+def test_why_data_were_not_settled_is_passed_on():
+    rng = np.random.default_rng(1550)
+    x = np.sort(5 + 10 * rng.weibull(2.5, 1500))
+    low = x - rng.random(1500)
+    x = np.stack([low, low + 1.5], 1)
+    model = Weibull.fit(x, c=[2] * 1500, tr=x[:, 1] + 5, offset=True)
+    assert "too many rows" in model.maximum_check().why
+
+
 def test_units_still_running_in_windows_alone_are_sure():
     """Theorem 11c (b): an offset between is as good as can be."""
     data = SurpyvalData([5, 6, 7], c=[1, 1, 1], tr=[9, 10, 11])

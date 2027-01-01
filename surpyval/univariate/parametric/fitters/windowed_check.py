@@ -36,6 +36,7 @@ from ._truncated_maximum import (
     truncated_rows,
     windows_prove_none,
 )
+from .offset_verdict import is_plain_offset
 from .windowed_gompertz import above_its_limits, gompertz_has_maximum
 from .windowed_proof import (
     at_most,
@@ -258,6 +259,9 @@ def check_in_windows(model: Any) -> MaximumCheck:
         return MaximumCheck.not_known("there is no slower proof for this fit")
     dist, data = model.dist, model.surv_data
     cancels = model.lfp and share_cancels(dist, data)
+    if type(dist).__name__ == "Weibull_" and is_plain_offset(model):
+        # (``offset_verdict.check_offset`` is asked next, and says more)
+        return MaximumCheck.not_known("")
     held = model.offset or model.hr != 1 or model._user_fixed_idx()
     if held or (model.lfp and not cancels) or (model.lfp and model.zi):
         return MaximumCheck.not_known(

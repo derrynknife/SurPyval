@@ -28,6 +28,7 @@ from typing import Any, NamedTuple
 import numpy as np
 import numpy.typing as npt
 
+from surpyval.univariate.parametric._maximum_exists import LAST_DIGITS
 from surpyval.utils.enclosures import (
     Iv,
     choose,
@@ -115,7 +116,8 @@ LIMITS = {
 
 def windowed_rows(data: Any) -> Rows:
     """The rows of ``data`` that say something of a law with an offset."""
-    return rows_of(data, (-np.inf, np.inf))
+    # (a law placed freely along the ages: their distance from 0 says nothing)
+    return rows_of(data, (-np.inf, np.inf), rounding=LAST_DIGITS)
 
 
 def is_windowed(data: Any) -> bool:
@@ -162,9 +164,17 @@ def best_in_windows(
         # failure to be by the end of its window)
         at = np.array([0.5 * (ran + first), first - ran, 1.0])
         return WindowsBest(0.0, "", "Weibull", 0.0, at)
-    one = True if rows is None else one_age(rows)
-    if rows is None or one:
-        # (without an age after the first failure, that one explains all)
+    # (without an age after the first failure, that one explains all: just
+    # before it, unless a unit was still running then, or just after it,
+    # unless one found failed by then would have been seen later too)
+    touch = bool(
+        np.any(~given.exact & (given.start == first))
+        and np.any((given.end == first) & (given.tr > first))
+    )
+    one = one_age(rows) if rows is not None else None
+    if rows is None and (np.any(given.exact) or not touch):
+        one = True
+    if one:
         why = (
             "one age explains every row, and the closer the failures gather "
             "about it, as the shape grows, the higher is the likelihood"
@@ -172,7 +182,7 @@ def best_in_windows(
         if np.any(given.exact):
             why += ", without limit"
         return WindowsBest(np.inf, why, nothing=True)
-    if one is None:
+    if rows is None or one is None:
         why = "one age explains every row, and it is on the end of a range"
         return WindowsBest(np.inf, why)
     closes = closes_at_first(rows)
@@ -193,6 +203,8 @@ def best_in_windows(
     params = None
     if found.name == "Weibull":
         params = _as_weibull(rows, found.s, found.c, found.a, hr)
+        # (far from 0 it can be rounded onto the first known failure)
+        params[0] = min(params[0], np.nextafter(first, -np.inf))
         level = float(level_at(given, params, hr).lo)
     most = np.inf
     if np.isfinite(found.most):
@@ -359,6 +371,8 @@ class _Walk:
             np.any(r.xl < 0) or np.any((r.rl < 0) & (r.rp >= 0))
         )
         self.cells = 0
+        #: Whether no shape was found past which every law is lower
+        self.endless = False
 
     def ceiling(self, cells: Cells, **how: Any) -> Any:
         self.cells += cells.size
@@ -380,6 +394,8 @@ class _Walk:
             most, why = settled, ""
             if most == np.inf:
                 why = "it was not settled in the work allowed"
+                if self.endless:
+                    why = "no shape was found past which every law is lower"
             break
         value, a, none = self.plain.at(np.array([s]), np.array([c]))
         return _Best(
@@ -637,6 +653,7 @@ class _Walk:
         ``work``, or a place that is higher than ``level``."""
         target = level + _OPEN
         cells = self._first_cells(s, c, target)
+        self.endless = cells is None
         if cells is None:
             return np.inf
         size = max(self.rows.size, 20)

@@ -786,9 +786,11 @@ def best_scale(
     used = (before != 0) | (across != 0)
     far = np.max(np.where(used, logs, -np.inf), axis=1, keepdims=True)
     far = np.where(np.isfinite(far), far, 0.0)
-    low = _LEAST - far
-
     size = failures + np.sum(np.abs(across), axis=1, keepdims=True)
+    # (a failure whose window has no end keeps the scale from running off,
+    # however many units ran on: the best is then not none, but may be small)
+    shut = failures + np.sum(across, axis=1, keepdims=True) <= 1e-12 * size
+    low = np.where(shut, _LEAST, -600.0) - far
 
     def slope(a: Array) -> "tuple[Array, Array]":
         # Where a failure and its window both have next to no chance, 1 - 1

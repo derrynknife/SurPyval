@@ -1387,7 +1387,7 @@ many points, at most a* :math:`\delta^{\mathsf T} K \delta` *with* :math:`K \in 
 
 *(c) Let* :math:`1 = x_0 < x_1 < \dots < x_m` *and* :math:`1 = y_0 > y_1 > \dots > y_k = 0`, *and let*
 :math:`u_i \ge 0` *be at least* :math:`x \, \partial f / \partial x` *at* :math:`x = x_i` *and*
-:math:`v_i \ge 0` *at least* :math:`- x \, \partial f / \partial x` *at* :math:`x = y_i`, *for every*
+:math:`v_i \ge 0`, :math:`i < k`, *at least* :math:`- x \, \partial f / \partial x` *at* :math:`x = y_i`, *for every*
 :math:`\omega \in \Omega`. *If* :math:`\partial f / \partial x \le 0` *at* :math:`x_m` *on* :math:`\Omega`,
 *then*
 
@@ -1424,7 +1424,7 @@ for :math:`x > 1` and the other for :math:`x < 1`. (d) is the chain rule, with w
 above. :math:`\blacksquare`
 
 *How it is used.* A cell is :math:`s_1 \le s \le s_2`, :math:`e_1 \le e \le e_2`, with
-:math:`c = C + D s + e (A + B s)`, where :math:`C + D s` and :math:`A + B s` are at least 0 there, and
+:math:`c = C + D s + e (A + B s)`, where :math:`e_1 \ge 0` and :math:`C + D s` and :math:`A + B s` are at least 0 there, and
 :math:`\omega = (s, e)`. The lines :math:`C + D s` and :math:`A + B s` can be any: those on which the likely laws
 of a strip lie take the fewest cells. In :math:`F''` the terms
 :math:`- z \nabla \zeta \nabla \zeta^{\mathsf T}` and, for an age in a stretch,
@@ -1480,7 +1480,7 @@ without being past it all over, is in* :math:`V`, *or is the* :math:`l` *of its 
 :math:`\beta \ge 2` *all over the cell, as in (c), the logs of its stretches are smooth, and it is concave in
 the scale.*
 
-*(c) Let* :math:`\beta = b / s \ge 2` *all over the cell, and let* :math:`l` *have* :math:`d_l < 0`. *With*
+*(c) Let* :math:`s > 0` *and* :math:`\beta = b / s \ge 2` *all over the cell, and let* :math:`l` *have* :math:`d_l < 0`. *With*
 :math:`W = (1 + s d_l)_+`, *the log of the stretch from* :math:`l` *to* :math:`t`, *on a cell on which the
 offset does not reach* :math:`t`, *is*
 
@@ -1704,8 +1704,8 @@ into account, so that about a peak a whole cell has a ceiling of about the peak'
 The most cells are needed where sharp laws of many offsets and large shapes are nearly as likely as the best: with few rows, and
 failures just before the end of their windows. If the work allowed is not enough, that is said, and nothing else.
 
-*What is not covered.* Shapes below 1: where the first known age is that of an exact failure and no range ends
-by then, Theorem 5 says that the likelihood has no upper limit there; else nothing is said of them. How many
+*What is not covered.* Shapes below 1: for the data of Theorem 5, as where the first known age is that of an exact
+failure and no range ends by then, the likelihood has no upper limit there; else nothing is said of them. How many
 peaks there are. Rows that one age explains, if none is exact and that age is an end of one of them. Exact
 failures at :math:`e_0` in windows that end there, if they are not more than the units found failed by then
 (:math:`n_e \le n_h` in Theorem 11c (c)). And data that take more work than is allowed.
