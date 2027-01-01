@@ -1657,7 +1657,9 @@ greatest at :math:`e^{-H_1} = n_3 / (n_1 + n_3)`. :math:`\blacksquare`
 With (b) a cell that :math:`b = 0` is on has a ceiling too: that of Theorem 11d in the multiplier
 :math:`\kappa`, where what a unit watched from the start lived through is held at that least hazard, :math:`n_2`
 is cut to its share :math:`\vartheta`, and the ranges that were watched from the start, or whose entry the
-offset passes, are left out, as by Theorem 11e (a) a range without its chance to have failed is higher.
+offset passes, are left out, as by Theorem 11e (a) a range without its chance to have failed is higher. *Lean has
+not checked this last step.* The best law rests on it where every unit that failed at a known age, or between
+two, entered late: there (a) does not take :math:`\ell` to :math:`-\infty`.
 
 **Theorem 11h.** *(The best.) (a) Let the strips* :math:`[s^{k - 1}, s^k]` *cover* :math:`[0, s_\infty]`, *and
 let each have a* :math:`b^k` *so that* :math:`\ell \le M` *on it for every* :math:`b \ge b^k` *and every scale
@@ -1675,10 +1677,11 @@ Weibulls as close to that as one likes, and none above it by more than* :math:`\
   a range with* :math:`q = r = e_0` *adds 0;*
 - *if* :math:`r < \infty` *for every exact row and every range with* :math:`q < r`, *as the scale runs off,*
   :math:`a \to -\infty`: *the law that gives an age in* :math:`(l, r]` *the density* :math:`E' / (E(r) - E(l))`,
-  *where* :math:`E = (t - \gamma)_+^\beta`, *a power, which is level from the offset on for* :math:`\beta = 1`;
-  *or* :math:`E = e^{b d}`, *growth by the same factor over equal times; or, if* :math:`l > -\infty` *for every row
-  with* :math:`r < \infty`, :math:`E = t`, *level all over, the limit of both. There units still running
-  without a window's end add 0.*
+  *where* :math:`E = (t - \gamma)_+^\beta` *with* :math:`\gamma < e_0` *and* :math:`\beta \ge 1`, *a power, which
+  is level from the offset on for* :math:`\beta = 1`; *or* :math:`E = e^{b d}`, :math:`b > 0`, *growth by the
+  same factor over equal times; or, if* :math:`l > -\infty` *for every row with* :math:`r < \infty`,
+  :math:`E = t`, *level all over, which is the power with* :math:`\beta = 1` *and an offset before all the
+  ages. There units still running without a window's end add 0.*
 
 *Proof.* (a) Every Weibull with :math:`\gamma < e_0` and :math:`\beta \ge 1` is a point
 :math:`0 < s < s_\infty`, :math:`c \ge 0` with a scale; one with :math:`\gamma \ge e_0` has

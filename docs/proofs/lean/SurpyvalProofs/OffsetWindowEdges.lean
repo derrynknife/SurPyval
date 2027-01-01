@@ -192,8 +192,8 @@ theorem exponential_edge (hr : ∀ i, (rows i).Legal) {e0 alpha : ℝ} (ha : 0 <
         | coe p => exact WithBot.coe_lt_coe.mpr (hl.2.1 p q rfl rfl)
   exact ⟨lim, exponential_closure ha h0 lim⟩
 
-/-- **Theorem 11h (b), its proof**: if a range ends at `e₀` and its window later, the log-likelihood goes to minus infinity there. That needs that no exact row has `x = r = e₀`, which the page does not
-say: as many of those as of such ranges leave a finite limit (Theorem 11c (c)). -/
+/-- **Theorem 11h (b), its proof**: if a range ends at `e₀` and its window later, the log-likelihood goes to minus infinity there. That needs that no exact row has `x = r = e₀`, as the page
+says: as many of those as of such ranges leave a finite limit (Theorem 11c (c)). -/
 theorem exponential_edge_falls (hr : ∀ i, (rows i).Legal) {e0 alpha : ℝ} (ha : 0 < alpha) (h0 : FirstKnown rows e0) (hx : ∀ i, ¬((rows i).seen = .exact e0 ∧ (rows i).r = e0))
     (hq : ∃ i p, (rows i).seen = .range p e0 ∧ (rows i).r ≠ e0) : Tendsto (fun gamma => weibullWindow rows gamma alpha 1) (𝓝[<] e0) atBot := by
   classical
