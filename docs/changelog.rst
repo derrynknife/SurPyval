@@ -170,8 +170,18 @@ v0.37 (unreleased)
   estimate can change, to a better one.** Where the product has no highest point the fit
   says "No finite maximum" and names the law that it runs towards: a ``GumbelLEV`` could run
   off in silence. Such a fit mostly takes 0.1 to 1 s, where it took 0.02, and a few seconds
-  where there is no highest point. A fit with an offset or a fixed parameter is searched as
-  before (#2425).
+  where there is no highest point. A fit with a fixed parameter is searched as before
+  (#2425).
+- **A Weibull with an offset by product of spacings, of units seen through windows.**
+  ``maximum_check()`` of ``Weibull.fit(..., how="MPS", offset=True)`` with ``tl`` or ``tr``
+  says whether the fit is the best of all with a shape of 1 or more, or which limit is
+  better than all of them; it said "not known". A search that ends at no peak, far out or at
+  a shape below 1 is now taken to a better answer where one is found, so **an estimate can
+  change, to a better one**. Of about 100 random samples one had ended at a second-best
+  answer in silence, and one far out on the way to a limit.
+  Such a fit takes 1 to 4 s, where it took 0.2. If several units failed at the first age the
+  fit says that there is no best offset, as it does without windows, where it said "MPS
+  FAILED".
 - **More fits are proven to be the best** (``"verified"``): a ``Gamma``, ``Beta``,
   ``Gompertz`` or ``InverseGaussian`` with units still running, found failed by an age or
   failed in an interval, and a ``GammaAFT`` with such rows. A ``Beta`` needs exact failures

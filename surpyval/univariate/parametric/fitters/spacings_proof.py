@@ -514,6 +514,28 @@ def _one_age(rows: Spacings) -> bool:
     )
 
 
+def first_is_tied(rows: Spacings, end: float = np.inf) -> bool:
+    """Whether several units failed at the first age, and none is known to
+    have failed before it, as one is that was still running in a window with
+    an ``end`` before it. The product of spacings with an offset has no upper
+    limit then.
+
+    Examples
+    --------
+    >>> from surpyval.univariate.parametric.fitters.spacings_proof import (
+    ...     first_is_tied, spacings_of,
+    ... )
+    >>> rows = spacings_of([1, 2, 2, 3], [1, 0, 0, 0], [1, 1, 1, 1])
+    >>> first_is_tied(rows), first_is_tied(rows, end=1.5)
+    (True, False)
+    """
+    return bool(
+        rows.ages.size
+        and rows.ties[0] > 1
+        and min(rows.found, end) >= rows.ages[0]
+    )
+
+
 def best_exists(
     dist: Any,
     rows: Spacings,
@@ -540,6 +562,18 @@ def best_exists(
     >>> best_exists(sp.Weibull, spacings_of([7.0, 12.0], [0, 0], [1, 1]))
     (True, '')
     """
+    shapes = ("Weibull_", "LogNormal_", "LogLogistic_")
+    if (
+        offset
+        and not fixed
+        and family_of(dist) in shapes
+        and first_is_tied(rows, window[1])
+    ):
+        # (in windows too: each has a chance of 1 at most, to divide by)
+        return False, (
+            f"a law that starts at the first failure ({rows.ages[0]:g}), "
+            "with ever more of its mass just after it"
+        )
     if windowed(dist, *window, offset):
         return None, "the data are seen through a window"
     if family_of(dist) == "Uniform_" and not offset and not fixed:
@@ -550,14 +584,6 @@ def best_exists(
         family = family_of(dist)
         if family in _MOVED and not fixed and rows.ages.size > 1:
             return True, ""
-        shapes = ("Weibull_", "LogNormal_", "LogLogistic_")
-        if family in shapes and not fixed and rows.ages.size:
-            first = rows.ages[0]
-            if rows.ties[0] > 1 and rows.found >= first:
-                return False, (
-                    f"a law that starts at the first failure ({first:g}), "
-                    "with ever more of its mass just after it"
-                )
         return None, "the offset can fall without bound"
     from .._maximum_exists import read_data
 

@@ -36,7 +36,7 @@ _READ = {
     "proofs/degradation_joint": "1-26; Lemma 1-7",
     "proofs/direct_lr_bounds": "1-4; Lemma 1-3",
     "proofs/direct_method_its_cost": "1-5",
-    "proofs/direct_moments_and_spacings": "1-8; Lemma 1-5",
+    "proofs/direct_moments_and_spacings": "1-8, 6a; Lemma 1-5",
     "proofs/equal_peaks": "1-6",
     "proofs/equivalence_ageing": "1-14, 4a, 4b; Lemma 1-3; Proposition 1",
     "proofs/frailty": "1-24, 9a, 13a, 17a, 19a; Lemma 1-6",
@@ -725,6 +725,16 @@ _FROM_NOTES: "dict[str, dict[str, tuple[InLean, ...]]]" = {
         ),
     },
     "proofs/direct_moments_and_spacings": {
+        "Theorem 6a": (
+            _in_lean(
+                "windowSpacings_is_likelihood windowSpacings_log "
+                "spaced_row_at_most windowSpacings_no_exact first_gap_start "
+                "windowSpacings_ceiling windowSpacings_within keptRows_same "
+                "keptRows_ceiling keptRows_within program_ceiling "
+                "spaced_ceiling_can_hold windowSpacings_no_limit "
+                "windowSpacings_no_best tied_first_can_hold",
+            ),
+        ),
         "Lemma 1": (
             _in_lean(
                 "logRatio_convex logRatio_le_line logRatio_le_square "

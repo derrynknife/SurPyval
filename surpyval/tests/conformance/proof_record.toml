@@ -7172,6 +7172,47 @@ fit = "For the Weibull Lean has that the product is the likelihood of the made u
 
 [[row]]
 section = "Other measures"
+models = "Weibull, with ``how=\"MPS\"``, an offset and windows"
+data = "One window for all the units or one of its own for each, any censored units, and no parameter held"
+measure = "MPS"
+exists = "not known"
+none_where = "Several units failed at the first age at which, or by which, one is known to have failed. Or one age explains every made-up row, and either several units failed at one age, or the age that explains them is on no end of a range or a window and no Weibull makes every row certain."
+proven = "no"
+on_request = "whether the fit is that, or which limit spaces the data better than all of them: a Gumbel, an Exponential from the first known age on, or a law within the windows that is left as the scale runs off. It says so where the data are not settled. Of shapes below 1 nothing is said"
+within = "all offset Weibulls with a shape (beta) of 1 or more"
+where = [
+    "univariate/parametric/fitters/offset_spacings_windows.py",
+    "univariate/parametric/fitters/offset_windows.py",
+    "univariate/parametric/fitters/offset_windows_edges.py",
+    "univariate/parametric/fitters/offset_windows_best.py",
+    "Parametric Estimation",
+]
+examples = [
+    'sp.Weibull.fit([12, 13, 15, 16, 17, 19, 21, 24, 28], tl=10, how="MPS", offset=True)',
+    'sp.Weibull.fit([12, 15, 17, 18, 19, 20, 21, 22, 23, 25], tr=[20, 30, 32, 31, 34, 29, 35, 33, 37, 40], how="MPS", offset=True)',
+    'sp.Weibull.fit([12, 16, 17, [17, 20], 20, 21, 22, 24, 25, 27, 29], c=[0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 1], tl=10, how="MPS", offset=True)',
+]
+just_short = [
+    'sp.Weibull.fit([12, 12, 15, 17, 21, 24], tl=10, how="MPS", offset=True)',
+]
+counted = "all"
+counted_fits = [
+    'sp.Weibull.fit([12, 13, 15, 16, 17, 19, 21, 24, 28], tl=10, how="MPS", offset=True)',
+    'sp.Weibull.fit([12, 15, 17, 18, 19, 20, 21, 22, 23, 25], tr=[20, 30, 32, 31, 34, 29, 35, 33, 37, 40], how="MPS", offset=True)',
+    'sp.Weibull.fit([12, 16, 17, [17, 20], 20, 21, 22, 24, 25, 27, 29], c=[0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 1], tl=10, how="MPS", offset=True)',
+]
+rounding = "enclosed"
+
+[row.proofs]
+none = ["proofs/direct_moments_and_spacings: Theorem 6a", "proofs/offsets_mixtures: Theorem 11c"]
+fit = ["proofs/direct_moments_and_spacings: Theorem 6a", "proofs/offsets_mixtures: Theorem 11c", "proofs/offsets_mixtures: Theorem 11d", "proofs/offsets_mixtures: Theorem 11e", "proofs/offsets_mixtures: Theorem 11f", "proofs/offsets_mixtures: Theorem 11g", "proofs/offsets_mixtures: Theorem 11h"]
+
+[row.lean]
+none = ["windowSpacings_no_limit", "windowSpacings_no_best", "explained_no_limit", "explained_limit_zero", "top_reached_iff", "top_not_reached_any_shape", "likelihood_late_any_shape", "ends_no_limit"]
+fit = ["windowSpacings_is_likelihood", "program_ceiling", "windowSpacings_within", "keptRows_same", "settled_large", "settled_cell_ceiling", "settled_cell_falling", "settled_cell_steps", "settled_rate_ceiling", "settled_rate_falling", "settled_rate_steps", "settled_late_ceiling", "settled_late_falling", "settled_late_steps", "settled_corner_sum", "gumbel_edge", "exponential_edge", "power_edge", "growth_edge", "level_edge", "edge_within"]
+
+[[row]]
+section = "Other measures"
 models = "The other fits with ``how=\"MPS\"``"
 data = "Other families, windows and options"
 measure = "MPS"

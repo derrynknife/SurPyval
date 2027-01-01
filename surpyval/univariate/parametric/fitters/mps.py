@@ -37,6 +37,7 @@ from ._least_squares_starts import laws_over
 from .direct_moments_and_spacings import same_chances, solve_spacings
 from .direct_shape import DIRECT
 from .offset_spacings import FEW_AGES, Verdict, best_offset, too_few_ages
+from .offset_spacings_windows import is_taken, nearest_best
 from .spacings_in_a_window import (
     Measured,
     Windowed,
@@ -574,6 +575,54 @@ def _offset_after_all(
     return _Over(res, found.exists, found.exists is False, found.short_by)
 
 
+#: How far out an offset, or a scale, is asked of again in windows though the
+#: search ended at a peak, in ranges of the ages: the product is all but level
+#: there
+_FAR_IN_WINDOWS = 10.0
+
+
+def _nearest_in_windows(
+    model: "Parametric",
+    args: tuple,
+    res: Any,
+    params: npt.NDArray,
+    ended: bool,
+    none: "str | None",
+) -> "tuple[Any, str | None] | None":
+    """The answer of a Weibull with an offset on units seen through windows,
+    as a search's result, and the limit that the product rises towards, if
+    any; ``None`` where the search's answer stands as it is, as where there is
+    ``none``. Asked where the search ended at no peak, far out, or at a shape
+    below 1, beside which a higher peak can be (``offset_spacings_windows``).
+    Not in the fits that others make on their way."""
+    from .mle import asked_by_a_user
+
+    info, dist = model.fitting_info, model.dist
+    spaced = info["spaced"]
+    if none is not None or not model.offset or len(info["fixed_idx"]):
+        return None
+    if not _usable(res):
+        return None
+    if not asked_by_a_user() or estimates_only_active():
+        return None
+    if not is_taken(dist, spaced):
+        return None
+    ages = spaced.ages
+    out = max(float(np.min(ages)) - params[0], params[1])
+    if ended and params[2] >= 1 and out <= _FAR_IN_WINDOWS * np.ptp(ages):
+        return None
+    found = nearest_best(dist, spaced, np.asarray(params, dtype=float))
+    if found.params is None:
+        return None if found.towards is None else (res, found.towards)
+    at = np.asarray(info["transform"](found.params), dtype=float)
+    value = float(mps_fun(at, *args)) if np.all(np.isfinite(at)) else np.inf
+    if not value < res.fun:
+        return None
+    new = OptimizeResult(res)
+    new.x, new.fun, new.success = at, value, True
+    return new, None
+
+
 #: What a proof of an answer that has the highest product of spacings rests on
 _CONCAVE = "the product of spacings is concave, with one highest point"
 _EVERY_OFFSET = "by a ceiling over every offset"
@@ -820,8 +869,13 @@ def _warn_of_what_is_wrong(
             f"{found.towards}, which none of its members reaches",
             "The reported parameters are where the search stopped and are "
             "meaningless",
-            "the data do not tell the distribution from that law, seen "
-            "through their window: it needs more failures, or a wider window",
+            (
+                "fit surpyval.Gumbel instead"
+                if found.towards.startswith("a Gumbel")
+                else "the data do not tell the distribution from that law, "
+                "seen through their window: it needs more failures, or a "
+                "wider window"
+            ),
         )
     elif found.gathers is not None:
         warn_no_maximum(
@@ -989,6 +1043,13 @@ def mps(model: "Parametric") -> Any:
             if was and over.there_is is not False:
                 # (a peak, which the ceiling did not settle)
                 res.success = verified = True
+    ended = verified and not runs_off.found
+    near = _nearest_in_windows(model, args, res, params, ended, none)
+    if near is not None:
+        res, towards = near
+        params = inv_trans(const(res.x))
+        verified = towards is None and is_a_peak(res)
+        toward_limit, runs_off.found = None, ()
     gathers = _gathers(model)
     settled = none is not None or gathers is not None
     few = None if settled else _too_few_for_an_offset(model)

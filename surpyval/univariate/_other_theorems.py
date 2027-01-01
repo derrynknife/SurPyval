@@ -11,9 +11,11 @@ from __future__ import annotations
 from typing import Any
 
 from .parametric.fitters.concave import family_of
-from .parametric.fitters.spacings_proof import windowed
+from .parametric.fitters.spacings_proof import first_is_tied, windowed
 
 _PAGE = "proofs/other_measures"
+#: Spacings of a Weibull with an offset, of units seen through windows
+OFFSET_IN_WINDOWS = "proofs/direct_moments_and_spacings: Theorem 6a"
 
 #: A location and a scale, of the age or of its log
 _SEVEN = frozenset(
@@ -67,7 +69,10 @@ def of_spacings(
     it."""
     family = family_of(dist)
     failed = bool(rows.ages.size)
+    tied = first_is_tied(rows, window[1])
     if windowed(dist, *window, offset):
+        if offset and tied and family == "Weibull_" and not held:
+            return OFFSET_IN_WINDOWS, ""
         one = family in _ONE and failed and not (held or offset)
         return (named(25), named(25)) if one else ("", "")
     if offset:
@@ -78,7 +83,6 @@ def of_spacings(
             return (named(10), named(10)) if two else ("", "")
         if family not in _LOGS:
             return "", ""
-        tied = failed and rows.ties[0] > 1 and rows.found >= rows.ages[0]
         return named(11 if tied else 12), named(13)
     if family == "Uniform_":
         return ("", "") if held else (named(9), named(9))

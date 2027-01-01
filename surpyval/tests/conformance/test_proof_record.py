@@ -88,7 +88,12 @@ def _held_to(model, row):
         verified = model.maximum == "verified"
     else:
         # (maximum is a word about the likelihood)
-        verified = model.maximum_check().status in ("proven", "root")
+        said = model.maximum_check()
+        if row["proven"] == "no" and "on_request" in row:
+            # (proven when it is asked for, and not by the fit as it is made)
+            assert said.status == "proven", "not proven on request"
+            said = model.__dict__.get("_proof")
+        verified = said is not None and said.status in ("proven", "root")
     if row["measure"] != "none":
         # what the answer calls proven somebody has read
         answer = model.maximum_check()

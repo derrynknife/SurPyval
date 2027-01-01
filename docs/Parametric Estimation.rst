@@ -2426,6 +2426,18 @@ ages later than the first. Failures at two ages are fitted equally well by every
 offset before them; with a second failure at the later age a farther offset is
 always better, and with a unit still running after it a nearer one.
 
+For a Weibull with an offset and windows the product is the likelihood of other rows,
+as without an offset, so what is known of an offset Weibull's likelihood in windows
+(:ref:`numerical-mle`) holds of it (:doc:`/proofs/direct_moments_and_spacings`, Theorem 6a).
+``model.maximum_check()`` compares the fit with every offset before the first failure and
+every shape of 1 or more, at any scale. It says whether the fit is the best of these to
+within a millionth, which limit is better than all of them, or that the work allowed did not
+settle it. A search that ended at no peak, far out, or at a shape below 1 is held against the
+best of these at the fit, and is taken to it where it is better; that takes 1 to 3 seconds.
+Of shapes below 1 nothing is known. Where several units failed at the first age, and none is
+known to have failed before it, the product has no upper limit as the offset closes on that
+age, with windows or without, and the fit warns "No finite maximum".
+
 Trading the density for spacings costs nothing asymptotically: under the usual regularity conditions MPS is consistent and asymptotically as efficient as MLE, attaining the same asymptotic variance. Its advantage is that it *stays* consistent in the awkward cases — J- or U-shaped densities, and distributions with unknown support — where the maximum likelihood estimate is inconsistent or fails to exist at all. In surpyval it is requested with ``how='MPS'`` and, like every other estimator, returns a fully-featured model (see the :doc:`Parametric SurPyval Modelling` notes for the code). This makes it a robust fall-back whenever an MLE fit struggles with an offset or a bounded support.
 
 .. rubric:: References
