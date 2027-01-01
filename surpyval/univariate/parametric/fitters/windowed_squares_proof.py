@@ -716,12 +716,21 @@ def _valley(plane: _Plane, at: _Array) -> "tuple[_Array, float]":
     return half, loss
 
 
+def _beside_a_limit(plane: _Plane, at: _Array) -> bool:
+    """Whether ``at`` is a limit, and but for rounding could as well be a law
+    next to it: the squares do not clearly rise from there."""
+    sides = tuple((at[k : k + 1],) * 2 for k in (0, 1))
+    _, slope, bends = (v[0] for v in plane.slopes(*sides))
+    clear = slope > _AT_A_LIMIT * (1.0 + np.abs(bends[:2]))
+    return bool(np.any((at <= 0) & ~clear))
+
+
 def _clear_of_the_limits(
     plane: _Plane, at: _Array, half: _Array, slope: _Array
 ) -> _Array:
     """``half`` cut short where the rectangle has a limit in it that is not
     above the law at the bottom ``at`` by the bends over it (Theorem 36,
-    part 3)."""
+    part 4)."""
     low = np.maximum(at - half, 0.0)
     sides = tuple((low[k : k + 1], (at + half)[k : k + 1]) for k in (0, 1))
     hh, bb, low_hb, high_hb = plane.slopes(*sides)[2][0]
@@ -949,9 +958,8 @@ def lowest(
         at = at[0], points.only
     now, seen = _polished(plane, at), 0
     while True:
-        # (a bottom next to a limit is taken to be the limit, and not claimed)
-        beside = bool(np.any((now > 0) & (now < _AT_A_LIMIT)))
         now = np.where(now < _AT_A_LIMIT, 0.0, now)
+        beside = _beside_a_limit(plane, now)
         best = plane.squares(*now)
         half, loss = _valley(plane, now)
         more = max(_MORE * best, _NOTHING)

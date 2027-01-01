@@ -1630,7 +1630,7 @@ of their window:*
    :math:`\beta`, *cover all members, and let* :math:`S` *be at least* :math:`f` *on each,
    by 1 or 2. Then no member has an* :math:`S` *below* :math:`f`, *and a member within*
    :math:`\varepsilon` *of* :math:`f` *is within* :math:`\varepsilon` *of the best there is. Let them cover all but
-   a part* :math:`K`. *If* :math:`K` *is a closed rectangle of* :math:`h \ge 0` *and* :math:`\beta \ge 0`, *and holds a member with an*
+   a part* :math:`K`. *If* :math:`K` *is a closed and bounded rectangle of* :math:`h \ge 0` *and* :math:`\beta \ge 0`, *and holds a member with an*
    :math:`S` *of at most* :math:`f`, *and no more than that of any limit in* :math:`K`, *there is a best answer, and one is in* :math:`K`.
    *(The limits in* :math:`K` *are its points with* :math:`h` *or* :math:`\beta` *at 0. There are none if both are above 0 in it.)
    If a limit has an* :math:`S` *below* :math:`f`, *and every member in* :math:`K` *is above it, there is no best answer.*
@@ -1668,6 +1668,8 @@ there, at most :math:`f`. If that is at a limit the member named is as low, and 
 *4.* By Taylor's formula from the member to a limit :math:`(0, \beta + e)` in :math:`K` the second is higher by at least
 :math:`-|S_h| h - |S_\beta| |e| + \frac 12 A_1 h^2 - B h |e| + \frac 12 A_2 e^2`, and
 :math:`\frac 12 A_2 e^2 - (|S_\beta| + B h) |e|` is at least the last term. :math:`\blacksquare`
+
+(Where the member has the :math:`\beta` of an end, 0, and :math:`S_\beta > 0`, only :math:`e \ge 0` counts, and :math:`-S_\beta` takes the place of :math:`|S_\beta|`.)
 
 *The second derivatives* are put between two numbers factor by factor. With :math:`\kappa(t) =
 \log \{(1 - e^{-t}) / t\}` and a finite :math:`A`,

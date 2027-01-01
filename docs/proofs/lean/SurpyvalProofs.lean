@@ -185,6 +185,7 @@ import SurpyvalProofs.MeasureWindowNormal
 import SurpyvalProofs.MeasureWindowLogistic
 import SurpyvalProofs.MeasureWindowGumbel
 import SurpyvalProofs.MeasureWindowOne
+import SurpyvalProofs.MeasureWindowEdges
 import SurpyvalProofs.TruncatedLaws
 import SurpyvalProofs.TruncatedLimits
 import SurpyvalProofs.TruncatedBest
