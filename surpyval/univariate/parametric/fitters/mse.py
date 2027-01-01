@@ -15,6 +15,7 @@ from scipy.optimize import OptimizeResult
 import surpyval.utils.boxed_numpy as np
 from surpyval.utils.maximum_check import MaximumCheck
 from surpyval.utils.no_maximum import (
+    estimates_only_active,
     maximum_warnings_quiet,
     quiet_maximum_warnings,
 )
@@ -30,6 +31,7 @@ from . import (
 )
 from ._far_offset import FALLS, far_offset
 from ._least_squares_starts import deeper_start, limit_family
+from .offset_squares import FAR, IN_A_FIT, Look, best_offset, towards
 from .squares_in_a_window import Seen, curve, seen_points, windowed_fun
 from .squares_proof import best_exists, is_the_least, least_squares_ceiling
 from .windowed_edges import nearest_edge
@@ -203,13 +205,74 @@ def _prove(
     return res, None
 
 
+def _over_every_offset(
+    model: "Parametric", x: npt.NDArray, ff: npt.NDArray
+) -> "Look | None":
+    """What a look over every Weibull with an offset found of these points
+    (``offset_squares``); ``None`` of another family, or with a parameter
+    held. In the fits that others make on their way it is only the lowest
+    answer that is met."""
+    from .mle import asked_by_a_user
+
+    held = len(model.fitting_info["fixed_idx"])
+    if not model.offset or held or x.size > _MOST_PROVEN:
+        return None
+    alone = asked_by_a_user() and not estimates_only_active()
+    first = model.bounds[0][1]
+    return best_offset(model.dist, x, ff, first, most=IN_A_FIT if alone else 0)
+
+
+def _by_a_look(
+    model: "Parametric",
+    found: "Answer | Look",
+    theorems: "tuple[str, str]",
+) -> Any:
+    """The results of a fit whose answer a look over every member found."""
+    params, short_by = found.params, found.short_by
+    assert params is not None and short_by is not None
+    res = OptimizeResult(
+        x=np.asarray(model.fitting_info["transform"](params)),
+        success=True,
+        status=0,
+        fun=found.squares,
+        message="Every member of the family was looked at.",
+        optimizer="a look over every member",
+    )
+    results = results_of(res, params, model.offset)
+    proof = MaximumCheck.proven(
+        short_by, "by a bound on every member of the family"
+    )
+    exists_by, fit_by = theorems
+    results["_proof"] = replace(
+        proof, theorem=fit_by, exists_theorem=exists_by
+    )
+    return results
+
+
+def _limit_of_offsets(model: "Parametric", found: Look) -> _Limit:
+    """The law that the best Weibulls with an offset tend to, where there is
+    no best."""
+    name = model.dist.name
+    what = towards(found.side, model.bounds[0][1])
+    if found.side == FAR:
+        return found.squares, what, "fit surpyval.Gumbel"
+    advice = (
+        f"fit the {name} without an offset, or hold the offset just before "
+        "that age with fixed={'gamma': ...}"
+    )
+    return found.squares, what, advice
+
+
 def _theorems(
-    dist: Any, windowed: bool = False, by_limits: bool = False
+    dist: Any,
+    windowed: bool = False,
+    by_limits: bool = False,
+    offset: bool = False,
 ) -> "tuple[str, str]":
     # (that module reads the families of this package)
     from ..._other_theorems import of_squares
 
-    return of_squares(dist, windowed, by_limits)
+    return of_squares(dist, windowed, by_limits, offset)
 
 
 #: More plotted points than this and the proof is left for later: it would
@@ -293,23 +356,8 @@ def _in_windows(model: "Parametric", seen: Seen) -> Any:
     if not (offset or len(fixed)) and seen.x.size <= _MOST_PROVEN:
         found = answer(dist, seen)
     if found is not None and found.exists:
-        res = OptimizeResult(
-            x=np.asarray(info["transform"](found.params)),
-            success=True,
-            status=0,
-            fun=found.squares,
-            message="Every member of the family was looked at.",
-            optimizer="a look over every member",
-        )
-        results = results_of(res, found.params, offset)
-        proof = MaximumCheck.proven(
-            found.short_by, "by a bound on every member of the family"
-        )
-        exists_by, fit_by = _theorems(dist, True, found.by_limits)
-        results["_proof"] = replace(
-            proof, theorem=fit_by, exists_theorem=exists_by
-        )
-        return results
+        by = _theorems(dist, True, found.by_limits)
+        return _by_a_look(model, found, by)
 
     jac, hess = Gradient(windowed_fun), hessian(windowed_fun)
     free = np.delete(np.arange(len(model.bounds)), fixed)
@@ -425,9 +473,20 @@ def mse(model: "Parametric") -> Any:
     free = np.delete(
         np.arange(len(model.bounds)), model.fitting_info["fixed_idx"]
     )
+    look = _over_every_offset(model, np.asarray(x), np.asarray(F))
+    if look is not None and look.exists:
+        by = _theorems(dist, offset=True)
+        return _by_a_look(model, look, by)
     res = fallback_minimize(
         mse_fun, init, args, jac, hess, floor=search_floor(model)
     )
+    if look is not None and look.params is not None:
+        # (the lowest that was met, where no more is known)
+        at = np.asarray(
+            model.fitting_info["transform"](look.params), dtype=float
+        )
+        if np.all(np.isfinite(at)) and not res.fun <= look.squares:
+            res.x, res.fun, res.success = at, float(mse_fun(at, *args)), True
 
     # Over every member, where that is known how to do
     res, gap = _prove(model, np.asarray(x), np.asarray(F), res, args)
@@ -472,6 +531,10 @@ def mse(model: "Parametric") -> Any:
     law = ""
     if not (offset or len(model.fitting_info["fixed_idx"])):
         exists, law = best_exists(dist, x, F)
+        law = f"towards a law with {law}"
+    elif look is not None and look.exists is False:
+        exists, limit = False, _limit_of_offsets(model, look)
+        law = f"as {limit[1]}"
     none = exists is False
     if limit is not None and (none or not beats_limit(res)):
         _warn_of_limit(model, params, limit, float(res.fun))
@@ -480,8 +543,7 @@ def mse(model: "Parametric") -> Any:
 
     results = results_of(res, params, offset)
     if none:
-        proof = MaximumCheck.none(
-            f"the squares keep falling towards a law with {law}"
-        )
-        results["_proof"] = replace(proof, theorem=_theorems(dist)[0])
+        proof = MaximumCheck.none(f"the squares keep falling {law}")
+        none_by = _theorems(dist, offset=offset)[0]
+        results["_proof"] = replace(proof, theorem=none_by)
     return results

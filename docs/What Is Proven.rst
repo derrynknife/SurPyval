@@ -167,6 +167,13 @@ Checked by Lean, for any data of the kind named:
      - Any plotted points at two ages or more, without truncation
      - Which plots have a best answer, and the rule for how much nearer the points than the
        fit any other Weibull can be
+   * - Weibull with an offset, by least squares
+     - Any plotted points, without truncation
+     - How much nearer the points than the fit any other offset, scale and shape can be; or
+       that there is no best one, and what the Weibulls come nearer to. The check says
+       that it does not know where a law that jumps is as near as any Weibull, as with intervals
+       that all overlap, and where the work allowed runs out, as it can with ages that
+       span many powers of ten
    * - Weibull, Gumbel, GumbelLEV, Exponential and Rayleigh, by least squares
      - Units seen through windows, one for all or one for each, where they settle the
        non-parametric curve, with any censoring
