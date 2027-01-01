@@ -18,10 +18,10 @@ to. The offset passes the starts of the windows as ``s`` rises, and the plotted
 ages of units that are still running, so the box is cut there. Each piece is
 cut in cells. What a chance of failure can be in a cell is between two of its
 corners (Theorem 44), which gives a number that the sum of squares is above;
-next to a fit a parabola does (Theorem 45), and where the sum goes one way
-across a cell it has no lowest place inside (Theorem 47). When each cell is
-settled, nothing is better than the fit by more than is said, or a side is
-better than each member.
+next to a fit a parabola does (Theorem 47), and where the sum goes one way
+across a cell it has no lowest place inside. When each cell is settled, nothing
+is better than the fit by more than is said, or a side is better than each
+member (Theorem 48).
 
 What is found is only as good as the arithmetic: the bounds are worked out in
 double precision, and what rounding can do to them is not bounded.
@@ -58,9 +58,9 @@ _Array = npt.NDArray[np.float64]
 #: The most work, in cells times points, that is done as a fit is made (some
 #: seconds), and on request
 IN_A_FIT, ON_REQUEST = 3_000_000, 30_000_000
-#: Cells times points worked out at once; what a cell costs with no points;
-#: and a point with an end to its window next to one without
-_AT_ONCE, _EACH, _ENDED = 40_000, 15, 6
+#: Cells times points worked out at once; what a cell costs with no points, a
+#: point with an end to its window next to one without, and a round of cuts
+_AT_ONCE, _EACH, _ENDED, _A_ROUND = 40_000, 15, 6, 3_000
 
 #: No member is to be lower than the fit by more than this share of its sum
 #: of squares, and this
@@ -85,19 +85,19 @@ class _Cover:
         self.goal = squares - _SHORT * squares - _NOTHING
         self.above = squares + _ABOVE * squares + _APART
         self.pieces = _pieces(points)
-        at_E = points.u == 1.0
-        self.lifted = bool(np.any(points.p[at_E] > 0)) and not np.any(
-            points.since == 1.0
-        )
         self.work = 0.0
         self.lower: "tuple[_Piece, _Array] | None" = None
+        #: Whether a law that jumps at an age or two, or one that is level, is
+        #: as near the points: then no cover ends
+        self.tied = False
         self.count = {"value": 0, "parabola": 0, "way": 0, "face": 0}
 
     def holds(self, most: float) -> bool:
         """Whether every cell is settled, in ``most`` work."""
         points = self.points
         box = _box(points, self.above)
-        if box is None:
+        if box is None or _if_level(self.pieces) < self.above:
+            self.tied = True
             return False
         h, lam = box
         self.left: "list[list[_Array]]" = []
@@ -119,7 +119,7 @@ class _Cover:
                 if len(cells) > at_once:
                     self.left[j].append(cells[:-at_once])
                     cells = cells[-at_once:]
-                self.work += len(cells) * size
+                self.work += len(cells) * size + _A_ROUND
                 if self.work > most:
                     self.left[j].append(cells)
                     return False
@@ -138,7 +138,7 @@ class _Cover:
             return np.where(only, self.goal, self.above)
         none = (slow & (c1 == 1)) | (passed & (c0 == 0))
         last = s1 == 1
-        if self.lifted and passed:
+        if self.points.lifted and passed:
             # (a law before it is better)
             last &= ~(c1 < 1)
         limits = (h0 == 0) | np.isinf(h1) | none | (s0 == 0) | last
@@ -192,10 +192,13 @@ class _Cover:
         the cell there is left to look at."""
         h0, h1, c0, c1, s0, s1 = cells.T
         gone = np.zeros(len(cells), dtype=bool)
-        fine = open_.copy()
-        if piece.kind == PASSED:
-            # (next to a shape of 0 the chance can jump at the offset)
-            fine &= c0 > 0
+        # (next to a shape of 0 the chance can jump at the offset, where that
+        # has passed the start of a window, or there is a unit without one)
+        lam = piece.corners(cells)[1][0][0][:, 0]
+        behind = np.any(piece.passed) | piece.touches(cells) & np.any(
+            piece.lost
+        )
+        fine = open_ & ~((lam == 0) & behind)
         no = np.zeros(len(cells), dtype=bool)
         low_side = (
             h0 == 0,
@@ -366,6 +369,29 @@ def _box(points: Places, above: float) -> "tuple[list[float], float] | None":
     return [low, max(1.0, 2.0 * low), np.inf], lam
 
 
+def _if_level(pieces: "list[_Piece]") -> float:
+    """The least sum of squares of the laws that a shape falling to 0 leads to
+    where the offset has passed the start of the pivot's window: the units
+    fail at the offset or never, and an age that the offset is at can have any
+    chance up to that of those after it."""
+    lowest = np.inf
+    for piece in pieces:
+        if piece.kind != PASSED or piece.low == piece.high:
+            continue
+        # (a few times over a shorter stretch of the chance)
+        low, high = 0.0, 1.0
+        for _ in range(4):
+            p = np.linspace(low, high, 65)
+            cells = np.zeros((p.size, 6))
+            cells[:, 0:2] = -np.log1p(-p)[:, None]
+            cells[:, 4:6] = piece.high
+            least = _Chances(piece, cells).least
+            j = int(np.nanargmin(least))
+            low, high = p[max(j - 1, 0)], p[min(j + 1, p.size - 1)]
+        lowest = min(lowest, float(least[j]))
+    return lowest
+
+
 def _if_steep(points: Places, lam: float) -> float:
     order = np.argsort(-points.u, kind="stable")
     u, since, till, ended, p, n = (
@@ -524,8 +550,9 @@ def _before(high: float) -> float:
     return high * (1.0 - 1e-9) if high < 1.0 else 1.0
 
 
-def _grid(points: Places, pieces: "list[_Piece]") -> "list[_Law]":
-    """Laws all over the box, the lowest first."""
+def _starts(points: Places, pieces: "list[_Piece]") -> "list[_Law]":
+    """Of the lowest laws of a grid at each of some places in the box, the
+    lowest ten."""
     p = float(np.clip(points.p[points.k], 0.02, 0.98))
     h = -np.log1p(-p) * np.array([0.1, 0.3, 0.6, 1.0, 1.5, 2.5])
     shapes = {
@@ -533,21 +560,18 @@ def _grid(points: Places, pieces: "list[_Piece]") -> "list[_Law]":
         SLOW: [0.1, 0.5, 0.95],
         PASSED: [0.2, 0.5, 1.0, 2.0, 4.0, 8.0],
     }
+    parts = np.array([0.0, 0.1, 0.5, 0.9, 1.0 - 1e-6])
     out = []
     for piece in pieces:
         if piece.low == piece.high:
             continue
-        parts = np.array([0.0, 0.1, 0.5, 0.9, 1.0 - 1e-6])
         s = piece.low + parts * (piece.high - piece.low)
-        grid = np.meshgrid(h, shapes[piece.kind], s, indexing="ij")
-        at = np.column_stack([each.ravel() for each in grid])
-        values = _squares(piece, at)
-        # (the lowest few of each piece are all that is asked of it)
-        out += [
-            _Law(float(values[j]), piece, at[j])
-            for j in np.argsort(values)[:3]
-        ]
-    return sorted(out, key=_by_squares)
+        grid = np.meshgrid(s, h, shapes[piece.kind], indexing="ij")
+        at = np.column_stack([grid[j].ravel() for j in (1, 2, 0)])
+        values = _squares(piece, at).reshape(s.size, -1)
+        each = np.argmin(values, axis=1) + np.arange(s.size) * values.shape[1]
+        out += [_Law(float(values.flat[j]), piece, at[j]) for j in each]
+    return sorted(out, key=_by_squares)[:10]
 
 
 def _by_squares(law: _Law) -> float:
@@ -558,7 +582,8 @@ def _lowest_met(
     points: Places, pieces: "list[_Piece]", starts: "list[_Law]"
 ) -> "_Law | None":
     """The lowest law that the steps come to from ``starts``, and from it with
-    the offset at each start and each age that it can be."""
+    the offset at each start and each age that it can be, or a little before
+    it."""
     found = [
         _polished(pieces, law) for law in starts if np.isfinite(law.squares)
     ]
@@ -567,32 +592,68 @@ def _lowest_met(
     best = min(found, key=_by_squares)
     for s in [*points.cuts, 0.0, 1.0]:
         law = _moved(pieces, best, float(s))
-        if law is not None and np.isfinite(law.squares):
-            found.append(_polished(pieces, law, held=True))
+        if law is None or not np.isfinite(law.squares):
+            continue
+        law = _polished(pieces, law, held=True)
+        found.append(law)
+        if 0 < law.lam < s:
+            found += _a_little_before(pieces, law)
     return min(found, key=_by_squares)
 
 
-def _starts(points: Places, pieces: "list[_Piece]") -> "list[_Law]":
-    """The lowest laws of the three pieces that hold the lowest of a grid."""
-    out: "dict[float, _Law]" = {}
-    for law in _grid(points, pieces):
-        out.setdefault(law.piece.low, law)
-    return list(out.values())[:3]
+def _a_little_before(pieces: "list[_Piece]", law: _Law) -> "list[_Law]":
+    """The best of some laws like ``law`` with an offset before its own, which
+    is a start or an age. With a shape below 1 the sum can be lower at any
+    distance before that."""
+    s = law.at[2]
+    near = [
+        _moved(pieces, law, s * (1.0 - part))
+        for part in 10.0 ** np.arange(-15, -1.5, 0.5)
+    ]
+    some = [one for one in near if one is not None]
+    lowest = min(some, key=_by_squares, default=None)
+    if lowest is None or not lowest.squares < law.squares:
+        return []
+    return [lowest, _polished(pieces, lowest)]
+
+
+def _is_tied(
+    points: Places, pieces: "list[_Piece]", best: _Law, above: float
+) -> bool:
+    """Whether a limit is as near the points as ``best``, or a member is where
+    ``best`` is a limit: no cover tells the two apart."""
+    for s in (0.5,) if best.side else (0.0, 1.0):
+        if s == 1 and points.lifted and best.lam < 1:
+            # (a member is better than that one: Theorem 48, 4)
+            continue
+        law = _moved(pieces, best, s)
+        if law is None or not np.isfinite(law.squares):
+            continue
+        law = _polished(pieces, law, held=True)
+        if bool(law.side) != bool(best.side) and law.squares < above:
+            return True
+    return False
 
 
 def _params(points: Places, law: _Law) -> _Array:
     """The offset, ``alpha`` and ``beta`` of a member."""
     (h, _, s), v = law.at, points.u[points.k]
     lam = law.lam
-    gamma, beta = points.last - points.wide / s, lam / s
+    gamma, beta = points.first - points.wide * (1.0 - s) / s, lam / s
+    # (so near to an age or a start that rounding would take it to the other
+    # side)
+    come = points.comes <= s
+    gamma = max([gamma, *points.stops[come]])
+    ahead = min([points.first, *points.stops[~come]])
+    gamma = min(gamma, float(np.nextafter(ahead, -np.inf)))
     begun = 0.0
     if not law.piece.k_passed:
         way = _way(points.since[points.k], v, np.array(s))
         begun = float(_log_begun(np.array(lam), way))
-    far = points.wide * (1.0 - s * v) / s
+    rise = points.wide * (1.0 - s * v) / s
     with np.errstate(all="ignore"):
         return np.array(
-            [gamma, far * np.exp((begun - np.log(h)) / beta), beta]
+            [gamma, rise * np.exp((begun - np.log(h)) / beta), beta]
         )
 
 
@@ -603,7 +664,10 @@ def _law_of(
     gamma, alpha, beta = (float(each) for each in params)
     if not (gamma < points.first and alpha > 0 and beta > 0):
         return None
-    s = points.wide / (points.last - gamma)
+    s = points.wide / (points.wide + (points.first - gamma))
+    come = points.stops <= gamma
+    s = max([s, *points.comes[come]])
+    s = min([s, *np.nextafter([*points.comes[~come], 1.0], 0.0)])
     k = points.k
     x = points.last - points.u[k] * points.wide
     a = points.last - points.since[k] * points.wide
@@ -612,10 +676,8 @@ def _law_of(
         h -= (max(a - gamma, 0.0) / alpha) ** beta
     if not 0 < h < np.inf:
         return None
-    start = _Law(
-        np.inf, _Piece(points, 0.0, 1.0, PASSED), np.array([h, beta * s, s])
-    )
-    return _moved(pieces, start, s)
+    whole = _Piece(points, 0.0, 1.0, PASSED)
+    return _moved(pieces, _Law(np.inf, whole, np.array([h, beta * s, s])), s)
 
 
 def look(
@@ -638,20 +700,22 @@ def look(
         own_ = None if side else _params(points, best)
         open_ = Look(None, value, own_, None, side)
         if own_ is not None and not (
-            np.all(np.isfinite(own_)) and own_[0] < points.first
+            np.all(np.isfinite(own_)) and np.all(own_[1:] > 0)
         ):
             # (a member that no numbers are near enough to)
             return open_._replace(params=None)
         if most <= 0:
             return open_
         cover = _Cover(points, value, bool(side))
+        if _is_tied(points, pieces, best, cover.above):
+            return open_._replace(tied=True)
         covered = cover.holds(most - work)
         work += cover.work
         if covered:
             short_by = _SHORT * value + _NOTHING
             return Look(not side, value, own_, short_by, side)
         if cover.lower is None:
-            return open_
+            return open_._replace(tied=cover.tied)
         piece, at = cover.lower
         law = _Law(float(_squares(piece, at[None])[0]), piece, at)
         found = _lowest_met(points, pieces, [law])
@@ -659,6 +723,22 @@ def look(
             return open_
         best = found
     return open_
+
+
+def _by_pivots(points: Places, params: Any, most: float) -> "Look | None":
+    """:func:`look`, with half the work kept for another pivot, where there is
+    another one: the cells of one can be many times as many as those of the
+    other."""
+    k = points.other
+    if k == points.k or most <= 0:
+        return look(points, params, most)
+    found = look(points, params, 0.5 * most)
+    if found is None or found.exists is not None or found.tied:
+        return found
+    if found.params is not None:
+        params = found.params
+    again = look(points._replace(k=k), params, 0.5 * most)
+    return found if again is None or again.exists is None else again
 
 
 #: What the members come nearer to, by the sides that it is on but for the
@@ -749,18 +829,16 @@ def best_offset(
         return None
     with np.errstate(all="ignore"):
         # (ends of cells at which a hazard is 0 or infinite)
-        found = look(points, params, most)
+        found = _by_pivots(points, params, most)
     if found is None or found.params is None:
         return found
-    # (the offset is a number next to the ages, and keeps fewer digits than
-    # its place in the box)
+    # The offset that is best can be nearer to an age than a number can tell:
+    # what is said is of the one that is given back
     squares = squares_at(dist, seen, found.params)
-    if found.short_by is None:
-        return found
-    off = max(squares - found.squares, 0.0)
-    if not off <= found.short_by:
-        return Look(None, squares, found.params, None, "")
-    return found._replace(squares=squares, short_by=found.short_by + off)
+    if found.short_by is not None:
+        above = max(squares - found.squares, 0.0)
+        found = found._replace(short_by=found.short_by + above)
+    return found._replace(squares=squares)
 
 
 def squares_at(dist: Any, seen: Seen, params: Any) -> float:

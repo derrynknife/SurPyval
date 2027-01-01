@@ -7,8 +7,8 @@ A law is the numbers ``h``, ``c`` and ``s`` of a :class:`_Piece`, a stretch of
 ``s`` in which the offset passes no start of a window and no plotted age
 (``docs/proofs/other_measures.rst``, Theorem 43). :class:`_Chances` has the
 ranges of the chances over cells (Theorem 44), :class:`_Bends` those of the
-slopes and the second derivatives of the sum (Theorems 45 and 46), and
-:func:`_below` what follows from them.
+slopes and the second derivatives of the sum (Theorem 46), and :func:`_below`
+what follows from them (Theorem 47).
 """
 
 from __future__ import annotations
@@ -40,24 +40,46 @@ FAST, SLOW, PASSED = "fast", "slow", "passed"
 
 
 class Places(NamedTuple):
+    """The points of a fit, each by where its age and its window are: ``(last
+    - age) / (last - first)``, so that the last of all is at 0 and the first
+    age by which a unit is known to have failed at 1."""
+
     u: _Array
+    #: The start of each window, infinite without one
     since: _Array
+    #: The end of each window, where it is ``ended``
     till: _Array
     ended: npt.NDArray[np.bool_]
+    #: The mean of the chances at an age in one window, and how many there are
     p: _Array
     n: _Array
+    #: What no law changes of the sum of squares
     rest: float
+    #: The pivot, and another that can be one
     k: int
+    other: int
     first: float
     last: float
-    #: the ages and starts before ``first``, and the ``s`` at which the offset
-    #: comes to each, rising
+    #: The starts and the plotted ages before ``first``, and the ``s`` at which
+    #: the offset comes to each
     stops: _Array
-    cuts: _Array
+    comes: _Array
+
+    @property
+    def cuts(self) -> _Array:
+        """Each ``s`` at which the offset comes to one, rising."""
+        return np.unique(self.comes)
 
     @property
     def wide(self) -> float:
         return self.last - self.first
+
+    @property
+    def lifted(self) -> bool:
+        """Whether a law with its offset at ``first`` and a shape below 1 is
+        never the best (Theorem 48, 4)."""
+        failed = np.any(self.p[self.u == 1.0] > 0)
+        return bool(failed) and not np.any(self.since == 1.0)
 
 
 def _comes(u: _Array) -> _Array:
@@ -68,6 +90,9 @@ def _comes(u: _Array) -> _Array:
 
 
 def places(seen: Any, first: float) -> "Places | None":
+    """The ages and the windows of ``seen`` in their places, with the points
+    at one age in one window taken together; ``None`` where no age is later
+    than ``first``, or that is none."""
     x, p, a, b = (np.asarray(v, dtype=float) for v in seen)
     out = (x <= a) | (x >= b)
     rest = float(np.sum((p - (x >= b))[out] ** 2))
@@ -88,16 +113,15 @@ def places(seen: Any, first: float) -> "Places | None":
     u, since = (last - x) / wide, (last - a) / wide
     till = np.where(ended, last - np.where(ended, b, last), 0.0) / wide
     after = u < 1.0
+    # (the pivot is after ``first``, with a chance that is neither small nor
+    # near 1, and of the units that were seen first if it can be)
     far = np.where(after, np.abs(mean - 0.6), np.inf)
-    far[since < np.max(since[after])] = np.inf
+    k = np.argmin(np.where(since < np.max(since[after]), np.inf, far))
     stops = np.unique(np.concatenate([x[x < first], a[a < first]]))
     stops = stops[np.isfinite(stops)]
-    cuts = _comes((last - stops) / wide)
-    # (two ages so near each other that they have one number)
-    cuts, one = np.unique(cuts, return_index=True)
     return Places(
-        *(u, since, till, ended, mean, n, rest, int(np.argmin(far))),
-        *(float(first), last, stops[one], cuts),
+        *(u, since, till, ended, mean, n, rest, int(k), int(np.argmin(far))),
+        *(float(first), last, stops, _comes((last - stops) / wide)),
     )
 
 
