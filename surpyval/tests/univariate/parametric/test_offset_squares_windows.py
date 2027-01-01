@@ -6,7 +6,6 @@ and what is said where there is no best one."""
 
 import warnings
 
-import mpmath as mp
 import numpy as np
 import pytest
 from scipy.optimize import least_squares
@@ -297,6 +296,7 @@ def test_an_offset_beside_a_start_stays_on_its_side():
 
 def _true_squares(seen, gamma, alpha, beta):
     """The sum of squares of a Weibull in 50 digits, from the definition."""
+    mp = pytest.importorskip("mpmath")
     with mp.workdps(50):
         g, al, be = (mp.mpf(float(v)) for v in (gamma, alpha, beta))
 
@@ -533,6 +533,7 @@ def _laws_of(rng, piece, cell, count=40):
 
 def _exact(piece, law):
     """The sum of squares of a law in 50 digits, from the ages as they are."""
+    mp = pytest.importorskip("mpmath")
     points = piece.points
     h, c, d = (mp.mpf(float(each)) for each in law)
     stop, last, wide = map(mp.mpf, (piece.stop, points.last, points.wide))
@@ -584,6 +585,7 @@ def _exact(piece, law):
 def test_the_chances_are_right_all_over_the_box():
     """In 50 digits, also where a hazard is too large or a share too small for
     a number, and with an offset or a start beside an age."""
+    mp = pytest.importorskip("mpmath")
     rng = np.random.default_rng(46)
     checked = steep = near = 0
     with mp.workdps(50):
@@ -609,6 +611,7 @@ def test_no_law_of_a_cell_is_below_its_bounds():
     """Theorems 44, 46 and 47: the bound by the corners and that by the
     parabola, also with the start that the offset comes to as a number of its
     own, and which way the sum goes. In 50 digits, and with no allowance."""
+    mp = pytest.importorskip("mpmath")
     rng = np.random.default_rng(44)
     checked = free_ones = signs = 0
     with mp.workdps(50):
@@ -680,6 +683,7 @@ AT_THE_ENDS = {
 
 @pytest.mark.parametrize("name", AT_THE_ENDS)
 def test_a_hazard_at_the_ends_of_the_numbers_is_no_bound(name):
+    mp = pytest.importorskip("mpmath")
     *rows, first, number, law = AT_THE_ENDS[name]
     points = cells_of.places(Seen(*(np.array(v) for v in rows)), first)
     points = points._replace(k=2) if name == "large" else points
