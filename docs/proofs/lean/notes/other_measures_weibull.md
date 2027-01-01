@@ -1,6 +1,8 @@
 # other_measures.rst: a Weibull fitted by spacings, moments and least squares
 
-Read: READY at 8d761c73c
+Read: READY at 485ac209ea89d3768506c9235ce251696ab1b6c1
+
+(The rows were read against Lean at 263529026. At the commit above it was compared that none of their theorems, on the page or in Lean, has changed since.)
 
 Families: Weibull
 
@@ -10,6 +12,7 @@ on the plots (`how="MPP"`), are in `Plotting.lean`, `PlotPieces.lean`, `PlotPivo
 - **Spacings.** They are in the form that takes any data: failures at known ages, units still running, units found failed and ranges, each row in a window `(tl, tr]` of its own. `logSpacings`
   (`MeasureSpacings.lean`) is the measure, written as a sum of logs of gaps, densities and chances; without windows it is the page's (`spacings_plain`).
 - **Least squares.** `squares` is the page's `S`, for points with different ages, chances from 0 up to but not 1 that do not fall, and weights above 0. "Points" are such points, at ages above 0.
+- **In windows** least squares is in `other_measures_windows.md`, with the other families.
 - **With an offset** ("rows with an offset" in the table): failures at known ages, units still running, units found failed and ranges, with one unit or more in a row of failures at a known age, and no
   windows. `t0` is the first age by which some unit is known to have failed. The page also has the LogNormal and the LogLogistic.
 

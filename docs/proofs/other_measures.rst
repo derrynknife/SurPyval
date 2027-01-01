@@ -6,12 +6,12 @@ Proofs for the Measures Other Than the Likelihood
 .. What Lean has, written by scripts/proof_record.py: edit LEAN in
    surpyval/utils/theorems.py
 
-**Checked by Lean in part.** In Lean: Theorems 1, 2, 3, 28, 30 and 34. In Lean with
-limits: Theorem 27 (left out: its second half); Theorem 6 (for ``Weibull``, left out:
-the rows are as they are given to the measure: the package first joins the stays of a
-life, if every late entry is at the end of one; the climb of case 3 is in `(alpha,
-beta)`, that of the others in the coordinates of the page too; that each slope is
-computed to within `ρ` is the premise: it is about rounding); Theorem 7 (for
+**Checked by Lean in part.** In Lean: Theorems 1, 2, 3, 28, 30, 34, 35, 36, 36a, 36b,
+36c and 36d. In Lean with limits: Theorem 27 (left out: its second half); Theorem 6 (for
+``Weibull``, left out: the rows are as they are given to the measure: the package first
+joins the stays of a life, if every late entry is at the end of one; the climb of case 3
+is in `(alpha, beta)`, that of the others in the coordinates of the page too; that each
+slope is computed to within `ρ` is the premise: it is about rounding); Theorem 7 (for
 ``Weibull``); Theorem 4 (for ``Weibull``, left out: (3): that the search lands on it is
 in `direct_moments_and_spacings_weibull.md`); Lemma C (for ``Weibull``); Theorem 16 (for
 ``Weibull``, left out: the last remarks, on the GumbelLEV, the Logistic and the Normal.
@@ -33,7 +33,7 @@ For each it gives the statements of :doc:`/Proofs That a Fit Has a Solution`:
 when there is a best answer, how many peaks the measure can have, whether a
 climb gets there, and what proves the fit in hand. A step that is not proven is
 marked **Not proven**, in its place. The last section lists them. Theorems 25
-to 34, 34a and Lemma D were written after the others, and stand where they belong.
+to 36, 34a, 36a to 36d and Lemma D were written after the others, and stand where they belong.
 
 "The likelihood page" is :doc:`/Proofs That a Fit Has a Solution`. Its Lemmas 1
 and 2 and its Theorems 1 to 6 are used by those names. As there, :math:`\Phi` is
@@ -1467,6 +1467,545 @@ numbers :math:`Q_i` are at most the highest value of
 (Normal), 0.17 (Logistic) and 0.60 (the Gumbels). These were worked out
 numerically and rounded up, not enclosed.
 
+Units seen through windows
+~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+With late entry (``tl``) or truncation on the right (``tr``) the plotted chance at an age
+is one *given a window* :math:`(a, b]`, and so is that of the law:
+
+.. math::
+
+    F_w(x) = \frac{F(x) - F(a)}{F(b) - F(a)} , \qquad a < x \le b .
+
+:math:`a` is the earliest age at which any unit came under observation, and :math:`b` the
+latest at which one could have been seen to fail, infinite if some unit has no such end. If
+there are ages between at which no unit was under observation, the units fall into groups,
+each with a curve and a window of its own, and :math:`S` is the sum over the points of them
+all. So each point has a window :math:`(a_i, b_i]`. (By :math:`x` the age or its log is
+meant, so a unit watched from age 0 has :math:`a_i = -\infty` on the log scale. A point with
+:math:`x_i = b_i` has :math:`F_w = 1` under every law and adds a constant, and is left out.)
+
+**Theorem 35.** (When there is a best answer.) *There is one if and only if some member is no
+worse than every limit law. For every family here but the Exponential and the Rayleigh the
+steps are limits: 0 before some age, any* :math:`q` *at it, the same for all points there,
+and 1 after it; with the age before or after all of them the chance is 1, or 0, at each.
+The others are:*
+
+1. *For a Weibull or Gumbel, with* :math:`H(x) = e^{\beta (x - m)}` *on the scale of*
+   :math:`x`: *the even hazard,*
+
+   .. math::
+
+       F_w = \frac{1 - e^{-\lambda (x - a)}}{1 - e^{-\lambda (b - a)}} ,
+       \qquad 0 \le \lambda \le \infty ,
+
+   *and for points without a start the chance* :math:`1 - e^{-h}` *if they have no end and 1
+   if they have, with one* :math:`h` *for all (if* :math:`\lambda > 0` *it is infinite); and
+   the power law*
+
+   .. math::
+
+       F_w = \frac{e^{\beta x} - e^{\beta a}}{e^{\beta b} - e^{\beta a}} ,
+       \qquad 0 < \beta < \infty ,
+
+   *which is 0 without an end. For a GumbelLEV they are the same with the ages turned round
+   and* :math:`1 - F_w` *for* :math:`F_w`.
+2. *For an Exponential or a Rayleigh the limits are two: the power law with their own*
+   :math:`\beta` *(1 and 2 on the log scale), and the chance 1 at every age.*
+3. *For a Normal, Logistic, LogNormal or LogLogistic the tilts*
+
+   .. math::
+
+       F_w = \frac{e^{k (x - a)} - 1}{e^{k (b - a)} - 1} , \qquad -\infty < k < \infty ,
+
+   *with one* :math:`k` *for all points, and* :math:`(x - a) / (b - a)` *for* :math:`k = 0`.
+   *Without an end it is* :math:`1 - e^{k (x - a)}` *for* :math:`k < 0` *and else 0; without a
+   start* :math:`e^{k (x - b)}` *for* :math:`k > 0` *and else 1; with neither 1 for*
+   :math:`k < 0`, *0 for* :math:`k > 0`, *and for* :math:`k = 0` *any number* :math:`c` *from 0 to 1,
+   one for all such points.*
+
+*Proof.* Take members whose :math:`S` tends to the bound. If a part of the sequence tends to a
+member at every point, that one has the lowest :math:`S`. If not, a part of it tends to a
+limit law, and a member that is no worse has it. The other way round, every limit law is a
+limit of members (a step by :math:`\beta \to \infty`, or :math:`s \to 0`, with the chance at its age
+held at :math:`q`, and the others by the sequences below), so a best answer is no worse than
+any. It is left to show what the limits are.
+
+*1.* Let :math:`P` be the last age and :math:`A` the first start, and :math:`h = H(P) - H(A)`.
+Then :math:`H(x_i) - H(a_i) = h \rho_i` and :math:`H(b_i) - H(a_i) = h \sigma_i` with
+
+.. math::
+
+    \rho_i = \frac{e^{\beta x_i} - e^{\beta a_i}}{e^{\beta P} - e^{\beta A}} , \qquad
+    \sigma_i = \frac{e^{\beta b_i} - e^{\beta a_i}}{e^{\beta P} - e^{\beta A}} , \qquad
+    F_i = \frac{1 - e^{-h \rho_i}}{1 - e^{-h \sigma_i}} .
+
+The members are the :math:`0 < h, \beta < \infty`. On a part of the sequence both converge in
+:math:`[0, \infty]`.
+
+- :math:`\beta \to 0`. If :math:`A` is finite :math:`\rho_i \to (x_i - a_i) / (P - A)`, and the
+  same with :math:`b_i`: the even hazard with :math:`\lambda = \lim h / (P - A)`. If not,
+  :math:`\rho_i \to 1` for a point without a start, and for one with a start
+  :math:`\rho_i / \beta \to x_i - a_i`. So with :math:`\lambda = \lim h \beta` the points with
+  a start tend to the even hazard, and those without to what is stated;
+  :math:`\lambda > 0` needs :math:`h \to \infty`.
+- :math:`h \to 0` and :math:`\beta \to \beta^*` in :math:`(0, \infty)`: :math:`F_i \to \rho_i /
+  \sigma_i`, the power law.
+- :math:`h \to \infty` and :math:`\beta \to \beta^*`: the chance 1, as :math:`\rho_i > 0`.
+- :math:`\beta \to \infty`. Let :math:`m \to m^*` in :math:`[-\infty, \infty]`. For
+  :math:`x_i > m^*` is :math:`H(x_i) - H(a_i) = H(x_i) \{1 - e^{-\beta (x_i - a_i)}\} \to
+  \infty`, and :math:`F_i \to 1`. For :math:`x_i < m^*` it goes to 0. So :math:`F_i \to 0`
+  if the hazard to the end does not go to 0, and if it does :math:`F_i` goes as
+  :math:`\rho_i / \sigma_i`, which tends to 0 as :math:`x_i < b_i`. For
+  :math:`x_i = m^*` the hazard to the end goes to infinity, and :math:`F_i` tends to
+  :math:`1 - e^{-H}` with the limit of :math:`H(m^*)`, one number for all points there. This
+  is a step.
+
+*2.* As in 1 with :math:`\beta` held: what is left is :math:`h \to 0` and :math:`h \to
+\infty`.
+
+*3.* The standard density is :math:`e^{\psi}` with :math:`\psi'(z) = -z` for the Normal and
+:math:`-\tanh(z / 2)` for the Logistic. The slope of the log density of a member with the
+location :math:`m` and the spread :math:`s` is :math:`\psi'((x - m) / s) / s`, which falls. Let
+:math:`I` be a bounded interval that holds all ages and all ends of windows that are finite. On
+a part of the sequence :math:`s` and :math:`m` converge in the wide sense. If :math:`s \to s^*`
+in :math:`(0, \infty)` and :math:`m` has a finite limit, the members tend to a member. If
+:math:`s \to 0` and :math:`m \to m^*`, finite, the slope goes to :math:`\infty` on each
+closed part of :math:`I` before :math:`m^*` and to :math:`-\infty` on each after it. Else a
+part of the sequence has a slope that goes to one :math:`k` in :math:`[-\infty, \infty]`,
+evenly on :math:`I`: for the Normal it is :math:`(m - x) / s^2` and goes as
+:math:`m / s^2`, with :math:`s \to \infty` or :math:`|m| \to \infty`; for the Logistic it
+goes to 0 if :math:`s \to \infty`, and to :math:`\pm \lim 1 / s` if :math:`m \to \pm \infty`.
+
+*A finite* :math:`k`. The density over that at a point :math:`c` of :math:`I` tends to
+:math:`e^{k (x - c)}` evenly on :math:`I`, which gives the tilt for a window with two ends. For
+one without an end take the density beyond :math:`a`, over that at :math:`a`. It tends to
+:math:`e^{k (x - a)}` at each age (:math:`I` can be made longer). If :math:`k < 0` it lies
+below :math:`e^{k' (x - a)}` with a :math:`k' < 0`, in the end, as the log density is concave.
+So its integrals converge, and :math:`F_w \to 1 - e^{k (x - a)}`. If :math:`k \ge 0` the
+integral beyond any age goes to infinity by Fatou's lemma, and :math:`F_w \to 0`. Without a
+start it is the same the other way round.
+
+*A point with neither* has the chance :math:`\Phi((x - m) / s)`. With a finite :math:`k` that is not 0,
+:math:`|m| / s \to \infty`, with the sign of :math:`k`: for the Logistic :math:`1 / s` is bounded
+away from 0 and :math:`m \to \pm \infty`, and for the Normal a finite :math:`k` needs
+:math:`s \to \infty`, as a bounded :math:`s` with :math:`|m| \to \infty` has an infinite one, and with it
+:math:`|m| / s = s |m| / s^2 \to \infty`. So the chance goes to 0, or to 1. With :math:`k = 0` is :math:`s \to \infty`, as a bounded :math:`s` with
+:math:`|m| \to \infty` has another :math:`k`. Then :math:`(x - m) / s` tends to the limit of
+:math:`-m / s`, one for all such points, and any :math:`c` is reached with :math:`k = 0`: by
+:math:`m = -s \, \Phi^{-1}(c)` if :math:`0 < c < 1`, and 1 and 0 by :math:`m = \mp s^{3/2}` for the Normal
+and :math:`m = \mp s^2` for the Logistic.
+
+*An infinite slope.* If the slope between two ages :math:`x < x'` is above a number
+:math:`K`, and so before them, the chance of failure before :math:`x` is at most
+:math:`e^{-K (x' - x)} / (1 - e^{-K (x' - x)})` times that between them. As
+:math:`K \to \infty` the chance of failure by :math:`x` therefore goes to 0 as a share of
+that by :math:`x'`. So :math:`F_w \to 0` at every age below :math:`m^*`, or at all of them
+if :math:`k = \infty` (points at the end of their window were left out), and the other way
+round :math:`F_w \to 1` at those above. An age at :math:`m^*` lies inside its window, all of
+the mass of which gathers there, and :math:`F_w` tends to the limit of
+:math:`\Phi((m^* - m) / s)`, one number for all. This is a step. :math:`\blacksquare`
+
+A point can have neither a start nor an end beside others with a window: units watched from
+the start and last seen at 5, and others watched from 8 on.
+
+**Theorem 36.** (The fit in hand.) *For the laws of parts 1 and 2 of Theorem 35, with*
+:math:`h`, :math:`\rho_i` *and* :math:`\sigma_i` *as in its proof, for points that lie before the end
+of their window:*
+
+1. :math:`F_i` *rises with* :math:`h`. *If* :math:`a_i = A` *and* :math:`b_i \ge P` *it falls as*
+   :math:`\beta` *rises. In any case it rises with* :math:`h \sigma_i` *and with*
+   :math:`\rho_i / \sigma_i`, *and the second falls as* :math:`\beta` *rises; without an end it
+   rises with* :math:`h \rho_i`. *And with* :math:`h` *held it rises with* :math:`\rho_i` *and falls as*
+   :math:`\sigma_i` *rises. So over a rectangle
+   of* :math:`(h, \beta)` *it lies between two numbers* :math:`l_i \le u_i`: *in the first case its values at two
+   corners, and else what numbers between which* :math:`\rho_i`, :math:`\sigma_i` *and* :math:`\rho_i / \sigma_i`
+   *lie over the side of* :math:`\beta` *give with the two ends of the side of* :math:`h`. *And*
+
+   .. math::
+
+       S \ge \sum_i w_i \left[ \max \left( 0, \; l_i - p_i, \; p_i - u_i \right) \right]^2 .
+
+2. *Over a rectangle with the middle* :math:`c` *and half the sides* :math:`d_1` *and*
+   :math:`d_2`, *on which the second derivatives of* :math:`S` *are at least* :math:`A_1` *(by*
+   :math:`h`) *and* :math:`A_2` *(by* :math:`\beta`) *and the mixed one at most* :math:`B` *in size,*
+
+   .. math::
+
+       S \ge S(c) - |S_h| d_1 - |S_\beta| d_2
+       - \tfrac 12 A_1^- d_1^2 - \tfrac 12 A_2^- d_2^2
+       - \left( B - \sqrt{A_1^+ A_2^+} \right)^+ d_1 d_2 ,
+
+   *with the slopes at* :math:`c`, :math:`v^+ = \max(v, 0)` *and* :math:`v^- = \max(-v, 0)`. *So it is with any*
+   :math:`c` *of it that is no further than* :math:`d_1` *and* :math:`d_2` *from the others.*
+3. *Let rectangles of* :math:`(h, \beta)`, *and for both large of* :math:`m` *and*
+   :math:`\beta`, *cover all members, and let* :math:`S` *be at least* :math:`f` *on each,
+   by 1 or 2. Then no member has an* :math:`S` *below* :math:`f`, *and a member within*
+   :math:`\varepsilon` *of* :math:`f` *is within* :math:`\varepsilon` *of the best there is. Let them cover all but
+   a part* :math:`K`. *If* :math:`K` *is a closed and bounded rectangle of* :math:`h \ge 0` *and* :math:`\beta \ge 0`, *and holds a member with an*
+   :math:`S` *of at most* :math:`f`, *and no more than that of any limit in* :math:`K`, *there is a best answer, and one is in* :math:`K`.
+   *(The limits in* :math:`K` *are its points with* :math:`h` *or* :math:`\beta` *at 0. There are none if both are above 0 in it.)
+   If a limit has an* :math:`S` *below* :math:`f`, *and every member in* :math:`K` *is above it, there is no best answer.*
+4. *Let* :math:`K` *reach* :math:`h = 0`, *with the second derivatives on it at least* :math:`A_1` *and* :math:`A_2 > 0` *and
+   the mixed one at most* :math:`B` *in size. At a member* :math:`(h, \beta)` *in it with*
+
+   .. math::
+
+       \tfrac 12 A_1 h^2 - |S_h| h - \frac{\left( |S_\beta| + B h \right)^2}{2 A_2} > 0
+
+   :math:`S` *is below that of every limit in* :math:`K` *with* :math:`h = 0`. *With* :math:`\beta` *held the last term
+   falls away. The same holds with* :math:`h` *and* :math:`\beta` *changed about.*
+
+*Proof.* *1.* Write :math:`r = \rho_i \le \sigma_i = t`. The slope of :math:`\log F_i` in
+:math:`h` is :math:`r / (e^{h r} - 1) - t / (e^{h t} - 1) \ge 0`, as
+:math:`v / (e^{h v} - 1)` falls in :math:`v`. With :math:`E = h t` and :math:`q = r / t \le 1` is
+:math:`F_i = (1 - e^{-E q}) / (1 - e^{-E})`, which rises with :math:`q`, and with :math:`E` by
+what was just said. :math:`\rho_i / \sigma_i = (e^{\beta x_i} - e^{\beta a_i}) / (e^{\beta b_i} -
+e^{\beta a_i})` is the chance of failure by :math:`x_i` of a density :math:`\propto e^{\beta x}` on
+the window, which moves to later ages as :math:`\beta` rises. If :math:`a_i = A`,
+:math:`\rho_i` is the same with :math:`P` for :math:`b_i`, and falls, and :math:`\sigma_i` is one over the
+same with :math:`P` for :math:`x_i` and rises. :math:`F_i = (1 - e^{-h r}) / (1 - e^{-h t})` rises
+with :math:`r` and falls with :math:`t`. (With another start :math:`\rho_i` can rise and then fall, and the
+highest chance be at no corner. With the first start 1 and the last age 10 the chance by age 6 from age 4, without an end,
+is 0.410, 0.487 and 0.455 at :math:`\beta = 0`, 1 and 2 and :math:`h = 3`, :math:`e^{\beta x}` being :math:`x^\beta` of the ages.)
+
+*2.* By Taylor's formula with the remainder in the second derivative :math:`S` is at least
+:math:`S(c) - |S_h| d_1 - |S_\beta| d_2 + \frac 12 (A_1 e_1^2 + A_2 e_2^2 - 2 B |e_1 e_2|)` at a
+distance :math:`|e_1| \le d_1`, :math:`|e_2| \le d_2` from :math:`c`, and :math:`A_1^+ e_1^2 +
+A_2^+ e_2^2 \ge 2 \sqrt{A_1^+ A_2^+} |e_1 e_2|`.
+
+*3.* Every member is in some rectangle. In the second case :math:`S` is continuous on :math:`K` and has a lowest value
+there, at most :math:`f`. If that is at a limit the member named is as low, and so the lowest. In the third every member is above a limit, which members come as near to as one likes.
+
+*4.* By Taylor's formula from the member to a limit :math:`(0, \beta + e)` in :math:`K` the second is higher by at least
+:math:`-|S_h| h - |S_\beta| |e| + \frac 12 A_1 h^2 - B h |e| + \frac 12 A_2 e^2`, and
+:math:`\frac 12 A_2 e^2 - (|S_\beta| + B h) |e|` is at least the last term. :math:`\blacksquare`
+
+(The same holds from a point of :math:`K` with :math:`\beta = 0`, which is itself a limit: there only :math:`e \ge 0` counts, and where :math:`S_\beta > 0`, :math:`-S_\beta` takes the place of :math:`|S_\beta|`. When every member in :math:`K` is above a limit, as the last sentence of 3 asks, is in Theorem 36c, 1.)
+
+**Theorem 36a.** (The ranges.) *Let* :math:`\kappa(t) = \log \{(1 - e^{-t}) / t\}` *for* :math:`t > 0`, *and* :math:`\kappa(0) = 0`.
+
+1. *The slope of* :math:`\kappa` *is* :math:`\kappa'(t) = 1 / (e^t - 1) - 1 / t`, *and the slope of that is*
+   :math:`\kappa''(t) = 1 / t^2 - 1 / \{4 \sinh^2(t / 2)\}`; *at 0 they are* :math:`-\frac 12` *and* :math:`\frac 1{12}`. *For*
+   :math:`t \ge 0` :math:`\kappa` *falls from 0*, :math:`\kappa'` *rises from* :math:`-\frac 12` *to 0*, :math:`\kappa''` *falls from*
+   :math:`\frac 1{12}` *to 0*, :math:`t \kappa'(t)` *falls from 0 to -1, and* :math:`t^2 \kappa''(t)` *rises from 0 to 1.*
+2. (Part by part.) *Let* :math:`u < v` *be two ages, or ends of a window, with* :math:`A \le u` *and* :math:`u, A \ge -\infty`, *and*
+
+   .. math::
+
+       r(\beta) = \frac{e^{\beta v} - e^{\beta u}}{e^{\beta P} - e^{\beta A}} .
+
+   *With* :math:`u = a_i` *it is* :math:`\rho_i` *for* :math:`v = x_i` *and* :math:`\sigma_i` *for* :math:`v = b_i`. *Let*
+   :math:`0 \le \beta_0 \le \beta \le \beta_1 \le \infty` *with* :math:`0 < \beta < \infty`, *and* :math:`g_\beta(d) = 1 - e^{-\beta d}`,
+   *which is 1 for* :math:`d = \infty`, *at* :math:`\beta = 0` *too, and for* :math:`\beta = \infty`. *Then*
+
+   .. math::
+
+       \min_{k = 0, 1} e^{\beta_k (v - P)} \; \frac{g_{\beta_0}(v - u)}{g_{\beta_1}(P - A)} \; \le \; r(\beta) \; \le \;
+       \max_{k = 0, 1} e^{\beta_k (v - P)} \; \frac{g_{\beta_1}(v - u)}{g_{\beta_0}(P - A)} .
+
+   *At* :math:`\beta_1 = \infty` :math:`e^{\beta_1 (v - P)}` *is 0, 1 or infinite, as* :math:`v` *is before, at or after* :math:`P`; *and where*
+   :math:`\beta_0 = 0` *and* :math:`A` *is finite the upper number is infinite.*
+3. (By the slope.) *The slope of* :math:`\log r` *in* :math:`\beta` *is, for a finite* :math:`A`,
+
+   .. math::
+
+       s(\beta) = v - P + (v - u) \, \kappa'(\beta (v - u)) - (P - A) \, \kappa'(\beta (P - A)) .
+
+   *For* :math:`A = -\infty` *and a finite* :math:`u` *the last term is* :math:`+ 1 / \beta`, *and for* :math:`u = A = -\infty` *is*
+   :math:`s = v - P`. *It lies between the numbers* :math:`s_0 \le s_1` *that come of putting* :math:`\beta_0` *for* :math:`\beta` *in the
+   second term and* :math:`\beta_1` *in the last one for* :math:`s_0`, *and the other way round for* :math:`s_1` *(at infinity* :math:`\kappa'` *and* :math:`1 / \beta` *are 0);
+   and for* :math:`u = A` *and* :math:`v = P` *it is 0. So for* :math:`\beta_1 < \infty`
+
+   .. math::
+
+       r(\beta_0) \, e^{\min(s_0, 0) (\beta_1 - \beta_0)} \; \le \; r(\beta) \; \le \; r(\beta_0) \, e^{\max(s_1, 0) (\beta_1 - \beta_0)} ,
+
+   *where* :math:`r(0)` *is the limit:* :math:`(v - u) / (P - A)` *for a finite* :math:`A`, *and for* :math:`A = -\infty` *1 if* :math:`u = -\infty` *and 0 if
+   not. (In this last case* :math:`s_1` *is infinite, and there is no upper number.) So the narrower of the two ranges holds, of 2 and of 3. For*
+   :math:`u = A` :math:`r` *falls if* :math:`v \le P` *and rises if* :math:`v \ge P`, *and lies between its values at the two ends of the side.*
+4. (The chance.) *Over a rectangle* :math:`h_0 \le h \le h_1`, :math:`\beta_0 \le \beta \le \beta_1`, *the sides of which may be 0 and infinite, let*
+   :math:`\rho_i` *lie between* :math:`\rho^- \ge 0` *and* :math:`\rho^+`, *and* :math:`\sigma_i` *between* :math:`\sigma^- \ge 0` *and* :math:`\sigma^+`. *Let* :math:`q^-` *and*
+   :math:`q^+` *be* :math:`\rho_i / \sigma_i` *at* :math:`\beta_1` *(0 at infinity) and at* :math:`\beta_0` *(at 0 its limit,* :math:`(x_i - a_i) / (b_i - a_i)`, *or 1 without a start), and* :math:`G(E, q) = (1 - e^{-E q}) / (1 - e^{-E})`, *with*
+   :math:`G(0, q) = q` *and* :math:`G(\infty, q) = 1`. *Then*
+
+   .. math::
+
+       \max \left\{ G(h_0 \sigma^-, q^-) , \; \frac{1 - e^{-h_0 \rho^-}}{1 - e^{-h_0 \sigma^+}} \right\} \; \le \; F_i \; \le \;
+       \min \left\{ G(h_1 \sigma^+, q^+) , \; \frac{1 - e^{-h_1 \rho^+}}{1 - e^{-h_1 \sigma^-}} , \; 1 \right\} .
+
+   *For* :math:`h_0 = 0` *the fraction on the left is* :math:`\rho^- / \sigma^+`, *and that on the right does not count where* :math:`h_1` *or* :math:`\rho^+` *is infinite, or*
+   :math:`\sigma^-` *is 0. Without an end is* :math:`1 - e^{-h_0 \rho^-} \le F_i \le 1 - e^{-h_1 \rho^+}`.
+5. (Steep laws.) *Let* :math:`H(y) = e^{\beta (y - m)}` *with* :math:`-\infty \le m_0 \le m \le m_1` *and* :math:`0 < \beta_0 \le \beta \le \beta_1 \le \infty`. *Then*
+   :math:`H(v)` *is at least* :math:`H^- = e^{\beta_0 (v - m_1)}` *if* :math:`v \ge m_1`, *and else* :math:`H^- = e^{\beta_1 (v - m_1)}`, *and at most*
+   :math:`H^+ = e^{\beta_1 (v - m_0)}` *if* :math:`v > m_0`, *and else* :math:`H^+ = e^{\beta_0 (v - m_0)}`; *and* :math:`H(v) - H(u)` *lies between*
+   :math:`H^- g_{\beta_0}(v - u)` *and* :math:`H^+ g_{\beta_1}(v - u)`. *With such numbers* :math:`D^\pm` *for* :math:`H(x_i) - H(a_i)`, :math:`C^\pm` *for*
+   :math:`H(b_i) - H(x_i)` *and* :math:`E^\pm` *for* :math:`H(b_i) - H(a_i)` *is*
+
+   .. math::
+
+       \max \left\{ \frac{1 - e^{-D^-}}{1 - e^{-D^- - C^+}} , \; G(E^-, q^-) \right\} \; \le \; F_i \; \le \;
+       \min \left\{ \frac{1 - e^{-D^+}}{1 - e^{-D^+ - C^-}} , \; G(E^+, q^+) \right\} ,
+
+   *and without an end* :math:`1 - e^{-D^-} \le F_i \le 1 - e^{-D^+}`.
+
+*So for every rectangle there are numbers* :math:`l_i` *and* :math:`u_i`, *worked out from its sides, the ages and the windows alone, with which the bound of Theorem 36, 1
+holds: those of 4 with the ranges of 2 and 3, or for* :math:`a_i = A` *and* :math:`b_i \ge P` *the values of* :math:`F_i` *at two corners, and for steep laws those of 5.*
+
+*Proof.* *1.* The slope of :math:`\log (1 - e^{-t})` is :math:`1 / (e^t - 1)`, and the slope of that is :math:`-e^t / (e^t - 1)^2 = -1 / \{4 \sinh^2(t / 2)\}`.
+Next to 0 is :math:`\kappa(t) = -\frac t2 + \frac{t^2}{24} + O(t^4)`, so that the numbers at 0 are the limits, and the slopes there. Let :math:`t > 0` and
+:math:`s = t / 2`. As :math:`\sinh s > s` is :math:`\kappa'' > 0`. So :math:`\kappa'` rises; it goes to 0 at infinity, so that it is below 0, and :math:`\kappa` falls. The slope of
+:math:`\kappa''` is :math:`(s^3 \cosh s - \sinh^3 s) / (4 s^3 \sinh^3 s) < 0`: with :math:`w = (\cosh s)^{1/3}` the slope of :math:`w^{-1} \sinh s - s`, which is 0 at 0, is
+:math:`(w^2 - 1)^2 (2 w^2 + 1) / (3 w^4) > 0`. And :math:`t \kappa'(t) = t / (e^t - 1) - 1` and :math:`t^2 \kappa''(t) = 1 - (s / \sinh s)^2`, where :math:`(e^t - 1) / t` and
+:math:`\sinh(s) / s` rise from 1 to infinity, as the terms of their series do.
+
+*2.* :math:`r(\beta) = e^{\beta (v - P)} g_\beta(v - u) / g_\beta(P - A)`. As :math:`\beta` rises the first factor rises or falls, by the sign of :math:`v - P`, and
+:math:`g_\beta` rises.
+
+*3.* For :math:`0 < d < \infty` is :math:`g_\beta(d) = \beta d \, e^{\kappa(\beta d)}`. So for a finite :math:`A`
+
+.. math::
+
+    \log r(\beta) = \beta (v - P) + \kappa(\beta (v - u)) - \kappa(\beta (P - A)) + \log \frac{v - u}{P - A} ,
+
+at :math:`\beta = 0` too; for :math:`A = -\infty < u` the last two terms are :math:`\log \beta + \log (v - u)`, and for :math:`u = A = -\infty` is :math:`\log r = \beta (v - P)`.
+This gives the slopes, and by 1 each term of :math:`s` lies between its values at the two ends of the side. For :math:`u = A` and :math:`v = P` is :math:`r = 1`. :math:`r` is
+continuous down to :math:`\beta = 0`, and where :math:`r(\beta_0) > 0` is :math:`\log r(\beta) - \log r(\beta_0) = s(t) (\beta - \beta_0)` with a :math:`t` between them: at least
+:math:`\min(s_0, 0) (\beta_1 - \beta_0)`, and at most :math:`\max(s_1, 0) (\beta_1 - \beta_0)`. Where :math:`r(\beta_0) = 0` the lower number is 0. The last sentence is from the proof
+of Theorem 36, 1.
+
+*4.* By Theorem 36, 1 :math:`F_i = G(h \sigma_i, \rho_i / \sigma_i)` rises with both, and :math:`q^- \le \rho_i / \sigma_i \le q^+`. And :math:`F_i` rises with :math:`h`, and is at
+:math:`h_0` and at :math:`h_1` a fraction that rises with :math:`\rho_i` and falls as :math:`\sigma_i` rises. For :math:`h_0 = 0` is :math:`\rho^- / \sigma^+ \le \rho_i / \sigma_i`
+for each :math:`\beta` of the side, and so :math:`\le q^-`. No chance is above 1.
+
+*5.* :math:`\beta (v - m)` is least at :math:`m = m_1`, with the :math:`\beta` that its sign asks for, and greatest at :math:`m_0`; and :math:`H(v) - H(u) = H(v) \, g_\beta(v - u)`.
+With :math:`D`, :math:`C` and :math:`E` for the three hazards is :math:`F_i = (1 - e^{-D}) / (1 - e^{-D - C})`, which rises with :math:`D` and falls as :math:`C` rises, and
+:math:`F_i = G(E, \rho_i / \sigma_i)`. :math:`\blacksquare`
+
+(The package works with the logs of these numbers, and measures the ages from the last one in units of their range, and :math:`\beta` in one over it, which changes
+none of them. It also takes the numbers :math:`r(\beta_0)` and :math:`r(\beta_1)` into each range, which lie in it as they are. Next to 0 it has two short forms:
+:math:`q \{1 + (E - E q) / 2\}` for :math:`G(E, q)` where :math:`E < 10^{-8}`, which is at most :math:`\frac 14 q E^2` away from it, and :math:`-\frac t2 + \frac 1{24} t^2` for :math:`\kappa(t)` where
+:math:`t < 10^{-5}`, which is above it by less than :math:`10^{-23}`. What these leave out, and the series for :math:`\kappa'` and :math:`\kappa''` where :math:`t < \frac 14`, which are right to 16 digits, is
+no more in the bounds than the rounding is.)
+
+**Theorem 36b.** (The second derivatives.) *Let the points be as in Theorem 36, and* :math:`\kappa`, :math:`\kappa'` *and* :math:`\kappa''` *as in Theorem 36a. Write*
+:math:`F`, :math:`\rho`, :math:`\sigma`, :math:`x`, :math:`a`, :math:`b`, :math:`p` *and* :math:`w` *for those of a point* :math:`i`, *and* :math:`u = h \rho` *and*
+:math:`v = h \sigma`. *An index* :math:`h` *or* :math:`\beta` *stands for the slope in it, and two for a second derivative.*
+
+1. (A point.) *Let* :math:`R'` *and* :math:`R''` *be the first and the second slope of* :math:`\log \rho` *in* :math:`\beta` *(the first is that of Theorem 36a, 3). For a finite* :math:`A` *is*
+
+   .. math::
+
+       R' = x - P + (x - a) \, \kappa'(\beta (x - a)) - (P - A) \, \kappa'(\beta (P - A)) , \qquad
+       R'' = (x - a)^2 \kappa''(\beta (x - a)) - (P - A)^2 \kappa''(\beta (P - A)) .
+
+   *For* :math:`A = -\infty` *the last terms are* :math:`+ 1 / \beta` *and* :math:`- 1 / \beta^2` *if the point has a start, and if not is* :math:`R' = x - P` *and* :math:`R'' = 0`.
+   *Those of* :math:`\log \sigma`, :math:`T'` *and* :math:`T''`, *are the same with* :math:`b` *for* :math:`x`. *Without an end is*
+
+   .. math::
+
+       F_h = \rho \, e^{-u} , \quad F_\beta = u e^{-u} \, R' , \quad F_{hh} = -\rho^2 e^{-u} , \quad
+       F_{h \beta} = \rho \, e^{-u} \, R' (1 - u) , \quad F_{\beta \beta} = u e^{-u} \left\{ R'' + R'^2 (1 - u) \right\} .
+
+   *With an end is* :math:`F = e^L` *with* :math:`L = \kappa(u) - \kappa(v) + \log (\rho / \sigma)`, *and*
+
+   .. math::
+
+       F_h = F L_h , \quad F_\beta = F L_\beta , \quad F_{hh} = F (L_{hh} + L_h^2) , \quad
+       F_{h \beta} = F (L_{h \beta} + L_h L_\beta) , \quad F_{\beta \beta} = F (L_{\beta \beta} + L_\beta^2) .
+
+   *Each slope of* :math:`L` *is the number below less the same one with* :math:`\sigma`, :math:`v`, :math:`T'` *and* :math:`T''` *for* :math:`\rho`, :math:`u`, :math:`R'`
+   *and* :math:`R''`:
+
+   .. math::
+
+       L_h : \; & \rho \, \kappa'(u) , \qquad L_\beta : \; u \kappa'(u) \, R' + R' , \qquad L_{hh} : \; \rho^2 \kappa''(u) , \qquad
+       L_{h \beta} : \; R' \left\{ \rho \, \kappa'(u) + h \, \rho^2 \kappa''(u) \right\} , \\
+       L_{\beta \beta} : \; & u \kappa'(u) \left( R'^2 + R'' \right) + u^2 \kappa''(u) \, R'^2 + R'' .
+
+   *For a point with a start where* :math:`A = -\infty` *the slopes of* :math:`\rho` *itself are, for* :math:`k = 1` *and 2,*
+
+   .. math::
+
+       \rho^{(k)} = (x - P)^k e^{\beta (x - P)} - (a - P)^k e^{\beta (a - P)} ,
+
+   *and those of* :math:`\sigma` *the same with* :math:`b` *for* :math:`x`. *By them is, without an end,*
+
+   .. math::
+
+       F_\beta = h \rho^{(1)} e^{-u} , \qquad F_{h \beta} = \rho^{(1)} e^{-u} (1 - u) , \qquad
+       F_{\beta \beta} = \left\{ h \rho^{(2)} - (h \rho^{(1)})^2 \right\} e^{-u} ,
+
+   *and with one the slopes of* :math:`L` *are also such differences of these numbers, where* :math:`l' = x - P + (x - a) \, \kappa'(\beta (x - a))` *and*
+   :math:`l'' = (x - a)^2 \kappa''(\beta (x - a))`, *in those of* :math:`\sigma` *with* :math:`b` *for* :math:`x`:
+
+   .. math::
+
+       L_\beta : \; \kappa'(u) \, h \rho^{(1)} + l' , \qquad L_{h \beta} : \; \rho^{(1)} \left\{ \kappa'(u) + u \, \kappa''(u) \right\} , \qquad
+       L_{\beta \beta} : \; \kappa''(u) \, (h \rho^{(1)})^2 + \kappa'(u) \, h \rho^{(2)} + l'' .
+
+   *All this holds for* :math:`h \ge 0` *and* :math:`\beta \ge 0`, *at 0 with the limits that* :math:`\rho`, :math:`\sigma`, :math:`\rho / \sigma` *and* :math:`F` *have there; but what has* :math:`1 / \beta`
+   *in it, by* :math:`R'`, :math:`R''`, :math:`T'` *or* :math:`T''`, *only for* :math:`\beta > 0`.
+
+2. (The sum.) *With the sums over the points is*
+
+   .. math::
+
+       S_h &= 2 \sum w (F - p) F_h , \qquad S_\beta = 2 \sum w (F - p) F_\beta , \qquad
+       S_{hh} = 2 \sum w \left\{ F_h^2 + (F - p) F_{hh} \right\} , \\
+       S_{h \beta} &= 2 \sum w \left\{ F_h F_\beta + (F - p) F_{h \beta} \right\} , \qquad
+       S_{\beta \beta} = 2 \sum w \left\{ F_\beta^2 + (F - p) F_{\beta \beta} \right\} .
+
+3. (Over a rectangle.) *Let* :math:`0 \le h_0 \le h \le h_1` *and* :math:`0 \le \beta_0 \le \beta \le \beta_1` *with* :math:`h_1` *and* :math:`\beta_1` *finite and above 0, and for each
+   point let* :math:`\rho`, :math:`\sigma` *and* :math:`F` *lie between* :math:`\rho^- \ge 0` *and* :math:`\rho^+`, :math:`\sigma^- \ge 0` *and* :math:`\sigma^+`, *and* :math:`F^-`
+   *and* :math:`F^+` *for all members in it, as they do with the numbers of Theorem 36a. Then each factor of 1 lies between two ends:* :math:`h`, :math:`\rho`, :math:`\sigma` *and*
+   :math:`F` *between these, and*
+
+   - :math:`u`, :math:`1 - u`, :math:`e^{-u}`, :math:`\kappa'(u)`, :math:`\kappa''(u)`, :math:`u \kappa'(u)` *and* :math:`u^2 \kappa''(u)` *between their values at* :math:`u = h_0 \rho^-` *and*
+     :math:`u = h_1 \rho^+`, *and* :math:`u e^{-u}` *as the product of* :math:`u` *and* :math:`e^{-u}`, *but at most* :math:`1 / e`;
+   - :math:`\rho \, \kappa'(h \rho)` *between* :math:`\rho^+ \kappa'(h_0 \rho^+)` *and* :math:`\rho^- \kappa'(h_1 \rho^-)`, *and* :math:`\rho^2 \kappa''(h \rho)` *between*
+     :math:`(\rho^-)^2 \kappa''(h_1 \rho^-)` *and* :math:`(\rho^+)^2 \kappa''(h_0 \rho^+)`; *all this also with* :math:`\sigma` *for* :math:`\rho`;
+   - *each term of* :math:`R'`, :math:`R''`, :math:`T'`, :math:`T''`, :math:`l'`, :math:`l''`, :math:`\rho^{(k)}` *and* :math:`\sigma^{(k)}` *between its values at* :math:`\beta_0` *and*
+     :math:`\beta_1`, *where* :math:`1 / \beta` *and* :math:`1 / \beta^2` *have no upper end if* :math:`\beta_0 = 0`. *(For* :math:`a = A > -\infty` *and* :math:`x = P` *is* :math:`\rho = 1`,
+     *and* :math:`R' = R'' = 0`, *and so it is with* :math:`\sigma`, :math:`T'` *and* :math:`T''` *for* :math:`b = P`.)
+
+   *Put these together by 1 and 2: the range of a sum, or of a difference, is from the least to the greatest that the ends of its parts give; that of a product from the least to the
+   greatest of the four products of an end of the one factor and an end of the other, with 0 for 0 times infinity; and that of a square from the lesser to the greater of the squares
+   of the two ends, or from 0 if 0 lies between them. Where 1 gives a slope of* :math:`F` *in two ways, take of the two ranges the greater lower end and the lesser upper one.*
+
+   *Then each slope of* :math:`F` *and of* :math:`S` *lies in its range over the whole rectangle, also where* :math:`h` *or* :math:`\beta` *is 0. So the lower end of that of* :math:`S_{hh}`, *the
+   lower end of that of* :math:`S_{\beta \beta}`, *and the greater size of the two ends of that of* :math:`S_{h \beta}`, *where they are finite, are numbers* :math:`A_1`, :math:`A_2` *and* :math:`B`
+   *as Theorem 36, 2 and 4, asks for.*
+
+*Proof.* *1.* :math:`\log \rho` and :math:`\log \sigma` are in the proof of Theorem 36a, 3, with :math:`x` and with :math:`b` for its :math:`v`, and :math:`a` for its :math:`u`. That gives :math:`R'`, :math:`R''`,
+:math:`T'` and :math:`T''`. And for a point with a start where :math:`A = -\infty` is :math:`\rho = e^{\beta (x - P)} - e^{\beta (a - P)}`, which has the slopes :math:`\rho^{(k)}`. Without an end is :math:`F = 1 - e^{-u}`, where :math:`u` has the slope
+:math:`\rho` in :math:`h`, and in :math:`\beta` the slope :math:`u R' = h \rho^{(1)}`, which has itself the slope :math:`u (R'^2 + R'') = h \rho^{(2)}`. With an end is
+:math:`F = (1 - e^{-u}) / (1 - e^{-v}) = (\rho / \sigma) \, e^{\kappa(u) - \kappa(v)}`, as :math:`1 - e^{-t} = t \, e^{\kappa(t)}`, and the slopes of :math:`\log (\rho / \sigma) = \log \rho - \log \sigma` in :math:`\beta` are
+:math:`R' - T'` and :math:`R'' - T''`. In these the terms with :math:`P - A`, and those with :math:`1 / \beta`, fall out, which leaves the differences of the :math:`l'` and of the :math:`l''`, for :math:`\beta = 0` too. The rest is the chain
+rule. As :math:`\kappa` has its slopes at 0 as well, all of it holds for :math:`h = 0`, and for :math:`\beta = 0` where no :math:`1 / \beta` stands.
+
+*2.* This is the chain rule once more.
+
+*3.* By Theorem 36a, 1 :math:`\kappa'(t)` and :math:`t^2 \kappa''(t)` rise for :math:`t \ge 0`, and :math:`\kappa''(t)` and :math:`t \kappa'(t)` fall. So with :math:`h` held :math:`\rho \, \kappa'(h \rho)
+= u \kappa'(u) / h` falls in :math:`\rho`, and with :math:`\rho` held it rises with :math:`h`; and :math:`\rho^2 \kappa''(h \rho) = u^2 \kappa''(u) / h^2` goes the other way in both. (For :math:`h = 0` they are
+:math:`-\frac 12 \rho` and :math:`\frac 1{12} \rho^2`.) :math:`u e^{-u}` is highest at :math:`u = 1`. And :math:`t^k e^{\beta t}` rises in :math:`\beta` or falls, by the signs of :math:`t` and :math:`t^k`.
+So each factor lies between its two ends. If two numbers lie in two ranges, their sum, their difference and their product, and the square of one, lie in the range that the rules give: a product is least, and
+greatest, at an end of the one factor whatever the other is, and so at an end of both. So for a member in the rectangle, with :math:`h` and :math:`\beta` above 0, each slope of :math:`F` lies in its range, and in
+both where there are two, and by 2 each slope of :math:`S`. A point of the rectangle with :math:`h = 0` or :math:`\beta = 0` is the limit of members in it, as :math:`h_1` and :math:`\beta_1` are above 0. There
+:math:`F` and its slopes are continuous, by 1, and a range holds its ends. :math:`\blacksquare`
+
+(The slopes of :math:`\log \rho` have no bound next to :math:`\beta = 0` for a point with a start where :math:`A = -\infty`, and those of :math:`\rho` itself have one: that is what the second way is for. The
+package leaves it out where :math:`e^{\beta b}` could be past the numbers of the computer. Where :math:`\beta` is
+held, as for the Exponential and the Rayleigh, is :math:`\beta_0 = \beta_1`, and :math:`S_{hh}` alone counts. A chance that is below :math:`10^{-308}` over a whole rectangle can be 0 to the computer,
+and is then taken to be 0 all over it, with no slopes: that changes :math:`S` by less than :math:`3 \cdot 10^{-308}` for each unit of weight.)
+
+**Theorem 36c.** (What the limits settle.) *Let the points be as in Theorem 36, and the limits those of Theorem 35.*
+
+1. (No best answer.) *Let a limit* :math:`(h^*, 0)` *lie in a closed and bounded rectangle* :math:`K` *of* :math:`h \ge 0` *and* :math:`\beta \ge 0`, *in which no* :math:`h` *is
+   further than* :math:`d` *from* :math:`h^*`, *and no* :math:`\beta` *above* :math:`t`. *Let* :math:`A_1`, :math:`A_2` *and* :math:`B` *be bounds of the second derivatives on* :math:`K` *as in
+   Theorem 36, 2, and* :math:`S_h` *and* :math:`S_\beta` *the slopes at the limit. Let one of these hold:*
+
+   .. math::
+
+       S_\beta > B d + \tfrac 12 A_2^- t , \qquad \text{or} \qquad
+       A_2 > 0 , \quad A_1 A_2 \ge B^2 , \quad S_\beta > 0 \quad \text{and} \quad 2 A_2 |S_h| < B S_\beta .
+
+   *(The last is not asked for if* :math:`B = 0`, *nor if* :math:`h^* = 0` *and* :math:`S_h \ge 0`.) *Then every member in* :math:`K` *has an* :math:`S` *above that of some limit in* :math:`K`.
+   *If besides* :math:`S` *is at least* :math:`f` *at every member outside* :math:`K`, *with an* :math:`f` *above* :math:`S(h^*, 0)`, *there is no best answer. The same holds for a limit*
+   :math:`(0, \beta^*)`, *with* :math:`h` *and* :math:`\beta` *changed about. With* :math:`\beta` *held, for the limit* :math:`h = 0` *and a* :math:`K` *that goes up to* :math:`h = t`, *it is enough that*
+   :math:`S_h > 0` *there, and that* :math:`A_1 > 0` *or* :math:`S_h > \frac 12 A_1^- t`.
+2. (There is a best answer.) *Let* :math:`s` *be a number that the* :math:`S` *of some member is not above, and let it be at most*
+
+   - *the* :math:`S` *of the step at each age of a point that has there the mean of the plotted chances at that age, by their weights;*
+   - *for the power laws, the bound of Theorem 36, 1 over each of some ranges of* :math:`\beta` *that cover* :math:`0 \le \beta < \infty`. *Over a range* :math:`F_i` *lies between its values at the two
+     ends, where it is* :math:`(x_i - a_i) / (b_i - a_i)` *at* :math:`\beta = 0`, *or 1 without a start, and 0 at* :math:`\beta = \infty`; *and it is 0 without an end;*
+   - *if some point has a start, that bound over each of some ranges of* :math:`\lambda` *that cover* :math:`0 \le \lambda < \infty`, *for the even hazards, with the chance 1 for every point without a
+     start. Here* :math:`F_i` *is* :math:`(x_i - a_i) / (b_i - a_i)` *at* :math:`\lambda = 0`, *or 0 without an end, and 1 at* :math:`\lambda = \infty`;
+   - *if some point has no start, that bound over each of some ranges of* :math:`h` *that cover* :math:`0 \le h < \infty`, *with the chance* :math:`1 - e^{-h}` *for the points with neither a start nor an end, 1
+     for those without a start that have an end, and for the others the one of the even hazard at* :math:`\lambda = 0`.
+
+   *Then the* :math:`S` *of every limit is at least* :math:`s`, *and there is a best answer. With* :math:`\beta` *held it is enough that the* :math:`S` *of the member is not above that of either of the two limits.*
+3. (A step through every point.) *For the laws of part 1 of Theorem 35 let the plotted chances be 0 at the points before some age, 1 at those after it, and one number at those at it, and let there be a point at it,
+   and one at another age. Then* :math:`S` *is above 0 at every member, and members come as near to 0 as one likes. So there is no best answer.*
+
+*For a GumbelLEV 1 and 2 are meant of the points with the ages turned round and* :math:`1 - p_i` *for* :math:`p_i`. *And points of one age in one window can be taken together before, as one with
+their weights added and the mean of their plotted chances by these: that takes the same number off every* :math:`S`.
+
+*Proof.* *1.* A member :math:`(h, \beta)` in :math:`K` has :math:`0 < \beta \le t`. Write :math:`e = |h - h^*| \le d`. The mixed derivative is at most :math:`B` in size, so at :math:`(h, 0)` the slope in
+:math:`\beta` is at least :math:`S_\beta - B e`, and by Taylor's formula :math:`S(h, \beta) - S(h, 0)` is at least :math:`\beta (S_\beta - B e + \frac 12 A_2 \beta)`. In the first case that is
+above 0, and in the second too where :math:`B e < S_\beta`. Else :math:`B > 0` and :math:`e > 0`, and from the limit itself, again by Taylor's formula,
+
+.. math::
+
+    2 A_2 \{ S(h, \beta) - S(h^*, 0) \} &\ge 2 A_2 \left\{ S_\beta \beta - |S_h| e + \tfrac 12 (A_1 e^2 + A_2 \beta^2 - 2 B e \beta) \right\} \\
+    &= (B S_\beta - 2 A_2 |S_h|) \, e + (A_1 A_2 - B^2) \, e^2 + \{ A_2 \beta - (B e - S_\beta) \}^2 + (B e - S_\beta) \, S_\beta > 0 .
+
+(For :math:`h^* = 0` is :math:`h - h^* = e`, and if :math:`S_h \ge 0` its term can be left out.) So each member in :math:`K` is above the limit :math:`(h, 0)` or above :math:`(h^*, 0)`. Of the limits
+:math:`(h, 0)` in :math:`K` one is the lowest. It is below every member in :math:`K`, and below every other one as :math:`S(h^*, 0) < f`. Members come as near to it as one likes, so none is the best. With
+:math:`\beta` held is :math:`S(h) - S(0) \ge h (S_h + \frac 12 A_1 h)`.
+
+*2.* Under the power law :math:`F_i` is :math:`\rho_i / \sigma_i`, which falls as :math:`\beta` rises (Theorem 36, 1). Under the even hazard it is :math:`G(E, q)` of Theorem 36a, 4 with :math:`E = \lambda (b_i - a_i)` and
+:math:`q = (x_i - a_i) / (b_i - a_i)`, or :math:`1 - e^{-\lambda (x_i - a_i)}` without an end, and rises with :math:`\lambda`; and :math:`1 - e^{-h}` rises with :math:`h`. So over each range :math:`F_i` lies between its values
+at the two ends, and the bound holds. That is every limit of Theorem 35. Of the steps at one age the mean has the least :math:`S`; a step at an age of no point, and the chance 0 or 1 at every age, is at the points one
+at an age of a point with the chance 0 or 1 there. An even hazard with :math:`0 < \lambda < \infty` has the chance 1 for points without a start, and is in the third list, or is 1 at every age if no point has a
+start. With :math:`\lambda = \infty` it is 1 at every age. With :math:`\lambda = 0` and some :math:`h < \infty` it is in the fourth list, or in the third if every point has a start; and with :math:`h = \infty` it is the law of
+:math:`\lambda = 0` in the third, or 1 at every age. The power laws are in the second list. So a member is no worse than any limit, and Theorem 35 gives the rest.
+
+*3.* At the point of another age the plotted chance is 0 or 1, and that of a member lies between them. The step is a limit, with :math:`S = 0`. So members come as near to 0 as one likes, and nearer than any one of them.
+For the last sentence: with the mean :math:`\bar p` of plotted chances :math:`p_j` by the weights :math:`w_j` is :math:`\sum w_j (F - p_j)^2 = (F - \bar p)^2 \sum w_j + \sum w_j (p_j - \bar p)^2`, and the last sum is the same for all
+laws. :math:`\blacksquare`
+
+*The cover.* The sides of the rectangles may be 0 and infinite, and those that end at infinity
+are bounded by 1. Where :math:`h` is above 1 and :math:`\beta` large, :math:`m` takes the place of
+:math:`h`. A rectangle around the lowest law met, on which the second derivatives show :math:`S` to be convex, or
+to rise from the side where a limit lies, is left out, and the others are
+halved until each is done. So with the lowest law found goes whether it is a member or a limit,
+that no other is as low, and how far the one found can be from the bottom. That a member is the best answer rests
+on Theorem 36, 3 and 4. That there is none, as a limit is lower than every member, rests on Theorem 36c, 1, with
+the numbers of Theorem 36b for the rectangle around it. Where a step passes through every point there is none by Theorem 36c, 3, and no look is made.
+If the work allowed is used
+up first, the answer is "not known". So it is where the lowest law is any other step,
+as no such rectangle is known around it. It can be so too, whichever law is the lowest, where points without a
+start stand beside others with one. Far out in :math:`h` and next to :math:`\beta = 0` the first fail at once and
+the others can have any even hazard, so that 1 bounds :math:`S` there by the first points alone, however often the
+rectangle is cut. If that bound is below the lowest :math:`S` met, the answer is "not known". It is also where a limit
+is as low as the lowest member to the last digit, as the cuts would go on without end, and where the lowest member
+has an :math:`h` past :math:`10^{150}`, whose square is past the numbers of the computer. Where :math:`\beta` is free, and two ages, or an age and an
+end of its window, are nearer each other than :math:`10^{-10}` of the range of the ages, no look is made, and the answer is "not
+known": a place between them, for a steep law, is then not well told by the numbers of the computer. (Ages that differ only in
+their last digits, as 0.3 and 0.1 + 0.2 do there, are taken for one.)
+It is also "not known" where the lowest law is a limit from which :math:`S` has no slope towards the members. So
+it can be where one unit is watched from new and fails before the others come in, and those have both a start and an end. Its
+cumulative hazard is then put at 1 by the count of the units at risk, and with :math:`\beta = 0` and :math:`h = 1` the slope of
+:math:`F_i` in :math:`\beta` is :math:`\frac 12 (h - 1) (b_i - x_i) (x_i - a_i) / (b_i - a_i) = 0` for each of the others.
+
+*Two laws that are nearly as near.* The lowest law met can be a member without it being shown that every other one is
+above it: another is as low to nine digits, or :math:`S` hardly rises around it, or the look would take more than a quarter of
+the work allowed. Then the rectangles are asked for less, that no law is below it by more than a millionth of its :math:`S` (or :math:`10^{-10}`), and that
+there is a best answer is shown by the limits alone, by Theorem 36c, 2. The ranges of :math:`\beta`, of
+:math:`\lambda` and of :math:`h` are halved until over each the bound is above the :math:`S` of the member, and the steps are
+worked out. The fit then says that there is a best answer, by that theorem, and how far off it can be, by Theorem 36, 3.
+
+**Theorem 36d.** (A best answer by the limits, for the laws of part 3.) *Let the law be a Normal, Logistic, LogNormal or LogLogistic, the points as in Theorem 35, and* :math:`s` *the* :math:`S` *of a
+member. Call the points with neither a start nor an end free. Let* :math:`s` *be at most*
+
+- *the* :math:`S` *of the step at each age of a point that has there the mean of the plotted chances at that age, by their weights;*
+- *the* :math:`S` *of the tilt with* :math:`k = 0` *that gives the free points the mean of their plotted chances, by their weights;*
+- *the bound of Theorem 36, 1 over each of some ranges of* :math:`k`, *with ends that can be infinite, or 0, but with no 0 inside, that cover every* :math:`k \ne 0`. *Over a range* :math:`F_w` *lies between its
+  values at the two ends, where it is 1 at* :math:`k = -\infty` *and 0 at* :math:`k = \infty`; *that of a free point is 1 over a range below 0, and 0 over one above it.*
+
+*Then there is a best answer.*
+
+*Proof.* :math:`F_w` falls as :math:`k` rises (without an end or a start it can also stay), for a tilt as for :math:`\rho_i / \sigma_i`. So over a range with no 0 inside it lies between its values at the two
+ends, and the bound holds for every tilt with :math:`k \ne 0`. Of those with :math:`k = 0` the one with the mean has the least :math:`S`. Of the steps at one age the mean has the least; a step at an age of no
+point, and the chance 0 or 1 at every age, is at the points one at an age of a point with the chance 0 or 1 there. That is every limit, and Theorem 35 gives the rest. :math:`\blacksquare`
+
+*For the laws of part 3* the fit is searched for, and only that there is a best answer is shown, by Theorem 36d: the ranges of :math:`k` are halved until every one
+is further from the points than the fit is. (A LogNormal and a LogLogistic give an age of 0 the chance 0, and so does every limit of theirs: such points add the same to every :math:`S`, and are left out first.) That the fit is
+the best answer is **not proven**.
+
+*These are proofs by computation.* **Not proven:** a bound on their rounding.
+
 The fit and the truth
 ~~~~~~~~~~~~~~~~~~~~~
 
@@ -1776,7 +2315,8 @@ of. Any other fit says "argued", or "not known".
   Rayleigh, one for all units, and none for a Uniform or any other family by
   spacings; and the
   plots of Theorems 1 to 3, which take the plotted positions as they are given.
-  Moments and least squares refuse it.
+  Least squares take one for all units or one of its own for each, by Theorems 35 and 36 in the place of
+  16 to 18 and 26. Moments refuse it.
 - *An offset*: Theorems 2, 3, 5, 10 to 15, 30, 31, 34 and 34a.
 - *Ranges* (interval censoring) by spacings: Theorems 6 to 8, 10 to 15, 34 and 34a.
 - *A sample from a member of the family*: Theorems 27, 29, 32 and 33, for the plans that they name. They say nothing of one
@@ -1805,7 +2345,8 @@ What is not proven here
 - *Least squares:* the most valleys; that the best answer goes to the truth with late entry, and on Turnbull's chances; case 4 of Theorem 16 for the Weibull and
   the Gumbel by the ages alone (there is a best answer exactly if some member is no worse than the
   step), and for the others at the distances left open; rounding, and the
-  numbers 0.61 and 0.17, and the GumbelLEV's 0.60 (Lean has that of the Weibull and the Gumbel); an offset; a parameter held at a value; the
+  numbers 0.61 and 0.17, and the GumbelLEV's 0.60 (Lean has that of the Weibull and the Gumbel); in
+  windows, that the fit of a Normal, Logistic, LogNormal or LogLogistic is the best, and both of a Gamma; an offset; a parameter held at a value; the
   families not named.
 - *Regressions:* log-rank weights, a CoxAalen with additive covariates that are
   more than groups, and BuckleyJames: when there is a root, how many, and

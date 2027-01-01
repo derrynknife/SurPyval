@@ -49,6 +49,8 @@ nor a Normal with a `Power` life, nor a LogNormal with a `Linear` one.
 | **By least squares** (`how="MSE"`): there is a best answer exactly if the plotted chances are not all the same and, where the first of them are 0, some Weibull is no worse than the step at the first age with a chance above 0. | Any plotted points at two ages or more | `weibull_least_iff`, `weibull_least_iff_step` | `MeasureSquares.lean` |
 | There is one if the first age is a failure's and a later one is too. | Failures and units still running, late entry or not, with Fleming and Harrington's chances | `watched_least_of_first` | `MeasureSquaresData.lean` |
 | If every rectangle of a cover is settled for a number, no Weibull has a smaller sum of squares than it. | The plotted points | `weibull_fit_by_cells` | `MeasureSquaresCells.lean` |
+| **The same where units were seen through windows**, for nine families: there is a best answer exactly if some member is no worse than every law that the members come as near to as one likes, and which laws those are. | Any plotted points, each with a window of its own | Weibull `window_least_iff_no_worse`, `closure_members`; `gumbel_least_iff`, `lev_least_iff`, `exponential_least_iff`, `rayleigh_least_iff`, `normal_least_iff`, `logistic_least_iff`, `logNormal_least_iff`, `logLogistic_least_iff`; where a point has neither a start nor an end `normal_least_iff'` and the others with a prime | `MeasureWindowSquares.lean`, `MeasureWindowGumbel.lean`, `MeasureWindowOne.lean`, `MeasureWindowNormal.lean`, `MeasureWindowLogistic.lean`, `MeasureWindowFree.lean` |
+| If every rectangle of a cover is settled for a number, no member has a smaller sum of squares than it; and when a fit in the part left out is the best. | The same points, for the Weibull, Gumbel, GumbelLEV, Exponential and Rayleigh | `fit_by_cells`, `best_by_cells`, `best_by_cells_to_limits`, `line_best_by_pieces` | `MeasureWindowCells.lean`, `MeasureWindowEdges.lean`, `MeasureWindowGumbel.lean`, `MeasureWindowOne.lean` |
 | If one Weibull is more likely than all with either of two shapes, and its shape is between them, there is a peak between them. | Any rows, any truncation, if every shape has a best scale | `exists_peak_between` | `Between.lean` |
 | There is no limit to the number of peaks: for every `K` some data give at least `K`. | Units found failed and units still running, some in windows closed on both sides | `many_peaks` | `ManyPeaks.lean` |
 | 200 given units have at least three peaks. | The table of Theorem 7 of `counting_peaks.rst` | `three_peaks` | `ThreePeaks.lean` |
@@ -175,7 +177,8 @@ nor a Normal with a `Power` life, nor a LogNormal with a `Linear` one.
   (its formulas, the scaling of the log ages, the rows made into stretches), which was read and tested, not proven; and that its floating point numbers are
   rounded outwards (`surpyval/utils/enclosures.py`).
 - Of a Weibull by spacings, moments and least squares: rounding; that the steps without a search by spacings are in the end squared (`direct_moments_and_spacings.rst`, Theorem 5) and how far
-  off SurPyval says that they are; least squares with an offset or a window; and which offsets are best for the data that Theorem 34 of `other_measures.rst` leaves open. No other family is in these files.
+  off SurPyval says that they are; least squares with an offset; and which offsets are best for the data that Theorem 34 of `other_measures.rst` leaves open. Of the other families these files have
+  least squares in windows alone (Theorems 35 and 36), and there not that the fit of a Normal, Logistic, LogNormal or LogLogistic is the best answer, only that there is one.
 - Of the probability plots: whatever is about chance (that the bounds from the pivot are exact, and that the line goes to the truth), how many peaks there are over
   the offset for more than three ages, and the offset of an Exponential or a Rayleigh (Theorems 29 and 31 of `other_measures.rst`, Lemma D, the second
   half of 27, and the paragraph after Theorem 1).
@@ -594,9 +597,19 @@ What was tried and found: [`notes/weibull_direct_regressions.md`](notes/weibull_
   `flatLimit` and `steepLimit`. For one sample, without covariates, the regression has none (`p = 0`).
 - `SurpyvalProofs/TruncatedLaws.lean`, `TruncatedLimits.lean`, `TruncatedBest.lean`, `TruncatedTouch.lean`, `TruncatedBeside.lean`, `TruncatedCurves.lean` and `TruncatedWeibull.lean`: Theorems 1 to
   6 of `truncated.rst` with its corollaries, for the Weibull. `numberToBeat` is the page's `B`. `notes/truncated_weibull.md` has them one by one, and how the statements read.
-- The sixteen `SurpyvalProofs/Measure*.lean`: a Weibull by the product of spacings (`MeasureSpacings*.lean`, and with an offset `MeasureOffset*.lean`), by moments (`MeasureMoments.lean`,
+- Sixteen more `SurpyvalProofs/Measure*.lean`: a Weibull by the product of spacings (`MeasureSpacings*.lean`, and with an offset `MeasureOffset*.lean`), by moments (`MeasureMoments.lean`,
   `MeasureFiveSteps.lean`) and by least squares (`MeasureSquares*.lean`): Theorems 4, 6, 7, 11 to 16, 18 and 34 of `other_measures.rst` and 1, 5 and 6 of
   `direct_moments_and_spacings.rst`. `notes/other_measures_weibull.md` and `notes/direct_moments_and_spacings_weibull.md` have them one by one.
+- `SurpyvalProofs/MeasureWindowSquares.lean`, `MeasureWindowCorners.lean`, `MeasureWindowCells.lean`, `MeasureWindowEdges.lean`, `MeasureWindowGumbel.lean`, `MeasureWindowOne.lean`, `MeasureWindowTilts.lean`,
+  `MeasureWindowLaws.lean`, `MeasureWindowNormal.lean`, `MeasureWindowLogistic.lean` and `MeasureWindowFree.lean`: least squares on units seen through windows, Theorems 35 and 36 of `other_measures.rst`.
+  `notes/other_measures_windows.md` has them one by one.
+- `SurpyvalProofs/MeasureWindowKappa.lean`, `MeasureWindowRanges.lean` and `MeasureWindowRangesChance.lean`: Theorem 36a, the numbers between which the package knows each chance to lie over a rectangle of laws.
+  `MeasureWindowBends.lean`, `MeasureWindowBendsRules.lean`, `MeasureWindowBendsFit.lean` and `MeasureWindowBendsKnown.lean`: Theorem 36b, the second derivatives of the sum of squares and the numbers that the
+  package puts them between, with those of Theorem 36a put in. They are in the same note.
+- `SurpyvalProofs/MeasureWindowNone.lean`, `MeasureWindowNoneLaws.lean`, `MeasureWindowByLimits.lean` and `MeasureWindowOneStep.lean`: Theorem 36c, what the limits settle. There is no best answer where the
+  squares rise from a limit, or where one step passes through every point; and there is one where no limit is as near as some member. They are in that note too.
+- `SurpyvalProofs/WindowedLaw.lean`, `WindowedRows.lean`, `WindowedLimits.lean`, `WindowedEnds.lean` and `WindowedReached.lean`: what a window lets through, for a law of a place and a spread whose
+  log density is strictly concave, along every way out of the half-plane of its parameters. The limits of the Normal, Logistic, LogNormal and LogLogistic in windows rest on them.
 - `SurpyvalProofs/NormalHazard.lean`: the hazard of the normal law. It rises at a rate between 0 and 1, its log is concave, and it is convex
   (Sampford's inequality); and what it is far out.
 - `SurpyvalProofs/LateNormal.lean`: Theorem 7 of `truncated.rst` for the LogNormal, with Corollary 2, on the rows of `LateEntry.lean`

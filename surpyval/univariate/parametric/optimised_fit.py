@@ -690,8 +690,8 @@ class OptimisedFitMixin(FitInputsMixin):
                   non-parametric estimate
                 - MPS, Maximum Product Spacing
 
-            MLE and MPS support every kind of censoring and truncation, and
-            only MLE can fit ``zi`` and ``lfp`` models; MOM and MSE do not
+            MLE, MPS and MSE support every kind of censoring and truncation,
+            and only MLE can fit ``zi`` and ``lfp`` models; MOM does not
             support truncation.
 
             Only MPP reads ``heuristic``, ``rr``, ``on_d_is_0`` and

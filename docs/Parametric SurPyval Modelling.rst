@@ -885,9 +885,9 @@ Which, obviously, gives the same result. This shows the flexibility of the surpy
     assert np.allclose(model.params, _tl_tr.params)
 
 Truncation needs a method that models it. Maximum likelihood handles any
-truncation, and so does MPS; probability plotting handles it only through the
+truncation, and so do MPS and MSE; probability plotting handles it only through the
 non-parametric estimate, with the limitation shown at the end of the section
-on alternate estimation methods below; and MSE and MOM do not accept
+on alternate estimation methods below; and MOM does not accept
 truncated data at all.
 
 Offsets

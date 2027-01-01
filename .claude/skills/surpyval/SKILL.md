@@ -142,9 +142,9 @@ location/threshold `gamma`, e.g. 3-parameter Weibull), `zi=True`
 `heuristic` picks the plotting positions (`"Fleming-Harrington"` default;
 `"Nelson-Aalen"` before v0.37, the same without ties), with
 `rr`, `on_d_is_0` and `turnbull_estimator`; only MPP reads these four, and
-another `how` refuses them. MLE and MPS (**0.37** for intervals and a `tl`/`tr`
-per unit) take any censoring and truncation; MSE takes any censoring and no
-truncation; MOM takes exact failures alone. An
+another `how` refuses them. MLE, MPS (**0.37** for intervals and a `tl`/`tr`
+per unit) and MSE (**0.37** for `tl`/`tr`) take any censoring and truncation;
+MOM takes exact failures alone. An
 MPP fit's bounds are `method="pivotal"` on `cb`/`quantile_cb`/`param_cb`
 (exact for complete or type II samples; Weibull, LogNormal, LogLogistic,
 Normal, Logistic, Gumbel, GumbelLEV, Exponential). `model.rba()` gives an

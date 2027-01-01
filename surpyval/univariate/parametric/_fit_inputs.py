@@ -18,7 +18,6 @@ import numpy.typing as npt
 import surpyval
 import surpyval.utils.boxed_numpy as np
 from surpyval.utils.aliases import canonical_name, is_own, ours_behind
-from surpyval.utils.errors import NotAvailable
 from surpyval.utils.no_maximum import (
     PASSED_CHECKS,
     NoFiniteMaximumError,
@@ -1549,13 +1548,6 @@ class FitInputsMixin:
                 " the spacings degenerate. Use how='MLE' instead."
             )
             raise ValueError(detail)
-
-        if np.isfinite(surv_data.t).any() and how == "MSE":
-            detail = (
-                "Mean square error doesn't yet support truncation (t, tl, "
-                "tr). Use how='MLE', which does."
-            )
-            raise NotAvailable(detail)
 
         if np.isfinite(surv_data.t).any() and how == "MOM":
             detail = (
