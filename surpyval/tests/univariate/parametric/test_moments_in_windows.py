@@ -53,8 +53,8 @@ def _ends(**given):
 
 # -- the equations -----------------------------------------------------------
 
-TWO = ("Weibull", "Gamma", "LogLogistic", "Normal", "Gumbel", "GumbelLEV")
-TWO += ("Logistic", "InverseGaussian", "BirnbaumSaunders")
+TWO = ["Weibull", "Gamma", "LogLogistic", "Normal", "Gumbel", "GumbelLEV"]
+TWO += ["Logistic", "InverseGaussian", "BirnbaumSaunders"]
 
 
 @pytest.mark.parametrize("where", WINDOWS)

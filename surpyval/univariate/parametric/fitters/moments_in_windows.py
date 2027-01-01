@@ -544,10 +544,10 @@ def all_in_windows(seen: Windows, shape: float = 1.0) -> "list[Solved]":
                 held = at(where)
                 return np.nan if held is None else held.spread - seen.spread
 
-            where = float(optimize.brentq(over, low, high, xtol=1e-15))
-            held = at(where)
+            root = float(optimize.brentq(over, low, high, xtol=1e-15))
+            held = at(root)
             if held is not None:
-                found.append(_solved(seen, held, float(np.exp(where))))
+                found.append(_solved(seen, held, float(np.exp(root))))
     found.sort(key=lambda each: each.beta)
     return [
         each

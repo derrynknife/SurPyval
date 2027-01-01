@@ -125,8 +125,9 @@ def of_moments(dist: Any, offset: bool, windowed: bool = False) -> str:
     family = family_of(dist)
     if windowed:
         # (a Weibull's shape can be held)
-        takes = {"Weibull_": 38, **dict.fromkeys(_ONE, 39)}
-        return named(takes[family]) if family in takes and not offset else ""
+        number = 38 if family == "Weibull_" else 39
+        known = family == "Weibull_" or family in _ONE
+        return named(number) if known and not offset else ""
     if offset:
         takes = _LOGS | _ONE | {"Gamma_"}
         return named(5) if family in takes else ""
