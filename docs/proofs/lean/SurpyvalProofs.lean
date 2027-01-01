@@ -171,6 +171,9 @@ import SurpyvalProofs.MeasureSquares
 import SurpyvalProofs.MeasureSquaresBend
 import SurpyvalProofs.MeasureSquaresCells
 import SurpyvalProofs.MeasureSquaresData
+import SurpyvalProofs.MeasureWindowSquares
+import SurpyvalProofs.MeasureWindowCorners
+import SurpyvalProofs.MeasureWindowCells
 import SurpyvalProofs.TruncatedLaws
 import SurpyvalProofs.TruncatedLimits
 import SurpyvalProofs.TruncatedBest
