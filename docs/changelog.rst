@@ -1,8 +1,8 @@
 Changelog
 =========
 
-v0.37 (unreleased)
-------------------
+v0.37 (2 January 2027)
+----------------------
 
 **Upgrading from 0.36.** Most fits are as they were. These are the changes that can ask
 something of your code; each is described below.
