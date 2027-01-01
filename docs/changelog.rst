@@ -202,8 +202,7 @@ v0.37 (unreleased)
   **can change, to a better one**. Where the sum falls without end the fit warns and names
   what it falls towards: a Gumbel, or the offset closing on the first failure, which was not
   noticed before. Units seen through windows (``tl``, ``tr``) are looked at in the same way,
-  which takes longer, about a second and now and then several; that part of the
-  mathematics is written out and not yet checked by Lean. How far a start or an end of a
+  which takes longer, about a second and now and then several. How far a start or an end of a
   window is from an age is worked out from the two as they were given, so that nothing is
   lost where they differ only in their last digits.
 - **More fits are proven to be the best** (``"verified"``): a ``Gamma``, ``Beta``,

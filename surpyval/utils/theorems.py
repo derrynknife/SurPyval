@@ -62,7 +62,7 @@ _READ = {
         "11f, 11g, 11h"
     ),
     "proofs/other_measures": (
-        "1-42, 36a, 36b, 36c, 36d, 41a; Lemma A, B, C, D"
+        "1-48, 36a, 36b, 36c, 36d, 41a; Lemma A, B, C, D"
     ),
     "proofs/ph_one_curve": (
         "1-10, 2a, 5a, 6a, 7a, 7b, 8a; Lemma 1-3; Corollary 1, 1a, 2"

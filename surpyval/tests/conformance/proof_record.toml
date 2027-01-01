@@ -7491,6 +7491,45 @@ peaks = "more than one"
 none = ["proofs/other_measures: Theorem 43", "proofs/other_measures: Theorem 48"]
 fit = ["proofs/other_measures: Theorem 43", "proofs/other_measures: Theorem 44", "proofs/other_measures: Theorem 45", "proofs/other_measures: Theorem 46", "proofs/other_measures: Theorem 47", "proofs/other_measures: Theorem 48"]
 
+[row.lean]
+none = [
+    "seen_none_by_numbers",
+    "window_none_by_cells",
+    "follow_point",
+    "side_gumbel",
+    "side_offset_E",
+    "side_log",
+    "side_no_height",
+    "side_no_height_flat",
+    "box_is_limits",
+]
+fit = [
+    "seen_settled_by_numbers",
+    "seen_best_by_numbers",
+    "window_fit_by_cells",
+    "window_best_by_cells",
+    "window_best_near_E",
+    "members_are_points",
+    "squares_over_the_points",
+    "given_the_window",
+    "chance_in_cell",
+    "cell_squares",
+    "numbers_if_reached",
+    "steep_laws_any_order",
+    "pivot_off",
+    "bends_in_fast",
+    "bends_in_slow",
+    "factors_over_a_cell",
+    "rest_by_start_bends",
+    "parabola_over_cell",
+    "parabola_by_start",
+    "slope_of_rest",
+    "slope_of_rest_by_start",
+    "loose_sum_numbers",
+    "power_rate_between",
+    "power_place_between",
+]
+
 [[row]]
 section = "Other measures"
 models = "LogNormal, LogLogistic, Normal, Logistic, with ``how=\"MSE\"`` and windows"

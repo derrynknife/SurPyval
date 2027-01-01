@@ -76,7 +76,4 @@ All against the package at commit 47f8e2b85, with 60 digits, from the definition
 
 ## Found on the page
 
-The gaps in the words that Lean found are mended. Two small ones are left, in Theorem 47 (4), and nothing rests on them:
-
-- "One of the two numbers can be infinite": both can. Where the chance of the point is above 0 and below `r i`, `[F - p]` has numbers of both signs, and its product with a range that is infinite at one end is infinite at both.
-- In the products there `0 ∞` is 0, in Lean and in the program. The page says what such an end is only in 3, where it is taken as infinite.
+The gaps in the words that Lean found are mended, those of Theorem 47 (4) too: that both numbers can be infinite, and that `0 ∞` is 0 in its products.

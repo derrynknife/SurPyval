@@ -189,7 +189,7 @@ nor a Normal with a `Power` life, nor a LogNormal with a `Linear` one.
   (its formulas, the scaling of the log ages, the rows made into stretches), which was read and tested, not proven; and that its floating point numbers are
   rounded outwards (`surpyval/utils/enclosures.py`).
 - Of a Weibull by spacings, moments and least squares: rounding; that the steps without a search by spacings are in the end squared (`direct_moments_and_spacings.rst`, Theorem 5) and how far
-  off SurPyval says that they are; least squares with an offset; and which offsets are best for the data that Theorem 34 of `other_measures.rst` leaves open. Of the other families these files have
+  off SurPyval says that they are; and which offsets are best for the data that Theorem 34 of `other_measures.rst` leaves open. Of the other families these files have
   least squares in windows (Theorems 35 and 36), for the Exponential and the Rayleigh moments in windows (Theorem 39), and for these, the Gamma and the LogNormal moments with an offset (Theorem 5), alone; and by least squares not that the fit of a Normal, Logistic, LogNormal or LogLogistic is the best answer, only that there is one.
 - Of the probability plots: whatever is about chance (that the bounds from the pivot are exact, and that the line goes to the truth), how many peaks there are over
   the offset for more than three ages, and the offset of an Exponential or a Rayleigh (Theorems 29 and 31 of `other_measures.rst`, Lemma D, the second

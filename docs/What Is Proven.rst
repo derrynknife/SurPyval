@@ -187,6 +187,13 @@ Checked by Lean, for any data of the kind named:
        that it does not know where a law that jumps is as near as any Weibull, as with intervals
        that all overlap, and where the work allowed runs out, as it can with ages that
        span many powers of ten
+   * - Weibull with an offset, by least squares
+     - Units seen through windows, one for all or one for each, where they settle the
+       non-parametric curve, with any censoring
+     - How much nearer the points than the fit any other offset, scale and shape can be; or
+       that there is no best one, and what the Weibulls come nearer to. The check says that it
+       does not know where a simpler law is as near as any Weibull, where the work allowed runs
+       out, and where the sum of squares worked out a second time is another
    * - Weibull, Gumbel, GumbelLEV, Exponential and Rayleigh, by least squares
      - Units seen through windows, one for all or one for each, where they settle the
        non-parametric curve, with any censoring
@@ -243,11 +250,6 @@ could be:
   through any windows, or on failures and units still running that entered late;
 - Gamma, on failures and units still running;
 - Uniform, on any censoring and any truncation;
-- Weibull with an offset, by least squares, on units seen through windows: how much nearer
-  the points than the fit any other offset, scale and shape can be, or that there is no best
-  one (without windows it is proven). The check says that it does not know where a simpler
-  law is as near as any Weibull, where the work allowed runs out, and where the sum of squares
-  worked out a second time is another;
 - ``fit(..., solve=True)`` for a Gumbel and a GumbelLEV; and, without truncation, for an
   ExpoWeibull and a GeneralizedGamma, where there is a best answer clearly above the
   simpler laws that the family comes near to. Else the fit is that of the search, and says
