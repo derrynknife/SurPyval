@@ -831,7 +831,10 @@ def test_an_even_hazard_beside_new_units_is_settled():
     )
     found = proof.answer(sp.Weibull, Seen(x, p, start, end))
     assert found.exists is False
-    assert found.why == "a hazard that falls as one over the age"
+    assert found.why == (
+        "the units without a late entry (tl) failing at once or never, and a "
+        "hazard that falls as one over the age, next to 0, for the others"
+    )
 
 
 def test_a_look_that_cannot_end_is_given_up():
@@ -924,3 +927,107 @@ def test_the_bottom_of_a_steep_valley_is_reached():
         # (along the valley, and off it)
         there = proof._polished(plane, (h**by, beta * by))
         assert plane.squares(*there) <= best.value * (1 + 1e-9)
+
+
+@pytest.mark.parametrize(
+    "name, x, c, tl, tr",
+    [
+        (
+            "Gumbel",
+            [0.945, 3.212, 2.938, 2.355, 2.076, 2.054, 2.045, 2.064],
+            [0, 0, 0, 0, 0, 1, 0, 0],
+            [-INF] + [1.391] * 4 + [2.04] * 3,
+            [INF] + [3.246] * 4 + [2.117] * 3,
+        ),
+        (
+            "Weibull",
+            [1.069, 3.558, 3.494, 2.234, 2.142],
+            [0, 1, 0, 0, 0],
+            [0] + [1.85] * 4,
+            [INF] + [4.121] * 4,
+        ),
+    ],
+)
+def test_a_law_next_to_the_limit_of_new_units_is_not_the_best(
+    name, x, c, tl, tr
+):
+    """The lowest limit has an even hazard next to 0 and some chance for the
+    unit watched from new. The other limits were looked at without it, and a
+    law beside it, with a slope of 1e-10, was called the best."""
+    with pytest.warns(UserWarning, match="failing at once or never"):
+        model = getattr(sp, name).fit(x, c=c, tl=tl, tr=tr, how="MSE")
+    assert model.maximum_exists is None
+    assert model.maximum_check().status != "proven"
+    points = proof.windowed_points(
+        getattr(sp, name), *points_of(x, c=c, tl=tl, tr=tr)
+    )
+    plane = proof._Plane(points)
+    least, h = proof._along_a_side(plane, 1)
+    assert not proof._off_the_limits(plane, least)
+    # (the squares rise from there, and no other limit is as low)
+    assert plane.squares(h, 1e-3) > least
+    assert proof._nearest_limit(points, points_of(x, c=c, tl=tl, tr=tr))[
+        0
+    ] == pytest.approx(least)
+
+
+def test_a_fit_that_ends_in_a_step_is_warned_of():
+    with pytest.warns(UserWarning, match="all of its mass at 2.244"):
+        model = sp.Weibull.fit(
+            [2.236, 2.244, 3.124],
+            c=[1, 0, 0],
+            tl=[0, 0, 2.889],
+            tr=[2.375, 2.375, INF],
+            how="MSE",
+        )
+    assert model.maximum_exists is None
+
+
+@pytest.mark.parametrize("name", ["Weibull", "Gumbel", "GumbelLEV"])
+def test_no_fit_is_called_the_best_that_is_not_below_every_limit(name):
+    """Units watched from new beside others, and the limits of Theorem 35
+    worked out on their own, densely."""
+    rng = np.random.default_rng([35, len(name)])
+    dist, seen_all = getattr(sp, name), set()
+    for _ in range(40):
+        count = int(rng.integers(3, 7))
+        x = np.sort(rng.uniform(2, 5, count))
+        lone = np.arange(count) < rng.integers(1, count)
+        start = np.where(lone, 0.0, x - rng.uniform(0.1, 1, count))
+        end = np.where(rng.random(count) < 0.5, INF, x + rng.random(count))
+        end = np.where(lone, INF, end)
+        p = rng.random(count)
+        if name != "Weibull":
+            start = np.where(lone, -INF, start)
+        if name == "GumbelLEV":
+            x, start, end = -x, -end, -start
+        answer = proof.answer(dist, Seen(x, p, start, end), 400_000)
+        seen_all.add(answer.exists)
+        if answer.exists is not True:
+            continue
+        y, a, b = (
+            np.log([x, start, end])
+            if name == "Weibull"
+            else (np.array([x, start, end]))
+        )
+        q = p
+        if name == "GumbelLEV":
+            y, a, b, q = -y, -b, -a, 1 - p
+        free = np.isneginf(a)
+        # even hazards, beside units that fail at once
+        rate = np.logspace(-6, 6, 4000)[:, None]
+        with np.errstate(all="ignore"):
+            F = np.expm1(-rate * (y - a)) / np.expm1(-rate * (b - a))
+            share = np.where(np.isinf(b), 0.0, (y - a) / (b - a))
+        F = np.where(free, 1.0, F)
+        # ... or next to none, beside units with one chance for all
+        one = np.linspace(0, 1, 4001)[:, None]
+        level = np.where(free, one, share)
+        # ... and every step
+        steps = [
+            np.where(y == at, np.mean(q[y == at]), 1.0 * (y > at)) for at in y
+        ]
+        for laws in (F, level, np.array(steps)):
+            least = np.min(np.sum((laws - q) ** 2, axis=1))
+            assert answer.squares < least
+    assert True in seen_all

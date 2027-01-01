@@ -226,9 +226,9 @@ def _limit_in_windows(
         if found.exists is False:
             return found.squares, f"it has {found.why}", advice
         # (a limit that may be the least, but that was not shown)
-        if not found.limit or reached < found.squares * (1 - 1e-9):
+        if found.limit is None or reached < found.limit[0] * (1 - 1e-9):
             return None
-        return found.squares, f"it has {found.limit}", advice
+        return found.limit[0], f"it has {found.limit[1]}", advice
     limit: "_Limit | None" = None
     if model.offset:
         limit = limit_family(dist, True, seen.x, seen.p, seen)
