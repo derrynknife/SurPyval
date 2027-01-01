@@ -647,10 +647,10 @@ What was tried and found: [`notes/weibull_direct_regressions.md`](notes/weibull_
   - `SurpyvalProofs/OffsetWindowExplained.lean`: Theorem 11c.
   - `SurpyvalProofs/OffsetWindowCeiling.lean`: Theorem 11d, with no data and no law in it. A `CellSum` is its function.
   - `SurpyvalProofs/OffsetWindowSmooth.lean`, `OffsetWindowBounds.lean`: Theorem 11e (c); in the second file that the derivatives are bounded.
-  - `SurpyvalProofs/OffsetWindowPassed.lean`: Theorem 11e (b). `WindowCell.toSum` is the function that it makes of a cell.
+  - `SurpyvalProofs/OffsetWindowPassed.lean`: Theorem 11e (b). `WindowCell.toSum` is the function that it makes of a cell, each row with its own set of ages that are held.
   - `SurpyvalProofs/OffsetWindowSharp.lean`: Theorem 11f.
   - `SurpyvalProofs/OffsetWindowCorner.lean`, `OffsetWindowLate.lean`: Theorem 11g; in the second file (c), for a cell that the corner is on.
-  - `SurpyvalProofs/OffsetWindowBest.lean`: **Theorem 11h (a)**, for every offset (`best_by_cells_all`).
+  - `SurpyvalProofs/OffsetWindowBest.lean`: **Theorem 11h (a)**, for every offset (`best_by_cells_all`); and for Theorem 11c (b) the likelihood of an offset at the first known age or after it.
   - `SurpyvalProofs/OffsetWindowSettled.lean`, `OffsetWindowJoined.lean`: that the ceilings of Theorems 11d to 11g are what it asks for; in the second file with (b) and (c) of Theorem 11d.
   - `SurpyvalProofs/OffsetWindowEdges.lean`: Theorem 11h (b).
   - `SurpyvalProofs/OffsetWindowOneCell.lean`: an example, one cell with numbers.

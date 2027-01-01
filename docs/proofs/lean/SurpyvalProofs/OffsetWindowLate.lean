@@ -891,13 +891,14 @@ theorem scale_names {m u s b : ℝ} (hb : 0 < b) (M : ℝ) : ((∀ a, chartWindo
   rwa [mul_div_cancel_left₀ _ hb.ne', log_exp] at this
 
 /-- With `κ = x e^(P(ω))` the function that Theorem 11e (b) makes of a cell has `e^a = x e^(P(ω)) / b`; its parts are smooth all the same. -/
-lemma rate_smooth {c : WindowCell} (hg : c.Good) (hr : ∀ i, (rows i).Legal) (hf : ∀ i, c.Fits (rows i)) (hC : ∀ i, c.Clear (rows i)) (h0 : ∃ ω ∈ c.Ω, ∀ i, c.KnownAt (rows i) ω) {P : ℝ × ℝ → ℝ}
-    (hP : ContDiff ℝ 2 P) : Smooth c.Ω (c.toSum (fun ω => P ω - log (c.b ω)) rows).φ ∧ ∀ j, Smooth c.Ω ((c.toSum (fun ω => P ω - log (c.b ω)) rows).ζ j) := by
+lemma rate_smooth {c : WindowCell} {V : ι → Set ℝ} (hg : c.Good) (hr : ∀ i, (rows i).Legal) (hf : ∀ i, (c.holding (V i)).Fits (rows i))
+    (hC : ∀ i, (c.holding (V i)).Clear (rows i)) (h0 : ∃ ω ∈ c.Ω, ∀ i, c.KnownAt (rows i) ω) {P : ℝ × ℝ → ℝ}
+    (hP : ContDiff ℝ 2 P) : Smooth c.Ω (c.toSum V (fun ω => P ω - log (c.b ω)) rows).φ ∧ ∀ j, Smooth c.Ω ((c.toSum V (fun ω => P ω - log (c.b ω)) rows).ζ j) := by
   obtain ⟨s1, s2⟩ := WindowCell.changed_smooth hg hr hf hC h0 hP
   have sb : Smooth c.Ω fun ω => log (c.b ω) := (Smooth.of_contDiff hg.smooth).log hg.convex hg.pos
   constructor
   · refine (s1.sub ((Smooth.const (exactCount rows)).mul sb)).congr hg.convex fun ω _ => ?_
-    change ∑ i, c.noScale _ (rows i) ω = ∑ i, c.noScale P (rows i) ω - exactCount rows * log (c.b ω)
+    change ∑ i, (c.holding (V i)).noScale _ (rows i) ω = ∑ i, (c.holding (V i)).noScale P (rows i) ω - exactCount rows * log (c.b ω)
     rw [exactCount, Finset.sum_mul, ← Finset.sum_sub_distrib]
     refine Finset.sum_congr rfl fun i _ => ?_
     unfold WindowCell.noScale WindowRow.exactWeight
@@ -905,14 +906,14 @@ lemma rate_smooth {c : WindowCell} (hg : c.Good) (hr : ∀ i, (rows i).Legal) (h
     | exact x => simp only []; ring
     | range p q => simp
   · intro j
-    cases h : c.stretch (rows j.1) j.2 with
+    cases h : (c.holding (V j.1)).stretch (rows j.1) j.2 with
     | none => exact (Smooth.const 0).congr hg.convex fun ω _ => by simp only [WindowCell.toSum, h]
     | some v => exact ((s2 j).sub sb).congr hg.convex fun ω _ => by simp only [WindowCell.toSum, h]; ring
 
 /-- **A cell away from `b = 0`, with the hazard's own multiplier in the place of `e^a`** (`κ = x e^(P(ω))`): the ceiling of Theorem 11d (a) for it settles the cell just as well. -/
-theorem settled_rate_ceiling {c : WindowCell} {lo hi ω0 : ℝ × ℝ} (hΩ : c.Ω = Icc lo hi) (h1 : lo.1 < hi.1) (h2 : lo.2 < hi.2) (hin : ω0 ∈ Icc lo hi) (hg : c.Good) (hr : ∀ i, (rows i).Legal)
-    (hf : ∀ i, c.Fits (rows i)) (hC : ∀ i, c.Clear (rows i)) {e0 : ℝ} (hm : e0 < c.m) (h0 : FirstKnown rows e0) (hlaw : ∃ ω ∈ c.Ω, ω.1 < lastPlace c.m c.u e0) {P : ℝ × ℝ → ℝ} (hP : ContDiff ℝ 2 P)
-    {f : CellSum (ι × ScaleKind)} (e : f = c.toSum (fun ω => P ω - log (c.b ω)) rows) :
+theorem settled_rate_ceiling {c : WindowCell} {V : ι → Set ℝ} {lo hi ω0 : ℝ × ℝ} (hΩ : c.Ω = Icc lo hi) (h1 : lo.1 < hi.1) (h2 : lo.2 < hi.2) (hin : ω0 ∈ Icc lo hi) (hg : c.Good) (hr : ∀ i, (rows i).Legal)
+    (hf : ∀ i, (c.holding (V i)).Fits (rows i)) (hC : ∀ i, (c.holding (V i)).Clear (rows i)) {e0 : ℝ} (hm : e0 < c.m) (h0 : FirstKnown rows e0) (hlaw : ∃ ω ∈ c.Ω, ω.1 < lastPlace c.m c.u e0) {P : ℝ × ℝ → ℝ} (hP : ContDiff ℝ 2 P)
+    {f : CellSum (ι × ScaleKind)} (e : f = c.toSum V (fun ω => P ω - log (c.b ω)) rows) :
     ∃ φ' ζ', GradOn (Icc lo hi) f.φ φ' ∧ (∀ j, GradOn (Icc lo hi) (f.ζ j) (ζ' j)) ∧
       ∀ {𝒦 : Set (ℝ × ℝ × ℝ)}, f.BendsWithin (Icc lo hi) ω0 𝒦 → ∀ {κ₁ κ₂ μ ρ C : ℝ},
         (∀ ω ∈ Icc lo hi, |f.gradS ζ' ω (1, 0)| ≤ κ₁ ∧ |f.gradS ζ' ω (0, 1)| ≤ κ₂) → 0 < μ → (∀ ω ∈ Icc lo hi, ∀ x, 0 < x → |x - 1| ≤ ρ → μ ≤ -deriv (deriv (f.f ω)) x) →
@@ -925,7 +926,7 @@ theorem settled_rate_ceiling {c : WindowCell} {lo hi ω0 : ℝ × ℝ} (hΩ : c.
     rw [ht] at h3
     exact WindowCell.ahead_later hg hω1 (WithTop.coe_le_coe.mp h3) (before_last hg.unit hm hl1)⟩
   obtain ⟨s1, s2⟩ := rate_smooth hg hr hf hC known hP
-  have conc : ∀ ω ∈ c.Ω, ConcaveOn ℝ (Ioi 0) ((c.toSum (fun ω => P ω - log (c.b ω)) rows).f ω) := fun ω hω => WindowCell.changed_concave hg hr hf hC known _ hω
+  have conc : ∀ ω ∈ c.Ω, ConcaveOn ℝ (Ioi 0) ((c.toSum V (fun ω => P ω - log (c.b ω)) rows).f ω) := fun ω hω => WindowCell.changed_concave hg hr hf hC known _ hω
   subst e
   rw [hΩ] at s1 s2 conc
   refine ⟨_, _, s1.gradOn h1 h2, fun j => (s2 j).gradOn h1 h2, fun {𝒦} hK {κ₁ κ₂ μ ρ C} hκ hμ hcurve near hC' => ?_⟩

@@ -1294,7 +1294,9 @@ shape of 1 or more has no upper limit.*
 *(b) If an age that is none of the* :math:`l, p, q, r` *explains every row and no row is exact, the upper limit
 of* :math:`\ell` *over them is 0. It is reached exactly where* :math:`q = r` *on every row and the greatest*
 :math:`p` *is before* :math:`e_0`: *by every Weibull whose offset is from that* :math:`p` *on and before*
-:math:`e_0`.
+:math:`e_0`. *Shapes below 1 do no better: of the Weibulls of every shape with an offset before* :math:`e_0`
+*none is above 0, and those that reach it are the ones with the offsets just named; and under one with an offset
+from* :math:`e_0` *on, the data have no chance at all.*
 
 *(c) Let* :math:`n_e` *be the count of the exact rows with* :math:`x = r = e_0`, *and* :math:`n_h` *that of the
 ranges with* :math:`q = e_0 < r`. *If* :math:`n_e > n_h`, *the likelihood over them has no upper limit.*
@@ -1315,7 +1317,8 @@ does. So with an exact row :math:`\ell \to \infty`, as the others stay above a n
 and with :math:`T` none of the ages, :math:`\ell \to 0`, and no :math:`\ell` is above 0. A range has the chance
 1 exactly if the law has nothing on :math:`(l, p]` and on :math:`(q, r]`. As :math:`\gamma < e_0 \le q`, it has
 something on :math:`(q, r]` if :math:`q < r`; so :math:`q = r`, then :math:`p > l`, and nothing on
-:math:`(l, p]` is :math:`p \le \gamma`. That is (b).
+:math:`(l, p]` is :math:`p \le \gamma`. That holds for any shape, and with :math:`\gamma \ge e_0` a range with
+:math:`q = e_0` has :math:`P = Q = 0`, so no chance. That is (b).
 
 (c) Take :math:`\beta = 1`, :math:`\alpha = 1`, and :math:`v = e_0 - \gamma \to 0`. So
 :math:`H(t) = (t - \gamma)_+`, and every age before :math:`e_0` has :math:`H = 0` in the end. An exact row with
@@ -1459,9 +1462,10 @@ the numbers small as :math:`b \to 0`.
 an exact row in* :eq:`offset-window-rows` *rises with* :math:`L` *up to* :math:`H(x)` *while* :math:`L < R`,
 *and is at most itself without* :math:`- (H(x) - L)`.
 
-*(b) On a cell let* :math:`V` *be a set of ages, and for* :math:`t \in V` *let*
-:math:`\hat H(t) = e^{a + b\, y(t; s_1)}`. *Then* :math:`H(t) \le \hat H(t)` *for every* :math:`s \ge s_1`. *So*
-:math:`\ell` *is at most what it is when, in this order,*
+*(b) On a cell let each row have a set* :math:`V` *of ages, which can be another for each row, and for*
+:math:`t \in V` *let* :math:`\hat H(t) = e^{a + b\, y(t; s_1)}`. *Then* :math:`H(t) \le \hat H(t)` *for every*
+:math:`s \ge s_1`. *So* :math:`\ell` *is at most what it is when every row is changed as follows, in this order,
+with the* :math:`V` *of that row:*
 
 - :math:`L` *is* :math:`\hat L` *where* :math:`l \in V`, *and 0 where the offset is past* :math:`l` *all over
   the cell;*
@@ -1476,18 +1480,20 @@ an exact row in* :eq:`offset-window-rows` *rises with* :math:`L` *up to* :math:`
 *provided that, for each row with* :math:`r < \infty` *that is not left out,* :math:`r \notin V`,
 :math:`\hat L < R` *all over the cell if* :math:`l \in V` *and the row is exact, and* :math:`\hat Q \le R` *all
 over it if* :math:`q \in V` *and* :math:`q < r`. *This is for laws whose offset is before every* :math:`x` *and*
-:math:`q`. *The sum is then of the kind of Theorem 11d: where every age that the offset reaches on the cell,
-without being past it all over, is in* :math:`V`, *or is the* :math:`l` *of its own row with*
-:math:`\beta \ge 2` *all over the cell, as in (c), the logs of its stretches are smooth, and it is concave in
-the scale.*
+:math:`q`. *The sum is then of the kind of Theorem 11d: where every age of a row that the offset reaches on the
+cell, without being past it all over, is in the* :math:`V` *of that row, or is its* :math:`l`, *with*
+:math:`\beta \ge 2` *all over the cell, as in (c), the logs of the stretches are smooth, and it is concave in
+the scale. (So on one cell an age can be the* :math:`l` *of one row, kept as in (c), and the* :math:`p` *of
+another, in the* :math:`V` *of that.)*
 
-*(c) Let* :math:`s > 0` *and* :math:`\beta = b / s \ge 2` *all over the cell, and let* :math:`l` *have* :math:`d_l < 0`. *With*
-:math:`W = (1 + s d_l)_+`, *the log of the stretch from* :math:`l` *to* :math:`t`, *on a cell on which the
-offset does not reach* :math:`t`, *is*
+*(c) Let* :math:`s > 0` *and* :math:`\beta = b / s \ge 2` *all over the cell, and let* :math:`l` *have*
+:math:`d_l < 0`. *Let a stretch from* :math:`l` *end at an age* :math:`t > l`: *one that the offset does not reach
+on the cell, and then* :math:`B = b\, y(t; s)`; *or one that is held as in (b), with the offset before it at*
+:math:`s_1`, *and then* :math:`B = b\, y(t; s_1)`. *With* :math:`W = (1 + s d_l)_+` *the log of the stretch is*
 
 .. math::
 
-    \zeta = B + \log(1 - \theta), \qquad B = b\, y(t; s), \quad \theta = W^\beta e^{-B} .
+    \zeta = B + \log(1 - \theta), \qquad \theta = W^\beta e^{-B} < 1 .
 
 *Where* :math:`\theta \le \bar\theta < 1` *it has a continuous gradient, also where the offset passes*
 :math:`l`, *and with* :math:`\sigma = W^{\beta - 2} e^{-B} / (1 - \theta)`, :math:`G = b\, y(l; s)` *and*
@@ -1510,14 +1516,18 @@ derivative of that in :math:`A'` has the sign of :math:`e^{-R} - e^{-Q} \le 0`, 
 :math:`A' = 1`; and :math:`Q \le R`. For the other, the left side is
 :math:`e^{-(P - L)} (1 - e^{-(Q - P)}) / (1 - e^{-(R - L)})` with :math:`Q - P \le R - L`. An exact row has
 :math:`L - \log(1 - e^{L - R})`, in which both parts rise with :math:`L`, and :math:`H(x) - L \ge 0`. (b)
-:math:`y(t; \cdot)` falls, and :math:`b \ge 0`, :math:`c \ge 0`. Each change is one of (a), or raises the log of
-a density. A range with :math:`\hat L < P` keeps :math:`L \le P` as :math:`L` is raised, and so an exact row;
+:math:`y(t; \cdot)` falls, and :math:`b \ge 0`, :math:`c \ge 0`. The rows are changed one by one, and nothing of
+one rests on the :math:`V` of another. Each change is one of (a), or raises the log of a density. A range with
+:math:`\hat L < P` keeps :math:`L \le P` as :math:`L` is raised, and so an exact row;
 where that is not known, (a) allows :math:`L = P = 0` for a range, and for an exact row :math:`H(x) - L` is left
 out before :math:`L` is raised, after which the row has :math:`\log h - \log(1 - e^{L - R})`, which rises with
 :math:`L` while :math:`L < R`. After the changes a range has :math:`L \le P < Q \le R` again, so that
 :math:`Q - P \le R - L`, which is :math:`z_1 \le z_2`. An age at which :math:`1 + s d > 0` on the cell has a
 :math:`y` with all its derivatives; :math:`y(t; s_1)` does not change with :math:`s`. (c) :math:`e^G = W^\beta`,
-as :math:`b\, y(l; s) = (b / s) \log W`. Where :math:`W > 0`,
+as :math:`b\, y(l; s) = (b / s) \log W`. As :math:`y(t; \cdot)` falls,
+:math:`W^\beta < e^{b\, y(t; s)} \le e^{b\, y(t; s_1)}`, and where the offset is past a held :math:`t` it is past
+:math:`l` too, with :math:`W = 0`; so :math:`\theta < 1`. What follows is the same for both :math:`B`. Where
+:math:`W > 0`,
 :math:`\partial_i \theta = \theta (\partial_i G - \partial_i B) = - \theta \Delta_i / W`, and
 :math:`\partial_i (\theta / (1 - \theta)) = \partial_i \theta / (1 - \theta)^2`; put in
 :math:`\theta = W^2 (1 - \theta) \sigma`. The three products with :math:`W` are those of the derivatives of
@@ -1622,16 +1632,18 @@ last is at most 0. :math:`\blacksquare`
 The places :math:`J_0` and finitely many :math:`J`, the last with :math:`T_2 = \infty`, are all. So the greatest
 of their sums is a ceiling for the strip :math:`s_1 \le s \le s_2` and every :math:`b \ge b_0`.
 
-**Theorem 11g.** *(The corner.) Take the laws with* :math:`0 \le s \le s_2` *and* :math:`0 < b \le b_0`, *where
-the offset reaches none of the ages for these* :math:`s`.
+**Theorem 11g.** *(The corner.) Take the laws with* :math:`0 \le s \le s_2` *and* :math:`0 < b \le b_0`. *(a)
+and (b) are for ages that the offset does not reach for these* :math:`s`; *in (c) it can reach some. A term whose
+count is 0 is 0:* :math:`0 \log 0 = 0`.
 
 *(a) An exact row with* :math:`l = -\infty` *adds at most* :math:`\log b_0 - \log(1 + s d_x)`, *and 1 less if*
 :math:`r = \infty`; *one with* :math:`l > -\infty` *at most*
 :math:`\log(1 / (y(x; s) - y(l; s)) + b_0) - \log(1 + s d_x)`; *a range with* :math:`l = -\infty < p` *and*
-:math:`q < \infty` *at most* :math:`\log(e^{b_0 (y(q; s) - y(p; s))} - 1)`, *and every range at most 0. So if an
-exact row, or a range with* :math:`p > -\infty` *and* :math:`q < \infty`, *has* :math:`l = -\infty`,
-:math:`\ell \to -\infty` *as* :math:`b_0 \to 0` *and* :math:`s_2 \to 0`. *(Not so for a unit still running,*
-:math:`q = \infty`: *beside one found failed,* :math:`\ell` *stays above a number.)*
+:math:`q < \infty` *at most* :math:`\log(e^{b_0 (y(q; s) - y(p; s))} - 1)`, *and every range at most 0. So*
+:math:`\ell` *is at most the sum of* :math:`n` *times these. If an exact row, or a range with*
+:math:`p > -\infty` *and* :math:`q < \infty`, *has* :math:`l = -\infty`, :math:`\ell \to -\infty` *as*
+:math:`b_0 \to 0` *and* :math:`s_2 \to 0`. *(Not so for a unit still running,* :math:`q = \infty`: *beside one
+found failed,* :math:`\ell` *stays above a number.)*
 
 *(b) If there is no such row, let* :math:`\kappa` *be the hazard's own multiplier,*
 :math:`H = \kappa\, e^{b y} / b`. *Then* :math:`H(t) \ge \kappa\, e^{- b_0 \max(-y(t; s), 0)} / b_0`. *If

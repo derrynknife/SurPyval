@@ -3,7 +3,8 @@ import SurpyvalProofs.OffsetWindowSmooth
 /-!
 # The best Weibull with an offset in windows: the derivatives of the log of a stretch are bounded
 
-The last sentence of **Theorem 11e (c)** of `docs/proofs/offsets_mixtures.rst`, for a closed and bounded cell with `s > 0` and `β = b / s ≥ 2` on which the offset does not reach `t`, and may pass `l`.
+The last sentence of **Theorem 11e (c)** of `docs/proofs/offsets_mixtures.rst`, for a closed and bounded cell with `s > 0` and `β = b / s ≥ 2`, on which the offset may pass `l`. `B` is the log of the end of the
+stretch: of an age that the offset does not reach on the cell, or of one that is held (`end_own`, `end_held`).
 
 * `stretchFirst` and `stretchSecond` are the page's formulas for the derivatives. They are the derivatives: the first by `stretchLog_grad`; the second by `stretch_second_all` for every point at which the offset is
   not just at `l`, and by `stretch_second_held` where it is, in the directions that keep it there. Across that line the second derivatives can jump.
@@ -17,64 +18,48 @@ namespace Surpyval.OffsetWindow
 
 section Bounds
 
-variable {Ω : Set (ℝ × ℝ)} {b : ℝ × ℝ → ℝ} {d dl dt : ℝ}
+variable {Ω : Set (ℝ × ℝ)} {b B : ℝ × ℝ → ℝ} {d dl : ℝ}
 
 /-- The gradient of the log of a stretch, as the page has it: `∂B + σ W Δ`, `Δ = W (∂B - ∂G)`. The `σ` term is `0` where the offset is at `l` or past it. -/
-noncomputable def stretchFirst (b : ℝ × ℝ → ℝ) (dl dt : ℝ) (ω : ℝ × ℝ) : ℝ × ℝ →L[ℝ] ℝ :=
-  timeGrad b dt ω + (sigmaAt ω.1 (b ω) dl dt * (1 + ω.1 * dl)) • (1 + ω.1 * dl) • (timeGrad b dt ω - timeGrad b dl ω)
+noncomputable def stretchFirst (b B : ℝ × ℝ → ℝ) (dl : ℝ) (ω : ℝ × ℝ) : ℝ × ℝ →L[ℝ] ℝ :=
+  fderiv ℝ B ω + (sigmaAt (B ω) ω.1 (b ω) dl * (1 + ω.1 * dl)) • (1 + ω.1 * dl) • (fderiv ℝ B ω - timeGrad b dl ω)
 
 /-- The second derivatives of the log of a stretch in the directions `i` and `j`, as the page has them: `∂ᵢⱼB + σ (W² ∂ᵢⱼB - W² ∂ᵢⱼG) - σ / (1 - θ) Δᵢ Δⱼ`. -/
-noncomputable def stretchSecond (b : ℝ × ℝ → ℝ) (dl dt : ℝ) (ω i j : ℝ × ℝ) : ℝ :=
-  fderiv ℝ (fderiv ℝ fun ω => b ω * farAge ω.1 dt) ω j i +
-    sigmaAt ω.1 (b ω) dl dt * ((1 + ω.1 * dl) ^ 2 * fderiv ℝ (fderiv ℝ fun ω => b ω * farAge ω.1 dt) ω j i -
+noncomputable def stretchSecond (b B : ℝ × ℝ → ℝ) (dl : ℝ) (ω i j : ℝ × ℝ) : ℝ :=
+  fderiv ℝ (fderiv ℝ B) ω j i +
+    sigmaAt (B ω) ω.1 (b ω) dl * ((1 + ω.1 * dl) ^ 2 * fderiv ℝ (fderiv ℝ B) ω j i -
       (1 + ω.1 * dl) ^ 2 * fderiv ℝ (fderiv ℝ fun ω => b ω * farAge ω.1 dl) ω j i) -
-    sigmaAt ω.1 (b ω) dl dt / (1 - passPow ω.1 (b ω) dl * exp (-(b ω * farAge ω.1 dt))) *
-      (((1 + ω.1 * dl) * (timeGrad b dt ω i - timeGrad b dl ω i)) * ((1 + ω.1 * dl) * (timeGrad b dt ω j - timeGrad b dl ω j)))
+    sigmaAt (B ω) ω.1 (b ω) dl / (1 - passPow ω.1 (b ω) dl * exp (-B ω)) *
+      (((1 + ω.1 * dl) * (fderiv ℝ B ω i - timeGrad b dl ω i)) * ((1 + ω.1 * dl) * (fderiv ℝ B ω j - timeGrad b dl ω j)))
 
 /-- **Theorem 11e (c): its second derivatives**, before the offset comes to `l` and past it: everywhere but where it is just at `l`. -/
-theorem stretch_second_all (hb : ContDiff ℝ 2 b) {ω : ℝ × ℝ} (hs : 0 < ω.1) (hb0 : 0 < b ω) (hd : dl < dt) (ht : 0 < 1 + ω.1 * dt) (hW : 1 + ω.1 * dl ≠ 0) (i j : ℝ × ℝ) :
-    HasDerivAt (fun τ : ℝ => fderiv ℝ (fun ω => stretchLog ω.1 (b ω) dl dt) (ω + τ • j) i) (stretchSecond b dl dt ω i j) 0 := by
+theorem stretch_second_all (hb : ContDiff ℝ 2 b) {ω : ℝ × ℝ} (hs : 0 < ω.1) (hB : ContDiffAt ℝ 2 B ω) (hlt : passPow ω.1 (b ω) dl < exp (B ω)) (hW : 1 + ω.1 * dl ≠ 0) (i j : ℝ × ℝ) :
+    HasDerivAt (fun τ : ℝ => fderiv ℝ (fun ω => stretchLog (B ω) ω.1 (b ω) dl) (ω + τ • j) i) (stretchSecond b B dl ω i j) 0 := by
   rcases lt_or_gt_of_ne hW with h | h
-  · have hz : sigmaAt ω.1 (b ω) dl dt = 0 := by rw [sigmaAt, ite_eq_right (not_lt.mpr h.le)]
-    have e : stretchSecond b dl dt ω i j = fderiv ℝ (fderiv ℝ fun ω => b ω * farAge ω.1 dt) ω j i := by rw [stretchSecond, hz]; ring
+  · have hz : sigmaAt (B ω) ω.1 (b ω) dl = 0 := by rw [sigmaAt, ite_eq_right (not_lt.mpr h.le)]
+    have e : stretchSecond b B dl ω i j = fderiv ℝ (fderiv ℝ B) ω j i := by rw [stretchSecond, hz]; ring
     rw [e]
     have line0 : ω + (0:ℝ) • j = ω := by simp
-    have lineD : HasDerivAt (fun τ : ℝ => ω + τ • j) j 0 := line_deriv ω j 0
-    have h1 : ContDiffAt ℝ 1 (fderiv ℝ fun ω : ℝ × ℝ => b ω * farAge ω.1 dt) ω := (time_contDiffAt hb ht).fderiv_right (by norm_num)
-    have h2 : HasFDerivAt (fderiv ℝ fun ω : ℝ × ℝ => b ω * farAge ω.1 dt) (fderiv ℝ (fderiv ℝ fun ω => b ω * farAge ω.1 dt) ω) (ω + (0:ℝ) • j) := by
-      rw [line0]; exact (h1.differentiableAt (by norm_num)).hasFDerivAt
-    have h3 : HasDerivAt (fun τ : ℝ => fderiv ℝ (fun ω : ℝ × ℝ => b ω * farAge ω.1 dt) (ω + τ • j)) (fderiv ℝ (fderiv ℝ fun ω => b ω * farAge ω.1 dt) ω j) 0 :=
-      HasFDerivAt.comp_hasDerivAt (f := fun τ : ℝ => ω + τ • j) 0 h2 lineD
-    have h4 := h3.clm_apply (hasDerivAt_const (0:ℝ) i)
-    have h5 : HasDerivAt (fun τ : ℝ => fderiv ℝ (fun ω : ℝ × ℝ => b ω * farAge ω.1 dt) (ω + τ • j) i) (fderiv ℝ (fderiv ℝ fun ω => b ω * farAge ω.1 dt) ω j i) 0 := by simpa using h4
-    refine h5.congr_of_eventuallyEq ?_
+    refine (line_second hB i j).congr_of_eventuallyEq ?_
     have c1 : Continuous fun ω : ℝ × ℝ => 1 + ω.1 * dl := by fun_prop
-    have c2 : Continuous fun ω : ℝ × ℝ => 1 + ω.1 * dt := by fun_prop
-    have near : ∀ᶠ ω' in 𝓝 (ω + (0:ℝ) • j), 1 + ω'.1 * dl < 0 ∧ 0 < 1 + ω'.1 * dt := by
-      rw [line0]; exact (c1.continuousAt.eventually (gt_mem_nhds h)).and (c2.continuousAt.eventually (lt_mem_nhds ht))
-    filter_upwards [lineD.continuousAt.eventually near.eventually_nhds] with τ hτ
-    have e2 : (fun ω => stretchLog ω.1 (b ω) dl dt) =ᶠ[𝓝 (ω + τ • j)] fun ω => b ω * farAge ω.1 dt := by
-      filter_upwards [hτ] with ω' h' using stretchLog_past h'.1.le h'.2
-    rw [e2.fderiv_eq]
-  · exact stretchLog_second hb hs hb0 hd h i j
+    have near : ∀ᶠ ω' in 𝓝 (ω + (0:ℝ) • j), 1 + ω'.1 * dl < 0 := by rw [line0]; exact c1.continuousAt.eventually (gt_mem_nhds h)
+    filter_upwards [(line_deriv ω j 0).continuousAt.eventually near.eventually_nhds] with τ hτ
+    have e2 : (fun ω => stretchLog (B ω) ω.1 (b ω) dl) =ᶠ[𝓝 (ω + τ • j)] B := by
+      filter_upwards [hτ] with ω' h' using stretchLog_past h'.le
+    exact congrArg (fun L : ℝ × ℝ →L[ℝ] ℝ => L i) e2.fderiv_eq
+  · exact stretchLog_second hb hs hB hlt h i j
 
 /-- And where the offset is just at `l`, in the directions that keep it there. So along every segment the page's second derivative is that of the log of the stretch but at one point at most, the one at which the
 offset comes to `l`. (`stretchFirst` is the gradient by `stretchLog_grad`.) -/
-theorem stretch_second_held (hb : ContDiff ℝ 2 b) {ω j : ℝ × ℝ} (ht : 0 < 1 + ω.1 * dt) (hW : 1 + ω.1 * dl = 0) (hj : j.1 = 0) (i : ℝ × ℝ) :
-    HasDerivAt (fun τ : ℝ => stretchFirst b dl dt (ω + τ • j) i) (stretchSecond b dl dt ω i j) 0 := by
+theorem stretch_second_held {ω j : ℝ × ℝ} (hB : ContDiffAt ℝ 2 B ω) (hW : 1 + ω.1 * dl = 0) (hj : j.1 = 0) (i : ℝ × ℝ) :
+    HasDerivAt (fun τ : ℝ => stretchFirst b B dl (ω + τ • j) i) (stretchSecond b B dl ω i j) 0 := by
   have at_l : ∀ τ : ℝ, (ω + τ • j).1 = ω.1 := fun τ => by simp [hj]
-  have hz : ∀ b' : ℝ, sigmaAt ω.1 b' dl dt = 0 := fun b' => by rw [sigmaAt, ite_eq_right (not_lt.mpr hW.le)]
-  have e1 : (fun τ : ℝ => stretchFirst b dl dt (ω + τ • j) i) = fun τ : ℝ => fderiv ℝ (fun ω : ℝ × ℝ => b ω * farAge ω.1 dt) (ω + τ • j) i := funext fun τ => by
-    rw [(time_grad (hb.differentiable (by norm_num) _) (by rw [at_l]; exact ht)).fderiv, stretchFirst, at_l, hz, zero_mul, zero_smul, add_zero]
-  have e2 : stretchSecond b dl dt ω i j = fderiv ℝ (fderiv ℝ fun ω => b ω * farAge ω.1 dt) ω j i := by rw [stretchSecond, hz]; ring
+  have hz : ∀ B' b' : ℝ, sigmaAt B' ω.1 b' dl = 0 := fun B' b' => by rw [sigmaAt, ite_eq_right (not_lt.mpr hW.le)]
+  have e1 : (fun τ : ℝ => stretchFirst b B dl (ω + τ • j) i) = fun τ : ℝ => fderiv ℝ B (ω + τ • j) i := funext fun τ => by
+    rw [stretchFirst, at_l, hz, zero_mul, zero_smul, add_zero]
+  have e2 : stretchSecond b B dl ω i j = fderiv ℝ (fderiv ℝ B) ω j i := by rw [stretchSecond, hz]; ring
   rw [e1, e2]
-  have line0 : ω + (0:ℝ) • j = ω := by simp
-  have h1 : ContDiffAt ℝ 1 (fderiv ℝ fun ω : ℝ × ℝ => b ω * farAge ω.1 dt) ω := (time_contDiffAt hb ht).fderiv_right (by norm_num)
-  have h2 : HasFDerivAt (fderiv ℝ fun ω : ℝ × ℝ => b ω * farAge ω.1 dt) (fderiv ℝ (fderiv ℝ fun ω => b ω * farAge ω.1 dt) ω) (ω + (0:ℝ) • j) := by
-    rw [line0]; exact (h1.differentiableAt (by norm_num)).hasFDerivAt
-  have h3 : HasDerivAt (fun τ : ℝ => fderiv ℝ (fun ω : ℝ × ℝ => b ω * farAge ω.1 dt) (ω + τ • j)) (fderiv ℝ (fderiv ℝ fun ω => b ω * farAge ω.1 dt) ω j) 0 :=
-    HasFDerivAt.comp_hasDerivAt (f := fun τ : ℝ => ω + τ • j) 0 h2 (line_deriv ω j 0)
-  simpa using h3.clm_apply (hasDerivAt_const (0:ℝ) i)
+  exact line_second hB i j
 
 /-- **The second derivatives of `b y(d; s)`**, by the product rule. -/
 theorem time_second (hb : ContDiff ℝ 2 b) {ω : ℝ × ℝ} (h : 0 < 1 + ω.1 * d) (i j : ℝ × ℝ) :
@@ -144,16 +129,16 @@ theorem passed_sizes {s s₁ : ℝ} (hs1 : 0 < s₁) (hs : s₁ ≤ s) (hd : d <
     have := abs_sub (-d ^ 2 / s) (2 * d * (1 + s * d) / s ^ 2)
     linarith
 
-/-- **`θ` is below a number below 1** on a closed and bounded cell on which the offset does not reach `t`. -/
-theorem stretch_share_below (hΩ : IsCompact Ω) (hb : ContDiff ℝ 2 b) (hs : ∀ ω ∈ Ω, 0 < ω.1) (hb2 : ∀ ω ∈ Ω, 2 * ω.1 ≤ b ω) (hl : dl < 0) (hd : dl < dt) (ht : ∀ ω ∈ Ω, 0 < 1 + ω.1 * dt) :
-    ∃ θ < 1, 0 ≤ θ ∧ ∀ ω ∈ Ω, passPow ω.1 (b ω) dl * exp (-(b ω * farAge ω.1 dt)) ≤ θ := by
+/-- **`θ` is below a number below 1** on a closed and bounded cell. -/
+theorem stretch_share_below (hΩ : IsCompact Ω) (hb : ContDiff ℝ 2 b) (hs : ∀ ω ∈ Ω, 0 < ω.1) (hb2 : ∀ ω ∈ Ω, 2 * ω.1 ≤ b ω) (hl : dl < 0) (hB : EndOn Ω b B dl) :
+    ∃ θ < 1, 0 ≤ θ ∧ ∀ ω ∈ Ω, passPow ω.1 (b ω) dl * exp (-B ω) ≤ θ := by
   have hb0 : ∀ ω ∈ Ω, 0 < b ω := fun ω hω => by linarith [hs ω hω, hb2 ω hω]
   rcases Ω.eq_empty_or_nonempty with rfl | hne
   · exact ⟨0, zero_lt_one, le_rfl, fun ω hω => absurd hω (notMem_empty ω)⟩
   have c1 : ContinuousOn (fun ω => passPow ω.1 (b ω) dl) Ω := (passPow_smooth hb (fun ω hω => (hs ω hω).le) hb0 hb2 hl).once.continuousOn
-  have c2 : ContinuousOn (fun ω : ℝ × ℝ => exp (-(b ω * farAge ω.1 dt))) Ω := fun ω hω => (time_contDiffAt hb (ht ω hω)).continuousAt.neg.rexp.continuousWithinAt
+  have c2 : ContinuousOn (fun ω : ℝ × ℝ => exp (-B ω)) Ω := fun ω hω => (hB.smooth ω hω).continuousAt.neg.rexp.continuousWithinAt
   obtain ⟨ω0, h0, hmax⟩ := hΩ.exists_isMaxOn hne (c1.mul c2)
-  obtain ⟨n0, n1, -⟩ := stretchLog_eq (hs ω0 h0).le (hb0 ω0 h0) hd (ht ω0 h0)
+  obtain ⟨n0, n1, -⟩ := stretchLog_eq (hB.above ω0 h0)
   exact ⟨_, n1, n0, fun ω hω => hmax hω⟩
 
 lemma second_size {L : ℝ × ℝ →L[ℝ] ℝ × ℝ →L[ℝ] ℝ} {K : ℝ} (h : ‖L‖ ≤ K) (i j : ℝ × ℝ) : |L j i| ≤ K * (‖i‖ * ‖j‖) := by
@@ -216,41 +201,41 @@ lemma time_sizes (hb : ContDiff ℝ 2 b) {ω : ℝ × ℝ} (hW : 0 < 1 + ω.1 * 
     linarith
 
 /-- The two derivatives at a point where the offset is before `l`, from the sizes of their parts. -/
-lemma stretch_sizes {ω : ℝ × ℝ} (hW : 0 < 1 + ω.1 * dl) (hW1 : 1 + ω.1 * dl ≤ 1) {θ S B1 B2 G1 G2 : ℝ} (hθ : passPow ω.1 (b ω) dl * exp (-(b ω * farAge ω.1 dt)) ≤ θ) (hθ1 : θ < 1)
-    (s0 : 0 ≤ sigmaAt ω.1 (b ω) dl dt) (sS : sigmaAt ω.1 (b ω) dl dt ≤ S) (B10 : 0 ≤ B1) (G10 : 0 ≤ G1) (tB : ∀ v, |timeGrad b dt ω v| ≤ B1 * ‖v‖)
-    (tB2 : ∀ i j, |fderiv ℝ (fderiv ℝ fun ω => b ω * farAge ω.1 dt) ω j i| ≤ B2 * (‖i‖ * ‖j‖)) (tG : ∀ v, |(1 + ω.1 * dl) * timeGrad b dl ω v| ≤ G1 * ‖v‖)
+lemma stretch_sizes {ω : ℝ × ℝ} (hW : 0 < 1 + ω.1 * dl) (hW1 : 1 + ω.1 * dl ≤ 1) {θ S B1 B2 G1 G2 : ℝ} (hθ : passPow ω.1 (b ω) dl * exp (-B ω) ≤ θ) (hθ1 : θ < 1)
+    (s0 : 0 ≤ sigmaAt (B ω) ω.1 (b ω) dl) (sS : sigmaAt (B ω) ω.1 (b ω) dl ≤ S) (B10 : 0 ≤ B1) (G10 : 0 ≤ G1) (tB : ∀ v, |fderiv ℝ B ω v| ≤ B1 * ‖v‖)
+    (tB2 : ∀ i j, |fderiv ℝ (fderiv ℝ B) ω j i| ≤ B2 * (‖i‖ * ‖j‖)) (tG : ∀ v, |(1 + ω.1 * dl) * timeGrad b dl ω v| ≤ G1 * ‖v‖)
     (tG2 : ∀ i j, |(1 + ω.1 * dl) ^ 2 * fderiv ℝ (fderiv ℝ fun ω => b ω * farAge ω.1 dl) ω j i| ≤ G2 * (‖i‖ * ‖j‖)) (i j : ℝ × ℝ) :
-    |stretchFirst b dl dt ω i| ≤ (B1 + S * (B1 + G1)) * ‖i‖ ∧ |stretchSecond b dl dt ω i j| ≤ (B2 + S * (B2 + G2) + S / (1 - θ) * ((B1 + G1) * (B1 + G1))) * (‖i‖ * ‖j‖) := by
+    |stretchFirst b B dl ω i| ≤ (B1 + S * (B1 + G1)) * ‖i‖ ∧ |stretchSecond b B dl ω i j| ≤ (B2 + S * (B2 + G2) + S / (1 - θ) * ((B1 + G1) * (B1 + G1))) * (‖i‖ * ‖j‖) := by
   have S0 : 0 ≤ S := s0.trans sS
   have hθ' : 0 < 1 - θ := by linarith
   have hi := norm_nonneg i
   have hj := norm_nonneg j
   unfold stretchSecond
-  have e1 : stretchFirst b dl dt ω i = timeGrad b dt ω i + sigmaAt ω.1 (b ω) dl dt * ((1 + ω.1 * dl) * ((1 + ω.1 * dl) * (timeGrad b dt ω i - timeGrad b dl ω i))) := by
-    change timeGrad b dt ω i + sigmaAt ω.1 (b ω) dl dt * (1 + ω.1 * dl) * ((1 + ω.1 * dl) * (timeGrad b dt ω i - timeGrad b dl ω i)) = _
+  have e1 : stretchFirst b B dl ω i = fderiv ℝ B ω i + sigmaAt (B ω) ω.1 (b ω) dl * ((1 + ω.1 * dl) * ((1 + ω.1 * dl) * (fderiv ℝ B ω i - timeGrad b dl ω i))) := by
+    change fderiv ℝ B ω i + sigmaAt (B ω) ω.1 (b ω) dl * (1 + ω.1 * dl) * ((1 + ω.1 * dl) * (fderiv ℝ B ω i - timeGrad b dl ω i)) = _
     ring
   rw [e1]
-  have sθ : sigmaAt ω.1 (b ω) dl dt / (1 - passPow ω.1 (b ω) dl * exp (-(b ω * farAge ω.1 dt))) ≤ S / (1 - θ) := div_le_div₀ S0 sS hθ' (by linarith)
-  have sθ0 : 0 ≤ sigmaAt ω.1 (b ω) dl dt / (1 - passPow ω.1 (b ω) dl * exp (-(b ω * farAge ω.1 dt))) := div_nonneg s0 (by linarith)
+  have sθ : sigmaAt (B ω) ω.1 (b ω) dl / (1 - passPow ω.1 (b ω) dl * exp (-B ω)) ≤ S / (1 - θ) := div_le_div₀ S0 sS hθ' (by linarith)
+  have sθ0 : 0 ≤ sigmaAt (B ω) ω.1 (b ω) dl / (1 - passPow ω.1 (b ω) dl * exp (-B ω)) := div_nonneg s0 (by linarith)
   have tB2' := tB2 i j
   have tG2' := tG2 i j
   have tBi := tB i
   have wle : ∀ x : ℝ, |(1 + ω.1 * dl) * x| ≤ |x| := fun x => by rw [abs_mul, abs_of_pos hW]; exact mul_le_of_le_one_left (abs_nonneg x) hW1
-  have tD : ∀ v : ℝ × ℝ, |(1 + ω.1 * dl) * (timeGrad b dt ω v - timeGrad b dl ω v)| ≤ (B1 + G1) * ‖v‖ := fun v => by
+  have tD : ∀ v : ℝ × ℝ, |(1 + ω.1 * dl) * (fderiv ℝ B ω v - timeGrad b dl ω v)| ≤ (B1 + G1) * ‖v‖ := fun v => by
     rw [mul_sub]
     refine (abs_sub _ _).trans ?_
-    have := (wle (timeGrad b dt ω v)).trans (tB v)
+    have := (wle (fderiv ℝ B ω v)).trans (tB v)
     have := tG v
     linarith
   have tDi := tD i
   have tDj := tD j
-  generalize sigmaAt ω.1 (b ω) dl dt / (1 - passPow ω.1 (b ω) dl * exp (-(b ω * farAge ω.1 dt))) = sr at *
-  generalize sigmaAt ω.1 (b ω) dl dt = sg at *
-  generalize fderiv ℝ (fderiv ℝ fun ω => b ω * farAge ω.1 dt) ω j i = X at *
+  generalize sigmaAt (B ω) ω.1 (b ω) dl / (1 - passPow ω.1 (b ω) dl * exp (-B ω)) = sr at *
+  generalize sigmaAt (B ω) ω.1 (b ω) dl = sg at *
+  generalize fderiv ℝ (fderiv ℝ B) ω j i = X at *
   generalize fderiv ℝ (fderiv ℝ fun ω => b ω * farAge ω.1 dl) ω j i = X' at *
-  generalize timeGrad b dt ω i - timeGrad b dl ω i = Di at *
-  generalize timeGrad b dt ω j - timeGrad b dl ω j = Dj at *
-  generalize timeGrad b dt ω i = T at *
+  generalize fderiv ℝ B ω i - timeGrad b dl ω i = Di at *
+  generalize fderiv ℝ B ω j - timeGrad b dl ω j = Dj at *
+  generalize fderiv ℝ B ω i = T at *
   generalize 1 + ω.1 * dl = W at *
   constructor
   · refine (abs_add_le _ _).trans ?_
@@ -281,31 +266,28 @@ lemma bound_b (hΩ : IsCompact Ω) (hb : ContDiff ℝ 2 b) : ∃ Kb K1 K2 : ℝ,
   obtain ⟨K2, k2⟩ := bound_of hΩ fun ω _ => cD.contDiffAt.fderiv_right (m := 0) (by norm_num)
   exact ⟨Kb, K1, K2, fun ω hω => ⟨kb ω hω, k1 ω hω, k2 ω hω⟩⟩
 
-/-- And `B = b y(t; s)` with its two, and `e^(-B)`. -/
-lemma bound_end (hΩ : IsCompact Ω) (hb : ContDiff ℝ 2 b) (ht : ∀ ω ∈ Ω, 0 < 1 + ω.1 * dt) :
-    ∃ B1 B2 Ke : ℝ, ∀ ω ∈ Ω, (∀ v, |timeGrad b dt ω v| ≤ B1 * ‖v‖) ∧ (∀ i j, |fderiv ℝ (fderiv ℝ fun ω => b ω * farAge ω.1 dt) ω j i| ≤ B2 * (‖i‖ * ‖j‖)) ∧ exp (-(b ω * farAge ω.1 dt)) ≤ Ke := by
-  have hdb : Differentiable ℝ b := hb.differentiable (by norm_num)
-  have c0 : ∀ ω ∈ Ω, ContDiffAt ℝ 2 (fun ω : ℝ × ℝ => b ω * farAge ω.1 dt) ω := fun ω hω => time_contDiffAt hb (ht ω hω)
-  have gB : ∀ ω ∈ Ω, timeGrad b dt ω = fderiv ℝ (fun ω => b ω * farAge ω.1 dt) ω := fun ω hω => (time_grad (hdb ω) (ht ω hω)).fderiv.symm
-  obtain ⟨B1, b1⟩ := bound_of hΩ fun ω hω => (c0 ω hω).fderiv_right (m := 0) (by norm_num)
-  obtain ⟨B2, b2⟩ := bound_of hΩ fun ω hω => ((c0 ω hω).fderiv_right (m := 1) (by norm_num)).fderiv_right (m := 0) (by norm_num)
-  obtain ⟨Ke, ke⟩ := bound_of hΩ fun ω hω => ((c0 ω hω).neg.exp).of_le (m := 0) (by norm_num)
-  exact ⟨B1, B2, Ke, fun ω hω => ⟨fun v => by rw [gB ω hω]; exact first_size (b1 ω hω) v, second_size (b2 ω hω), (le_abs_self _).trans (ke ω hω)⟩⟩
+/-- And `B` with its two, and `e^(-B)`. -/
+lemma bound_end (hΩ : IsCompact Ω) (hB : ∀ ω ∈ Ω, ContDiffAt ℝ 2 B ω) :
+    ∃ B1 B2 Ke : ℝ, ∀ ω ∈ Ω, (∀ v, |fderiv ℝ B ω v| ≤ B1 * ‖v‖) ∧ (∀ i j, |fderiv ℝ (fderiv ℝ B) ω j i| ≤ B2 * (‖i‖ * ‖j‖)) ∧ exp (-B ω) ≤ Ke := by
+  obtain ⟨B1, b1⟩ := bound_of hΩ fun ω hω => (hB ω hω).fderiv_right (m := 0) (by norm_num)
+  obtain ⟨B2, b2⟩ := bound_of hΩ fun ω hω => ((hB ω hω).fderiv_right (m := 1) (by norm_num)).fderiv_right (m := 0) (by norm_num)
+  obtain ⟨Ke, ke⟩ := bound_of hΩ fun ω hω => ((hB ω hω).neg.exp).of_le (m := 0) (by norm_num)
+  exact ⟨B1, B2, Ke, fun ω hω => ⟨first_size (b1 ω hω), second_size (b2 ω hω), (le_abs_self _).trans (ke ω hω)⟩⟩
 
-/-- **Theorem 11e (c): all of it is bounded.** On a closed and bounded cell with `s > 0` and shapes of 2 or more, on which the offset does not reach `t`, one number bounds the page's first and second derivatives of
+/-- **Theorem 11e (c): all of it is bounded.** On a closed and bounded cell with `s > 0` and shapes of 2 or more, one number bounds the page's first and second derivatives of
 the log of the stretch in every direction, also as the offset comes to `l`. -/
-theorem stretch_bounded (hΩ : IsCompact Ω) (hb : ContDiff ℝ 2 b) (hs : ∀ ω ∈ Ω, 0 < ω.1) (hb2 : ∀ ω ∈ Ω, 2 * ω.1 ≤ b ω) (hl : dl < 0) (hd : dl < dt) (ht : ∀ ω ∈ Ω, 0 < 1 + ω.1 * dt) :
-    ∃ K, ∀ ω ∈ Ω, ∀ i j : ℝ × ℝ, |stretchFirst b dl dt ω i| ≤ K * ‖i‖ ∧ |stretchSecond b dl dt ω i j| ≤ K * (‖i‖ * ‖j‖) := by
+theorem stretch_bounded (hΩ : IsCompact Ω) (hb : ContDiff ℝ 2 b) (hs : ∀ ω ∈ Ω, 0 < ω.1) (hb2 : ∀ ω ∈ Ω, 2 * ω.1 ≤ b ω) (hl : dl < 0) (hB : EndOn Ω b B dl) :
+    ∃ K, ∀ ω ∈ Ω, ∀ i j : ℝ × ℝ, |stretchFirst b B dl ω i| ≤ K * ‖i‖ ∧ |stretchSecond b B dl ω i j| ≤ K * (‖i‖ * ‖j‖) := by
   rcases Ω.eq_empty_or_nonempty with rfl | hne
   · exact ⟨0, fun ω hω => absurd hω (notMem_empty ω)⟩
   obtain ⟨ωs, hωs, hmin⟩ := hΩ.exists_isMinOn hne continuous_fst.continuousOn
   have hs1 : 0 < ωs.1 := hs ωs hωs
   have hsmin : ∀ ω ∈ Ω, ωs.1 ≤ ω.1 := fun ω hω => hmin hω
   generalize ωs.1 = s₁ at *
-  obtain ⟨θ, hθ1, hθ0, hθ⟩ := stretch_share_below hΩ hb hs hb2 hl hd ht
+  obtain ⟨θ, hθ1, hθ0, hθ⟩ := stretch_share_below hΩ hb hs hb2 hl hB
   have hθ' : 0 < 1 - θ := by linarith
   obtain ⟨Kb, K1, K2, k⟩ := bound_b hΩ hb
-  obtain ⟨B1, B2, Ke, kB⟩ := bound_end hΩ hb ht
+  obtain ⟨B1, B2, Ke, kB⟩ := bound_end hΩ hB.smooth
   have B10 : 0 ≤ B1 := by
     have h1 := (abs_nonneg _).trans ((kB ωs hωs).1 (1, 1))
     have h2 : (0:ℝ) < ‖((1, 1) : ℝ × ℝ)‖ := norm_pos_iff.mpr (by simp)
@@ -323,15 +305,15 @@ theorem stretch_bounded (hΩ : IsCompact Ω) (hb : ContDiff ℝ 2 b) (hs : ∀ �
   obtain ⟨tB, tB2, ke⟩ := kB ω hω
   have raise : ∀ {x N z : ℝ}, x ≤ N * z → N ≤ max (max B1 B2) (max N1 N2) → 0 ≤ z → x ≤ max (max B1 B2) (max N1 N2) * z := fun h1 h2 h3 => h1.trans (mul_le_mul_of_nonneg_right h2 h3)
   rcases le_or_gt (1 + ω.1 * dl) 0 with hW | hW
-  · have hz : sigmaAt ω.1 (b ω) dl dt = 0 := by rw [sigmaAt, ite_eq_right (not_lt.mpr hW)]
-    have e1 : stretchFirst b dl dt ω i = timeGrad b dt ω i := by rw [stretchFirst, hz]; simp
-    have e2 : stretchSecond b dl dt ω i j = fderiv ℝ (fderiv ℝ fun ω => b ω * farAge ω.1 dt) ω j i := by rw [stretchSecond, hz]; ring
+  · have hz : sigmaAt (B ω) ω.1 (b ω) dl = 0 := by rw [sigmaAt, ite_eq_right (not_lt.mpr hW)]
+    have e1 : stretchFirst b B dl ω i = fderiv ℝ B ω i := by rw [stretchFirst, hz]; simp
+    have e2 : stretchSecond b B dl ω i j = fderiv ℝ (fderiv ℝ B) ω j i := by rw [stretchSecond, hz]; ring
     rw [e1, e2]
     exact ⟨raise (tB i) ((le_max_left _ _).trans (le_max_left _ _)) (norm_nonneg i), raise (tB2 i j) ((le_max_right _ _).trans (le_max_left _ _)) (by positivity)⟩
   · have hW1 : 1 + ω.1 * dl ≤ 1 := by nlinarith [hs ω hω]
     obtain ⟨y0, y1, y2⟩ := passed_sizes hs1 (hsmin ω hω) hl hW
     obtain ⟨-, -, s0, s1⟩ := passed_bounds (hs ω hω) (hb2 ω hω) hl hW (hθ ω hω) hθ1
-    have sS : sigmaAt ω.1 (b ω) dl dt ≤ S := by rw [hS]; exact s1.trans (div_le_div_of_nonneg_right ke hθ'.le)
+    have sS : sigmaAt (B ω) ω.1 (b ω) dl ≤ S := by rw [hS]; exact s1.trans (div_le_div_of_nonneg_right ke hθ'.le)
     obtain ⟨kb, k1, k2⟩ := k ω hω
     obtain ⟨tG, tG2⟩ := time_sizes hb hW hW1 kb k1 k2 y0 y1 y2
     rw [← hG1] at tG

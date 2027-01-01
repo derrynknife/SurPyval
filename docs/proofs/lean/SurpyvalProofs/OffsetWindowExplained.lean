@@ -7,7 +7,8 @@ import SurpyvalProofs.OffsetWindowChances
 
 * (a) `explained_no_limit`: if one age explains every row and some row is exact, their log-likelihood has no upper limit.
 * (b) `explained_limit_zero`: if an age that is none of the ages `l, p, q, r` explains every row and no row is exact, the upper limit is `0`. `top_reached_by` says which of them have the
-  log-likelihood `0`, and `top_reached_iff` when there is one.
+  log-likelihood `0`, and `top_reached_iff` when there is one. `explained_any_shape` and `top_not_reached_any_shape` say it of every shape; for an offset at the first known age or after it:
+  `likelihood_late_any_shape` in `OffsetWindowBest.lean`.
 * (c) `ends_no_limit`: if the exact rows with `x = r = e0` outweigh the ranges with `q = e0 < r`, `e0` the first known age, there is no upper limit.
 -/
 
@@ -489,6 +490,19 @@ theorem top_reached_iff (hr : ∀ i, (rows i).Legal) (hs : ∀ i, (rows i).Says)
       exact ⟨Finset.univ.sup' hne c, (Finset.sup'_lt_iff hne).mpr fun i _ => hc1 i, fun i => Finset.le_sup' c (Finset.mem_univ i)⟩
     have hB := (before_iff h0 gamma).mpr hg1
     exact ⟨gamma, 1, 1, hB, one_pos, le_rfl, ((top_reached_by hr hs hn hB one_pos one_pos).mpr fun i p q e => ⟨(h i p q e).1, hc2 i gamma (hg2 i) p q e⟩).symm⟩
+
+/-- **Theorem 11c (b), for every shape**, also one below 1: on ranges no Weibull with an offset before the first known age is above `0`, and those that reach it are the same as with a shape of 1 or more. -/
+theorem explained_any_shape (hr : ∀ i, (rows i).Legal) (hs : ∀ i, (rows i).Says) (hn : ∀ i x, (rows i).seen ≠ .exact x) {gamma alpha beta : ℝ} (hg : Before rows gamma) (ha : 0 < alpha) (hb : 0 < beta) :
+    weibullWindow rows gamma alpha beta ≤ 0 ∧ (weibullWindow rows gamma alpha beta = 0 ↔ ∀ i p q, (rows i).seen = .range p q → q = (rows i).r ∧ p ≤ (gamma : WithBot ℝ)) :=
+  ⟨Finset.sum_nonpos fun i _ => no_exact_le_zero hr hn hg ha hb i, top_reached_by hr hs hn hg ha hb⟩
+
+/-- So where `0` is not reached with a shape of 1 or more, as some range ends before its window does or begins at the first known age or after it, it is not with any shape. -/
+theorem top_not_reached_any_shape (hr : ∀ i, (rows i).Legal) (hs : ∀ i, (rows i).Says) (hn : ∀ i x, (rows i).seen ≠ .exact x) {e0 : ℝ} (h0 : FirstKnown rows e0) (hnot : 0 ∉ heights rows)
+    {gamma alpha beta : ℝ} (hg : Before rows gamma) (ha : 0 < alpha) (hb : 0 < beta) : weibullWindow rows gamma alpha beta < 0 := by
+  obtain ⟨h1, h2⟩ := explained_any_shape hr hs hn hg ha hb
+  refine lt_of_le_of_ne h1 fun h => hnot ((top_reached_iff hr hs hn h0).mpr fun i p q e => ?_)
+  obtain ⟨k1, k2⟩ := h2.mp h i p q e
+  exact ⟨k1, k2.trans_lt (WithBot.coe_lt_coe.mpr ((before_iff h0 gamma).mp hg))⟩
 
 /-! ## Theorem 11c (c) -/
 

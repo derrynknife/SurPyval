@@ -112,12 +112,22 @@ theorem likelihood_early (hr : ∀ i, (rows i).Legal) {gamma alpha beta : ℝ} (
     rw [logWithin_eq, e3, log_mul (exp_ne_zero _) hw.ne', log_exp, exp_sub, exp_sub, exp_log hh, exp_add, exp_log hw, exp_sub, exp_neg]
     field_simp
 
+/-- A range that has ended by the offset has no chance. -/
+lemma range_late {row : WindowRow} (hr : row.Legal) {p : WithBot ℝ} {q gamma alpha beta : ℝ} (e : row.seen = .range p q) (hg : q ≤ gamma) (hb : 0 < beta) : row.seenAt gamma alpha beta = 0 := by
+  have hl := hr.2
+  simp only [e] at hl
+  have hp : atStart (offsetCum gamma alpha beta) p = 0 := by
+    induction p with
+    | bot => rfl
+    | coe p => exact offsetCum_before hb ((hl.2.1 p q rfl rfl).le.trans hg)
+  simp only [WindowRow.seenAt, e]
+  rw [hp, WithTop.map_coe, offsetCum_before hb hg, fade_coe, sub_self]
+
 /-- **An offset at the first known age or after it**: the likelihood is `0`, but where the offset is the first known age, that of an exact failure, and the shape is 1. -/
 theorem likelihood_late (hr : ∀ i, (rows i).Legal) {e0 : ℝ} (h0 : FirstKnown rows e0) {gamma alpha beta : ℝ} (hg : e0 ≤ gamma) (hb : 1 ≤ beta) (hne : ¬ (gamma = e0 ∧ beta = 1)) :
     likelihood rows gamma alpha beta = 0 := by
   obtain ⟨i, hi⟩ := h0.2
   refine Finset.prod_eq_zero (Finset.mem_univ i) ?_
-  have hl := (hr i).2
   have hs : (rows i).seenAt gamma alpha beta = 0 := by
     unfold WindowRow.seenAt
     unfold WindowRow.known at hi
@@ -133,15 +143,24 @@ theorem likelihood_late (hr : ∀ i, (rows i).Legal) {e0 : ℝ} (h0 : FirstKnown
         rw [sub_self, zero_div, zero_rpow hb1]; simp
     | range p q =>
       rw [e] at hi
-      simp only [e] at hl
       obtain rfl : q = (e0 : WithTop ℝ) := hi
-      have hq : offsetCum gamma alpha beta e0 = 0 := offsetCum_before (by linarith) hg
-      have hp : atStart (offsetCum gamma alpha beta) p = 0 := by
-        induction p with
-        | bot => rfl
-        | coe p => exact offsetCum_before (by linarith) ((hl.2.1 p e0 rfl rfl).le.trans hg)
-      simp only
-      rw [hp, WithTop.map_coe, hq, fade_coe, sub_self]
+      have h := range_late (hr i) e hg (by linarith : 0 < beta) (alpha := alpha)
+      simpa only [WindowRow.seenAt, e] using h
+  rw [hs, zero_div, zero_rpow (hr i).1.ne']
+
+/-- **With ranges alone it is `0` for every shape**, also one below 1, at the first known age and after it. -/
+theorem likelihood_late_any_shape (hr : ∀ i, (rows i).Legal) (hn : ∀ i x, (rows i).seen ≠ .exact x) {e0 : ℝ} (h0 : FirstKnown rows e0) {gamma alpha beta : ℝ} (hg : e0 ≤ gamma) (hb : 0 < beta) :
+    likelihood rows gamma alpha beta = 0 := by
+  obtain ⟨i, hi⟩ := h0.2
+  refine Finset.prod_eq_zero (Finset.mem_univ i) ?_
+  have hs : (rows i).seenAt gamma alpha beta = 0 := by
+    unfold WindowRow.known at hi
+    cases e : (rows i).seen with
+    | exact x => exact absurd e (hn i x)
+    | range p q =>
+      rw [e] at hi
+      obtain rfl : q = (e0 : WithTop ℝ) := hi
+      exact range_late (hr i) e hg hb
   rw [hs, zero_div, zero_rpow (hr i).1.ne']
 
 /-- The Exponential `H = (t - gamma)_+ / alpha` moves continuously with its offset. -/

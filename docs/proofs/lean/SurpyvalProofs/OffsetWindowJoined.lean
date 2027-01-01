@@ -10,8 +10,8 @@ here are (b) and (c) for the same three.
 * **`settled_rate_falling`** and **`settled_rate_steps`**: with that function and the hazard's own multiplier, `e^a = x e^(P(ω)) / b`.
 * **`settled_late_falling`** and **`settled_late_steps`**: with the function of Theorem 11g (c), for a cell that the corner `s = b = 0` is on.
 
-In each the conditions on the function are those of `cell_ceiling_falling` and `cell_ceiling_steps`; that it is concave in the scale and that its parts are smooth is proved. `c.m` and `c.u` are the `m` and `u` of
-the page; `n` and `k` are the numbers of multiples of the scale above and below 1.
+In the first four each row `i` has a set `V i` of held ages of its own. In each the conditions on the function are those of `cell_ceiling_falling` and `cell_ceiling_steps`; that it is concave in the scale and
+that its parts are smooth is proved. `c.m` and `c.u` are the `m` and `u` of the page; `n` and `k` are the numbers of multiples of the scale above and below 1.
 -/
 
 open Real Set Filter Topology
@@ -33,32 +33,32 @@ lemma known_of_law {c : WindowCell} (hg : c.Good) {e0 : ℝ} (hm : e0 < c.m) (h0
 /-! ## The function of Theorem 11e (b) -/
 
 /-- **A cell, with the ceiling of Theorem 11d (b)**: the slope in the scale of the function that Theorem 11e (b) makes of it is not above `0` on it. -/
-theorem settled_cell_falling {c : WindowCell} {lo hi ω0 : ℝ × ℝ} (hΩ : c.Ω = Icc lo hi) (h1 : lo.1 < hi.1) (h2 : lo.2 < hi.2) (hin : ω0 ∈ Icc lo hi) (hg : c.Good) (hr : ∀ i, (rows i).Legal)
-    (hf : ∀ i, c.Fits (rows i)) (hC : ∀ i, c.Clear (rows i)) {e0 : ℝ} (hm : e0 < c.m) (h0 : FirstKnown rows e0) (hlaw : ∃ ω ∈ c.Ω, ω.1 < lastPlace c.m c.u e0) {P : ℝ × ℝ → ℝ} (hP : ContDiff ℝ 2 P) :
-    ∃ φ' ζ', GradOn (Icc lo hi) (c.toSum P rows).φ φ' ∧ (∀ j, GradOn (Icc lo hi) ((c.toSum P rows).ζ j) (ζ' j)) ∧
-      ∀ {𝒦 : Set (ℝ × ℝ × ℝ)}, (c.toSum P rows).BendsWithin (Icc lo hi) ω0 𝒦 → (∀ ω ∈ Icc lo hi, (c.toSum P rows).S ω ≤ 0) → ∀ {B E : ℝ},
-        (∀ ω ∈ Icc lo hi, ∀ K ∈ 𝒦, (c.toSum P rows).gradF φ' ζ' ω0 (ω - ω0) + quadForm K (ω - ω0) / 2 ≤ B) → (∀ ω ∈ Icc lo hi, -(c.toSum P rows).S ω ≤ E) →
-        ∀ p ∈ cell_of c, 0 < p.1 → p.1 < lastPlace c.m c.u e0 → p.1 ≤ p.2 → ∀ a, chartWindow rows c.m c.u p.1 a p.2 ≤ (c.toSum P rows).F ω0 + B + E := by
+theorem settled_cell_falling {c : WindowCell} {V : ι → Set ℝ} {lo hi ω0 : ℝ × ℝ} (hΩ : c.Ω = Icc lo hi) (h1 : lo.1 < hi.1) (h2 : lo.2 < hi.2) (hin : ω0 ∈ Icc lo hi) (hg : c.Good) (hr : ∀ i, (rows i).Legal)
+    (hf : ∀ i, (c.holding (V i)).Fits (rows i)) (hC : ∀ i, (c.holding (V i)).Clear (rows i)) {e0 : ℝ} (hm : e0 < c.m) (h0 : FirstKnown rows e0) (hlaw : ∃ ω ∈ c.Ω, ω.1 < lastPlace c.m c.u e0) {P : ℝ × ℝ → ℝ} (hP : ContDiff ℝ 2 P) :
+    ∃ φ' ζ', GradOn (Icc lo hi) (c.toSum V P rows).φ φ' ∧ (∀ j, GradOn (Icc lo hi) ((c.toSum V P rows).ζ j) (ζ' j)) ∧
+      ∀ {𝒦 : Set (ℝ × ℝ × ℝ)}, (c.toSum V P rows).BendsWithin (Icc lo hi) ω0 𝒦 → (∀ ω ∈ Icc lo hi, (c.toSum V P rows).S ω ≤ 0) → ∀ {B E : ℝ},
+        (∀ ω ∈ Icc lo hi, ∀ K ∈ 𝒦, (c.toSum V P rows).gradF φ' ζ' ω0 (ω - ω0) + quadForm K (ω - ω0) / 2 ≤ B) → (∀ ω ∈ Icc lo hi, -(c.toSum V P rows).S ω ≤ E) →
+        ∀ p ∈ cell_of c, 0 < p.1 → p.1 < lastPlace c.m c.u e0 → p.1 ≤ p.2 → ∀ a, chartWindow rows c.m c.u p.1 a p.2 ≤ (c.toSum V P rows).F ω0 + B + E := by
   have known := known_of_law hg hm h0 hlaw
   obtain ⟨s1, s2⟩ := WindowCell.changed_smooth hg hr hf hC known hP
-  have conc : ∀ ω ∈ c.Ω, ConcaveOn ℝ (Ioi 0) ((c.toSum P rows).f ω) := fun ω hω => WindowCell.changed_concave hg hr hf hC known P hω
+  have conc : ∀ ω ∈ c.Ω, ConcaveOn ℝ (Ioi 0) ((c.toSum V P rows).f ω) := fun ω hω => WindowCell.changed_concave hg hr hf hC known P hω
   rw [hΩ] at s1 s2 conc
   refine ⟨_, _, s1.gradOn h1 h2, fun j => (s2 j).gradOn h1 h2, fun {𝒦} hK hS0 {B E} hB hE => settled_cell hg hr hf hC hm h0 (P := P) ?_⟩
   rw [hΩ]
   exact cell_ceiling_falling conc (s1.gradOn h1 h2) (fun j => (s2 j).gradOn h1 h2) hin hK hS0 hB hE
 
 /-- **A cell, with the ceiling of Theorem 11d (c)**: the slope in the scale is bounded at some multiples of it. -/
-theorem settled_cell_steps {c : WindowCell} {lo hi ω0 : ℝ × ℝ} (hΩ : c.Ω = Icc lo hi) (h1 : lo.1 < hi.1) (h2 : lo.2 < hi.2) (hin : ω0 ∈ Icc lo hi) (hg : c.Good) (hr : ∀ i, (rows i).Legal)
-    (hf : ∀ i, c.Fits (rows i)) (hC : ∀ i, c.Clear (rows i)) {e0 : ℝ} (hm : e0 < c.m) (h0 : FirstKnown rows e0) (hlaw : ∃ ω ∈ c.Ω, ω.1 < lastPlace c.m c.u e0) {P : ℝ × ℝ → ℝ} (hP : ContDiff ℝ 2 P) :
-    ∃ φ' ζ', GradOn (Icc lo hi) (c.toSum P rows).φ φ' ∧ (∀ j, GradOn (Icc lo hi) ((c.toSum P rows).ζ j) (ζ' j)) ∧
-      ∀ {𝒦 : Set (ℝ × ℝ × ℝ)}, (c.toSum P rows).BendsWithin (Icc lo hi) ω0 𝒦 → ∀ {n k : ℕ} {x y v w : ℕ → ℝ}, x 0 = 1 → (∀ i < n, x i < x (i + 1)) → y 0 = 1 → (∀ i < k, y (i + 1) < y i) → y k = 0 →
-        (∀ i < n, 0 ≤ v i ∧ ∀ ω ∈ Icc lo hi, x i * deriv ((c.toSum P rows).f ω) (x i) ≤ v i) → (∀ i < k, 0 ≤ w i ∧ ∀ ω ∈ Icc lo hi, -(y i * deriv ((c.toSum P rows).f ω) (y i)) ≤ w i) →
-        (∀ ω ∈ Icc lo hi, deriv ((c.toSum P rows).f ω) (x n) ≤ 0) → ∀ {B : ℝ}, (∀ ω ∈ Icc lo hi, ∀ K ∈ 𝒦, (c.toSum P rows).gradF φ' ζ' ω0 (ω - ω0) + quadForm K (ω - ω0) / 2 ≤ B) →
-        ∀ p ∈ cell_of c, 0 < p.1 → p.1 < lastPlace c.m c.u e0 → p.1 ≤ p.2 → ∀ a, chartWindow rows c.m c.u p.1 a p.2 ≤ (c.toSum P rows).F ω0 + B +
+theorem settled_cell_steps {c : WindowCell} {V : ι → Set ℝ} {lo hi ω0 : ℝ × ℝ} (hΩ : c.Ω = Icc lo hi) (h1 : lo.1 < hi.1) (h2 : lo.2 < hi.2) (hin : ω0 ∈ Icc lo hi) (hg : c.Good) (hr : ∀ i, (rows i).Legal)
+    (hf : ∀ i, (c.holding (V i)).Fits (rows i)) (hC : ∀ i, (c.holding (V i)).Clear (rows i)) {e0 : ℝ} (hm : e0 < c.m) (h0 : FirstKnown rows e0) (hlaw : ∃ ω ∈ c.Ω, ω.1 < lastPlace c.m c.u e0) {P : ℝ × ℝ → ℝ} (hP : ContDiff ℝ 2 P) :
+    ∃ φ' ζ', GradOn (Icc lo hi) (c.toSum V P rows).φ φ' ∧ (∀ j, GradOn (Icc lo hi) ((c.toSum V P rows).ζ j) (ζ' j)) ∧
+      ∀ {𝒦 : Set (ℝ × ℝ × ℝ)}, (c.toSum V P rows).BendsWithin (Icc lo hi) ω0 𝒦 → ∀ {n k : ℕ} {x y v w : ℕ → ℝ}, x 0 = 1 → (∀ i < n, x i < x (i + 1)) → y 0 = 1 → (∀ i < k, y (i + 1) < y i) → y k = 0 →
+        (∀ i < n, 0 ≤ v i ∧ ∀ ω ∈ Icc lo hi, x i * deriv ((c.toSum V P rows).f ω) (x i) ≤ v i) → (∀ i < k, 0 ≤ w i ∧ ∀ ω ∈ Icc lo hi, -(y i * deriv ((c.toSum V P rows).f ω) (y i)) ≤ w i) →
+        (∀ ω ∈ Icc lo hi, deriv ((c.toSum V P rows).f ω) (x n) ≤ 0) → ∀ {B : ℝ}, (∀ ω ∈ Icc lo hi, ∀ K ∈ 𝒦, (c.toSum V P rows).gradF φ' ζ' ω0 (ω - ω0) + quadForm K (ω - ω0) / 2 ≤ B) →
+        ∀ p ∈ cell_of c, 0 < p.1 → p.1 < lastPlace c.m c.u e0 → p.1 ≤ p.2 → ∀ a, chartWindow rows c.m c.u p.1 a p.2 ≤ (c.toSum V P rows).F ω0 + B +
           max (∑ i ∈ Finset.range n, v i * ((x (i + 1) - x i) / x i)) (∑ i ∈ Finset.range k, w i * ((y i - y (i + 1)) / y i)) := by
   have known := known_of_law hg hm h0 hlaw
   obtain ⟨s1, s2⟩ := WindowCell.changed_smooth hg hr hf hC known hP
-  have conc : ∀ ω ∈ c.Ω, ConcaveOn ℝ (Ioi 0) ((c.toSum P rows).f ω) := fun ω hω => WindowCell.changed_concave hg hr hf hC known P hω
+  have conc : ∀ ω ∈ c.Ω, ConcaveOn ℝ (Ioi 0) ((c.toSum V P rows).f ω) := fun ω hω => WindowCell.changed_concave hg hr hf hC known P hω
   rw [hΩ] at s1 s2 conc
   refine ⟨_, _, s1.gradOn h1 h2, fun j => (s2 j).gradOn h1 h2, fun {𝒦} hK {n k x y v w} hx0 hx hy0 hy hyk hv hw hend {B} hB => settled_cell hg hr hf hC hm h0 (P := P) ?_⟩
   rw [hΩ]
@@ -67,16 +67,16 @@ theorem settled_cell_steps {c : WindowCell} {lo hi ω0 : ℝ × ℝ} (hΩ : c.Ω
 /-! ## With the hazard's own multiplier -/
 
 /-- **A cell away from `b = 0`, with the hazard's own multiplier in the place of `e^a`, and the ceiling of Theorem 11d (b).** -/
-theorem settled_rate_falling {c : WindowCell} {lo hi ω0 : ℝ × ℝ} (hΩ : c.Ω = Icc lo hi) (h1 : lo.1 < hi.1) (h2 : lo.2 < hi.2) (hin : ω0 ∈ Icc lo hi) (hg : c.Good) (hr : ∀ i, (rows i).Legal)
-    (hf : ∀ i, c.Fits (rows i)) (hC : ∀ i, c.Clear (rows i)) {e0 : ℝ} (hm : e0 < c.m) (h0 : FirstKnown rows e0) (hlaw : ∃ ω ∈ c.Ω, ω.1 < lastPlace c.m c.u e0) {P : ℝ × ℝ → ℝ} (hP : ContDiff ℝ 2 P)
-    {f : CellSum (ι × ScaleKind)} (e : f = c.toSum (fun ω => P ω - log (c.b ω)) rows) :
+theorem settled_rate_falling {c : WindowCell} {V : ι → Set ℝ} {lo hi ω0 : ℝ × ℝ} (hΩ : c.Ω = Icc lo hi) (h1 : lo.1 < hi.1) (h2 : lo.2 < hi.2) (hin : ω0 ∈ Icc lo hi) (hg : c.Good) (hr : ∀ i, (rows i).Legal)
+    (hf : ∀ i, (c.holding (V i)).Fits (rows i)) (hC : ∀ i, (c.holding (V i)).Clear (rows i)) {e0 : ℝ} (hm : e0 < c.m) (h0 : FirstKnown rows e0) (hlaw : ∃ ω ∈ c.Ω, ω.1 < lastPlace c.m c.u e0) {P : ℝ × ℝ → ℝ} (hP : ContDiff ℝ 2 P)
+    {f : CellSum (ι × ScaleKind)} (e : f = c.toSum V (fun ω => P ω - log (c.b ω)) rows) :
     ∃ φ' ζ', GradOn (Icc lo hi) f.φ φ' ∧ (∀ j, GradOn (Icc lo hi) (f.ζ j) (ζ' j)) ∧
       ∀ {𝒦 : Set (ℝ × ℝ × ℝ)}, f.BendsWithin (Icc lo hi) ω0 𝒦 → (∀ ω ∈ Icc lo hi, f.S ω ≤ 0) → ∀ {B E : ℝ},
         (∀ ω ∈ Icc lo hi, ∀ K ∈ 𝒦, f.gradF φ' ζ' ω0 (ω - ω0) + quadForm K (ω - ω0) / 2 ≤ B) → (∀ ω ∈ Icc lo hi, -f.S ω ≤ E) →
         ∀ p ∈ cell_of c, 0 < p.1 → p.1 < lastPlace c.m c.u e0 → p.1 ≤ p.2 → ∀ a, chartWindow rows c.m c.u p.1 a p.2 ≤ f.F ω0 + B + E := by
   have known := known_of_law hg hm h0 hlaw
   obtain ⟨s1, s2⟩ := rate_smooth hg hr hf hC known hP
-  have conc : ∀ ω ∈ c.Ω, ConcaveOn ℝ (Ioi 0) ((c.toSum (fun ω => P ω - log (c.b ω)) rows).f ω) := fun ω hω => WindowCell.changed_concave hg hr hf hC known _ hω
+  have conc : ∀ ω ∈ c.Ω, ConcaveOn ℝ (Ioi 0) ((c.toSum V (fun ω => P ω - log (c.b ω)) rows).f ω) := fun ω hω => WindowCell.changed_concave hg hr hf hC known _ hω
   subst e
   rw [hΩ] at s1 s2 conc
   refine ⟨_, _, s1.gradOn h1 h2, fun j => (s2 j).gradOn h1 h2, fun {𝒦} hK hS0 {B E} hB hE => settled_cell hg hr hf hC hm h0 (P := fun ω => P ω - log (c.b ω)) ?_⟩
@@ -84,9 +84,9 @@ theorem settled_rate_falling {c : WindowCell} {lo hi ω0 : ℝ × ℝ} (hΩ : c.
   exact cell_ceiling_falling conc (s1.gradOn h1 h2) (fun j => (s2 j).gradOn h1 h2) hin hK hS0 hB hE
 
 /-- **A cell away from `b = 0`, with the hazard's own multiplier in the place of `e^a`, and the ceiling of Theorem 11d (c).** -/
-theorem settled_rate_steps {c : WindowCell} {lo hi ω0 : ℝ × ℝ} (hΩ : c.Ω = Icc lo hi) (h1 : lo.1 < hi.1) (h2 : lo.2 < hi.2) (hin : ω0 ∈ Icc lo hi) (hg : c.Good) (hr : ∀ i, (rows i).Legal)
-    (hf : ∀ i, c.Fits (rows i)) (hC : ∀ i, c.Clear (rows i)) {e0 : ℝ} (hm : e0 < c.m) (h0 : FirstKnown rows e0) (hlaw : ∃ ω ∈ c.Ω, ω.1 < lastPlace c.m c.u e0) {P : ℝ × ℝ → ℝ} (hP : ContDiff ℝ 2 P)
-    {f : CellSum (ι × ScaleKind)} (e : f = c.toSum (fun ω => P ω - log (c.b ω)) rows) :
+theorem settled_rate_steps {c : WindowCell} {V : ι → Set ℝ} {lo hi ω0 : ℝ × ℝ} (hΩ : c.Ω = Icc lo hi) (h1 : lo.1 < hi.1) (h2 : lo.2 < hi.2) (hin : ω0 ∈ Icc lo hi) (hg : c.Good) (hr : ∀ i, (rows i).Legal)
+    (hf : ∀ i, (c.holding (V i)).Fits (rows i)) (hC : ∀ i, (c.holding (V i)).Clear (rows i)) {e0 : ℝ} (hm : e0 < c.m) (h0 : FirstKnown rows e0) (hlaw : ∃ ω ∈ c.Ω, ω.1 < lastPlace c.m c.u e0) {P : ℝ × ℝ → ℝ} (hP : ContDiff ℝ 2 P)
+    {f : CellSum (ι × ScaleKind)} (e : f = c.toSum V (fun ω => P ω - log (c.b ω)) rows) :
     ∃ φ' ζ', GradOn (Icc lo hi) f.φ φ' ∧ (∀ j, GradOn (Icc lo hi) (f.ζ j) (ζ' j)) ∧
       ∀ {𝒦 : Set (ℝ × ℝ × ℝ)}, f.BendsWithin (Icc lo hi) ω0 𝒦 → ∀ {n k : ℕ} {x y v w : ℕ → ℝ}, x 0 = 1 → (∀ i < n, x i < x (i + 1)) → y 0 = 1 → (∀ i < k, y (i + 1) < y i) → y k = 0 →
         (∀ i < n, 0 ≤ v i ∧ ∀ ω ∈ Icc lo hi, x i * deriv (f.f ω) (x i) ≤ v i) → (∀ i < k, 0 ≤ w i ∧ ∀ ω ∈ Icc lo hi, -(y i * deriv (f.f ω) (y i)) ≤ w i) →
@@ -95,7 +95,7 @@ theorem settled_rate_steps {c : WindowCell} {lo hi ω0 : ℝ × ℝ} (hΩ : c.Ω
           max (∑ i ∈ Finset.range n, v i * ((x (i + 1) - x i) / x i)) (∑ i ∈ Finset.range k, w i * ((y i - y (i + 1)) / y i)) := by
   have known := known_of_law hg hm h0 hlaw
   obtain ⟨s1, s2⟩ := rate_smooth hg hr hf hC known hP
-  have conc : ∀ ω ∈ c.Ω, ConcaveOn ℝ (Ioi 0) ((c.toSum (fun ω => P ω - log (c.b ω)) rows).f ω) := fun ω hω => WindowCell.changed_concave hg hr hf hC known _ hω
+  have conc : ∀ ω ∈ c.Ω, ConcaveOn ℝ (Ioi 0) ((c.toSum V (fun ω => P ω - log (c.b ω)) rows).f ω) := fun ω hω => WindowCell.changed_concave hg hr hf hC known _ hω
   subst e
   rw [hΩ] at s1 s2 conc
   refine ⟨_, _, s1.gradOn h1 h2, fun j => (s2 j).gradOn h1 h2, fun {𝒦} hK {n k x y v w} hx0 hx hy0 hy hyk hv hw hend {B} hB => settled_cell hg hr hf hC hm h0 (P := fun ω => P ω - log (c.b ω)) ?_⟩

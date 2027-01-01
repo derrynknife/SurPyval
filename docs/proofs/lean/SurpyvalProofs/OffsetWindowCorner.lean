@@ -7,7 +7,7 @@ import SurpyvalProofs.OffsetWindowSmooth
 **Theorem 11g** of `docs/proofs/offsets_mixtures.rst`, in the page's coordinates: the laws with a small `b` and a small `s`.
 
 * `chartTerm` is what a row adds to the log-likelihood at the point `(s, a, b)`, its weight apart.
-* (a) `corner_exact_start`, `corner_exact_entry`, `corner_range` and `corner_range_le_zero` are the bounds of the rows, and **`corner_falls`** that the log-likelihood goes to minus infinity.
+* (a) `corner_exact_start`, `corner_exact_entry`, `corner_range` and `corner_range_le_zero` are the bounds of the rows, **`corner_sum`** is their sum, and **`corner_falls`** that the log-likelihood goes to minus infinity.
   It asks that the range that is watched from the start has an end `q`. **`corner_running`** is why: with a unit that still runs at `p`, without a window's end, the log-likelihood stays above a number.
 * (b) `corner_multiplier` is the least `H(t)` at the hazard's own multiplier `κ = b e^a`, and **`corner_found_and_running`** the bound of the units that were found failed and those still running.
 -/
@@ -344,6 +344,37 @@ lemma corner_row_falls (hu : 0 < u) (hr : row.Legal) (hf : row.Falls) (K : ℝ) 
     exact (corner_range hu hz.1 hz.2 le_rfl hr hl e hp).2.trans h4
 
 variable {ι : Type*} [Fintype ι]
+
+open Classical in
+/-- **The most that a row adds in the corner**, by Theorem 11g (a): the page's number of each of its four kinds, and for a range the lower of its number and `0`. -/
+noncomputable def cornerTop (m u s b₀ : ℝ) (row : WindowRow) : ℝ :=
+  match row.seen, row.l with
+  | .exact x, ⊥ => log b₀ - log (1 + s * ((x - m) / u)) - if row.r = ⊤ then 1 else 0
+  | .exact x, (l : ℝ) => log (1 / (farAge s ((x - m) / u) - farAge s ((l - m) / u)) + b₀) - log (1 + s * ((x - m) / u))
+  | .range (p : ℝ) (q : ℝ), ⊥ => min 0 (log (exp (b₀ * (farAge s ((q - m) / u) - farAge s ((p - m) / u))) - 1))
+  | .range _ _, _ => 0
+
+/-- **Theorem 11g (a): the sum of these numbers is a ceiling** on the log-likelihood for every `b ≤ b₀` and every scale, at an offset that reaches none of the ages `l`, `x`, `p` and `q`. -/
+theorem corner_sum (hu : 0 < u) {rows : ι → WindowRow} (hr : ∀ i, (rows i).Legal) (hs : 0 ≤ s) (hb : 0 < b) (hbb : b ≤ b₀)
+    (ahead : ∀ i, ∀ t : ℝ, (rows i).l = t ∨ (rows i).known = t ∨ (∃ q, (rows i).seen = .range t q) → 0 < 1 + s * ((t - m) / u)) (a : ℝ) :
+    chartWindow rows m u s a b ≤ ∑ i, (rows i).n * cornerTop m u s b₀ (rows i) := by
+  rw [chartWindow_sum]
+  refine Finset.sum_le_sum fun i _ => mul_le_mul_of_nonneg_left ?_ (hr i).1.le
+  have A := ahead i
+  have zero : ∀ p q, (rows i).seen = .range p q → chartTerm (rows i) m u s a b ≤ 0 := fun p q e => corner_range_le_zero hu hs hb (hr i) e fun t ht => A t (.inr (.inl (by rw [WindowRow.known, e, ht])))
+  unfold cornerTop
+  split
+  · rename_i x e l
+    obtain ⟨h1, h2⟩ := corner_exact_start (a := a) hu hs hb hbb (hr i) l e (A x (.inr (.inl (by rw [WindowRow.known, e]))))
+    split_ifs with h
+    · exact h2 h
+    · simpa using h1
+  · rename_i x l e hl
+    exact (corner_exact_entry (a := a) hu hs hb hbb (hr i) hl e (A l (.inl hl))).2
+  · rename_i p q e l
+    exact le_min (zero _ _ e) (corner_range (a := a) hu hs hb hbb (hr i) l e (A p (.inr (.inr ⟨q, e⟩)))).2
+  · rename_i p q _ _ e
+    exact zero _ _ (by assumption)
 
 /-- **Theorem 11g (a): with such a row the log-likelihood goes to minus infinity as `b₀ → 0` and `s₂ → 0`**, whatever the scale. The range has an end `q < ∞`, as the page asks;
 `corner_running` is why it must. -/

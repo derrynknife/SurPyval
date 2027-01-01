@@ -11,6 +11,7 @@ import SurpyvalProofs.CeilingNumbers
   `e^a`: `0`, its own value `e^(b y(t; s))`, or `Ĥ`, `e^(b y(t; s₁))`, with the offset held at `s₁` (`0` where that is past the age).
 * `changedTerm` is what a row adds after the changes that the page lists, in that order, and `Fits` is the page's proviso for a row with `r < ∞` that is not left out.
   `own_le_hat` is `H ≤ Ĥ`, and **`chart_le_changed`** that the log-likelihood is at most the changed sum.
+* In `chart_le_changed` and all that follows it each row `i` has a set `V i` of its own (`holding`): an age can be held in one row and be the start that (c) keeps in another (`passed_can_hold`).
 * `toSum` is that sum in the form of Theorem 11d (`CellSum`), with the scale `e^a = x e^(P(ω))`; `changed_is_sum` says that it is the same. `Clear` is what the page asks of the ages that the offset
   reaches on the cell. **`changed_smooth`**: then the part without a scale and the logs of the stretches are smooth. **`changed_concave`**: and the sum is concave in the scale;
   `changed_curve` gives the curvature, row by row, as the page lists it in *How it is used*.
@@ -43,7 +44,7 @@ structure WindowCell where
   b : ℝ × ℝ → ℝ
   /-- the least `s` -/
   s₁ : ℝ
-  /-- the ages that are held at `s₁` -/
+  /-- the ages that are held at `s₁`, for one row: in what is said of all the rows each has a set of its own (`holding`) -/
   V : Set ℝ
 
 /-- `f t` at a finite end `t`, and nothing at `∞`. -/
@@ -142,7 +143,16 @@ def Fits (row : WindowRow) : Prop :=
     (∀ x, row.seen = .exact x → ∀ t' ∈ c.V, row.l = (t' : ℝ) → c.HatBelow t' t) ∧
     ∀ p, ∀ t' ∈ c.V, row.seen = .range p (t' : ℝ) → t' < t → ∀ ω ∈ c.Ω, c.val ω (.hat t') ≤ c.val ω (.own t)
 
+/-- The cell with the ages `V` held: a row can have a set of its own. -/
+def holding (V : Set ℝ) : WindowCell := { c with V := V }
+
 variable {c}
+
+lemma Good.holding (hg : c.Good) (V : Set ℝ) : (c.holding V).Good := ⟨hg.unit, hg.convex, hg.smooth, hg.start, hg.later, hg.pos, hg.shape⟩
+
+/-- What stands for the cumulative hazard at an age does not turn on the set. -/
+@[simp] lemma holding_val (V : Set ℝ) : (c.holding V).val = c.val := by
+  funext ω v; cases v <;> rfl
 
 /-! ## The bound -/
 
@@ -369,9 +379,10 @@ theorem row_le_changed (hg : c.Good) {row : WindowRow} (hr : row.Legal) (hf : c.
 variable {ι : Type*} [Fintype ι]
 
 /-- **Theorem 11e (b)**: on a cell the log-likelihood is at most what it is after the changes, for every law whose offset is before every `x` and `q`. -/
-theorem chart_le_changed (hg : c.Good) {rows : ι → WindowRow} (hr : ∀ i, (rows i).Legal) (hf : ∀ i, c.Fits (rows i)) {ω : ℝ × ℝ} (hω : ω ∈ c.Ω) (hk : ∀ i, c.KnownAt (rows i) ω) (a : ℝ) :
-    chartWindow rows c.m c.u ω.1 a (c.b ω) ≤ ∑ i, (rows i).n * c.changedTerm (rows i) ω a :=
-  Finset.sum_le_sum fun i _ => mul_le_mul_of_nonneg_left (row_le_changed hg (hr i) (hf i) hω (hk i) a) (hr i).1.le
+theorem chart_le_changed (hg : c.Good) {rows : ι → WindowRow} {V : ι → Set ℝ} (hr : ∀ i, (rows i).Legal)
+    (hf : ∀ i, (c.holding (V i)).Fits (rows i)) {ω : ℝ × ℝ} (hω : ω ∈ c.Ω) (hk : ∀ i, c.KnownAt (rows i) ω) (a : ℝ) :
+    chartWindow rows c.m c.u ω.1 a (c.b ω) ≤ ∑ i, (rows i).n * (c.holding (V i)).changedTerm (rows i) ω a :=
+  Finset.sum_le_sum fun i _ => mul_le_mul_of_nonneg_left (row_le_changed (hg.holding (V i)) (hr i) (hf i) hω (hk i) a) (hr i).1.le
 
 /-! ## The changed sum is of the kind of Theorem 11d -/
 
@@ -415,16 +426,23 @@ noncomputable def noScale (P : ℝ × ℝ → ℝ) (row : WindowRow) (ω : ℝ �
 
 variable (c) in
 /-- **The changed sum as a function of Theorem 11d**, for the scale `e^a = x e^(P(ω))`. -/
-noncomputable def toSum (P : ℝ × ℝ → ℝ) (rows : ι → WindowRow) : CellSum (ι × ScaleKind) where
+noncomputable def toSum (V : ι → Set ℝ) (P : ℝ × ℝ → ℝ) (rows : ι → WindowRow) : CellSum (ι × ScaleKind) where
   N := exactCount rows
-  φ ω := ∑ i, c.noScale P (rows i) ω
+  φ ω := ∑ i, (c.holding (V i)).noScale P (rows i) ω
   kind j := j.2
-  n j := match c.stretch (rows j.1) j.2 with
+  n j := match (c.holding (V j.1)).stretch (rows j.1) j.2 with
     | none => 0
     | some _ => (rows j.1).n
-  ζ j ω := match c.stretch (rows j.1) j.2 with
+  ζ j ω := match (c.holding (V j.1)).stretch (rows j.1) j.2 with
     | none => 0
     | some v => P ω + log (c.val ω v.2 - c.val ω v.1)
+
+/-- **The stretches of (c) in this sum**: from a start `l` that is not held, to an end `t` that the offset does not reach, or to one that is held, the log is `stretchLog`, whose derivatives are in
+`OffsetWindowSmooth.lean` and `OffsetWindowBounds.lean`. -/
+theorem stretch_is_log {ω : ℝ × ℝ} (l : ℝ) {t : ℝ} :
+    (0 < 1 + ω.1 * c.age t → log (c.val ω (.own t) - c.val ω (.own l)) = stretchLog (c.b ω * farAge ω.1 (c.age t)) ω.1 (c.b ω) (c.age l)) ∧
+      (0 < 1 + c.s₁ * c.age t → log (c.val ω (.hat t) - c.val ω (.own l)) = stretchLog (c.b ω * farAge c.s₁ (c.age t)) ω.1 (c.b ω) (c.age l)) :=
+  ⟨fun h => by simp only [val, stretchLog, passPow_ahead _ h], fun h => by simp only [val, stretchLog, passPow_ahead _ h]⟩
 
 variable (c) in
 /-- What the page asks of the ages that the offset reaches on the cell, without being past them all over: each is in `V`, or is one of 11e (c), the start `l` of the row's window, with
@@ -696,8 +714,9 @@ lemma stretch_ok (hr : row.Legal) (hf : c.Fits row) (hC : c.Clear row) (h0 : ∃
 end Stretches
 
 /-- **Theorem 11e (b): the logs of the stretches are smooth**, and so is the part without a scale, where every age that the offset reaches on the cell is in `V` or is one of (c). `P` is any plane. -/
-theorem changed_smooth (hg : c.Good) {rows : ι → WindowRow} (hr : ∀ i, (rows i).Legal) (hf : ∀ i, c.Fits (rows i)) (hC : ∀ i, c.Clear (rows i)) (h0 : ∃ ω ∈ c.Ω, ∀ i, c.KnownAt (rows i) ω)
-    {P : ℝ × ℝ → ℝ} (hP : ContDiff ℝ 2 P) : Smooth c.Ω (c.toSum P rows).φ ∧ ∀ j, Smooth c.Ω ((c.toSum P rows).ζ j) := by
+theorem changed_smooth (hg : c.Good) {rows : ι → WindowRow} {V : ι → Set ℝ} (hr : ∀ i, (rows i).Legal) (hf : ∀ i, (c.holding (V i)).Fits (rows i))
+    (hC : ∀ i, (c.holding (V i)).Clear (rows i)) (h0 : ∃ ω ∈ c.Ω, ∀ i, c.KnownAt (rows i) ω)
+    {P : ℝ × ℝ → ℝ} (hP : ContDiff ℝ 2 P) : Smooth c.Ω (c.toSum V P rows).φ ∧ ∀ j, Smooth c.Ω ((c.toSum V P rows).ζ j) := by
   classical
   obtain ⟨ω0, hω0, hk0⟩ := h0
   constructor
@@ -714,26 +733,29 @@ theorem changed_smooth (hg : c.Good) {rows : ι → WindowRow} (hr : ∀ i, (row
       refine (Smooth.const _).mul ((Smooth.of_contDiff hP).add ?_)
       unfold dens
       refine ((Smooth.of_contDiff hg.smooth).log hg.convex hg.pos).add (((Smooth.of_contDiff hg.smooth).sub Smooth.fst).mul ?_)
-      by_cases hV : x ∈ c.V
-      · simp only [hV, ite_true]; exact Smooth.const _
-      · simp only [hV, ite_false]
+      by_cases hV : x ∈ V i
+      · have hV' : x ∈ (c.holding (V i)).V := hV
+        simp only [hV', ite_true]; exact Smooth.const _
+      · have hV' : x ∉ (c.holding (V i)).V := hV
+        simp only [hV', ite_false]
         refine Smooth.age hg.convex (hCi.ahead (.inr (.inl hx)) hV (fun h1 => absurd (hki x hx) (not_lt.mpr (h1 ω0 hω0))) fun h1 => ?_)
         rw [h1] at hri; exact lt_irrefl _ hri.1
   · rintro ⟨i, k⟩
     simp only [toSum]
-    cases h : c.stretch (rows i) k with
+    cases h : (c.holding (V i)).stretch (rows i) k with
     | none => exact Smooth.const 0
     | some v =>
-      obtain ⟨h1, h2, h3⟩ := stretch_ok hg (hr i) (hf i) (hC i) ⟨ω0, hω0, hk0 i⟩ h
-      exact (Smooth.of_contDiff hP).add ((h3.sub h2).log hg.convex fun ω hω => by linarith [h1 ω hω])
+      obtain ⟨h1, h2, h3⟩ := stretch_ok (hg.holding (V i)) (hr i) (hf i) (hC i) ⟨ω0, hω0, hk0 i⟩ h
+      exact (Smooth.of_contDiff hP).add ((h3.sub h2).log hg.convex fun ω hω => sub_pos.mpr (h1 ω hω))
 
 /-- **The changed sum is that function of Theorem 11d**, at the scale `e^a = x e^(P(ω))`. -/
-theorem changed_is_sum (hg : c.Good) {rows : ι → WindowRow} (hr : ∀ i, (rows i).Legal) (hf : ∀ i, c.Fits (rows i)) (hC : ∀ i, c.Clear (rows i)) (h0 : ∃ ω ∈ c.Ω, ∀ i, c.KnownAt (rows i) ω)
-    (P : ℝ × ℝ → ℝ) {ω : ℝ × ℝ} (hω : ω ∈ c.Ω) {x : ℝ} (hx : 0 < x) : (c.toSum P rows).f ω x = ∑ i, (rows i).n * c.changedTerm (rows i) ω (log x + P ω) := by
+theorem changed_is_sum (hg : c.Good) {rows : ι → WindowRow} {V : ι → Set ℝ} (hr : ∀ i, (rows i).Legal) (hf : ∀ i, (c.holding (V i)).Fits (rows i))
+    (hC : ∀ i, (c.holding (V i)).Clear (rows i)) (h0 : ∃ ω ∈ c.Ω, ∀ i, c.KnownAt (rows i) ω)
+    (P : ℝ × ℝ → ℝ) {ω : ℝ × ℝ} (hω : ω ∈ c.Ω) {x : ℝ} (hx : 0 < x) : (c.toSum V P rows).f ω x = ∑ i, (rows i).n * (c.holding (V i)).changedTerm (rows i) ω (log x + P ω) := by
   obtain ⟨ω0, hω0, hk0⟩ := h0
   have hw : exp (log x + P ω) = x * exp (P ω) := by rw [exp_add, exp_log hx]
-  have h1 : ∀ i, (rows i).n * c.changedTerm (rows i) ω (log x + P ω) = ((rows i).exactWeight * log x + c.noScale P (rows i) ω) + ∑ k, (rows i).n * c.partVal (rows i) k ω (exp (log x + P ω)) := fun i => by
-    rw [changed_parts (hr i), mul_add, Finset.mul_sum]
+  have h1 : ∀ i, (rows i).n * (c.holding (V i)).changedTerm (rows i) ω (log x + P ω) = ((rows i).exactWeight * log x + (c.holding (V i)).noScale P (rows i) ω) + ∑ k, (rows i).n * (c.holding (V i)).partVal (rows i) k ω (exp (log x + P ω)) := fun i => by
+    rw [changed_parts (c := c.holding (V i)) (hr i), mul_add, Finset.mul_sum]
     congr 1
     unfold WindowRow.exactWeight noScale
     cases (rows i).seen with
@@ -745,11 +767,12 @@ theorem changed_is_sum (hg : c.Good) {rows : ι → WindowRow} (hr : ∀ i, (row
   congr 1
   refine Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun k _ => ?_
   unfold partVal
-  cases h : c.stretch (rows i) k with
+  cases h : (c.holding (V i)).stretch (rows i) k with
   | none => simp
   | some v =>
-    have h2 := (stretch_ok hg (hr i) (hf i) (hC i) ⟨ω0, hω0, hk0 i⟩ h).1 ω hω
-    simp only [hw, exp_add, exp_log (sub_pos.mpr h2), mul_assoc]
+    have h2 := (stretch_ok (hg.holding (V i)) (hr i) (hf i) (hC i) ⟨ω0, hω0, hk0 i⟩ h).1 ω hω
+    rw [holding_val] at h2
+    simp only [hw, holding_val, exp_add, exp_log (sub_pos.mpr h2), mul_assoc]
 
 /-! ### It is concave in the scale -/
 
@@ -896,41 +919,43 @@ lemma rowCurve_nonneg (hg : c.Good) {row : WindowRow} (hr : row.Legal) (hf : c.F
               exact mul_le_mul_of_nonneg_left (by linarith) hw.le
 
 /-- **The curvature in the scale, row by row**: minus the second derivative of the changed sum in `x` is the sum of the page's list. -/
-theorem changed_curve (hg : c.Good) {rows : ι → WindowRow} (hr : ∀ i, (rows i).Legal) (hf : ∀ i, c.Fits (rows i)) (hC : ∀ i, c.Clear (rows i)) (h0 : ∃ ω ∈ c.Ω, ∀ i, c.KnownAt (rows i) ω)
+theorem changed_curve (hg : c.Good) {rows : ι → WindowRow} {V : ι → Set ℝ} (hr : ∀ i, (rows i).Legal) (hf : ∀ i, (c.holding (V i)).Fits (rows i))
+    (hC : ∀ i, (c.holding (V i)).Clear (rows i)) (h0 : ∃ ω ∈ c.Ω, ∀ i, c.KnownAt (rows i) ω)
     (P : ℝ × ℝ → ℝ) {ω : ℝ × ℝ} (hω : ω ∈ c.Ω) {x : ℝ} (hx : 0 < x) :
-    -deriv (deriv ((c.toSum P rows).f ω)) x = ∑ i, (rows i).n * c.rowCurve (rows i) ω (x * exp (P ω)) / x ^ 2 ∧ ∀ i, 0 ≤ (rows i).n * c.rowCurve (rows i) ω (x * exp (P ω)) / x ^ 2 := by
+    -deriv (deriv ((c.toSum V P rows).f ω)) x = ∑ i, (rows i).n * (c.holding (V i)).rowCurve (rows i) ω (x * exp (P ω)) / x ^ 2 ∧ ∀ i, 0 ≤ (rows i).n * (c.holding (V i)).rowCurve (rows i) ω (x * exp (P ω)) / x ^ 2 := by
   classical
   obtain ⟨ω0, hω0, hk0⟩ := h0
   have hw : 0 < x * exp (P ω) := mul_pos hx (exp_pos _)
-  have hpos : ∀ i k v, c.stretch (rows i) k = some v → c.val ω v.1 < c.val ω v.2 := fun i k v h => (stretch_ok hg (hr i) (hf i) (hC i) ⟨ω0, hω0, hk0 i⟩ h).1 ω hω
-  refine ⟨?_, fun i => div_nonneg (mul_nonneg (hr i).1.le (rowCurve_nonneg hg (hr i) (hf i) hω hw (hpos i))) (sq_nonneg x)⟩
+  have hpos : ∀ i k v, (c.holding (V i)).stretch (rows i) k = some v → c.val ω v.1 < c.val ω v.2 := fun i k v h => (stretch_ok (hg.holding (V i)) (hr i) (hf i) (hC i) ⟨ω0, hω0, hk0 i⟩ h).1 ω hω
+  refine ⟨?_, fun i => div_nonneg (mul_nonneg (hr i).1.le (rowCurve_nonneg (hg.holding (V i)) (hr i) (hf i) hω hw fun k v h => by rw [holding_val]; exact hpos i k v h)) (sq_nonneg x)⟩
   rw [CellSum.deriv_scale2 ω hx, ← Finset.sum_div, ← neg_div]
   congr 1
-  simp only [← curve_parts (hr _) hw (hpos _), Finset.sum_add_distrib]
-  have e : ∀ j, (c.toSum P rows).n j * ((c.toSum P rows).kind j).slope (x * exp ((c.toSum P rows).ζ j ω)) -
-      (c.toSum P rows).n j * ((c.toSum P rows).kind j).bend (x * exp ((c.toSum P rows).ζ j ω)) = (rows j.1).n * c.partCurve (rows j.1) j.2 ω (x * exp (P ω)) := by
+  simp only [← fun i => curve_parts (c := c.holding (V i)) (hr i) hw (fun k v h => by rw [holding_val]; exact hpos i k v h), Finset.sum_add_distrib]
+  have e : ∀ j, (c.toSum V P rows).n j * ((c.toSum V P rows).kind j).slope (x * exp ((c.toSum V P rows).ζ j ω)) -
+      (c.toSum V P rows).n j * ((c.toSum V P rows).kind j).bend (x * exp ((c.toSum V P rows).ζ j ω)) = (rows j.1).n * (c.holding (V j.1)).partCurve (rows j.1) j.2 ω (x * exp (P ω)) := by
     rintro ⟨i, k⟩
     simp only [toSum, partCurve]
-    cases h : c.stretch (rows i) k with
+    cases h : (c.holding (V i)).stretch (rows i) k with
     | none => simp
     | some v =>
-      simp only [exp_add, exp_log (sub_pos.mpr (hpos i k v h)), mul_assoc]
+      simp only [holding_val, exp_add, exp_log (sub_pos.mpr (hpos i k v h)), mul_assoc]
       ring
   have e2 := Finset.sum_congr (rfl : (Finset.univ : Finset (ι × ScaleKind)) = Finset.univ) fun j _ => e j
-  rw [Finset.sum_sub_distrib, Fintype.sum_prod_type (f := fun j : ι × ScaleKind => (rows j.1).n * c.partCurve (rows j.1) j.2 ω (x * exp (P ω)))] at e2
-  have e3 : (c.toSum P rows).N = ∑ i, (rows i).exactWeight := rfl
+  rw [Finset.sum_sub_distrib, Fintype.sum_prod_type (f := fun j : ι × ScaleKind => (rows j.1).n * (c.holding (V j.1)).partCurve (rows j.1) j.2 ω (x * exp (P ω)))] at e2
+  have e3 : (c.toSum V P rows).N = ∑ i, (rows i).exactWeight := rfl
   rw [e3]
   linarith
 
 /-- **Theorem 11e (b): the changed sum is concave in the scale.** -/
-theorem changed_concave (hg : c.Good) {rows : ι → WindowRow} (hr : ∀ i, (rows i).Legal) (hf : ∀ i, c.Fits (rows i)) (hC : ∀ i, c.Clear (rows i)) (h0 : ∃ ω ∈ c.Ω, ∀ i, c.KnownAt (rows i) ω)
-    (P : ℝ × ℝ → ℝ) {ω : ℝ × ℝ} (hω : ω ∈ c.Ω) : ConcaveOn ℝ (Ioi 0) ((c.toSum P rows).f ω) := by
-  refine concaveOn_of_deriv2_nonpos (convex_Ioi 0) (fun x hx => (CellSum.hasDeriv_scale (c := c.toSum P rows) ω hx).continuousAt.continuousWithinAt) ?_ ?_ ?_
-  · rw [interior_Ioi]; exact fun x hx => (CellSum.hasDeriv_scale (c := c.toSum P rows) ω hx).differentiableAt.differentiableWithinAt
+theorem changed_concave (hg : c.Good) {rows : ι → WindowRow} {V : ι → Set ℝ} (hr : ∀ i, (rows i).Legal) (hf : ∀ i, (c.holding (V i)).Fits (rows i))
+    (hC : ∀ i, (c.holding (V i)).Clear (rows i)) (h0 : ∃ ω ∈ c.Ω, ∀ i, c.KnownAt (rows i) ω)
+    (P : ℝ × ℝ → ℝ) {ω : ℝ × ℝ} (hω : ω ∈ c.Ω) : ConcaveOn ℝ (Ioi 0) ((c.toSum V P rows).f ω) := by
+  refine concaveOn_of_deriv2_nonpos (convex_Ioi 0) (fun x hx => (CellSum.hasDeriv_scale (c := c.toSum V P rows) ω hx).continuousAt.continuousWithinAt) ?_ ?_ ?_
+  · rw [interior_Ioi]; exact fun x hx => (CellSum.hasDeriv_scale (c := c.toSum V P rows) ω hx).differentiableAt.differentiableWithinAt
   · rw [interior_Ioi]
     intro x hx
-    refine (HasDerivAt.congr_of_eventuallyEq (CellSum.hasDeriv_scale2 (c := c.toSum P rows) ω hx) ?_).differentiableAt.differentiableWithinAt
-    filter_upwards [Ioi_mem_nhds (mem_Ioi.mp hx)] with y hy using CellSum.deriv_scale (c := c.toSum P rows) ω hy
+    refine (HasDerivAt.congr_of_eventuallyEq (CellSum.hasDeriv_scale2 (c := c.toSum V P rows) ω hx) ?_).differentiableAt.differentiableWithinAt
+    filter_upwards [Ioi_mem_nhds (mem_Ioi.mp hx)] with y hy using CellSum.deriv_scale (c := c.toSum V P rows) ω hy
   · rw [interior_Ioi]
     intro x hx
     obtain ⟨h1, h2⟩ := changed_curve hg hr hf hC h0 P hω hx
@@ -940,29 +965,31 @@ theorem changed_concave (hg : c.Good) {rows : ι → WindowRow} (hr : ∀ i, (ro
 
 /-- **Theorem 11e (b), together**: the log-likelihood of every law of the cell is at most the function of Theorem 11d, at the place `x = e^(a - P(ω))` of its scale. So a ceiling of Theorem 11d on
 that function is one on the likelihood. -/
-theorem chart_le_sum (hg : c.Good) {rows : ι → WindowRow} (hr : ∀ i, (rows i).Legal) (hf : ∀ i, c.Fits (rows i)) (hC : ∀ i, c.Clear (rows i)) (P : ℝ × ℝ → ℝ) {ω : ℝ × ℝ} (hω : ω ∈ c.Ω)
-    (hk : ∀ i, c.KnownAt (rows i) ω) (a : ℝ) : chartWindow rows c.m c.u ω.1 a (c.b ω) ≤ (c.toSum P rows).f ω (exp (a - P ω)) := by
+theorem chart_le_sum (hg : c.Good) {rows : ι → WindowRow} {V : ι → Set ℝ} (hr : ∀ i, (rows i).Legal) (hf : ∀ i, (c.holding (V i)).Fits (rows i))
+    (hC : ∀ i, (c.holding (V i)).Clear (rows i)) (P : ℝ × ℝ → ℝ) {ω : ℝ × ℝ} (hω : ω ∈ c.Ω)
+    (hk : ∀ i, c.KnownAt (rows i) ω) (a : ℝ) : chartWindow rows c.m c.u ω.1 a (c.b ω) ≤ (c.toSum V P rows).f ω (exp (a - P ω)) := by
   rw [changed_is_sum hg hr hf hC ⟨ω, hω, hk⟩ P hω (exp_pos _), log_exp, sub_add_cancel]
   exact chart_le_changed hg hr hf hω hk a
 
-/-- The conditions can hold, with an age in `V` and one of (c) that the offset passes: shapes of 3 or more, a unit that failed at `3/2` and was seen only from `-1` on, and one that failed between
-`-3/2` and `8/5`, for offsets from `-2` to `0`. -/
-theorem passed_can_hold : ∃ (c : WindowCell) (rows : Fin 2 → WindowRow), c.Good ∧ (∀ i, (rows i).Legal) ∧ (∀ i, c.Fits (rows i)) ∧ (∀ i, c.Clear (rows i)) ∧
-    (∀ ω ∈ c.Ω, ∀ i, c.KnownAt (rows i) ω) ∧ c.Ω.Nonempty ∧ (c.Reached (-1) ∧ ¬c.PastAll (-1) ∧ -1 ∉ c.V) ∧ c.Reached (-3 / 2) ∧ ¬c.PastAll (-3 / 2) ∧ -3 / 2 ∈ c.V := by
-  let c : WindowCell := ⟨2, 1, Icc (1 / 4, 1) (1 / 2, 2), fun ω => ω.1 + ω.2, 1 / 4, {-3 / 2}⟩
-  let rows : Fin 2 → WindowRow := ![⟨(-1 : ℝ), .exact (3 / 2), ⊤, 1⟩, ⟨⊥, .range ((-3 / 2 : ℝ) : WithBot ℝ) ((8 / 5 : ℝ) : WithTop ℝ), ⊤, 1⟩]
+/-- **The conditions can hold, and an age can be treated in two ways on one cell**, so that the rows need sets of their own: shapes of 3 or more, offsets from `-2` to `0`, a unit that failed at `3/2` and was seen only
+from `-1` on, whose start is one of (c); and one that failed between `-1` and `8/5`, whose `p = -1` is held. -/
+theorem passed_can_hold : ∃ (c : WindowCell) (rows : Fin 2 → WindowRow) (V : Fin 2 → Set ℝ), c.Good ∧ (∀ i, (rows i).Legal) ∧ (∀ i, (c.holding (V i)).Fits (rows i)) ∧
+    (∀ i, (c.holding (V i)).Clear (rows i)) ∧ (∀ ω ∈ c.Ω, ∀ i, c.KnownAt (rows i) ω) ∧ c.Ω.Nonempty ∧ (c.Reached (-1) ∧ ¬c.PastAll (-1)) ∧ ((rows 0).l = (-1 : ℝ) ∧ -1 ∉ V 0) ∧
+    (rows 1).seen = .range ((-1 : ℝ) : WithBot ℝ) ((8 / 5 : ℝ) : WithTop ℝ) ∧ -1 ∈ V 1 := by
+  let c : WindowCell := ⟨2, 1, Icc (1 / 4, 1) (1 / 2, 2), fun ω => ω.1 + ω.2, 1 / 4, ∅⟩
+  let rows : Fin 2 → WindowRow := ![⟨(-1 : ℝ), .exact (3 / 2), ⊤, 1⟩, ⟨⊥, .range ((-1 : ℝ) : WithBot ℝ) ((8 / 5 : ℝ) : WithTop ℝ), ⊤, 1⟩]
+  let V : Fin 2 → Set ℝ := ![∅, {-1}]
   have age : ∀ t, c.age t = t - 2 := fun t => by simp [WindowCell.age, c]
   have hΩ : ∀ ω ∈ c.Ω, 1 / 4 ≤ ω.1 ∧ ω.1 ≤ 1 / 2 ∧ 1 ≤ ω.2 := fun ω hω => ⟨hω.1.1, hω.2.1, hω.1.2⟩
   have lo : ((1 / 4, 1) : ℝ × ℝ) ∈ c.Ω := by constructor <;> constructor <;> norm_num
   have hi : ((1 / 2, 2) : ℝ × ℝ) ∈ c.Ω := by constructor <;> constructor <;> norm_num
   have r1 : c.Reached (-1) := ⟨_, hi, by rw [age]; norm_num⟩
-  have r2 : c.Reached (-3 / 2) := ⟨_, hi, by rw [age]; norm_num⟩
   have p1 : ¬c.PastAll (-1) := fun h => by have := h _ lo; rw [age] at this; norm_num at this
-  have p2 : ¬c.PastAll (-3 / 2) := fun h => by have := h _ lo; rw [age] at this; norm_num at this
   have notreached : ∀ t : ℝ, 3 / 2 ≤ t → ∀ ω ∈ c.Ω, 0 < 1 + ω.1 * c.age t := fun t ht ω hω => by
     obtain ⟨h1, h2, -⟩ := hΩ ω hω
     rw [age]; nlinarith
-  refine ⟨c, rows, ⟨one_pos, convex_Icc _ _, contDiff_fst.add contDiff_snd, by norm_num [c], fun ω hω => (hΩ ω hω).1, fun ω hω => ?_, fun ω hω => ?_⟩, ?_, ?_, ?_, ?_, ⟨_, lo⟩, ⟨r1, p1, ?_⟩, r2, p2, rfl⟩
+  refine ⟨c, rows, V, ⟨one_pos, convex_Icc _ _, contDiff_fst.add contDiff_snd, by norm_num [c], fun ω hω => (hΩ ω hω).1, fun ω hω => ?_, fun ω hω => ?_⟩, ?_, ?_, ?_, ?_, ⟨_, lo⟩, ⟨r1, p1⟩,
+    ⟨rfl, notMem_empty (-1 : ℝ)⟩, rfl, rfl⟩
   · obtain ⟨h1, -, h3⟩ := hΩ ω hω; change 0 < ω.1 + ω.2; linarith
   · obtain ⟨h1, -, h3⟩ := hΩ ω hω; change ω.1 ≤ ω.1 + ω.2; linarith
   · intro i; fin_cases i
@@ -974,6 +1001,7 @@ theorem passed_can_hold : ∃ (c : WindowCell) (rows : Fin 2 → WindowRow), c.G
   · intro i _ t ht; fin_cases i <;> exact absurd ht (WithTop.top_ne_coe)
   · intro i t ht hR
     obtain ⟨ω, hω, hR⟩ := hR
+    have hR : 1 + ω.1 * c.age t ≤ 0 := hR
     fin_cases i
     · rcases ht with h | h | h | ⟨q, h⟩
       · refine .inr (.inr ⟨h, fun ω hω => ?_⟩)
@@ -987,11 +1015,10 @@ theorem passed_can_hold : ∃ (c : WindowCell) (rows : Fin 2 → WindowRow), c.G
       · obtain rfl := WithTop.coe_injective h
         exact absurd (notreached _ (by norm_num) ω hω) (not_lt.mpr hR)
       · exact absurd h WithTop.top_ne_coe
-      · have h2 : ((-3 / 2 : ℝ) : WithBot ℝ) = t := by injection h
+      · have h2 : ((-1 : ℝ) : WithBot ℝ) = t := by injection h
         exact .inl (WithBot.coe_injective h2).symm
   · intro ω hω i t ht
     fin_cases i <;> obtain rfl := WithTop.coe_injective ht <;> exact notreached _ (by norm_num) ω hω
-  · change ¬((-1 : ℝ) = -3 / 2); norm_num
 
 end WindowCell
 
