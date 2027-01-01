@@ -7375,7 +7375,7 @@ just_short = [
 peaks = "more than one"
 
 [row.proofs]
-none = ["proofs/other_measures: Theorem 42"]
+none = ["proofs/other_measures: Theorem 40", "proofs/other_measures: Theorem 42"]
 fit = ["proofs/other_measures: Theorem 40", "proofs/other_measures: Theorem 41", "proofs/other_measures: Theorem 41a", "proofs/other_measures: Theorem 42"]
 
 [row.lean]

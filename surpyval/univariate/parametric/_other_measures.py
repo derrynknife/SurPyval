@@ -427,8 +427,8 @@ _TIED = (
     "that the offset Weibulls tend to"
 )
 _RAN_OUT = (
-    "the work allowed was used up before every offset was settled, as it can "
-    "be where the ages span many powers of ten, or two are all but the same"
+    "the look over the offsets ended before every one was settled, as it can "
+    "where the ages span many powers of ten, or two are all but the same"
 )
 
 

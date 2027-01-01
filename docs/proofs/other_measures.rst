@@ -6,24 +6,25 @@ Proofs for the Measures Other Than the Likelihood
 .. What Lean has, written by scripts/proof_record.py: edit LEAN in
    surpyval/utils/theorems.py
 
-**Checked by Lean in part.** In Lean: Theorems 1, 2, 3, 28, 30, 34, 37, 38, 39, 35, 36,
-36a, 36b, 36c and 36d. In Lean with limits: Theorem 27 (left out: its second half);
-Theorem 6 (for ``Weibull``, left out: the rows are as they are given to the measure: the
-package first joins the stays of a life, if every late entry is at the end of one; the
-climb of case 3 is in `(alpha, beta)`, that of the others in the coordinates of the page
-too; that each slope is computed to within `ρ` is the premise: it is about rounding);
-Theorem 7 (for ``Weibull``); Theorem 4 (for ``Weibull``, left out: (3): that the search
-lands on it is in `direct_moments_and_spacings_weibull.md`); Lemma C (for ``Weibull``);
-Theorem 16 (for ``Weibull``, left out: the last remarks, on the GumbelLEV, the Logistic
-and the Normal. In case 4 the condition for the Weibull is that some Weibull reaches a
-number, not one on the ages; one age above 0. Other plotting positions, and units found
-failed or in ranges: there the theorems hold for the points, not from the rows); Theorem
-18 (for ``Weibull``, left out: rounding; the smallest extreme value (the Weibull and the
-Gumbel) only: not 0.61, 0.17, nor the GumbelLEV's 0.60); Theorem 11 (for ``Weibull``);
-Theorem 12 (for ``Weibull``); Theorem 13 (for ``Weibull``, left out: rounding); Theorem
-14 (for ``Weibull``); Theorem 15 (for ``Weibull``, left out: rounding). Everything else
-is worked out here, and Lean has not checked it, also where this page calls it proven.
-:doc:`/What Is Proven` says what the difference is.
+**Checked by Lean in part.** In Lean: Theorems 1, 2, 3, 28, 30, 34, 40, 41, 41a, 42, 37,
+38, 39, 35, 36, 36a, 36b, 36c and 36d. In Lean with limits: Theorem 27 (left out: its
+second half); Theorem 6 (for ``Weibull``, left out: the rows are as they are given to
+the measure: the package first joins the stays of a life, if every late entry is at the
+end of one; the climb of case 3 is in `(alpha, beta)`, that of the others in the
+coordinates of the page too; that each slope is computed to within `ρ` is the premise:
+it is about rounding); Theorem 7 (for ``Weibull``); Theorem 4 (for ``Weibull``, left
+out: (3): that the search lands on it is in `direct_moments_and_spacings_weibull.md`);
+Lemma C (for ``Weibull``); Theorem 16 (for ``Weibull``, left out: the last remarks, on
+the GumbelLEV, the Logistic and the Normal. In case 4 the condition for the Weibull is
+that some Weibull reaches a number, not one on the ages; one age above 0. Other plotting
+positions, and units found failed or in ranges: there the theorems hold for the points,
+not from the rows); Theorem 18 (for ``Weibull``, left out: rounding; the smallest
+extreme value (the Weibull and the Gumbel) only: not 0.61, 0.17, nor the GumbelLEV's
+0.60); Theorem 11 (for ``Weibull``); Theorem 12 (for ``Weibull``); Theorem 13 (for
+``Weibull``, left out: rounding); Theorem 14 (for ``Weibull``); Theorem 15 (for
+``Weibull``, left out: rounding). Everything else is worked out here, and Lean has not
+checked it, also where this page calls it proven. :doc:`/What Is Proven` says what the
+difference is.
 
 .. (the end of what Lean has)
 
@@ -1825,9 +1826,10 @@ So the sum is worked out again at what is given back, and what it is above the o
 
 *Where nothing is said.* A law that jumps from 0 to 1 at one age, or one with the same chance at every age after some
 offset, can be as good as the best Weibull or better: then no cover ends. That takes few ages of failure, as a
-rule one or two, and a fit refuses most such data, as they have fewer ages than parameters. Of 2,773 random samples,
-with every kind of censoring and ties, 43 were so, and the others were settled. The allowance can also be used up: ages that span many
-powers of ten, or two that are all but the same, can take more cuts than it holds.
+rule one or two, and a fit refuses most such data, as they have fewer ages than parameters; or intervals that all overlap. The
+allowance can also be used up: ages that span many
+powers of ten, or two that are all but the same, can take more cuts than it holds. Of 2,000 random samples
+that were looked at, with every kind of censoring and ties, 10 were not settled, all for the first reason.
 
 *Where a side has the best law.* With :math:`s = 0` it is a Gumbel, and no offset is best: a farther one is always better. With
 :math:`s = 1` it is a Weibull that starts at :math:`E`: the squares fall for as long as the offset comes nearer to that age. Of 120

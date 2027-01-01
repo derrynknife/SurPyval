@@ -261,7 +261,7 @@ def test_what_it_is_not_known_for():
     # Chances that fall are no plotted points
     assert best_exists(sp.Weibull, [1.0, 2.0, 3.0], [0.5, 0.4, 0.6])[0] is None
     assert sp.Gamma.fit([1, 2, 5, 9], how="MSE")._proof is None
-    assert sp.Weibull.fit([4, 5, 7], how="MSE", offset=True)._proof is None
+    assert sp.LogNormal.fit([4, 5, 7], how="MSE", offset=True)._proof is None
 
 
 @pytest.mark.parametrize("name", FAMILIES)

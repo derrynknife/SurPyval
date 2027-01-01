@@ -405,4 +405,4 @@ def test_ages_that_span_many_powers_of_ten_end_in_time_and_say_why():
     x += [1.26e-4, 1.36e-4, 6.6e-3, 0.0552, 0.0571, 1.0]
     model = sp.Weibull.fit(x, how="MSE", offset=True)
     found = squares_exist(model)
-    assert found.exists is None and "used up" in found.why
+    assert found.exists is None and "before every one was settled" in found.why
