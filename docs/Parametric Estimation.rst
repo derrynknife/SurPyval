@@ -1230,6 +1230,19 @@ worth knowing what they are, because they explain the warnings you may see.
    higher likelihood towards the family's limit, as the offset runs to
    :math:`-\infty`, is no peak, and such a fit stays where it is.
 
+   For a Weibull seen in windows, which is right truncation (``tr=``) or late
+   entry beside ranges, the peaks are not counted. There
+   ``model.maximum_check()`` covers every offset before the first failure and
+   every shape of 1 or more with cells, and works out the most that the
+   likelihood can be on each, at any scale. It says whether the fit is the best
+   of these to within a millionth, names the limit that is better than all of
+   them where there is one (a Gumbel, an Exponential from the first failure on,
+   or a law within the windows as the scale runs off), or says that it was not
+   settled in the work allowed. It takes a second or so for 20 rows, and five
+   to ten for 100. A fit whose search ran off or ended without a peak is taken
+   to that best one where it has a shape above 1
+   (:doc:`/proofs/offsets_mixtures`, Theorems 11c to 11h).
+
    An offset running onto the first failure where the density at its
    origin is infinite (a Weibull, Gamma or LogLogistic shape below 1) is
    no maximum either: the likelihood is unbounded there. Data without

@@ -1648,17 +1648,18 @@ Weibulls as close to that as one likes, and none above it by more than* :math:`\
   :math:`\beta = 1`;
 - *if* :math:`r < \infty` *for every exact row and every range with* :math:`q < r`, *as the scale runs off,*
   :math:`a \to -\infty`: *the law that gives an age in* :math:`(l, r]` *the density* :math:`E' / (E(r) - E(l))`,
-  *where* :math:`E = (t - \gamma)_+^\beta`, *a power;* :math:`E = e^{b d}`, *growth by the same factor over
-  equal times; or* :math:`E = t`, *level, which is the limit of both. There units still running without a
-  window's end add 0.*
+  *where* :math:`E = (t - \gamma)_+^\beta`, *a power, which is level from the offset on for* :math:`\beta = 1`;
+  *or* :math:`E = e^{b d}`, *growth by the same factor over equal times; or* :math:`E = t`, *level all over, the
+  limit of both. There units still running without a window's end add 0.*
 
 *Proof.* (a) Every Weibull with :math:`\gamma < e_0` and :math:`\beta \ge 1` is a point
 :math:`0 < s < s_\infty`, :math:`c \ge 0` with a scale; one with :math:`\gamma \ge e_0` has
-:math:`\ell = -\infty` or is a limit of these. (b) At a held :math:`a` and :math:`b > 0`, every :math:`H(t)` and
+:math:`\ell = -\infty`, or is a limit of these, or gives a whole window no chance, so that its unit could not
+have been seen. (b) At a held :math:`a` and :math:`b > 0`, every :math:`H(t)` and
 :math:`\log h(t)` is continuous in :math:`s` at 0. With :math:`\beta = 1`,
 :math:`H(t) = (t - \gamma)_+ / \alpha` and :math:`h = 1 / \alpha` are continuous in :math:`\gamma` at
-:math:`e_0`. (If a range ends at :math:`e_0` then the limit is :math:`-\infty`, and that law is not among the
-best.) With :math:`H = e^a E` and :math:`a \to -\infty`,
+:math:`e_0`. (If a range ends at :math:`e_0` and its window later, the limit is :math:`-\infty`, and that law is
+not among the best.) With :math:`H = e^a E` and :math:`a \to -\infty`,
 :math:`(e^{-P} - e^{-Q}) / (e^{-L} - e^{-R}) \to (E(q) - E(p)) / (E(r) - E(l))` if :math:`r < \infty`, likewise
 for a density, and :math:`e^{-(P - L)} \to 1`. For :math:`E = t` take :math:`\beta = 1` and an offset before all
 the ages. :math:`\blacksquare`
@@ -1666,10 +1667,10 @@ the ages. :math:`\blacksquare`
 *In the program.* The level of a law is worked out with an allowance for rounding, and so is every ceiling. A
 first set of strips and cells is cut until (a) holds with :math:`M` at most :math:`8 \cdot 10^{-7}` above the
 law that a search has found; if a higher law turns up on the way the walk starts again from that. The search
-settles nothing, and a fit is said to be the best only by the ceilings. Next to a peak within a cell the ceiling
-of Theorem 11d is as far above the peak as the cell's width squared, and the cell about it closes at once; an
-offset about the age at which a unit entered takes the most cells. If the work allowed is not enough, that is
-said, and nothing else.
+settles nothing, and a fit is said to be the best only by the ceilings. Theorem 11d takes the second derivatives
+into account, so that about a peak a whole cell has a ceiling of about the peak's height, and the cutting ends.
+The most cells are needed where sharp laws of many offsets and large shapes are nearly as likely as the best: with few rows, and
+failures just before the end of their windows. If the work allowed is not enough, that is said, and nothing else.
 
 *What is not covered.* Shapes below 1: where the first known age is that of an exact failure and no range ends
 by then, Theorem 5 says that the likelihood has no upper limit there; else nothing is said of them. How many

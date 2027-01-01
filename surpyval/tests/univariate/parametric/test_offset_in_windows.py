@@ -103,8 +103,10 @@ def log_likelihood(rows, gamma, place, log_h, beta):
         with np.errstate(all="ignore"):
             top = np.exp(log_h + beta * since(t2, place))
             back = np.where(np.isneginf(t1) | (t1 <= gamma), -np.inf, t1)
-            part = -np.expm1(beta * since(back, t2))
-        return np.where((t2 <= gamma) | (t1 == t2), 0.0, top * part)
+            part = top * -np.expm1(beta * since(back, t2))
+        # (a number this small has next to no digits: not one to go by)
+        part = np.where(part < 1e-290, np.nan, part)
+        return np.where((t2 <= gamma) | (t1 == t2), 0.0, part)
 
     with np.errstate(all="ignore"):
         age = np.log(np.maximum(place - gamma, 0))
@@ -225,6 +227,37 @@ def test_no_law_is_above_the_ceilings_at_the_edges(seed):
     for i in np.flatnonzero(np.isfinite(top)):
         s = rng.uniform(0, s2[i], 4)
         holds(rows, read, top[i], zip(s, e2[i] * rng.random(4) ** 2))
+
+
+def test_a_corner_where_the_offset_passes_an_entry_has_a_ceiling_that_holds():
+    """Units found failed and units running on, some of which entered long
+    before the first failure: once the offset is past their entry they were
+    watched from the start, and then count as such."""
+    rng = np.random.default_rng(1250)
+    passed = 0
+    for _ in range(12):
+        size = 12
+        low = np.where(rng.random(size) < 0.5, -np.inf, 0.0)
+        low = np.where(low == 0, rng.uniform(-60, 0, size), low)
+        found = np.arange(size) % 2 == 0
+        t = np.where(
+            found, rng.uniform(5, 20, size), rng.uniform(-50, 20, size)
+        )
+        t = np.where(np.isfinite(low), np.maximum(t, low + 1), t)
+        p, q = np.where(found, low, t), np.where(found, t, np.inf)
+        high, exact = np.full(size, np.inf), np.zeros(size, bool)
+        rows = [low, p, q, high, np.ones(size), exact]
+        read = read_rows(*rows)
+        none, one = np.zeros(size), np.ones(size)
+        s2 = 10 ** rng.uniform(-1.2, -0.02, size) * read.end
+        e2 = 10 ** rng.uniform(-3, -0.3, size)
+        cells = Cells(none, s2, s2 / 2, none, e2, e2 / 2, one, none)
+        top = ceiling(read, cells, True, corner=True).top
+        for i in np.flatnonzero(np.isfinite(top)):
+            passed += bool(1 + s2[i] * read.d.lo[0] < 0)
+            s = s2[i] * rng.random(6)
+            holds(rows, read, top[i], zip(s, e2[i] * rng.random(6) ** 2))
+    assert passed >= 10
 
 
 @pytest.mark.parametrize("kind", KINDS)

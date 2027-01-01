@@ -60,7 +60,10 @@ Array = npt.NDArray
 _OPEN = 8e-7
 #: How much work a fit and a request for a check may take: cells times rows
 #: (a unit is some 10 microseconds)
-IN_A_FIT, ON_REQUEST = 180_000, 2_000_000
+IN_A_FIT, ON_REQUEST = 180_000, 3_000_000
+#: The fewest cells that it takes as a rule: with too many rows for that
+#: nothing is begun
+_FEWEST = 700
 #: How many of these are looked at in one go
 _AT_ONCE = 60_000
 #: The offsets that the strips run between, as shares of the way from one at
@@ -179,6 +182,9 @@ def best_in_windows(
             why += ", and the likelihood rises without limit as the offset "
             why += "closes on that age"
         return WindowsBest(np.inf, why, nothing=bool(closes))
+    if _FEWEST * rows.size > work:
+        why = "there are too many rows for the work allowed"
+        return WindowsBest(np.inf, why)
     found = _Walk(rows).best(work)
     # (the density was in units of ``rows.unit``)
     unit = float(np.sum(rows.nx)) * iv_log(Iv(rows.unit))
