@@ -77,6 +77,7 @@ from typing import NamedTuple
 import numpy as np
 import numpy.typing as npt
 
+from surpyval.utils.linalg import finite_svd
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
 
 from ._npmle_proof import (
@@ -690,7 +691,7 @@ def _another(
         if found.status == 0 and found.fun < -1e-6:
             return _within(found.x, along, has)
     on = seen[:, has]
-    _, size, V = np.linalg.svd(on, full_matrices=True)
+    _, size, V = finite_svd(on)
     rank = int(np.sum(size > 1e-6 * max(float(size[0]), 1.0)))
     if rank == on.shape[1]:
         return None
