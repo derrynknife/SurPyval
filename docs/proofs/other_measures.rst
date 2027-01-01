@@ -687,18 +687,20 @@ law *given the window*. So the equations of the moments are
     \sum_i x_i^k = \sum_i E[X^k | a_i < X \le b_i] , \qquad k = 1, 2 .
 
 Without windows these are the ones above. Let :math:`m` be the mean of the ages and :math:`m_2` that of their
-squares. The Weibull has the hazard :math:`H(x) = c x^\beta`, with :math:`c = \alpha^{-\beta}`. :math:`E_i` and
+squares. The Weibull has the cumulative hazard :math:`H(x) = c x^\beta`, with :math:`c = \alpha^{-\beta}`. :math:`E_i` and
 :math:`\operatorname{Cov}_i` are taken given the window of unit :math:`i`, and :math:`M_k` is the mean over the
 units of :math:`E_i X^k`.
 
 The *power law* with the exponent :math:`k`, any real number, has the density :math:`\propto x^{k - 1}` in each
 window. In a window from 0 it has all of its mass at 0 if :math:`k \le 0`. In one without an end that starts after 0 it needs
-:math:`k < 0`, and has a mean if :math:`k < -1` and a mean square if :math:`k < -2`; else they are infinite.
+:math:`k < 0`, and has a mean if :math:`k < -1` and a mean square if :math:`k < -2`; else they are infinite. In a window
+:math:`(0, \infty)` only exponents :math:`k < -1 / e` are counted: with a higher one the means of the Weibulls that tend to it go to infinity, or need
+not go to 0.
 
-**Theorem 37.** (One answer at most.) *For a Weibull let the windows have an order in which their starts and their ends
-both rise (or stay). For each* :math:`\beta` *there is at most one* :math:`c` *with* :math:`M_1 = m`. *The* :math:`\beta` *for
-which there is one are all those above some number, and on them* :math:`M_2`, *with this* :math:`c`, *strictly falls as*
-:math:`\beta` *rises. So at most one Weibull solves the equations.*
+**Theorem 37.** (One answer at most.) *For a Weibull and each* :math:`\beta` *there is at most one* :math:`c` *with*
+:math:`M_1 = m`. *There is one for no* :math:`\beta` *if every unit failed at the end of its window, and else for all those above some
+number (0 if some window has no end). Let the windows have an order in which their starts and their ends both rise (or stay). Then on these*
+:math:`\beta` :math:`M_2`, *with this* :math:`c`, *strictly falls as* :math:`\beta` *rises. So at most one Weibull solves the equations.*
 
 One window for all the units is such a case. So are late entries alone, ends alone, and a stretch of the calendar in which units
 of different ages were watched.
@@ -707,7 +709,7 @@ of different ages were watched.
 :math:`q = x^\beta`. So :math:`M_1` strictly falls in :math:`c`. As :math:`c \to \infty` the laws gather at the starts
 of their windows, and :math:`M_1` goes to the mean of the :math:`a_i`, which is below :math:`m`. As
 :math:`c \to 0` it goes to infinity if some window has no end. If not it goes to the mean of the power
-law with :math:`k = \beta`, which strictly rises in :math:`k`. So there is a :math:`c` for all
+law with :math:`k = \beta`, which strictly rises in :math:`k`, to the mean of the :math:`b_i`. So there is a :math:`c` for all
 :math:`\beta`, or for those at which that mean is above :math:`m`.
 
 *The slope.* The slope of :math:`E_i T(X)` in :math:`\beta` is :math:`\operatorname{Cov}_i(T, s)` with
@@ -762,7 +764,7 @@ either end. (If the new window starts at the end of the old one or after it all 
 :math:`q` it moves to later ages too, and the mean of the falling :math:`r` falls. :math:`\blacksquare`
 
 **Theorem 38.** (When there is one.) *For a Weibull let some unit have failed neither at the last age nor at the end of its
-window. Then* :math:`M_1 = m` *with just one power law or with none, and there is none only if some windows are*
+window. Then* :math:`M_1 = m` *with just one power law or with none, and there is none if and only if some windows are*
 :math:`(0, \infty)`, *the others all have an end, and the mean of the others' parts at* :math:`k = -1 / e`, *over all the units, is no more than*
 :math:`m`. *Let* :math:`W` *be the* :math:`M_2` *of that power law, and infinite if there is none, or if some window is*
 :math:`(0, \infty)` *and its exponent* :math:`k \ge -2 / e`.
@@ -821,7 +823,7 @@ square goes to 0 if :math:`\lambda > 2 / e` and to infinity if it is below.
 :math:`a \lambda / (\lambda - 1)` and the mean square :math:`a^2 \lambda / (\lambda - 2)`, and that on :math:`(0, b]` has :math:`b k / (k + 1)` and
 :math:`b^2 k / (k + 2)`. :math:`\blacksquare`
 
-*If one window lies inside another* :math:`V` can rise for a while, and there can be two answers or more. One unit watched from age 0 to 89.15 and ten from
+*If one window lies inside another* :math:`V` can rise for a while, and there can be two answers. One unit watched from age 0 to 89.15 and ten from
 0.0122 to 8.303, with the mean 1 and the mean square 6, are an example: the shapes 0.051 and 0.316 both solve the equations. It was seen only at shapes below 0.4. The fit
 looks for others there, takes the one with the highest likelihood and names the rest. That it finds them all is **not proven**.
 
@@ -830,7 +832,7 @@ power law with* :math:`k = \beta` *has a mean above* :math:`m`. *Else it has non
 
 *Proof.* This is the first part of the proof of Theorem 37. :math:`\blacksquare`
 
-*The Exponential, the Normal and the LogNormal* (whose moments are those of the logs) need no theorem of their own. The log-likelihood of ages in windows has for them the slopes
+*The Exponential, the Normal and the LogNormal* (whose moments are those of the logs) need no theorem of their own. The log-likelihood of ages in windows has for them, in their natural parameters, the slopes
 :math:`\sum_i (T(x_i) - E_i T)`, with :math:`T` the age, or the age and its square, or the same of its log. So the equations of the moments are those of the highest likelihood, and the
 two fits are one.
 

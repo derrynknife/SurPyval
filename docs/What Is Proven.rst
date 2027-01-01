@@ -145,6 +145,11 @@ Checked by Lean, for any data of the kind named:
      - Failures at known ages, without truncation
      - Which data have an answer, and that there is only one; and that the five steps of the
        method find its shape
+   * - Weibull, Exponential and Rayleigh, by moments
+     - Failures at known ages, seen through windows, one for all or one for each
+     - Which data have an answer, and that there is only one. For a Weibull this asks that
+       the starts and the ends of the windows rise together, as late entries alone do; with
+       other windows only data that have an answer are known
    * - Weibull, by least squares, ``how="MSE"``
      - Any plotted points at two ages or more, without truncation
      - Which plots have a best answer, and the rule for how much nearer the points than the

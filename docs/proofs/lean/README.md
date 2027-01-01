@@ -45,6 +45,8 @@ nor a Normal with a `Power` life, nor a LogNormal with a `Linear` one.
 | Where no unit did, for some data: with one failure at each of two ages the offsets are equally good; a farther one is always better; or a nearer one is. | Only the rows that the theorems list | `offset_spacings_two_failures`, `offset_spacings_farther`, `offset_spacings_nearer` | `MeasureOffsetFew.lean` |
 | How much better than the fit any other offset, scale and shape can be: the highest of the numbers of the pieces. | As two rows above | `offset_spacings_best_by_pieces` | `MeasureOffsetPieces.lean` |
 | **By moments** (`how="MOM"`): exactly one Weibull has the mean and the variance of the ages if they are not all the same, and none if they are. | Failures at known ages | `moments_fit_iff` | `MeasureMoments.lean` |
+| **The same with truncation**, one window for all or one for each unit: some Weibull has the mean and the spread of the ages given their windows if one of them failed neither at the last age nor at the end of its window, and they are spread less than a power law with their mean; if the windows have an order, only then, and there is only one. | Failures at known ages, late entry and an end | `solves_if`, `answer`, `one_answer` | `MeasureWindowMomentsAnswer.lean`, `MeasureWindowMoments.lean` |
+| For an Exponential and a Rayleigh there is just one if some window has no end, or if the power law of its shape has a mean above that of the ages, and else none. | The same | `shape_held` | `MeasureWindowMoments.lean` |
 | Five steps find its shape to within `1e-16` of itself, but for rounding. | The same | `five_steps_sample` | `MeasureFiveSteps.lean` |
 | **By least squares** (`how="MSE"`): there is a best answer exactly if the plotted chances are not all the same and, where the first of them are 0, some Weibull is no worse than the step at the first age with a chance above 0. | Any plotted points at two ages or more | `weibull_least_iff`, `weibull_least_iff_step` | `MeasureSquares.lean` |
 | There is one if the first age is a failure's and a later one is too. | Failures and units still running, late entry or not, with Fleming and Harrington's chances | `watched_least_of_first` | `MeasureSquaresData.lean` |
@@ -178,7 +180,7 @@ nor a Normal with a `Power` life, nor a LogNormal with a `Linear` one.
   rounded outwards (`surpyval/utils/enclosures.py`).
 - Of a Weibull by spacings, moments and least squares: rounding; that the steps without a search by spacings are in the end squared (`direct_moments_and_spacings.rst`, Theorem 5) and how far
   off SurPyval says that they are; least squares with an offset; and which offsets are best for the data that Theorem 34 of `other_measures.rst` leaves open. Of the other families these files have
-  least squares in windows alone (Theorems 35 and 36), and there not that the fit of a Normal, Logistic, LogNormal or LogLogistic is the best answer, only that there is one.
+  least squares in windows (Theorems 35 and 36), and for the Exponential and the Rayleigh moments in windows (Theorem 39), alone; and by least squares not that the fit of a Normal, Logistic, LogNormal or LogLogistic is the best answer, only that there is one.
 - Of the probability plots: whatever is about chance (that the bounds from the pivot are exact, and that the line goes to the truth), how many peaks there are over
   the offset for more than three ages, and the offset of an Exponential or a Rayleigh (Theorems 29 and 31 of `other_measures.rst`, Lemma D, the second
   half of 27, and the paragraph after Theorem 1).
@@ -603,6 +605,8 @@ What was tried and found: [`notes/weibull_direct_regressions.md`](notes/weibull_
 - `SurpyvalProofs/MeasureWindowSquares.lean`, `MeasureWindowCorners.lean`, `MeasureWindowCells.lean`, `MeasureWindowEdges.lean`, `MeasureWindowGumbel.lean`, `MeasureWindowOne.lean`, `MeasureWindowTilts.lean`,
   `MeasureWindowLaws.lean`, `MeasureWindowNormal.lean`, `MeasureWindowLogistic.lean` and `MeasureWindowFree.lean`: least squares on units seen through windows, Theorems 35 and 36 of `other_measures.rst`.
   `notes/other_measures_windows.md` has them one by one.
+- `SurpyvalProofs/MeasureWindowCrossing.lean`, `MeasureWindowMeans.lean`, `MeasureWindowWeibull.lean`, `MeasureWindowPowerLaws.lean` and `MeasureWindowMoments*.lean`: the moments of units seen through windows, Theorems 37
+  to 39 of `other_measures.rst`. `notes/other_measures_window_moments.md` has them one by one.
 - `SurpyvalProofs/WindowedLaw.lean`, `WindowedRows.lean`, `WindowedLimits.lean`, `WindowedEnds.lean` and `WindowedReached.lean`: what a window lets through, for a law of a place and a spread whose
   log density is strictly concave, along every way out of the half-plane of its parameters. The limits of the Normal, Logistic, LogNormal and LogLogistic in windows rest on them.
 - `SurpyvalProofs/NormalHazard.lean`: the hazard of the normal law. It rises at a rate between 0 and 1, its log is concave, and it is convex
