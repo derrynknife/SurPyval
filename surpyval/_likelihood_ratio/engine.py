@@ -2195,6 +2195,8 @@ class LikelihoodRatioSearches:
             theta[free] = [
                 coords[j].from_u(v) for j, v in zip(free, path.u[k])
             ]
+        if self._lr_same_nearer(theta, idx, crit):
+            return "root", w
         kept, d50 = precision.check_root(
             neg_ll,
             theta,
@@ -2213,6 +2215,28 @@ class LikelihoodRatioSearches:
             neg_ll is not None,
         )
         return "steps", float(last)
+
+    def _lr_same_nearer(
+        self, theta: npt.NDArray, idx: int, crit: float
+    ) -> bool:
+        """Whether a far root at ``theta`` on parameter ``idx`` has the
+        critical deviance ``crit`` at a point that is not far too, with the
+        same value of ``idx``: one that the family knows to have as good as
+        the same likelihood (``family._lr_nearer``), on a level that the walk
+        went along. The doubles resolve it there."""
+        from surpyval._likelihood_ratio import precision
+
+        nearer = self._lr_problem().nearer()
+        hat = np.asarray(self.params, dtype=float)
+        if nearer is None or not precision.is_far(theta, hat):
+            return False
+        near = nearer(self, theta, idx)
+        if near is None or near[idx] != theta[idx]:
+            return False
+        if precision.is_far(near, hat):
+            return False
+        d = 2.0 * (self._lr_neg_ll(near) - self._lr_reference_nll())
+        return bool(np.isfinite(d) and abs(d - crit) <= _LR_RESOLVED)
 
     def _lr_edge_limit(
         self, idx: int, direction: Any, nll_hat: float

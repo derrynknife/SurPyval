@@ -2484,6 +2484,13 @@ class LikelihoodProblem:
         (``family._lr_profile_starts``), or ``None``."""
         return getattr(self.family, "_lr_profile_starts", None)
 
+    def nearer(self) -> Callable[..., Any] | None:
+        """The family's own point with as good as the same likelihood as a
+        far one, nearer, ``f(searches, theta, idx) -> theta | None``, the
+        parameter ``idx`` at its value (``family._lr_nearer``), or
+        ``None``."""
+        return getattr(self.family, "_lr_nearer", None)
+
     def search_sd(self) -> Callable[..., Any] | None:
         """The family's adjustment of the searches' scale,
         ``f(theta, free, sd) -> sd`` (``family._lr_search_sd``), or
