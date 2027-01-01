@@ -249,7 +249,7 @@ strictly rises with :math:`c`, from :math:`a` to :math:`b`. For :math:`a = -\inf
 
 1. *If* :math:`\gamma \ge a` *then* :math:`V < V_\gamma \le V_a`.
 2. *If* :math:`\gamma \le a` *then* :math:`V < V_T` *for a shape above 1,* :math:`V = V_T` *for a shape of 1, and* :math:`V > V_T` *for one below 1.*
-3. *In any case* :math:`V < \max(V_a, V_T)`. *This is* :math:`V_a` *if* :math:`m` *is before the middle of the window, and* :math:`V_T` *if it is after it.*
+3. *In any case* :math:`V < \max(V_a, V_T)`. *This is* :math:`V_a` *if* :math:`m` *is before the middle of the window, and* :math:`V_T` *if it is after it. (For* :math:`a = -\infty` *the two are the same.)*
 
 *Proof.* *Two laws* :math:`F` *and* :math:`G` *on* :math:`(s, b]` *with the same mean.* Let the slope of :math:`\log(f / g)` be above 0 and then below, or have one sign, and not be 0 throughout. Then :math:`f / g` rises and then falls, so :math:`f - g` takes turns at three
 points at most, and is below 0 at the first of three. As :math:`F - G` is 0 at both ends it takes turns at two at most, and is below 0 at the first. As the means are the same it takes turns at two, by Theorem 1, and the variance of :math:`F` is below that of :math:`G`.
@@ -323,14 +323,14 @@ above that of the second.
 **Theorem 9.** (Ages that no offset Weibull has.) *Let* :math:`b < \infty`, *and let a Weibull with an offset* :math:`\gamma` *have the mean* :math:`m` *and the variance* :math:`V` *given the window.*
 
 1. *Let* :math:`V < V_a`. *Then there is one* :math:`h > a` *with* :math:`V_h = V`: :math:`h = m - k d` *with* :math:`k = 2 V / (d^2 - V)`. *If* :math:`\gamma \ge a`, *or* :math:`\beta \ge 1`, *then* :math:`\gamma < h` *and the skewness is below that of* :math:`P_h`.
-2. *Let* :math:`\gamma \le a`. *If a law on* :math:`(a, b]` *with a density in proportion to* :math:`(x - h)^{-q}` *has this mean and variance, with* :math:`h < a` *and* :math:`q \ne 0`, *the skewness is below that of this law.*
+2. *Let* :math:`\gamma \le a`. *If a law on* :math:`(a, b]` *with a density in proportion to* :math:`(x - h)^{-q}` *has this mean and variance, with* :math:`q \ne 0` *and with* :math:`h < a`, *or* :math:`h = a` *and* :math:`q < 1`, *the skewness is below that of this law.*
 
 *So with one window for all units, the mean* :math:`m`, *the variance* :math:`V` *and the skewness* :math:`g` *of the ages have no answer in each of these cases:*
 
 - :math:`V \ge \max(V_a, V_T)`;
 - :math:`V < V_T`, *and* :math:`g` *is no more than the skewness of a Gumbel with this mean and variance given the window;*
 - :math:`V > V_T`, *and* :math:`g` *is below the skewness of the Weibull with the offset* :math:`a` *that has this mean and variance;*
-- :math:`g` *is no less than each of these: if* :math:`V < V_a`, *the skewness of* :math:`P_h`, *or that of the Weibull with the offset* :math:`x_{(1)}` *and this mean and variance, if there is one (either will do); and if* :math:`V` *is between* :math:`V_a` *and* :math:`V_T`, *that of a law of part 2 that has this mean and variance.*
+- :math:`g` *is no less than each of these: if* :math:`V < V_a`, *the skewness of* :math:`P_h`, *or that of the Weibull with the offset* :math:`x_{(1)}` *and this mean and variance, if there is one (either will do); and if* :math:`V_a \le V < V_T` *or* :math:`V_T < V < V_a`, *that of a law of part 2 that has this mean and variance.*
 
 *And there is at most one answer if* :math:`V < V_T`. *If* :math:`V > V_T` *there is none with an offset of no more than* :math:`a` *if* :math:`g` *is no less than the skewness of a law of part 2 with this mean and variance, and none with an offset of* :math:`a` *or more if* :math:`g` *is no less than one of the
 two numbers named for* :math:`V < V_a`.
@@ -363,7 +363,7 @@ which rises and then falls, and is below 0 next to :math:`y = 0`. So :math:`\var
 Weibull is below.
 
 *The list.* The first is Theorem 6, 3, and the second Theorem 7, 3. In the third :math:`\gamma \le a` goes with :math:`\beta < 1` by Theorem 6, 2, and Theorem 7, 1 says that the mean cube is no less than that with the offset :math:`a`; for :math:`\gamma > a` Theorem 8, 2 does. For the last let there be an answer, with the offset :math:`\gamma < x_{(1)}`. If :math:`\gamma \ge a` or :math:`\beta \ge 1`, and
-:math:`V < V_a`, its skewness is below that of :math:`P_h` by part 1; and below that of the Weibull with the offset :math:`x_{(1)}`, if that has the mean and the variance, by Theorem 7, 2, as :math:`\beta_1 < \beta_2 < 1` is ruled out by Theorem 8, 2. If :math:`\gamma \ge a` then :math:`V < V_a`, by Theorem 6, 1. What is left is :math:`\gamma < a` with :math:`\beta < 1`, so that :math:`V_T < V < V_a` by Theorem 6, or
+:math:`V < V_a`, its skewness is below that of :math:`P_h` by part 1; and below that of the Weibull with the offset :math:`x_{(1)}`, if that has the mean and the variance, by Theorem 7, 2, as :math:`\beta_1 < \beta_2 < 1` is ruled out by Theorem 8, 2 for :math:`\gamma \ge a`, and by :math:`\beta \ge 1` else. If :math:`\gamma \ge a` then :math:`V < V_a`, by Theorem 6, 1. What is left is :math:`\gamma < a` with :math:`\beta < 1`, so that :math:`V_T < V < V_a` by Theorem 6, or
 with :math:`\beta \ge 1` and :math:`V_a \le V \le V_T`. With :math:`\beta = 1` the law is :math:`T` with :math:`c < 0`, so its mean is before the middle of the window and :math:`V = V_T < V_a`, which is not
 left. So it is part 2.
 
