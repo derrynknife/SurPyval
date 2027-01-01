@@ -3,6 +3,14 @@
 The Moments of an Offset Weibull Seen Through Windows
 =====================================================
 
+.. What Lean has, written by scripts/proof_record.py: edit LEAN in
+   surpyval/utils/theorems.py
+
+**Checked by Lean:** every theorem of this page. :doc:`/What Is Proven` says what that
+means.
+
+.. (the end of what Lean has)
+
 *In plain words.* A unit that came under observation late (``tl``), or that would not be in the data had it
 failed later (``tr``), was seen through a window. The fit by moments (``how="MOM"``) of a Weibull with an
 offset asks for the one whose ages, each given its window, have the mean, the spread and the skewness of

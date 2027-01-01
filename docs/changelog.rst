@@ -162,10 +162,12 @@ v0.37 (unreleased)
   warning. Ages with the moments of an
   ``Exponential`` are now refused, as every offset before the window fits them equally well.
   Where there is none the fit says why, as that the ages are spread wider than those of any
-  offset ``Weibull`` with their mean in the window, in a fraction of a second and not after half a minute.
+  offset ``Weibull`` with their mean in the window, in a fraction of a second and not after half
+  a minute.
 - **A Weibull by spacings, moments and least squares is proven.** Lean has checked which
   data have a best ``Weibull`` by ``how="MPS"``, ``"MOM"`` and ``"MSE"``, and by ``"MPS"``
-  with an offset; :doc:`What Is Proven` has the details.
+  and ``"MSE"`` with an offset; and how many answers there can be by ``"MOM"`` with an offset.
+  :doc:`What Is Proven` has the details.
 - ``how="MPS"`` with ``offset=True`` says what two ages of failure can tell. Where no unit is
   known to have failed between two ages later than the first one, ``maximum_check()`` said
   "not known". It now says whether a farther or a nearer offset always fits better, or many

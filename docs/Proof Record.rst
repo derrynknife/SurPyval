@@ -3905,16 +3905,16 @@ Other measures
    * - Weibull, with ``how="MOM"`` and windows
      - Failures, with one window for all the units or one of its own for each, and no window inside another (a start and an end both no earlier, for one unit than for the next), with no offset and no parameter held
      - MOM
-     - Exact condition, *worked out, not checked by Lean*: :doc:`Theorem 38 </proofs/other_measures>`
-     - One, *worked out, not checked by Lean*: :doc:`Theorem 37 </proofs/other_measures>`
+     - Exact condition, *proven*: :doc:`Theorem 38 </proofs/other_measures>`
+     - One, *proven*: :doc:`Theorem 37 </proofs/other_measures>`
      - Open
      - At the fit, *argued*
      - ``univariate/parametric/fitters/moments_in_windows.py``
    * - Exponential, Rayleigh, with ``how="MOM"`` and windows
      - Failures, with any window for each unit, and no offset
      - MOM
-     - Exact condition, *worked out, not checked by Lean*: :doc:`Theorem 39 </proofs/other_measures>`
-     - One, *worked out, not checked by Lean*: :doc:`Theorem 39 </proofs/other_measures>`
+     - Exact condition, *proven*: :doc:`Theorem 39 </proofs/other_measures>`
+     - One, *proven*: :doc:`Theorem 39 </proofs/other_measures>`
      - Open
      - At the fit, *argued*
      - ``univariate/parametric/fitters/moments_in_windows.py``
@@ -3937,16 +3937,16 @@ Other measures
    * - Weibull, with ``how="MOM"``, an offset and one late entry
      - Failures, with one late entry for all the units, no end and no parameter held
      - MOM
-     - Exact condition, *worked out, not checked by Lean*: :doc:`Theorem 4 </proofs/moments_offset_windows>`
-     - At most 2, but for ages with the moments of an Exponential, which are refused, *worked out, not checked by Lean*: :doc:`Theorem 8 </proofs/moments_offset_windows>`
+     - Exact condition, *proven*: :doc:`Theorem 4 </proofs/moments_offset_windows>`
+     - At most 2, but for ages with the moments of an Exponential, which are refused, *proven*: :doc:`Theorem 8 </proofs/moments_offset_windows>`
      - Open
      - At the fit, *argued*
      - ``univariate/parametric/fitters/moments_offset_windows.py``, :doc:`Parametric Estimation`
    * - Weibull, with ``how="MOM"``, an offset and one window with an end
      - Failures, with one right truncation for all the units, and one late entry for all or none, and no parameter held
      - MOM
-     - None on some data, *worked out, not checked by Lean*: :doc:`Theorem 9 </proofs/moments_offset_windows>`
-     - At most 2, but for ages with the moments of an Exponential, which are refused, *worked out, not checked by Lean*: :doc:`Theorem 8 </proofs/moments_offset_windows>`
+     - None on some data, *proven*: :doc:`Theorem 9 </proofs/moments_offset_windows>`
+     - At most 2, but for ages with the moments of an Exponential, which are refused, *proven*: :doc:`Theorem 8 </proofs/moments_offset_windows>`
      - Open
      - At the fit, *argued* (Where an offset was found with the moments)
      - ``univariate/parametric/fitters/moments_offset_windows.py``, :doc:`Parametric Estimation`
@@ -3956,7 +3956,7 @@ Other measures
      - Open
      - Open
      - Open
-     - At the fit, *worked out, not checked by Lean*: :doc:`Theorem 5 </proofs/moments_offset_windows>` (Where an offset was found with the moments)
+     - At the fit, *proven*: :doc:`Theorem 5 </proofs/moments_offset_windows>` (Where an offset was found with the moments)
      - ``univariate/parametric/fitters/moments_offset_windows.py``, :doc:`Parametric Estimation`
    * - The other fits with ``how="MOM"``
      - Other families, also in windows, and a fixed parameter; and a Weibull where one window lies inside another (that there is an answer is mostly known)
@@ -4264,13 +4264,13 @@ Other measures
 
 - **Weibull, with how="MOM" and windows** (Failures, with one window for all the units or one of its own for each, and no window inside another (a start and an end both no earlier, for one unit than for the next), with no offset and no parameter held)
 
-  - *Exactly when:* (*worked out, not checked by Lean*: :doc:`Theorem 38 </proofs/other_measures>`) The ages are less spread than those of every law that the Weibull tends to as its shape goes to 0, a power law of the age over the windows: their mean square is below the one that such a law with their mean has. With one late entry for all the units that is a formula of the mean, and so with one end. Ages all at the first failure, or all at the ends of their windows, have none.
+  - *Exactly when:* (*proven*: :doc:`Theorem 38 </proofs/other_measures>`) The ages are less spread than those of every law that the Weibull tends to as its shape goes to 0, a power law of the age over the windows: their mean square is below the one that such a law with their mean has. With one late entry for all the units that is a formula of the mean, and so with one end. Ages all at the first failure, or all at the ends of their windows, have none.
   - *Just enough:* ``sp.Weibull.fit([5.1, 5.3, 6, 9], how="MOM", tl=5)``
   - *Just short:* ``sp.Weibull.fit([5.1, 5.2, 5.6, 9], how="MOM", tl=5)``
 
 - **Exponential, Rayleigh, with how="MOM" and windows** (Failures, with any window for each unit, and no offset)
 
-  - *Exactly when:* (*worked out, not checked by Lean*: :doc:`Theorem 39 </proofs/other_measures>`) The mean of the ages is below that of the law that the family tends to as its scale grows: over its window one that is even (Exponential), or that rises with the age (Rayleigh). So it is if some window has no end.
+  - *Exactly when:* (*proven*: :doc:`Theorem 39 </proofs/other_measures>`) The mean of the ages is below that of the law that the family tends to as its scale grows: over its window one that is even (Exponential), or that rises with the age (Rayleigh). So it is if some window has no end.
   - *Just enough:* ``sp.Exponential.fit([4, 5, 5.9], how="MOM", tr=10)``
   - *Just short:* ``sp.Exponential.fit([4, 5, 6.1], how="MOM", tr=10)``
 
@@ -4288,13 +4288,13 @@ Other measures
 
 - **Weibull, with how="MOM", an offset and one late entry** (Failures, with one late entry for all the units, no end and no parameter held)
 
-  - *Exactly when:* (*worked out, not checked by Lean*: :doc:`Theorem 4 </proofs/moments_offset_windows>`) Two numbers of the time since the entry decide: its standard deviation over its mean, and its skewness. An offset Weibull that starts before the entry has the moments if the skewness is between that of the Weibull that starts at the entry with the same first number and that of a limit with it: a Gumbel law seen from some age on if the first number is below 1, and a Lomax law if it is above. One that starts at the entry or later has them if the skewness is no less than that of the Weibull that starts at the entry, and the offset that this gives is before the first failure. One of the two has to be so. Ages with the moments of an Exponential fit every offset before the entry, and are refused.
+  - *Exactly when:* (*proven*: :doc:`Theorem 4 </proofs/moments_offset_windows>`) Two numbers of the time since the entry decide: its standard deviation over its mean, and its skewness. An offset Weibull that starts before the entry has the moments if the skewness is between that of the Weibull that starts at the entry with the same first number and that of a limit with it: a Gumbel law seen from some age on if the first number is below 1, and a Lomax law if it is above. One that starts at the entry or later has them if the skewness is no less than that of the Weibull that starts at the entry, and the offset that this gives is before the first failure. One of the two has to be so. Ages with the moments of an Exponential fit every offset before the entry, and are refused.
   - *Just enough:* ``sp.Weibull.fit([12, 13, 15, 16, 17, 20], how="MOM", tl=10, offset=True)``
   - *Just short:* ``sp.Weibull.fit([14, 19, 20, 21, 22], how="MOM", tl=10, offset=True)``
 
 - **Weibull, with how="MOM", an offset and one window with an end** (Failures, with one right truncation for all the units, and one late entry for all or none, and no parameter held)
 
-  - *There is none where:* (*worked out, not checked by Lean*: :doc:`Theorem 9 </proofs/moments_offset_windows>`) The ages are spread wider than in any offset Weibull with their mean, or skewed further to one side than in any with their mean and spread: the widest law in the window gives the first number; the Gumbel law there, or the Weibull that starts with the window if the ages are spread wider than in an Exponential, the lowest skewness; and power laws there the highest.
+  - *There is none where:* (*proven*: :doc:`Theorem 9 </proofs/moments_offset_windows>`) The ages are spread wider than in any offset Weibull with their mean, or skewed further to one side than in any with their mean and spread: the widest law in the window gives the first number; the Gumbel law there, or the Weibull that starts with the window if the ages are spread wider than in an Exponential, the lowest skewness; and power laws there the highest.
 
 - **The other fits with how="MOM"** (Other families, also in windows, and a fixed parameter; and a Weibull where one window lies inside another (that there is an answer is mostly known))
 
@@ -4411,6 +4411,31 @@ Other measures
 
   - *Is there a best answer?* ``moments_fit_iff``
   - *How many peaks?* ``moments_fit_iff``, ``one_weibull_by_moments``
+
+- **Weibull, with how="MOM" and windows** (Failures, with one window for all the units or one of its own for each, and no window inside another (a start and an end both no earlier, for one unit than for the next), with no offset and no parameter held)
+
+  - *Is there a best answer?* ``answer``, ``one_window``, ``late_entry``, ``common_end``
+  - *How many peaks?* ``one_answer``
+
+- **Exponential, Rayleigh, with how="MOM" and windows** (Failures, with any window for each unit, and no offset)
+
+  - *Is there a best answer?* ``shape_held``
+  - *How many peaks?* ``shape_held``
+
+- **Weibull, with how="MOM", an offset and one late entry** (Failures, with one late entry for all the units, no end and no parameter held)
+
+  - *Is there a best answer?* ``low_answers``, ``high_answers``, ``after_answers``, ``entry_one``
+  - *How many peaks?* ``two_at_most``
+
+- **Weibull, with how="MOM", an offset and one window with an end** (Failures, with one right truncation for all the units, and one late entry for all or none, and no parameter held)
+
+  - *Is there a best answer?* ``none_too_wide``, ``none_below_gumbel``, ``none_below_start``, ``none_over_bounds``
+  - *How many peaks?* ``two_at_most``
+  - *Which data have none?* ``none_too_wide``, ``none_below_gumbel``, ``none_below_start``, ``none_over_bounds``
+
+- **Weibull, with how="MOM", an offset and windows of their own** (Failures, with a window of its own for each unit, and no parameter held)
+
+  - *Is the fit in hand it?* ``answer_by_third``
 
 - **Every family with how="MPP", without an offset** (Any that it takes)
 

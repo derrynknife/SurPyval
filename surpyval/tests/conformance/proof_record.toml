@@ -7625,6 +7625,10 @@ peaks = "one"
 existence = ["proofs/other_measures: Theorem 38"]
 peaks = ["proofs/other_measures: Theorem 37"]
 
+[row.lean]
+existence = ["answer", "one_window", "late_entry", "common_end"]
+peaks = ["one_answer"]
+
 [[row]]
 section = "Other measures"
 models = "Exponential, Rayleigh, with ``how=\"MOM\"`` and windows"
@@ -7650,6 +7654,10 @@ peaks = "one"
 [row.proofs]
 existence = ["proofs/other_measures: Theorem 39"]
 peaks = ["proofs/other_measures: Theorem 39"]
+
+[row.lean]
+existence = ["shape_held"]
+peaks = ["shape_held"]
 
 [[row]]
 section = "Other measures"
@@ -7729,6 +7737,10 @@ peaks_on = "but for ages with the moments of an Exponential, which are refused"
 existence = ["proofs/moments_offset_windows: Theorem 4"]
 peaks = ["proofs/moments_offset_windows: Theorem 8"]
 
+[row.lean]
+existence = ["low_answers", "high_answers", "after_answers", "entry_one"]
+peaks = ["two_at_most"]
+
 [[row]]
 section = "Other measures"
 models = "Weibull, with ``how=\"MOM\"``, an offset and one window with an end"
@@ -7750,6 +7762,11 @@ existence = ["proofs/moments_offset_windows: Theorem 9"]
 none = ["proofs/moments_offset_windows: Theorem 9"]
 peaks = ["proofs/moments_offset_windows: Theorem 8"]
 
+[row.lean]
+existence = ["none_too_wide", "none_below_gumbel", "none_below_start", "none_over_bounds"]
+none = ["none_too_wide", "none_below_gumbel", "none_below_start", "none_over_bounds"]
+peaks = ["two_at_most"]
+
 [[row]]
 section = "Other measures"
 models = "Weibull, with ``how=\"MOM\"``, an offset and windows of their own"
@@ -7765,6 +7782,9 @@ examples = [
 
 [row.proofs]
 fit = ["proofs/moments_offset_windows: Theorem 5"]
+
+[row.lean]
+fit = ["answer_by_third"]
 
 [[row]]
 section = "Other measures"

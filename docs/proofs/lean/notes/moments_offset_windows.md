@@ -1,6 +1,6 @@
 # moments_offset_windows.rst: the moments of an offset Weibull seen through windows
 
-Read: not yet
+Read: READY at 43ce1e6f16cd27c5baf592d7e287ab8b307dae30
 
 Theorems 1 to 9, whole. All of it is about exact numbers: nothing here covers rounding, or shows that the package's look along the offsets finds every answer. How many answers there can be with more than one window is
 not proven here either; nor that there is one where Theorem 9 does not say that there is none, or that there is a Gumbel, a Weibull or a law of its part 2 with the mean and the variance of any ages. The list of Theorem 9
