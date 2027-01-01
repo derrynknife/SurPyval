@@ -59,7 +59,7 @@ _READ = {
     "proofs/offsets_mixtures": (
         "1-18, 2a, 7a, 7b, 8a, 9a, 9b, 10a, 10b, 11a, 11b"
     ),
-    "proofs/other_measures": "1-36; Lemma A, B, C, D",
+    "proofs/other_measures": "1-35; Lemma A, B, C, D",
     "proofs/ph_one_curve": (
         "1-10, 2a, 5a, 6a, 7a, 7b, 8a; Lemma 1-3; Corollary 1, 1a, 2"
     ),

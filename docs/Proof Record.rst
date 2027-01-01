@@ -4116,7 +4116,7 @@ Other measures
 
   - *Exactly when:* (*worked out, not checked by Lean*: :doc:`Theorem 35 </proofs/other_measures>`) Some member is at least as near the plotted points as each law that the family tends to: a step at one age, the same hazard at every age (at every log age for the Weibull), and a chance of failure, given the window, that rises as the exponential of the age (as a power of it for the Weibull). For the GumbelLEV these are of the ages turned round. The fit is compared with all of them.
   - *Just enough:* ``sp.Weibull.fit([4.5, 5, 5.2], how="MSE", tl=3.9, tr=6.1)``
-  - *Just short:* ``sp.Weibull.fit([4, 5, 6], how="MSE", tl=3.9, tr=6.1)``
+  - *Just short:* ``sp.Weibull.fit([4, 5, 6], how="MSE", tl=3.9, tr=6.1)``, ``sp.Weibull.fit(X, c=C, how="MSE", tl=[x / 2 for x in X])``
 
 - **Exponential, Rayleigh, with how="MSE" and windows** (One window for all the units or one of its own for each, any censored units, where Turnbull's estimate settles the plotted chances, with no offset and no parameter held)
 
