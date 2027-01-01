@@ -1034,6 +1034,22 @@ One sample, with an option
      - No, *worked out, not checked by Lean*: :doc:`Theorem 5 </proofs/offsets_mixtures>`
      - On request, the best of all offset Weibulls with a shape (beta) of 1 or more: whether the fit is that, where a peak with a shape of 1 or more is shown. (With a shape below 1 the likelihood has no highest point.) With the option solve=True the fit asks for it itself, *proven*: :doc:`Theorem 8 </proofs/offsets_mixtures>`, :doc:`Theorem 8a </proofs/offsets_mixtures>`, :doc:`Theorem 9 </proofs/offsets_mixtures>`, :doc:`Theorem 9a </proofs/offsets_mixtures>`, :doc:`Theorem 10a </proofs/offsets_mixtures>`, :doc:`Theorem 11 </proofs/offsets_mixtures>`, :doc:`Theorem 11a </proofs/offsets_mixtures>`, :doc:`Theorem 11b </proofs/offsets_mixtures>` (a peak: for a peak with a shape of 1 or more. Those with a shape below 1 are not counted)
      - ``univariate/parametric/fitters/no_ceiling.py``, ``univariate/parametric/fitters/offset_verdict.py``, ``univariate/parametric/fitters/offset_shapes.py``, ``univariate/parametric/fitters/offset_profile.py``, ``univariate/parametric/fitters/offset_cells.py``, ``univariate/parametric/fitters/offset_late.py``, :doc:`Parametric Estimation`
+   * - With an offset: Weibull
+     - With right truncation, or late entry beside ranges or units found failed; no unit known to have failed before the first failure at a known age
+     - Likelihood
+     - None on some data, *argued*
+     - Open
+     - No, *worked out, not checked by Lean*: :doc:`Theorem 5 </proofs/offsets_mixtures>`
+     - On request, the best of all offset Weibulls with a shape (beta) of 1 or more: whether the fit is that, or which limit is more likely than all of them: a Gumbel, an Exponential from the first failure on, or a law within the windows that is left as the scale runs off. It says so where the data are not settled. (With a shape below 1 the likelihood has no highest point.), *proven*: :doc:`Theorem 11c </proofs/offsets_mixtures>`, :doc:`Theorem 11d </proofs/offsets_mixtures>`, :doc:`Theorem 11e </proofs/offsets_mixtures>`, :doc:`Theorem 11f </proofs/offsets_mixtures>`, :doc:`Theorem 11g </proofs/offsets_mixtures>`, :doc:`Theorem 11h </proofs/offsets_mixtures>`
+     - ``univariate/parametric/fitters/no_ceiling.py``, ``univariate/parametric/fitters/offset_verdict.py``, ``univariate/parametric/fitters/offset_windows.py``, ``univariate/parametric/fitters/offset_windows_edges.py``, ``univariate/parametric/fitters/offset_windows_best.py``, :doc:`Parametric Estimation`
+   * - With an offset: Weibull
+     - With right truncation or late entry, and a unit known to have failed before the first failure at a known age, as on inspection data
+     - Likelihood
+     - Open
+     - Open
+     - Open
+     - On request, the best of all offset Weibulls with a shape (beta) of 1 or more: whether the fit is that, or which limit is more likely than all of them: a Gumbel, an Exponential from the first known age on, or a law within the windows that is left as the scale runs off. It says so where the data are not settled. Of shapes below 1 nothing is said, *proven*: :doc:`Theorem 11c </proofs/offsets_mixtures>`, :doc:`Theorem 11d </proofs/offsets_mixtures>`, :doc:`Theorem 11e </proofs/offsets_mixtures>`, :doc:`Theorem 11f </proofs/offsets_mixtures>`, :doc:`Theorem 11g </proofs/offsets_mixtures>`, :doc:`Theorem 11h </proofs/offsets_mixtures>`
+     - ``univariate/parametric/fitters/offset_verdict.py``, ``univariate/parametric/fitters/offset_windows.py``, ``univariate/parametric/fitters/offset_windows_edges.py``, ``univariate/parametric/fitters/offset_windows_best.py``, :doc:`Parametric Estimation`
    * - With an offset: LogLogistic, LogNormal
      - Without windows, any censoring
      - Likelihood
@@ -1238,6 +1254,17 @@ One sample, with an option
   - *Rounding:* the numbers that the fit's ceiling rests on are enclosed by interval arithmetic.
   - *Still refused by a count:* those whose peaks are not settled, or that have none with a shape of 1 or more
 
+- **With an offset: Weibull** (With right truncation, or late entry beside ranges or units found failed; no unit known to have failed before the first failure at a known age)
+
+  - *There is none where:* (*proven*: :doc:`Theorem 5 </proofs/offsets_mixtures>`) There is none on any such data: the first failure is at a known age.
+  - *Rounding:* the numbers that the fit's ceiling rests on are enclosed by interval arithmetic.
+  - *Still refused by a count:* all
+
+- **With an offset: Weibull** (With right truncation or late entry, and a unit known to have failed before the first failure at a known age, as on inspection data)
+
+  - *Rounding:* the numbers that the fit's ceiling rests on are enclosed by interval arithmetic.
+  - *Still refused by a count:* all
+
 - **With an offset: LogLogistic, LogNormal** (Without windows, any censoring)
 
   - *There is none where:* (*worked out, not checked by Lean*: :doc:`Theorem 5 </proofs/offsets_mixtures>`) The first failure is at a known age, and no unit is known to have failed by then. Where that is not so, nothing is known. For a peak: hold the offset at a value and fit the rest. There is a peak exactly where, at some offset before the first failure, that likelihood changes from rising to falling as the offset is moved later. That is exact, and worked out for the data: no simpler rule is known. Data shown to leave none are refused, after a search that ended without a peak.
@@ -1326,6 +1353,15 @@ One sample, with an option
 
   - *Is the fit in hand it?* ``late_peaks_found``, ``late_fit_guaranteed``, ``late_fit_within``
   - *Which data have none?* ``offset_no_limit``
+
+- **With an offset: Weibull** (With right truncation, or late entry beside ranges or units found failed; no unit known to have failed before the first failure at a known age)
+
+  - *Is the fit in hand it?* ``best_by_cells_all_within``, ``settled_large``, ``settled_cell_ceiling``, ``settled_cell_falling``, ``settled_cell_steps``, ``settled_rate_ceiling``, ``settled_rate_falling``, ``settled_rate_steps``, ``settled_late_ceiling``, ``settled_late_falling``, ``settled_late_steps``, ``settled_corner_sum``, ``gumbel_edge``, ``exponential_edge``, ``power_edge``, ``growth_edge``, ``level_edge``, ``edge_within``
+  - *Which data have none?* ``offset_no_limit``
+
+- **With an offset: Weibull** (With right truncation or late entry, and a unit known to have failed before the first failure at a known age, as on inspection data)
+
+  - *Is the fit in hand it?* ``best_by_cells_all_within``, ``settled_large``, ``settled_cell_ceiling``, ``settled_cell_falling``, ``settled_cell_steps``, ``settled_rate_ceiling``, ``settled_rate_falling``, ``settled_rate_steps``, ``settled_late_ceiling``, ``settled_late_falling``, ``settled_late_steps``, ``settled_corner_sum``, ``gumbel_edge``, ``exponential_edge``, ``power_edge``, ``growth_edge``, ``level_edge``, ``edge_within``
 
 Parametric regression
 ---------------------
