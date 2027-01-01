@@ -142,7 +142,7 @@ v0.37 (unreleased)
   Where there are ages at which no unit was under observation the units fall into groups,
   each with a curve of its own, and the fit goes through them all. For a ``Weibull``,
   ``Exponential``, ``Rayleigh``, ``Gumbel`` or ``GumbelLEV`` every other one is looked at
-  too, mostly in 0.2 to 1 s: ``maximum_check()`` says how much closer any could be, and
+  too, mostly in under a second: ``maximum_check()`` says how much closer any could be, and
   where there is no closest one the fit warns and says what it runs towards. Data that do not
   settle the non-parametric curve are refused, and so are data whose every failure is at the
   end of its window, which every distribution is as close to.
