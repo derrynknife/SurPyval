@@ -6960,6 +6960,19 @@ The rows of 2026-10-29 and 2026-10-30 that were still proposed were reviewed by 
 | Data whose every failure is at the end of its window are refused. | delegated | All units of a window have failed by its end whatever the law, so every law is as near, and the start of the search was returned. | done |
 | Least squares without truncation is as it was. | proposed | | done |
 
+
+### Turnbull with no best curve, or many (1 Jan 2027)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| `Turnbull.fit` refuses truncated data with no best curve. With many it warns and gives one. Where it is not settled it warns. | maintainer (#2554) | A likelihood with no finite maximum is refused where the data show it (principle 13). A curve that is one of many still has sound parts. | done |
+| `how="MPP"` with the Turnbull heuristic refuses data with no best curve and with many, and names `how="MLE"`. Where it is not settled it warns. | maintainer (#2554) | Its line goes through every point, so it would depend on where a search stopped. | done |
+| The many best curves are found at the maximum, by the products of the curve's steps that the likelihood depends on (Theorem 43 of `docs/proofs/nonparametric.rst`). It is called worked out, not proven. | delegated | The counts can decide it (Theorem 26 (iii)), so the data's structure alone cannot. Lean has not checked the theorem. | done |
+| With windows closed on both sides and censored rows, a curve with others as likely is called "undetermined" where it is not known to be the best. | delegated | Another peak can be higher, and have no others. | done |
+| A Turnbull curve that stands between the data and something else (the leaf of a tree, the points beside a model's residuals, a plot of a fitted model) is still drawn where there is no best one. | proposed | A forest must not stop at one leaf, and the fitted model is not made from the curve. | done |
+| The rule for many best curves has no least size. In samples of some hundreds of units with late entry and inspections about one in five has a free part, and mostly it is the place of one step at one time: the survival there is free by 0.001 to 0.02. `how="MPP"` refuses these too. `solve=True` is to show the range that the best curves allow instead, in the release after 0.37. | maintainer (1 Jan 2027) | No cut-off has to be chosen: the range itself says whether the free part matters. | done; `solve=True` to follow |
+| The default heuristic of `how="MPP"` is not checked, though on failures and running units with late entry it goes through the same curve. | open to the maintainer | The issue is about the Turnbull heuristic. | open |
+| The bootstrap leaves out the look for other curves. | delegated | Only the curve is used, and the look takes time. | done |
 ### A higher peak of a fit with an offset (1 Jan 2027)
 
 | Decision | By | Reason | Status |

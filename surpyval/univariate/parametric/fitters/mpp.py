@@ -306,6 +306,31 @@ def _refuse_a_level_plot(model: "Parametric") -> None:
         )
 
 
+def _refuse_an_unsettled_curve(model: "Parametric") -> None:
+    """Refuse a plot through Turnbull's estimate (``heuristic="Turnbull"``) of
+    data that settle no such curve: there is none that is the best, or many
+    are, and the line would be drawn through the one at which a search
+    stopped. (Asked of the curve that maximises the likelihood, which the
+    ``turnbull_estimator`` starts from.)"""
+    from surpyval.univariate.nonparametric.turnbull import curve_fault
+
+    info = model.fitting_info
+    asked = info.get("heuristic_asked", info["heuristic"])
+    if asked != "Turnbull" or _STARTING_POINT.get():
+        return
+    fault = curve_fault(*_ranked(model))
+    if fault is None:
+        return
+    exists, why = fault
+    what = "no best curve" if not exists else "many best curves"
+    raise (ValueError if exists else NoFiniteMaximumError)(
+        "Probability plotting with heuristic='Turnbull' draws its line "
+        f"through Turnbull's estimate, and there "
+        f"{'are' if exists else 'is'} {what} for these data: {why}. Use "
+        "how='MLE', which needs no such curve."
+    )
+
+
 def mpp(model: "Parametric") -> dict[str, Any]:
     """
     MPP: Method of Probability Plotting
@@ -323,6 +348,7 @@ def mpp(model: "Parametric") -> dict[str, Any]:
     rr = model.fitting_info["rr"]
 
     check_option("rr", rr, ("x", "y"))
+    _refuse_an_unsettled_curve(model)
     _refuse_a_level_plot(model)
 
     if hasattr(dist, "mpp"):

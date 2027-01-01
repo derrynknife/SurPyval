@@ -38,6 +38,7 @@ from surpyval.tests.properties.common import (
     quietly,
     step_log_likelihood,
 )
+from surpyval.utils.no_maximum import NoFiniteMaximumError, fit_anyway
 
 KM_FAMILY = ("KaplanMeier", "NelsonAalen", "FlemingHarrington")
 ESTIMATORS = KM_FAMILY + ("Turnbull",)
@@ -54,7 +55,17 @@ def _data(name):
 
 
 def _fit(name, data, **kw):
-    return quietly(getattr(sp, name).fit, **data, **kw)
+    """The fit, also of data that have no best curve: ``Turnbull`` refuses
+    those and no others (#2554)."""
+    fit = getattr(sp, name).fit
+    with fit_anyway():
+        model = quietly(fit, **data, **kw)
+    if name == "Turnbull" and model.npmle == "does not exist":
+        with pytest.raises(NoFiniteMaximumError, match="has no maximum"):
+            quietly(fit, **data, **kw)
+    elif name == "Turnbull":
+        quietly(fit, **data, **kw)
+    return model
 
 
 def _check_curve(case, model, x):

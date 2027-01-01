@@ -1217,6 +1217,9 @@ turnbull_estimator, hr, solve
         tl, tr = self._clamp_truncation_to_support(t, offset)
 
         # Validate inputs
+        from ..nonparametric._heuristics import canonical_heuristic
+
+        asked = canonical_heuristic(heuristic)
         heuristic = self._validate_fit_inputs(
             surv_data,
             how,
@@ -1238,7 +1241,7 @@ turnbull_estimator, hr, solve
         model.hr = hr
         model.surv_data = surv_data
         self._check_fixed_and_init(model, fixed, init, how)
-        fitting_info: dict = {}
+        fitting_info: dict = {"heuristic_asked": asked} if how == "MPP" else {}
 
         # An exact analytic MLE, where one exists for this distribution and
         # this data, is attempted *before* the initial guess and bounds

@@ -14,11 +14,14 @@ from surpyval.univariate.nonparametric._npmle_proof import Rows
 from surpyval.univariate.nonparametric._other_bests import (
     _by_the_steps,
     _joined_for_good,
+    at_the_best,
     falls_apart,
     on_held_pieces,
     only_one,
 )
 from surpyval.univariate.nonparametric._turnbull_npmle import npmle_existence
+from surpyval.univariate.nonparametric.turnbull import _not_settled
+from surpyval.utils.no_maximum import fit_anyway
 
 INF = np.inf
 KM = dict(turnbull_estimator="Kaplan-Meier")
@@ -63,14 +66,19 @@ def _likelihood(rows, p):
 
 def _together(rows):
     """Numbers of the pieces, the same for those that the same rows hold, of
-    the rows that say something."""
-    says = (rows.lo > rows.wl) | (rows.hi < rows.wh)
+    the rows that say something: whose window holds a piece that is not in
+    their support and is in that of another of them."""
     at = np.arange(rows.K)
-    held = [
-        (a <= at) & (at <= b)
+    S, W = (
+        (lo[:, None] <= at) & (at <= hi[:, None])
         for lo, hi in ((rows.lo, rows.hi), (rows.wl, rows.wh))
-        for a, b in zip(lo[says], hi[says])
-    ]
+    )
+    says = np.ones(len(S), dtype=bool)
+    while not np.array_equal(
+        now := says & np.any(W & ~S & S[says].any(axis=0), axis=1), says
+    ):
+        says = now
+    held = [*S[says], *W[says]]
     if not held:
         return np.zeros(rows.K, dtype=int)
     which = np.unique(np.array(held), axis=1, return_inverse=True)[1]
@@ -87,9 +95,10 @@ def _samples(seed, many, K, m, kind):
         n = rng.integers(1, 5, m)
         with warnings.catch_warnings(record=True) as said:
             warnings.simplefilter("always")
-            model = sp.Turnbull.fit(
-                xl=a, xr=b + 1, c=[2] * m, n=n, tl=wl, tr=wh + 1, **KM
-            )
+            with fit_anyway():
+                model = sp.Turnbull.fit(
+                    xl=a, xr=b + 1, c=[2] * m, n=n, tl=wl, tr=wh + 1, **KM
+                )
         rows = on_held_pieces(a, b, wl, wh, n, K)
         held = np.zeros(K, dtype=bool)
         for first, last in zip(a, b):
@@ -145,8 +154,8 @@ def test_what_is_said_of_others_is_so(seed, many, K, m, kind):
             assert _likelihood(rows, other) == pytest.approx(
                 _likelihood(rows, p), abs=1e-6
             )
-        if model.npmle == "exists" and only_one(rows):
-            only += 1
+        if model.npmle == "exists" and model.maximum != "unverified":
+            only += only_one(rows)
             # (but for where in an interval the mass is)
             step = np.bincount(_together(rows), _level(rows, p))
             assert np.max(np.abs(step)) < 1e-5
@@ -180,14 +189,14 @@ def test_ordinary_data_are_not_warned_of():
 def test_what_maximum_check_says_of_others():
     """Theorem 5; Theorem 26, whose three units have many best curves when
     each is there once, and one when the second is there twice."""
-    other = "another curve is as likely"
     why = sp.Turnbull.fit([[1, 3], [2, 5]], **KM).maximum_check().why
     assert "no other is as likely" in why
     data = dict(x=[[0, 2], [1, 3], [2, 3]], c=[2] * 3, tl=[0, 0, 1], tr=3)
-    why = sp.Turnbull.fit(**data, **KM).maximum_check().why
-    assert other in why
+    with pytest.warns(UserWarning, match="is not unique"):
+        why = sp.Turnbull.fit(**data, **KM).maximum_check().why
+    assert "it is not the only one (by Theorem 43" in why
     why = sp.Turnbull.fit(**data, n=[1, 2, 1], **KM).maximum_check().why
-    assert other in why or "no other is as likely" in why
+    assert "no other is as likely" in why
     late = sp.Turnbull.fit([3, 5, 6], tl=[0, 2, 3], **KM)
     assert "no other is as likely" in late.maximum_check().why
 
@@ -245,3 +254,125 @@ def test_the_quick_look_never_hides_what_the_steps_show(seed):
             looked += 1
             assert not _by_the_steps(rows)
     assert looked > 100
+
+
+#: Issue #2554. 55 units watched from 0, 82 from 4 and 68 from 7.5: the data
+#: fix S(12.5), S(6.5) / S(4) and S(8.5) / S(7.5), and nothing else
+B = dict(
+    x=[12.5, 12.5, [4, 6.5], 6.5, [7.5, 8.5], 8.5],
+    c=[-1, 1, 2, 1, 2, 1],
+    n=[50, 5, 12, 70, 12, 56],
+    tl=[0, 0, 4, 4, 7.5, 7.5],
+)
+
+
+@pytest.mark.parametrize("backwards", [False, True])
+@pytest.mark.parametrize("estimator", ["Kaplan-Meier", "Fleming-Harrington"])
+def test_issue_2554_shares_alone_are_not_a_curve(backwards, estimator):
+    data = dict(B)
+    if backwards:
+        # (time read from 20 down: late entry is then right truncation)
+        x = [[20 - np.max(v), 20 - np.min(v)] for v in B["x"]]
+        data["x"] = x = [v[0] if v[0] == v[1] else v for v in x]
+        data["c"] = [1, -1, 2, -1, 2, -1]
+        data["tr"] = [20 - v for v in data.pop("tl")]
+    with pytest.warns(UserWarning, match="is not unique") as caught:
+        model = sp.Turnbull.fit(**data, turnbull_estimator=estimator)
+    assert model.npmle == "not unique"
+    times = "11.5, 12.5, 13.5 and 16" if backwards else "4, 6.5, 7.5 and 8.5"
+    assert f"at t = {times} can be changed" in str(caught[0].message)
+    if estimator == "Kaplan-Meier":
+        assert model.maximum == "verified" and model.maximum_exists is True
+        why = model.maximum_check().why
+        assert "it is not the only one (by Theorem 43, which Lean" in why
+        if not backwards:
+            # The EM does not stop early: the three shares are the best ones.
+            # (The default curve is worked out from it, and differs a little.)
+            s = model.sf([4, 6.5, 7.5, 8.5, 12.5])
+            shares = [s[1] / s[0], s[3] / s[2], s[4]]
+            best = [70 / 82, 56 / 68, 5 / 55]
+            np.testing.assert_allclose(shares, best, atol=1e-6)
+
+
+def test_the_counts_can_decide():
+    """Theorem 26 (iii): one failed by 2, one running at 1, and one watched
+    from 1 and running at 2; or two running at 1."""
+    data = dict(x=[2, 1, 2], c=[-1, 1, 1], tl=[0, 0, 1])
+    with pytest.warns(UserWarning, match="survival at t = 1 can be changed"):
+        assert sp.Turnbull.fit(**data, **KM).npmle == "not unique"
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        model = sp.Turnbull.fit(**data, n=[1, 2, 1], **KM)
+    assert model.npmle == "exists"
+    assert "no other is as likely" in model.maximum_check().why
+
+
+def _climb(S, W, n, p, steps):
+    """The EM from each row of ``p``, written from the formula."""
+    for _ in range(steps):
+        s, w = p @ S.T, p @ W.T
+        p = p * ((n / s) @ S + (n / w) @ (1.0 - W))
+        p /= p.sum(axis=1, keepdims=True)
+    return p
+
+
+@pytest.mark.parametrize("windows", ["left", "right", "both"])
+def test_other_curves_are_found_where_searches_end_apart(windows):
+    """The verdict at the maximum against an EM from ten starts: they end at
+    one curve, or at curves that are as likely and differ. With windows on
+    one side nothing is left open."""
+    rng = np.random.default_rng([2554, len(windows)])
+    seen = dict.fromkeys(("exists", "not unique", "undetermined"), 0)
+    while sum(seen.values()) < 150:
+        K, m = int(rng.integers(3, 6)), int(rng.integers(3, 7))
+        wl, a, b, wh = np.sort(rng.integers(0, K, (m, 4)), axis=1).T
+        wh = np.full(m, K - 1) if windows == "left" else wh
+        wl = np.zeros(m, dtype=int) if windows == "right" else wl
+        b = np.where(rng.random(m) < 0.3, a, b)
+        n = rng.integers(1, 4, m).astype(float)
+        rows = on_held_pieces(a, b, wl, wh, n, K)
+        says = (rows.lo > rows.wl) | (rows.hi < rows.wh)
+        if (
+            not says.any()
+            or npmle_existence(*rows)[0] != "exists"
+            or falls_apart(rows)
+        ):
+            continue
+        at = np.arange(rows.K)
+        S = (rows.lo[:, None] <= at) & (at <= rows.hi[:, None])
+        W = (rows.wl[:, None] <= at) & (at <= rows.wh[:, None])
+        starts = rng.exponential(size=(10, rows.K)) ** 2 + 1e-3
+        ends = _climb(S * 1.0, W * 1.0, rows.n, starts, 1500)
+        high = (np.log(ends @ S.T) - np.log(ends @ W.T)) @ rows.n
+        best = high > high.max() - 1e-9 * rows.n.sum()
+        # (where a row that says something tells two neighbours apart)
+        A = np.hstack([S[says].T, W[says].T])
+        apart = np.any(A[1:] != A[:-1], axis=1)
+        fallen = np.cumsum(ends[best], axis=1)[:, :-1][:, apart]
+        spread = float(np.max(np.ptp(fallen, axis=0), initial=0.0))
+        found = at_the_best(rows, ends[0])
+        seen[found.verdict] += 1
+        if found.verdict == "exists" and found.alone:
+            assert spread < 1e-3, rows
+        elif found.verdict == "not unique":
+            assert spread > 1e-3, rows
+    assert seen["exists"] > 100 and (windows == "both") >= (
+        seen["undetermined"] > 0
+    )
+
+
+def test_what_is_not_settled_says_why():
+    """Two-sided windows: the curve has others as likely, and it is not known
+    whether another is more likely."""
+    rows = Rows(
+        *np.array(
+            [[2, 0, 1, 1, 1, 3, 0, 3], [2, 1, 4, 1, 3, 4, 2, 4]]
+            + [[1, 0, 0, 0, 0, 0, 0, 3], [4, 4, 4, 2, 3, 4, 2, 4]]
+        ),
+        np.array([10.0, 4, 10, 6, 6, 11, 6, 10]),
+        5,
+    )
+    found = at_the_best(rows, np.array([0.0, 0.28, 0.28, 0.23, 0.21]))
+    assert found.verdict == "undetermined" and found.reason == "many"
+    words = _not_settled("ridge many", (4.0, 5.0))
+    assert "survival at t = 4 and 5 can be changed" in words

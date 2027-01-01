@@ -17,6 +17,7 @@ import numpy as np
 import pytest
 
 from surpyval import Turnbull
+from surpyval.utils.no_maximum import NoFiniteMaximumError, fit_anyway
 
 ESTIMATORS = ["Nelson-Aalen", "Kaplan-Meier", "Fleming-Harrington"]
 GRID = np.array([0.5, 2.0, 4.0, 6.0, 8.0, 11.0])
@@ -332,21 +333,21 @@ def test_non_identifiable_entry_windows_are_reported():
     their own entry. The likelihood has no interior maximum, so the
     estimate is not identifiable and the EM cannot settle (#308).
 
-    The fit is returned with a warning and ``npmle`` set to "does not
-    exist", decided from the data before the EM runs (#327). The older
+    The data are refused (#2554), decided before the EM runs (#327). Where a
+    caller fits all the same, the fit is returned with a warning and ``npmle``
+    set to "does not exist". The older
     screen (mass on "exploitable" pieces above 0.9) agrees here, but it
     depended on how far the EM got.
     """
     x = np.array([2.0, 3.0, 4.0, 5.0, 6.0, 7.0])
     c = np.array([-1, 0, 0, -1, 0, 0])
 
-    with pytest.warns(UserWarning, match="not identifiable"):
+    data = dict(x=x, c=c, tl=np.linspace(0.1, 1.0, 6))
+    with pytest.raises(NoFiniteMaximumError, match="has no maximum"):
+        Turnbull.fit(**data)
+    with pytest.warns(UserWarning, match="not identifiable"), fit_anyway():
         model = Turnbull.fit(
-            x=x,
-            c=c,
-            tl=np.linspace(0.1, 1.0, 6),
-            turnbull_estimator="Kaplan-Meier",
-            max_iter=MAX_ITER,
+            **data, turnbull_estimator="Kaplan-Meier", max_iter=MAX_ITER
         )
     assert model.exploitable_mass > 0.9
     assert model.npmle == "does not exist"
@@ -418,7 +419,8 @@ def test_sweep_verdicts(kind):
     # the one xfailed above.
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        model = Turnbull.fit(**_case(kind), max_iter=10)
+        with fit_anyway():
+            model = Turnbull.fit(**_case(kind), max_iter=10)
     expected = (
         "does not exist"
         if kind == "all_censoring_types_truncated"
