@@ -10,7 +10,7 @@ import SurpyvalProofs.OffsetWindowCeiling
 * `Smooth Ω g`: `g` has a continuous gradient on `Ω`, and along every segment in `Ω` a continuous second derivative but at finitely many points. That is what Theorem 11d asks of `φ` and the `ζ_j`.
 * `passPow s b d` is `W^β = e^(b y(d; s))`, `W = (1 + s d)_+`, which is `0` from the passing on. `passPow_smooth`: on a cell with `β = b / s ≥ 2` it is smooth, also where the offset passes the age.
 * `stretchLog`, the log of the stretch from `l` to `t`; `stretchLog_eq` is `ζ = B + log(1 - θ)`; `stretchLog_smooth` that it is smooth; `stretchLog_grad` its gradient; `stretchLog_second` its second
-  derivatives, where the offset is not at `l` just then; `passed_products`, `passed_bounds` that all of it is bounded.
+  derivatives, where the offset is before `l`; `passed_products`, `passed_bounds` that the products in them are bounded. All of it: `OffsetWindowBounds.lean`.
 -/
 
 open Real Set Filter Topology

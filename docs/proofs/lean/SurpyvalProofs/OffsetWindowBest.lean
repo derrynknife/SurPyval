@@ -7,8 +7,10 @@ import SurpyvalProofs.OffsetWindowChances
 is at most `M` cover the rest of the strip, then no Weibull with an offset and a shape of 1 or more is above `M`, at any scale.
 
 * `best_by_cells` says it of the offsets before the first known age, `best_by_cells_within` is its last sentence.
-* `best_by_cells_all` says it of every offset. For this the likelihood is written as a product (`likelihood`), which is `0` where a row has no chance: so it is for an offset at the first known age or after it
-  (`likelihood_late`), but for the Exponential that starts at an exact first failure, which is a limit of earlier ones (`likelihood_limit`).
+* `best_by_cells_all` and `best_by_cells_all_within` say both of every offset. The laws they speak of are, as on the page, those under which every window has a chance, which is to say that the offset is before the
+  end of every window (`window_has_chance`): under any other a unit could not have been seen at all, and such a law has no likelihood for these data. The likelihood is written as a product (`likelihood`), which is
+  `0` where what is known of a row has no chance: so it is for an offset at the first known age or after it (`likelihood_late`), but for the Exponential that starts at an exact first failure, which is a limit of
+  earlier ones (`likelihood_limit`).
 
 The log-likelihood is that for a density in the unit `u`: `exactCount rows * log u` more than in the unit of the data.
 -/
@@ -185,8 +187,50 @@ theorem likelihood_limit (hr : ∀ i, (rows i).Legal) {e0 : ℝ} (h0 : FirstKnow
       exact (e1 gamma (le_of_lt hg)).symm
   exact (h2.div h1 (hw i).ne').rpow_const (Or.inr (hr i).1.le)
 
+/-- **Which laws the theorem speaks of.** A window has a chance exactly if the offset is before its end, so always if it has none; else its chance is `0`, and no unit could have been seen in it. -/
+theorem window_has_chance {row : WindowRow} (hr : row.Legal) {gamma alpha beta : ℝ} (ha : 0 < alpha) (hb : 0 < beta) :
+    (0 < row.windowAt gamma alpha beta ↔ (gamma : WithTop ℝ) < row.r) ∧ (row.windowAt gamma alpha beta = 0 ↔ row.r ≤ (gamma : WithTop ℝ)) := by
+  have W := weibull_rises (gamma := gamma) ha hb
+  have order : ∀ a b : ℝ, row.l = a → row.r = b → a < b := by
+    intro a b h1 h2
+    have h := hr.2
+    cases e : row.seen with
+    | exact x =>
+      simp only [e, h1, h2] at h
+      exact (WithBot.coe_lt_coe.mp h.1).trans_le (WithTop.coe_le_coe.mp h.2)
+    | range p q =>
+      simp only [e, h1, h2] at h
+      obtain ⟨k1, k2, k3⟩ := h
+      induction p with
+      | bot => simp at k1
+      | coe p =>
+        induction q with
+        | top => simp at k3
+        | coe q => exact (WithBot.coe_le_coe.mp k1).trans_lt ((k2 p q rfl rfl).trans_le (WithTop.coe_le_coe.mp k3))
+  have before : (gamma : WithTop ℝ) < row.r → 0 < row.windowAt gamma alpha beta := fun h => sub_pos.mpr (fade_lt (W.start_lt_end order h))
+  have after : row.r ≤ (gamma : WithTop ℝ) → row.windowAt gamma alpha beta = 0 := fun h => by
+    unfold WindowRow.windowAt
+    generalize row.r = r at *
+    generalize row.l = l at *
+    induction r with
+    | top => simp at h
+    | coe r =>
+      have h' : r ≤ gamma := WithTop.coe_le_coe.mp h
+      have e1 : atStart (offsetCum gamma alpha beta) l = 0 := by
+        induction l with
+        | bot => rfl
+        | coe l => exact offsetCum_before hb ((order l r rfl rfl).le.trans h')
+      rw [e1, WithTop.map_coe, offsetCum_before hb h', fade_coe, sub_self]
+  constructor
+  · refine ⟨fun h => ?_, before⟩
+    by_contra hn
+    exact h.ne' (after (not_lt.mp hn))
+  · refine ⟨fun h => ?_, after⟩
+    by_contra hn
+    exact (before (not_le.mp hn)).ne' h
+
 /-- **Theorem 11h (a), for every offset.** Under the conditions of `best_by_cells` no Weibull with an offset, anywhere, and a shape of 1 or more has a likelihood above `e^M` (for a density in the unit `u`), if it
-gives every window a chance: a unit in a window without one could not have been seen. -/
+gives every window a chance (`window_has_chance`): a unit in a window without one could not have been seen. -/
 theorem best_by_cells_all (hr : ∀ i, (rows i).Legal) {m u e0 M : ℝ} (hu : 0 < u) (hm : e0 < m) (h0 : FirstKnown rows e0) {strips : Set Strip}
     (cover : ∀ s ∈ Icc 0 (lastPlace m u e0), ∃ S ∈ strips, s ∈ Icc S.lo S.hi) (settled : ∀ S ∈ strips, S.Settled rows m u e0 M) {gamma alpha beta : ℝ} (ha : 0 < alpha) (hb : 1 ≤ beta)
     (hw : ∀ i, 0 < (rows i).windowAt gamma alpha beta) : likelihood rows gamma alpha beta * u ^ exactCount rows ≤ exp M := by
@@ -203,5 +247,16 @@ theorem best_by_cells_all (hr : ∀ i, (rows i).Legal) {m u e0 M : ℝ} (hu : 0 
       exact early gamma hg 1 le_rfl
     · rw [likelihood_late hr h0 h hb hne, zero_mul]
       exact (exp_pos M).le
+
+/-- **Its last sentence, for every offset**: if the log-likelihood of a law is `M - ε` or more, that of no law that gives every window a chance is above it by more than `ε`. -/
+theorem best_by_cells_all_within (hr : ∀ i, (rows i).Legal) {m u e0 M ε : ℝ} (hu : 0 < u) (hm : e0 < m) (h0 : FirstKnown rows e0) {strips : Set Strip}
+    (cover : ∀ s ∈ Icc 0 (lastPlace m u e0), ∃ S ∈ strips, s ∈ Icc S.lo S.hi) (settled : ∀ S ∈ strips, S.Settled rows m u e0 M) {gamma₀ alpha₀ beta₀ : ℝ}
+    (near : exp (M - ε) ≤ likelihood rows gamma₀ alpha₀ beta₀ * u ^ exactCount rows) {gamma alpha beta : ℝ} (ha : 0 < alpha) (hb : 1 ≤ beta) (hw : ∀ i, 0 < (rows i).windowAt gamma alpha beta) :
+    likelihood rows gamma alpha beta ≤ exp ε * likelihood rows gamma₀ alpha₀ beta₀ := by
+  have h1 := best_by_cells_all hr hu hm h0 cover settled ha hb hw
+  have h2 : exp M = exp ε * exp (M - ε) := by rw [← exp_add]; ring_nf
+  have h3 := mul_le_mul_of_nonneg_left near (exp_pos ε).le
+  refine le_of_mul_le_mul_right ?_ (rpow_pos_of_pos hu (exactCount rows))
+  linarith
 
 end Surpyval.OffsetWindow

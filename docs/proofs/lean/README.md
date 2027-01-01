@@ -641,6 +641,19 @@ What was tried and found: [`notes/weibull_direct_regressions.md`](notes/weibull_
 - `SurpyvalProofs/OffsetLimits.lean`: the cells of Theorem 8a, the last sentence of Theorem 11a, and how high the best Exponential with an offset and the best Gumbel can be.
 - `SurpyvalProofs/OffsetVerified.lean`: **Theorems 11 and 11b of that page for the data at hand**, all of the above together. A `CellNumbers` is one cell with its numbers, `SettledCell` says that they settle it, and `Covered` that the cells cover all offsets. Every condition is an inequality between numbers, for real numbers: SurPyval has them as
   intervals that hold them. That it works them out rightly, its rounding and its search are not covered. As a check, and no part of a proof, an independent reader worked out all conditions again by these definitions, to 60 digits and not with SurPyval, for the cells of 180 data sets that it calls proven: all of them held.
+- **`offsets_mixtures.rst`, Theorems 11c to 11h**: the best Weibull with an offset and a shape of 1 or more where every unit has a window of its own, with or without a start and an end. `notes/offsets_mixtures_windows.md` has them one by one, and how the statements read:
+  - `SurpyvalProofs/OffsetWindowRows.lean`: the rows, the log-likelihood and the page's coordinates, in the page's own form; `package_rows` says that the log-likelihood is that of `OffsetRows.lean`.
+  - `SurpyvalProofs/OffsetWindowChances.lean`: Theorem 11e (a).
+  - `SurpyvalProofs/OffsetWindowExplained.lean`: Theorem 11c.
+  - `SurpyvalProofs/OffsetWindowCeiling.lean`: Theorem 11d, with no data and no law in it. A `CellSum` is its function.
+  - `SurpyvalProofs/OffsetWindowSmooth.lean`, `OffsetWindowBounds.lean`: Theorem 11e (c); in the second file that the derivatives are bounded.
+  - `SurpyvalProofs/OffsetWindowPassed.lean`: Theorem 11e (b). `WindowCell.toSum` is the function that it makes of a cell.
+  - `SurpyvalProofs/OffsetWindowSharp.lean`: Theorem 11f.
+  - `SurpyvalProofs/OffsetWindowCorner.lean`, `OffsetWindowLate.lean`: Theorem 11g; in the second file (c), for a cell that the corner is on.
+  - `SurpyvalProofs/OffsetWindowBest.lean`: **Theorem 11h (a)**, for every offset (`best_by_cells_all`).
+  - `SurpyvalProofs/OffsetWindowSettled.lean`, `OffsetWindowJoined.lean`: that the ceilings of Theorems 11d to 11g are what it asks for; in the second file with (b) and (c) of Theorem 11d.
+  - `SurpyvalProofs/OffsetWindowEdges.lean`: Theorem 11h (b).
+  - `SurpyvalProofs/OffsetWindowOneCell.lean`: an example, one cell with numbers.
 
 As a check of the definitions, and no part of a proof, the conditions were worked out in Python and compared with what SurPyval's `fit`
 does. It refused exactly the data that have no best answer by these theorems, on 300 random samples for `LateEntry.lean`, 300 for `LateNormal.lean`, 400 for

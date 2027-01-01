@@ -1497,7 +1497,9 @@ offset does not reach* :math:`t`, *is*
 
     \partial_i \zeta = \partial_i B + \sigma W \Delta_i , \qquad \partial_{ij} \zeta = \partial_{ij} B + \sigma \left( W^2 \partial_{ij} B - W^2 \partial_{ij} G \right) - \frac \sigma {1 - \theta} \Delta_i \Delta_j ,
 
-*the* :math:`\sigma` *terms being 0 where* :math:`W = 0`. *All of it is bounded, as*
+*the* :math:`\sigma` *terms being 0 where* :math:`W = 0`. *(Along a segment the second
+derivatives are these but at one point at most, where the offset comes to* :math:`l`: *there they can jump.) On a
+closed cell there is such a* :math:`\bar\theta`, *and all of it is bounded, as*
 :math:`W y(l; s) = W \log W / s`, :math:`W \partial_s y(l; s) = d_l / s - W \log W / s^2` *and*
 :math:`W^2 \partial_s^2 y(l; s) = - d_l^2 / s - 2 d_l W / s^2 + 2 W^2 \log W / s^3` *are.*
 
@@ -1722,7 +1724,9 @@ let each have a* :math:`b^k` *so that* :math:`\ell \le M` *on it for every* :mat
 (Theorem 11f), and finitely many cells on which* :math:`\ell \le M` *for every scale (Theorems 11d, 11e and 11g)
 and which cover its points with* :math:`c \ge 0` *and* :math:`b < b^k`. *Then no Weibull with an offset and a
 shape of 1 or more has* :math:`\ell > M`. *If one of them has* :math:`\ell \ge M - \epsilon`, *none is above it
-by more than* :math:`\epsilon`.
+by more than* :math:`\epsilon`. *The laws meant are those under which every window has a chance: the offset is
+before every* :math:`r`. *Under any other law some unit could not have been seen at all, and such a law has no
+likelihood for these data.*
 
 *(b) These laws are limits of such Weibulls, so if one of them has* :math:`\ell \ge M - \epsilon` *there are
 Weibulls as close to that as one likes, and none above it by more than* :math:`\epsilon`:
@@ -1740,10 +1744,11 @@ Weibulls as close to that as one likes, and none above it by more than* :math:`\
   ages. There units still running without a window's end add 0.*
 
 *Proof.* (a) Every Weibull with :math:`\gamma < e_0` and :math:`\beta \ge 1` is a point
-:math:`0 < s < s_\infty`, :math:`c \ge 0` with a scale; one with :math:`\gamma \ge e_0` has
-:math:`\ell = -\infty`, or is a limit of these, or gives a whole window no chance, so that its unit could not
-have been seen. (b) At a held :math:`a` and :math:`b > 0`, every :math:`H(t)` and
-:math:`\log h(t)` is continuous in :math:`s` at 0. With :math:`\beta = 1`,
+:math:`0 < s < s_\infty`, :math:`c \ge 0` with a scale; one with :math:`\gamma \ge e_0` under which every window
+has a chance has :math:`\ell = -\infty`, or is a limit of these. The chance of a window is
+:math:`e^{-L} - e^{-R}`, which is 0 exactly where :math:`R = 0`, so where :math:`\gamma \ge r`. (b) At a held
+:math:`a` and :math:`b > 0`, every :math:`H(t)` and :math:`\log h(t)` is continuous in :math:`s` at 0. With
+:math:`\beta = 1`,
 :math:`H(t) = (t - \gamma)_+ / \alpha` and :math:`h = 1 / \alpha` are continuous in :math:`\gamma` at
 :math:`e_0`; a range with :math:`q = r = e_0` has a chance of 1 in its window once the offset is past its
 :math:`p`. (If a range ends at :math:`e_0` and its window later, and no exact row has :math:`x = r = e_0`, the

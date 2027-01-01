@@ -11,6 +11,7 @@ What Theorem 11h (a) of `docs/proofs/offsets_mixtures.rst` asks of a strip (`Str
 * `settled_large`: every `b ≥ b₀` of a strip, from the sums of Theorem 11f over the stretches of places.
 * `settled_cell`: a cell, from a ceiling on the function of Theorem 11d that Theorem 11e (b) makes of it; `settled_cell_ceiling` is that with the ceiling of Theorem 11d (a), for a cell with two sides in
   which the ages that the offset reaches are in `V` or are those of Theorem 11e (c). `cell_of` is such a cell in the coordinates `(s, b)`.
+  With Theorem 11d (b) and (c): `OffsetWindowJoined.lean`.
 * `settled_corner`: the corner of small `s` and `b`, from Theorem 11g (a), where a row makes the log-likelihood go to minus infinity there.
 * `settled_can_hold`: where there is a ceiling there are such strips.
 -/

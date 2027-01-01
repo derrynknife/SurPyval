@@ -191,3 +191,5 @@ import SurpyvalProofs.OffsetWindowEdges
 import SurpyvalProofs.OffsetWindowSettled
 import SurpyvalProofs.OffsetWindowLate
 import SurpyvalProofs.OffsetWindowOneCell
+import SurpyvalProofs.OffsetWindowBounds
+import SurpyvalProofs.OffsetWindowJoined
