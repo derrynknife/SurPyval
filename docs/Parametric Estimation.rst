@@ -331,9 +331,11 @@ Unlike without truncation, there need not be an answer. Ages in a window can be 
 .. jupyter-execute::
 
     try:
-        surv.Weibull.fit([5.1, 5.1, 5.2, 5.2, 5.3, 30], tl=5, how='MOM')
+        surv.Weibull.fit([5.1, 5.1, 5.2, 5.2, 5.3, 15], tl=5, how='MOM')
     except ValueError as error:
         print(error)
+    else:
+        raise AssertionError("it was fitted")
 
 With one window for all units, late entries alone, or ends alone, there is never more than one answer. If one unit's window lies inside another's two Weibulls can match, which was seen only at shapes below 0.4; the fit then gives the one with the higher likelihood, and names the other in a warning.
 
