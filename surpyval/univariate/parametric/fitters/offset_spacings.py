@@ -228,6 +228,11 @@ class Verdict(NamedTuple):
 class _Offsets:
     """The measure of one family on some rows, over every offset."""
 
+    #: The ages that the offset can pass, and where it does. (None for the
+    #: points of a plot, ``plot_proof``, which takes only the scale)
+    passed: _Array = np.empty(0)
+    corners: _Array = np.empty(0)
+
     def __init__(self, dist: Any, rows: Spacings) -> None:
         self.law, self.back, self.to = _FAMILIES[family_of(dist)]
         self.rows = rows
@@ -238,7 +243,6 @@ class _Offsets:
         self.D = self.middle - self.end
         self.n = float(rows.ties.sum() + rows.n_left.sum())
         self.n += float(rows.n_right.sum() + rows.n_between.sum())
-        # The ages that the offset can pass, and where it does
         passed = np.r_[rows.low, rows.right]
         self.passed = np.unique(passed[passed < self.end])
         self.corners = np.asarray(self.at(self.passed))
