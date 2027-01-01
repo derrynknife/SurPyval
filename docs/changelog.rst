@@ -155,6 +155,12 @@ v0.37 (unreleased)
   ``Exponential`` it is the maximum likelihood fit. If one unit's window lies inside another's two Weibulls
   can have the same moments: then the fit is the one with the higher likelihood, and it warns
   of the other.
+- **A Weibull with an offset by moments in windows says whether it is the only one.** With one
+  late entry (``tl``) for all units SurPyval works out from the ages whether an offset
+  ``Weibull`` has their mean, spread and skewness, and whether two do: a second one is possible
+  only with a shape below 1, and it is named in a warning. Ages with the moments of an
+  ``Exponential`` are now refused, as every offset before the entry fits them equally well.
+  Where there is none the fit says why in a tenth of a second, not after half a minute.
 - **A Weibull by spacings, moments and least squares is proven.** Lean has checked which
   data have a best ``Weibull`` by ``how="MPS"``, ``"MOM"`` and ``"MSE"``, and by ``"MPS"``
   with an offset; :doc:`What Is Proven` has the details.

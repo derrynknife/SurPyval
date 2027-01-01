@@ -339,6 +339,29 @@ Unlike without truncation, there need not be an answer. Ages in a window can be 
 
 With one window for all units, late entries alone, or ends alone, there is never more than one answer. If one unit's window lies inside another's two Weibulls can match, which was seen only at shapes below 0.4; the fit then gives the one with the higher likelihood, and names the other in a warning.
 
+With an offset as well (``offset=True``) a Weibull has three numbers to match in the windows: the mean, the spread and the skewness. With one window for all units an answer with a shape above 1 is the only one. With one late entry and a shape below 1 there can be two, one that starts before the entry and one that starts after it, and the fit names the second in a warning (:doc:`proofs/moments_offset_windows`, Theorems 3 and 4):
+
+.. jupyter-execute::
+
+    import warnings
+
+    with warnings.catch_warnings(record=True) as said:
+        warnings.simplefilter("always")
+        two = surv.Weibull.fit(
+            [11, 12, 13, 14, 17, 19, 23, 67], n=[26, 8, 16, 13, 11, 9, 7, 3],
+            tl=10, how='MOM', offset=True
+        )
+    print("Given:", round(two.gamma, 2), two.params.round(2))
+    print(said[0].message)
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    assert len(said) == 1 and round(two.gamma, 2) == 10.13
+
+If the ages have the moments of an Exponential after the entry, every offset before it fits equally well, as an Exponential does not remember its past: these data are refused, and an Exponential is the fit to use. Where no offset Weibull has the three, the fit warns, says why where it is known, and gives one with the mean and the spread of the ages. With windows of their own the answers are looked for along the offsets, and that all of them were found is not proven.
+
 The method of moments, although interesting, can produce incorrect results, and it can only be used with units whose age at failure is known, so it cannot account for censoring. It is also statistically inefficient: higher sample moments are dominated by the few most extreme observations, so they are noisy, and for heavy-tailed distributions (a LogLogistic with a small shape, say) the higher moments may not even exist. With an offset, matching three moments to three parameters is close to unidentifiable, so treat offset MOM fits with care. But it is good to understand as it is one of the oldest methods used to estimate the parameters of a distribution, and it is a quick cross-check on complete data.
 
 Method of Probability Plotting (MPP)

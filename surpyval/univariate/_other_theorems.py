@@ -16,6 +16,8 @@ from .parametric.fitters.spacings_proof import first_is_tied, windowed
 _PAGE = "proofs/other_measures"
 #: Spacings of a Weibull with an offset, of units seen through windows
 OFFSET_IN_WINDOWS = "proofs/direct_moments_and_spacings: Theorem 6a"
+#: The moments of one, likewise
+OFFSET_MOMENTS = "proofs/moments_offset_windows"
 
 #: A location and a scale, of the age or of its log
 _SEVEN = frozenset(
@@ -125,6 +127,19 @@ def of_squares(
     if family in _SEVEN:
         return named(16), named(18)
     return (named(17) if family == "Gamma_" else ""), ""
+
+
+def of_offset_moments(number: int) -> str:
+    """A theorem on the moments of a Weibull with an offset of units seen
+    through windows.
+
+    Examples
+    --------
+    >>> from surpyval.univariate._other_theorems import of_offset_moments
+    >>> of_offset_moments(4)
+    'proofs/moments_offset_windows: Theorem 4'
+    """
+    return f"{OFFSET_MOMENTS}: Theorem {number}"
 
 
 def of_moments(dist: Any, offset: bool, windowed: bool = False) -> str:

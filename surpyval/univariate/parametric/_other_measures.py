@@ -28,10 +28,12 @@ from .._other_theorems import (
     named,
     of_few_ages,
     of_moments,
+    of_offset_moments,
     of_spacings,
     of_squares,
 )
 from .fitters import (
+    moments_offset_windows,
     moments_proof,
     offset_spacings,
     offset_spacings_windows,
@@ -545,7 +547,7 @@ def _moments_in_windows_exist(model: Any, seen: Any) -> Existence:
     from .fitters.mom import by_the_likelihood, equations_of_the_likelihood
 
     if model.offset:
-        return Existence(None, _NO_RULE)
+        return _offset_in_windows_exists(model, seen)
     fixed = list(model.fitting_info["fixed_idx"])
     settled = moments_settled(model, seen)
     theorem = of_moments(model.dist, False, True)
@@ -573,6 +575,31 @@ def _moments_in_windows_exist(model: Any, seen: Any) -> Existence:
         return Existence(None, _NO_RULE)
     # (the page shows that the equations are the same, and no theorem does)
     return Existence(True, why)
+
+
+def _offset_in_windows_exists(model: Any, seen: Any) -> Existence:
+    """The same for a Weibull with an offset."""
+    from .fitters.mom import MATCHED, offset_ages
+
+    ages = offset_ages(model, seen)
+    if ages is None:
+        return Existence(None, _NO_RULE)
+    off = float(model._how_found().get("mismatch", np.inf))
+    found = None
+    if off <= MATCHED:
+        alpha, beta = (float(v) for v in model.params)
+        found = moments_offset_windows.Offset(
+            float(model.gamma), alpha, beta, off
+        )
+    known = moments_offset_windows.what_is_known(ages, found)
+    by = "" if known.exists is None else of_offset_moments(known.theorem)
+    why = known.why
+    if known.exists and found is None:
+        why += (
+            ", but the look did not find it: its shape is next to 0, or its "
+            "offset far before the ages"
+        )
+    return Existence(known.exists, why, by)
 
 
 #: The distance between two sets of moments that can be seen: below it is the

@@ -19,6 +19,7 @@ from surpyval.utils.no_maximum import NoFiniteMaximumError
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
 from . import moments_in_windows as in_windows
+from . import moments_offset_windows as with_offset
 from .concave import family_of
 from .direct_moments_and_spacings import match_moments
 from .direct_shape import DIRECT
@@ -213,8 +214,10 @@ def _warn_of(
     sample: npt.NDArray,
     sd: float,
     given: str = "",
+    why: str = "",
 ) -> None:
-    """The warning, with the central moments of the fit."""
+    """The warning, with the central moments of the fit, and ``why`` none has
+    those of the ages, where that is known."""
     names = ("mean", "standard deviation", "skewness", "kurtosis")
     parts = []
     for k, (name, got, want) in enumerate(
@@ -226,10 +229,15 @@ def _warn_of(
             parts.append(f"{name} {a} (the sample's is {b})")
     warnings.warn(
         "MOM optimisation did not match the sample moments: the closest "
-        f"{dist.name} found has{given} {', '.join(parts)}. The family does "
-        "not reach the sample's moments, or the search stopped short of them, "
-        "so the parameters are not a method of moments estimate: use "
-        "how='MLE', or try another `init`.",
+        f"{dist.name} found has{given} {', '.join(parts)}. "
+        + (
+            f"None has them: {why}. So"
+            if why
+            else "The family does not reach the sample's moments, or the "
+            "search stopped short of them, so"
+        )
+        + " the parameters are not a method of moments estimate: use "
+        + ("how='MLE'." if why else "how='MLE', or try another `init`."),
         stacklevel=caller_stacklevel(),
     )
 
@@ -454,20 +462,26 @@ def ages_in_windows(model: "Parametric") -> "AgesInWindows | None":
 def _mom_in_windows(model: "Parametric", seen: AgesInWindows) -> Any:
     """The fit by moments where the units were seen through windows."""
     info = model.fitting_info
-    found = None if model.offset else _worked_out(model, seen)
+    offset = bool(model.offset)
+    solve = _worked_out_offset if offset else _worked_out
+    found = solve(model, seen)
     if found is not None:
         params, off = found
         res = OptimizeResult(
             x=onp.asarray(info["transform"](params), dtype=float)[
-                [i for i in range(model.k) if i not in info["fixed_idx"]]
+                [i for i in range(params.size) if i not in info["fixed_idx"]]
             ],
             success=True,
             status=0,
             fun=off,
-            message="A solution of the moment equations was found.",
+            message=(
+                "A solution of the moment equations was found."
+                if off <= MATCHED
+                else "No solution of the moment equations was found."
+            ),
             optimizer=DIRECT,
         )
-        return _mom_results(params, False, res)
+        return _mom_results(params, offset, res)
     dist = model.dist
     n_free = model.k - len(info["fixed_idx"])
     init = onp.array(info["init"], dtype=float)
@@ -508,6 +522,7 @@ def _mom_in_windows(model: "Parametric", seen: AgesInWindows) -> Any:
             _central(target.sample, target.at),
             target.sd,
             " inside the windows",
+            _why_no_offset(model, seen),
         )
     return _mom_results(params, model.offset, res)
 
@@ -698,6 +713,88 @@ def _worked_out_weibull(
         stacklevel=caller_stacklevel(),
     )
     return pairs[best], within[best].off
+
+
+def offset_ages(
+    model: "Parametric", seen: AgesInWindows
+) -> "with_offset.Ages | None":
+    """The ages of a fit of a Weibull with an offset, and nothing held;
+    ``None`` for any other."""
+    held = len(model.fitting_info["fixed_idx"])
+    if not model.offset or held or family_of(model.dist) != "Weibull_":
+        return None
+    return with_offset.ages_of(*seen, float(onp.min(seen.x)))
+
+
+def _why_no_offset(model: "Parametric", seen: AgesInWindows) -> str:
+    """Why no Weibull with an offset has the moments of the ages, where that
+    is known."""
+    ages = offset_ages(model, seen)
+    known = None if ages is None else with_offset.what_is_known(ages)
+    return known.why if known is not None and known.exists is False else ""
+
+
+def _worked_out_offset(
+    model: "Parametric", seen: AgesInWindows
+) -> "tuple[npt.NDArray, float] | None":
+    """The offset, scale and shape of a Weibull with the mean, the spread and
+    the skewness of the ages, and how far its own are off; ``None`` for
+    another family, with a parameter held, and where none was found."""
+    ages = offset_ages(model, seen)
+    if ages is None:
+        return None
+    if with_offset.is_endless(ages):
+        raise NoFiniteMaximumError(
+            "No one offset has the mean, the spread and the skewness of these "
+            "ages inside their windows (tl, tr): an Exponential has them, and "
+            "as what it does after an age does not depend on what was before, "
+            "every offset before the first window fits equally well. Fit "
+            "surpyval.Exponential, or a Weibull with the offset held at a "
+            "value that you know (fixed={'gamma': ...})"
+        )
+    found = with_offset.answers(ages)
+    if not found:
+        # (the search for the nearest in all three would run off for half a
+        # minute)
+        one = with_offset.nearest(ages)
+        if one is None or not onp.all(onp.isfinite(one)):
+            return None
+        params = onp.array(one[:3])
+        target = _Target.of(model, seen, 3)
+        with onp.errstate(all="ignore"):
+            fitted = target.of_model(params)
+        _warn_of(
+            model.dist,
+            _central(fitted, target.at),
+            _central(target.sample, target.at),
+            target.sd,
+            " inside the windows",
+            _why_no_offset(model, seen),
+        )
+        return params, one.off
+    ll = [
+        in_windows.log_likelihood(
+            seen.x - one.gamma, seen.n, seen.t - one.gamma, *one[1:3]
+        )
+        for one in found
+    ]
+    best = int(onp.argmax(ll))
+    if len(found) > 1:
+        others = "; ".join(
+            f"gamma = {one.gamma:.5g}, alpha = {one.alpha:.5g}, "
+            f"beta = {one.beta:.5g}"
+            for i, one in enumerate(found)
+            if i != best
+        )
+        warnings.warn(
+            f"{len(found)} Weibulls with an offset were found with the mean, "
+            "the spread and the skewness of these ages inside their windows: "
+            "this is the one with the highest likelihood, and the other "
+            f"found {'is' if len(found) == 2 else 'ones are'} {others}. If "
+            "you know the offset, hold it with fixed={'gamma': ...}",
+            stacklevel=caller_stacklevel(),
+        )
+    return onp.array(found[best][:3]), found[best].off
 
 
 def _central(moments: npt.NDArray, at: float) -> npt.NDArray:
