@@ -186,6 +186,10 @@ import SurpyvalProofs.MeasureWindowLogistic
 import SurpyvalProofs.MeasureWindowGumbel
 import SurpyvalProofs.MeasureWindowOne
 import SurpyvalProofs.MeasureWindowEdges
+import SurpyvalProofs.MeasureWindowBends
+import SurpyvalProofs.MeasureWindowBendsRules
+import SurpyvalProofs.MeasureWindowBendsFit
+import SurpyvalProofs.MeasureWindowBendsKnown
 import SurpyvalProofs.MeasureWindowFree
 import SurpyvalProofs.TruncatedLaws
 import SurpyvalProofs.TruncatedLimits

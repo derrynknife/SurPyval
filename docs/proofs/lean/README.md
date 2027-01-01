@@ -603,6 +603,8 @@ What was tried and found: [`notes/weibull_direct_regressions.md`](notes/weibull_
 - `SurpyvalProofs/MeasureWindowSquares.lean`, `MeasureWindowCorners.lean`, `MeasureWindowCells.lean`, `MeasureWindowEdges.lean`, `MeasureWindowGumbel.lean`, `MeasureWindowOne.lean`, `MeasureWindowTilts.lean`,
   `MeasureWindowLaws.lean`, `MeasureWindowNormal.lean`, `MeasureWindowLogistic.lean` and `MeasureWindowFree.lean`: least squares on units seen through windows, Theorems 35 and 36 of `other_measures.rst`.
   `notes/other_measures_windows.md` has them one by one.
+- `SurpyvalProofs/MeasureWindowBends.lean`, `MeasureWindowBendsRules.lean`, `MeasureWindowBendsFit.lean` and `MeasureWindowBendsKnown.lean`: Theorem 36b of `other_measures.rst`, the second derivatives of that sum of
+  squares and the numbers that the package puts them between over a rectangle, with the ranges of Theorem 36a put in. They import its files `MeasureWindowKappa.lean` and `MeasureWindowRangesChance.lean`.
 - `SurpyvalProofs/WindowedLaw.lean`, `WindowedRows.lean`, `WindowedLimits.lean`, `WindowedEnds.lean` and `WindowedReached.lean`: what a window lets through, for a law of a place and a spread whose
   log density is strictly concave, along every way out of the half-plane of its parameters. The limits of the Normal, Logistic, LogNormal and LogLogistic in windows rest on them.
 - `SurpyvalProofs/NormalHazard.lean`: the hazard of the normal law. It rises at a rate between 0 and 1, its log is concave, and it is convex
