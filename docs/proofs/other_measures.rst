@@ -1730,7 +1730,7 @@ there, at most :math:`f`. If that is at a limit the member named is as low, and 
    not. (In this last case* :math:`s_1` *is infinite, and there is no upper number.) So the narrower of the two ranges holds, of 2 and of 3. For*
    :math:`u = A` :math:`r` *falls if* :math:`v \le P` *and rises if* :math:`v \ge P`, *and lies between its values at the two ends of the side.*
 4. (The chance.) *Over a rectangle* :math:`h_0 \le h \le h_1`, :math:`\beta_0 \le \beta \le \beta_1`, *the sides of which may be 0 and infinite, let*
-   :math:`\rho_i` *lie between* :math:`\rho^-` *and* :math:`\rho^+`, *and* :math:`\sigma_i` *between* :math:`\sigma^-` *and* :math:`\sigma^+`. *Let* :math:`q^-` *and*
+   :math:`\rho_i` *lie between* :math:`\rho^- \ge 0` *and* :math:`\rho^+`, *and* :math:`\sigma_i` *between* :math:`\sigma^- \ge 0` *and* :math:`\sigma^+`. *Let* :math:`q^-` *and*
    :math:`q^+` *be* :math:`\rho_i / \sigma_i` *at* :math:`\beta_1` *(0 at infinity) and at* :math:`\beta_0` *(at 0 its limit,* :math:`(x_i - a_i) / (b_i - a_i)`, *or 1 without a start), and* :math:`G(E, q) = (1 - e^{-E q}) / (1 - e^{-E})`, *with*
    :math:`G(0, q) = q` *and* :math:`G(\infty, q) = 1`. *Then*
 
@@ -1872,7 +1872,7 @@ no more in the bounds than the rounding is.)
      :math:`(\rho^-)^2 \kappa''(h_1 \rho^-)` *and* :math:`(\rho^+)^2 \kappa''(h_0 \rho^+)`; *all this also with* :math:`\sigma` *for* :math:`\rho`;
    - *each term of* :math:`R'`, :math:`R''`, :math:`T'`, :math:`T''`, :math:`l'`, :math:`l''`, :math:`\rho^{(k)}` *and* :math:`\sigma^{(k)}` *between its values at* :math:`\beta_0` *and*
      :math:`\beta_1`, *where* :math:`1 / \beta` *and* :math:`1 / \beta^2` *have no upper end if* :math:`\beta_0 = 0`. *(For* :math:`a = A > -\infty` *and* :math:`x = P` *is* :math:`\rho = 1`,
-     *and* :math:`R' = R'' = 0`.)
+     *and* :math:`R' = R'' = 0`, *and so it is with* :math:`\sigma`, :math:`T'` *and* :math:`T''` *for* :math:`b = P`.)
 
    *Put these together by 1 and 2: the range of a sum, or of a difference, is from the least to the greatest that the ends of its parts give; that of a product from the least to the
    greatest of the four products of an end of the one factor and an end of the other, with 0 for 0 times infinity; and that of a square from the lesser to the greater of the squares

@@ -193,6 +193,7 @@ import SurpyvalProofs.MeasureWindowBends
 import SurpyvalProofs.MeasureWindowBendsRules
 import SurpyvalProofs.MeasureWindowBendsFit
 import SurpyvalProofs.MeasureWindowBendsKnown
+import SurpyvalProofs.MeasureWindowNone
 import SurpyvalProofs.MeasureWindowFree
 import SurpyvalProofs.TruncatedLaws
 import SurpyvalProofs.TruncatedLimits
