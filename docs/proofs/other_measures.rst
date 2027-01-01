@@ -1884,7 +1884,10 @@ start stand beside others with one. Far out in :math:`h` and next to :math:`\bet
 the others can have any even hazard, so that 1 bounds :math:`S` there by the first points alone, however often the
 rectangle is cut. If that bound is below the lowest :math:`S` met, the answer is "not known". It is also where a limit
 is as low as the lowest member to the last digit, as the cuts would go on without end, and where the lowest member
-has an :math:`h` past :math:`10^{150}`, whose square is past the numbers of the computer.
+has an :math:`h` past :math:`10^{150}`, whose square is past the numbers of the computer. Where :math:`\beta` is free, and two ages, or an age and an
+end of its window, are nearer each other than :math:`10^{-10}` of the range of the ages, no look is made, and the answer is "not
+known": a place between them, for a steep law, is then not well told by the numbers of the computer. (Ages that differ only in
+their last digits, as 0.3 and 0.1 + 0.2 do there, are taken for one.)
 It is also "not known" where the lowest law is a limit from which :math:`S` has no slope towards the members. So
 it can be where one unit is watched from new and fails before the others come in, and those have both a start and an end. Its
 cumulative hazard is then put at 1 by the count of the units at risk, and with :math:`\beta = 0` and :math:`h = 1` the slope of

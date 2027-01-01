@@ -33,7 +33,14 @@ from ._least_squares_starts import deeper_start, limit_family
 from .squares_in_a_window import Seen, curve, seen_points, windowed_fun
 from .squares_proof import best_exists, is_the_least, least_squares_ceiling
 from .windowed_edges import nearest_edge
-from .windowed_squares_proof import Answer, answer
+from .windowed_squares_proof import (
+    _NOTHING,
+    Answer,
+    _nearest_limit,
+    answer,
+    bottom_near,
+    windowed_points,
+)
 
 
 def mse_fun(
@@ -222,21 +229,25 @@ def _limit_in_windows(
         return None
     dist = model.dist
     advice = _ADVICE.format(name=dist.name)
+    limit: "_Limit | None" = None
     if found is not None:
         if found.exists is False:
             return found.squares, f"it has {found.why}", advice
         # (a limit that may be the least, but that was not shown)
-        if found.limit is None or reached < found.limit[0] * (1 - 1e-9):
+        if found.limit is None:
             return None
-        return found.limit[0], f"it has {found.limit[1]}", advice
-    limit: "_Limit | None" = None
-    if model.offset:
+        limit = found.limit[0], f"it has {found.limit[1]}", advice
+    elif model.offset:
         limit = limit_family(dist, True, seen.x, seen.p, seen)
+    elif (points := windowed_points(dist, *seen)) is not None:
+        # (more points than are looked at as the fit is made)
+        squares, what = _nearest_limit(points, seen)
+        limit = squares, f"it has {what}", advice
     else:
         edge = nearest_edge(dist, seen, reached)
         if edge is not None:
             limit = edge.squares, edge.what, advice
-    if limit is None or reached < limit[0] * (1 - 1e-9):
+    if limit is None or reached < limit[0] * (1 - 1e-9) - _NOTHING:
         return None
     return limit
 
@@ -319,6 +330,15 @@ def _in_windows(model: "Parametric", seen: Seen) -> Any:
             res = again
 
     params = inv_trans(const(res.x))
+    if found is None and not (offset or len(fixed)):
+        # (to the last digits, as ``answer`` has it, where there are more
+        # points than that is asked for)
+        near = bottom_near(dist, seen, params)
+        if near is not None:
+            at = np.asarray(info["transform"](near))
+            there = float(windowed_fun(at, *args))
+            if there < res.fun:
+                res.x, res.fun, params = at, there, near
     limit = _limit_in_windows(model, seen, found, float(res.fun))
     if limit is not None:
         _warn_of_limit(model, params, limit, float(res.fun))

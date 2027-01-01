@@ -40,8 +40,10 @@ Members have :math:`0 < h, \beta < \infty`. The rest of the square is what
 they tend to:
 
 - :math:`\beta = 0`: a hazard that is even over ``y``, so for a Weibull one
-  that falls as :math:`1 / x` (where ``A`` is above 0; if not, every unit fails
-  at once);
+  that falls as :math:`1 / x`. Where some points have no start these have the
+  chance :math:`1 - e^{-h}` (1 with an end), beside an even hazard next to 0
+  for the others; or, with :math:`h = \infty`, they fail at once beside any
+  even hazard;
 - :math:`h = 0`: with an end to the window the power law :math:`F_i =
   \rho_i / \sigma_i`, without one no failure at all;
 - :math:`h = \infty`: every unit fails at once;
@@ -63,6 +65,7 @@ parabola over the rectangle.
 
 from __future__ import annotations
 
+from functools import lru_cache
 from typing import Any, NamedTuple
 
 import numpy as np
@@ -72,15 +75,17 @@ from . import _line_laws as laws
 from .concave import family_of
 from .spacings_proof import _LINES
 from .squares_in_a_window import Seen
-from .windowed_edges import nearest_step
+from .windowed_edges import apart, nearest_step
 
 _Array = npt.NDArray[np.float64]
 
 #: Where a look for ever larger hazards, or ever steeper laws, is given up
 _ENDLESS = 1e12
 
-#: The most work of a look: rectangles times points
+#: The most work of a look: rectangles times points, and what a round of cuts
+#: takes at least, however few are left
 _MOST = 4_000_000
+_A_ROUND = 2_000
 #: What a sum of squares has to be above another by to be taken for more: a
 #: share of it, and this
 _MORE = 1e-9
@@ -89,6 +94,9 @@ _NOTHING = 1e-13
 _ROUNDING = 1e-14
 #: Chances that differ by less may do so by rounding (Turnbull's)
 _LEVEL = 1e-9
+#: Ages, and ends of windows, nearer each other than this share of the range of
+#: the ages are not told apart well enough by steep laws
+_TOLD_APART = 1e-10
 
 
 # -- three functions of one number, for t from 0 to infinity ------------------
@@ -180,17 +188,46 @@ class Windowed(NamedTuple):
     #: The start and the end of the window of each, infinite for none
     a: _Array
     b: _Array
+    #: From the start to the age, from the age to the end, and from the start
+    #: to the end: each from the ages as given, as two that are far from the
+    #: last one can be one number, measured from it
+    since: _Array
+    till: _Array
+    span: _Array
     #: The part of the sum of squares that no law changes
     rest: float
     #: The last age, and what the ages were divided by
     last: float
     wide: float
+    #: The least distance between two ages, or an age and an end of its window,
+    #: over the range of the ages
+    finest: float
     #: Whether the ages are logs, whether they were turned round, and the
     #: only slope of the family where it has one
     logs: bool
     turned: bool
     only: "float | None"
     line: Any
+
+
+#: What there is one of for each point, but for its weight
+_ROWS = ("y", "p", "a", "b", "since", "till", "span")
+
+
+def _taken_together(
+    ages: _Array, a: _Array, b: _Array, keep: "npt.NDArray[np.bool_]"
+) -> _Array:
+    """``ages`` with those that are the same but for their last digits (0.3 and
+    0.1 + 0.2) the same, where each stays inside its window."""
+    each = np.unique(ages[keep])
+    digits = 4.0 * np.finfo(float).eps * np.abs(each[1:])
+    new = np.concatenate([[True], np.diff(each) > digits])
+    if np.all(new):
+        return ages
+    first = each[new][np.cumsum(new) - 1]
+    at = np.minimum(np.searchsorted(each, ages), each.size - 1)
+    inside = keep & (first[at] > a) & (first[at] < b)
+    return np.where(inside, first[at], ages)
 
 
 def windowed_points(
@@ -219,42 +256,51 @@ def windowed_points(
     line = _LINES.get(family_of(dist))
     if line is None or line.law not in (laws.SMALLEST, laws.LARGEST):
         return None
-    x, p, a, b = (np.asarray(v, dtype=float) for v in (x, p, start, end))
-    keep, outside = np.isfinite(x), 0.0
+    ages, q, a, b = (np.asarray(v, dtype=float) for v in (x, p, start, end))
+    keep, outside = np.isfinite(ages), 0.0
     if line.logs:
         # (every member has a chance of 0 there)
-        outside = float(np.sum(p[keep & (x <= 0)] ** 2))
-        keep &= x > 0
+        outside = float(np.sum(q[keep & (ages <= 0)] ** 2))
+        keep &= ages > 0
+        a = np.maximum(a, 0.0)
     if not np.any(keep):
         return None
     # (at the start every member has a chance of 0, and at the end of 1)
-    here = (x <= a) | (x >= b)
-    outside += float(np.sum((p - (x >= b))[here & keep] ** 2))
+    here = (ages <= a) | (ages >= b)
+    outside += float(np.sum((q - (ages >= b))[here & keep] ** 2))
     keep &= ~here
     if not np.any(keep):
         return None
-    y, p, a, b = x[keep], p[keep], a[keep], b[keep]
-    if line.logs:
-        with np.errstate(divide="ignore", invalid="ignore"):
-            y, b = np.log(y), np.log(b)
-            a = np.where(a > 0, np.log(np.where(a > 0, a, 1.0)), -np.inf)
+    ages = _taken_together(ages, a, b, keep)
     turned = line.law is laws.LARGEST
-    if turned:
-        y, p, a, b = -y, 1.0 - p, -b, -a
+    q = 1.0 - q[keep] if turned else q[keep]
     rows, at = np.unique(
-        np.column_stack([y, a, b]), axis=0, return_inverse=True
+        np.column_stack([ages, a, b])[keep], axis=0, return_inverse=True
     )
     at = np.ravel(at)
     weight = np.bincount(at).astype(float)
-    mean = np.bincount(at, p) / weight
-    rest = float(np.sum((p - mean[at]) ** 2)) + outside
-    y, a, b = rows.T
-    last = float(np.max(y))
-    wide = float(last - np.min(y)) or 1.0
-    y, a, b = ((v - last) / wide for v in (y, a, b))
+    mean = np.bincount(at, q) / weight
+    rest = float(np.sum((q - mean[at]) ** 2)) + outside
+    ages, a, b = rows.T
+    least, most = np.min(ages), np.max(ages)
+    wide = float(apart(most, least, line.logs)) or 1.0
+    own = least if turned else most
+    last = float(np.log(own) if line.logs else own)
+    y, first, final = (apart(v, own, line.logs) / wide for v in (ages, a, b))
+    since, till, span = (
+        apart(u, v, line.logs) / wide
+        for u, v in ((ages, a), (b, ages), (b, a))
+    )
+    each = np.unique(ages)
+    gaps = [apart(each[1:], each[:-1], line.logs) / wide, since, till]
+    finest = float(np.min(np.concatenate(gaps), initial=1.0))
+    if turned:
+        y, first, final, last = -y, -final, -first, -last
+        since, till = till, since
     only = None if line.only is None else float(line.only) * wide
     return Windowed(
-        y, mean, weight, a, b, rest, last, wide, line.logs, turned, only, line
+        *(y, mean, weight, first, final, since, till, span),
+        *(rest, last, wide, finest, line.logs, turned, only, line),
     )
 
 
@@ -272,15 +318,21 @@ class _Plane:
         self.ended = np.isfinite(points.b)
         #: Those for which ``F`` is highest and lowest at two corners
         self.level = (points.a == self.first) & (points.b >= 0.0)
+        #: Each age, and each end (the last age for none), and how far that is
+        #: from the start (1 for none)
+        lone = np.isneginf(points.a)
+        self._end = np.where(self.ended, points.b, 0.0)
+        span = np.where(self.ended, points.span, -points.a)
+        self._age = points.y, np.where(lone, 1.0, points.since)
+        self._until = self._end, np.where(lone, 1.0, span)
 
     # The log of rho (for the age) or of sigma (for the end), and its slopes
 
-    def _log_rho(self, beta: _Array, to: _Array) -> _Array:
+    def _log_rho(self, beta: _Array, to: _Array, size: _Array) -> _Array:
         a, first = self.points.a, self.first
         with np.errstate(all="ignore"):
             out = np.where(to == 0, 0.0, beta * to)
             lone = np.isneginf(a)
-            size = np.where(lone, 1.0, to - np.where(lone, 0.0, a))
             if np.isneginf(first):
                 # (1 - exp(-beta (y - a)), over 1)
                 own = np.log(-np.expm1(-beta * size))
@@ -292,7 +344,7 @@ class _Plane:
             return out + np.where(far, 0.0, own - np.where(far, 0.0, whole))
 
     def _slopes(
-        self, low: _Array, high: _Array, to: _Array
+        self, low: _Array, high: _Array, to: _Array, size: _Array
     ) -> "tuple[Any, Any]":
         """The ranges of the first and the second derivative of the log of
         rho, by ``beta`` between two."""
@@ -301,7 +353,6 @@ class _Plane:
         one: Any
         two: Any
         with np.errstate(all="ignore"):
-            size = np.where(lone, 1.0, to - np.where(lone, 0.0, a))
             one = size * _slope(low * size), size * _slope(high * size)
             two = size**2 * _bend(high * size), size**2 * _bend(low * size)
             if np.isneginf(first):
@@ -325,9 +376,11 @@ class _Plane:
                 )
         return (one[0] + to, one[1] + to), two
 
-    def _log_rhos(self, low: _Array, high: _Array, to: _Array) -> Any:
+    def _log_rhos(
+        self, low: _Array, high: _Array, to: _Array, size: _Array
+    ) -> Any:
         """The range of the log of rho by ``beta`` between two."""
-        ends = self._log_rho(low, to), self._log_rho(high, to)
+        ends = self._log_rho(low, to, size), self._log_rho(high, to, size)
         hull = np.minimum(*ends), np.maximum(*ends)
         if np.all(self.level):
             return hull
@@ -335,7 +388,6 @@ class _Plane:
         with np.errstate(all="ignore"):
             # Part by part ...
             lone = np.isneginf(a)
-            size = np.where(lone, 1.0, to - np.where(lone, 0.0, a))
             line = (
                 np.where(to == 0, 0.0, low * to),
                 np.where(to == 0, 0.0, high * to),
@@ -355,7 +407,7 @@ class _Plane:
             )
             parts = _less(_plus(line, own), whole)
             # ... and by the slope
-            slope = self._slopes(low, high, to)[0]
+            slope = self._slopes(low, high, to, size)[0]
             wide = high - low
             down = np.fmin(slope[0], 0.0) * wide
             up = np.fmax(slope[1], 0.0) * wide
@@ -372,24 +424,20 @@ class _Plane:
         """``F`` at each ``(h, beta)``, either of which can be 0 or, not both
         at once, infinite."""
         h, beta = h[:, None], beta[:, None]
-        rho = self._log_rho(beta, self.points.y)
-        sigma = self._log_rho(beta, self._end)
+        rho = self._log_rho(beta, *self._age)
+        sigma = self._log_rho(beta, *self._until)
         share = self._log_share_of_end(beta)
         return self._given(h, rho, sigma, share)
 
-    @property
-    def _end(self) -> _Array:
-        return np.where(self.ended, self.points.b, 0.0)
-
     def _log_share_of_end(self, beta: _Array) -> _Array:
         """The log of ``rho / sigma``, which falls as ``beta`` rises."""
-        y, a, b = self.points.y, self.points.a, self._end
-        lone = np.isneginf(a)
+        lone, one, two = (
+            np.isneginf(self.points.a),
+            self._age[1],
+            self._until[1],
+        )
         with np.errstate(all="ignore"):
-            out = np.where(y == b, 0.0, beta * (y - b))
-            one, two = (
-                np.where(lone, 1.0, v - np.where(lone, 0.0, a)) for v in (y, b)
-            )
+            out = -beta * np.where(self.ended, self.points.till, 1.0)
             own = _log_share(beta * one) - _log_share(beta * two)
             own = own + np.log(one / two)
             own = np.where(np.isinf(beta) | lone, 0.0, own)
@@ -419,8 +467,8 @@ class _Plane:
         if np.all(self.level):
             return low, high
         h0, h1, b0, b1 = (v[:, None] for v in (*h, *beta))
-        rho = self._log_rhos(b0, b1, self.points.y)
-        sigma = self._log_rhos(b0, b1, self._end)
+        rho = self._log_rhos(b0, b1, *self._age)
+        sigma = self._log_rhos(b0, b1, *self._until)
         shares = self._log_share_of_end(b1), self._log_share_of_end(b0)
         # ``F`` rises with ``h sigma`` and with ``rho / sigma``
         lower, upper = (
@@ -517,18 +565,18 @@ class _Plane:
         # (numbers that could overflow are none)
         known = beta[1] * np.maximum(b, 0.0) < 300.0
 
-        def of(to: _Array) -> Any:
+        def of(to: _Array, size: _Array) -> Any:
             # exp(beta t), and its slopes t exp(beta t) and t^2 exp(beta t),
             # of which the first rises with beta
             def ends(t: _Array, power: int) -> Any:
                 two = tuple(t**power * np.exp(v * t) for v in beta)
                 return np.minimum(*two), np.maximum(*two)
 
-            logs = self._log_rhos(beta[0], beta[1], to)
+            logs = self._log_rhos(beta[0], beta[1], to, size)
             rho = np.exp(logs[0]), np.exp(logs[1])
             return rho, *(_less(ends(to, k), ends(a, k)) for k in (1, 2))
 
-        rho, rho1, rho2 = of(y)
+        rho, rho1, rho2 = of(*self._age)
         D, D1, D2 = (_times(h, v) for v in (rho, rho1, rho2))
         out = np.exp(-D[1]), np.exp(-D[0])
         less = 1.0 - D[1], 1.0 - D[0]
@@ -541,13 +589,12 @@ class _Plane:
             _times(bent, out),
         ]
         parts = []
-        for to in (y, b):
-            rho, rho1, rho2 = of(to)
+        for to, size in (self._age, self._until):
+            rho, rho1, rho2 = of(to, size)
             D, D1, D2 = (_times(h, v) for v in (rho, rho1, rho2))
             k1 = _slope(D[0]), _slope(D[1])
             k2 = _bend(D[1]), _bend(D[0])
             # ... and of the log of the share rho / sigma
-            size = to - a
             s1 = tuple(to + size * _slope(v * size) for v in beta)
             s2 = tuple(size**2 * _bend(v * size) for v in beta[::-1])
             parts.append(
@@ -578,8 +625,8 @@ class _Plane:
 
     def _without_an_end(self, h: Any, beta: Any) -> Any:
         """Of ``1 - exp(-h rho)``."""
-        logs = self._log_rhos(beta[0], beta[1], self.points.y)
-        r1, r2 = self._slopes(beta[0], beta[1], self.points.y)
+        logs = self._log_rhos(beta[0], beta[1], *self._age)
+        r1, r2 = self._slopes(beta[0], beta[1], *self._age)
         rho = np.exp(logs[0]), np.exp(logs[1])
         D = h[0] * rho[0], h[1] * rho[1]
         out = np.exp(-D[1]), np.exp(-D[0])
@@ -596,9 +643,9 @@ class _Plane:
         """Of ``exp(L)`` with ``L = k(h rho) - k(h sigma) + log(rho / sigma)``,
         ``k`` being ``_log_share``."""
         parts = []
-        for to in (self.points.y, self._end):
-            logs = self._log_rhos(beta[0], beta[1], to)
-            r1, r2 = self._slopes(beta[0], beta[1], to)
+        for to in (self._age, self._until):
+            logs = self._log_rhos(beta[0], beta[1], *to)
+            r1, r2 = self._slopes(beta[0], beta[1], *to)
             rho = np.exp(logs[0]), np.exp(logs[1])
             D = tuple(np.where(u == 0, 0.0, u * v) for u, v in zip(h, rho))
             # t k'(t) falls from 0 to -1 and t^2 k''(t) rises from 0 to 1, and
@@ -642,17 +689,18 @@ class _Plane:
         """The range of ``F`` by the place ``m`` (where the cumulative hazard
         is 1) and ``beta``, over rectangles."""
         m0, m1, b0, b1 = (v[:, None] for v in (*m, *beta))
-        y, a, b = self.points.y, self.points.a, self._end
+        points, y, b = self.points, self.points.y, self._end
+        till = np.where(self.ended, points.till, -y)
+        span = np.where(self.ended, points.span, -points.a)
 
-        def between(to: _Array, since: _Array) -> Any:
-            # the log of H(to) (1 - exp(-beta (to - since)))
+        def between(to: _Array, size: _Array) -> Any:
+            # the log of H(to) (1 - exp(-beta size))
             near, far = to - m1, to - m0
             with np.errstate(all="ignore"):
                 low = np.where(near >= 0, b0 * near, b1 * near)
                 high = np.where(far > 0, b1 * far, b0 * far)
                 low = np.where(near == 0, 0.0, low)
                 high = np.where(far == 0, 0.0, high)
-                size = to - since
                 some = size > 0
                 return tuple(
                     np.where(some, z + np.log(-np.expm1(-s * size)), -np.inf)
@@ -662,7 +710,7 @@ class _Plane:
         with np.errstate(all="ignore"):
             D, more = (
                 tuple(np.exp(v) for v in between(*pair))
-                for pair in ((y, a), (b, y))
+                for pair in ((y, points.since), (b, till))
             )
 
             def given(top: _Array, after: _Array, none: float) -> _Array:
@@ -677,7 +725,7 @@ class _Plane:
             # ``F`` rises with ``H(b) - H(a)`` and with ``rho / sigma`` (by the
             # logs: the first can be past the largest number where the second
             # is next to 0)
-            whole = between(b, a)
+            whole = between(b, span)
             shares = self._log_share_of_end(b1), self._log_share_of_end(b0)
             other = [
                 self._given(1.0, share + end, end, share)
@@ -993,7 +1041,7 @@ def _look(
     from_h, to_h = at[0] - half[0], at[0] + half[0]
     from_b, to_b = at[1] - half[1], at[1] + half[1]
     while cells[0].size:
-        seen += cells[0].size * n
+        seen += max(cells[0].size * n, _A_ROUND)
         if seen > most:
             return None, seen
         h0, h1, b0, b1 = cells
@@ -1080,7 +1128,7 @@ def _look(
         np.full(4, np.inf),
     ]
     while cells[0].size:
-        seen += cells[0].size * n
+        seen += max(cells[0].size * n, _A_ROUND)
         if seen > most:
             return None, seen
         m0, m1, b0, b1 = cells
@@ -1219,15 +1267,17 @@ def _nearest_limit(points: Windowed, seen: Any) -> "tuple[float, str]":
 def _along_a_side(plane: _Plane, side: int) -> "tuple[float, float]":
     """About the least sum of squares of the limits with ``h`` (0) or ``beta``
     (1) at 0, and the other number there."""
-    least, at, low, high = np.inf, 0.0, -4.0, 8.0
-    for _ in range(12):
+    # (up to where a law is a step between the two ages next to each other)
+    least, at, low = np.inf, 0.0, -4.0
+    high = min(max(8.0, 3.0 - float(np.log10(plane.points.finest))), 300.0)
+    for _ in range(14):
         # (each time around the lowest of the last)
-        other = np.logspace(low, high, 65)
+        other = np.logspace(low, high, 65 if high - low <= 12 else 513)
         sides = [other, other]
         sides[side] = np.zeros(other.size)
         F = plane.chance(*sides)
         value = plane.least(F, F)
-        k, by = int(np.argmin(value)), (high - low) / 64
+        k, by = int(np.argmin(value)), (high - low) / (other.size - 1)
         if value[k] < least:
             least, at = float(value[k]), float(other[k])
         middle = low + k * by
@@ -1243,7 +1293,7 @@ def _at_once_beside_even(points: Windowed) -> float:
         return np.inf
     p, w = points.p, points.weight
     rest = points.rest + float((1.0 - p[lone]) ** 2 @ w[lone])
-    some = {k: getattr(points, k)[~lone] for k in ("y", "p", "a", "b")}
+    some = {k: getattr(points, k)[~lone] for k in _ROWS}
     others = points._replace(weight=w[~lone], rest=rest, **some)
     return _along_a_side(_Plane(others), 1)[0]
 
@@ -1274,7 +1324,7 @@ def _off_the_limits(plane: _Plane, best: float) -> bool:
     level = plane.chance(np.ones(1), np.zeros(1))[0]
     for some, others in ((lone, level), (~lone, np.ones(p.size))):
         rest = points.rest + float((others - p)[~some] ** 2 @ w[~some])
-        of = {k: getattr(points, k)[some] for k in ("y", "p", "a", "b")}
+        of = {k: getattr(points, k)[some] for k in _ROWS}
         part = points._replace(weight=w[some], rest=rest, **of)
         if not _line_is_above(_Plane(part), floor, 0):
             return False
@@ -1381,6 +1431,24 @@ def answer(dist: Any, seen: Any, most: int = _MOST) -> "Answer | None":
     >>> answer(sp.Weibull, early)[:2]
     (False, 'a hazard that falls as one over the age')
     """
+    # (the fit, whether it exists and its check all ask for the same look)
+    found = _looked_up(
+        dist, tuple(np.asarray(v, dtype=float).tobytes() for v in seen), most
+    )
+    if found is None or found.params is None:
+        return found
+    return found._replace(params=found.params.copy())
+
+
+@lru_cache(maxsize=32)
+def _looked_up(
+    dist: Any, seen: "tuple[bytes, ...]", most: int
+) -> "Answer | None":
+    """:func:`answer`, for the numbers of ``seen`` as they are in memory."""
+    return _answer(dist, Seen(*(np.frombuffer(v) for v in seen)), most)
+
+
+def _answer(dist: Any, seen: Seen, most: int) -> "Answer | None":
     points = windowed_points(dist, *seen)
     if points is None:
         return None
@@ -1398,6 +1466,10 @@ def answer(dist: Any, seen: Any, most: int = _MOST) -> "Answer | None":
         if at is not None:
             what = f"all of its mass at {at:g}, which fits every point"
             return Answer(False, what, None, points.rest, 0.0)
+        if points.finest < _TOLD_APART:
+            limit = _nearest_limit(points, seen)
+            why = "some ages are too near each other, for the range of all"
+            return Answer(None, why, None, limit[0], limit=limit)
     found = lowest(points, most=most)
     if found is None:
         why = "whether another law is lower was not settled"
@@ -1428,6 +1500,42 @@ def answer(dist: Any, seen: Any, most: int = _MOST) -> "Answer | None":
 #: How far the squares of a fit can be above those of the look's best, as
 #: ``is_the_least`` of ``squares_proof`` has it, for the fit to be proven
 _SHORT = 1e-9
+
+
+def bottom_near(
+    dist: Any, seen: Any, params: npt.ArrayLike
+) -> "_Array | None":
+    """The parameters at the bottom of the valley of the sum of squares that
+    ``params`` is in; ``None`` for a family that this is not known for, or a
+    valley that goes down to a limit.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import surpyval as sp
+    >>> from surpyval.univariate.parametric.fitters.squares_in_a_window import (
+    ...     Seen,
+    ... )
+    >>> from surpyval.univariate.parametric.fitters.windowed_squares_proof import (  # noqa: E501
+    ...     bottom_near,
+    ... )
+    >>> x, p = np.array([4.0, 6.0, 9.0]), np.array([0.25, 0.5, 0.75])
+    >>> late = Seen(x, p, np.full(3, 2.0), np.full(3, np.inf))
+    >>> bottom_near(sp.Weibull, late, [6.7, 1.5]).round(3)
+    array([6.739, 1.525])
+    """
+    points = windowed_points(dist, *seen)
+    if points is None:
+        return None
+    plane = _Plane(points)
+    at = plane.of(params)
+    if not (np.all(np.isfinite(at)) and min(at) > 0):
+        return None
+    now = _polished(plane, at)
+    if min(now) <= 0:
+        return None
+    found = plane.params(float(now[0]), float(now[1]))
+    return found if np.all(np.isfinite(found)) else None
 
 
 class Held(NamedTuple):
