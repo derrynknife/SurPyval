@@ -388,6 +388,18 @@ def test_ages_just_after_a_late_entry(entry, since):
     assert square / whole == pytest.approx(np.mean(np.square(since)), rel=1e-3)
 
 
+@pytest.mark.parametrize("end", [1e6, 3e8, 1.7e9])
+def test_ages_just_before_an_end(end):
+    """So close together the widest law is an Exponential of the time to the
+    end, whose deviation is its mean."""
+    within, wider = np.array([1, 1, 8.0]), np.array([1, 1, 12.0])
+    assert np.std(within) < np.mean(within) and np.std(wider) > np.mean(wider)
+    model = sp.Weibull.fit(end - within, tr=end, how="MOM")
+    assert model.maximum_exists is True
+    with pytest.raises(NoFiniteMaximumError, match="spread wider"):
+        sp.Weibull.fit(end - wider, tr=end, how="MOM")
+
+
 @pytest.mark.parametrize("kind", ["late", "an end", "both", "mixed"])
 def test_the_widest_law_to_ten_digits(kind):
     """The power law that the Weibulls tend to, against its plain moments."""

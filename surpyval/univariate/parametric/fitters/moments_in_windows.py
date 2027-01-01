@@ -238,9 +238,15 @@ def _power(seen: Windows, k: float) -> "tuple[_Array, _Array]":
             # ... and those from 0 on, as with a ``k`` next to 0 the mass is
             # closer to 0 than the nodes go
             whole = (a == 0) & np.isfinite(b)
-            one, two = b * (k / (k + 1.0)), b * (b * (k / (k + 2.0)))
-            mean = np.where(whole, one - 1.0, mean)
-            square = np.where(whole, two - 2.0 * one + 1.0, square)
+            if k < 1:
+                one, two = b * (k / (k + 1.0)), b * (b * (k / (k + 2.0)))
+                one, two = one - 1.0, two - 2.0 * one + 1.0
+            else:
+                # (as above: the end can be close to the ages)
+                one = (b - 1.0) - b / (k + 1.0)
+                two = (b / (k + 1.0)) ** 2 * (k / (k + 2.0)) + one**2
+            mean = np.where(whole, one, mean)
+            square = np.where(whole, two, square)
     return mean, square
 
 
