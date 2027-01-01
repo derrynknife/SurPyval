@@ -88,7 +88,9 @@ def windows_of(x: Any, n: Any, t: Any) -> "Windows | None":
     # (a sum of many rounded shares is not 1, and a mean at the limit is told
     # from one short of it by the last digits)
     units = math.fsum(n)
-    unit = math.fsum(n * x) / units
+    # (by a power of 2 to about 1, as their sum can be past the largest number)
+    power = math.frexp(np.max(x))[1]
+    unit = math.ldexp(math.fsum(n * np.ldexp(x, -power)) / units, power)
     pairs, which = np.unique(
         np.column_stack([start, end]), axis=0, return_inverse=True
     )

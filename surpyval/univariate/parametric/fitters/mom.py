@@ -651,7 +651,7 @@ def _worked_out_weibull(
         all_found = in_windows.all_in_windows(windows, first)
     within = [one for one in all_found if in_windows.within_reach(one)]
     if not within:
-        if known.exists or all_found:
+        if known.exists:
             beyond = (
                 "its parameters are beyond the numbers of the computer"
                 if all_found
@@ -663,6 +663,9 @@ def _worked_out_weibull(
                 f"their windows, but {beyond}. Use how='MLE'"
             )
         found = "has" if known.exists is False else "was found with"
+        if all_found:
+            # (at the limit but for the last digits)
+            found = "within the numbers of the computer was found with"
         raise NoFiniteMaximumError(
             f"No Weibull {found} the mean and the spread of these ages inside "
             f"their windows (tl, tr): {known.why}. Use how='MLE' or "

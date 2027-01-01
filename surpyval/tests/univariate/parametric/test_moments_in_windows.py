@@ -7,6 +7,7 @@ import warnings
 
 import numpy as np
 import pytest
+from scipy import optimize
 from scipy.integrate import quad
 
 import surpyval as sp
@@ -661,6 +662,34 @@ def test_a_spread_at_the_limit_with_many_rows(more):
     assert end > x[0] == x.max()
     seen = solved.windows_of(x, np.ones(rows), [[0, end]] * rows)
     assert solved.weibull_settled(seen).exists is (more > 0)
+
+
+def test_a_tie_whose_scale_goes_to_0_is_not_said_to_have_one():
+    """The spread is that of the power law to ten digits, and more: no
+    Weibull has it. One met far out was taken for a proof that one has."""
+    a, b = 5.0, 8.0
+    m = a + 0.35 * (b - a)
+    shifts = np.array([-1.2, -0.3, 1.5])
+    t = np.array([[a, b]] * 3)
+
+    def over(s):
+        seen = solved.windows_of(m + s * shifts, np.ones(3), t)
+        return seen.spread / solved.widest(seen)[1] - 1 - 5e-10
+
+    x = m + optimize.brentq(over, 0.1, 0.8, xtol=1e-16, rtol=1e-15) * shifts
+    seen = solved.windows_of(x, np.ones(3), t)
+    assert solved.weibull_settled(seen).exists is None
+    with pytest.raises(NoFiniteMaximumError, match="No Weibull within the"):
+        sp.Weibull.fit(x, tl=a, tr=b, how="MOM")
+
+
+@pytest.mark.parametrize("dist", [sp.Exponential, sp.Weibull])
+def test_ages_near_the_largest_number(dist):
+    x = np.array([3, 5, 8, 13, 17]) / 17
+    small = dist.fit(x, tl=2 / 17, how="MOM").params
+    large = dist.fit(x * 1e308, tl=2 / 17 * 1e308, how="MOM").params
+    unit = [1e-308] if dist is sp.Exponential else [1e308, 1]
+    assert np.allclose(large, small * np.array(unit), rtol=1e-9)
 
 
 def test_a_shape_past_those_that_are_looked_at():
