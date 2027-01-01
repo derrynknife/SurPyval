@@ -7176,7 +7176,7 @@ models = "Weibull, with ``how=\"MPS\"``, an offset and windows"
 data = "One window for all the units or one of its own for each, any censored units, and no parameter held"
 measure = "MPS"
 exists = "not known"
-none_where = "Several units failed at the first age at which, or by which, one is known to have failed."
+none_where = "Several units failed at the first age at which, or by which, one is known to have failed; or one age explains every row."
 proven = "no"
 on_request = "whether the fit is that, or which limit spaces the data better than all of them: a Gumbel, an Exponential from the first known age on, or a law within the windows that is left as the scale runs off. It says so where the data are not settled. Of shapes below 1 nothing is said"
 within = "all offset Weibulls with a shape (beta) of 1 or more"
@@ -7204,12 +7204,12 @@ counted_fits = [
 rounding = "enclosed"
 
 [row.proofs]
-none = ["proofs/direct_moments_and_spacings: Theorem 6a"]
+none = ["proofs/direct_moments_and_spacings: Theorem 6a", "proofs/offsets_mixtures: Theorem 11c"]
 fit = ["proofs/direct_moments_and_spacings: Theorem 6a", "proofs/offsets_mixtures: Theorem 11c", "proofs/offsets_mixtures: Theorem 11d", "proofs/offsets_mixtures: Theorem 11e", "proofs/offsets_mixtures: Theorem 11f", "proofs/offsets_mixtures: Theorem 11g", "proofs/offsets_mixtures: Theorem 11h"]
 
 [row.lean]
-none = ["windowSpacings_no_limit", "windowSpacings_no_best"]
-fit = ["windowSpacings_is_likelihood", "keptRows_within", "settled_large", "settled_cell_ceiling", "settled_cell_falling", "settled_cell_steps", "settled_rate_ceiling", "settled_rate_falling", "settled_rate_steps", "settled_late_ceiling", "settled_late_falling", "settled_late_steps", "settled_corner_sum", "gumbel_edge", "exponential_edge", "power_edge", "growth_edge", "level_edge", "edge_within"]
+none = ["windowSpacings_no_limit", "windowSpacings_no_best", "explained_no_limit", "explained_limit_zero", "ends_no_limit"]
+fit = ["windowSpacings_is_likelihood", "windowSpacings_ceiling", "windowSpacings_within", "keptRows_same", "settled_large", "settled_cell_ceiling", "settled_cell_falling", "settled_cell_steps", "settled_rate_ceiling", "settled_rate_falling", "settled_rate_steps", "settled_late_ceiling", "settled_late_falling", "settled_late_steps", "settled_corner_sum", "gumbel_edge", "exponential_edge", "power_edge", "growth_edge", "level_edge", "edge_within"]
 
 [[row]]
 section = "Other measures"

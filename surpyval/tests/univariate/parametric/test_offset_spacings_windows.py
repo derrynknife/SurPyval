@@ -195,6 +195,51 @@ def test_a_window_that_ends_before_the_tie_holds_the_offset_back():
     assert other.maximum_exists is False
 
 
+#: A unit that was seen only if it failed by 3, and did at that very age: its
+#: gap is its whole window, which says nothing but where the offset can be
+FIRST_BY_3 = dict(
+    x=[3, 12, 13, 15, 16, 17, 19, 21, 24, 28],
+    tl=[1] + [10] * 9,
+    tr=[3] + [INF] * 9,
+)
+
+
+def test_a_gap_that_fills_its_window_holds_the_offset_back():
+    """A window that only one law in the limit fits is not forgotten with the
+    row that is left out: 10.386 was called a better offset than the fit's."""
+    model = sp.Weibull.fit(**FIRST_BY_3, how="MPS", offset=True)
+    check = model.maximum_check()
+    assert model.gamma < 3
+    assert check.status == "not known"
+    assert "the end of the window of a unit" in check.why
+
+
+def test_a_tie_that_a_filled_window_comes_before_can_have_a_best():
+    """Two failed at 5, the last age that they could be seen at, and one at
+    4.8 of a window that ends then. An offset could not come to 5, so the tie
+    lifts nothing: no best was claimed on these."""
+    x = [4.8, 5, 5, 5.1, 7.5, 9, 10, 10.9, 11.6, 12.3, 13, 13.8, 15]
+    tl, tr = [1, 4.9, 4.9] + [-INF] * 10, [4.8, 5, 5] + [INF] * 10
+    model = sp.Weibull.fit(x, tl=tl, tr=tr, how="MPS", offset=True)
+    check = model.maximum_check()
+    assert (check.status, check.region) == ("proven", SHAPES)
+    windows = list(zip(tl, tr))
+    own = by_definition(x, windows, model.gamma, *model.params)
+    assert own == pytest.approx(-27.15446, abs=1e-5)
+
+    def level(p):
+        gamma, beta = 4.8 - np.exp(p[0]), 1 + np.exp(p[2])
+        with np.errstate(all="ignore"):
+            value = by_definition(x, windows, gamma, np.exp(p[1]), beta)
+        return -value if np.isfinite(value) else 1e6
+
+    rng = np.random.default_rng(3)
+    for _ in range(6):
+        start = [rng.uniform(-1, 3), rng.uniform(1, 3), rng.uniform(-2, 2)]
+        found = minimize(level, start, method="Nelder-Mead")
+        assert -found.fun <= own + check.gap + 1e-7
+
+
 def test_a_higher_peak_than_the_search_found_is_taken():
     """The search ended at a shape of 0.505, in silence, at a log product of
     -22.856; one of 0.657 has -22.327."""

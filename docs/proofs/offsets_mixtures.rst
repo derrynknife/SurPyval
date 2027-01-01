@@ -79,7 +79,10 @@ Solution" are called *P.Lemma 1*, *P.Theorem 2* and so on.
 Throughout, row :math:`i` has the count or weight :math:`n_i > 0`, and
 :math:`N = \sum n_i`. :math:`R` is the count of the exact failures and
 :math:`x_1` the first of their ages. A *peak* is a local maximum. There are
-finitely many rows.
+finitely many rows. In windows, a unit whose range is its whole window says nothing
+and is left out. But the offset has to be before the end of that window, or the unit
+could not have been seen: the first known age that the offset is kept before is that
+of every unit, and this one counts.
 
 A known offset or hazard ratio
 ------------------------------

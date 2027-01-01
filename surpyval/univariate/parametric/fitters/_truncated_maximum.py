@@ -108,6 +108,25 @@ def rows_of(
     return _same_ages(rows.where(says), rounding)
 
 
+def first_known(data: Any) -> float:
+    """The first age by which a unit is known to have failed, a unit still
+    running by the end of its window; infinite where there is none. The units
+    that say nothing, as their range is their whole window, count as well: a
+    law under which they could not have been seen is not one for the data.
+
+    Examples
+    --------
+    >>> from surpyval import SurpyvalData
+    >>> from surpyval.univariate.parametric.fitters._truncated_maximum import (
+    ...     first_known,
+    ... )
+    >>> first_known(SurpyvalData([1, 4, 6], c=[1, 0, 0], tr=[3, 9, 9]))
+    3.0
+    """
+    rows = _every_row(data, (-np.inf, np.inf), False)[0]
+    return float(np.min(rows.end[rows.n > 0], initial=np.inf))
+
+
 def _every_row(
     data: Any, support: tuple[float, float], discrete: bool
 ) -> tuple[Rows, npt.NDArray]:

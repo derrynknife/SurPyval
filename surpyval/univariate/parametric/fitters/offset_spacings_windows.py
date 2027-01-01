@@ -77,7 +77,11 @@ def check(dist: Any, spaced: Measured, at: npt.NDArray) -> MaximumCheck:
     >>> check.status, check.region
     ('proven', 'all offset Weibulls with a shape (beta) of 1 or more')
     """
-    said = check_in_windows(dist, spaced.rows, 1.0, np.asarray(at))
+    # (the units that are left out, as theirs is their whole window, have to
+    # fail after the offset as well)
+    said = check_in_windows(
+        dist, spaced.rows, 1.0, np.asarray(at), spaced.window[1]
+    )
     of = "window" if spaced.shared else "units' windows"
     why = (
         f"the product of spacings is the likelihood of rows seen in the {of};"
@@ -129,7 +133,7 @@ def nearest_best(dist: Any, spaced: Measured, at: npt.NDArray) -> Nearest:
 
     found: list = []
     own, below, towards = level(at), at[2] < 1.0, None
-    best = best_in_windows(dist, rows, 1.0, IN_A_FIT)
+    best = best_in_windows(dist, rows, 1.0, IN_A_FIT, spaced.window[1])
     if best is not None and best.settled:
         # (no more than what rounding adds)
         higher = own <= best.level + _SAME * max(1.0, abs(best.level))
