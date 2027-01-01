@@ -6,7 +6,7 @@ import SurpyvalProofs.OffsetWindowChances
 **Theorem 11h (a)** of `docs/proofs/offsets_mixtures.rst`. If strips of `s` cover all of `[0, s_∞]`, if on each the log-likelihood is at most `M` for every `b` from some `b^k` on, and if cells on which it
 is at most `M` cover the rest of the strip, then no Weibull with an offset and a shape of 1 or more is above `M`, at any scale.
 
-* `best_by_cells` says it of the offsets before the first known age, `best_by_cells_within` is its last sentence.
+* `offsets_by_cells` says it of the offsets before the first known age, `best_by_cells_within` is its last sentence.
 * `best_by_cells_all` and `best_by_cells_all_within` say both of every offset. The laws they speak of are, as on the page, those under which every window has a chance, which is to say that the offset is before the
   end of every window (`window_has_chance`): under any other a unit could not have been seen at all, and such a law has no likelihood for these data. The likelihood is written as a product (`likelihood`), which is
   `0` where what is known of a row has no chance: so it is for an offset at the first known age or after it (`likelihood_late`), but for the Exponential that starts at an exact first failure, which is a limit of
@@ -42,7 +42,7 @@ structure Strip.Settled (S : Strip) (rows : ι → WindowRow) (m u e0 M : ℝ) :
   covers : ∀ s ∈ Icc S.lo S.hi, ∀ b, s ≤ b → b < S.b0 → ∃ cell ∈ S.cells, (s, b) ∈ cell
 
 /-- **Theorem 11h (a).** Strips that cover `[0, s_∞]`, each settled for the ceiling `M`: no Weibull with an offset before the first known age and a shape of 1 or more is above `M`, at any scale. -/
-theorem best_by_cells {m u e0 M : ℝ} (hu : 0 < u) (hm : e0 < m) (h0 : FirstKnown rows e0) {strips : Set Strip} (cover : ∀ s ∈ Icc 0 (lastPlace m u e0), ∃ S ∈ strips, s ∈ Icc S.lo S.hi)
+theorem offsets_by_cells {m u e0 M : ℝ} (hu : 0 < u) (hm : e0 < m) (h0 : FirstKnown rows e0) {strips : Set Strip} (cover : ∀ s ∈ Icc 0 (lastPlace m u e0), ∃ S ∈ strips, s ∈ Icc S.lo S.hi)
     (settled : ∀ S ∈ strips, S.Settled rows m u e0 M) {gamma alpha beta : ℝ} (hg : Before rows gamma) (ha : 0 < alpha) (hb : 1 ≤ beta) :
     weibullWindow rows gamma alpha beta + exactCount rows * log u ≤ M := by
   have hg0 : gamma < e0 := (before_iff h0 gamma).mp hg
@@ -66,7 +66,7 @@ theorem best_by_cells {m u e0 M : ℝ} (hu : 0 < u) (hm : e0 < m) (h0 : FirstKno
 theorem best_by_cells_within {m u e0 M ε : ℝ} (hu : 0 < u) (hm : e0 < m) (h0 : FirstKnown rows e0) {strips : Set Strip} (cover : ∀ s ∈ Icc 0 (lastPlace m u e0), ∃ S ∈ strips, s ∈ Icc S.lo S.hi)
     (settled : ∀ S ∈ strips, S.Settled rows m u e0 M) {gamma₀ alpha₀ beta₀ : ℝ} (near : M - ε ≤ weibullWindow rows gamma₀ alpha₀ beta₀ + exactCount rows * log u)
     {gamma alpha beta : ℝ} (hg : Before rows gamma) (ha : 0 < alpha) (hb : 1 ≤ beta) : weibullWindow rows gamma alpha beta ≤ weibullWindow rows gamma₀ alpha₀ beta₀ + ε := by
-  have := best_by_cells hu hm h0 cover settled hg ha hb
+  have := offsets_by_cells hu hm h0 cover settled hg ha hb
   linarith
 
 /-! ## Every offset -/
@@ -248,7 +248,7 @@ theorem window_has_chance {row : WindowRow} (hr : row.Legal) {gamma alpha beta :
     by_contra hn
     exact (before (not_le.mp hn)).ne' h
 
-/-- **Theorem 11h (a), for every offset.** Under the conditions of `best_by_cells` no Weibull with an offset, anywhere, and a shape of 1 or more has a likelihood above `e^M` (for a density in the unit `u`), if it
+/-- **Theorem 11h (a), for every offset.** Under the conditions of `offsets_by_cells` no Weibull with an offset, anywhere, and a shape of 1 or more has a likelihood above `e^M` (for a density in the unit `u`), if it
 gives every window a chance (`window_has_chance`): a unit in a window without one could not have been seen. -/
 theorem best_by_cells_all (hr : ∀ i, (rows i).Legal) {m u e0 M : ℝ} (hu : 0 < u) (hm : e0 < m) (h0 : FirstKnown rows e0) {strips : Set Strip}
     (cover : ∀ s ∈ Icc 0 (lastPlace m u e0), ∃ S ∈ strips, s ∈ Icc S.lo S.hi) (settled : ∀ S ∈ strips, S.Settled rows m u e0 M) {gamma alpha beta : ℝ} (ha : 0 < alpha) (hb : 1 ≤ beta)
@@ -256,7 +256,7 @@ theorem best_by_cells_all (hr : ∀ i, (rows i).Legal) {m u e0 M : ℝ} (hu : 0 
   have early : ∀ gamma < e0, ∀ beta, 1 ≤ beta → likelihood rows gamma alpha beta * u ^ exactCount rows ≤ exp M := fun gamma hg beta hb => by
     have hB := (before_iff h0 gamma).mpr hg
     rw [likelihood_early hr hB ha (by linarith), rpow_def_of_pos hu, ← exp_add, exp_le_exp, mul_comm (log u)]
-    exact best_by_cells hu hm h0 cover settled hB ha hb
+    exact offsets_by_cells hu hm h0 cover settled hB ha hb
   rcases lt_or_ge gamma e0 with h | h
   · exact early gamma h beta hb
   · by_cases hne : gamma = e0 ∧ beta = 1

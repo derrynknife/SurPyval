@@ -867,7 +867,7 @@ _FROM_NOTES: "dict[str, dict[str, tuple[InLean, ...]]]" = {
         ),
         "Theorem 11h": (
             _in_lean(
-                "best_by_cells best_by_cells_within best_by_cells_all "
+                "offsets_by_cells best_by_cells_within best_by_cells_all "
                 "best_by_cells_all_within likelihood_late likelihood_limit "
                 "window_has_chance settled_can_hold settled_large "
                 "settled_cell settled_cell_ceiling settled_cell_falling "

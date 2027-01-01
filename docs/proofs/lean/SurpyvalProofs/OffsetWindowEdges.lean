@@ -23,7 +23,7 @@ namespace Surpyval.OffsetWindow
 variable {ι : Type*} [Fintype ι] {rows : ι → WindowRow}
 
 /-- **Theorem 11h (b), what it is for.** If every Weibull with an offset and a shape of 1 or more is at most `M`, and a law whose log-likelihood `v` is a limit of theirs has `v ≥ M - ε`, then there are
-Weibulls as close to `v` as one likes, and none above it by more than `ε`. (`M` and `v` for a density in the same unit: `best_by_cells` gives the first.) -/
+Weibulls as close to `v` as one likes, and none above it by more than `ε`. (`M` and `v` for a density in the same unit: `offsets_by_cells` gives the first.) -/
 theorem edge_within {M v ε : ℝ} (hM : ∀ y ∈ heights rows, y ≤ M) (hv : v ∈ closure (heights rows)) (h : M - ε ≤ v) :
     (∀ δ > 0, ∃ y ∈ heights rows, |y - v| < δ) ∧ (∀ y ∈ heights rows, y ≤ v + ε) ∧ v ≤ M := by
   refine ⟨fun δ hδ => ?_, fun y hy => by linarith [hM y hy], ?_⟩

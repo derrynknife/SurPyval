@@ -89,7 +89,7 @@ theorem settled_corner {m u e0 : ℝ} (hu : 0 < u) (hr : ∀ i, (rows i).Legal) 
   exact ⟨s₂, h1, b₀, h2, fun p hp h3 _ h4 a => h p.1 hp.1 p.2 ⟨h3.trans_le h4, hp.2⟩ a⟩
 
 /-- What Theorem 11h (a) asks for can always be had where there is a ceiling: if no Weibull with an offset and a shape of 1 or more is above `M`, one strip with one cell is settled. So the conditions of
-`best_by_cells` hold for some strips exactly if its conclusion does. -/
+`offsets_by_cells` hold for some strips exactly if its conclusion does. -/
 theorem settled_can_hold {m u e0 M : ℝ} (hu : 0 < u) (hm : e0 < m) (h0 : FirstKnown rows e0) (hM : ∀ y ∈ heights rows, y + exactCount rows * log u ≤ M) :
     (⟨0, lastPlace m u e0, 1, {univ}⟩ : Strip).Settled rows m u e0 M := by
   have all : ∀ s, 0 < s → s < lastPlace m u e0 → ∀ b, s ≤ b → ∀ a, chartWindow rows m u s a b ≤ M := fun s hs hl b hb a => by
