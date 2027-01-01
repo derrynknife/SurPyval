@@ -593,6 +593,12 @@ def _worked_out(
                 "windows that all have an end (tr). Use a distribution with "
                 "another parameter"
             )
+        if not in_windows.within_reach(one) or not one.off < 1e-9:
+            raise ValueError(
+                f"One {name} of the shape {shape:g} has the mean of these "
+                "ages inside their windows, but its scale is beyond the "
+                "numbers of the computer. Use how='MLE', or hold another shape"
+            )
         if model.dist.k == 2:
             return onp.array([one.alpha, shape]), one.off
         scale = 1 / one.alpha if shape == 1 else one.alpha / onp.sqrt(2.0)
@@ -608,8 +614,9 @@ def _worked_out_weibull(
     if known.exists is not False:
         first = in_windows.match_shape(windows)
         all_found = in_windows.all_in_windows(windows, first)
-    if not all_found:
-        if known.exists:
+    beyond = not all(in_windows.within_reach(one) for one in all_found)
+    if not all_found or beyond:
+        if known.exists or beyond:
             raise ValueError(
                 "A Weibull has the mean and the spread of these ages inside "
                 "their windows, but its parameters are beyond the numbers of "

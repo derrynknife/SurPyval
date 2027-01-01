@@ -218,6 +218,37 @@ def test_ages_that_gather(x, t):
     assert solved.weibull_settled(seen).exists is False
 
 
+@pytest.mark.parametrize(
+    "x", [[5.1, 5.3, 5.3, 5.6, 7.5], [5.1, 5.2, 5.4, 5.8, 8.0]]
+)
+def test_a_scale_past_the_numbers_of_the_computer_is_refused(x):
+    """Just below the widest law the scale is about 1e-443 and 2e-315."""
+    with pytest.raises(ValueError, match="beyond the numbers"):
+        sp.Weibull.fit(x, tl=5, how="MOM")
+    with pytest.raises(ValueError, match="scale is beyond the numbers"):
+        sp.Weibull.fit(x, tl=5, how="MOM", fixed={"beta": 0.006})
+
+
+@pytest.mark.parametrize("shape", [0.5, 0.05, 0.0118, 0.0115, 0.01])
+def test_a_small_shape_held(shape):
+    """The steps were once too short to get there, and it was not said."""
+    mp = pytest.importorskip("mpmath")
+    x = [5.1, 5.3, 5.3, 5.6, 7.5]
+    model = sp.Weibull.fit(x, tl=5, how="MOM", fixed={"beta": shape})
+    with mp.workdps(60):
+        alpha, beta = mp.mpf(float(model.params[0])), mp.mpf(shape)
+        at_start = (5 / alpha) ** beta
+        mean = alpha * mp.exp(at_start) * mp.gammainc(1 + 1 / beta, at_start)
+        assert float(mean) == pytest.approx(np.mean(x), rel=1e-9)
+
+
+def test_no_weibull_found_is_said_in_words():
+    """It was once a division by 0."""
+    x = [6.5, 0.027, 0.292, 0.006, 0.006]
+    with pytest.raises(NoFiniteMaximumError, match="No Weibull was found"):
+        sp.Weibull.fit(x, tl=[0] + [0.005] * 4, tr=[14] + [9] * 4, how="MOM")
+
+
 def test_an_exponential_whose_units_failed_late():
     with pytest.raises(NoFiniteMaximumError, match="No Exponential"):
         sp.Exponential.fit([8, 9], tr=10, how="MOM")

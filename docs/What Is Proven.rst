@@ -149,7 +149,7 @@ Checked by Lean, for any data of the kind named:
      - Failures at known ages, seen through windows, one for all or one for each
      - Which data have an answer, and that there is only one. For a Weibull this asks that
        the starts and the ends of the windows rise together, as late entries alone do; with
-       other windows only data that have an answer are known
+       other windows this is known of some data only
    * - Weibull, by least squares, ``how="MSE"``
      - Any plotted points at two ages or more, without truncation
      - Which plots have a best answer, and the rule for how much nearer the points than the

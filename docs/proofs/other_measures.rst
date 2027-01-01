@@ -694,8 +694,8 @@ units of :math:`E_i X^k`.
 The *power law* with the exponent :math:`k`, any real number, has the density :math:`\propto x^{k - 1}` in each
 window. In a window from 0 it has all of its mass at 0 if :math:`k \le 0`. In one without an end that starts after 0 it needs
 :math:`k < 0`, and has a mean if :math:`k < -1` and a mean square if :math:`k < -2`; else they are infinite. In a window
-:math:`(0, \infty)` only exponents :math:`k < -1 / e` are counted: with a higher one the means of the Weibulls that tend to it go to infinity, or need
-not go to 0.
+:math:`(0, \infty)` only exponents :math:`k < -1 / e` are counted: with a higher one the means of the Weibulls that tend to it go to infinity, and with
+:math:`-1 / e` itself they need not go to 0.
 
 **Theorem 37.** (One answer at most.) *For a Weibull and each* :math:`\beta` *there is at most one* :math:`c` *with*
 :math:`M_1 = m`. *There is one for no* :math:`\beta` *if every unit failed at the end of its window, and else for all those above some
@@ -810,9 +810,9 @@ formula its log is, but for what goes to 0,
 and that of the mean square :math:`-\frac 2 \beta \{ 1 + \log(\beta c / 2) \} + \frac 12 \log(4 \pi / \beta)`. So the mean goes to 0 if :math:`\lambda > 1 / e` and to infinity if it is below, and the mean
 square goes to 0 if :math:`\lambda > 2 / e` and to infinity if it is below.
 
-- *Some window* :math:`(a, \infty)`, :math:`a > 0`. :math:`M_1` is held, so :math:`\lambda > 1`. The mean of the power laws rises from that of the starts to infinity on
+- *Some window* :math:`(a, \infty)`, :math:`a > 0`. :math:`M_1` is held, so :math:`\lambda > 1`, and it is finite, as :math:`\infty` would give the mean of the starts, which is below :math:`m`. The mean of the power laws rises from that of the starts to infinity on
   :math:`k < -1`. So just one has the mean :math:`m`, :math:`\lambda = -k`, and :math:`V \to W`.
-- *If not*, the windows without an end are :math:`(0, \infty)`, and :math:`\lambda \ge 1 / e`. If the power law with :math:`k = -1 / e` has a mean above
+- *If not*, the windows without an end are :math:`(0, \infty)`, and :math:`\lambda \ge 1 / e`, and it is finite as before. If the power law with :math:`k = -1 / e` has a mean above
   :math:`m`, just one with a lower :math:`k` has the mean :math:`m`, :math:`\lambda = -k`, and :math:`V \to W` if :math:`\lambda \ne 2 / e`. At :math:`2 / e` the
   other windows hold :math:`\beta c` within a multiple of :math:`\beta` of its limit, as their means change with the slope and the bend of the log density, so the term with
   :math:`\log(4 \pi / \beta)` decides, and :math:`V \to \infty`. If that mean is at most :math:`m`, :math:`\lambda = 1 / e`, as with a larger one
@@ -824,7 +824,7 @@ square goes to 0 if :math:`\lambda > 2 / e` and to infinity if it is below.
 :math:`b^2 k / (k + 2)`. :math:`\blacksquare`
 
 *If one window lies inside another* :math:`V` can rise for a while, and there can be two answers. One unit watched from age 0 to 89.15 and ten from
-0.0122 to 8.303, with the mean 1 and the mean square 6, are an example: the shapes 0.051 and 0.316 both solve the equations. It was seen only at shapes below 0.4. The fit
+0.0122 to 8.303, with the mean 1 and the mean square 6, are an example: the shapes 0.051 and 0.316 both solve the equations. It was seen only at shapes below 0.5. The fit
 looks for others there, takes the one with the highest likelihood and names the rest. That it finds them all is **not proven**.
 
 **Theorem 39.** (One parameter.) *For an Exponential, a Rayleigh, or a Weibull with its shape held at* :math:`\beta`, *the equation of the mean has just one solution if some window has no end, or if the
@@ -837,7 +837,7 @@ power law with* :math:`k = \beta` *has a mean above* :math:`m`. *Else it has non
 two fits are one.
 
 *The fit in hand.* For a Weibull the answer is found by halving and Newton's steps on :math:`V`, and its moments, worked out as integrals over the chance of failure by nodes that crowd at both ends, are compared with those of
-the ages. **Not proven:** a bound on the error of these integrals and on their rounding. For the other families the equations are solved by a search, and that there is a solution where none was found is left open.
+the ages. **Not proven:** a bound on the error of these integrals and on their rounding. The Exponential, the Rayleigh and a Weibull with its shape held are worked out in the same way, by Theorem 39, and the Normal and the LogNormal by the highest likelihood. For the other families the equations are solved by a search, and that there is a solution where none was found is left open.
 
 
 Spacings (``MPS``)

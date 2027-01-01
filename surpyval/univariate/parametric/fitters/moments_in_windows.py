@@ -200,13 +200,17 @@ def _at_shape(seen: Windows, beta: float, eta: float) -> "_Held | None":
         with np.errstate(all="ignore"):
             off = np.expm1(logs)
             by_node = off @ _W
-            gap = float(seen.share @ by_node)
-            fall = float(seen.share @ ((off - by_node[:, None]) * since @ _W))
+            gap = seen.share @ by_node
+            fall = seen.share @ ((off - by_node[:, None]) * since @ _W)
+            # (on the log of the mean, which is close to a line where the mean
+            # is far too large)
+            move = (1.0 + gap) * np.log1p(gap) / fall
         if gap > 0 or np.isnan(gap):
             low = eta
         else:
             high = eta
-        move = gap / fall if fall > 0 and np.isfinite(gap / fall) else np.nan
+        if not (fall > 0 and np.isfinite(move)):
+            move = np.nan
         if abs(gap) <= 1e-15 or abs(move) <= 1e-15 * (1.0 + abs(eta)):
             break
         to = eta + move
@@ -237,9 +241,9 @@ def _at_shape(seen: Windows, beta: float, eta: float) -> "_Held | None":
         slow = since - (since @ _W)[:, None]
         mean_by = float(seen.share @ ((off * bent) @ _W))
         slope = float(seen.share @ ((square * bent) @ _W))
-        slope -= float(seen.share @ ((square * slow) @ _W)) * mean_by / fall
-        slope *= beta / spread
-    return _Held(eta, spread, slope)
+        slope -= float(seen.share @ ((square * slow) @ _W) * mean_by / fall)
+        slope *= beta / np.float64(spread)
+    return _Held(eta, spread, float(slope))
 
 
 # -- when there is an answer --------------------------------------------------
@@ -406,6 +410,21 @@ def _solved(seen: Windows, held: _Held, beta: float) -> Solved:
     return Solved(alpha, beta, float(short))
 
 
+def within_reach(one: Solved) -> bool:
+    """Whether the scale is a number that the computer can hold to its last
+    digit. (Next to the widest law of Theorem 38 it goes to 0.)
+
+    Examples
+    --------
+    >>> from surpyval.univariate.parametric.fitters.moments_in_windows import (
+    ...     Solved, within_reach,
+    ... )
+    >>> [within_reach(Solved(a, 0.007, 0.0)) for a in (0.0, 1e-310, 1e-300)]
+    [False, False, True]
+    """
+    return bool(np.finfo(float).tiny <= one.alpha < np.inf)
+
+
 def weibull_of_shape(seen: Windows, beta: float) -> "Solved | None":
     """The Weibull of the shape ``beta`` with the mean of the ages, each given
     its window; ``None`` if there is none. (What it says of the spread is left
@@ -413,7 +432,7 @@ def weibull_of_shape(seen: Windows, beta: float) -> "Solved | None":
     held = _at_shape(seen, beta, 0.0)
     if held is None:
         return None
-    return _solved(seen, held, beta)._replace(off=0.0)
+    return _solved(seen, held._replace(spread=seen.spread), beta)
 
 
 #: The shapes looked at: beyond them the numbers give out
@@ -491,7 +510,7 @@ def all_in_windows(seen: Windows, shape: float = 1.0) -> "list[Solved]":
 
     With windows that have an order there is one at most (Theorem 37). If one
     lies inside another the mean square can rise with the shape for a while
-    before it falls, which was seen only at shapes below 0.4. So the shapes
+    before it falls, which was seen only at shapes below 0.5. So the shapes
     below ``_FALLS`` are looked through: at shapes in steps, and at the turning
     points between them, which the slopes show. That none is missed is not
     proven.
