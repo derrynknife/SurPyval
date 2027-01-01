@@ -975,23 +975,23 @@ some member is above it.
 Without such a unit the failures at known ages are at one age :math:`x` after
 :math:`t_0` at most.
 
-**Theorem 34.** (Too few ages for an offset.) *Let no unit be known to have failed
-between two ages that are both later than* :math:`t_0`, *let some failure be at a
+**Theorem 34.** (Too few ages for an offset.) *For a Weibull let no unit be known to
+have failed between two ages that are both later than* :math:`t_0`, *let some failure be at a
 known age* :math:`x > t_0`, *and let the case of Theorem 11 not hold.*
 
 1. *With one failure at* :math:`t_0`, *one at* :math:`x`, *and besides them only
    units that were still running when they left: each offset before* :math:`t_0`
    *that is not before any of their ages has a best answer, and all of these are
    equally good.*
-2. *Let two or more units have failed at* :math:`x`, *or let some unit have been
-   still running at an age between* :math:`t_0` *and* :math:`x`, *been found failed
-   at one after* :math:`x`, *or failed in a range from* :math:`t_0` *to one after*
-   :math:`x`. *If all other rows end at* :math:`t_0` *and* :math:`x` *only, a farther
-   offset is always better, and there is no best answer.*
-3. *Let one unit have failed at* :math:`x`, *and let some unit have been still
+2. *Let two or more units have failed at* :math:`x`, *or let one unit or more have
+   been still running at an age between* :math:`t_0` *and* :math:`x`, *been found
+   failed at one after* :math:`x`, *or failed in a range from* :math:`t_0` *to one
+   after* :math:`x`. *If all rows but those end at* :math:`t_0` *and* :math:`x` *only,
+   a farther offset is always better, and there is no best answer.*
+3. *Let one unit have failed at* :math:`x`, *and let one unit or more have been still
    running at an age after* :math:`x`, *or been known to have failed by an age
    between* :math:`t_0` *and* :math:`x`, *in a range that starts at* :math:`t_0` *or
-   before it if in one. If all other rows end at* :math:`t_0` *and* :math:`x` *only,
+   before it if in one. If all rows but those end at* :math:`t_0` *and* :math:`x` *only,
    or are of units still running at an age before* :math:`t_0`, *or of ranges from such
    an age to* :math:`t_0` *or* :math:`x`, *a nearer offset is always better, and there
    is no best answer.*
@@ -1006,8 +1006,9 @@ known age* :math:`x > t_0`, *and let the case of Theorem 11 not hold.*
     r(t) = \frac{\log \{1 + s (t - t_0)\}}{\log \{1 + s (x - t_0)\}} .
 
 The slope of :math:`\log |\log(1 + s d)|` in :math:`s` is :math:`g(s d) / s` with
-:math:`g(u) = u / \{(1 + u) \log(1 + u)\}`, which falls from above 1 for
-:math:`u < 0` to below it for :math:`u > 0`. So :math:`r(t)`, and with it the chance
+:math:`g(u) = u / \{(1 + u) \log(1 + u)\}`, which falls, as
+:math:`(1 + u) \log(1 + u)` is convex and 0 at 0, from above 1 for :math:`u < 0` to
+below it for :math:`u > 0`. So :math:`r(t)`, and with it the chance
 of failure by :math:`t`, rises with :math:`s` for :math:`t` between :math:`t_0` and
 :math:`x`, and falls for :math:`t` before :math:`t_0` (until it is 0) and after
 :math:`x`. The density at :math:`x` is :math:`\varphi(B) (B - A) / (x - t_0)` times
@@ -1017,16 +1018,24 @@ of failure by :math:`t`, rises with :math:`s` for :math:`t` between :math:`t_0` 
 The made-up rows, but for the densities of tied failures, hang on the chances of
 failure by :math:`t_0` and by :math:`x` only, and so do all rows that end there. Of the
 rows named in part 2 each is better for a smaller :math:`s`, and of those in part 3
-each for a larger one, but for those that say something of ages before :math:`t_0`
-only, which are no worse. So from every member one goes to a better one. In part 1
+each for a larger one, but for those that say something of an age before
+:math:`t_0`, which are no worse. So from every member one goes to a better one. In part 1
 the measure is :math:`\log \{p \, (q - p) (1 - q)\}` with the chances :math:`p` by
 :math:`t_0` and :math:`q` by :math:`x`, as the chance of failure at the offset or before
 it is 0. It is highest where :math:`p = 1/3` and :math:`q = 2/3`, which one member has
 for each offset. :math:`\blacksquare`
 
-**Left open:** data with rows of part 2 and of part 3, or with a unit that failed
-in a range from before :math:`t_0` to after :math:`x`, which pull both ways; and data
-with no failure at a known age after :math:`t_0`.
+**Theorem 34a.** *The same holds for a LogNormal and a LogLogistic.*
+
+*Proof.* That of Theorem 34. It asks of the law only that its chance of failure rises
+from 0 to 1 and has a density. :math:`\blacksquare`
+
+**Left open:** data with a row of part 2 beside one of part 3 or one that says
+something of an age before :math:`t_0`, or with a unit that failed in a range from
+before :math:`t_0` to after :math:`x`, which pull both ways; data with one failure at
+:math:`x`, no row of part 2 or 3, and not as in part 1, where many offsets are equally
+good but it is not said whether there is a best answer; and data with no failure at a
+known age after :math:`t_0`.
 
 **Corners.** The measure is smooth but for the offsets at which :math:`\gamma`
 passes the age of a unit still running or the earlier end of a range. There it

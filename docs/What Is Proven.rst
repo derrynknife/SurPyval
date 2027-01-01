@@ -130,10 +130,12 @@ Checked by Lean, for any data of the kind named:
        over every shape
    * - Weibull, by product of spacings, ``how="MPS"``
      - Any censoring
-     - Which data have a best answer; that there is only one, and no other peak; and that a
-       climb with halved steps ends at it. How far off a fit can still be is worked out by a
-       rule of its own that Lean has not checked. In windows: that the product is the
-       likelihood of other rows, and so what is proven of those
+     - Which data have exactly one best answer, and that it is then the only peak; and that a
+       climb with halved steps ends at it (where one failure at most is at a known age and no
+       unit failed in an interval, from a start better than every flat law). How far off a
+       fit can still be is worked out by a rule of its own that Lean has not checked. In
+       windows: that the product is the likelihood of other rows, and so what is proven of
+       those
    * - Weibull with an offset, by product of spacings
      - Any censoring
      - Which data have a best answer, where some unit is known to have failed between two
@@ -144,7 +146,7 @@ Checked by Lean, for any data of the kind named:
      - Which data have an answer, and that there is only one; and that the five steps of the
        method find its shape
    * - Weibull, by least squares, ``how="MSE"``
-     - Any plotted points
+     - Any plotted points at two ages or more
      - Which plots have a best answer, and the rule for how much nearer the points than the
        fit any other Weibull can be
    * - Gompertz with ``solve=True``

@@ -24,7 +24,13 @@ import numpy.typing as npt
 from surpyval.utils.maximum_check import Existence, MaximumCheck
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
 
-from .._other_theorems import named, of_moments, of_spacings, of_squares
+from .._other_theorems import (
+    named,
+    of_few_ages,
+    of_moments,
+    of_spacings,
+    of_squares,
+)
 from .fitters import (
     moments_proof,
     offset_spacings,
@@ -128,8 +134,9 @@ def data_have_one(
 
 def offset_of_two_ages(dist: Any, surv_data: Any) -> str:
     """Why a fit by spacings with an offset has no single best answer where
-    failures are told apart by two ages alone, and what to do instead; ``""``
-    for other data and families, and in a window.
+    failures are told apart by two ages alone, or the first failure is tied,
+    and what to do instead; ``""`` for other data and families, and in a
+    window.
 
     Examples
     --------
@@ -147,7 +154,7 @@ def offset_of_two_ages(dist: Any, surv_data: Any) -> str:
     if not spaced.seen_whole:
         return ""
     rows = spacings_proof.spacings_of(spaced.x, spaced.c, spaced.n, dist, True)
-    few = offset_spacings.too_few_ages(dist, rows)
+    few = offset_spacings.no_answer(dist, rows)
     if few is None:
         return ""
     return (
@@ -284,7 +291,7 @@ def check_spacings(model: Any) -> MaximumCheck:
         said_by = "" if found.exists is None else exists_by
         if found.exists is False and said_by == named(12):
             few = offset_spacings.too_few_ages(model.dist, rows)
-            said_by = named(14, 15) if few is None else named(34)
+            said_by = named(14, 15) if few is None else of_few_ages(model.dist)
         return _said(found.exists, found.reason, said_by)
     if found.better is not None:
         # (more than PROVEN_WITHIN better, by the ceiling's own arithmetic)

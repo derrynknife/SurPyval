@@ -715,7 +715,10 @@ def too_few_ages(dist: Any, rows: Spacings) -> "Verdict | None":
     chances to fail by those two ages held, the chance to fail by an age
     between them falls as the offset does, and that by any other age and the
     density at ``x`` rise. So a farther offset is better for some rows, and a
-    nearer one for others."""
+    nearer one for others.
+
+    A first failure that is tied, with none known before it (Theorem 11), must
+    be ruled out first: :func:`no_answer` does."""
     if family_of(dist) not in _FAMILIES:
         return None
     end = _end(rows)
@@ -749,8 +752,8 @@ def too_few_ages(dist: Any, rows: Spacings) -> "Verdict | None":
     ):
         return Verdict(
             None,
-            f"{only} are told apart, and some units speak for a farther offset "
-            "and others for a nearer",
+            f"{only} are told apart, and some units speak for a farther "
+            "offset and others for a nearer",
         )
     if farther:
         return Verdict(
@@ -770,8 +773,9 @@ def too_few_ages(dist: Any, rows: Spacings) -> "Verdict | None":
     )
 
 
-def _no_answer(dist: Any, rows: Spacings) -> "Verdict | None":
-    """What is known before any search."""
+def no_answer(dist: Any, rows: Spacings) -> "Verdict | None":
+    """What is known of the best offset before any search: a first failure
+    that is tied, or too few ages (:func:`too_few_ages`)."""
     if rows.ages.size and rows.ages[0] <= rows.found and rows.ties[0] > 1:
         return Verdict(
             False,
@@ -814,7 +818,7 @@ def best_offset(
     """
     if family_of(dist) not in _FAMILIES or not np.isfinite(_end(rows)):
         return None
-    known = _no_answer(dist, rows)
+    known = no_answer(dist, rows)
     if known is not None:
         return known
     with np.errstate(all="ignore"):
@@ -826,7 +830,7 @@ def beats_the_limit(dist: Any, rows: Spacings, params: npt.ArrayLike) -> bool:
     limit law, which proves that there is a best answer: a quick test."""
     if family_of(dist) not in _FAMILIES or not np.isfinite(_end(rows)):
         return False
-    if _no_answer(dist, rows) is not None:
+    if no_answer(dist, rows) is not None:
         return False
     with np.errstate(all="ignore"):
         over = _Offsets(dist, rows)

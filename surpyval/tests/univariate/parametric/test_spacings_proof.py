@@ -232,7 +232,7 @@ def test_a_piece_lies_above_the_measure(name):
             name, WITH_OFFSET[name], 400 + seed, (0, 0, 1, -1), 3
         )
         rows = spacings_of(x, c, np.ones(x.size))
-        if offset_spacings._no_answer(dist, rows) is not None:
+        if offset_spacings.no_answer(dist, rows) is not None:
             continue
         over = offset_spacings._Offsets(dist, rows)
         for _ in range(25):
@@ -507,7 +507,7 @@ def test_a_piece_is_concave_from_its_start(name):
             name, WITH_OFFSET[name], 700 + seed, (0, 0, 1, -1), 4
         )
         rows = spacings_of(x, c, np.ones(x.size))
-        if offset_spacings._no_answer(dist, rows) is not None:
+        if offset_spacings.no_answer(dist, rows) is not None:
             continue
         over = offset_spacings._Offsets(dist, rows)
         with np.errstate(all="ignore"):

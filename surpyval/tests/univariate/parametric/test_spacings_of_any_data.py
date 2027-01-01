@@ -546,6 +546,8 @@ FEW = {
         "others",
     ),
     "one age": ([4, 9], [0, 1], "two ages later than the first"),
+    "a tie at the first age": ([4, 4, 9], [0, 0, 0], "no upper limit"),
+    "ties at both": ([4, 4, 9, 9], [0, 0, 0, 0], "no upper limit"),
 }
 
 
@@ -565,7 +567,8 @@ def test_what_two_ages_say_of_the_offset(dist, what):
     none = says in ("farther", "nearer")
     assert check.status == ("none" if none else "not known")
     assert (model.maximum_exists is False) == none
-    assert ("Theorem 34" in check.theorem) == none
+    by = "Theorem 34" + "a" * (dist.name != "Weibull")
+    assert check.theorem.endswith(by) if none else not check.theorem
     assert says in str(check)
 
 

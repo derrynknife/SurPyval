@@ -890,7 +890,8 @@ def mps(model: "Parametric") -> Any:
                 # (a peak, which the ceiling did not settle)
                 res.success = verified = True
     gathers = _gathers(model)
-    few = None if none or gathers else _too_few_for_an_offset(model)
+    settled = none is not None or gathers is not None
+    few = None if settled else _too_few_for_an_offset(model)
     if few is not None:
         over = over._replace(there_is=None, gap=None)
     # (one that is not verified is warned of below in any case)
@@ -983,10 +984,10 @@ def mps(model: "Parametric") -> Any:
         by_ceiling = over.there_is is False
         results["_proof"] = _by_theorem(model, proof, by_ceiling)
     if few is not None and few.exists is False:
-        from ..._other_theorems import named
+        from ..._other_theorems import of_few_ages
 
         results["_proof"] = replace(
-            MaximumCheck.none(few.reason), theorem=named(34)
+            MaximumCheck.none(few.reason), theorem=of_few_ages(dist)
         )
     if towards is not None or gathers is not None:
         results["maximum"] = "no finite maximum"
