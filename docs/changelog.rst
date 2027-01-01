@@ -827,6 +827,16 @@ v0.37 (unreleased)
 
 **Fixed.**
 
+- **A fit with an offset goes on to a higher peak.** ``fit(..., offset=True)`` of a ``Weibull``
+  or ``LogLogistic`` could stop at the lower of two peaks of the likelihood and say nothing,
+  where the higher was a narrow one next to the first failure. With one early failure and then
+  three batches it gave a ``gamma`` of 5.03 and a log-likelihood of -735.4, where 9.995 gives
+  -729.2. Such a fit, and each refit of its bootstrap, now looks over the offsets for a higher
+  peak. **The estimates of some such fits change, always to a higher
+  likelihood.** It takes some 10 to 20 milliseconds on up to 300 ages, and 0.2 seconds on 5,000.
+  Not covered are units seen only if they failed by some age (``tr``), and late entry (``tl``)
+  with other rows than failures at known ages and units still running. A higher peak can still
+  be missed: ``solve=True`` and ``maximum_check()`` find them all (#2564).
 - **rba() refuses inspection data.** Its factors are for failures at known ages, so data with
   units found failed (``c=-1``) or failed in an interval (``c=2``) are refused: use the fit as
   it is, with its bounds. They were adjusted as if the ages were known, which could make the
