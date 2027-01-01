@@ -39,7 +39,7 @@ Array = npt.NDArray
 
 #: The most rounds of cells, the most cells, and the most ages times cells,
 #: before a proof is given up
-_ROUNDS, _CELLS, _WORK = 40, 4_000, 3_000_000
+_ROUNDS, _CELLS, _WORK = 40, 4_000, 10_000_000
 #: The first cell about the best place on a line, in its own standard errors,
 #: how much wider each is than the one before, and the widest as a share of
 #: ``b`` where that is the number along the line
@@ -609,14 +609,17 @@ def floor_to_pareto(data: Data, nu: float, b: float) -> float:
     """A number below the log-likelihood at every member with this ``b`` or a
     lower one and ``phi = nu - log b``, for data in which every unit has an
     entry (the third part)."""
-    x, rate = _column(np.zeros(1), np.array([b])), iv_exp(_one(nu))
+    # (the last digits of nu hang on those of phi: all near it are taken)
+    off = 1e-14 * (1.0 + abs(nu))
+    near = Iv(np.array([nu - off]), np.array([nu + off]))
+    x, rate = _column(np.zeros(1), np.array([b])), iv_exp(near)
 
     def over(v: Iv) -> Iv:
         """``(e^v - 1) / v``"""
         return monotone(exp_ratio_at(0), -v, False)
 
     of_y = (data.of_z * data.y).sum()
-    out = _one(nu) * data.of_log + x[:, 0] * of_y + data.rest
+    out = near * data.of_log + x[:, 0] * of_y + data.rest
     each = data.of_H * (data.y * over(x * data.y))
     out = out + rate * each.sum()
     if len(data.p):
