@@ -33,7 +33,7 @@ from ._least_squares_starts import deeper_start, limit_family
 from .squares_in_a_window import Seen, curve, seen_points, windowed_fun
 from .squares_proof import best_exists, is_the_least, least_squares_ceiling
 from .windowed_edges import nearest_edge
-from .windowed_squares_proof import Answer, answer
+from .windowed_squares_proof import AT_A_LIMIT, Answer, answer
 
 
 def mse_fun(
@@ -223,9 +223,15 @@ def _limit_in_windows(
     dist = model.dist
     advice = _ADVICE.format(name=dist.name)
     if found is not None:
-        if found.exists is not False:
+        if found.exists is False:
+            return found.squares, f"it has {found.why}", advice
+        if found.params is not None or not found.why.startswith(AT_A_LIMIT):
             return None
-        return found.squares, f"it has {found.why}", advice
+        # (the least known, but that nothing is lower was not shown)
+        if reached < found.squares * (1 - 1e-9):
+            return None
+        what = found.why.removeprefix(AT_A_LIMIT)
+        return found.squares, f"it has {what}", advice
     limit: "_Limit | None" = None
     if model.offset:
         limit = limit_family(dist, True, seen.x, seen.p, seen)
@@ -300,7 +306,9 @@ def _in_windows(model: "Parametric", seen: Seen) -> Any:
             seen,
         )
     ]
-    starts = [info["transform"](s)[free] for s in starts if s is not None]
+    with np.errstate(divide="ignore"):
+        # (one can be at a limit, and is skipped below)
+        starts = [info["transform"](s)[free] for s in starts if s is not None]
     if found is not None and found.params is not None:
         starts.append(info["transform"](found.params))
     if not offset:

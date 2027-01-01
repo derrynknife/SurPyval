@@ -205,8 +205,11 @@ def _nearest_tilt(
         side = np.where(high > 0, 1, -1)
         top, bottom = (_tilted(seen, k_of(u), side) for u in (low, high))
         off = np.maximum(np.maximum(bottom - p, p - top), 0.0)
-        nearest = min(least, below)
-        keep = np.sum(off**2, axis=1) < nearest - (1e-7 * nearest + _NOTHING)
+        bound = np.sum(off**2, axis=1)
+        # (either no tilt is as near as ``below``, to the last digit, or the
+        # nearest is known to seven)
+        less = least - (1e-7 * least + _NOTHING)
+        keep = bound <= below if below < less else bound < less
         if not np.any(keep):
             settled = True
             break

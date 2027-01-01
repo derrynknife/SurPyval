@@ -594,3 +594,267 @@ def test_the_exponential_in_a_window_by_hand():
         6, scale=1 / rate
     )
     assert seen.p[0] == pytest.approx(wanted, abs=1e-6)
+
+
+# -- where the numbers are far apart ------------------------------------------
+
+
+def _in_digits(mp, y, a, b, log_h, beta):
+    """The chance by ``y`` given the window for the cumulative hazard
+    ``exp(beta t + log_h)``, in the digits of ``mp``."""
+
+    def by(t):
+        low = mp.mpf(0)
+        if not np.isinf(a):
+            low = mp.log(-mp.expm1(beta * (mp.mpf(a) - mp.mpf(t))))
+        e = beta * mp.mpf(t) + log_h + low
+        return mp.mpf(1) if e > 6 else -mp.expm1(-mp.exp(e))
+
+    return by(float(y)) / (1 if np.isinf(b) else by(float(b)))
+
+
+def _some_plane(rng, name, kind):
+    seen = some_points(rng, int(rng.integers(3, 7)), kind)
+    if kind == "two" and rng.random() < 0.4:
+        start = np.where(np.isinf(seen.start), 0.5 * seen.x[0], seen.start)
+        seen = seen._replace(start=start)
+    points = proof.windowed_points(getattr(sp, name), *seen)
+    return proof._Plane(points)
+
+
+@pytest.mark.parametrize("kind", KINDS)
+@pytest.mark.parametrize("name", ["Weibull", "Gumbel", "GumbelLEV"])
+def test_bounds_hold_over_rectangles_of_any_size(name, kind):
+    """Up to hazards and slopes of ``exp(25)`` and with sides at 0 and at
+    infinity, against the chance in 60 digits."""
+    mp = pytest.importorskip("mpmath")
+    names = ["Weibull", "Gumbel", "GumbelLEV"]
+    rng = np.random.default_rng([31, names.index(name), KINDS.index(kind)])
+
+    def some(low, high):
+        if high == INF:
+            return low * np.exp(rng.exponential(3))
+        if low == 0:
+            return high * rng.random() ** 3
+        return low * (high / low) ** rng.random()
+
+    with mp.workdps(60), np.errstate(all="ignore"):
+        for _ in range(250):
+            plane = _some_plane(rng, name, kind)
+            y, a, b = plane.points.y, plane.points.a, plane.points.b
+            low = np.exp(rng.uniform([-25, -6], [25, 6]))
+            high = low * np.exp(rng.uniform(0, 3, 2))
+            low = np.where(rng.random(2) < 0.2, 0.0, low)
+            high = np.where((rng.random(2) < 0.2) & (low > 0), INF, high)
+            least, most = plane.chances(
+                (low[:1], high[:1]), (low[1:], high[1:])
+            )
+            h, beta = (mp.mpf(some(*side)) for side in zip(low, high))
+            log_h = mp.log(h)
+            if np.isfinite(plane.first):
+                log_h -= mp.log(-mp.expm1(beta * mp.mpf(float(plane.first))))
+            F = [_in_digits(mp, *row, log_h, beta) for row in zip(y, a, b)]
+            F = np.array(F, dtype=float)
+            assert np.all(least[0] - 1e-9 <= F) and np.all(F <= most[0] + 1e-9)
+
+            place = np.sort(rng.uniform(-3, 0, 2))
+            steep = np.exp(rng.uniform(1, 7))
+            to = INF if rng.random() < 0.2 else steep * np.exp(rng.random())
+            least, most = plane.steep(
+                (place[:1], place[1:]), (np.array([steep]), np.array([to]))
+            )
+            m, beta = mp.mpf(rng.uniform(*place)), mp.mpf(some(steep, to))
+            F = [_in_digits(mp, *row, -beta * m, beta) for row in zip(y, a, b)]
+            F = np.array(F, dtype=float)
+            assert np.all(least[0] - 1e-9 <= F) and np.all(F <= most[0] + 1e-9)
+
+
+@pytest.mark.parametrize("name", ["Weibull", "Gumbel", "GumbelLEV"])
+def test_the_derivatives_are_bounded_next_to_an_even_hazard(name):
+    """Also of points with a start beside others without."""
+    mp = pytest.importorskip("mpmath")
+    names = ["Weibull", "Gumbel", "GumbelLEV"]
+    rng, d = np.random.default_rng([32, names.index(name)]), 1e-12
+    with mp.workdps(50), np.errstate(all="ignore"):
+        for _ in range(300):
+            plane = _some_plane(rng, name, "two")
+            y, a, b = plane.points.y, plane.points.a, plane.points.b
+            low = np.exp(rng.uniform([-5, -5], [3, 2]))
+            high = low * np.exp(rng.random(2))
+            low[1] *= rng.random() < 0.5
+            _, one, two = plane._derivatives(
+                (low[:1], high[:1]), (low[1:], high[1:])
+            )
+            h, beta = (max(v, 3 * d) for v in rng.uniform(low, high))
+            i = rng.integers(y.size)
+
+            def chance_at(u, v):
+                slope, log_h = mp.mpf(beta) + v * d, mp.log(mp.mpf(h) + u * d)
+                if np.isfinite(plane.first):
+                    first = mp.mpf(float(plane.first))
+                    log_h -= mp.log(-mp.expm1(slope * first))
+                return _in_digits(mp, y[i], a[i], b[i], log_h, slope)
+
+            f = {
+                (u, v): chance_at(u, v) for u in (-1, 0, 1) for v in (-1, 0, 1)
+            }
+            twice = 2 * f[0, 0]
+            corners = f[1, 1] + f[-1, -1] - f[1, -1] - f[-1, 1]
+            wanted = [
+                (f[1, 0] - f[-1, 0]) / 2 / d,
+                (f[0, 1] - f[0, -1]) / 2 / d,
+                (f[1, 0] + f[-1, 0] - twice) / d**2,
+                corners / 4 / d**2,
+                (f[0, 1] + f[0, -1] - twice) / d**2,
+            ]
+            for value, (least, most) in zip(map(float, wanted), one + two):
+                assert np.isfinite([least, most]).all()
+                near = 1e-7 * (1 + abs(value))
+                assert least[0, i] - near <= value <= most[0, i] + near
+
+
+@pytest.mark.parametrize("name", LOOKED)
+def test_the_weibull_and_its_kin_keep_their_digits(name):
+    """Wherever the law lies, for shapes down to 1e-12."""
+    mp = pytest.importorskip("mpmath")
+    rng = np.random.default_rng([33, LOOKED.index(name)])
+    dist, logs = getattr(sp, name), name not in ("Gumbel", "GumbelLEV")
+    with mp.workdps(60):
+        for _ in range(60):
+            x = rng.uniform(4, 12, 4)
+            start, end = x - rng.uniform(0.01, 4, 4), x + rng.uniform(
+                0.01, 5, 4
+            )
+            start = np.where(rng.random(4) < 0.4, 0.0 if logs else -INF, start)
+            end = np.where(rng.random(4) < 0.4, INF, end)
+            if name in ("Exponential", "Rayleigh"):
+                params = (10 ** rng.uniform(-3, 3),)
+                m, beta = -mp.log(mp.mpf(params[0])), mp.mpf(1)
+                if name == "Rayleigh":
+                    m, beta = mp.log(2) / 2 - m, mp.mpf(2)
+            elif name == "Weibull":
+                shape = 10 ** rng.uniform(-12, 2)
+                by = rng.normal() * 3 / shape ** rng.random()
+                params = (float(np.exp(np.clip(2 + by, -600, 600))), shape)
+                m, beta = mp.log(mp.mpf(params[0])), mp.mpf(shape)
+            else:
+                spread = 10 ** rng.uniform(-1, 8)
+                params = (8 + 3 * rng.normal() * spread, spread)
+                m, beta = mp.mpf(params[0]), 1 / mp.mpf(spread)
+            with np.errstate(divide="ignore"):
+                y, a, b = (np.log(v) if logs else v for v in (x, start, end))
+            # (the last digit of a log counts for nothing at these shapes)
+            if name == "GumbelLEV":
+                F = [
+                    1 - _in_digits(mp, -v, -to, -of, beta * m, beta)
+                    for v, of, to in zip(y, a, b)
+                ]
+            else:
+                F = [
+                    _in_digits(mp, *row, -beta * m, beta)
+                    for row in zip(y, a, b)
+                ]
+            got = chance(dist, Seen(x, x, start, end), params)
+            wanted = np.array(F, dtype=float)
+            assert got == pytest.approx(wanted, abs=1e-11)
+
+
+def test_a_bound_that_was_too_low_hides_no_better_law():
+    """A wrong law was once called the best here."""
+    x = [6.138, 2.286, 1.95, 9.234, 9.24, 9.241, 9.259, 9.244]
+    tl, tr = [0] * 3 + [9.233] * 5, [6.172] * 3 + [10.738] * 5
+    model = sp.Weibull.fit(x, tl=tl, tr=tr, how="MSE")
+    assert model.params == pytest.approx([2.45147, 4.04525], rel=1e-5)
+    assert model.maximum_exists is True
+    found = proof.answer(sp.Weibull, points_of(x, tl=tl, tr=tr))
+    assert found.squares == pytest.approx(0.05807, abs=1e-5)
+
+
+def test_points_at_one_age_are_no_step():
+    seen = Seen(
+        np.full(2, 5.0),
+        np.full(2, 0.5),
+        np.array([-INF, 2.0]),
+        np.array([INF, 9.0]),
+    )
+    assert proof.answer(sp.Weibull, seen).exists is not False
+
+
+@pytest.mark.parametrize(
+    "name, x, window, least",
+    [
+        ("Weibull", [1, 32], {"tl": [0, 28], "tr": [INF, 32.5]}, 0.0696165),
+        (
+            "Weibull",
+            [3, 9, 13.2, 12.2, 13.5],
+            {"tl": [0, 6, 6, 6, 6], "tr": [INF, 14, 14, 14, 14]},
+            0.301761,
+        ),
+        (
+            "Gumbel",
+            [1, 32],
+            {"tl": [-INF, 28], "tr": [INF, 32.5]},
+            0.0659300,
+        ),
+    ],
+)
+def test_one_new_unit_before_the_others_come_in(name, x, window, least):
+    """The limit has no slope towards the members, so nothing is said of a
+    best answer; but the fit warns that it ran to the limit."""
+    with pytest.warns(UserWarning, match="No best least-squares fit"):
+        model = getattr(sp, name).fit(x, how="MSE", **window)
+    assert model.maximum_exists is None
+    data = sp.SurpyvalData(x, **window)
+    data = {k: getattr(data, k) for k in "xcnt"}
+    found = proof.answer(model.dist, seen_points(model.dist, data))
+    assert found.params is None
+    assert found.squares == pytest.approx(least, rel=1e-5)
+
+
+def test_an_even_hazard_beside_new_units_is_settled():
+    """New units that fail late and often, and older ones in a window: the
+    nearest law has the even hazard for these, and no member is as near."""
+    x = np.array([3.0, 9.0, 11.0, 12.5, 13.5])
+    p = np.array([0.55, 0.5, 0.35, 0.45, 0.8])
+    start, end = np.array([-INF] * 2 + [10.0] * 3), np.array(
+        [INF] * 2 + [14.0] * 3
+    )
+    found = proof.answer(sp.Weibull, Seen(x, p, start, end))
+    assert found.exists is False
+    assert found.why == "a hazard that falls as one over the age"
+
+
+def test_a_look_that_cannot_end_is_given_up():
+    """New units that fail at once beside an even hazard are about as near
+    as the best here, and look the same however large the hazard."""
+    x = [10.976611948092817, 1.4403216079180194, 13.293358290412604]
+    x += [12.616277526012125, 12.88323517053967, 14.272754356627587]
+    p = [0.8051446836306826, 0.916273498844108, 0.7517923449686961]
+    p += [0.7877643328533581, 0.8931116387332523, 0.3963214528703338]
+    start = np.array([-INF] * 2 + [10.91666041791976] * 4)
+    end = np.array([INF] * 2 + [15.526922797033329] * 4)
+    seen, work = Seen(np.array(x), np.array(p), start, end), []
+    look = proof._look
+
+    def counted(*args):
+        work.append(look(*args))
+        return work[-1]
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(proof, "_look", counted)
+        found = proof.answer(sp.Weibull, seen)
+    assert found.exists is None and "was not settled" in found.why
+    assert sum(done for _, done in work) < 2e5
+
+
+def test_a_height_without_an_end_is_cut_by_the_slope_too():
+    """It was once cut by the height alone, without end."""
+    x = [2.93465, 4.87063, 6.5151, 9.95866, 11.57042, 11.70027]
+    x += [20.6915, 21.30803, 21.97772]
+    p = [0.48828, 0.1, 0.1, 0.2, 0.4, 1, 0.54207, 0.58597, 0.85226]
+    start = np.array([-INF] + [4.23134] * 5 + [19.79408] * 3)
+    end = np.array([3.0] + [14.23134] * 5 + [22.79408] * 3)
+    seen = Seen(np.array(x), np.array(p), start, end)
+    found = proof.answer(sp.Weibull, seen)
+    assert found.exists is True
+    assert found.squares == pytest.approx(0.43399, abs=1e-4)
