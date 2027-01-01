@@ -17,3 +17,10 @@ Results (1 Jan 2027, seeds 11 and 12, 43 samples of 15 to 100 failures, a busy m
 - `bb.c`, none higher by 0.1: 37 of 43 settled, half in 0.1 s, the slowest in 1.1 s. Six ran out of boxes.
 - `ceilings.py` on those six, no other peak as high: all six, in 1.3 to 20 s.
 - `ceilings.py` with `DELTA` 3, nine samples: six settled, and every peak within 3 that the climbs knew was listed, with one that they did not know. Three were not done, two of them cut short at about 5 s. In the third, one Weibull is itself about 3 below the best, where every share is a flat point.
+
+## Without limits that somebody chose
+
+`ceilings.py` takes the change over every cell from nine points of it. In a wide cell these can miss a narrow spike, so its "settled" is worth less than it says. `ceilings2.py` has, in wide cells, the exact most that a part can give each failure, and tests for flat points in small boxes only. It also puts aside the cells where no part of a peak can be (Theorems 1 and 2 of the page), and boxes where the likelihood bends upward.
+
+- `limits.py 11 45 0 15,25,40,60,100 20` (shapes up to 15, share 5% and more): three of four samples settled, in 1 to 11 s, with the same peaks as before; 60 failures not done in 20 s.
+- `no_limits.py SEED 45 0 15,20,25,40,60 20` (only the limits that follow from the data: shapes up to 3.7 / the smallest gap of the log ages, here 92 to 6,322): none of four samples of 15 and 20 failures done in 20 s. What is left are steep parts on single failures. `../search` (C++) does 20 failures in 24 s.
