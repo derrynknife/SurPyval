@@ -82,6 +82,9 @@ from surpyval.univariate.parametric.fitters.no_ceiling import (
 from surpyval.univariate.parametric.fitters.offset_formula import (
     higher_by_formula,
 )
+from surpyval.univariate.parametric.fitters.offset_higher_peak import (
+    higher_offset_peak,
+)
 from surpyval.univariate.parametric.fitters.offset_proof import (
     prove_offset,
     seen_from,
@@ -2699,6 +2702,43 @@ def _best_in_windows(
     return found if found.res.fun <= search.res.fun else search
 
 
+def _to_a_higher_peak(
+    model: "Parametric", fun: Callable[..., Any], search: _Search
+) -> _Search:
+    """``search``, of a fit with an offset, or the highest peak that a look
+    over every offset sees (``fitters.offset_higher_peak``) where that is
+    above where it ended: it can have stopped at a lower one, and the highest
+    can be a narrow one next to the first failure (#2564)."""
+    info = model.fitting_info
+    x = np.asarray(search.res.x, dtype=float)
+    if (
+        model.lfp
+        or model.zi
+        or info["fixed_idx"]
+        or not np.all(np.isfinite(x))
+        or not np.isfinite(search.res.fun)
+    ):
+        return search
+    values = np.asarray(info["inv_trans"](x), dtype=float)
+    data, hr = model.surv_data, float(model.hr)
+    level = -float(
+        model.dist._neg_ll_func(data, *values[1:], values[0], 0.0, 1.0, hr=hr)
+    )
+    if not np.isfinite(level):
+        return search
+    level += _HIGHER + 1e-9 * abs(level)
+    peak = higher_offset_peak(model.dist, data, float(values[0]), level, hr)
+    if peak is None:
+        return search
+    found = _taken_to(model, fun, search, np.append(peak.gamma, peak.params))
+    return found if found.res.fun < search.res.fun else search
+
+
+#: By how much more than rounding a peak is higher than a fit for the fit to be
+#: taken there, in log-likelihood
+_HIGHER = 1e-6
+
+
 def _to_the_formula(
     model: "Parametric", fun: Callable[..., Any], search: _Search
 ) -> _Search:
@@ -3331,6 +3371,9 @@ def _mle(model: "Parametric") -> Any:
         if offset and gap is None and not estimates_only_active():
             search, no_peak = _peaks_of_none(model, fun, search)
             search = _best_in_windows(model, fun, search)
+        if offset and direct is None and gap is None and no_peak is None:
+            # (in a bootstrap's refits too: they are to do what the fit does)
+            search = _to_a_higher_peak(model, fun, search)
         proven = gap is not None
         if not proven and not on_an_end and no_peak is None:
             search = _at_a_known_peak(model, fun, search)
