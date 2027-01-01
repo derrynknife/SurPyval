@@ -1592,8 +1592,9 @@ away from 0 and :math:`m \to \pm \infty`, and for the Normal :math:`m / s^2 \to 
 or :math:`s \to \infty` and with it :math:`|m| / s = s |m| / s^2 \to \infty`. So the chance goes to
 0, or to 1. With :math:`k = 0` is :math:`s \to \infty`, as a bounded :math:`s` with
 :math:`|m| \to \infty` has another :math:`k`. Then :math:`(x - m) / s` tends to the limit of
-:math:`-m / s`, one for all such points, and any :math:`c` is reached by :math:`m = -s \, \Phi^{-1}(c)`,
-with :math:`k = 0`.
+:math:`-m / s`, one for all such points, and any :math:`c` is reached with :math:`k = 0`: by
+:math:`m = -s \, \Phi^{-1}(c)` if :math:`0 < c < 1`, and 1 and 0 by :math:`m = \mp s^{3/2}` for the Normal
+and :math:`m = \mp s^2` for the Logistic.
 
 *An infinite slope.* If the slope between two ages :math:`x < x'` is above a number
 :math:`K`, and so before them, the chance of failure before :math:`x` is at most
@@ -1715,8 +1716,8 @@ Then the fit says that there is a best answer, and how far off it can be by the 
 *For the laws of part 3* the fit is searched for, and only that there is a best answer is shown:
 :math:`F_w` falls as :math:`k` rises (without an end or a start it can also stay), for a tilt as for :math:`\rho_i / \sigma_i`, so over a range
 of :math:`k` on one side of 0 it lies between its values at the two ends, and ranges are halved until every one
-is further from the points than the fit is. At 0 itself the best :math:`c` is the mean of the plotted chances of
-the points with neither a start nor an end. With the steps, of which the best one is at one of the ages
+is further from the points than the fit is. A point with neither a start nor an end has 1 on a range below 0 and 0 on one
+above it, also on one that ends at 0. At 0 itself the best :math:`c` is the mean of the plotted chances of such points, with their weights. With the steps, of which the best one is at one of the ages
 and has the mean of the plotted chances there, no limit is as near as the fit, and Theorem 35
 says that there is a best answer. That the fit is it is **not proven**.
 
