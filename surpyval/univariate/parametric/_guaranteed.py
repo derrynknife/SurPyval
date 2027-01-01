@@ -8,8 +8,9 @@ A likelihood-ratio bound keeps every value that the data do not reject, by a
 cut-off, 3.84 at 95%, that is right for many units. With few it is not, and
 the bound holds the true value less often than it says. Here the cut-off is
 worked out from the data at hand, so that the bound holds the true value *at
-least* as often as it says, with any number of units. It is wider: about
-twice the likelihood-ratio bound.
+least* as often as it says, with any number of units. It is wider: for the
+shape about twice the likelihood-ratio bound, and for an early quantile of few
+units several times.
 
 The units are dealt at random into five parts. Each part makes a guess at the
 Weibull from its own units alone, and the units of the other parts say how
@@ -37,10 +38,20 @@ is in ``docs/proofs/guaranteed_bounds.rst``.
 
 Any guess at all keeps the promise: a poor one costs width and nothing else.
 So nothing here hangs on how well the guess was worked out.
+
+The deals
+---------
+The rows are kept in the order of their ages, and it is places in that order
+that are dealt. The promise is then over the draw of the deals as well: one
+deal of places that is used for every data set is a deal by age, which hangs on
+what was seen. So a seed is not used as it is, nor is a generator. The deals
+are drawn from ``random_state`` and the data together (:func:`_generator`), and
+the same seed deals another data set in another way.
 """
 
 from __future__ import annotations
 
+import hashlib
 import warnings
 from typing import Any, NamedTuple
 
@@ -202,6 +213,9 @@ def _guesses(rows: Rows, held: npt.NDArray) -> tuple:
 
     u, w = np.full(len(held), _CENTRE), np.zeros(len(held))
     halves = 0.5 ** np.arange(0, 24, 2)[:, None]
+    # (each part stops by itself: when it does may not hang on the others,
+    # which are its judges)
+    going = np.ones(len(held), dtype=bool)
     for _ in range(40):
         now, gu, gw, uu, uw, ww, det = slopes(u, w)
         mu, mw = -(ww * gu - uw * gw) / det, -(uu * gw - uw * gu) / det
@@ -209,9 +223,10 @@ def _guesses(rows: Rows, held: npt.NDArray) -> tuple:
         tried = height(u + halves * size * mu, w + halves * size * mw)
         best = np.argmax(tried, axis=0)
         gain = tried[best, np.arange(len(u))] > now
-        move = np.where(gain, halves[best, 0] * size, 0.0)
+        move = np.where(going & gain, halves[best, 0] * size, 0.0)
         u, w = u + move * mu, w + move * mw
-        if np.max(move * np.hypot(mu, mw)) < 1e-6:
+        going &= move * np.hypot(mu, mw) >= 1e-6
+        if not going.any():
             break
     _, _, _, uu, uw, ww, det = slopes(u, w)
     # The spread: the inverse of the bend, and its root
@@ -234,6 +249,21 @@ def _log_weights() -> npt.NDArray:
     return np.log(both / both.sum())
 
 
+def _generator(rows: Rows, random_state: Any) -> np.random.Generator:
+    """The generator of the deals of ``rows``: what ``random_state`` gives,
+    mixed with the data. Of the data it takes the logs of the ages from the
+    last one on, to six places, so that the unit of time changes nothing."""
+    drawn = as_generator(random_state).integers(0, 2**32, 4)
+    ages = np.concatenate((rows.low, rows.high))
+    last = ages[np.isfinite(ages)].max(initial=-np.inf)
+    parts = np.round(ages - (last if np.isfinite(last) else 0.0), 6) + 0.0
+    told = hashlib.sha256(parts.astype("<f8").tobytes())
+    told.update(rows.c.astype("<i8").tobytes())
+    told.update(rows.n.astype("<f8").tobytes())
+    words = np.frombuffer(told.digest(), dtype="<u4")
+    return np.random.default_rng([*drawn.tolist(), *words.tolist()])
+
+
 def log_evidence(rows: Rows, random_state: Any = None) -> float:
     """``log mean_r exp(mean_k log q_rk)``: how likely the units are under
     guesses that never saw them.
@@ -249,7 +279,7 @@ def log_evidence(rows: Rows, random_state: Any = None) -> float:
     """
     units = int(rows.n.sum())
     deals = int(np.clip(_UNIT_DEALS // units, 2, DEALS))
-    held = _deal(rows, deals, as_generator(random_state))
+    held = _deal(rows, deals, _generator(rows, random_state))
     u, w, ref = _guesses(rows, held)
     judged = rows.n - held
     weights = _log_weights()
@@ -263,11 +293,16 @@ def log_evidence(rows: Rows, random_state: Any = None) -> float:
 
 
 def cut_off(
-    rows: Rows, alpha: float, params: npt.ArrayLike, random_state: Any = None
+    rows: Rows,
+    alpha: float,
+    params: npt.ArrayLike,
+    random_state: Any = None,
+    evidence: "float | None" = None,
 ) -> float:
     """The ``c`` of the region ``2 (l_max - l(theta)) < c`` that holds the
     true Weibull with a chance of at least ``1 - alpha``; ``l_max`` is the
-    log-likelihood at ``params``, the scale and the shape of the fit.
+    log-likelihood at ``params``, the scale and the shape of the fit, and
+    ``evidence`` that of ``log_evidence`` where it is known already.
 
     Examples
     --------
@@ -284,7 +319,8 @@ def cut_off(
     top = log_likelihoods(rows, np.log(shape), 0.0, np.log(scale)) @ rows.n
     parts = min(PARTS, int(rows.n.sum()))
     lift = parts / (parts - 1)
-    evidence = log_evidence(rows, random_state)
+    if evidence is None:
+        evidence = log_evidence(rows, random_state)
     return 2.0 * float(top + lift * (-np.log(alpha) - evidence))
 
 
@@ -307,10 +343,11 @@ def level_for(cut: float, bound: str) -> float:
 ON = ("sf", "ff", "Hf")
 
 _STOPPED_AT_A_FAILURE = (
-    "Every unit still running was last seen at the age of the last failure, "
-    "{last:g}. If the test was stopped because that unit failed, the promise "
-    "of method='guaranteed' (at least its level) has not been worked out for "
-    "it: use method='exact', which holds its level on such a test. If it was "
+    "Nothing was seen after the last failure, at {last:g}, and a unit was "
+    "still running then. If the test was stopped because that unit failed, "
+    "the promise of method='guaranteed' (at least its level) has not been "
+    "worked out for it: use method='exact', which holds its level on a test "
+    "that was stopped at a failure with no unit taken out before. If it was "
     "stopped at an age that was set beforehand, this bound is right as it is."
 )
 
@@ -369,18 +406,38 @@ def refused(model: Any, what: str) -> ValueError:
 
 
 def _warn_if_stopped_at_a_failure(rows: Rows) -> None:
-    running = rows.c == 1
-    failed = rows.c == 0
-    if not running.any() or not failed.any() or (rows.c < 0).any():
+    """Warn where nothing was seen after the last failure, and a unit was
+    still running at its age."""
+    if not ((rows.c == 0) | (rows.c == 1)).all():
         return
-    last = rows.low[failed].max()
-    if (rows.c == 2).any() or (rows.low[running] != last).any():
+    running, failed = rows.low[rows.c == 1], rows.low[rows.c == 0]
+    if not running.size or not failed.size:
+        return
+    last = failed.max()
+    if running.max() != last:
         return
     warnings.warn(
         _STOPPED_AT_A_FAILURE.format(last=float(np.exp(last))),
         UserWarning,
         stacklevel=caller_stacklevel(),
     )
+
+
+def _kept_evidence(model: Any, rows: Rows, random_state: Any) -> float:
+    """:func:`log_evidence`, drawn once for a model and a seed, or once with
+    none: the bounds of a model are then ends of one region, and hold the
+    truth together. A generator is asked anew at each call."""
+    if random_state is not None and not isinstance(
+        random_state, (int, np.integer)
+    ):
+        return log_evidence(rows, random_state)
+    kept = model._guaranteed_draws
+    if kept is None:
+        kept = model._guaranteed_draws = {}
+    key = None if random_state is None else int(random_state)
+    if key not in kept:
+        kept[key] = log_evidence(rows, random_state)
+    return kept[key]
 
 
 def _level(
@@ -394,7 +451,8 @@ def _level(
     _warn_if_stopped_at_a_failure(rows)
     order = [model.param_map["alpha"], model.param_map["beta"]]
     params = np.asarray(model.params, dtype=float)[order]
-    cut = cut_off(rows, alpha_ci, params, random_state)
+    evidence = _kept_evidence(model, rows, random_state)
+    cut = cut_off(rows, alpha_ci, params, evidence=evidence)
     # (never within the region of the ordinary bound, which a region that
     # the data leave empty would be)
     least = float(ndtr(-np.sqrt(max(cut, 0.0))))

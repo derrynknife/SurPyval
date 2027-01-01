@@ -69,8 +69,8 @@ The kinds of bound
        data so that the bound holds the true value with a chance of **at
        least** its level, with any number of units.
      - For a Weibull, when a bound that is right less often than it says
-       would do harm. It is about twice as wide as ``"lr"``, and wider still
-       for an early quantile of few units. See
+       would do harm. With 20 units or more it is about twice as wide as
+       ``"lr"``, and with fewer wider still for the quantiles. See
        :ref:`guaranteed-bounds`.
    * - a Bayesian fit's credible interval
      - The middle of the posterior.

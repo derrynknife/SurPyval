@@ -8,7 +8,7 @@ Bounds That Hold at Least Their Level
 
 .. (the end of what Lean has)
 
-*In plain words.* A 95% likelihood-ratio bound holds the true value in about 95% of the tests that could have been run, and with few units in fewer. ``method="guaranteed"`` gives a bound that holds it in *at least* 95% of them, with any number of units. The price is its width, about twice that of the likelihood-ratio bound.
+*In plain words.* A 95% likelihood-ratio bound holds the true value in about 95% of the tests that could have been run, and with few units in fewer. ``method="guaranteed"`` gives a bound that holds it in *at least* 95% of them, with any number of units. The price is its width: from 20 units on about twice that of the likelihood-ratio bound, and with five units four times for the log of a quantile.
 
 The units are dealt at random into five parts. Each part guesses the Weibull from its own units alone, and the units of the other four parts judge the guess. What is judged is a guess that never saw the judges, so it can't be made to fit them, and on average over the tests that could have been run they are no more likely under it than under the truth (Theorem 1). By Markov's inequality they are then 20 times as likely no more often than once in 20. So the Weibulls that are beaten by a factor of 20 or more can be left out, and the true one is left out once in 20 times at most. Any guess at all will do: a poor one costs width, and never the promise.
 
@@ -26,7 +26,7 @@ There are :math:`N` units, and they are independent. What can be seen of unit :m
 The cut-off
 -----------
 
-The units are dealt into :math:`B \ge 2` parts, :math:`R` times, with no eye on what was seen of them. In deal :math:`r`, the guess of part :math:`k` is a set of parameters :math:`\theta_{rkj}` with weights :math:`w_{rkj} \ge 0` that add to 1, all worked out from the units of that part alone. The others judge it:
+The units are dealt into :math:`B \ge 2` parts, :math:`R` times, with no eye on what was seen of them. In deal :math:`r`, the guess of part :math:`k` is a set of parameters :math:`\theta_{rkj}`, worked out from the units of that part alone (by any measurable rule), with weights :math:`w_{rkj} \ge 0` that are fixed beforehand and add to 1. The others judge it:
 
 .. math:: q_{rk} = \sum_j w_{rkj} \prod_{i \text{ not in part } k} p^i_{\theta_{rkj}}(y_i) .
 
@@ -48,23 +48,30 @@ Call the fraction :math:`e_{rk}`. In each deal a unit is a judge of all parts bu
 
 The right side has a mean of 1 at most, so by Markov's inequality it is :math:`1 / \alpha` or more with a chance of :math:`\alpha` at most. And :math:`\theta_0` is outside the region just if the left side is :math:`1 / \alpha` or more: that is :math:`2 (\hat l - l(\theta_0)) \ge c`, rearranged, with :math:`\hat l` on both sides. :math:`\blacksquare`
 
-*The deals.* The theorem is for deals that are fixed. The package draws them at random, with no eye on the data, so it holds for each draw and for their mean. It deals the rows in the order in which the data are kept, which is that of the ages; but an order that is shuffled evenly, by a draw that has nothing to do with the data, is an evenly shuffled order of the units themselves.
+**Theorem 1a.** *Let not the units themselves be dealt, but their places in an order that hangs on the data, such as that of their ages. Let the deal be drawn at random, by a draw that has nothing to do with the data and that gives a deal the same chance as the same one with the places in any other order. Then, over the data and the draw, the chance that* :math:`\theta_0` *is outside the region is* :math:`\alpha` *at most.*
 
-*All at once.* The theorem is about :math:`\theta_0` as a whole. When it is in the region, every function of it is within its own bounds: the survival at every age, every quantile and both parameters, all together. So the bounds at all ages are a band that holds the whole curve with a chance of at least :math:`1 - \alpha`. A likelihood-ratio bound is about one number at a time. A one-sided bound is the one end of the region, and holds at least :math:`1 - \alpha` also.
+*Proof.* Take the data whose order is some :math:`\pi`. Among them a deal :math:`d` of the places is the deal :math:`d \circ \pi` of the units, and as :math:`d` runs over all deals so does :math:`d \circ \pi`, with the same chances. So on these data, on average over the draw, the region leaves :math:`\theta_0` out as often as with the units dealt. Add this up over the orders :math:`\pi`, and use Theorem 1 for each deal of the units. :math:`\blacksquare`
+
+*What the package does.* It keeps the rows in the order of their ages and deals the places evenly, by a shuffle, or for more than 100,000 units each by itself. Both draws are of the kind that Theorem 1a asks for. The promise is over the draw too, and **not for one deal of places that is kept for every data set**: that would be a deal by age. A seed that a user keeps would be just that, so the package mixes what ``random_state`` gives with the data (a hash of the ages, the kinds and the counts of the rows), and the same seed deals another data set in another way. That such a mixture acts as a fresh draw is what one asks of any generator of random numbers, and is not shown here.
+
+*All at once.* The theorem is about :math:`\theta_0` as a whole. When it is in the region, every function of it is within its own bounds: the survival at every age, every quantile and both parameters, all together. So the bounds at all ages are a band that holds the whole curve with a chance of at least :math:`1 - \alpha`. This is so of bounds with the same deals; the package draws them once for a model and a seed. A likelihood-ratio bound is about one number at a time. A one-sided bound is the one end of the region, and holds at least :math:`1 - \alpha` also.
 
 The rows of a Weibull
 ---------------------
 
 :math:`S_\theta(t) = e^{-(t / a)^b}`, with any :math:`a, b > 0`, and :math:`S_\theta(\infty) = 0`.
 
-**Theorem 2.** *(1) holds for a unit that is watched in one of these ways, set beforehand:*
+**How a unit is watched.** Ages :math:`0 \le t_0 < t_1 < \dots < t_m`, set beforehand for the unit, the last of which may be infinite, cut the time in which it can come into the data into stretches. :math:`t_0` is the age at which it came under observation, and it is in the data only if it fails before :math:`t_m`. In some stretches it is watched all the time, and the age of a failure is seen; in the others only that it failed there. So
 
-- *all the time from the age* :math:`e \ge 0` *until* :math:`c > e`, *which may be infinite; and it is in the data only if it fails before* :math:`r \ge c`, *which may be infinite. It is seen to fail at a known age before* :math:`c`, *with the density over* :math:`S(e) - S(r)`, *or to be still running at* :math:`c` *(if* :math:`c < r` *), with* :math:`(S(c) - S(r)) / (S(e) - S(r))`;
-- *at the ages* :math:`t_1 < \dots < t_{m - 1}` *and no others, and it is in the data only if it fails between* :math:`t_0 \ge 0` *and* :math:`t_m`, *which may be infinite. It is found to have failed between two looks, with* :math:`(S(t_k) - S(t_{k + 1})) / (S(t_0) - S(t_m))`.
+- a unit that is watched until :math:`c`, and is then still running, has failed in the stretch from :math:`c` on;
+- one that is looked at now and then has failed between two looks;
+- one that was found failed at the first look has failed in the first stretch.
 
-*So Theorem 1 holds for a Weibull and any mixture of such units: failures at known ages, units still running, found failed, failed between two ages, with a late entry or a right truncation of their own.*
+What is seen of it has the density of its age, or the chance :math:`S(t_k) - S(t_{k + 1})` of its stretch, over :math:`S(t_0) - S(t_m)`.
 
-*Proof.* The density is minus the slope of :math:`S`, which goes to 0. So its integral from :math:`e` to :math:`c` is :math:`S(e) - S(c)`, and with the unit still running :math:`S(c) - S(r)` more. The chances between the looks add to :math:`S(t_0) - S(t_m)`. :math:`\blacksquare`
+**Theorem 2.** *(1) holds for a unit that is watched in any way of this kind. So Theorems 1 and 1a hold for a Weibull and any mixture of such units: failures at known ages, units still running, found failed, failed between two ages, with a late entry or a right truncation of their own.*
+
+*Proof.* The density is minus the slope of :math:`S`, which goes to 0. So its integral over a stretch is :math:`S(t_k) - S(t_{k + 1})` too, and over all stretches these add to :math:`S(t_0) - S(t_m)`. :math:`\blacksquare`
 
 What it asks of the data
 ------------------------

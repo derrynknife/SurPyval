@@ -2787,12 +2787,13 @@ beaten by so much is 5% at most. The proof is on :doc:`/proofs/guaranteed_bounds
 
 What to know before using them:
 
-- **They are wide**, about twice as wide as the likelihood-ratio bounds, and wider still
-  for an early quantile of few units. In simulated tests they held the truth more than
+- **They are wide**: from 20 units on about twice as wide as the likelihood-ratio bounds, and
+  with five units more than four times for the log of a quantile. In simulated tests they held the truth more than
   99% of the time where 95% was asked for. That is the price of a promise that needs no
   large sample.
 - **The bounds hold all together**: the bounds at all ages are a band for the
-  whole curve, and the parameters and the quantiles are within theirs in the same tests. A
+  whole curve, and the parameters and the quantiles are within theirs in the same tests (if you
+  ask for them with the same ``random_state``, or for all without one). A
   one-sided bound is the one end of the two-sided bound.
 - **What they ask of the data**: the life is that of a Weibull, the units are independent,
   and until when a unit is watched has nothing to do with when it, or any other, fails.
@@ -2800,7 +2801,8 @@ What to know before using them:
   inspections by the calendar are all of that kind. **A test that is stopped at a failure
   is not**: use ``method="exact"`` there. SurPyval warns where the data look like one.
 - **The deals are random**, so another ``random_state`` moves the bound a little. Choose it
-  before you see the bound.
+  before you see the bound. The same number for every data set is fine: SurPyval mixes it with the
+  data, so that each is dealt in its own way.
 - **What is refused**, each with what to use instead: other distributions, truncated data,
   an offset, a fixed parameter, weights, and the hazard rate, the density and the mean.
 

@@ -1684,6 +1684,11 @@ class Parametric(
     #: (``_pivotal.pivots``), by ``(n_sim, random_state)``; not pickled.
     _pivotal_draws: dict | None = None
 
+    #: What the deals of ``method="guaranteed"`` came to
+    #: (``_guaranteed._kept_evidence``), by seed; pickled, so that the bounds
+    #: stay those of one region
+    _guaranteed_draws: "dict | None" = None
+
     #: The small-sample adjustment applied by :meth:`rba` (``None`` for
     #: any other model).
     bias_adjustment: str | None = None
@@ -3034,15 +3039,18 @@ class Parametric(
           true value with a chance of **at least** ``1 - alpha_ci``, with
           any number of units, where ``"lr"`` holds it with about that
           chance, and with few units less. About twice as wide as
-          ``"lr"``. Failures at known ages, units still running, found
-          failed or failed between two ages; not with truncation, an
-          offset, a fixed parameter or weights yet. Also on ``cb`` (``sf``,
-          ``ff`` and ``Hf``) and ``quantile_cb``, and the bounds of all of
-          them hold together. The units are dealt into parts at random, so
-          ``random_state`` moves the bound a little. It is for units that
-          are watched until ages that have nothing to do with when they
-          or others fail: for a test that is stopped at a failure use
-          ``"exact"``. See :doc:`/proofs/guaranteed_bounds`.
+          ``"lr"`` with 20 units or more, and wider than that for the
+          quantiles of fewer. Failures at known ages, units still
+          running, found failed or failed between two ages; not with
+          truncation, an offset, a fixed parameter or weights yet. Also
+          on ``cb`` (``sf``, ``ff`` and ``Hf``) and ``quantile_cb``, and
+          the bounds of all of them hold together, with the same
+          ``random_state``. The units are dealt into parts at random,
+          once for a model and a ``random_state``, which moves the bound
+          a little. It is for units that are watched until ages that have
+          nothing to do with when they or others fail: for a test that is
+          stopped at a failure use ``"exact"``. See
+          :doc:`/proofs/guaranteed_bounds`.
 
         The probability ``p`` of a ``Bernoulli``,
         ``FixedEventProbability`` or ``Binomial`` fit is bounded from its
@@ -5220,8 +5228,9 @@ class Parametric(
             or ``"bca"``. Defaults to 1000.
         random_state : int or numpy Generator, optional
             The seed of the bootstrap's resamples, the pivotal bound's
-            simulations or the guaranteed bound's deals; the pivotal fits are kept on the model for an
-            integer seed, as the refits are.
+            simulations or the guaranteed bound's deals; the pivotal fits
+            are kept on the model for an integer seed, as the refits are, and
+            what the deals gave also without a seed.
         n_sim : int, optional
             The number of simulated fits, with ``method="pivotal"``.
             Defaults to 9999, for which ``(n_sim + 1) a`` is a whole number

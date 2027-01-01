@@ -5,12 +5,14 @@ never sees its judges, how often the region holds the truth, and the
 refusals."""
 
 import math
+import pickle
 import warnings
 
 import numpy as np
 import pytest
 
 import surpyval as sp
+from surpyval._likelihood_ratio.search import critical_value
 from surpyval.univariate.parametric import _guaranteed as guaranteed
 
 inf = np.inf
@@ -77,7 +79,8 @@ def test_the_cut_off_is_the_pages(kind):
     parts = min(guaranteed.PARTS, units)
     got = guaranteed.cut_off(rows, 0.1, model.params, 7)
 
-    held = guaranteed._deal(rows, guaranteed.DEALS, np.random.default_rng(7))
+    rng = guaranteed._generator(rows, 7)
+    held = guaranteed._deal(rows, guaranteed.DEALS, rng)
     u, w, ref = guaranteed._guesses(rows, held)
     weights = np.exp(guaranteed._log_weights())
     assert weights.sum() == pytest.approx(1.0, rel=1e-14)
@@ -158,6 +161,47 @@ def test_a_guess_never_sees_its_judges():
     two = guaranteed._guesses(other, held[:1])
     for a, b in zip(one, two):
         np.testing.assert_allclose(a[0], b[0], rtol=1e-12)
+
+
+@pytest.mark.parametrize("n", [6, 30])
+def test_a_part_stops_by_itself(n):
+    # Each guess is the one that its part comes to with no other part there:
+    # the search had gone on until the last part was done, so how far one
+    # went hung on the others, its judges
+    rng = np.random.default_rng(n)
+    x = 10 * rng.weibull(2, n)
+    c = (rng.random(n) < 0.3).astype(int)
+    rows = guaranteed.rows_of({"x": x, "c": c, "n": np.ones(n)})
+    held = guaranteed._deal(rows, 4, rng)
+    u, w, ref = guaranteed._guesses(rows, held)
+    for k in range(len(held)):
+        alone = guaranteed._guesses(rows, held[k : k + 1])
+        for got, want in zip((u[k], w[k], ref[k]), alone):
+            np.testing.assert_allclose(got, want[0], rtol=1e-13, atol=1e-13)
+
+
+def test_a_seed_deals_each_data_set_in_its_own_way():
+    # The rows are in the order of their ages: a seed that dealt their places
+    # alike in every data set would deal by age, which hangs on what was seen
+    def deal(x, seed):
+        rows = guaranteed.rows_of(
+            {"x": np.asarray(x), "c": np.zeros(6), "n": np.ones(6)}
+        )
+        return guaranteed._deal(rows, 5, guaranteed._generator(rows, seed))
+
+    one = deal([3.0, 5.0, 6.0, 8.0, 9.0, 12.0], 1)
+    assert not np.array_equal(one, deal([3.0, 5.0, 6.0, 8.0, 9.0, 12.1], 1))
+    assert not np.array_equal(one, deal([3.0, 5.0, 6.0, 8.0, 9.0, 12.0], 2))
+    np.testing.assert_array_equal(one, deal([3, 5, 6, 8, 9, 12.0], 1))
+    # (the unit of time is no other data set)
+    hours = np.array([3.0, 5.0, 6.0, 8.0, 9.0, 12.0]) * 24
+    np.testing.assert_array_equal(one, deal(hours, 1))
+    # (and the same of a generator that starts anew with every data set)
+    fresh = [
+        deal([3.0, 5.0, 6.0, 8.0, 9.0, last], np.random.default_rng(1))
+        for last in (12.0, 12.1)
+    ]
+    assert not np.array_equal(*fresh)
 
 
 def _holds(kind, n, sets, seed):
@@ -262,24 +306,59 @@ def test_the_units_of_time_do_not_matter():
 
 
 def test_the_seed():
-    model = sp.Weibull.fit(**DATA["failures"])
-    one, two = (model.param_cb("beta", **ASK) for _ in range(2))
-    np.testing.assert_array_equal(one, two)
+    one, two, three, four = (
+        sp.Weibull.fit(**DATA["failures"]) for _ in range(4)
+    )
+    a = one.param_cb("beta", **ASK)
+    np.testing.assert_array_equal(a, two.param_cb("beta", **ASK))
     np.random.seed(4)
-    three = model.param_cb("beta", method="guaranteed")
+    b = three.param_cb("beta", method="guaranteed")
     np.random.seed(4)
-    four = model.param_cb("beta", method="guaranteed")
-    np.testing.assert_array_equal(three, four)
+    c = four.param_cb("beta", method="guaranteed")
+    np.testing.assert_array_equal(b, c)
     # (another draw moves it a little)
-    assert not np.array_equal(one, three)
-    np.testing.assert_allclose(np.log(one), np.log(three), atol=0.15)
+    assert not np.array_equal(a, b)
+    np.testing.assert_allclose(np.log(a), np.log(b), atol=0.15)
+    with pytest.raises(ValueError, match="non-negative"):
+        one.param_cb("beta", method="guaranteed", random_state=-1)
+
+
+@pytest.mark.parametrize("seed", [None, 3])
+def test_the_bounds_of_a_model_are_of_one_region(seed):
+    # Drawn once for a model, so its bounds hold together, and the wider
+    # level has the wider bound
+    model = sp.Weibull.fit(**DATA["failures"])
+    how = {"method": "guaranteed", "random_state": seed}
+    one = model.param_cb("alpha", **how)
+    np.testing.assert_array_equal(one, model.param_cb("alpha", **how))
+    again = pickle.loads(pickle.dumps(model))
+    np.testing.assert_array_equal(one, again.param_cb("alpha", **how))
+    rows = guaranteed.rows_of(model.data)
+    evidence = guaranteed._kept_evidence(model, rows, seed)
+    cut = guaranteed.cut_off(rows, 0.05, model.params, evidence=evidence)
+    level = guaranteed.level_for(cut, "two-sided")
+    want = model._param_cb_lr("alpha", level, "two-sided")
+    np.testing.assert_allclose(one, want, rtol=1e-9)
+
+
+def test_the_cut_off_keeps_its_digits():
+    # Two ages that all but agree give a high one, whose tail is 4e-15: 1
+    # less that had lost it, and the region came out too small
+    model = sp.Weibull.fit([5, 5.000003])
+    rows = guaranteed.rows_of(model.data)
+    cut = guaranteed.cut_off(rows, 0.05, model.params, 1)
+    assert cut > 60
+    for bound in ("two-sided", "lower"):
+        level = guaranteed.level_for(cut, bound)
+        assert critical_value(level, bound) == pytest.approx(cut, rel=1e-12)
 
 
 def test_a_test_stopped_at_a_failure_is_told_of():
     x, c = [3, 5, 6, 8, 8, 8], [0, 0, 0, 0, 1, 1]
-    model = sp.Weibull.fit(x, c=c)
-    with pytest.warns(UserWarning, match="stopped because that unit failed"):
-        model.cb(5.0, **ASK)
+    for early in ([], [4]):  # (and with a unit taken out before)
+        model = sp.Weibull.fit(x + early, c=c + [1] * len(early))
+        with pytest.warns(UserWarning, match="because that unit failed"):
+            model.cb(5.0, **ASK)
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         sp.Weibull.fit(**DATA["stopped at 9"]).cb(5.0, **ASK)

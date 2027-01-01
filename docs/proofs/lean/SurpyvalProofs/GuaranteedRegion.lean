@@ -15,6 +15,8 @@ against length, "still running at 9" against a point's weight, a range of ages a
 
 * `split_mean_le_one`: the likelihood ratio of a guess to the truth, on units that the guess never saw, is 1 at most on average.
 * `guaranteed_region`: the true parameters are outside the region `2 (top - l(θ)) < cutOff` with a chance of `α` at most. Nothing is asked of the guesses but where they come from, and nothing of `top`.
+* `guaranteed_any_order`: the same where not the units themselves are dealt but their places in an order that hangs on the data, by age say. The chance is then over the draw of the deals too, and a draw has
+  to be as likely as the same one with the places in another order.
 -/
 
 open MeasureTheory Finset ENNReal
@@ -167,7 +169,7 @@ theorem outside_of_cut {R B : ℕ} (hR : 0 < R) (hB : 2 ≤ B) {α : ℝ} (hα :
   simp only [smul_eq_mul, Real.exp_log (div_pos (hq r _) (Finset.prod_pos fun i _ => ha i)), ← Finset.mul_sum]
   ring
 
-/-- **The guaranteed region.** Units that are independent are dealt into `B` parts, `R` times. Each part's guess is any points `G r k j`, with weights that add to 1, that hang on its own units alone.
+/-- **The guaranteed region.** Units that are independent are dealt into `B` parts, `R` times. Each part's guess is any points `G r k j` that hang on its own units alone, with fixed weights that add to 1.
 Then the chance that the true `θ₀` is outside the region `2 (top - l(θ)) < cutOff` is `α` at most, whatever `top` is. -/
 theorem guaranteed_region {J : Type*} [Fintype J] {μ : ∀ i, Measure (E i)} {p : Θ → ∀ i, E i → ℝ} (hm : ∀ i, Measurable fun z : Θ × E i => p z.1 i z.2) (hp : ∀ θ i y, 0 < p θ i y)
     (h1 : ∀ θ i, ∫⁻ y, ENNReal.ofReal (p θ i y) ∂μ i = 1) (θ₀ : Θ) {R B : ℕ} (hR : 0 < R) (hB : 2 ≤ B) (part : Fin R → ι → Fin B)
@@ -229,6 +231,53 @@ theorem guaranteed_region {J : Type*} [Fintype J] {μ : ∀ i, Measure (E i)} {p
     _ ≤ ENNReal.ofReal α * 1 := by rw [mul_assoc]; gcongr
     _ = _ := mul_one _
 
+/-! ### Deals of places in an order -/
+
+/-- The places in an order that hangs on the data are dealt, by a draw `W` that has nothing to do with them and that gives a deal the same chance with the places in any other order. What holds for every
+fixed deal of the units with a chance `α` at most then holds on average over the draw. -/
+theorem mean_over_deals {X : Type*} [MeasurableSpace X] (ν : Measure X) {R B : ℕ} (A : (Fin R → ι → Fin B) → Set X) {a : ℝ≥0∞} (hA : ∀ d, ν (A d) ≤ a)
+    (W : (Fin R → ι → Fin B) → ℝ≥0∞) (hW : ∑ d, W d = 1) (even : ∀ (π : Equiv.Perm ι) d, W (fun r i => d r (π i)) = W d)
+    (order : X → Equiv.Perm ι) (ho : ∀ π, MeasurableSet {x | order x = π}) : ∑ d, W d * ν {x | x ∈ A fun r i => d r (order x i)} ≤ a := by
+  have step : ∀ d : Fin R → ι → Fin B, ν {x | x ∈ A fun r i => d r (order x i)} ≤ ∑ π : Equiv.Perm ι, ν ({x | order x = π} ∩ A fun r i => d r (π i)) := by
+    intro d
+    refine (measure_mono ?_).trans (measure_biUnion_finset_le univ _)
+    intro x hx
+    exact Set.mem_biUnion (Finset.mem_coe.2 (Finset.mem_univ (order x))) ⟨rfl, hx⟩
+  have turn : ∀ π : Equiv.Perm ι, ∑ d, W d * ν ({x | order x = π} ∩ A fun r i => d r (π i)) = ∑ d, W d * ν ({x | order x = π} ∩ A d) := by
+    intro π
+    refine Fintype.sum_equiv (Equiv.arrowCongr (Equiv.refl (Fin R)) (Equiv.arrowCongr π.symm (Equiv.refl (Fin B)))) _ _ fun d => ?_
+    have e : (Equiv.arrowCongr (Equiv.refl (Fin R)) (Equiv.arrowCongr π.symm (Equiv.refl (Fin B)))) d = fun r i => d r (π i) := by
+      funext r i
+      simp [Equiv.arrowCongr]
+    rw [e, even π d]
+  have whole : ∀ d : Fin R → ι → Fin B, ∑ π : Equiv.Perm ι, ν ({x | order x = π} ∩ A d) ≤ ν (A d) := by
+    intro d
+    simp only [← Measure.restrict_apply (ho _)]
+    have apart : ((univ : Finset (Equiv.Perm ι)) : Set (Equiv.Perm ι)).PairwiseDisjoint fun π => {x | order x = π} := fun π _ π' _ h =>
+      Set.disjoint_left.2 fun x (hx : order x = π) (hx' : order x = π') => h (hx.symm.trans hx')
+    rw [← measure_biUnion_finset apart fun π _ => ho π]
+    exact (measure_mono (Set.subset_univ _)).trans (le_of_eq (Measure.restrict_apply_univ _))
+  calc _ ≤ ∑ d, W d * ∑ π : Equiv.Perm ι, ν ({x | order x = π} ∩ A fun r i => d r (π i)) := by gcongr with d _; exact step d
+    _ = ∑ π : Equiv.Perm ι, ∑ d, W d * ν ({x | order x = π} ∩ A fun r i => d r (π i)) := by simp only [Finset.mul_sum]; exact Finset.sum_comm
+    _ = ∑ π : Equiv.Perm ι, ∑ d, W d * ν ({x | order x = π} ∩ A d) := Finset.sum_congr rfl fun π _ => turn π
+    _ = ∑ d, W d * ∑ π : Equiv.Perm ι, ν ({x | order x = π} ∩ A d) := by simp only [Finset.mul_sum]; exact Finset.sum_comm
+    _ ≤ ∑ d, W d * a := by gcongr with d _; exact (whole d).trans (hA d)
+    _ = a := by rw [← Finset.sum_mul, hW, one_mul]
+
+/-- **The guaranteed region, with the units in an order of their ages.** The unit `i` has the place `order x i` in an order that hangs on the data, and gets the part `d r (order x i)` that is dealt to that
+place. `G d` is how the guesses are made of the deal `d` of the units. Over the data and the draw of the deals, the chance that the true `θ₀` is outside the region is `α` at most. -/
+theorem guaranteed_any_order {J : Type*} [Fintype J] {μ : ∀ i, Measure (E i)} {p : Θ → ∀ i, E i → ℝ} (hm : ∀ i, Measurable fun z : Θ × E i => p z.1 i z.2) (hp : ∀ θ i y, 0 < p θ i y)
+    (h1 : ∀ θ i, ∫⁻ y, ENNReal.ofReal (p θ i y) ∂μ i = 1) (θ₀ : Θ) {R B : ℕ} (hR : 0 < R) (hB : 2 ≤ B)
+    (w : Fin R → Fin B → J → ℝ) (hw : ∀ r k j, 0 ≤ w r k j) (hw1 : ∀ r k, ∑ j, w r k j = 1)
+    (G : (Fin R → ι → Fin B) → Fin R → Fin B → J → (∀ i, E i) → Θ) (hG : ∀ d r k j, Measurable (G d r k j)) (own : ∀ d r k j x y, (∀ i, d r i = k → x i = y i) → G d r k j x = G d r k j y)
+    (W : (Fin R → ι → Fin B) → ℝ≥0∞) (hW : ∑ d, W d = 1) (even : ∀ (π : Equiv.Perm ι) d, W (fun r i => d r (π i)) = W d)
+    (order : (∀ i, E i) → Equiv.Perm ι) (ho : ∀ π, MeasurableSet {x | order x = π}) {α : ℝ} (hα : 0 < α) (top : (∀ i, E i) → ℝ) :
+    ∑ d, W d * Measure.pi (unitLaw μ p θ₀) {x | cutOff B α (top x) (evidence fun r k => judged p (G (fun r i => d r (order x i)) r k) (w r k) (judges (fun i => d r (order x i)) k) x)
+      ≤ 2 * (top x - ∑ i, Real.log (p θ₀ i (x i)))} ≤ ENNReal.ofReal α :=
+  mean_over_deals _ (fun d => {x | cutOff B α (top x) (evidence fun r k => judged p (G d r k) (w r k) (judges (d r) k) x) ≤ 2 * (top x - ∑ i, Real.log (p θ₀ i (x i)))})
+    (fun d => guaranteed_region hm hp h1 θ₀ hR hB d w hw hw1 (G d) (hG d) (own d) hα top) W hW even order ho
+
 end Surpyval
 
 #print axioms Surpyval.guaranteed_region
+#print axioms Surpyval.guaranteed_any_order
