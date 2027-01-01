@@ -237,46 +237,46 @@ def windowed_points(
     line = _LINES.get(family_of(dist))
     if line is None or line.law not in (laws.SMALLEST, laws.LARGEST):
         return None
-    x, p, a, b = (np.asarray(v, dtype=float) for v in (x, p, start, end))
-    keep, outside = np.isfinite(x), 0.0
+    ages, q, a, b = (np.asarray(v, dtype=float) for v in (x, p, start, end))
+    keep, outside = np.isfinite(ages), 0.0
     if line.logs:
         # (every member has a chance of 0 there)
-        outside = float(np.sum(p[keep & (x <= 0)] ** 2))
-        keep &= x > 0
+        outside = float(np.sum(q[keep & (ages <= 0)] ** 2))
+        keep &= ages > 0
+        a = np.maximum(a, 0.0)
     if not np.any(keep):
         return None
     # (at the start every member has a chance of 0, and at the end of 1)
-    here = (x <= a) | (x >= b)
-    outside += float(np.sum((p - (x >= b))[here & keep] ** 2))
+    here = (ages <= a) | (ages >= b)
+    outside += float(np.sum((q - (ages >= b))[here & keep] ** 2))
     keep &= ~here
     if not np.any(keep):
         return None
-    p, turned = p[keep], line.law is laws.LARGEST
-    if line.logs:
-        a = np.maximum(a, 0.0)
+    turned = line.law is laws.LARGEST
+    q = 1.0 - q[keep] if turned else q[keep]
     rows, at = np.unique(
-        np.column_stack([x, a, b])[keep], axis=0, return_inverse=True
+        np.column_stack([ages, a, b])[keep], axis=0, return_inverse=True
     )
     at = np.ravel(at)
     weight = np.bincount(at).astype(float)
-    p = 1.0 - p if turned else p
-    mean = np.bincount(at, p) / weight
-    rest = float(np.sum((p - mean[at]) ** 2)) + outside
-    x, a, b = rows.T
-    least, most = np.min(x), np.max(x)
+    mean = np.bincount(at, q) / weight
+    rest = float(np.sum((q - mean[at]) ** 2)) + outside
+    ages, a, b = rows.T
+    least, most = np.min(ages), np.max(ages)
     wide = float(apart(most, least, line.logs)) or 1.0
     own = least if turned else most
     last = float(np.log(own) if line.logs else own)
-    y, start, end = (apart(v, own, line.logs) / wide for v in (x, a, b))
+    y, first, final = (apart(v, own, line.logs) / wide for v in (ages, a, b))
     since, till, span = (
-        apart(*pair, line.logs) / wide for pair in ((x, a), (b, x), (b, a))
+        apart(u, v, line.logs) / wide
+        for u, v in ((ages, a), (b, ages), (b, a))
     )
     if turned:
-        y, start, end, last = -y, -end, -start, -last
+        y, first, final, last = -y, -final, -first, -last
         since, till = till, since
     only = None if line.only is None else float(line.only) * wide
     return Windowed(
-        *(y, mean, weight, start, end, since, till, span),
+        *(y, mean, weight, first, final, since, till, span),
         *(rest, last, wide, line.logs, turned, only, line),
     )
 
