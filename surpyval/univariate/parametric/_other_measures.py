@@ -420,10 +420,23 @@ def squares_exist(model: Any) -> Existence:
     return Existence(known, why, by)
 
 
-def _over_every_offset(model: Any, seen: Seen) -> "tuple[Existence, Any]":
+#: Why a look over every offset can end without an answer
+_TIED = (
+    "the lowest sum of squares met is not told from that of a simpler law "
+    "that the offset Weibulls tend to"
+)
+_RAN_OUT = (
+    "the work allowed was used up before every offset was settled, as it can "
+    "be where the ages span many powers of ten, or two are all but the same"
+)
+
+
+def _over_every_offset(
+    model: Any, seen: Seen, most: float = offset_squares.IN_A_FIT
+) -> "tuple[Existence, Any]":
     """Whether a least-squares fit with an offset has a best answer, and what
-    a look over every offset found, for a Weibull on units seen from the
-    start."""
+    a look over every offset found with ``most`` work, for a Weibull on units
+    seen from the start."""
     if seen.windowed or not offset_squares.is_taken(model.dist):
         return Existence(None, _NO_RULE), None
     from .parametric import _offset_upper
@@ -435,7 +448,7 @@ def _over_every_offset(model: Any, seen: Seen) -> "tuple[Existence, Any]":
         seen.p,
         first,
         [float(model.gamma), *(float(p) for p in model.params)],
-        offset_squares.ON_REQUEST,
+        most,
     )
     if look is None:
         return Existence(None, _NO_RULE), None
@@ -445,15 +458,11 @@ def _over_every_offset(model: Any, seen: Seen) -> "tuple[Existence, Any]":
     if look.exists is False:
         to = offset_squares.towards(look.side, first)
         return Existence(False, f"the squares keep falling as {to}", by), look
-    why = (
-        "the lowest sum of squares met is not told from that of a law that "
-        "the offset Weibulls tend to"
-    )
-    return Existence(None, why), look
+    return Existence(None, _TIED if look.tied else _RAN_OUT), look
 
 
 def _check_every_offset(model: Any, seen: Seen) -> MaximumCheck:
-    known, look = _over_every_offset(model, seen)
+    known, look = _over_every_offset(model, seen, offset_squares.ON_REQUEST)
     if look is None or not known.exists:
         return _said(*known)
     own = offset_squares.squares_at(seen.x, seen.p, model.gamma, model.params)
