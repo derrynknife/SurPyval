@@ -51,7 +51,7 @@ Solution" are called *P.Lemma 1*, *P.Theorem 2* and so on.
      - a finite upper limit wherever the cells close: the best of them, or a named limit
        (Theorem 11h); for some data none (Theorem 11c)
      - not counted
-     - worked out (Theorem 11h), or said not to be settled
+     - proven (Theorem 11h), or said not to be settled
    * - Weibull with an offset, a unit known to have failed before any failure at a known age, as on
        inspection data
      - where Theorem 10b holds, exactly when a peak is as high as the best Gumbel or higher
@@ -1259,8 +1259,8 @@ The best Weibull with a shape of 1 or more, in windows
 With right truncation, and with late entry beside ranges, the peaks are not counted: there can be several at a
 held offset. What is found instead is the best law itself. The offsets and the shapes of 1 or more are covered
 by cells, the likelihood has a ceiling on each, and the cells are cut until every ceiling is at most a millionth
-above the law in hand. Theorems 11c to 11h are what that rests on. They are worked out here; Lean has not
-checked them.
+above the law in hand. Theorems 11c to 11h are what that rests on. Lean has all of them, for exact numbers.
+The program encloses its rounding; that it works out these numbers was read, and not proven.
 
 *The rows.* A row :math:`(l, p, q, r)` with the count or weight :math:`n > 0` is a unit that is seen only if it
 fails after :math:`l` and by :math:`r`, where :math:`-\infty \le l < r \le \infty`. Either it failed at the
