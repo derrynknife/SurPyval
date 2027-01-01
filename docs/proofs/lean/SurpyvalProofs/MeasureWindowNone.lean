@@ -3,9 +3,10 @@ import SurpyvalProofs.MeasureWindowBendsFit
 /-!
 # Units seen through windows: that there is no best answer, with the package's numbers
 
-Theorem 36, part 3, of `docs/proofs/other_measures.rst`, its last sentence, for the two-parameter Weibull. `none_by_cells` takes it as known that every member in the part left out of
-the cover is above a limit law. Here that is proven, for a part `K` around a limit with `h = 0` or `β = 0`, from the slopes at the limit and the package's bounds of the second
-derivatives over `K` (Theorem 36b), in the two ways that the package has (`_valley`): `none_from_the_side`, `none_from_the_foot`.
+Theorem 36c, part 1, of `docs/proofs/other_measures.rst`, for the two-parameter Weibull (the last sentence of Theorem 36, part 3). `none_by_cells` takes it as known that every
+member in the part left out of the cover is above a limit law. Here that is proven, for a part `K` around a limit with `h = 0` or `β = 0`, from the slopes at the limit and the
+package's bounds of the second derivatives over `K` (Theorem 36b), in the two ways that the package has (`_valley`): `none_from_the_side`, `none_from_the_foot`. The other laws, with
+the package's numbers put in, are in `MeasureWindowNoneLaws.lean`.
 -/
 
 open Real Set Filter Topology
@@ -90,8 +91,9 @@ theorem rises_from_the_side (hs : Points w p a x b) (hA : 0 ≤ A) (hP : A < P) 
   have q3 : 0 < h * (slopeH (squaresAt w p a x b A P) 0 β + A₁ / 2 * h) := mul_pos h0 (by linarith)
   nlinarith
 
-/-- **Where the slope is enough next to the limit alone**, and the second derivatives show `S` to be convex over `K`. At the bottom of the side the slope along it is 0. Here
-`m` is the most that this slope can take off for each unit along the side (its size `|S_h|`, or 0 at a corner from which it goes up), and it is asked to be next to 0 (`left`). Then every member in `K` is above the limit with its own `h`, or above the one at `h₀`. -/
+/-- **Where the slope is enough next to the limit alone**, and the second derivatives show `S` to be convex over `K`. At the bottom of the side the slope along it is 0. Here `m` is
+the most that this slope can take off for each unit along the side (its size `|S_h|`, or 0 at a corner from which it goes up), and it is asked to be next to none of the slope up
+(`left`). Then every member in `K` is above the limit with its own `h`, or above the one at `h₀`. -/
 theorem foot_by_convexity (hs : Points w p a x b) (hA : 0 ≤ A) (hP : A < P) (ha : ∀ i, A ≤ a i) (B0 : 0 ≤ B) (p₂ : 0 < A₂) (conv : B ^ 2 ≤ A₁ * A₂)
     (hb : ∀ h ∈ Icc u₀ u₁, ∀ β ∈ Icc 0 v₁, A₁ ≤ bendHH (squaresAt w p a x b A P) h β ∧ A₂ ≤ bendBB (squaresAt w p a x b A P) h β ∧ |bendHB (squaresAt w p a x b A P) h β| ≤ B)
     (hin : h₀ ∈ Icc u₀ u₁) (g0 : 0 < slopeB (squaresAt w p a x b A P) h₀ 0)
@@ -192,9 +194,9 @@ theorem side_by_convexity (hs : Points w p a x b) (hA : 0 ≤ A) (hP : A < P) (h
 
 variable {κ κ' : Type*} {flat : κ → Rect} {steep : κ' → Steep}
 
-/-- **No best answer, with the package's numbers**, where the lowest law met is the limit `(h₀, 0)`. `K` is the rectangle left out around it. Its bends show in one of the two ways of the
-package that `S` rises from the side where `β = 0` (`way`): the slope up is enough for all of `K`, or `S` is convex over `K`. The rectangles are settled for an `f` above that
-limit, and every Weibull is in one of them or in `K`. Then there is no best answer. -/
+/-- **No best answer, with the package's numbers**, where the lowest law met is the limit `(h₀, 0)`. `K` is the rectangle left out around it. Its bends show in one of the two ways
+of the package that `S` rises from the side where `β = 0` (`way`): the slope up is enough for all of `K`, or `S` is convex over `K`. The rectangles are settled for an `f` above
+that limit, and every Weibull is in one of them or in `K`. Then there is no best answer. -/
 theorem none_from_the_foot (hs : Points w p a x b) (hA : 0 ≤ A) (hP : A < P) (ha : ∀ i, A ≤ a i) (B0 : 0 ≤ B)
     (hu : 0 ≤ u₀) (hu₁ : 0 < u₁) (hv₁ : 0 < v₁) (hW : Worked w p a x b A P u₀ u₁ 0 v₁ A₁ A₂ B) (hin : h₀ ∈ Icc u₀ u₁)
     (way : (∃ s, (h₀ - u₀ ≤ s ∧ u₁ - h₀ ≤ s) ∧ B * s < slopeB (squaresAt w p a x b A P) h₀ 0 + min A₂ 0 / 2 * v₁) ∨

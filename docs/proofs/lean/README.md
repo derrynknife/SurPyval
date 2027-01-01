@@ -606,6 +606,8 @@ What was tried and found: [`notes/weibull_direct_regressions.md`](notes/weibull_
 - `SurpyvalProofs/MeasureWindowKappa.lean`, `MeasureWindowRanges.lean` and `MeasureWindowRangesChance.lean`: Theorem 36a, the numbers between which the package knows each chance to lie over a rectangle of laws.
   `MeasureWindowBends.lean`, `MeasureWindowBendsRules.lean`, `MeasureWindowBendsFit.lean` and `MeasureWindowBendsKnown.lean`: Theorem 36b, the second derivatives of the sum of squares and the numbers that the
   package puts them between, with those of Theorem 36a put in. They are in the same note.
+- `SurpyvalProofs/MeasureWindowNone.lean`, `MeasureWindowNoneLaws.lean`, `MeasureWindowByLimits.lean` and `MeasureWindowOneStep.lean`: Theorem 36c, what the limits settle. There is no best answer where the
+  squares rise from a limit, or where one step passes through every point; and there is one where no limit is as near as some member. They are in that note too.
 - `SurpyvalProofs/WindowedLaw.lean`, `WindowedRows.lean`, `WindowedLimits.lean`, `WindowedEnds.lean` and `WindowedReached.lean`: what a window lets through, for a law of a place and a spread whose
   log density is strictly concave, along every way out of the half-plane of its parameters. The limits of the Normal, Logistic, LogNormal and LogLogistic in windows rest on them.
 - `SurpyvalProofs/NormalHazard.lean`: the hazard of the normal law. It rises at a rate between 0 and 1, its log is concave, and it is convex

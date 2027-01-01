@@ -38,7 +38,7 @@ For each it gives the statements of :doc:`/Proofs That a Fit Has a Solution`:
 when there is a best answer, how many peaks the measure can have, whether a
 climb gets there, and what proves the fit in hand. A step that is not proven is
 marked **Not proven**, in its place. The last section lists them. Theorems 25
-to 36, 34a, 36a, 36b and Lemma D were written after the others, and stand where they belong.
+to 36, 34a, 36a, 36b, 36c and Lemma D were written after the others, and stand where they belong.
 
 "The likelihood page" is :doc:`/Proofs That a Fit Has a Solution`. Its Lemmas 1
 and 2 and its Theorems 1 to 6 are used by those names. As there, :math:`\Phi` is
@@ -1686,7 +1686,7 @@ there, at most :math:`f`. If that is at a limit the member named is as low, and 
 :math:`-|S_h| h - |S_\beta| |e| + \frac 12 A_1 h^2 - B h |e| + \frac 12 A_2 e^2`, and
 :math:`\frac 12 A_2 e^2 - (|S_\beta| + B h) |e|` is at least the last term. :math:`\blacksquare`
 
-(The same holds from a point of :math:`K` with :math:`\beta = 0`, which is itself a limit: there only :math:`e \ge 0` counts, and where :math:`S_\beta > 0`, :math:`-S_\beta` takes the place of :math:`|S_\beta|`.)
+(The same holds from a point of :math:`K` with :math:`\beta = 0`, which is itself a limit: there only :math:`e \ge 0` counts, and where :math:`S_\beta > 0`, :math:`-S_\beta` takes the place of :math:`|S_\beta|`. When every member in :math:`K` is above a limit, as the last sentence of 3 asks, is in Theorem 36c, 1.)
 
 **Theorem 36a.** (The ranges.) *Let* :math:`\kappa(t) = \log \{(1 - e^{-t}) / t\}` *for* :math:`t > 0`, *and* :math:`\kappa(0) = 0`.
 
@@ -1901,15 +1901,75 @@ both where there are two, and by 2 each slope of :math:`S`. A point of the recta
 
 (The slopes of :math:`\log \rho` have no bound next to :math:`\beta = 0` for a point with a start where :math:`A = -\infty`, and those of :math:`\rho` itself have one: that is what the second way is for. The
 package leaves it out where :math:`e^{\beta b}` could be past the numbers of the computer. Where :math:`\beta` is
-held, as for the Exponential and the Rayleigh, is :math:`\beta_0 = \beta_1`, and :math:`S_{hh}` alone counts.)
+held, as for the Exponential and the Rayleigh, is :math:`\beta_0 = \beta_1`, and :math:`S_{hh}` alone counts. A chance that is below :math:`10^{-308}` over a whole rectangle can be 0 to the computer,
+and is then taken to be 0 all over it, with no slopes: that changes :math:`S` by less than :math:`3 \cdot 10^{-308}` for each unit of weight.)
+
+**Theorem 36c.** (What the limits settle.) *Let the points be as in Theorem 36, and the limits those of Theorem 35.*
+
+1. (No best answer.) *Let a limit* :math:`(h^*, 0)` *lie in a closed and bounded rectangle* :math:`K` *of* :math:`h \ge 0` *and* :math:`\beta \ge 0`, *in which no* :math:`h` *is
+   further than* :math:`d` *from* :math:`h^*`, *and no* :math:`\beta` *above* :math:`t`. *Let* :math:`A_1`, :math:`A_2` *and* :math:`B` *be bounds of the second derivatives on* :math:`K` *as in
+   Theorem 36, 2, and* :math:`S_h` *and* :math:`S_\beta` *the slopes at the limit. Let one of these hold:*
+
+   .. math::
+
+       S_\beta > B d + \tfrac 12 A_2^- t , \qquad \text{or} \qquad
+       A_2 > 0 , \quad A_1 A_2 \ge B^2 , \quad S_\beta > 0 \quad \text{and} \quad 2 A_2 |S_h| < B S_\beta .
+
+   *(The last is not asked for if* :math:`B = 0`, *nor if* :math:`h^* = 0` *and* :math:`S_h \ge 0`.) *Then every member in* :math:`K` *has an* :math:`S` *above that of some limit in* :math:`K`.
+   *If besides* :math:`S` *is at least* :math:`f` *at every member outside* :math:`K`, *with an* :math:`f` *above* :math:`S(h^*, 0)`, *there is no best answer. The same holds for a limit*
+   :math:`(0, \beta^*)`, *with* :math:`h` *and* :math:`\beta` *changed about. With* :math:`\beta` *held, for the limit* :math:`h = 0` *and a* :math:`K` *that goes up to* :math:`h = t`, *it is enough that*
+   :math:`S_h > 0` *there, and that* :math:`A_1 > 0` *or* :math:`S_h > \frac 12 A_1^- t`.
+2. (There is a best answer.) *Let* :math:`s` *be a number that the* :math:`S` *of some member is not above, and let it be at most*
+
+   - *the* :math:`S` *of the step at each age of a point that has there the mean of the plotted chances at that age, by their weights;*
+   - *for the power laws, the bound of Theorem 36, 1 over each of some ranges of* :math:`\beta` *that cover* :math:`0 \le \beta < \infty`. *Over a range* :math:`F_i` *lies between its values at the two
+     ends, where it is* :math:`(x_i - a_i) / (b_i - a_i)` *at* :math:`\beta = 0`, *or 1 without a start, and 0 at* :math:`\beta = \infty`; *and it is 0 without an end;*
+   - *if some point has a start, that bound over each of some ranges of* :math:`\lambda` *that cover* :math:`0 \le \lambda < \infty`, *for the even hazards, with the chance 1 for every point without a
+     start. Here* :math:`F_i` *is* :math:`(x_i - a_i) / (b_i - a_i)` *at* :math:`\lambda = 0`, *or 0 without an end, and 1 at* :math:`\lambda = \infty`;
+   - *if some point has no start, that bound over each of some ranges of* :math:`h` *that cover* :math:`0 \le h < \infty`, *with the chance* :math:`1 - e^{-h}` *for the points with neither a start nor an end, 1
+     for those without a start that have an end, and for the others the one of the even hazard at* :math:`\lambda = 0`.
+
+   *Then the* :math:`S` *of every limit is at least* :math:`s`, *and there is a best answer. With* :math:`\beta` *held it is enough that the* :math:`S` *of the member is not above that of either of the two limits.*
+3. (A step through every point.) *For the laws of part 1 of Theorem 35 let the plotted chances be 0 at the points before some age, 1 at those after it, and one number at those at it, and let there be a point at it,
+   and one at another age. Then* :math:`S` *is above 0 at every member, and members come as near to 0 as one likes. So there is no best answer.*
+
+*For a GumbelLEV 1 and 2 are meant of the points with the ages turned round and* :math:`1 - p_i` *for* :math:`p_i`. *And points of one age in one window can be taken together before, as one with
+their weights added and the mean of their plotted chances by these: that takes the same number off every* :math:`S`.
+
+*Proof.* *1.* A member :math:`(h, \beta)` in :math:`K` has :math:`0 < \beta \le t`. Write :math:`e = |h - h^*| \le d`. The mixed derivative is at most :math:`B` in size, so at :math:`(h, 0)` the slope in
+:math:`\beta` is at least :math:`S_\beta - B e`, and by Taylor's formula :math:`S(h, \beta) - S(h, 0)` is at least :math:`\beta (S_\beta - B e + \frac 12 A_2 \beta)`. In the first case that is
+above 0, and in the second too where :math:`B e < S_\beta`. Else :math:`B > 0` and :math:`e > 0`, and from the limit itself, again by Taylor's formula,
+
+.. math::
+
+    2 A_2 \{ S(h, \beta) - S(h^*, 0) \} &\ge 2 A_2 \left\{ S_\beta \beta - |S_h| e + \tfrac 12 (A_1 e^2 + A_2 \beta^2 - 2 B e \beta) \right\} \\
+    &= (B S_\beta - 2 A_2 |S_h|) \, e + (A_1 A_2 - B^2) \, e^2 + \{ A_2 \beta - (B e - S_\beta) \}^2 + (B e - S_\beta) \, S_\beta > 0 .
+
+(For :math:`h^* = 0` is :math:`h - h^* = e`, and if :math:`S_h \ge 0` its term can be left out.) So each member in :math:`K` is above the limit :math:`(h, 0)` or above :math:`(h^*, 0)`. Of the limits
+:math:`(h, 0)` in :math:`K` one is the lowest. It is below every member in :math:`K`, and below every other one as :math:`S(h^*, 0) < f`. Members come as near to it as one likes, so none is the best. With
+:math:`\beta` held is :math:`S(h) - S(0) \ge h (S_h + \frac 12 A_1 h)`.
+
+*2.* Under the power law :math:`F_i` is :math:`\rho_i / \sigma_i`, which falls as :math:`\beta` rises (Theorem 36, 1). Under the even hazard it is :math:`G(E, q)` of Theorem 36a, 4 with :math:`E = \lambda (b_i - a_i)` and
+:math:`q = (x_i - a_i) / (b_i - a_i)`, or :math:`1 - e^{-\lambda (x_i - a_i)}` without an end, and rises with :math:`\lambda`; and :math:`1 - e^{-h}` rises with :math:`h`. So over each range :math:`F_i` lies between its values
+at the two ends, and the bound holds. That is every limit of Theorem 35. Of the steps at one age the mean has the least :math:`S`; a step at an age of no point, and the chance 0 or 1 at every age, is at the points one
+at an age of a point with the chance 0 or 1 there. An even hazard with :math:`0 < \lambda < \infty` has the chance 1 for points without a start, and is in the third list, or is 1 at every age if no point has a
+start. With :math:`\lambda = \infty` it is 1 at every age. With :math:`\lambda = 0` and some :math:`h < \infty` it is in the fourth list, or in the third if every point has a start; and with :math:`h = \infty` it is the law of
+:math:`\lambda = 0` in the third, or 1 at every age. The power laws are in the second list. So a member is no worse than any limit, and Theorem 35 gives the rest.
+
+*3.* At the point of another age the plotted chance is 0 or 1, and that of a member lies between them. The step is a limit, with :math:`S = 0`. So members come as near to 0 as one likes, and nearer than any one of them.
+For the last sentence: with the mean :math:`\bar p` of plotted chances :math:`p_j` by the weights :math:`w_j` is :math:`\sum w_j (F - p_j)^2 = (F - \bar p)^2 \sum w_j + \sum w_j (p_j - \bar p)^2`, and the last sum is the same for all
+laws. :math:`\blacksquare`
 
 *The cover.* The sides of the rectangles may be 0 and infinite, and those that end at infinity
 are bounded by 1. Where :math:`h` is above 1 and :math:`\beta` large, :math:`m` takes the place of
 :math:`h`. A rectangle around the lowest law met, on which the second derivatives show :math:`S` to be convex, or
 to rise from the side where a limit lies, is left out, and the others are
 halved until each is done. So with the lowest law found goes whether it is a member or a limit,
-that no other is as low, and how far the one found can be from the bottom. If the work allowed is used
-up first, the answer is "not known". So it is where the lowest law is a step,
+that no other is as low, and how far the one found can be from the bottom. That a member is the best answer rests
+on Theorem 36, 3 and 4. That there is none, as a limit is lower than every member, rests on Theorem 36c, 1, with
+the numbers of Theorem 36b for the rectangle around it. Where a step passes through every point there is none by Theorem 36c, 3, and no look is made.
+If the work allowed is used
+up first, the answer is "not known". So it is where the lowest law is any other step,
 as no such rectangle is known around it. It can be so too, whichever law is the lowest, where points without a
 start stand beside others with one. Far out in :math:`h` and next to :math:`\beta = 0` the first fail at once and
 the others can have any even hazard, so that 1 bounds :math:`S` there by the first points alone, however often the
@@ -1924,11 +1984,12 @@ it can be where one unit is watched from new and fails before the others come in
 cumulative hazard is then put at 1 by the count of the units at risk, and with :math:`\beta = 0` and :math:`h = 1` the slope of
 :math:`F_i` in :math:`\beta` is :math:`\frac 12 (h - 1) (b_i - x_i) (x_i - a_i) / (b_i - a_i) = 0` for each of the others.
 
-*Two laws that are nearly as near.* If the lowest law met is a member, and another is as low to nine digits,
-that there is a best answer is shown by the limits alone: ranges of :math:`\lambda`, of :math:`\beta`, and of
-:math:`h` at :math:`\beta = 0` where points without a start stand beside others with one,
-are halved until each even hazard, each such law and each power law is further from the points, by 1, and the best step is worked out.
-Then the fit says that there is a best answer, and how far off it can be by the bound of 3.
+*Two laws that are nearly as near.* The lowest law met can be a member without it being shown that every other one is
+above it: another is as low to nine digits, or :math:`S` hardly rises around it, or the look would take more than a quarter of
+the work allowed. Then the rectangles are asked for less, that no law is below it by more than a millionth of its :math:`S` (or :math:`10^{-10}`), and that
+there is a best answer is shown by the limits alone, by Theorem 36c, 2. The ranges of :math:`\beta`, of
+:math:`\lambda` and of :math:`h` are halved until over each the bound is above the :math:`S` of the member, and the steps are
+worked out. The fit then says that there is a best answer, by that theorem, and how far off it can be, by Theorem 36, 3.
 
 *For the laws of part 3* the fit is searched for, and only that there is a best answer is shown:
 :math:`F_w` falls as :math:`k` rises (without an end or a start it can also stay), for a tilt as for :math:`\rho_i / \sigma_i`, so over a range
