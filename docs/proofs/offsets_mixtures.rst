@@ -1446,7 +1446,8 @@ All are at least 0, as :math:`z_1 \le z_2` and :math:`\chi` rises; that is where
 what the rows of the next theorem have to keep. :math:`\mu` is the sum of the least of each over the cell and
 :math:`|x - 1| \le \rho`. The same can be done with :math:`e^a / b` in the place of :math:`e^a`, *the hazard's
 own multiplier*: :math:`\varphi` is then without :math:`\log b` and every :math:`\zeta` has :math:`- \log b`
-more. That keeps the numbers small as :math:`b \to 0`.
+more. It is only another name for the scale, so that a ceiling at every scale is one under either name. That keeps
+the numbers small as :math:`b \to 0`.
 
 **Theorem 11e.** *(Ages that the offset passes.) (a) For* :math:`0 \le L \le P < Q \le R \le \infty`
 
@@ -1642,6 +1643,45 @@ all these* :math:`q` *and* :math:`p`, *and* :math:`0 \le \vartheta < 1`, *they a
 
 *the sum being over the units of* :math:`n_2`.
 
+*(c) If there is no such row, a cell* :math:`0 \le s \le s_2`, :math:`s \le b \le b_0`, *with*
+:math:`b = 0` *on it or not, has a ceiling too. Let* :math:`V` *be a set of ages with every age in it that the
+offset reaches on the cell. In what follows* :math:`y(t)` *of a start* :math:`t = l` *or an end* :math:`t = q`
+*that is in* :math:`V`, *and of an* :math:`x \in V` *in* :math:`c\, y(x)`, *is held at*
+:math:`y(t; 0) = d_t`, *and for two ages* :math:`t < t'` *or held ones*
+
+.. math::
+
+    \Delta(t, t') = \frac{e^{b\, y(t')} - e^{b\, y(t)}}{b} , \qquad \text{and its limit } y(t') - y(t) \text{ at } b = 0 .
+
+*Let* :math:`f` *be a number* :math:`E` *and the sum over the rows of* :math:`n` *times*
+
+- *for an exact row*
+  :math:`\log \kappa + c\, y(x) - \kappa \Delta(l, x) - \log(1 - e^{- \kappa \Delta(l, r)})`, *the third term
+  being left out if* :math:`x \in V`, *or if* :math:`l \in V` *and not* :math:`y(l) < y(x; s)` *all over the
+  cell;*
+- *for a range with* :math:`l > -\infty`, :math:`p \notin V` *and, if* :math:`l \in V`, :math:`y(l) < y(p)` *all
+  over the cell,*
+  :math:`- \kappa \Delta(l, p) + \log(1 - e^{- \kappa \Delta(p, q)}) - \log(1 - e^{- \kappa \Delta(l, r)})`;
+- *for a unit* :math:`(-\infty, p, \infty, \infty)` *with* :math:`p \notin V`, *still running and watched from
+  the start,* :math:`- \vartheta \, \kappa \, e^{- b_0 \max(-y(p; s_2), 0)} / b_0`;
+- *0 for every other range,*
+
+*where a log is 0 if its* :math:`q` *or* :math:`r` *is* :math:`\infty`, *and the first term of a range if*
+:math:`p = l`. *Either* :math:`\vartheta = 1` *and* :math:`E = 0`, *or* :math:`0 \le \vartheta < 1`, *no*
+:math:`q` *of the ranges of* :math:`n_1` *is in* :math:`V`, *and* :math:`E` *is the first two terms of (b), with*
+:math:`n_2` *the count of the units of the third kind and* :math:`|y| \le \bar y` *at all these* :math:`q`
+*and* :math:`p` *on the cell. Let the proviso of Theorem 11e (b) hold for the rows of the first two kinds, with*
+:math:`y` *in the place of* :math:`H`. *Then*
+
+- :math:`\ell \le f` *at* :math:`\kappa = b e^a` *for every law of the cell with* :math:`b > 0` *whose offset is
+  before every* :math:`x` *and* :math:`q`, *at every scale;*
+- *with* :math:`\kappa = x \, e^{P(\omega)}`, :math:`P` *any plane, this* :math:`f` *is of the kind of Theorem 11d,
+  smooth on the whole cell,* :math:`b = 0` *included, and concave in the scale:*
+  :math:`\varphi = E + \sum n (P + c\, y(x))` *over the exact rows, and each* :math:`\zeta` *is* :math:`P` *and
+  the log of a* :math:`\Delta`, *or of the number that* :math:`\kappa` *is multiplied by in the third kind.*
+
+*So a ceiling of Theorem 11d on* :math:`f` *is one on* :math:`\ell` *for all these laws.*
+
 *Proof.* (a) With :math:`l = -\infty` an exact row adds
 :math:`\log b - \log(1 + s d_x) + \log H(x) - H(x) - \log(1 - e^{-R})`, where :math:`\log H - H \le -1`, and
 :math:`\log H(x) - H(x) - \log(1 - e^{-R}) \le \log \eta(H(x)) \le 0` if :math:`r < \infty`. With
@@ -1652,14 +1692,30 @@ more; and :math:`v / (1 - e^{-v}) \le 1 + v` at :math:`v = b G`. For the range p
 (b) :math:`e^{b y} / b` is at least :math:`e^{- b_0 \max(-y, 0)} / b_0` for :math:`b \le b_0`. For the second,
 let :math:`H_1` be the greatest :math:`H(q)`. Every :math:`H(p) \ge e^{-2 b_0 \bar y} H_1`. So the ranges and
 the share :math:`1 - \vartheta` of the others add at most :math:`n_1 \log(1 - e^{-H_1}) - n_3 H_1`, which is
-greatest at :math:`e^{-H_1} = n_3 / (n_1 + n_3)`. :math:`\blacksquare`
+greatest at :math:`e^{-H_1} = n_3 / (n_1 + n_3)`. (c) Let :math:`b > 0` and :math:`\kappa = b e^a`. Then
+:math:`e^a (e^{b\, y(t')} - e^{b\, y(t)}) = \kappa \Delta(t, t')`, so the first two kinds are the rows of
+Theorem 11e (b) after its changes, with :math:`s_1 = 0` and
+:math:`\log h(x) = \log \kappa + c\, y(x; s)`, and they are at least what the rows add. What a range adds is the
+log of a chance, so at most 0, and it can be left out. No exact row has :math:`l = -\infty`, and a range with
+:math:`l = -\infty < p` has :math:`q = r = \infty`. It adds :math:`- H(p)`, and by (b), as
+:math:`y(p; s) \ge y(p; s_2)`, :math:`H(p) \ge \kappa \, e^{- b_0 \max(-y(p; s_2), 0)} / b_0`. That is the third
+kind with :math:`\vartheta = 1`. With :math:`\vartheta < 1` these units and the ranges of :math:`n_1` add
+together at most :math:`E - \vartheta \sum n H(p)`, by (b). For the second part,
 
-With (b) a cell that :math:`b = 0` is on has a ceiling too: that of Theorem 11d in the multiplier
-:math:`\kappa`, where what a unit watched from the start lived through is held at that least hazard, :math:`n_2`
-is cut to its share :math:`\vartheta`, and the ranges that were watched from the start, or whose entry the
-offset passes, are left out, as by Theorem 11e (a) a range without its chance to have failed is higher. *Lean has
-not checked this last step.* The best law rests on it where every unit that failed at a known age, or between
-two, entered late: there (a) does not take :math:`\ell` to :math:`-\infty`.
+.. math::
+
+    \Delta(t, t') = e^{b\, y(t')} \, (y(t') - y(t)) \, g \left( b\, (y(t') - y(t)) \right) , \qquad g(w) = \frac{1 - e^{-w}}{w} , \quad g(0) = 1 ,
+
+and :math:`g` is the sum of a power series, and above 0. So :math:`\log \Delta` has all its derivatives in
+:math:`b` and the two :math:`y` where :math:`y(t) < y(t')`, and that holds all over the cell for every stretch
+that is not left out: by what is asked of :math:`l \in V`, and as :math:`y(q; s) \le d_q`. The :math:`y` of an age
+that the offset does not reach has all its derivatives in :math:`s`, at :math:`s = 0` too, and a held one does
+not move. In :math:`x` the terms with :math:`- \kappa` are linear, and the others bend as the list before Theorem
+11e says, with :math:`z_1 \le z_2` as there, since :math:`\Delta` is greater for a longer stretch, also at
+:math:`b = 0`. :math:`\blacksquare`
+
+The best law rests on (c) where every unit that failed at a known age, or between two, entered late: there (a)
+does not take :math:`\ell` to :math:`-\infty`.
 
 **Theorem 11h.** *(The best.) (a) Let the strips* :math:`[s^{k - 1}, s^k]` *cover* :math:`[0, s_\infty]`, *and
 let each have a* :math:`b^k` *so that* :math:`\ell \le M` *on it for every* :math:`b \ge b^k` *and every scale
