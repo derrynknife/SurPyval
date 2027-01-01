@@ -1,6 +1,6 @@
 # other_measures.rst: spacings with an offset, where two ages alone tell failures apart
 
-Read: READ_COMMIT
+Read: READY at 8d761c73c
 
 Theorem 34, which is about the Weibull. The rows are those of `other_measures_weibull.md`: failures at known ages, units still running, units found failed and ranges, with one unit or more in a row of failures at a known age, and no windows. `t0` is the first age by
 which some unit is known to have failed, and no unit is known to have failed between two ages later than it. Theorem 34a, on the LogNormal and the LogLogistic, is not in Lean.

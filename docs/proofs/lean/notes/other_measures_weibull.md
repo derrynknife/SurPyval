@@ -1,6 +1,6 @@
 # other_measures.rst: a Weibull fitted by spacings, moments and least squares
 
-Read: READ_COMMIT
+Read: READY at 8d761c73c
 
 Families: Weibull
 

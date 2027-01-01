@@ -295,7 +295,8 @@ and the data each can use, are:
      - Parametric
      - Yes
      - Yes: left, right and interval
-     - No
+     - Yes: left and right, a different value for each observation if
+       needed
    * - Method of Moments (MOM)
      - Parametric
      - Yes

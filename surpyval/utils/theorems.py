@@ -59,7 +59,7 @@ _READ = {
     "proofs/offsets_mixtures": (
         "1-18, 2a, 7a, 7b, 8a, 9a, 9b, 10a, 10b, 11a, 11b"
     ),
-    "proofs/other_measures": "1-33; Lemma A, B, C, D",
+    "proofs/other_measures": "1-34; Lemma A, B, C, D",
     "proofs/ph_one_curve": (
         "1-10, 2a, 5a, 6a, 7a, 7b, 8a; Lemma 1-3; Corollary 1, 1a, 2"
     ),
@@ -723,6 +723,68 @@ _FROM_NOTES: "dict[str, dict[str, tuple[InLean, ...]]]" = {
             ),
         ),
     },
+    "proofs/direct_moments_and_spacings": {
+        "Lemma 1": (
+            _in_lean(
+                "logRatio_convex logRatio_le_line logRatio_le_square "
+                "logRatio_one",
+                of="Weibull",
+                but=(
+                    "the formulas with the digamma function, the slopes at "
+                    "0 and their bounds, that `G` is strictly convex, and "
+                    "the sign of the third slope: the Lean proof goes by a "
+                    "product instead"
+                ),
+            ),
+        ),
+        "Lemma 2": (
+            _in_lean(
+                "root_concave",
+                of="Weibull",
+                but=(
+                    "that it is strictly so; the slope at 0"
+                ),
+            ),
+        ),
+        "Theorem 1": (
+            _in_lean(
+                "five_steps one_shape one_step start_is five_steps_sample",
+                of="Weibull",
+                but=(
+                    "rounding; rounding"
+                ),
+            ),
+        ),
+        "Theorem 5": (
+            _in_lean(
+                "spacings_climb_on_line spacings_climb",
+                of="Weibull",
+                but=(
+                    "that both eigenvalues of the matrix of second slopes "
+                    "are below 0. The climb halves its step until the "
+                    "measure gains enough, and takes any matrices whose "
+                    "eigenvalues stay between two numbers above 0: that "
+                    "those of the page's steps do so, that the whole step "
+                    "is taken from some step on, and that the distance is "
+                    "then squared, are not proven. Lemma 5 is not in these "
+                    "files"
+                ),
+            ),
+        ),
+        "Theorem 6": (
+            _in_lean(
+                "spacings_is_likelihood madeUp_at_most "
+                "spacings_best_iff_reaches_every_limit "
+                "sample_best_iff_reaches_every_limit",
+                of="Weibull",
+                but=(
+                    "the rows are as they are given to the measure: that "
+                    "the package first joins the stays of a life is not in "
+                    "it"
+                ),
+            ),
+        ),
+    },
     "proofs/logistic_solved": {
         "Theorem 1": (
             _in_lean(
@@ -753,6 +815,130 @@ _FROM_NOTES: "dict[str, dict[str, tuple[InLean, ...]]]" = {
         "Theorem 4": (
             _in_lean(
                 "logisticPO_verified loglogisticPO_verified",
+            ),
+        ),
+    },
+    "proofs/other_measures": {
+        "Theorem 34": (
+            _in_lean(
+                "offset_spacings_two_failures offset_spacings_farther "
+                "offset_spacings_nearer offset_spacings_level",
+            ),
+        ),
+        "Theorem 6": (
+            _in_lean(
+                "spacings_is_likelihood chosen_is ageBefore_is "
+                "spacings_plain best_iff_madeUp top_iff_madeUp "
+                "peak_iff_madeUp spacings_near madeUp_at_most "
+                "spacings_le_ties spacings_nonpos spacings_top_is_best "
+                "spacings_only_peak spacings_climb spacings_climb_on_line "
+                "spacings_climb_one_failure spacings_gap "
+                "spacings_is_law_likelihood",
+                of="Weibull",
+                but=(
+                    "the rows are as they are given to the measure: the "
+                    "package first joins the stays of a life, if every late "
+                    "entry is at the end of one; the climb of case 3 is in "
+                    "`(alpha, beta)`, that of the others in the coordinates "
+                    "of the page too; that each slope is computed to within "
+                    "`ρ` is the premise: it is about rounding"
+                ),
+            ),
+        ),
+        "Theorem 7": (
+            _in_lean(
+                "spacings_two_ages spacings_best_iff "
+                "spacings_one_failure_iff spacings_one_failure_exists_iff "
+                "spacings_line spacings_none_of_one_kind",
+                of="Weibull",
+            ),
+        ),
+        "Theorem 4": (
+            _in_lean(
+                "moments_fit_iff one_weibull_by_moments weibull_mean_eq "
+                "weibull_var_eq",
+                of="Weibull",
+                but=(
+                    "(3): that the search lands on it is in "
+                    "`direct_moments_and_spacings_weibull.md`"
+                ),
+            ),
+        ),
+        "Lemma C": (
+            _in_lean(
+                "least_iff_no_worse family_least_iff_no_worse "
+                "weibull_least_iff_no_worse",
+                of="Weibull",
+            ),
+        ),
+        "Theorem 16": (
+            _in_lean(
+                "least_iff family_least_iff weibull_least_iff "
+                "weibull_none_of_level weibull_least_of_first "
+                "weibull_none_of_last weibull_least_iff_step "
+                "watched_least_iff watched_least_of_first watched_none "
+                "squares_combined least_combined watched_squares",
+                of="Weibull",
+                but=(
+                    "the last remarks, on the GumbelLEV, the Logistic and "
+                    "the Normal. In case 4 the condition for the Weibull is "
+                    "that some Weibull reaches a number, not one on the "
+                    "ages; one age above 0. Other plotting positions, and "
+                    "units found failed or in ranges: there the theorems "
+                    "hold for the points, not from the rows"
+                ),
+            ),
+        ),
+        "Theorem 18": (
+            _in_lean(
+                "cell_range cell_parabola cell_bowl cell_box "
+                "squares_by_cells weibull_fit_by_cells change_everywhere "
+                "change_between",
+                of="Weibull",
+                but=(
+                    "rounding; the smallest extreme value (the Weibull and "
+                    "the Gumbel) only: not 0.61, 0.17, nor the GumbelLEV's "
+                    "0.60"
+                ),
+            ),
+        ),
+        "Theorem 11": (
+            _in_lean(
+                "offset_spacings_no_limit offset_spacings_none",
+                of="Weibull",
+            ),
+        ),
+        "Theorem 12": (
+            _in_lean(
+                "offset_spacings_best_iff offset_spacings_limit three_ages "
+                "offset_spacings_best_of_slope",
+                of="Weibull",
+            ),
+        ),
+        "Theorem 13": (
+            _in_lean(
+                "ceiling_concave ceiling_above ceiling_exact piece_bound "
+                "offset_spacings_by_pieces offset_spacings_best_by_pieces",
+                of="Weibull",
+                but=(
+                    "rounding"
+                ),
+            ),
+        ),
+        "Theorem 14": (
+            _in_lean(
+                "offset_first_piece_falls offset_spacings_none_by_pieces",
+                of="Weibull",
+            ),
+        ),
+        "Theorem 15": (
+            _in_lean(
+                "in_the_triangle slope_from_near slope_at_most "
+                "rightly_from_corners",
+                of="Weibull",
+                but=(
+                    "rounding"
+                ),
             ),
         ),
     },

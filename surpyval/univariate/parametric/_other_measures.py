@@ -165,9 +165,13 @@ def offset_of_two_ages(dist: Any, surv_data: Any) -> str:
     few = offset_spacings.no_answer(dist, rows)
     if few is None:
         return ""
+    advice = offset_spacings.FEW_AGES
+    if offset_spacings.first_is_tied(rows):
+        # (which an age more does not change)
+        advice = offset_spacings.HOLD_IT
     return (
         f"The data have no one best {dist.name} with an offset by spacings "
-        f"(how='MPS'): {few.reason}. {offset_spacings.FEW_AGES}"
+        f"(how='MPS'): {few.reason}. {advice}"
     )
 
 

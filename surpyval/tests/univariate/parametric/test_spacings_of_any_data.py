@@ -527,7 +527,7 @@ def test_lives_in_several_rows_are_joined_where_every_entry_is_an_end():
 
 
 #: Data with failures told apart by two ages alone, and where the best offset
-#: then is (Theorem 34 of ``docs/proofs/other_measures.rst``)
+#: then is (Theorems 34 and 34a of ``docs/proofs/other_measures.rst``)
 FEW = {
     "a tie at the later age": ([4, 9, 9], [0, 0, 0], "farther"),
     "one running between": ([4, 6, 9], [0, 1, 0], "farther"),
@@ -560,6 +560,9 @@ def test_what_two_ages_say_of_the_offset(dist, what):
         with pytest.raises(NoFiniteMaximumError, match=says) as refused:
             dist.fit(x, c, how="MPS", offset=True)
         assert "fixed={'gamma': value}" in str(refused.value)
+        # (another age does not help where the first is tied)
+        advice = "three different ages" in str(refused.value)
+        assert advice == (says != "no upper limit")
         return
     with pytest.warns(UserWarning, match=says):
         model = dist.fit(x, c, how="MPS", offset=True)
