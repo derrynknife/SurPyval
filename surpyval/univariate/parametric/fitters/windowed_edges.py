@@ -62,8 +62,8 @@ class Edge(NamedTuple):
     """The nearest of the laws that a family tends to."""
 
     #: Its sum of squares, and what it is, to follow "the limit in which"
-    #: (the nearest of those looked at: where none is as near as what it was held
-    #: against the look ends there, and a nearer one can be left)
+    #: (the nearest of those looked at: where none is as near as what it was
+    #: held against the look ends there, and a nearer one can be left)
     squares: float
     what: str
     #: Whether every limit of the family was looked at, and is further from the
