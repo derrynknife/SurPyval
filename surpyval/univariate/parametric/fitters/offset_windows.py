@@ -871,7 +871,12 @@ def _plane(
         slopes.append(
             np.where(level, flat, np.clip(turn, flat - most, most + flat))
         )
-    return Iv(a), Iv(slopes[0]), Iv(slopes[1])
+    # (two ages that come out as one, or a start and an age that do, leave no
+    # number: any plane will do, as nothing is said of such a cell)
+    a, by_s, by_e = (
+        np.where(np.isnan(v), 0.0, v) for v in (a, slopes[0], slopes[1])
+    )
+    return Iv(a), Iv(by_s), Iv(by_e)
 
 
 class Found(NamedTuple):

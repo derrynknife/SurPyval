@@ -155,9 +155,21 @@ v0.37 (unreleased)
   ``Exponential`` it is the maximum likelihood fit. If one unit's window lies inside another's two Weibulls
   can have the same moments: then the fit is the one with the higher likelihood, and it warns
   of the other.
+- **A Weibull with an offset by moments in windows says whether it is the only one.** With one
+  window for all units (``tl``, ``tr`` or both) SurPyval finds the offset ``Weibull`` with the
+  mean, spread and skewness of the ages, and says whether a second one has them: that is
+  possible only with a shape below 1, there is never a third, and the fit names the second in a
+  warning. Ages with the moments of an
+  ``Exponential`` are now refused, as every offset before the window fits them equally well.
+  Where there is none the fit says why, as that the ages are spread wider than those of any
+  offset ``Weibull`` with their mean in the window, in a fraction of a second and not after half
+  a minute.
 - **A Weibull by spacings, moments and least squares is proven.** Lean has checked which
   data have a best ``Weibull`` by ``how="MPS"``, ``"MOM"`` and ``"MSE"``, and by ``"MPS"``
-  with an offset; :doc:`What Is Proven` has the details.
+  and ``"MSE"`` with an offset; and how many answers there can be by ``"MOM"`` with an offset.
+  Without truncation it has checked which data have one by ``"MOM"`` with an offset, and that
+  there is only one, for an ``Exponential``, ``Rayleigh``, ``Gamma`` and ``LogNormal`` too.
+  :doc:`What Is Proven` has the details.
 - ``how="MPS"`` with ``offset=True`` says what two ages of failure can tell. Where no unit is
   known to have failed between two ages later than the first one, ``maximum_check()`` said
   "not known". It now says whether a farther or a nearer offset always fits better, or many
@@ -819,6 +831,13 @@ v0.37 (unreleased)
 
 **Fixed.**
 
+- **rba() refuses inspection data.** Its factors are for failures at known ages, so data with
+  units found failed (``c=-1``) or failed in an interval (``c=2``) are refused: use the fit as
+  it is, with its bounds. They were adjusted as if the ages were known, which could make the
+  shape too small. Exact failures with units still running are adjusted as before. The
+  documentation now says that the adjustment removes most of the bias, not all, where many
+  units are still running, and that an early life read from the adjusted model, such as the
+  B10, is typically no nearer the truth (#2567).
 - **The Bofors steel data are ranges.** Weibull counted how many specimens had yielded by each
   strength, and the description of ``load_bofors_steel`` said that every value is exact. It and the
   examples now fit the ranges, and the fit with an offset is close to the one in Weibull's paper.

@@ -209,10 +209,9 @@ def _power_mean(seen: Windows, k: float) -> float:
     return float(seen.share @ (1.0 + _power(seen, k)[0]))
 
 
-def _power(seen: Windows, k: float) -> "tuple[_Array, _Array]":
-    """For each window the mean distance to 1, and the mean squared one, of
-    the law whose density goes as ``x^(k - 1)``, in units of the mean of the
-    ages. From 0 on all of its mass is at 0 if ``k`` is 0 or less."""
+def _power_nodes(seen: Windows, k: float) -> "tuple[_Array, _Array]":
+    """The logs of the ages at nodes of the law whose density goes as
+    ``x^(k - 1)``, a row for each window, and the weights of the nodes."""
     low, high, width = _logs(seen)
     with np.errstate(all="ignore"):
         # (the density goes as ``exp(k y)`` of the log ``y``, and is highest
@@ -226,6 +225,16 @@ def _power(seen: Windows, k: float) -> "tuple[_Array, _Array]":
             -np.log(other + near * np.exp(-fall)) / (abs(k) or 1.0),
         )
         logs = high - depth if k > 0 else low + depth
+    return logs, weight
+
+
+def _power(seen: Windows, k: float) -> "tuple[_Array, _Array]":
+    """For each window the mean distance to 1, and the mean squared one, of
+    the law whose density goes as ``x^(k - 1)``, in units of the mean of the
+    ages. From 0 on all of its mass is at 0 if ``k`` is 0 or less."""
+    low, _, _ = _logs(seen)
+    logs, weight = _power_nodes(seen, k)
+    with np.errstate(all="ignore"):
         off = np.where(np.isneginf(low) & (k <= 0), -1.0, np.expm1(logs))
         mean, square = off @ weight, off**2 @ weight
         # Windows without an end, by hand: the mean is ``a k / (k + 1)``, and
@@ -337,6 +346,9 @@ class Widest(NamedTuple):
 def widest(seen: Windows) -> Widest:
     """The spread that the Weibulls with the mean of the ages tend to as the
     shape falls (Theorem 38)."""
+    if seen.share @ seen.start >= 1.0:
+        # (every law in the windows has a mean above that of the starts)
+        return Widest(-np.inf, 0.0)
     endless = np.isinf(seen.end)
     from_zero = seen.start == 0
     top = np.inf

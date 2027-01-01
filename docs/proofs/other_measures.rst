@@ -8,7 +8,8 @@ Proofs for the Measures Other Than the Likelihood
 
 **Checked by Lean in part.** In Lean: Theorems 1, 2, 3, 28, 30, 34, 40, 41, 41a, 42, 37,
 38, 39, 35, 36, 36a, 36b, 36c and 36d. In Lean with limits: Theorem 27 (left out: its
-second half); Theorem 6 (for ``Weibull``, left out: the rows are as they are given to
+second half); Theorem 5 (for ``Weibull``, ``Exponential``, ``Rayleigh``, ``Gamma``,
+``LogNormal``); Theorem 6 (for ``Weibull``, left out: the rows are as they are given to
 the measure: the package first joins the stays of a life, if every late entry is at the
 end of one; the climb of case 3 is in `(alpha, beta)`, that of the others in the
 coordinates of the page too; that each slope is computed to within `ρ` is the premise:

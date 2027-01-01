@@ -478,8 +478,10 @@ class _Walk:
         one = np.ones_like(s)
         cells = Cells(s, s, s, c, c, c, one, 0 * one, 0 * one, 0 * one)
         found = self.ceiling(cells, follow=True)
-        D = np.stack([v.mid for v in found.slopes], -1)
-        ss, se, ee = (v.mid for v in found.bends)
+        # (nan where two ages come out as one: no step is taken from there)
+        with np.errstate(all="ignore"):
+            D = np.stack([v.mid for v in found.slopes], -1)
+            ss, se, ee = (v.mid for v in found.bends)
         return D, np.stack([np.stack([ss, se], -1), np.stack([se, ee], -1)], 1)
 
     def _climb(self, s: Array, c: Array) -> "tuple[float, float, float]":
