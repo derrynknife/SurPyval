@@ -20,6 +20,7 @@ from surpyval.multivariate import (
     MultivariateSurpyvalData,
 )
 from surpyval.univariate.information_criteria import ic_sample_size
+from surpyval.utils.no_maximum import fit_anyway
 from surpyval.utils.rows_as_read import codes_as_read, rows_as_read
 from surpyval.utils.warnings import ignoring_warnings
 
@@ -121,7 +122,9 @@ def test_issue_2441_turnbull_bounds(all_running):
     if all_running:
         # (with no failure at a known age the variance was 0)
         running, ranges = _both([2.0, 3, 5], [1, 1, 1], [4.0, 6, 9])
-    a, b = sp.Turnbull.fit(**running), sp.Turnbull.fit(**ranges)
+    # (the three running units alone have no best curve)
+    with fit_anyway():
+        a, b = sp.Turnbull.fit(**running), sp.Turnbull.fit(**ranges)
     np.testing.assert_allclose(a.R, b.R, atol=1e-10)
     # (the last piece holds next to no unit: its variance is some 1e8)
     np.testing.assert_allclose(a.greenwood, b.greenwood, rtol=1e-6)

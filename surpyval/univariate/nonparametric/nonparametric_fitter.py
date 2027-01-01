@@ -305,7 +305,11 @@ class NonParametricFitter(FitterRepr, UnivariateDataFrameMixin):
             or right truncated observations and the estimator is not
             ``Turnbull``, if a ``Turnbull`` fit is given an unknown
             ``turnbull_estimator``, if an exactly observed value is
-            infinite, or if ``set_lower_limit`` is not below the data.
+            infinite, or if ``set_lower_limit`` is not below the data. A
+            :class:`~surpyval.utils.no_maximum.NoFiniteMaximumError`, which is
+            a ``ValueError``, if the data of a ``Turnbull`` fit are truncated
+            and have no best curve: some unit failed, or may have failed, when
+            no other was being watched that is known to have lived on, say.
 
         Examples
         --------

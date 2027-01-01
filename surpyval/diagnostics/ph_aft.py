@@ -153,6 +153,7 @@ from surpyval.utils.errors import NotAvailable
 from surpyval.utils.no_maximum import (
     AT_A_MAXIMUM,
     PASSED_CHECKS,
+    fit_anyway,
     quiet_maximum_warnings,
 )
 from surpyval.utils.rows_as_read import known_to_have_failed, rows_as_read
@@ -1823,14 +1824,16 @@ def _plotting_points(res: dict, rows: Any = None) -> tuple:
         if np.all(np.isin(c, (0, 1))) and not np.any(np.isfinite(tr)):
             fit = surpyval.KaplanMeier.fit(lo, c=c, n=n, tl=entry)
         else:
-            fit = surpyval.Turnbull.fit(
-                x=np.column_stack([lo, hi]),
-                c=c,
-                n=n,
-                tl=tl,
-                tr=tr,
-                turnbull_estimator="Kaplan-Meier",
-            )
+            # (drawn beside the model's line, also where no curve is the best)
+            with fit_anyway():
+                fit = surpyval.Turnbull.fit(
+                    x=np.column_stack([lo, hi]),
+                    c=c,
+                    n=n,
+                    tl=tl,
+                    tr=tr,
+                    turnbull_estimator="Kaplan-Meier",
+                )
     x, F = np.asarray(fit.x, dtype=float), np.asarray(fit.F, dtype=float)
     previous = np.concatenate([[0.0], F[:-1]])
     jumps = F > previous + 1e-12

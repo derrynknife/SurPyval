@@ -551,7 +551,10 @@ unit's probability over the times where it could have failed. Truncation
 changes the risk set rather than the ranks, so left-truncated data needs one of
 the estimators (``'Nelson-Aalen'``, ``'Kaplan-Meier'``,
 ``'Fleming-Harrington'`` or ``'Turnbull'``) and right-truncated data needs
-``'Turnbull'``. The Turnbull estimator is expensive, so when
+``'Turnbull'``. With truncation the data can leave
+Turnbull's curve open: there is no best one, or many are equally good. The line would
+then depend on where a search stopped, so the fit is refused, and ``how='MLE'``, which needs
+no such curve, is the one to use. The Turnbull estimator is expensive, so when
 ``heuristic='Turnbull'`` is asked for data with no left or interval censoring
 and no right truncation, SurPyval uses the estimator named by
 ``turnbull_estimator`` (Fleming-Harrington by default) directly, which is
@@ -1349,6 +1352,16 @@ worth knowing what they are, because they explain the warnings you may see.
    different ages, where a search takes 0.3, and 3 seconds on 1,000. After a
    search ``model.maximum_check()`` and ``solution.count_optima()`` say the
    same on request.
+
+   A fit without ``solve=True`` looks for a higher peak as well. It reads the
+   slope of the likelihood at some 50 offsets, from far below the data to
+   close to the first failure, each with its best scale and shape, and goes to
+   the highest peak that it sees. The highest can be a narrow one next to the
+   first failure, which a search from farther out passes by: of 17 data sets
+   with two peaks or more, made for the purpose, the search alone stopped
+   short on 11, and with the look on none. It takes some 10 to 20 milliseconds on up to 300
+   ages. Two peaks between the same two offsets are not seen, so nothing is
+   claimed of it.
 
    An offset fit on lives entered late (``tl=``) can have two peaks too. A
    life counts by its survival past its entry time :math:`t_l`, and that is

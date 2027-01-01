@@ -10,12 +10,24 @@ from surpyval.univariate.nonparametric.nonparametric_fitter import (
     NonParametricFitter,
 )
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
-from surpyval.utils.no_maximum import reached, warn_no_maximum
+from surpyval.utils.no_maximum import (
+    NoFiniteMaximumError,
+    fitted_anyway,
+    no_maximum_refusal,
+    reached,
+    warn_no_maximum,
+)
 from surpyval.utils.validation import check_option
 from surpyval.utils.weights import as_weighted
 
-from ._npmle_proof import prove, settle, stationary
-from ._other_bests import MOST_AT_FIT, falls_apart, on_held_pieces, only_one
+from ._npmle_proof import Rows, prove, settle, stationary
+from ._other_bests import (
+    MOST_AT_FIT,
+    at_the_best,
+    falls_apart,
+    on_held_pieces,
+    only_one,
+)
 from ._turnbull_npmle import (
     DOES_NOT_EXIST,
     EXISTS,
@@ -416,14 +428,15 @@ def windowed_pieces(
 
 
 def only_best(
-    data: "dict[str, Any]", R: npt.NDArray, most: float
-) -> "bool | None":
-    """Whether a best curve ``R`` of ``data`` is the only one, but for where in
-    an interval the failures lie; ``None`` where it is not known, or takes more
-    than ``most`` to tell (``_other_bests``)."""
-    x, c = np.asarray(data["x"], dtype=float), np.asarray(data["c"])
+    data: "dict[str, Any]", x: npt.NDArray, R: npt.NDArray, most: float
+) -> "tuple[bool | None, bool]":
+    """Whether a best curve ``R`` of ``data`` at the ladder ``x`` is the only
+    one, but for where in an interval the failures lie; ``None`` where it is
+    not known, or takes more than ``most`` to tell (``_other_bests``). And
+    whether the fit had to be looked at to tell (:func:`at_the_best`)."""
+    x_, c = np.asarray(data["x"], dtype=float), np.asarray(data["c"])
     n, t = np.asarray(data["n"], dtype=float), np.asarray(data["t"])
-    read = _read(x, c, t)
+    read = _read(x_, c, t)
     if np.isfinite(t).any():
         npmle = _verdict(read, n, most)[0]
         kept = _telling(read, _windows_differ(read))
@@ -433,13 +446,23 @@ def only_best(
             # As the fit does: the rows that say something tell. (Another best
             # curve of theirs that is near enough to this one gives every
             # window a chance too, and the rows left out a chance of 1.)
-            npmle = _verdict(_read(x[kept], c[kept], t[kept]), n[kept], most)[
+            npmle = _verdict(_read(x_[kept], c[kept], t[kept]), n[kept], most)[
                 0
             ]
         if npmle == NOT_UNIQUE:
-            return False
+            return False, False
     ends = (read.lo, read.hi, read.w_lo, read.w_hi)
-    return only_one(on_held_pieces(*ends, n, read.bounds.size), most) or None
+    if only_one(on_held_pieces(*ends, n, read.bounds.size), most):
+        return True, False
+    masses = fitted_masses(data, x, R)
+    if masses is None:
+        return None, True
+    lo, hi, w_lo, w_hi, units, p = masses
+    ridge = at_the_best(Rows(lo, hi, w_lo, w_hi, units, len(p)), p)
+    if ridge.verdict == NOT_UNIQUE:
+        return False, True
+    # (with windows closed on both sides another peak can be as high)
+    return (True if ridge.alone else None), True
 
 
 def fitted_masses(
@@ -941,8 +964,94 @@ def _no_npmle_cause(npmle_reason: str) -> str:
     )
 
 
-def _not_unique_reason(npmle_reason: str, at: float) -> str:
+def _keeps_rising(at: float, npmle_reason: str) -> str:
+    """Why there is no best curve: ``it``, the likelihood, has no top."""
+    where = f" at t = {at:.4g}" if np.isfinite(at) else ""
+    goes = {
+        "left": f"the curve falls to 0{where}, before some units entered",
+        "right": f"the curve stays at 1 up to t = {at:.4g}, past the end of "
+        "some units' windows",
+    }.get(npmle_reason, "the curve gives some units' windows no chance")
+    return f"keeps rising as {goes}"
+
+
+def _refusal(
+    read: "_Read", n: npt.NDArray, at: float, npmle_reason: str
+) -> str:
+    """The refusal of data for which there is no best curve. Where that is for
+    rows that fill their window, which say nothing beside the others, the curve
+    of the others is there to be had."""
+    kept = _telling(read, _windows_differ(read))
+    if not kept.all():
+        rows = Rows(
+            read.lo, read.hi, read.w_lo, read.w_hi, n, read.bounds.size
+        ).take(kept)
+        told = npmle_existence(*rows)[0]
+        if told != DOES_NOT_EXIST:
+            known = _known_of(read, n, ~kept)[0]
+            return no_maximum_refusal(
+                "Turnbull",
+                f"{' and '.join(known)}. The other units say nothing of how "
+                "large the chance of that is, and the likelihood keeps rising "
+                "as it goes to 0, so Turnbull's estimate does not exist",
+                "Leave those units out for the curve of the others, or fit a "
+                "distribution: Weibull.fit(..., how='MLE'), say",
+            )
+    return no_maximum_refusal(
+        "Turnbull",
+        f"it {_keeps_rising(at, npmle_reason)}, so Turnbull's estimate does "
+        "not exist",
+        _no_npmle_cause(npmle_reason)
+        + " Or fit a distribution, which needs no such curve: "
+        "Weibull.fit(..., how='MLE'), say",
+    )
+
+
+def _at_times(times: "tuple[float, ...]") -> str:
+    """The ``times`` in words, a few of them."""
+    few = [f"{t:.4g}" for t in times[:5]]
+    if len(times) > 5:
+        return ", ".join(few) + f" and {len(times) - 5} more times"
+    return " and ".join(filter(None, [", ".join(few[:-1]), few[-1]]))
+
+
+def _not_settled(npmle_reason: str, free: "tuple[float, ...]") -> str:
+    """Why it is not settled whether the curve is the best, or the only best
+    one, by the reason."""
+    return {
+        "ridge stopped": "there is a best curve, but the search for others as "
+        "likely did not come to an end",
+        "ridge many": "the survival at t = "
+        + (_at_times(free) if free else "some times")
+        + " can be changed without making the data less likely, and whether "
+        "some other curve makes them more likely is not known",
+        "ridge level": "there is a best curve, but near this one the "
+        "likelihood is next to level, and whether another is exactly as "
+        "likely is not known",
+        "ridge size": "there is a best curve, but the sample has too many "
+        "different intervals and windows to look for others as likely (ages "
+        "on a coarser grid make them fewer)",
+    }.get(
+        npmle_reason,
+        "with units truncated on both sides, some of them censored, the "
+        "data's structure does not guarantee that there is a best curve: the "
+        "likelihood may only near its highest value as the chance of some "
+        "units' windows goes to 0",
+    )
+
+
+def _not_unique_reason(
+    npmle_reason: str, at: float, free: "tuple[float, ...]" = ()
+) -> str:
     """Why the NPMLE is not unique, by its reason."""
+    if npmle_reason.startswith("ridge"):
+        return (
+            "the data fix only how some parts of the curve compare, and the "
+            f"survival at t = {_at_times(free)} can be changed together "
+            "without making them less likely"
+            if free
+            else "the data fix only how some parts of the curve compare"
+        )
     if npmle_reason == "left":
         return (
             "no unit that had entered by t = {:.4g} is known to have "
@@ -983,6 +1092,7 @@ def _warn_fit(
     truncated: bool = True,
     state: str = "not applicable",
     unseen: "tuple[str, str] | None" = None,
+    free: "tuple[float, ...]" = (),
 ) -> None:
     """At most one warning about the fit. ``unseen`` is of the rows left out
     whose window the curve gives no chance (:func:`_no_chance_in_words`).
@@ -1029,7 +1139,7 @@ def _warn_fit(
             "The Turnbull estimate is not unique for this data (`npmle` is "
             "{!r}): {}. The likelihood is flat in that direction, and the "
             "returned curve is one of many that fit equally well.{}".format(
-                npmle, _not_unique_reason(npmle_reason, at), more
+                npmle, _not_unique_reason(npmle_reason, at, free), more
             )
         )
     elif not converged:
@@ -1037,11 +1147,8 @@ def _warn_fit(
         if npmle == UNDETERMINED:
             # Two-sided windows with censoring, where the structure alone
             # does not decide whether the maximum is attained.
-            hint = (
-                " The data's structure does not guarantee that the NPMLE "
-                "exists (`npmle` is {!r}): if a larger `max_iter` does not "
-                "help, the maximum may be on the boundary.".format(npmle)
-            )
+            why = _not_settled(npmle_reason, free)
+            hint = f" Also (`npmle` is {npmle!r}), {why}."
         name = "EM-ICM" if algorithm == "EMICM" else "EM"
         if algorithm == "EM" and not truncated:
             # (the EM-ICM reaches this tolerance in tens of steps where
@@ -1070,9 +1177,23 @@ def _warn_fit(
         warnings.warn(
             "The Turnbull {} settled, but did not reach a verified maximum "
             "of the likelihood: the estimate may be inaccurate. A smaller "
-            "`tol` and a larger `max_iter` take it further.{}".format(
-                "EM-ICM" if algorithm == "EMICM" else "EM", more
+            "`tol` and a larger `max_iter` take it further.{}{}".format(
+                "EM-ICM" if algorithm == "EMICM" else "EM",
+                (
+                    f" Also (`npmle` is {npmle!r}), "
+                    f"{_not_settled(npmle_reason, free)}."
+                    if npmle == UNDETERMINED
+                    else ""
+                ),
+                more,
             )
+        )
+    elif npmle == UNDETERMINED:
+        warnings.warn(
+            "Whether the Turnbull estimate is the best curve, and the only "
+            f"one, is not settled for this data (`npmle` is {npmle!r}): "
+            f"{_not_settled(npmle_reason, free)}. Do not rely on the curve "
+            f"alone: compare it with a fitted distribution.{more}"
         )
     elif unseen is not None:
         warnings.warn(
@@ -1360,6 +1481,9 @@ def turnbull(
     max_iter: int = 1000,
     algorithm: str = "auto",
     w: npt.ArrayLike | None = None,
+    *,
+    refuse: bool = False,
+    look: bool = True,
 ) -> dict:
     """
     Turnbull NPMLE via the EM-ICM for untruncated data and the EM
@@ -1396,6 +1520,14 @@ def turnbull(
     ``var_d`` are absent): a weighted Turnbull estimate's bounds come from
     the case bootstrap (``cb(method='bootstrap')``).
 
+    Truncated data can have no best curve. With ``refuse``, as
+    :code:`Turnbull.fit()` has it, they are refused
+    (:class:`~surpyval.utils.no_maximum.NoFiniteMaximumError`); without it the
+    curve that the EM stops at is given, with a warning. ``look=False`` leaves
+    out the look at the fit for other curves that are as likely
+    (``_other_bests.at_the_best``): for a caller that makes many fits and does
+    not read ``npmle``.
+
     Examples
     --------
     >>> from surpyval.utils.data_formats import xcnt_handler
@@ -1412,10 +1544,14 @@ def turnbull(
     # The EM divides by empty risk sets and takes logs of zero mass on
     # purpose. (Not a decorator, whose frame a warning would name.)
     with np.errstate(all="ignore"):
-        return _turnbull(x, c, n, t, estimator, tol, max_iter, algorithm, w)
+        out, said = _fitted(
+            x, c, n, t, estimator, tol, max_iter, algorithm, w, refuse, look
+        )
+        _warn_fit(**said)
+    return out
 
 
-def _turnbull(
+def _fitted(
     x: npt.ArrayLike,
     c: npt.ArrayLike,
     n: npt.ArrayLike,
@@ -1423,10 +1559,13 @@ def _turnbull(
     estimator: str,
     tol: float,
     max_iter: int,
-    algorithm: str,
-    w: npt.ArrayLike | None,
-) -> dict:
-    """:func:`turnbull`, with numpy's warnings held back."""
+    algorithm: str = "auto",
+    w: npt.ArrayLike | None = None,
+    refuse: bool = False,
+    look: bool = True,
+) -> "tuple[dict, dict]":
+    """:func:`turnbull`'s answer, and what there is to warn of
+    (:func:`_warn_fit`). To be called with numpy's warnings held back."""
     if max_iter < 1:
         raise ValueError(f"max_iter must be at least 1; got {max_iter}")
     check_turnbull_estimator(estimator)
@@ -1447,6 +1586,13 @@ def _turnbull(
             "truncation (tl or tr) use 'EM' or the default, 'auto'."
         )
     read = _read(x, c, t)
+    if refuse and any_truncated:
+        # (before the EM, which climbs for long where there is no top)
+        rows = (read.lo, read.hi, read.w_lo, read.w_hi, n, read.bounds.size)
+        npmle, piece, reason = npmle_existence(*rows)
+        if npmle == DOES_NOT_EXIST:
+            at = _npmle_time(read.bounds, piece, reason)
+            raise NoFiniteMaximumError(_refusal(read, n, at, reason))
     windows = _windows_differ(read)
     estimate = functools.partial(
         _estimate,
@@ -1454,6 +1600,7 @@ def _turnbull(
         tol=tol,
         max_iter=max_iter,
         algorithm=algorithm,
+        look=look,
     )
     kept = _telling(read, windows)
     out = _by_those_that_tell((x, c, n, t), w, estimate, read, kept)
@@ -1469,9 +1616,12 @@ def _turnbull(
     said = out.pop("_warning")
     unseen = ~kept & (_window_chances(read, out["R"]) <= _LEFT_BEFORE)
     if any_truncated and not kept.all():
-        said.update(_as_of_all_rows(out, read, n, unseen))
-    _warn_fit(**said)
-    return out
+        said.update(_as_of_all_rows(out, read, n, unseen, said))
+    if refuse and out["npmle"] == DOES_NOT_EXIST:
+        raise NoFiniteMaximumError(
+            _refusal(read, n, said["at"], said["npmle_reason"])
+        )
+    return out, said
 
 
 #: How much of a curve is taken for none, in a row's window before its range or
@@ -1496,6 +1646,47 @@ def _verdict(
     return npmle, piece, reason
 
 
+def curve_fault(
+    x: npt.NDArray, c: npt.NDArray, n: npt.NDArray, t: npt.NDArray
+) -> "tuple[bool, str] | None":
+    """Why the data settle no curve to draw a line through: ``(False, why)``
+    where none is the best, ``(True, why)`` where many are, and ``None`` where
+    there is one or it is not settled.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> from surpyval.univariate.nonparametric.turnbull import curve_fault
+    >>> x, c, n = np.array([2.0, 5.0, 6.0]), np.zeros(3), np.ones(3)
+    >>> t = np.array([[1.0, np.inf], [4.0, np.inf], [4.0, np.inf]])
+    >>> curve_fault(x, c, n, t)[0]
+    False
+    >>> t[1, 0] = 1.0
+    >>> curve_fault(x, c, n, t) is None
+    True
+    """
+    x, c = np.asarray(x, dtype=float), np.asarray(c)
+    n, t = np.asarray(n), np.asarray(t, dtype=float)
+    if not np.isfinite(t).any():
+        return None
+    with np.errstate(all="ignore"):
+        out, said = _fitted(x, c, n, t, "Kaplan-Meier", 1e-10, 1000)
+    at, reason = said["at"], said["npmle_reason"]
+    if out["npmle"] == DOES_NOT_EXIST:
+        return False, f"the likelihood {_keeps_rising(at, reason)}"
+    if out["npmle"] == NOT_UNIQUE:
+        return True, _not_unique_reason(reason, at, said["free"])
+    return None
+
+
+def _there_is_one(npmle: str, reason: str) -> "bool | None":
+    """Whether there is a best curve, by the verdict ``npmle`` and its
+    ``reason``: that it is not settled can be of the others as likely."""
+    if npmle == UNDETERMINED:
+        return True if reason.startswith("ridge") else None
+    return npmle != DOES_NOT_EXIST
+
+
 def _window_chances(read: _Read, R: npt.NDArray) -> npt.NDArray:
     """The chance that the curve ``R`` gives each row's window."""
     fallen = np.r_[0.0, 1.0 - R, 1.0]
@@ -1504,7 +1695,11 @@ def _window_chances(read: _Read, R: npt.NDArray) -> npt.NDArray:
 
 
 def _as_of_all_rows(
-    out: dict, read: _Read, n: npt.NDArray, unseen: npt.NDArray[np.bool_]
+    out: dict,
+    read: _Read,
+    n: npt.NDArray,
+    unseen: npt.NDArray[np.bool_],
+    told: dict,
 ) -> dict:
     """What a fit says of its maximum where rows were left out of its curve:
     put in ``out``, and returned for the warning. The curve gives the windows
@@ -1517,7 +1712,8 @@ def _as_of_all_rows(
     is a best curve, the others tell (if the curve gives every window a
     chance). At a curve that gives a window none the likelihood of all rows is
     no number, so that it is not a maximum, though it can be the limit of
-    some."""
+    some. What the fit says of other curves as likely (``told``) holds for all
+    rows: those left out have a chance of 1 under these too."""
     said: dict = {}
     if unseen.any():
         said["unseen"] = _no_chance_in_words(read, out["R"], n, unseen)
@@ -1531,7 +1727,9 @@ def _as_of_all_rows(
         out["maximum"], out["maximum_gap"] = reached(True), None
     elif npmle == UNDETERMINED and not unseen.any():
         return said
-    out["npmle"] = npmle
+    if npmle == EXISTS and told["npmle_reason"].startswith("ridge"):
+        npmle, reason = told["npmle"], told["npmle_reason"]
+    out["npmle"], out["_npmle_exists"] = npmle, _there_is_one(npmle, reason)
     return {
         **said,
         "npmle": npmle,
@@ -1551,13 +1749,39 @@ def _no_chance_in_words(
     """That units are known to have failed where the curve gives no chance,
     and how to read the curve then."""
     fallen = np.r_[0.0, 1.0 - R, 1.0]
+    reads = []
+    known, ranges = _known_of(read, n, unseen)
+    for first, last, low, high in ranges:
+        if fallen[first] <= _LEFT_BEFORE:
+            reads.append(f"that has reached {high:.4g}")
+        elif fallen[first] >= 1.0 - _LEFT_BEFORE:
+            reads.append(f"that fails by {low:.4g}")
+        else:
+            reads.append(
+                f"that does not fail between {low:.4g} and {high:.4g}"
+            )
+    return (
+        " and ".join(known)
+        + ", and the curve gives that no chance, because nothing in the data "
+        "says how large it is",
+        "the curve is that of the other units: read it as for a unit "
+        + " and ".join(dict.fromkeys(reads)),
+    )
+
+
+def _known_of(
+    read: _Read, n: npt.NDArray, which: npt.NDArray[np.bool_]
+) -> "tuple[list[str], list[tuple[int, int, float, float]]]":
+    """What is known of the units ``which``, whose ranges fill their windows,
+    in words, for three of the windows, and these: their first and last pieces
+    and the times of their ends."""
     ends = np.r_[read.bounds, np.inf]
-    known, reads = [], []
-    ranges = np.unique(np.column_stack([read.w_lo, read.w_hi])[unseen], axis=0)
-    for first, last in ranges[:3]:
-        same = unseen & (read.w_lo == first) & (read.w_hi == last)
+    known, ranges = [], []
+    each = np.unique(np.column_stack([read.w_lo, read.w_hi])[which], axis=0)
+    for first, last in each[:3].tolist():
+        same = which & (read.w_lo == first) & (read.w_hi == last)
         units = float(np.sum(n[same]))
-        low, high = ends[first], ends[last + 1]
+        low, high = float(ends[first]), float(ends[last + 1])
         many = f"{units:g} unit{'s are' if units != 1 else ' is'} known to "
         if np.isinf(high):
             known.append(f"{many}have lived past {low:.4g}")
@@ -1567,23 +1791,10 @@ def _no_chance_in_words(
             known.append(
                 f"{many}have failed after {low:.4g} and by {high:.4g}"
             )
-        if fallen[first] <= _LEFT_BEFORE:
-            reads.append(f"that has reached {high:.4g}")
-        elif fallen[first] >= 1.0 - _LEFT_BEFORE:
-            reads.append(f"that fails by {low:.4g}")
-        else:
-            reads.append(
-                f"that does not fail between {low:.4g} and {high:.4g}"
-            )
-    if len(ranges) > 3:
-        known.append(f"so on for {len(ranges) - 3} more such ranges")
-    return (
-        " and ".join(known)
-        + ", and the curve gives that no chance, because nothing in the data "
-        "says how large it is",
-        "the curve is that of the other units: read it as for a unit "
-        + " and ".join(dict.fromkeys(reads)),
-    )
+        ranges.append((first, last, low, high))
+    if len(each) > 3:
+        known.append(f"so on for {len(each) - 3} more such ranges")
+    return known, ranges
 
 
 def _by_those_that_tell(
@@ -1611,6 +1822,7 @@ def _estimate(
     tol: float,
     max_iter: int,
     algorithm: str,
+    look: bool,
     w: "npt.ArrayLike | None",
 ) -> dict:
     """:func:`turnbull` for rows that all say something."""
@@ -1746,6 +1958,15 @@ def _estimate(
     if proves and gap is None:
         em, state, gap = reach(em)
     p, r, d = em.p, em.r, em.d
+    free: tuple[float, ...] = ()
+    if look and any_truncated and npmle == EXISTS:
+        # Whether the best curve is the only one can take the counts to tell
+        rows = Rows(lo, hi, w_lo_all, w_hi_all, np.asarray(n, float), M)
+        npmle, why, pieces = at_the_best(rows, p)[:3]
+        if npmle != EXISTS:
+            npmle_reason = f"ridge {why}".strip()
+            times = np.unique(bounds[list(pieces)]) if pieces else bounds[:0]
+            free = tuple(times[np.isfinite(times)].tolist())
 
     # Report the requested hazard-form estimator on the converged ladder.
     if weighted and estimator == "Fleming-Harrington":
@@ -1799,6 +2020,7 @@ def _estimate(
         "algorithm": algorithm,
         "truncated": bool(any_truncated),
         "state": state,
+        "free": free,
     }
     out["x"] = bounds[1 : k + 1]
     out["r"] = r[:k]
@@ -1842,6 +2064,7 @@ def _estimate(
         float(p[exploitable].sum()) if exploitable.any() else 0.0
     )
     out["npmle"] = npmle
+    out["_npmle_exists"] = _there_is_one(npmle, npmle_reason)
     out["maximum"] = state
     # (of the weights as given, as every model's)
     out["maximum_gap"] = as_weighted(gap, units_n, w if weighted else None)
@@ -1872,19 +2095,22 @@ class Turnbull_(NonParametricFitter):
       each piece, the range any curve through it could take;
     - ``turnbull_estimator``, ``converged`` and ``iters``;
     - ``degenerate``: True if the estimate collapsed (with a warning);
-    - ``npmle``: whether the likelihood has a maximum, decided from the
-      data before the EM runs (#327). ``"exists"``: it does (always the
-      case without truncation). ``"not unique"``: it does, but the data
-      leave the probability on one side of some time (or of some group of
-      observations whose truncation windows do not overlap the others')
-      free, so many curves fit equally well; a warning says so. ``"does
-      not exist"``: the likelihood only approaches its supremum as the
-      survival drops to zero before some observations' entry, the EM
-      cannot settle and a warning says the estimate is not identifiable.
-      ``"undetermined"``: two-sided truncation windows with censoring,
-      where the structure alone does not decide (the EM's convergence is
-      then the guide). The derivation, and what "exists" does not rule
-      out, are in ``surpyval/univariate/nonparametric/_turnbull_npmle.py``;
+    - ``npmle``: whether the likelihood has a maximum, and whether the
+      data leave part of the best curve free (#327, #2554). ``"exists"``:
+      it has (always the case without truncation), and no curve near this
+      one is as likely. ``"not unique"``: it has, but many curves fit
+      equally well, and this is one of them: the data leave the
+      probability on one side of some time free, or fix only how some
+      parts of the curve compare. A warning says so, with the times.
+      ``"undetermined"``: one of the two is not settled, and a warning
+      says which, and why. That happens with units truncated on both sides,
+      some of them censored, and where the search stopped short of the
+      maximum. Data for which there is *no* best curve, as the likelihood
+      keeps rising while the survival drops to zero before some
+      observations' entry (``"does not exist"``), are refused. The
+      derivation is in
+      ``surpyval/univariate/nonparametric/_turnbull_npmle.py`` and
+      ``_other_bests.py`` beside it;
     - ``exploitable_mass``: the share of the fitted mass in pieces where
       mass never lowers the likelihood -- some observation could have
       failed there, and every observation whose truncation window covers
@@ -1928,6 +2154,7 @@ class Turnbull_(NonParametricFitter):
             max_iter=max_iter,
             algorithm=turnbull_algorithm,
             w=w,
+            refuse=not fitted_anyway(),
         )
 
 

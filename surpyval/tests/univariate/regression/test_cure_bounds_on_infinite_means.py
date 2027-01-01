@@ -16,6 +16,7 @@ from scipy.optimize import minimize
 from scipy.stats import chi2
 
 import surpyval as sp
+from surpyval.univariate.regression._likelihood_ratio import lr_search
 
 X = [1.0, 2, 2.5, 3, 3.5, 4, 4.5, 5, 6, 7, 8, 9]
 Z = [[0], [1]] * 6
@@ -109,11 +110,36 @@ def test_the_shape_is_bounded_where_its_profile_crosses(fitted, alpha):
         warnings.simplefilter("always")
         ends = fitted.param_cb("beta", alpha_ci=alpha, method="lr")
     crit = chi2.ppf(1 - alpha, 1)
-    assert ends[0] < fitted.params[1] < ends[1]
-    # (at 99% the log-logistic's lower end is left open, which it says)
-    assert (ends[0] == 0) == bool(said)
-    for end in ends[ends > 0]:
+    assert 0 < ends[0] < fitted.params[1] < ends[1]
+    assert not said
+    for end in ends:
         np.testing.assert_allclose(_profile(fitted, end), crit, rtol=1e-4)
+
+
+def test_a_crossing_far_along_the_level_is_seen_from_nearer(fitted):
+    """The walk to an end goes along the level in ``theta``, how far is of
+    rounding: past 1e8 times the fit's, the end was left open (0) on one
+    version of Python and given on another."""
+    searches = lr_search(fitted, False)
+    names = list(fitted.parameter_names)
+    idx, k = names.index("theta_coef_0"), names.index("theta")
+    far = np.array(fitted.params, dtype=float)
+    far[k] *= 1e10
+    if "alpha" in names:
+        far[0] *= 1e10 ** (1 / far[1])
+    else:
+        far[0] /= 1e10
+    far[idx] += 0.5
+    near = searches._lr_problem().nearer()(searches, far, idx)
+    assert near[idx] == far[idx]
+    assert near[k] < 1e9
+    crit = 2 * (searches._lr_neg_ll(near) - searches._lr_reference_nll())
+    assert crit > 0.1
+    assert searches._lr_same_nearer(far, idx, crit)
+    assert not searches._lr_same_nearer(far, idx, crit + 0.01)
+    # (one that is not far is for the doubles, and theta has none nearer)
+    assert not searches._lr_same_nearer(near, idx, crit)
+    assert not searches._lr_same_nearer(far, k, crit)
 
 
 def test_the_short_bound_of_twelve_rows():

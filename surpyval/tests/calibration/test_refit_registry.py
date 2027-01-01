@@ -1427,9 +1427,9 @@ PLANS["Uniform"] = Plan(
     _uni_plain,
     300,
     100,
-    note=_ENDPOINTS
-    + " (complete data: the MLE refuses censored values, #460)",
+    note=_ENDPOINTS + " (complete data)",
 )
+PLANS["Uniform[censored]"] = Plan(_uni_censored, 300, 100, note=_ENDPOINTS)
 PLANS["Beta4"] = Plan(
     _uni_censored,
     300,

@@ -220,6 +220,29 @@ v0.37 (unreleased)
 
 **Changed.**
 
+- **Turnbull.fit refuses truncated data that have no best curve, where it used to warn and
+  give one.** It raises a ``NoFiniteMaximumError``, a ``ValueError``, with the time and the
+  reason. That happens with late entry where every unit being watched may have failed
+  before others entered: ``x=[2, 5, 6, 7, 8]`` with ``tl=[1, 4, 4, 4, 4]``, say. The curve
+  that it gave depended on when the search was stopped. Code that reads ``npmle`` for
+  ``"does not exist"`` should catch the error. ``KaplanMeier`` is as before. Resamples without
+  a best curve are left out of ``cb(method="bootstrap")``, and a warning counts them (#2554).
+- **A probability plot fit through Turnbull's curve is refused where the data do not settle
+  that curve.** ``how="MPP", heuristic="Turnbull"`` on truncated data drew its line through
+  whichever curve the search ended at, in some cases without a word. It now refuses where
+  there is no best curve and where there are many, and names ``how="MLE"``. Bootstrap
+  resamples of this kind are left out and counted (#2554).
+- **Turnbull.fit finds more curves that are not the only best one.** With late entry the data
+  can fix only how some parts of the curve compare. ``npmle`` is then ``"not unique"`` where
+  it was ``"exists"``, and a warning names the times at which the survival is free. The
+  curve itself is as before. With truncation on one side every such case is found. With
+  truncation on both sides and censored units it can stay open, in samples of thousands of
+  units above all: ``npmle`` is then ``"undetermined"``, with a warning that says why. The
+  part that is free can be small, such as the place of one step of the curve. ``how="MSE"`` in windows refuses data
+  with many best curves, as it did those it knew of. A fit with units truncated on both
+  sides, some of them censored, can take longer: about 1.5 s more for 5,000 units (#2554).
+- The refusal of ``how="MPP"`` on left or interval censored data names ``how="MLE"`` alone
+  where the units are truncated, and no longer Turnbull's heuristic (#2554).
 - **Probability plots use Fleming-Harrington's plotting positions by default**, in
   ``fit(how="MPP")`` and in ``plot()`` and ``get_plot_data()``, in place of Nelson-Aalen's.
   Without tied failures nothing changes. With ties the fit moves, by a lot where many units
@@ -830,6 +853,16 @@ v0.37 (unreleased)
 
 **Fixed.**
 
+- **A fit with an offset goes on to a higher peak.** ``fit(..., offset=True)`` of a ``Weibull``
+  or ``LogLogistic`` could stop at the lower of two peaks of the likelihood and say nothing,
+  where the higher was a narrow one next to the first failure. With one early failure and then
+  three batches it gave a ``gamma`` of 5.03 and a log-likelihood of -735.4, where 9.995 gives
+  -729.2. Such a fit, and each refit of its bootstrap, now looks over the offsets for a higher
+  peak. **The estimates of some such fits change, always to a higher
+  likelihood.** It takes some 10 to 20 milliseconds on up to 300 ages, and 0.2 seconds on 5,000.
+  Not covered are units seen only if they failed by some age (``tr``), and late entry (``tl``)
+  with other rows than failures at known ages and units still running. A higher peak can still
+  be missed: ``solve=True`` and ``maximum_check()`` find them all (#2564).
 - **rba() refuses inspection data.** Its factors are for failures at known ages, so data with
   units found failed (``c=-1``) or failed in an interval (``c=2``) are refused: use the fit as
   it is, with its bounds. They were adjusted as if the ages were known, which could make the
@@ -1518,6 +1551,13 @@ v0.37 (unreleased)
   is. Where the fitted share that never fails was too small to show, it gave finite bounds.
   The likelihood-ratio interval of a parameter of such a fit, where the share runs off to 0
   as the fit warns, could end too early; it ends where the likelihood says (#2526).
+- A likelihood-ratio bound of a ``PromotionTimeCure`` regression without late entry, whose
+  data show no plateau, could be left open (0, with a warning) where it is finite: whether
+  it was could differ between versions of Python. It is now found at a nearer point with
+  the same likelihood.
+- A proportional hazards or odds fit with a covariate far from 0 could say "no finite
+  maximum" and stop a little short of a flat best answer that it had already found. It now
+  gives that answer, where the likelihood falls on either side of it.
 - The likelihood-ratio bounds of a ``PromotionTime`` model, and of a ``PromotionTimeCure``
   regression, on data with late entry could be given as infinite, or 0 for a shape, where
   they are finite. With a Weibull, Gamma or (in the regression) Exponential F0 they now end

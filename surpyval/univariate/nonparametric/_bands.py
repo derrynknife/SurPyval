@@ -535,6 +535,9 @@ class BandsMixin:
                     c_data[keep],
                     n_b[keep],
                     t_data[keep],
+                    # (one without a best curve is left out, and counted)
+                    refuse=True,
+                    look=False,
                     **kwargs,
                 )
                 return fitted["x"], fitted["R"]

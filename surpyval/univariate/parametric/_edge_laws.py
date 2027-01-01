@@ -445,7 +445,7 @@ def rises_from_one_or_never(rows: Ranges) -> bool:
 
 #: The families that can gather at any one age, and those that can flatten
 #: towards the same chance of failure at every age, by the fitter's class
-_GATHER = frozenset(
+GATHER = frozenset(
     {
         "Weibull_",
         "LogNormal_",
@@ -465,7 +465,7 @@ _GATHER = frozenset(
         "InverseGaussian_",
     }
 )
-_FLATTEN = (_GATHER - {"BirnbaumSaunders_", "InverseGaussian_"}) | {
+_FLATTEN = (GATHER - {"BirnbaumSaunders_", "InverseGaussian_"}) | {
     "NegativeBinomial_",
     "BetaGeometric_",
 }
@@ -521,7 +521,7 @@ def least_squares_limit(
     if x.size == 0:
         return None
     found: list[tuple[float, str]] = []
-    if name in _GATHER:
+    if name in GATHER:
         for at in np.unique(x):
             here = ff[x == at]
             squares = (
