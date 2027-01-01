@@ -6919,6 +6919,17 @@ The rows of 2026-10-29 and 2026-10-30 that were still proposed were reviewed by 
 | The gap that is stated is that of the parameters given back, and a check calls them beaten only by other parameters whose own sum is lower. | delegated (the reader's find) | The best offset can be nearer the first failure than a number can tell, and the sum at the nearest one that can be told was above the best by more than the gap said. | done |
 | Each round of cuts counts as 3,000 of the work, and whether there is a best one is asked with the allowance of a fit. | delegated (the reader's find) | Ages that span many powers of ten took thousands of rounds of a few cells: 24 s as a fit and over six minutes on request, now 1 s and 12 s. The settled sets took 120 rounds at most. | done |
 
+### An offset Weibull by least squares in windows (1 Jan 2027)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| `how="MSE"` with an offset looks over every Weibull for units seen through windows too, and searches only where that ends without a best one. | delegated | The search can stop at a fit that is not the best, or run after a limit in silence. Of 1,268 awkward random sets the look settled 1,229 as the fit was made (Theorem 48 of `docs/proofs/other_measures.rst`). | done; Lean has still to check it |
+| The model names Theorem 48 only once 43 to 48 are in `READ`. Until then the check says "argued". | principle | What a model says of its fit names only what somebody else has read, and only what Lean has checked joins that list (31 Dec 2026). | open (43 to 48 are to be put into Lean, and read) |
+| At the end of a piece where the offset comes to the start of a window the hazard before that start is a number of its own, beside the other three. | proposed | The best offset can be exactly a start. The sum has a corner there, and so no bounded second derivative to settle the cells beside it by. | done |
+| Half of the work goes to a second point to measure the hazard at, where the first does not settle the data. | proposed | Of eight samples of two groups, as the look then was, each point settled one that the other did not, and one took up to 5.6 times as long as the other. | done |
+| The allowance is 3,000,000 (cells times points) in a fit and ten times as much on request, and a round of cuts counts as 9,000. | proposed | That is how long a round takes, as it was timed. Of 1,268 random sets half took under 0.75 s and 99 in 100 under 7 s by the clock on a busy machine; the slowest 7.7 s of processor time, over the 5 s that was aimed at. | done |
+| Where a law that the Weibulls tend to is as near the points as the best of them the check says "not known", without a cover, once the best has been looked for from 24 more laws. | proposed | No cover tells the two apart, and it used the whole allowance before. From the first few laws alone a poor start was taken for such a tie. | done |
+
 ### An offset Weibull by spacings in windows (1 Jan 2027)
 
 | Decision | By | Reason | Status |
