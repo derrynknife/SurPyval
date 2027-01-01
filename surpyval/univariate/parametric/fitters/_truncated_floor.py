@@ -575,3 +575,52 @@ def joined(line: Line, level: float) -> bool:
         middle = 0.5 * (lo + hi)
         lo, hi = np.concatenate([lo, middle]), np.concatenate([middle, hi])
     return False
+
+
+# -- sides without an end -----------------------------------------------------
+
+
+def floor_to_0(line: Line, phi: float) -> float:
+    """A number below the log-likelihood at every member of the line with this
+    ``phi`` or a lower one, for a line of one ``b`` and data in which the
+    counts of ``z`` add to 0 (Theorem 5, the first part)."""
+    d, at = line.data, _column(np.array([phi]))
+    _, H, D = line._parts(at)
+    out = line.flat + Iv(np.minimum((d.of_H * H).sum().lo, 0.0))
+    if d.of_log:
+        out = out + d.of_log * iv_log(line.b0)
+    if len(d.p):
+        out = out + (np.maximum(d.of_pair, 0.0) * j(D)).sum()
+        if line.after.any():
+            v = (line.b0 * d.apart)[line.after]
+            out = out + (d.of_pair[line.after] * j(v)).sum()
+    return float(out.lo[0])
+
+
+def floor_at_0(line: Line, b: float) -> float:
+    """A number below the log-likelihood at every member of the line with this
+    ``b`` or a lower one, for a line of one ``phi`` and data without the log
+    of ``b`` (the second part)."""
+    out = line.value(_column(np.zeros(1), np.array([b])), log=False)
+    return float(out.lo[0])
+
+
+def floor_to_pareto(data: Data, nu: float, b: float) -> float:
+    """A number below the log-likelihood at every member with this ``b`` or a
+    lower one and ``phi = nu - log b``, for data in which every unit has an
+    entry (the third part)."""
+    x, rate = _column(np.zeros(1), np.array([b])), iv_exp(_one(nu))
+
+    def over(v: Iv) -> Iv:
+        """``(e^v - 1) / v``"""
+        return monotone(exp_ratio_at(0), -v, False)
+
+    of_y = (data.of_z * data.y).sum()
+    out = _one(nu) * data.of_log + x[:, 0] * of_y + data.rest
+    each = data.of_H * (data.y * over(x * data.y))
+    out = out + rate * each.sum()
+    if len(data.p):
+        v = (x * data.apart).clip(0.0)
+        D = rate * data.apart * iv_exp(x * data.y[data.p]) * over(v)
+        out = out + (data.of_pair * (j(v) + j(D))).sum()
+    return float(out.lo[0])

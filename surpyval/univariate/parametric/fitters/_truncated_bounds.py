@@ -42,7 +42,9 @@ _SURE = 1e-7
 #: searches do at more
 _MOST_AGES = 5_000
 #: Steps outwards, and steps to the best place on a line
-_OUT, _INNER = 80, 60
+_OUT, _INNER = 80, 150
+#: Places on a line at which other members are looked for
+_LINE = 80
 #: The pieces of the path from the estimate that are tried
 _PATHS = (1, 4, 16)
 
@@ -131,6 +133,8 @@ class _Held(NamedTuple):
     line: Callable[[float], shown.Line]
     #: Whether the free number is ``b``
     by_b: bool
+    #: The side on which ``H`` goes to 0 at every age, with one ``b``
+    late: float = 0.0
 
 
 def _standard(data: shown.Data, age: float) -> _Held:
@@ -147,6 +151,7 @@ def _standard(data: shown.Data, age: float) -> _Held:
         turned,
         lambda v: shown.Line(data, iv_log(Iv([age])), 0.0, 1.0, v, 0.0),
         True,
+        -1.0,
     )
 
 
@@ -167,6 +172,7 @@ def _life(data: shown.Data, q: float) -> _Held:
         turned,
         lambda T: shown.Line(data, T, 0.0, 1.0, q, 0.0),
         True,
+        1.0,
     )
 
 
@@ -202,6 +208,7 @@ class _Region:
         value = own.exactly() - 0.5 * crit
         self.low, self.high = float(value.lo[0]), float(value.hi[0])
         self.level = self.fit - 0.5 * crit
+        self.limits: dict[str, bool] = {}
 
     def best(self, held: _Held, psi: float, x: float) -> _Place:
         """The top of the line at ``psi`` that is next to ``x``."""
@@ -222,6 +229,11 @@ class _Region:
             step = float(np.clip(step, -most, most))
             if h < 0 and abs(g * step) < 1e-20 * max(1.0, abs(value)):
                 return _Place(x, value, float(slope[0]), second)
+            # (next to b = 0, or to phi = -infinity, with no more to gain)
+            if abs(g) * (x if held.by_b else 1.0) < 1e-15 * max(
+                1.0, abs(value)
+            ):
+                return _Place(x, value, float(slope[0]), second)
             for _ in range(40):
                 there, *more = at(x + step)
                 if there >= value - 1e-14 * abs(value):
@@ -237,8 +249,11 @@ class _Region:
 
     def end(self, held: _Held, way: float) -> tuple[float, float]:
         """The value at which the range round the estimate ends on the side
-        ``way``, and that of the estimate."""
+        ``way``, infinite (0 for ``beta``) where it has no end there, and that
+        of the estimate."""
         hat, x = held.read(self.b, self.phi)
+        if self._runs_on(held, way):
+            return 0.0 if not held.by_b else way * np.inf, hat
         found = self._crossing(held, way, hat, x)
         far = abs(found[0] - hat)
         if not far > 1e-9 * abs(hat):
@@ -246,6 +261,108 @@ class _Region:
         self._shown(held, way, hat, x, found, _SURE * far)
         return found[0], hat
 
+    # -- sides without an end ------------------------------------------------
+    def _runs_on(self, held: _Held, way: float) -> bool:
+        """Whether the range was shown to have no end on the side ``way``
+        (Theorem 5 of the page)."""
+        if not held.by_b:
+            return way < 0 and (self.to_flat() or self.to_pareto())
+        # (towards a cumulative hazard of 0, or a life without end)
+        if way == held.late and self.to_power_law():
+            return True
+        if way == -held.late and self.to_pareto():
+            return True
+        d = self.data
+        evenly = float(np.sum(d.of_z)) == 0 and float(np.sum(d.of_H)) == 0
+        return evenly and self.to_flat()
+
+    def _kept(self, name: str, ask: Callable[[], bool]) -> bool:
+        if name not in self.limits:
+            try:
+                self.limits[name] = ask()
+            except _Left:
+                self.limits[name] = False
+        return self.limits[name]
+
+    def to_power_law(self) -> bool:
+        """Whether members in one piece with the estimate go on to ``phi`` at
+        minus infinity, with one ``b``."""
+        if float(np.sum(self.data.of_z)) != 0:
+            return False
+        return self._kept("power law", self._power_law)
+
+    def _power_law(self) -> bool:
+        held = _standard(self.data, 1.0)
+        far = self.best(held, self.phi - 60.0 - self._reach(), self.b)
+        if not far.value > self.high:
+            return False
+        for k in range(8):
+            phi = self.phi - 0.5 * 2.0**k
+            b = self.best(held, phi, far.x).x
+            line = shown.Line(self.data, 0.0, b, 0.0, 0.0, 1.0)
+            if shown.floor_to_0(line, phi) >= self.high:
+                last = b, phi
+                return self._to(held, self.phi, self.b, phi, last)
+        return False
+
+    def _reach(self) -> float:
+        """The most of ``z - phi`` at the estimate's shape."""
+        return float(np.max(np.abs(self.b * self.look.y)))
+
+    def to_flat(self) -> bool:
+        """Whether they go on to ``b = 0``, with one ``phi``."""
+        if self.data.of_log != 0:
+            return False
+        return self._kept("flat", self._flat)
+
+    def _flat(self) -> bool:
+        held = _shape(self.data)
+        for k in range(1, 40):
+            b = self.b * 0.5**k
+            phi = self.best(held, b, self.phi).x
+            line = shown.Line(self.data, 0.0, 0.0, 1.0, phi, 0.0)
+            if shown.floor_at_0(line, b) >= self.high:
+                return self._to(held, self.b, self.phi, b, (b, phi))
+        return False
+
+    def to_pareto(self) -> bool:
+        """Whether they go on to ``b = 0`` with ``b e^phi`` the same: to a
+        Pareto law, whose ``H`` is infinite at every age here."""
+        if np.any(self.data.rows.l < 0):
+            return False
+        return self._kept("Pareto", self._pareto)
+
+    def _pareto(self) -> bool:
+        held = _shape(self.data)
+        phi = self.phi
+        for k in range(1, 40):
+            b = self.b * 0.5**k
+            phi = self.best(held, b, phi + np.log(2.0)).x
+            nu = phi + float(np.log(b))
+            if shown.floor_to_pareto(self.data, nu, b) >= self.high:
+                # (a member of that curve, to the last digit of phi)
+                return self._to(held, self.b, self.phi, b, (b, phi))
+        return False
+
+    def _to(
+        self, held: _Held, hat: float, x: float, psi: float, last: tuple
+    ) -> bool:
+        """Whether a path of members from the estimate to ``last``, whose
+        ``psi`` is given, was shown."""
+        back = held.read(*last)[1]
+        for many in _PATHS:
+            # (along the best places from the one end, or from the other)
+            ways = [(hat, x, psi), (psi, back, hat)][:many]
+            for k, way in enumerate(ways):
+                try:
+                    members = self._path(held, *way, many)
+                except _Left:
+                    continue
+                if self._members(members[:: 1 - 2 * k] + [last]):
+                    return True
+        return False
+
+    # -- an end --------------------------------------------------------------
     def _crossing(
         self, held: _Held, way: float, hat: float, x: float
     ) -> tuple[float, _Place]:
@@ -271,7 +388,12 @@ class _Region:
             over = seen.value - self.level
             last = psi, seen
             if abs(over) <= 1e-12 * max(self.crit, 1e-2 * abs(self.level)):
-                return psi, seen
+                other = self._elsewhere(held, psi, seen)
+                if other is None:
+                    return psi, seen
+                # (members in another place on the line: on from there)
+                over, last, outside = 1.0, (psi, other), np.inf
+                seen = other
             if over > 0:
                 inside = psi
             else:
@@ -292,6 +414,22 @@ class _Region:
             psi = there
         raise _Left("no end was found")
 
+    def _elsewhere(
+        self, held: _Held, psi: float, seen: _Place
+    ) -> _Place | None:
+        """A better place on the line than the one next to which the way out
+        went, where it is a member."""
+        if held.by_b:
+            places = seen.x * np.geomspace(1e-3, 30.0, _LINE)
+        else:
+            places = seen.x + np.linspace(-30.0, 10.0, _LINE)
+        values = [self.look.at(*held.member(psi, x)).value for x in places]
+        best = np.nanmax(values)
+        k = int(np.flatnonzero(values == best)[0])
+        found = self.best(held, psi, float(places[k]))
+        more = found.value > self.level + 1e-6 * self.crit
+        return found if more else None
+
     def _shown(
         self,
         held: _Held,
@@ -304,25 +442,28 @@ class _Region:
         end, place = found
         past, short = end + way * most, end - way * most
         beyond = self.best(held, past, place.x)
-        spread = float(1.0 / np.sqrt(-beyond.second[1, 1]))
+        # (next to a limit there is no curve: the scale is then that of H)
+        size = beyond.x if held.by_b else 1.0
+        spread = size / np.sqrt(max(-beyond.second[1, 1] * size**2, 1.0))
         if not shown.below(held.line(past), beyond.x, spread, self.low):
             raise _Left("not shown to end")
         last = held.member(short, self.best(held, short, place.x).x)
         if not abs(held.read(*last)[0] - short) <= 1e-2 * most:
             raise _Left("the end is not told from the estimate")
-        for many in _PATHS:
-            members = self._path(held, hat, x, short, many) + [last]
-            if self._members(members):
-                return
-        raise _Left("the end is not shown to be joined to the estimate")
+        if not self._to(held, hat, x, short, last):
+            raise _Left("the end is not shown to be joined to the estimate")
 
     def _path(
         self, held: _Held, hat: float, x: float, last: float, many: int
     ) -> list[tuple[float, float]]:
-        """Members on the way to the end, the best on some of the lines."""
+        """Members on the way from ``hat`` to ``last``, the best on some of
+        the lines."""
         out = []
         for k in range(1, many):
-            psi = hat + (last - hat) * k / many
+            s = k / many
+            psi = hat + (last - hat) * s
+            if not held.by_b:
+                psi = hat * (last / hat) ** s
             x = self.best(held, psi, x).x
             out.append(held.member(psi, x))
         return out
@@ -395,8 +536,12 @@ class TruncatedBounds:
     def _ages(self, ends: tuple[float, float]) -> tuple[float, float]:
         with np.errstate(over="ignore"):
             low, high = (float(np.exp(v)) * self.data.unit for v in ends)
-        # (one past the largest or the least double is left to the searches)
-        return low if low > 0 else np.nan, high if high < np.inf else np.nan
+        # (one past the least or the largest double is left to the searches)
+        fair = (
+            low > 0 or ends[0] == -np.inf,
+            high < np.inf or ends[1] == np.inf,
+        )
+        return low if fair[0] else np.nan, high if fair[1] else np.nan
 
     def parameter(
         self, name: str, crit: float, want: tuple[bool, bool]
