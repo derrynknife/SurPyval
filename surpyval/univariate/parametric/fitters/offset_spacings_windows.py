@@ -145,7 +145,9 @@ def nearest_best(dist: Any, spaced: Measured, at: npt.NDArray) -> Nearest:
     if found:
         levels = [level(params) for params in found]
         k = int(np.argmax(levels))
-        ahead = own if towards is None else max(own, best.level)
+        ahead = own
+        if best is not None and towards is not None:
+            ahead = max(own, best.level)
         if levels[k] > ahead + _SAME * max(1.0, abs(ahead)):
             return Nearest(found[k])
     return Nearest(None, towards)

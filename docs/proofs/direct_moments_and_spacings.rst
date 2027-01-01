@@ -684,9 +684,9 @@ unless all do.
 :math:`\gamma`, *a scale and a shape, and let any row have a window with or without a
 start and with or without an end.*
 
-1. *Theorem 6 holds as it is for every such law, wherever its offset is: the product of
-   spacings is the likelihood of the same made-up rows. The first gap of a unit watched
-   from the start has no start of its own.*
+1. *Theorem 6 holds as it is for every such law under which every window has a chance,
+   wherever its offset is: the product of spacings is the likelihood of the same made-up
+   rows. The first gap of a unit watched from the start has no start of its own.*
 2. *So a ceiling over the cells of* :doc:`offsets_mixtures`, *Theorem 11h, for the
    made-up rows is one for the product of spacings of every Weibull with an offset and a
    shape of 1 or more under which every window has a chance; and a Weibull with an
