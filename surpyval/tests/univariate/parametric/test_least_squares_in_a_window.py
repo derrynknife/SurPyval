@@ -456,7 +456,7 @@ def test_a_fit_nearer_than_every_limit_has_a_best_answer(name):
     model = getattr(sp, name).fit(X, tl=10, tr=40, how="MSE")
     assert model.maximum_exists is True
     check = model.maximum_check()
-    assert check.status == "exists" and check.theorem.endswith("Theorem 35")
+    assert check.status == "exists" and check.theorem.endswith("Theorem 36d")
 
 
 def test_a_steep_law_whose_hazard_rounds_to_0_is_within_its_bounds():

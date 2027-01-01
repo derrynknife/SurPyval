@@ -7254,8 +7254,8 @@ just_short = [
 peaks = "more than one"
 
 [row.proofs]
-existence = ["proofs/other_measures: Theorem 35"]
-fit = ["proofs/other_measures: Theorem 36"]
+existence = ["proofs/other_measures: Theorem 35", "proofs/other_measures: Theorem 36", "proofs/other_measures: Theorem 36c"]
+fit = ["proofs/other_measures: Theorem 36", "proofs/other_measures: Theorem 36a", "proofs/other_measures: Theorem 36b"]
 
 [[row]]
 section = "Other measures"
@@ -7280,8 +7280,8 @@ just_short = [
 ]
 
 [row.proofs]
-existence = ["proofs/other_measures: Theorem 35"]
-fit = ["proofs/other_measures: Theorem 36"]
+existence = ["proofs/other_measures: Theorem 35", "proofs/other_measures: Theorem 36", "proofs/other_measures: Theorem 36c"]
+fit = ["proofs/other_measures: Theorem 36", "proofs/other_measures: Theorem 36a", "proofs/other_measures: Theorem 36b"]
 
 [[row]]
 section = "Other measures"
@@ -7301,7 +7301,7 @@ examples = [
 ]
 
 [row.proofs]
-existence = ["proofs/other_measures: Theorem 35"]
+existence = ["proofs/other_measures: Theorem 35", "proofs/other_measures: Theorem 36d"]
 
 [[row]]
 section = "Other measures"

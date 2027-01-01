@@ -1,6 +1,8 @@
 # other_measures.rst: a Weibull fitted by spacings, moments and least squares
 
-Read: READY at 263529026
+Read: READY at 485ac209ea89d3768506c9235ce251696ab1b6c1
+
+(The rows were read against Lean at 263529026. At the commit above it was compared that none of their theorems, on the page or in Lean, has changed since.)
 
 Families: Weibull
 

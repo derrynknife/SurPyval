@@ -6,12 +6,12 @@ Proofs for the Measures Other Than the Likelihood
 .. What Lean has, written by scripts/proof_record.py: edit LEAN in
    surpyval/utils/theorems.py
 
-**Checked by Lean in part.** In Lean: Theorems 1, 2, 3, 28, 30, 34 and 35. In Lean with
-limits: Theorem 27 (left out: its second half); Theorem 6 (for ``Weibull``, left out:
-the rows are as they are given to the measure: the package first joins the stays of a
-life, if every late entry is at the end of one; the climb of case 3 is in `(alpha,
-beta)`, that of the others in the coordinates of the page too; that each slope is
-computed to within `ρ` is the premise: it is about rounding); Theorem 7 (for
+**Checked by Lean in part.** In Lean: Theorems 1, 2, 3, 28, 30, 34, 35, 36, 36a, 36b,
+36c and 36d. In Lean with limits: Theorem 27 (left out: its second half); Theorem 6 (for
+``Weibull``, left out: the rows are as they are given to the measure: the package first
+joins the stays of a life, if every late entry is at the end of one; the climb of case 3
+is in `(alpha, beta)`, that of the others in the coordinates of the page too; that each
+slope is computed to within `ρ` is the premise: it is about rounding); Theorem 7 (for
 ``Weibull``); Theorem 4 (for ``Weibull``, left out: (3): that the search lands on it is
 in `direct_moments_and_spacings_weibull.md`); Lemma C (for ``Weibull``); Theorem 16 (for
 ``Weibull``, left out: the last remarks, on the GumbelLEV, the Logistic and the Normal.
@@ -21,12 +21,7 @@ ranges: there the theorems hold for the points, not from the rows); Theorem 18 (
 ``Weibull``, left out: rounding; the smallest extreme value (the Weibull and the Gumbel)
 only: not 0.61, 0.17, nor the GumbelLEV's 0.60); Theorem 11 (for ``Weibull``); Theorem
 12 (for ``Weibull``); Theorem 13 (for ``Weibull``, left out: rounding); Theorem 14 (for
-``Weibull``); Theorem 15 (for ``Weibull``, left out: rounding); Theorem 36 (left out:
-(1): numbers for `ρ` and `σ` over a side of shapes that starts at 0 or has no end, and
-the narrower ranges of them that the package works out from slopes; (2): that the
-package's numbers are such numbers is the premise; (3): that the sum of squares rises
-away from the limit law in the part left out is a premise. Rounding; (4): that the
-package's numbers bound the second derivatives is the premise). Everything else is
+``Weibull``); Theorem 15 (for ``Weibull``, left out: rounding). Everything else is
 worked out here, and Lean has not checked it, also where this page calls it proven.
 :doc:`/What Is Proven` says what the difference is.
 
@@ -38,7 +33,7 @@ For each it gives the statements of :doc:`/Proofs That a Fit Has a Solution`:
 when there is a best answer, how many peaks the measure can have, whether a
 climb gets there, and what proves the fit in hand. A step that is not proven is
 marked **Not proven**, in its place. The last section lists them. Theorems 25
-to 39, 34a, 36a, 36b, 36c and Lemma D were written after the others, and stand where they belong.
+to 39, 34a, 36a to 36d and Lemma D were written after the others, and stand where they belong.
 
 "The likelihood page" is :doc:`/Proofs That a Fit Has a Solution`. Its Lemmas 1
 and 2 and its Theorems 1 to 6 are used by those names. As there, :math:`\Phi` is
@@ -2156,13 +2151,23 @@ there is a best answer is shown by the limits alone, by Theorem 36c, 2. The rang
 :math:`\lambda` and of :math:`h` are halved until over each the bound is above the :math:`S` of the member, and the steps are
 worked out. The fit then says that there is a best answer, by that theorem, and how far off it can be, by Theorem 36, 3.
 
-*For the laws of part 3* the fit is searched for, and only that there is a best answer is shown:
-:math:`F_w` falls as :math:`k` rises (without an end or a start it can also stay), for a tilt as for :math:`\rho_i / \sigma_i`, so over a range
-of :math:`k` on one side of 0 it lies between its values at the two ends, and ranges are halved until every one
-is further from the points than the fit is. A point with neither a start nor an end has 1 on a range below 0 and 0 on one
-above it, also on one that ends at 0. At 0 itself the best :math:`c` is the mean of the plotted chances of such points, with their weights. With the steps, of which the best one is at one of the ages
-and has the mean of the plotted chances there, no limit is as near as the fit, and Theorem 35
-says that there is a best answer. That the fit is it is **not proven**.
+**Theorem 36d.** (A best answer by the limits, for the laws of part 3.) *Let the law be a Normal, Logistic, LogNormal or LogLogistic, the points as in Theorem 35, and* :math:`s` *the* :math:`S` *of a
+member. Call the points with neither a start nor an end free. Let* :math:`s` *be at most*
+
+- *the* :math:`S` *of the step at each age of a point that has there the mean of the plotted chances at that age, by their weights;*
+- *the* :math:`S` *of the tilt with* :math:`k = 0` *that gives the free points the mean of their plotted chances, by their weights;*
+- *the bound of Theorem 36, 1 over each of some ranges of* :math:`k`, *with ends that can be infinite, or 0, but with no 0 inside, that cover every* :math:`k \ne 0`. *Over a range* :math:`F_w` *lies between its
+  values at the two ends, where it is 1 at* :math:`k = -\infty` *and 0 at* :math:`k = \infty`; *that of a free point is 1 over a range below 0, and 0 over one above it.*
+
+*Then there is a best answer.*
+
+*Proof.* :math:`F_w` falls as :math:`k` rises (without an end or a start it can also stay), for a tilt as for :math:`\rho_i / \sigma_i`. So over a range with no 0 inside it lies between its values at the two
+ends, and the bound holds for every tilt with :math:`k \ne 0`. Of those with :math:`k = 0` the one with the mean has the least :math:`S`. Of the steps at one age the mean has the least; a step at an age of no
+point, and the chance 0 or 1 at every age, is at the points one at an age of a point with the chance 0 or 1 there. That is every limit, and Theorem 35 gives the rest. :math:`\blacksquare`
+
+*For the laws of part 3* the fit is searched for, and only that there is a best answer is shown, by Theorem 36d: the ranges of :math:`k` are halved until every one
+is further from the points than the fit is. (A LogNormal and a LogLogistic give an age of 0 the chance 0, and so does every limit of theirs: such points add the same to every :math:`S`, and are left out first.) That the fit is
+the best answer is **not proven**.
 
 *These are proofs by computation.* **Not proven:** a bound on their rounding.
 
