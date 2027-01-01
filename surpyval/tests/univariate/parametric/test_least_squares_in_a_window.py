@@ -859,7 +859,8 @@ def test_a_look_that_cannot_end_is_given_up():
         patch.setattr(proof, "_look", counted)
         found = proof.answer(sp.Weibull, seen)
     assert found.exists is None and "was not settled" in found.why
-    assert sum(done for _, done in work) < 2e5
+    # (a round of cuts counts as ``_A_ROUND`` at least)
+    assert sum(done for _, done in work) < proof._MOST / 10
 
 
 def test_a_height_without_an_end_is_cut_by_the_slope_too():
