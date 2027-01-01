@@ -6898,3 +6898,12 @@ The rows of 2026-10-29 and 2026-10-30 that were still proposed were reviewed by 
 | The gap after the last failure is left out where that failure is at the end of its unit's window, also where all share one window. | proposed | It has no room, and its chance is 0 under every law: such a fit ended as "MPS FAILED". | done |
 | With an offset the ceiling over every offset is worked out at the fit where the best offset can be the age of a running unit or the start of an interval (up to a second). Elsewhere it is `maximum_check()`'s, as before. | proposed | The product has a corner there, on which a search by slopes ends short, with a warning. | done |
 | By spacings with an offset, data whose failures are told apart by two ages alone say why no offset is best: a farther one is always better, a nearer one, or many are as good (Theorems 34 and 34a of `docs/proofs/other_measures.rst`). Those with too few distinct failures are refused, as before, and the others are fitted with a warning. | proposed | The message said only that the data do not settle an offset. | done |
+
+### An offset Weibull in windows (1 Jan 2027)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| `maximum_check()` of a Weibull with an offset answers for right truncation, and for late entry beside ranges or units found failed. | wanted by the maintainer (31 Dec 2026) | For each way to fit a Weibull it is to be known which data it can fit and that the fit is the best. | done |
+| There the best law is settled by cells that cover every offset and every shape of 1 or more, with the most that the likelihood can be on each. The peaks are not counted. | proposed | At a held offset there can be several peaks, and the count of them over the offsets rests on there being one. | done |
+| The allowance is 2,000,000 (cells times rows) where it is asked for, and 180,000 inside a fit. Where it is not enough the answer is "not known". | proposed | About 1 s for 20 rows; a fit must not wait for half a minute. | done |
+| A fit whose search ran off or ended without a peak is taken to the best law where that has a shape above 1. No data are refused on the strength of this. | proposed | At a shape of 1 a shape below it is more likely next to it, so that law is no peak. | done |

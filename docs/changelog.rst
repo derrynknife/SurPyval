@@ -445,6 +445,15 @@ v0.37 (unreleased)
   is in :doc:`/proofs/offsets_mixtures`, and Lean has checked it for a ``Weibull``: the bounds
   by which the peaks are found, how high each can be, and that no other is then better. It has
   not checked the program that works the bounds out, or its rounding.
+- **A Weibull with an offset, seen in windows.** ``model.maximum_check()`` now answers for
+  right-truncated data (``tr``) and for late entry (``tl``) beside units found failed or
+  failures between two ages, where it said that nothing was known: whether the fit is the best
+  of all with a shape of 1 or more, or which limit is better than all of them (a ``Gumbel``,
+  an ``Exponential`` from the first failure on, or a law within the windows that is left as
+  the scale runs off). It takes about a second for 20 rows, and says so where the work
+  allowed did not settle it. A fit whose search ran off, or ended without a peak, is taken to
+  that best one where its shape is above 1. The peaks on such data are not counted, and of
+  shapes below 1 nothing more is known.
 - **An offset: data that leave no peak are refused.** Where a ``Weibull``, ``LogNormal``,
   ``LogLogistic`` or ``Gamma`` is proven to have no peak at any offset, ``fit`` raises
   ``NoFiniteMaximumError`` with what to fit instead: for a ``Weibull`` it names the
