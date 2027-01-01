@@ -1263,3 +1263,61 @@ def test_a_steep_fit_to_many_ages_gives_no_warning_of_numpy():
     with warnings.catch_warnings():
         warnings.simplefilter("error", RuntimeWarning)
         sp.Gumbel.fit(x, tl=0.5, how="MSE")
+
+
+def test_an_inspection_from_0_to_the_end_of_the_window_is_refused():
+    """The chance is 0 at 0 and 1 at the end, whatever the distribution; not
+    where the family has a chance at 0."""
+    for dist in (sp.Exponential, sp.Rayleigh):
+        with pytest.raises(ValueError, match="say nothing of the"):
+            dist.fit([[0, 5], [0, 5]], tr=5, how="MSE")
+    model = quiet(sp.Poisson, [0, 0, 3], tr=3)
+    assert np.isfinite(model.params).all()
+
+
+@pytest.mark.parametrize("name", ["Gumbel", "Logistic", "Weibull"])
+def test_one_age_of_failure_written_in_two_ways(name):
+    """The likelihood has no maximum there, and the start from it is left
+    out: an IndexError came out of numdifftools."""
+    ages = dict(x=[0.3, 0.1 + 0.2, 1], c=[0, 0, 1], tl=0.1)
+    with pytest.warns(UserWarning, match="No best"):
+        model = getattr(sp, name).fit(**ages, how="MSE")
+    assert not model.maximum_exists
+
+
+def test_a_look_that_goes_out_without_end_gives_no_warning_of_numpy():
+    x = [1.217, 1.321, 4.796, 7.038, 7.888, 8.264, 8.782]
+    c, n = [0, 1, 0, 1, 0, 1, 0], [4, 5, 3, 4, 4, 4, 4]
+    near = [v * (1 - 1e-9) for v in x]
+    start = [0.609, near[1], 0.609, *near[3:]]
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", UserWarning)
+        warnings.simplefilter("error", RuntimeWarning)
+        model = sp.GumbelLEV.fit(x, c=c, n=n, tl=start, how="MSE")
+    assert model.maximum_exists is None
+
+
+def test_the_three_functions_to_the_last_digits():
+    """``log((1 - exp(-t)) / t)`` and its two slopes, held against exact sums
+    of fractions: by a short form near 0, where the plain one cancels."""
+    from fractions import Fraction
+    from math import factorial
+
+    def sums(t):
+        # (1 - exp(-t)) / t = a and its slopes: sums of (-t)^k / (k + 1)!
+        t, terms = Fraction(t), range(60)
+        a = sum((-t) ** k / factorial(k + 1) for k in terms)
+        b = sum(-k * (-t) ** (k - 1) / factorial(k + 1) for k in terms[1:])
+        c = sum(
+            k * (k - 1) * (-t) ** (k - 2) / factorial(k + 1) for k in terms[2:]
+        )
+        # log(a) = 2 artanh((a - 1) / (a + 1))
+        z = (a - 1) / (a + 1)
+        log = 2 * sum(z ** (2 * k + 1) / (2 * k + 1) for k in range(25))
+        return float(log), float(b / a), float(c / a - (b / a) ** 2)
+
+    for t in (1e-9, 9.9e-6, 1.1e-5, 1e-3, 0.099, 0.11, 0.249, 0.251, 0.7, 2.0):
+        at = np.array([t])
+        found = proof._log_share(at), proof._slope(at), proof._bend(at)
+        for value, true in zip(found, sums(t)):
+            assert abs(value[0] - true) < 1.2e-14, t

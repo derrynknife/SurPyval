@@ -605,6 +605,9 @@ What was tried and found: [`notes/weibull_direct_regressions.md`](notes/weibull_
 - `SurpyvalProofs/MeasureWindowSquares.lean`, `MeasureWindowCorners.lean`, `MeasureWindowCells.lean`, `MeasureWindowEdges.lean`, `MeasureWindowGumbel.lean`, `MeasureWindowOne.lean`, `MeasureWindowTilts.lean`,
   `MeasureWindowLaws.lean`, `MeasureWindowNormal.lean`, `MeasureWindowLogistic.lean` and `MeasureWindowFree.lean`: least squares on units seen through windows, Theorems 35 and 36 of `other_measures.rst`.
   `notes/other_measures_windows.md` has them one by one.
+- `SurpyvalProofs/MeasureWindowKappa.lean`, `MeasureWindowRanges.lean` and `MeasureWindowRangesChance.lean`: Theorem 36a, the numbers between which the package knows each chance to lie over a rectangle of laws.
+  `MeasureWindowBends.lean`, `MeasureWindowBendsRules.lean`, `MeasureWindowBendsFit.lean` and `MeasureWindowBendsKnown.lean`: Theorem 36b, the second derivatives of the sum of squares and the numbers that the
+  package puts them between, with those of Theorem 36a put in. They are in the same note.
 - `SurpyvalProofs/MeasureWindowCrossing.lean`, `MeasureWindowMeans.lean`, `MeasureWindowWeibull.lean`, `MeasureWindowPowerLaws.lean` and `MeasureWindowMoments*.lean`: the moments of units seen through windows, Theorems 37
   to 39 of `other_measures.rst`. `notes/other_measures_window_moments.md` has them one by one.
 - `SurpyvalProofs/WindowedLaw.lean`, `WindowedRows.lean`, `WindowedLimits.lean`, `WindowedEnds.lean` and `WindowedReached.lean`: what a window lets through, for a law of a place and a spread whose

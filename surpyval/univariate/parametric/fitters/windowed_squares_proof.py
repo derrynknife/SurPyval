@@ -106,7 +106,7 @@ def _log_share(t: _Array) -> _Array:
     """``log((1 - exp(-t)) / t)``: 0 at 0, and falling."""
     with np.errstate(all="ignore"):
         out = np.log(-np.expm1(-t)) - np.log(t)
-        return np.where(t < 1e-5, -0.5 * t, out)
+        return np.where(t < 1e-5, -0.5 * t + t**2 / 24.0, out)
 
 
 def _slope(t: _Array) -> _Array:
@@ -114,7 +114,8 @@ def _slope(t: _Array) -> _Array:
     with np.errstate(all="ignore"):
         out = 1.0 / np.expm1(t) - 1.0 / t
         near = -0.5 + t / 12.0 - t**3 / 720.0 + t**5 / 30240.0
-    return np.where(t < 0.1, near, np.where(np.isinf(t), 0.0, out))
+        near = near - t**7 / 1209600.0 + t**9 / 47900160.0
+    return np.where(t < 0.25, near, np.where(np.isinf(t), 0.0, out))
 
 
 def _bend(t: _Array) -> _Array:
@@ -124,7 +125,8 @@ def _bend(t: _Array) -> _Array:
         half = np.exp(-0.5 * t) / -np.expm1(-t)
         out = 1.0 / t**2 - half**2
         near = 1.0 / 12.0 - t**2 / 240.0 + t**4 / 6048.0 - t**6 / 172800.0
-    return np.where(t < 0.1, near, np.where(np.isinf(t), 0.0, out))
+        near = near + t**8 / 5322240.0 - 7601.0 * t**10 / 1307674368000.0
+    return np.where(t < 0.25, near, np.where(np.isinf(t), 0.0, out))
 
 
 def _by_slope(t: _Array) -> _Array:
@@ -1039,6 +1041,9 @@ def _look(
         h0, h1, b0, b1 = (c[keep] for c in (h0, h1, b0, b1))
         if not h0.size:
             break
+        if np.max(h0) > 1e300:
+            # (the next cut would be past the numbers of the computer)
+            return None, seen
         first = (h1 > 4.0 * h0) & ((h1 > 1e-3) | (b1 - b0 <= 1e-3))
         endless = np.isinf(h1)
         if only is None and np.any(endless):
