@@ -330,7 +330,10 @@ above that of the second.
 - :math:`V \ge \max(V_a, V_T)`;
 - :math:`V < V_T`, *and* :math:`g` *is no more than the skewness of a Gumbel with this mean and variance given the window;*
 - :math:`V > V_T`, *and* :math:`g` *is below the skewness of the Weibull with the offset* :math:`a` *that has this mean and variance;*
-- :math:`g` *is no less than each of these: if* :math:`V < V_a`, *that of the Weibull with the offset* :math:`x_{(1)}` *that has this mean and variance, or else that of* :math:`P_h`; *and if* :math:`V` *is between* :math:`V_a` *and* :math:`V_T`, *that of a law of part 2 that has this mean and variance.*
+- :math:`g` *is no less than each of these: if* :math:`V < V_a`, *the skewness of* :math:`P_h`, *or that of the Weibull with the offset* :math:`x_{(1)}` *and this mean and variance, if there is one (either will do); and if* :math:`V` *is between* :math:`V_a` *and* :math:`V_T`, *that of a law of part 2 that has this mean and variance.*
+
+*And there is at most one answer if* :math:`V < V_T`. *If* :math:`V > V_T` *there is none with an offset of no more than* :math:`a` *if* :math:`g` *is no less than the skewness of a law of part 2 with this mean and variance, and none with an offset of* :math:`a` *or more if* :math:`g` *is no less than one of the
+two numbers named for* :math:`V < V_a`.
 
 *Proof.* *1.* :math:`V_h` strictly falls in :math:`h` from :math:`V_a` to 0, and :math:`k / (k + 2) = V / d^2` gives :math:`k`. If :math:`\gamma \ge a` then :math:`V < V_\gamma` by Theorem 6, so :math:`\gamma < h`; else :math:`\gamma < a < h`. Compare the Weibull, as the law 1, with :math:`P_h`, as the law 2: the slope of the log of the ratio of their densities
 after :math:`h` is :math:`N` of Theorem 2 with :math:`\gamma_2 = h`, :math:`p_2 = k - 1` and :math:`l_2 = 0`. With :math:`t = y / (y + g)` as there
@@ -362,7 +365,10 @@ Weibull is below.
 *The list.* The first is Theorem 6, 3, and the second Theorem 7, 3. In the third :math:`\gamma \le a` goes with :math:`\beta < 1` by Theorem 6, 2, and Theorem 7, 1 says that the mean cube is no less than that with the offset :math:`a`; for :math:`\gamma > a` Theorem 8, 2 does. For the last let there be an answer, with the offset :math:`\gamma < x_{(1)}`. If :math:`\gamma \ge a` or :math:`\beta \ge 1`, and
 :math:`V < V_a`, its skewness is below that of :math:`P_h` by part 1; and below that of the Weibull with the offset :math:`x_{(1)}`, if that has the mean and the variance, by Theorem 7, 2, as :math:`\beta_1 < \beta_2 < 1` is ruled out by Theorem 8, 2. If :math:`\gamma \ge a` then :math:`V < V_a`, by Theorem 6, 1. What is left is :math:`\gamma < a` with :math:`\beta < 1`, so that :math:`V_T < V < V_a` by Theorem 6, or
 with :math:`\beta \ge 1` and :math:`V_a \le V \le V_T`. With :math:`\beta = 1` the law is :math:`T` with :math:`c < 0`, so its mean is before the middle of the window and :math:`V = V_T < V_a`, which is not
-left. So it is part 2. :math:`\blacksquare`
+left. So it is part 2.
+
+*How many.* By Theorem 8 two answers have both shapes below 1 and one offset before :math:`a`, or one has the shape 1 and an offset of no more than :math:`a`. By Theorem 6, 2 is :math:`V \ge V_T` in both. If :math:`V > V_T` an answer with :math:`\gamma \le a` has a shape below 1, so part 2 bounds its skewness; and one with
+:math:`\gamma \ge a` was bounded above. :math:`\blacksquare`
 
 *What the package does.* With one late entry for all units it reads off Theorem 4 whether there is an answer, and looks for that before the entry between two offsets with the skewness on either side, by Theorem 5; that after it is the one of Theorem 4, 4. With another single
 window it does the same up to the start of the window, and looks along the offsets after it if what it found has a shape below 1, or if it found none; and if none is found Theorem 9 says whether that is so. With more than one window it looks along all offsets, to a million standard deviations before the mean: at the starts of the windows, at some offsets

@@ -1,5 +1,5 @@
 """The fit by moments of a Weibull with an offset to units seen through
-windows (``fitters.moments_offset_windows``, Theorems 1 to 5 of
+windows (``fitters.moments_offset_windows``, Theorems 1 to 9 of
 ``docs/proofs/moments_offset_windows.rst``): that a law whose moments the ages
 have is found, that there are as many answers as the page says, and what is
 said where there is none or where no offset can be told."""
@@ -9,7 +9,7 @@ import warnings
 import numpy as np
 import pytest
 from scipy.integrate import quad
-from scipy.optimize import brentq
+from scipy.optimize import brentq, fsolve
 
 import surpyval as sp
 from surpyval.univariate.parametric.fitters import (
@@ -307,3 +307,140 @@ def test_an_offset_with_every_start_past_the_mean_has_none():
         True,
     )
     assert moments._at(seen, 1 / 2.7) == []
+
+
+def _shape_of(density, start, end):
+    """The mean, the variance and the skewness of a law on a window, given
+    its density but for a factor."""
+
+    def part(k, at=0.0):
+        cuts = np.linspace(start, end, 9)
+        return sum(
+            quad(lambda x: (x - at) ** k * density(x), a, b, epsabs=0)[0]
+            for a, b in zip(cuts, cuts[1:])
+        )
+
+    mass = part(0)
+    mean = part(1) / mass
+    var = part(2, mean) / mass
+    return mean, var, part(3, mean) / mass / var**1.5
+
+
+@pytest.mark.parametrize(
+    "start, end", [(-1.5, 2.5), (-2.5, 1.5), (-1.2, 2.2), (-1.3, 9.0)]
+)
+def test_the_limits_in_a_window_with_an_end(start, end):
+    """Theorems 6, 7 and 9: the widest law, and those with the lowest and the
+    highest skewness, against sums of their own."""
+    c, var = moments._even(start, end)
+    mean, own, _ = _shape_of(lambda x: np.exp(c * x), start, end)
+    assert mean == pytest.approx(0, abs=1e-9)
+    assert var == pytest.approx(own, rel=1e-9)
+    # A power of the distance to the start, with the mean 0
+    k = -start / end
+    from_start = end**2 * k / (k + 2)
+    assert moments.widest_of(start, end) == pytest.approx(
+        max(var, from_start), rel=1e-9
+    )
+    if var > 1:
+        low = moments._gumbel(start, end)
+
+        def density(v, x):
+            return np.exp(v[0] * x - np.exp(v[0] * x + v[1]))
+
+        def off(v):
+            one = _shape_of(lambda x: density(v, x), start, end)
+            return [one[0], one[1] - 1]
+
+        v = fsolve(off, [1.0, -0.5], xtol=1e-12)
+        own = _shape_of(lambda x: density(v, x), start, end)
+        assert own[:2] == pytest.approx((0, 1), abs=1e-8) and v[0] > 0
+        assert low == pytest.approx(own[2], abs=1e-7)
+    if var < 1 < from_start:
+        high = moments._power_end(start, end)
+
+        def power(v, x):
+            return (x - start + np.exp(v[0])) ** v[1]
+
+        def over(v):
+            one = _shape_of(lambda x: power(v, x), start, end)
+            return [one[0], one[1] - 1]
+
+        v = fsolve(over, [0.0, -1.0], xtol=1e-12)
+        own = _shape_of(lambda x: power(v, x), start, end)
+        assert own[:2] == pytest.approx((0, 1), abs=1e-8)
+        assert high == pytest.approx(own[2], abs=1e-7)
+
+
+@pytest.mark.parametrize("tl", [0.0, -NONE])
+def test_one_window_with_an_end_is_read_off_the_ages(tl):
+    """Theorem 9 says that there is none, and how many there are, as a look
+    over all offsets does."""
+    rng = np.random.default_rng(2)
+    said = []
+    while len(said) < 25:
+        n = int(rng.integers(4, 30))
+        x = rng.uniform(0, 1) + 10 * rng.weibull(np.exp(rng.uniform(-1, 1)), n)
+        tr = rng.uniform(5, 30)
+        x = x[x < tr]
+        if np.unique(x).size < 4:
+            continue
+        seen = moments.ages_of(
+            x, np.ones(x.size), np.tile([tl, tr], (x.size, 1)), x.min()
+        )
+        with np.errstate(all="ignore"):
+            looked = moments._along(seen)
+        found = moments.answers(seen)
+        known = moments.what_is_known(seen, found[0] if found else None)
+        assert len(found) == len(looked), x
+        assert known.exists is bool(looked), x
+        assert ("just one" in known.why) == (len(looked) == 1), x
+        said.append(known.exists)
+    assert {True, False} == set(said)
+
+
+def test_two_answers_in_a_window_with_an_end():
+    """Theorem 8: two, and no more, with shapes below 1 and offsets on either
+    side of the start of the window."""
+    window = (1.0, 60.0)
+    seen = ages_with_the_moments((-3.0, 8.0, 0.7), [window], [1], part=0.05)
+    seen = seen._replace(first=seen.start[0] + 0.3)
+    before, after = moments.answers(seen)
+    assert before[:3] == pytest.approx((-3.0, 8.0, 0.7), rel=1e-6)
+    assert before.gamma < 1.0 < after.gamma
+    assert 1 > before.beta > 0 and 1 > after.beta > 0
+    mean, two, three = given(*after[:3], *window, center=seen.mean)
+    assert mean == pytest.approx(0, abs=1e-7 * seen.sd)
+    assert two == pytest.approx(seen.sd**2, rel=1e-7)
+    assert three == pytest.approx(seen.skew * seen.sd**3, rel=1e-6)
+    known = moments.what_is_known(seen, before)
+    assert known.exists and "two offset Weibulls have" in known.why
+    # With a first failure nearer the start there is one alone
+    nearer = seen._replace(first=(after.gamma - seen.mean) / seen.sd - 1e-6)
+    (one,) = moments.answers(nearer)
+    assert one[:3] == pytest.approx(before[:3], rel=1e-9)
+    assert "just one" in moments.what_is_known(nearer, one).why
+
+
+@pytest.mark.parametrize(
+    "x, tl, tr, why",
+    [
+        ([10.1, 10.2, 10.3, 19.7, 19.8, 19.9], 10, 20, "has one below 2.887"),
+        ([1, 15, 16, 17, 18, 19], None, 20, "has one below 5.667"),
+        ([11, 12, 13, 15, 17, 18], 10, 20, "by more than 0.216"),
+        ([11, 11.2, 11.3, 11.5, 12, 19], 10, 20, "by less than 0.988"),
+        ([12, 12.1, 12.2, 12.3, 12.5, 19], None, 20, "by less than 1.04"),
+    ],
+)
+def test_it_says_when_there_is_none_in_a_window(x, tl, tr, why):
+    options = {"tr": tr} if tl is None else {"tl": tl, "tr": tr}
+    model, warned = _fit(x, **options)
+    assert "None has them" in warned and why in warned
+    said = model.maximum_check()
+    assert said.status == "none" and why in said.why
+    assert said.theorem.endswith("moments_offset_windows: Theorem 9")
+    # What is given back has the mean of the ages
+    low = -NONE if tl is None else tl
+    start = max(low, model.gamma)
+    mean = given(model.gamma, *model.params, start, tr, center=np.mean(x))[0]
+    assert mean == pytest.approx(0, abs=1e-4)

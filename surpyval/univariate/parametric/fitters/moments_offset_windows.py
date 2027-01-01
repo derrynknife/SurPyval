@@ -1,4 +1,4 @@
-r"""The fit by moments (``how="MOM"``) of a Weibull with an offset to units seen
+"""The fit by moments (``how="MOM"``) of a Weibull with an offset to units seen
 through windows.
 
 The three equations are those of the mean, the spread and the skewness of the
@@ -29,12 +29,13 @@ skewness is between ``S(c)`` and that of a limit: the Gompertz law with this
 ``c`` if it is below 1, and the Lomax law if it is above. So with ``c`` above 1
 both can be: two answers.
 
-*One window with an end* (Theorems 6 and 7). Ages can be spread wider in it than
-any offset Weibull with their mean. If they are not, every one with their mean
-and spread is skewed by more than a Gumbel with them, and by less than the one
-that starts at the first failure, if that has a shape of 1 or more. So that
-there is none can be read off three numbers, for all data but some whose
-Weibulls have a shape below 1.
+*One window with an end* (Theorems 6 to 9). The skewness of the Weibulls with
+the mean and the spread of the ages goes one way in the offset up to the start
+of the window, and rises from there on. So there are two answers at most, one
+on either side, and each is looked for between two offsets. Ages can be spread
+wider than any offset Weibull with their mean, or skewed further to either side
+than any with their mean and spread, and each of the three limits is the number
+of a law that can be worked out: so that there is none is read off the ages.
 
 *Windows of their own.* The offsets are looked along, at the starts of the
 windows, between them, and where the third moment turns. That this finds all
@@ -244,6 +245,10 @@ def _root(seen: Ages, low: _At, high: _At) -> "_At | None":
             optimize.brentq(over, low.s, high.s, xtol=1e-300, rtol=1e-14)
         except (ArithmeticError, RuntimeError):
             return None
+        except ValueError:
+            # (an end with the skewness of the ages but for rounding, which
+            # came out on the other side when it was worked out again)
+            pass
     return min(met, key=lambda each: abs(each.over))
 
 
@@ -281,7 +286,7 @@ def _turn(seen: Ages, a: _At, b: _At, c: _At) -> "_At | None":
 def _edge(seen: Ages, known: _At, none: float) -> _At:
     """The last offset, from ``known`` towards ``none``, that has a Weibull
     with the mean and the spread of the ages."""
-    for _ in range(20):
+    for _ in range(35):
         middle = 0.5 * (known.s + none)
         one = _one_at(seen, middle, known)
         if one is None:
@@ -447,7 +452,7 @@ def widest_of(start: float, end: float) -> float:
     ...     moments_offset_windows as moments,
     ... )
     >>> [round(moments.widest_of(*w), 4) for w in ((-1, 1), (-1, 2), (-2, 1))]
-    [0.3333, 0.8, 0.6528]
+    [0.3333, 0.8, 0.6041]
     """
     if -start < end:
         return np.inf if np.isinf(end) else -start * end**2 / (2 * end - start)
@@ -560,10 +565,9 @@ def is_endless(seen: Ages) -> bool:
     )
 
 
-def _up_to_the_start(seen: Ages, start: float) -> "list[_At]":
-    """The answer with an offset up to ``start``, where the one window of all
-    units starts. (The skewness goes one way there: Theorem 3.)"""
-    far, near = 1.0 / _FAR, -1.0 / start
+def _between(seen: Ages, far: float, near: float) -> "list[_At]":
+    """The answer with an offset between two, given as their ``s``, between
+    which the skewness goes one way."""
     low, high = _at(seen, far), _at(seen, near)
     if not low and not high:
         return []
@@ -588,15 +592,19 @@ def _from_the_entry(seen: Ages) -> "list[_At]":
 
 def _every(seen: Ages) -> "list[_At]":
     start, end = float(seen.start[0]), float(seen.end[0])
-    if seen.share.size > 1 or not -np.inf < start < seen.first:
+    if seen.share.size > 1:
         return _along(seen)
-    found = _up_to_the_start(seen, start)
+    # (the skewness goes one way up to the start of the window, by Theorem 7,
+    # and one way after it, by Theorem 8)
+    if not np.isfinite(start):
+        return _between(seen, 1.0 / _FAR, _last(seen))
+    found = _between(seen, 1.0 / _FAR, -1.0 / start)
     if found and found[0].shape >= 1.0:
         # (the only one: Theorem 3)
         return found
     if np.isinf(end):
         return found + _from_the_entry(seen)
-    return found + _along(seen, -1.0 / start)
+    return found + _between(seen, -1.0 / start, _last(seen))
 
 
 def answers(seen: Ages) -> "list[Offset]":
@@ -738,31 +746,117 @@ def _of_one_entry(seen: Ages) -> Known:
     return Known(False, _skewed(seen, f"more than {low:.3g}"), 4)
 
 
+def _power_end(start: float, end: float) -> "float | None":
+    """The skewness of the law on the window whose density is a power of the
+    distance to a place before it, with the mean 0 and the variance 1
+    (Theorem 9, 2); ``None`` if none was found."""
+
+    def law(s: float) -> "tuple[plain.Windows, plain.Widest]":
+        window = plain.Windows(
+            np.array([1.0 + s * start]),
+            np.array([1.0 + s * end]),
+            np.ones(1),
+            s**2,
+            1.0,
+            True,
+            False,
+        )
+        return window, plain.widest(window)
+
+    def over(log: float) -> float:
+        s = math.exp(log)
+        return law(s)[1].spread / s**2 - 1.0
+
+    with np.errstate(all="ignore"):
+        low, high = math.log(1.0 / _FAR), math.log(-1.0 / start) - 1e-12
+        if not over(low) * over(high) < 0:
+            return None
+        s = math.exp(optimize.brentq(over, low, high, xtol=1e-13))
+        window, widest = law(s)
+        if widest.power is None or not np.isfinite(widest.power):
+            return None
+        logs, weight = plain._power_nodes(window, widest.power)
+        return float(((np.expm1(logs) / s) ** 3 * weight).sum())
+
+
+class _Most(NamedTuple):
+    """Numbers that the skewness is below of every offset Weibull with the
+    mean and the spread of the ages and an offset before the start of the
+    window, and of those with one after it (Theorem 9). ``-inf`` where there
+    is none, and ``inf`` where no number was found."""
+
+    before: float
+    after: float
+
+
+def _most_skewed(seen: Ages, start: float, end: float, even: float) -> _Most:
+    from_start = end**2
+    if np.isfinite(start):
+        from_start *= start / (start - 2.0 * end)
+    if min(abs(from_start - 1.0), abs(even - 1.0)) <= _TOLD:
+        return _Most(np.inf, np.inf)
+    before = after = -np.inf
+    if from_start > 1.0:
+        k = 2.0 / (end**2 - 1.0)
+        after = 2.0 * (1.0 - k) / (k + 3.0) * math.sqrt((k + 2.0) / k)
+        with np.errstate(all="ignore"):
+            last = _at(seen, _last(seen))
+        if last:
+            after = min(after, seen.skew + last[0].over)
+        before = after if even > 1.0 else before
+    if (from_start > 1.0) != (even > 1.0):
+        most = _power_end(start, end)
+        before = np.inf if most is None else most
+    return _Most(before, after)
+
+
 def _none_of_one_window(seen: Ages) -> "Known | None":
     """That no offset Weibull has the moments of ages whose one window has an
-    end, by Theorems 6 and 7; ``None`` where these do not say it."""
+    end, by Theorem 9; ``None`` where that does not say it."""
     start, end = float(seen.start[0]), float(seen.end[0])
-    most = widest_of(start, end)
-    if most <= 1.0 - _TOLD:
+    widest = widest_of(start, end)
+    if widest <= 1.0 - _TOLD:
         return Known(
             False,
             f"the ages have a standard deviation of {seen.sd:.4g}, and every "
             "offset Weibull with their mean in the window has one below "
-            f"{seen.sd * math.sqrt(most):.4g}",
-            6,
+            f"{seen.sd * math.sqrt(widest):.4g}",
+            9,
         )
-    near = _TOLD * (1.0 + abs(seen.skew))
+    near = 10 * _TOLD * (1.0 + abs(seen.skew))
+    even = _even(start, end)[1]
     least = None
-    if _even(start, end)[1] > 1.0 + _TOLD:
+    if even > 1.0 + _TOLD:
         least = _gumbel(start, end)
+    elif even < 1.0 - _TOLD:
+        with np.errstate(all="ignore"):
+            first = _at(seen, -1.0 / start)
+        least = seen.skew + first[0].over if first else None
     if least is not None and seen.skew < least - near:
-        return Known(False, _skewed(seen, f"more than {least:.3g}"), 7)
-    with np.errstate(all="ignore"):
-        last = _at(seen, _last(seen))
-    if last and last[0].shape >= 1.0 and last[0].over < -near:
-        top = seen.skew + last[0].over
-        return Known(False, _skewed(seen, f"less than {top:.3g}"), 7)
+        return Known(False, _skewed(seen, f"more than {least:.3g}"), 9)
+    most = max(_most_skewed(seen, start, end, even))
+    if seen.skew > most + near:
+        return Known(False, _skewed(seen, f"less than {most:.3g}"), 9)
     return None
+
+
+def _how_many_in_one_window(seen: Ages) -> "int | None":
+    """How many offset Weibulls have the moments of ages whose one window has
+    an end, if that is known, for ages that some has them of."""
+    start, end = float(seen.start[0]), float(seen.end[0])
+    even = _even(start, end)[1]
+    if even > 1.0 + _TOLD:
+        # (two would both have a shape below 1, and one an offset before the
+        # start: then the ages are spread wider than that, by Theorem 6)
+        return 1
+    found = answers(seen)
+    if len(found) != 1:
+        return len(found) or None
+    most = _most_skewed(seen, start, end, even)
+    there = seen.mean + start * seen.sd
+    other = most.after if found[0].gamma < there else most.before
+    near = 10 * _TOLD * (1.0 + abs(seen.skew))
+    return 1 if seen.skew > other + near else None
 
 
 def what_is_known(seen: Ages, found: "Offset | None" = None) -> Known:
@@ -796,4 +890,10 @@ def what_is_known(seen: Ages, found: "Offset | None" = None) -> Known:
     why = "has the mean, the spread and the skewness of the ages"
     if alone and found.beta >= 1.0:
         return Known(True, f"just one offset Weibull {why}", 3)
+    many = _how_many_in_one_window(seen) if alone else None
+    if many == 1:
+        return Known(True, f"just one offset Weibull {why}", 9)
+    if many == 2:
+        why = why.replace("has", "have")
+        return Known(True, f"two offset Weibulls {why}", 8)
     return Known(True, f"an offset Weibull {why}", 5)

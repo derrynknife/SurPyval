@@ -3927,13 +3927,37 @@ Other measures
      - At the fit, *argued* (Where the likelihood's fit is shown to be the best)
      - ``univariate/parametric/fitters/mom.py``
    * - Weibull, LogNormal, LogLogistic, Gamma, Exponential, Rayleigh, with ``how="MOM"`` and an offset
-     - Failures
+     - Failures, without windows
      - MOM
      - Exact condition, *worked out, not checked by Lean*: :doc:`Theorem 5 </proofs/other_measures>`
      - One, *worked out, not checked by Lean*: :doc:`Theorem 5 </proofs/other_measures>`
      - Open
      - At the fit, *argued* (Where the moments have a member)
      - ``univariate/parametric/fitters/moments_proof.py``
+   * - Weibull, with ``how="MOM"``, an offset and one late entry
+     - Failures, with one late entry for all the units, no end and no parameter held
+     - MOM
+     - Exact condition, *worked out, not checked by Lean*: :doc:`Theorem 4 </proofs/moments_offset_windows>`
+     - At most 2, but for ages with the moments of an Exponential, which are refused, *worked out, not checked by Lean*: :doc:`Theorem 8 </proofs/moments_offset_windows>`
+     - Open
+     - At the fit, *argued*
+     - ``univariate/parametric/fitters/moments_offset_windows.py``, :doc:`Parametric Estimation`
+   * - Weibull, with ``how="MOM"``, an offset and one window with an end
+     - Failures, with one right truncation for all the units, and one late entry for all or none, and no parameter held
+     - MOM
+     - None on some data, *worked out, not checked by Lean*: :doc:`Theorem 9 </proofs/moments_offset_windows>`
+     - At most 2, but for ages with the moments of an Exponential, which are refused, *worked out, not checked by Lean*: :doc:`Theorem 8 </proofs/moments_offset_windows>`
+     - Open
+     - At the fit, *argued* (Where an offset was found with the moments)
+     - ``univariate/parametric/fitters/moments_offset_windows.py``, :doc:`Parametric Estimation`
+   * - Weibull, with ``how="MOM"``, an offset and windows of their own
+     - Failures, with a window of its own for each unit, and no parameter held
+     - MOM
+     - Open
+     - Open
+     - Open
+     - At the fit, *argued* (Where an offset was found with the moments)
+     - ``univariate/parametric/fitters/moments_offset_windows.py``, :doc:`Parametric Estimation`
    * - The other fits with ``how="MOM"``
      - Other families, also in windows, and a fixed parameter; and a Weibull where one window lies inside another (that there is an answer is mostly known)
      - MOM
@@ -4256,11 +4280,21 @@ Other measures
   - *Just enough:* ``sp.Normal.fit([3, 5, 6, 7, 9], how="MOM", tl=2, tr=10)``
   - *Just short:* ``sp.Normal.fit([2.1, 3, 6, 9, 9.9], how="MOM", tl=2, tr=10)``
 
-- **Weibull, LogNormal, LogLogistic, Gamma, Exponential, Rayleigh, with how="MOM" and an offset** (Failures)
+- **Weibull, LogNormal, LogLogistic, Gamma, Exponential, Rayleigh, with how="MOM" and an offset** (Failures, without windows)
 
   - *Exactly when:* (*worked out, not checked by Lean*: :doc:`Theorem 5 </proofs/other_measures>`) The skewness of the ages is above 0 (above -1.1395 for the Weibull; any for the Exponential and the Rayleigh), and the one member with their moments starts before the first failure.
   - *Just enough:* ``sp.Gamma.fit([10, 11, 13, 17, 27.5, 48], how="MOM", offset=True)``
   - *Just short:* ``sp.Gamma.fit([10, 14, 16, 17, 17.5, 18], how="MOM", offset=True)``
+
+- **Weibull, with how="MOM", an offset and one late entry** (Failures, with one late entry for all the units, no end and no parameter held)
+
+  - *Exactly when:* (*worked out, not checked by Lean*: :doc:`Theorem 4 </proofs/moments_offset_windows>`) Two numbers of the time since the entry decide: its standard deviation over its mean, and its skewness. An offset Weibull that starts before the entry has the moments if the skewness is between that of the Weibull that starts at the entry with the same first number and that of a limit with it: a Gumbel law seen from some age on if the first number is below 1, and a Lomax law if it is above. One that starts at the entry or later has them if the skewness is no less than that of the Weibull that starts at the entry, and the offset that this gives is before the first failure. One of the two has to be so. Ages with the moments of an Exponential fit every offset before the entry, and are refused.
+  - *Just enough:* ``sp.Weibull.fit([12, 13, 15, 16, 17, 20], how="MOM", tl=10, offset=True)``
+  - *Just short:* ``sp.Weibull.fit([14, 19, 20, 21, 22], how="MOM", tl=10, offset=True)``
+
+- **Weibull, with how="MOM", an offset and one window with an end** (Failures, with one right truncation for all the units, and one late entry for all or none, and no parameter held)
+
+  - *There is none where:* (*worked out, not checked by Lean*: :doc:`Theorem 9 </proofs/moments_offset_windows>`) The ages are spread wider than in any offset Weibull with their mean, or skewed further to one side than in any with their mean and spread: the widest law, the Gumbel law and the power laws in the window give the three numbers.
 
 - **The other fits with how="MOM"** (Other families, also in windows, and a fixed parameter; and a Weibull where one window lies inside another (that there is an answer is mostly known))
 
