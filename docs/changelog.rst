@@ -6,6 +6,17 @@ v0.38 (unreleased)
 
 **New.**
 
+- **Every peak of a mixture: MixtureModel.fit(..., solve=True).** A mixture's likelihood has
+  several peaks, and the usual fit, which stays as it was, ends at one of them. With
+  ``solve=True`` the search climbs from many starts and ``model.solution.compare()`` lists every
+  peak that it found, with its parameters, its likelihood beside the fit's, and the number of
+  failures that its smallest component rests on. The fit is the highest peak each of whose
+  components rests on as many failures as it has numbers of its own, three for a Weibull: a
+  higher one that closes on two failures close together is listed, and not taken.
+  ``model.solution.pick(k)`` gives the model at any of them. There is no limit on the shapes, and
+  nothing is said of peaks that were not found. Two components of a Weibull, Gumbel, GumbelLEV,
+  Normal, LogNormal, Logistic or LogLogistic take about a second or less, with any censoring and
+  truncation; another distribution takes some seconds. See :doc:`univariate/mixture`.
 - ``model.solution.bounds(on, at=, alpha_ci=)`` lists **every range of values that a
   likelihood-ratio test keeps** for a ``Weibull`` on truncated data. The likelihood can
   have more than one peak there, and the values that the data do not rule out can then

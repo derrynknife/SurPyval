@@ -29,7 +29,6 @@ from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
 from . import _mixture_search as searching
 from ._optima import ages_of, number_of
-from .fitters.concave import family_of
 
 if TYPE_CHECKING:
     import pandas as pd
