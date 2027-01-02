@@ -243,6 +243,14 @@ class Target:
                     out[i] = -np.inf
         return np.where(np.isnan(out), -np.inf, out)
 
+    def log_lik_of_draws(self, theta: npt.NDArray) -> npt.NDArray:
+        """:meth:`log_lik` at the points of the Laplace approximation: its
+        draws, and those its curvature is measured from, once the peak is
+        found. The default is :meth:`log_lik`; a family that can take many
+        points together only to rounding overrides this one, so that the
+        search for the peak goes the way it did."""
+        return self.log_lik(theta)
+
     def log_lik_gradient(self, theta: npt.NDArray) -> npt.NDArray | None:
         """The gradient of the log-likelihood at one full parameter
         vector, for the search for the posterior's peak, or ``None`` (the

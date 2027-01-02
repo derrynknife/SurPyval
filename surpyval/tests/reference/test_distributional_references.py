@@ -715,7 +715,9 @@ def _printed(value, digits=4):
 def test_pet_film_matches_the_published_fits():
     assert len(PET_TIMES) == 44 and sum(PET_CENSORED) == 3
     b = _pet([0])
-    assert b.maximum == "not proven"
+    # (covariates on the spread too: by proofs/additive_distributional)
+    assert b.maximum == "verified"
+    assert "Theorems D2, D4 and D5" in b.maximum_check().theorem
     assert b.parameter_names == [
         "alpha",
         "beta",

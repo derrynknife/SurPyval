@@ -71,7 +71,27 @@ def test_a_mixture_with_nothing_in_the_window_is_the_floor(name, kind):
     data = BINS if kind == "bins" else {"x": EDGES[1:], "n": n, "tl": 21.32}
     model = _model(getattr(sp, name), data)
     w, params = np.array([0.4, 0.6]), np.array(FAR[name])
-    assert model.neg_ll_of(w, params) == pytest.approx(-LOG_FLOOR * n.sum())
+    # The first bin starts at the entry, 21.32, and a unit running there is as
+    # good as sure to fail in it: its chance is 1 - exp(-R) with R the rise of
+    # the cumulative hazard from 21.32 to 51.97. With 50 digits R is at least
+    # 2.7e69 for the Weibulls here, 3.4e20 for the LogNormals and 5.9e13 for
+    # the Gammas, so the log of the chance is 0 and not the floor. (To the
+    # start of any other bin next to nothing gets.)
+    unexplained = n[1:].sum() if kind == "bins" else n.sum()
+    assert model.neg_ll_of(w, params) == pytest.approx(
+        -LOG_FLOOR * unexplained
+    )
+
+
+@pytest.mark.parametrize("mean", [-1e10, -1e19])
+def test_lives_that_no_component_explains_are_not_likely(mean):
+    """The density and the survival to the entry were two numbers of 1e38,
+    and what was left of their difference a log-likelihood of 1e26."""
+    x = np.array([17.0, 20.0, 26.0, 40.0])
+    model = _model(sp.Normal, {"x": x, "tl": 16.0})
+    params = np.array([[mean, 0.1], [1.1 * mean, 0.1]])
+    ours = model.neg_ll_of(np.array([0.5, 0.5]), params)
+    assert ours == pytest.approx(-LOG_FLOOR * 4)
 
 
 def test_a_mixture_that_explains_a_life_is_as_it_was():

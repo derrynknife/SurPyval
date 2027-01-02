@@ -51,6 +51,17 @@ _LEAST_STEEPER = 1.3
 #: How near each barrier's maximum is found (:func:`_newton`).
 _CENTRED = 1e-5
 _ROUNDING = 1e-2
+#: How near the conditions of a greatest are met by a point taken for one
+#: (:meth:`LinearRegion._touching`), the steps to it, and the limits taken up.
+_MET = 1e-11
+_STEPS = 25
+_TAKEN = 4
+#: The rise of the log-likelihood that a step promises below which its greatest
+#: is reached, and what is added to a curvature that can be 0, as a share.
+_STILL = 1e-11
+_STRAIGHT = 1e-14
+#: How near a limit, in standard errors, an estimate is on it.
+_ON = 1e-5
 #: The most of the room to a limit that one step takes.
 _ROOM = 0.9
 #: How far above its least the log-likelihood is, at the estimate, in a region
@@ -446,8 +457,7 @@ class LinearRegion:
         ``unit``; ``None`` where the search does not get near it. ``also`` is
         a row ``a`` for which ``a'theta`` is not to be negative either."""
         drop = self.drop(crit)
-        v = self._begin(crit, also)
-        if v is None or not (np.isfinite(unit) and unit > 0):
+        if not (np.isfinite(unit) and unit > 0):
             return None
         rows, offset = self.limits
         if also is not None:
@@ -457,6 +467,12 @@ class LinearRegion:
             if length > 0:
                 rows = np.vstack([rows, also[self.free] / length])
                 offset = np.append(offset, float(also @ held) / length)
+        touching = self._touching(value, unit, drop, rows, offset)
+        if touching is not None:
+            return touching, _TOLERANCE
+        v = self._begin(crit, also)
+        if v is None:
+            return None
 
         def barrier(v: npt.NDArray, steep: float) -> tuple:
             gap = rows @ v + offset
@@ -488,9 +504,264 @@ class LinearRegion:
 
         return _by_barriers(barrier, v, len(rows) + 1)
 
-    def settle(self) -> bool:
+    def _touching(
+        self,
+        value: Callable[[npt.NDArray], tuple],
+        unit: float,
+        drop: float,
+        rows: npt.NDArray,
+        offset: npt.NDArray,
+    ) -> npt.NDArray | None:
+        """The point :meth:`_climb` looks for, where the edge of the region
+        touches a level of the function, by Newton's method on the conditions
+        of a greatest: ``None`` where it does not come to meet them.
+
+        With ``l(v)`` the room the log-likelihood leaves (concave), and
+        ``g_i(v) >= 0`` the limits (linear), a point of the region with ``f'
+        + m l' + sum n_i g_i' = 0``, no multiplier below 0, and ``m l = n_i
+        g_i = 0``, is where the concave ``f`` is greatest: at any other ``u``
+        of the region ``f(u) - f(v) <= f'(v)(u - v) = -m l'(v)(u - v) - sum
+        n_i g_i'(u - v) <= -m l(u) - sum n_i g_i(u) <= 0``. So nothing rests
+        on where the steps began, or how they went. (Of a function that is
+        not concave these conditions say nothing: the greatest mean, whose
+        log is convex, is looked for by :class:`Edge`, each point of which is
+        the furthest in a direction, a linear function's.) What rounding
+        leaves of the sum is a slope added to that of ``f``, ``_MET`` of it
+        (and ``_TOLERANCE`` where the steps get no nearer).
+
+        The steps are taken in units of the likelihood's curvature at the
+        estimate, in which the region is about a ball."""
+        about = self.estimate[self.free]
+        if not drop > _POINT:
+            return None
+        with np.errstate(all="ignore"):
+            _, _, bend = self._above(about)
+            f, a, _ = value(about)
+            if not np.all(np.isfinite(bend)) or bend.shape[0] < about.size:
+                return None
+            root = np.linalg.qr(bend, mode="r")
+            try:
+                scale = np.linalg.inv(root)
+            except np.linalg.LinAlgError:
+                return None
+            a = a @ scale
+            size = float(np.linalg.norm(a))
+            if not (np.isfinite(size) and size > 0):
+                return None
+            # (an estimate on a limit has the likelihood rise past it: the
+            # steps begin along those, and leave the ones that hold nothing)
+            across = rows @ scale
+            wide = np.linalg.norm(across, axis=1)
+            across = across / wide[:, None]
+            near = (rows @ about + offset) / wide
+            on: list[int] = []
+            for k in np.argsort(near):
+                if not near[k] < _ON:
+                    break
+                if _new_to(across[on], across[k]):
+                    on.append(int(k))
+            if len(on) >= about.size:
+                return None
+            if on:
+                q, _ = np.linalg.qr(across[on].T)
+                a = a - q @ (q.T @ a)
+                if not np.linalg.norm(a) > _ON * size:
+                    return None
+                size = float(np.linalg.norm(a))
+            y = np.sqrt(2 * drop) * a / size
+            m, n = np.nan, np.zeros(len(on))
+            for _ in range(_TAKEN + len(on)):
+                met = self._meet(
+                    value, drop, (scale, rows, offset, on), y, m, n
+                )
+                if met is None:
+                    return None
+                y, m, n = met
+                v = about + scale @ y
+                gap = rows @ v + offset
+                gap[on] = 0.0
+                if gap.min(initial=np.inf) < 0:
+                    k = int(np.argmin(gap / wide))
+                    if not _new_to(across[on], across[k]):
+                        # (next to one that is on: in its place)
+                        same = int(np.argmax(across[on] @ across[k]))
+                        on, n = [*on], np.delete(n, same)
+                        del on[same]
+                    on, n = [*on, k], np.append(n, 0.0)
+                elif np.all(n >= 0):
+                    return v
+                else:
+                    out = int(np.argmin(n))
+                    on = [k for at, k in enumerate(on) if at != out]
+                    n = np.delete(n, out)
+        return None
+
+    def _meet(
+        self,
+        value: Callable[[npt.NDArray], tuple],
+        drop: float,
+        to: tuple[npt.NDArray, npt.NDArray, npt.NDArray, list[int]],
+        y: npt.NDArray,
+        m: float,
+        n: npt.NDArray,
+    ) -> tuple[npt.NDArray, float, npt.NDArray] | None:
+        """Where the edge touches a level of the function with the limits
+        ``on`` met (:meth:`_touching`), and the multipliers there, by steps
+        from ``y``, ``m`` and ``n``; ``None`` where they do not settle."""
+        scale, rows, offset, on = to
+        about = self.estimate[self.free]
+        held = rows[on] @ scale
+        k, more = y.size, len(on)
+        before, last = np.zeros(k), np.inf
+
+        def at(y: npt.NDArray) -> tuple | None:
+            v = about + scale @ y
+            left, slope, bend = self._above(v)
+            if not np.isfinite(left):
+                return None
+            f, f_slope, f_bend = value(v)
+            if not np.isfinite(f):
+                return None
+            gap = rows[on] @ v + offset[on]
+            return (
+                left + drop,
+                slope @ scale,
+                bend @ scale,
+                f_slope @ scale,
+                f_bend @ scale,
+                gap,
+            )
+
+        for _ in range(_STEPS):
+            now = at(y)
+            for _ in range(30):
+                if now is not None and now[0] > -4 * drop:
+                    break
+                y = 0.5 * (before + y)
+                now = at(y)
+            if now is None:
+                return None
+            left, slope, bend, a, a_bend, gap = now
+            size = float(np.linalg.norm(a))
+            if np.isnan(m):
+                m = float(np.linalg.norm(a) / np.linalg.norm(slope))
+            off = a + m * slope + n @ held
+            short = max(
+                np.linalg.norm(off) / size,
+                abs(left) / drop,
+                np.max(np.abs(gap) / np.linalg.norm(held, axis=1), initial=0),
+            )
+            if short <= _MET or (short <= _TOLERANCE and short > last / 4):
+                return (y, m, n) if m > 0 else None
+            last = short
+            full = np.zeros((k + 1 + more, k + 1 + more))
+            full[:k, :k] = -(a_bend.T @ a_bend) - m * (bend.T @ bend)
+            full[:k, k] = full[k, :k] = slope
+            full[:k, k + 1 :] = held.T
+            full[k + 1 :, :k] = held
+            try:
+                step = np.linalg.solve(full, -np.r_[off, left, gap])
+            except np.linalg.LinAlgError:
+                return None
+            if not np.all(np.isfinite(step)):
+                return None
+            before, y = y, y + step[:k]
+            m, n = max(m + step[k], 0.1 * m), n + step[k + 1 :]
+        return None
+
+    def _along_limits(self, start: npt.NDArray) -> npt.NDArray | None:
+        """Where the log-likelihood is greatest inside the support, from
+        ``start`` inside it: by Newton's steps, each cut short at the first
+        limit it meets, which is then kept to until the likelihood would rise
+        away from it. ``None`` where they do not settle. It is concave, and
+        the limits linear: where its slope is a sum of those of the limits it
+        is at, less their sign, none of its shares below 0, there is no
+        higher.
+
+        How near that is, is read from the slope: by how much it says that a
+        step along the limits would raise the likelihood. The length of a
+        step says nothing where the likelihood is all but straight."""
+        rows, offset = self.limits
+        own = np.vstack([self.failed[0], self.ended[0]])
+        own_offset = np.r_[self.failed[1], self.ended[1]]
+        on: list[int] = []
+        v, (now, slope, bend) = start, self.log_likelihood(start)
+        worst = now
+        with np.errstate(all="ignore"):
+            for _ in range(2 * _STEPS):
+                # (in units in which each moves the likelihood by about 1: by
+                # its curvature, or by its slope where that is next to none)
+                size = 1.0 / np.maximum(
+                    np.linalg.norm(bend, axis=0), np.abs(slope)
+                )
+                if not np.all(np.isfinite(size)):
+                    return None
+                held, uphill = rows[on] * size, slope * size
+                wide = np.linalg.norm(held, axis=1)
+                q, r = np.linalg.qr((held / wide[:, None]).T, mode="complete")
+                free = q[:, len(on) :]
+                # Only along the limits that it is at: it stays on them
+                over = bend * size @ free
+                curved = over.T @ over + _STRAIGHT * np.eye(free.shape[1])
+                along = np.linalg.solve(curved, free.T @ uphill)
+                rise = float(along @ (free.T @ uphill))
+                step = free @ along * size
+                if not (np.isfinite(rise) and np.all(np.isfinite(step))):
+                    return None
+                if rise < _STILL:
+                    shares = np.linalg.solve(
+                        r[: len(on)], -(q[:, : len(on)].T @ uphill)
+                    )
+                    least = -1e-12 * np.linalg.norm(uphill)
+                    if on and shares.min() < least:
+                        del on[int(np.argmin(shares))]
+                        continue
+                    # (just inside those that it is at, at a loss of no more
+                    # than that share of what it is above the start)
+                    inside = min(1e-12, 1e-11 / max(now - worst, 1e-300))
+                    end = v + inside * (start - v)
+                    if np.any(rows @ end + offset < 0):
+                        return None
+                    # (and that is all: no place inside is higher than the end
+                    # by more than the shares times the room left to each)
+                    left = float(
+                        shares @ ((rows[on] @ end + offset[on]) / wide)
+                    )
+                    level = self.log_likelihood(end)[0]
+                    near = left <= _TOLERANCE and level >= now - _TOLERANCE
+                    return end if near else None
+                falls, room = rows @ step, rows @ v + offset
+                falls[on] = 0.0
+                to = np.where(falls < 0, np.maximum(room, 0) / -falls, np.inf)
+                first = int(np.argmin(to)) if to.size else 0
+                t = min(1.0, float(to[first])) if to.size else 1.0
+                if t < 1 and _new_to(rows[on], rows[first]):
+                    then = self.log_likelihood(v + t * step)
+                    # (not at a failure's own: the likelihood is 0 there)
+                    clear = np.all(
+                        own @ (v + t * step) + own_offset
+                        > (1 - _ROOM) ** 2 * (own @ v + own_offset)
+                    )
+                    if clear and then[0] >= now:
+                        v, on = v + t * step, [*on, first]
+                        now, slope, bend = then
+                        continue
+                t *= 1.0 if t == 1 else _ROOM
+                then = self.log_likelihood(v + t * step)
+                while not then[0] >= now:
+                    t /= 2
+                    if t < 1e-6:
+                        return None
+                    then = self.log_likelihood(v + t * step)
+                v = v + t * step
+                now, slope, bend = then
+        return None
+
+    def settle(self, quick: bool = False) -> bool:
         """Put the estimate where the likelihood is greatest over the free
-        parameters inside the support, and whether that was found."""
+        parameters inside the support, and whether that was found. ``quick``
+        tries :meth:`_along_limits` first: only the slices of a search ask
+        for it, so that no fit changes with it."""
         rows, offset = self.limits
 
         def barrier(v: npt.NDArray, steep: float) -> tuple:
@@ -508,6 +779,11 @@ class LinearRegion:
 
         if self.start is None:
             return False
+        if quick:
+            v = self._along_limits(self.start)
+            if v is not None:
+                self.estimate[self.free] = v
+                return True
         found = _by_barriers(barrier, self.start, len(rows))
         if found is None:
             return False
@@ -553,6 +829,9 @@ class LinearRegion:
         if not np.all(np.isfinite(to)):
             return None, False
         about, unit = self.estimate[self.free], self._unit(to, crit)
+        if unit == 0:
+            # (two directions that cancel: it is the same all over the region)
+            return self.estimate, False
         flat = np.zeros((0, to.size))
         found = self._climb(
             lambda v: (float(to @ (v - about)), to, flat), unit, crit, also
@@ -873,6 +1152,9 @@ class Edge:
     there is no lower (the function is above its tangent, which rises), so the
     steps from one to the next climb to where they stay. They are taken from
     points all along the edge, as there can be a highest about more than one.
+    (That the highest of all is climbed to from one of those points is not
+    proven: a convex function can have more tops than are looked about. It is
+    tested beside a look all round the edge.)
     ``also`` is as :meth:`LinearRegion.furthest`'s."""
 
     def __init__(
@@ -968,6 +1250,14 @@ def finite(value: float) -> float:
 
 def _key(a: npt.NDArray, crit: float, also: npt.NDArray | None) -> tuple:
     return a.tobytes(), float(crit), b"" if also is None else also.tobytes()
+
+
+def _new_to(rows: npt.NDArray, row: npt.NDArray) -> bool:
+    """Whether the ``row``, of length 1, is well off what ``rows`` span."""
+    if not len(rows):
+        return True
+    q, _ = np.linalg.qr(rows.T)
+    return bool(np.linalg.norm(row - q @ (q.T @ row)) > 1e-4)
 
 
 def _by_barriers(

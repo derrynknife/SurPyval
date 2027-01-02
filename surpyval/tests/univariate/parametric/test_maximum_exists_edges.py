@@ -6,7 +6,6 @@ As ``test_maximum_exists``: compared with a direct search of likelihoods
 written by hand, and with exact arithmetic where there is a formula.
 """
 
-import re
 import warnings
 from fractions import Fraction
 
@@ -22,6 +21,7 @@ from surpyval.univariate.parametric._edge_laws import (
     poisson_law,
 )
 from surpyval.univariate.parametric._maximum_exists import (
+    Answer,
     failure_ranges,
     limit_to_beat,
     read_data,
@@ -31,12 +31,17 @@ from surpyval.univariate.parametric.distributions.lognormal import (
 )
 from surpyval.utils.no_maximum import (
     PASSED_CHECKS,
-    BootstrapRefitWarning,
     NoFiniteMaximumError,
     quiet_maximum_warnings,
 )
 
-from ._direct_search import as_fit_data, direct_search, small_cases
+from ._direct_search import (
+    _bisect,
+    _share,
+    as_fit_data,
+    direct_search,
+    small_cases,
+)
 
 
 def _reader_and_fit(family):
@@ -111,10 +116,8 @@ def test_two_stages_have_a_maximum_wherever_a_unit_failed():
     ]
     assert len(cases) == 64
     for rows in cases:
-        assert read_data(dist, sp.SurpyvalData(**as_fit_data(rows))) == (
-            None,
-            None,
-        )
+        data = sp.SurpyvalData(**as_fit_data(rows))
+        assert read_data(dist, data) == Answer()
         exists, best = direct_search("Hypoexponential", rows)
         assert exists, rows
         model, _ = _fit(fit, **as_fit_data(rows))
@@ -280,11 +283,12 @@ def test_data_with_no_maximum_are_refused_naming_the_simpler_law(
             [0.0722, 0.0071],
             -2.248601,
         ),
-        # And a fall from it (-48.183980)
+        # And a fall from it (-48.183980). (The maximum at 40 digits, to
+        # which a search stopped 1e-7 short at b = 18.0498.)
         (
             "BetaGeometric",
             dict(x=[1, 4, 2, 40], c=[-1, -1, 1, 1], n=[5, 6, 317, 1]),
-            [0.3069, 18.0498],
+            [0.3072, 18.0698],
             -48.051021,
         ),
         # No rise from the Geometric (-15.448)
@@ -326,35 +330,37 @@ def test_a_fit_no_better_than_a_simpler_law_is_not_a_maximum(family, data):
 
 
 @pytest.mark.parametrize(
-    "family, x, says, method, bound",
+    "family, x, method, bound",
     [
         # No events in ten units: mu is at most chi2(0.975; 2) / 20
-        ("Poisson", 0, "mass at 0 .mu falling to 0", "exact", 0.368888),
+        ("Poisson", 0, "exact", 0.368888),
+        # and by the likelihood ratio at most chi2(0.95; 1) / 20
+        ("Poisson", 0, "lr", 0.192073),
         # p is at least exp(-chi2(0.95; 1) / 20)
-        ("Geometric", 1, "mass at 1 .p rising to 1", "lr", 0.825247),
+        ("Geometric", 1, "lr", 0.825247),
     ],
 )
-def test_counts_at_the_first_value_are_fitted_at_their_limit(
-    family, x, says, method, bound
+def test_counts_at_the_first_value_have_their_maximum_at_the_end(
+    family, x, method, bound
 ):
-    # They came back "verified". The estimate stands for a limit, and the
+    # The end is a law of the family, under which the data are certain. The
     # bound on the other side is right
     model, caught = _fit(getattr(sp, family).fit, x=[x] * 10)
-    assert model.maximum == "no finite maximum"
-    assert len(caught) == 1 and re.search(says, caught[0])
-    assert model.params[0] == pytest.approx(x, abs=1e-5)
-    name = model.dist.parameter_names[0]
-    assert f"param_cb({name!r}, method={method!r})" in caught[0]
-    interval = model.param_cb(name, method=method)
+    assert model.maximum == "verified" and caught == []
+    assert model.params.tolist() == [x]
+    interval = model.param_cb(model.dist.parameter_names[0], method=method)
+    assert interval[x] == x
     assert interval[1 - x] == pytest.approx(bound, rel=1e-5)
 
 
 @pytest.mark.parametrize("family, x", [("Poisson", 0), ("Geometric", 1)])
 def test_a_bootstrap_of_counts_keeps_the_end_at_the_first_value(family, x):
     # A third of the resamples hold the first value alone. Left out, the
-    # bound stopped at the estimate, 0.2 for the Poisson
+    # bound stopped at the estimate, 0.2 for the Poisson. They are fits like
+    # the others, with the parameter at its end
     model = getattr(sp, family).fit([x, x, x, x, x + 1])
-    with pytest.warns(BootstrapRefitWarning, match="no finite maximum"):
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
         interval = model.param_cb(
             model.dist.parameter_names[0],
             method="bootstrap",
@@ -426,13 +432,13 @@ def test_a_fit_with_an_option_is_not_read(family, options):
     assert read_data(getattr(sp, family), data, **options) is None
 
 
-@pytest.mark.parametrize(
-    "stages, data",
-    [(3, dict(x=[3, 8], c=[0, 1])), (2, dict(x=[[1, 3], [8, 8]], c=[2, 1]))],
-)
-def test_other_hypoexponential_fits_keep_the_count(stages, data):
+def test_three_stages_keep_the_count_and_two_do_not():
+    # (three have a maximum where some are above the best two, which only a
+    # search can say)
     with pytest.raises(NoFiniteMaximumError, match="distinct non-right"):
-        sp.Hypoexponential.fit(**data, stages=stages)
+        sp.Hypoexponential.fit(x=[3, 8], c=[0, 1], stages=3)
+    two = sp.Hypoexponential.fit(x=[[1, 3], [8, 8]], c=[2, 1], stages=2)
+    assert two.maximum == "verified"
 
 
 @pytest.mark.parametrize(
@@ -445,8 +451,6 @@ def test_other_hypoexponential_fits_keep_the_count(stages, data):
         "Poisson",
         "Geometric",
         "Hypoexponential",
-        "NegativeBinomial",
-        "BetaGeometric",
     ],
 )
 def test_truncated_rows_are_not_read_by_these_proofs(family):
@@ -468,3 +472,30 @@ def test_an_inverse_gaussian_of_units_that_entered_late():
     model = sp.InverseGaussian.fit(**data, tl=[0, 0, 30])
     assert model.maximum in PASSED_CHECKS
     assert model.params == pytest.approx([113.07, 5.9263], rel=1e-3)
+
+
+@pytest.mark.parametrize("units", [1, 2])
+def test_the_searchs_share_by_hand_is_the_one_bisected_for(units):
+    # The best limited share given each survivor's chance to have failed by
+    # its age: a formula for one or two survivors, against bisection. The
+    # share is 0 with no failure, and 1 where the chances are small; the
+    # chances run from next to 0 to next to 1, alike in every fourth case.
+    rng = np.random.default_rng(2520)
+    chance = 1 / (1 + np.exp(-rng.normal(0, 4, (units, 400))))
+    chance[:, :100] = chance[0, :100]
+    ends = [0.0, 1e-300, 1e-12, 0.5, 1 - 1e-12, 1.0]
+    pairs = np.array(np.meshgrid(ends, ends)).reshape(2, -1)
+    gone = list(np.concatenate([chance, pairs[:units]], axis=1))
+    seen = []
+    for m in (0, 1, 2, 5, 40):
+        with np.errstate(all="ignore"):
+            found = _share(m, gone)
+            slow = _bisect(
+                lambda p: m / p - sum(f / (1 - p * f) for f in gone)
+            )
+        np.testing.assert_allclose(found, slow, rtol=0, atol=1e-9)
+        seen.append(found)
+    assert np.all(seen[0][:400] < 1e-9)
+    inside = np.concatenate(seen[1:])
+    assert np.sum(inside == 1) > 100
+    assert np.sum(inside < 1) > 100

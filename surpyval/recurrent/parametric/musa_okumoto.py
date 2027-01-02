@@ -1,12 +1,16 @@
 from typing import Any
 
-import autograd.numpy as np
 import numpy.typing as npt
 
+import surpyval.utils.boxed_numpy as np
 from surpyval.recurrent.parametric.counting_process import Boxable
 from surpyval.utils.fitter import singleton_fitter
 
 from .software_growth import GrowthNHPPFitter, half_time
+
+#: ``lambda0 theta t`` below which the curve is the straight line
+#: ``lambda0 t`` to every digit, and the product itself loses its own.
+_NO_BEND = 1e-290
 
 
 @singleton_fitter
@@ -34,7 +38,8 @@ class MusaOkumoto(GrowthNHPPFitter):
     refused, saying so: no curve of the model is then more likely than a
     constant rate. Failures no earlier, on average, than a constant rate
     would have them mostly show none, but not always (one early failure of
-    a system watched briefly can be enough), so the fit decides. Where no
+    a system watched briefly can be enough), so every curve is compared with
+    a constant rate. Where no
     system was watched from time 0 the fit is also refused if the failures
     thin out as fast as a rate of ``1 / t`` or faster, the model's other
     limit.
@@ -63,6 +68,7 @@ class MusaOkumoto(GrowthNHPPFitter):
     _sooner = "lambda0 grows without bound"
     total_parameter = None
     _mean_time_decides = False
+    _excess_decides = True
     _reciprocal_limit = True
 
     def _limits_to_beat(self, s: dict) -> list[float]:
@@ -76,9 +82,33 @@ class MusaOkumoto(GrowthNHPPFitter):
         self.bounds = ((0, None), (0, None))
         self.support = (0.0, np.inf)
 
+    def _near_limits(
+        self, params: npt.NDArray, start: float, end: float
+    ) -> list[tuple[str, npt.NDArray]]:
+        # (the scale is the rate at 0 of one, and of the other 1 / theta)
+        rate = float(self.cif(end, *params)) / end
+        if not 0 < rate * end < np.inf:
+            # (at covariates of 0, far from the data's, no number is left)
+            return []
+        level = np.array([rate, 1e-9 / (rate * end)])
+        limits = [(self._limit_name, level)]
+        seen = float(self.cif(end, *params) - self.cif(start, *params))
+        if start > 0 and seen > 0:
+            theta = np.log(end / start) / seen
+            steep = np.array([1e9 / (theta * start), theta])
+            limits.append(("a rate falling as 1 / t", steep))
+        return limits
+
     def cif(self, x: Boxable, *params: Boxable) -> Boxable:
         lambda0, theta = params
-        return np.log1p(lambda0 * theta * x) / theta
+        bend = lambda0 * theta * x
+        # A product that a float holds to no digits, or as 0, is no bend: a
+        # constant rate (a baseline at covariates far from the data's)
+        none = np.abs(bend) < _NO_BEND
+        if not np.any(none):
+            return np.log1p(bend) / theta
+        held = np.where(none, 1.0, theta)
+        return np.where(none, lambda0 * x, np.log1p(bend) / held)
 
     def iif(self, x: Boxable, *params: Boxable) -> Boxable:
         lambda0, theta = params

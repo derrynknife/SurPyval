@@ -595,6 +595,9 @@ class Runoff(NamedTuple):
     #: Whether the likelihood is only proven never to fall along the
     #: direction, so that no coefficient is the *single* best one.
     level: bool = False
+    #: What in the data makes it, where it is not that each failure has the
+    #: highest value among the units it is compared with.
+    why: str = ""
 
 
 def _named(columns: npt.NDArray, names: Sequence[str] | None) -> list[str]:
@@ -685,8 +688,9 @@ def runoff_message(
         )
     return (
         f"No finite maximum: {runoff.what} keeps increasing as {runs}, so "
-        f"there is no best estimate ({runoff.event} has {has} among "
-        f"{runoff.among}). {ways}"
+        "there is no best estimate ("
+        + (runoff.why or f"{runoff.event} has {has} among {runoff.among}")
+        + f"). {ways}"
     )
 
 

@@ -44,12 +44,12 @@ import warnings
 from collections.abc import Mapping
 from typing import Any, NamedTuple, cast
 
-import autograd.numpy as np
 import numpy as onp
 import numpy.typing as npt
 from autograd import grad, hessian
 from scipy.optimize import minimize
 
+import surpyval.utils.boxed_numpy as np
 from surpyval.univariate.parametric.parametric_fitter import (
     Boxable,
     Numeric,
@@ -74,6 +74,7 @@ from .._aliasing import (
     fit_columns,
 )
 from .._fit_skeleton import covariate_center
+from .._log_age import name_of_ours, shown_name
 from .._no_maximum import (
     COVARIATES,
     UNPENALISED,
@@ -287,18 +288,17 @@ def _check_latency(latency: Any) -> None:
         ParametricFitter,
     )
 
-    name = getattr(latency, "name", None)
     if not isinstance(latency, ParametricFitter):
         raise ValueError(
             "ZeroInflated takes the latency's distribution (Weibull, "
             "LogNormal, ...); got {!r}.".format(latency)
         )
-    if canonical_name(latency) not in LATENCIES:
+    if name_of_ours(latency) not in LATENCIES:
         raise ValueError(
             "Zero-inflated regression is not available with a {} latency: "
             "the time to failure of the units that work is one of {} "
             "(lifetimes on the positive half-line).".format(
-                name, ", ".join(LATENCIES)
+                shown_name(latency), ", ".join(LATENCIES)
             )
         )
 
@@ -470,7 +470,7 @@ class ZeroInflatedFitter(DistributionalFitter):
     def _model_class(self) -> Any:
         return ZeroInflatedModel
 
-    def _say_verdict(self, verdict: Any, values: dict) -> None:
+    def _say_verdict(self, verdict: Any, values: dict, data: Any) -> None:
         """As the family's, except where the only thing running off is
         ``f0`` towards 0: the data then show no units dead on arrival,
         and the warning says so."""
@@ -497,7 +497,7 @@ class ZeroInflatedFitter(DistributionalFitter):
                 ),
             )
             return
-        super()._say_verdict(verdict, values)
+        super()._say_verdict(verdict, values, data)
 
     def _repr_details(self) -> list[str]:
         return [f"{self.dist.latency.name} latency"]
@@ -561,6 +561,18 @@ class ZeroInflatedFitter(DistributionalFitter):
     def _concave(self, data: SurpyvalData, held: dict) -> Any:
         kinds = row_kinds(data.x, data.c, data.t)
         return _concave.zero_inflated(self, data, held, kinds)
+
+    def _own_gap(
+        self,
+        data: SurpyvalData,
+        held: dict,
+        params: npt.NDArray,
+        log_likelihood: float,
+    ) -> float | None:
+        kinds = row_kinds(data.x, data.c, data.t)
+        return _concave.zero_inflated_gamma_gap(
+            self, data, held, kinds, params, log_likelihood
+        )
 
     def _call(self, fn: str, x: Numeric, Z: Numeric, params: tuple) -> Any:
         """As the family's, with the jump at 0: at ``x = 0`` the

@@ -18,10 +18,13 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
-import autograd.numpy as np
 import numpy.typing as npt
 from autograd import value_and_grad
 from scipy.optimize import minimize
+
+import surpyval.utils.boxed_numpy as np
+
+from ._likelihood import support_start
 
 #: The least standard error along the flattest direction for a second peak to
 #: be looked for, in logs of the positive parameters and with each
@@ -39,6 +42,8 @@ _BACK = 0.5
 _REACH = 20.0
 #: How much higher in log-likelihood a peak must be to be told of.
 HIGHER = 0.01
+#: What the search reads where the likelihood, or a slope of it, is no number.
+_UNKNOWN = 1e10
 
 
 def in_logs(fitter: Any, data: Any, *params: Any) -> Any:
@@ -51,9 +56,15 @@ def in_logs(fitter: Any, data: Any, *params: Any) -> Any:
     along a search that goes far from the data."""
 
     def window(low: Any, high: Any, Z: Any) -> Any:
+        # (a window that opens at the start of the support, the usual 0, cuts
+        # nothing off below. The slope of a power under 1 has no end there,
+        # and times the log of the survival, 0, it was no number: #2391)
+        has_low = np.isfinite(low) & (low > support_start(fitter))
+        has_high = np.isfinite(high)
+        if not (has_low.any() or has_high.any()):
+            return np.zeros(len(low))
         # (an end that is missing stands in as another row's, so that
         # autograd meets no infinity in a branch that is not taken)
-        has_low, has_high = np.isfinite(low), np.isfinite(high)
         some = np.concatenate([low[has_low], high[has_high]])[0]
         at_low = fitter.log_sf(np.where(has_low, low, some), Z, *params)
         at_low = np.where(has_low, at_low, 0.0)
@@ -99,7 +110,8 @@ def higher_peak(
 ) -> tuple[npt.NDArray, float] | None:
     """A point where the negative log-likelihood ``fun`` is lower, by more
     than ``HIGHER``, than at its verified minimum ``x``, and by how much;
-    ``None`` where none is found. ``hess`` is its Hessian there. ``coefs``
+    ``None`` where none is found, or where ``fun`` or its slope is no number
+    at ``x``. ``hess`` is its Hessian there. ``coefs``
     are the positions of the coefficients in ``x``, each with its
     covariate's standard deviation, and ``logs`` those of the parameters
     that ``x`` holds as a log up to 0 and linearly beyond
@@ -146,7 +158,7 @@ def higher_peak(
         with np.errstate(all="ignore"):
             v, g = value(z)
         if not (np.isfinite(v) and np.all(np.isfinite(g))):
-            return 1e10, np.zeros(len(z))
+            return _UNKNOWN, np.zeros(len(z))
         return float(v), np.asarray(g, dtype=float)
 
     out = min(_ERRORS, _UNITS / errors[0]) * np.eye(len(x))[0]
@@ -154,6 +166,9 @@ def higher_peak(
     for k in coefs:
         turned[k] = -4.0 * y[k]
     f_x = f(np.zeros(len(x)))[0]
+    if f_x == _UNKNOWN:
+        # (nothing to compare another place with)
+        return None
     reached: list[tuple[npt.NDArray, float]] = []
 
     def follow(z: npt.NDArray) -> None:
@@ -169,14 +184,17 @@ def higher_peak(
     for start in (out, -out, directions.T @ turned / errors):
         reached.clear()
         try:
-            minimize(
-                f,
-                start,
-                jac=True,
-                method="BFGS",
-                callback=follow,
-                options={"maxiter": 40, "gtol": 1e-2},
-            )
+            # (a trial step can be so long that the line search's own sums
+            # overflow; ``evaluate`` is quiet already)
+            with np.errstate(all="ignore"):
+                minimize(
+                    f,
+                    start,
+                    jac=True,
+                    method="BFGS",
+                    callback=follow,
+                    options={"maxiter": 40, "gtol": 1e-2},
+                )
         except (_Ended, ArithmeticError, ValueError):
             pass
         for z, gain in reached:

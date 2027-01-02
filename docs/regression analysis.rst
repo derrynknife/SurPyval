@@ -439,7 +439,7 @@ where :math:`e_i = y_i - \gamma' Z_i` are the residuals, :math:`\hat S` is their
 
 - the largest residual is treated as a failure (Efron's tail correction), so the residual distribution is proper and every conditional mean is finite;
 - the intercept is not identified separately from the error distribution, so only the slopes are estimated and the location lives in the residual distribution;
-- the iteration can settle into a two-point cycle rather than a fixed point, a known property of the estimator; surpyval detects the cycle and averages it, and warns if the iteration has not converged;
+- the imputed values jump where two residuals change places, so the equations need not have a solution, and the iteration can go round a cycle rather than settle, a known property of the estimator; of two values surpyval reports the middle, with ``converged=False`` (and a warning that says how far apart they are where that is more than 0.01 standard errors), unless the middle is itself a solution or lies where the equations jump from one side of 0 to the other;
 - there is no likelihood, so by default uncertainty comes from a percentile bootstrap. ``param_cb(method="wald")`` uses Buckley and James's own standard errors, which are not known to be consistent.
 
 surpyval reports the coefficients as :math:`\beta = -\gamma`, in the same sign convention as ``WeibullAFT`` (positive shortens life), and predicts with the residual distribution directly, :math:`S(t \mid Z) = \hat S_\varepsilon(\log t + \beta' Z)` — a step function, like a Kaplan-Meier. The fitter accepts observed and right-censored data with positive times.

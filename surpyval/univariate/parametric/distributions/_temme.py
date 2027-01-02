@@ -39,12 +39,12 @@ from __future__ import annotations
 
 from typing import Any
 
-import autograd.numpy as np
 import numpy as onp
+from autograd.tracer import isbox
 
 from surpyval.univariate.parametric.parametric_fitter import Boxable
 
-from ._stable import _erfcx
+from ._stable import _erfcx, numpy_for
 
 #: The Taylor coefficients of :math:`c_k(\eta)`, row k, column n the
 #: coefficient of :math:`\eta^n` (DLMF 8.12.11; scipy's ``igam.c`` table).
@@ -325,28 +325,81 @@ _H_SERIES = tuple(
 _H_SMALL = 0.1
 
 
+#: A polynomial in this many values or fewer is worked out value by value, in
+#: Python's own floats: the same operations, to the bit, without what each
+#: costs in numpy whatever the size (the 300 of ``_sum`` took 0.3 ms).
+_BY_VALUE = 16
+
+
+def _few(*values: Any) -> tuple | None:
+    """``values`` broadcast against one another, where nothing is traced and
+    they are few enough to go value by value; else ``None``."""
+    if any(isbox(v) for v in values):
+        return None
+    if any(onp.size(v) > _BY_VALUE for v in values):
+        return None
+    arrays = onp.broadcast_arrays(
+        *(onp.asarray(v, dtype=float) for v in values)
+    )
+    return tuple(arrays) if 0 < arrays[0].size <= _BY_VALUE else None
+
+
+def _h_series(y: Boxable) -> Boxable:
+    """The Taylor series of ``h``."""
+    few = _few(y)
+    if few is not None:
+        sums = []
+        for value in few[0].ravel().tolist():
+            one = _H_SERIES[-1]
+            for c in reversed(_H_SERIES[:-1]):
+                one = one * value + c
+            sums.append(one)
+        found = onp.array(sums).reshape(few[0].shape)
+        # (a number for a number)
+        return found[()]
+    out: Any = _H_SERIES[-1]
+    for c in reversed(_H_SERIES[:-1]):
+        out = out * y + c
+    return out
+
+
 def h(y: Boxable) -> Boxable:
     r""":math:`h(y) = (e^y - 1 - y) / y^2`, with :math:`h(0) = 1/2`:
     positive everywhere, and ``q (e^{Qw} - 1 - Qw) = w^2 h(Qw)`` for
     ``q = 1/Q^2``."""
+    np = numpy_for(y)
     small = np.abs(y) < _H_SMALL
     if np.all(small):
-        out: Any = _H_SERIES[-1]
-        for c in reversed(_H_SERIES[:-1]):
-            out = out * y + c
-        return out
+        return _h_series(y)
     ys = np.where(small, y, 0.0)
     yl = np.where(small, 1.0, y)
-    series: Any = _H_SERIES[-1]
-    for c in reversed(_H_SERIES[:-1]):
-        series = series * ys + c
+    series = _h_series(ys)
     with onp.errstate(over="ignore"):
         direct = (np.expm1(yl) - yl) / yl**2
     return np.where(small, series, direct)
 
 
+_TEMME_ROWS = [row[::-1] for row in TEMME[::-1].tolist()]
+
+
+def _sum_at(eta: float, Q: float) -> float:
+    """``_sum`` of two numbers, by the same operations."""
+    q2 = Q * Q
+    total = 0.0
+    for last, *rest in _TEMME_ROWS:
+        ck = last
+        for c in rest:
+            ck = ck * eta + c
+        total = total * q2 + ck
+    return total
+
+
 def _sum(eta: Boxable, Q: Boxable) -> Boxable:
     r""":math:`\sum_k c_k(\eta) Q^{2k}`."""
+    few = _few(eta, Q)
+    if few is not None:
+        sums = [_sum_at(*at) for at in zip(*(v.ravel().tolist() for v in few))]
+        return onp.array(sums).reshape(few[0].shape)[()]
     q2 = Q * Q
     total = 0.0
     for row in reversed(TEMME):
@@ -375,6 +428,7 @@ def small_tail(w: Boxable, Q: Boxable) -> tuple[Boxable, Boxable]:
 def _log_bracket(w: Boxable, Q: Boxable) -> tuple[Boxable, Boxable, Boxable]:
     r"""``small_tail`` without its :math:`-\zeta^2`: the log of the
     bracket, whether it is the survival function, and :math:`h(Q w)`."""
+    np = numpy_for(w, Q)
     y = Q * w
     hy = h(y)
     root = np.sqrt(hy)
@@ -382,7 +436,9 @@ def _log_bracket(w: Boxable, Q: Boxable) -> tuple[Boxable, Boxable, Boxable]:
     eta = y * root * onp.sqrt(2.0)
     upper = zeta >= 0
     sign = np.where(upper, 1.0, -1.0)
-    bracket = 0.5 * _erfcx(np.abs(zeta)) + sign * Q * _sum(eta, Q) / _SQRT_2PI
+    # (autograd takes the slope of abs at 0 as 0: there it is zeta itself)
+    size = np.where(zeta == 0, zeta, np.abs(zeta))
+    bracket = 0.5 * _erfcx(size) + sign * Q * _sum(eta, Q) / _SQRT_2PI
     return np.log(bracket), upper, hy
 
 

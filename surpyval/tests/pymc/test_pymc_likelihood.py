@@ -337,3 +337,53 @@ def test_generalized_gamma_through_the_lognormal():
                 - _surpyval_ll(dist, arrays, down)
             ) / (2 * h)
             assert grad[i] == pytest.approx(fd, rel=1e-5, abs=1e-6)
+
+
+@pytest.mark.parametrize("c, sign", [(1, 1.0), (-1, -1.0)])
+def test_the_slope_of_a_generalized_gamma_at_its_centre(c, sign):
+    """At an age of exactly exp(mu), next to a LogNormal: it was 0 in mu.
+    With Q = 0 it is that of log(1 - Phi(-mu / sigma)), 2 phi(0) / sigma."""
+    mu = pt.dscalar("mu")
+    term = log_likelihood(
+        sp.GeneralizedGamma, x=[1.0], c=[c], mu=mu, sigma=0.5, Q=0.0
+    )
+    slope = pytensor.function([mu], pytensor.grad(term, mu))
+    right = sign * 2.0 / np.sqrt(2.0 * np.pi) / 0.5
+    assert float(slope(0.0)) == pytest.approx(right, rel=1e-10)
+
+
+POSITIVE = [name for name in PARAMS if _dist(name).support[0] == 0]
+
+
+@pytest.mark.parametrize("name", POSITIVE)
+def test_a_unit_running_at_age_0_says_nothing(name):
+    # its term is 0; the slopes had the log of 0 in them, and were NaN
+    dist = _dist(name)
+    params = PARAMS[name]
+    theta = [pt.dscalar(p) for p in dist.parameter_names]
+    out = []
+    for x, c in (([8.0, 9.0], [0, 1]), ([8.0, 9.0, 0.0], [0, 1, 1])):
+        ll = log_likelihood(dist, x=x, c=c, **_kw(dist, theta))
+        out += [ll, *pt.grad(ll, theta)]
+    found = np.array(pytensor.function(theta, out)(*params), dtype=float)
+    without, beside = np.split(found, 2)
+    assert np.isfinite(beside).all()
+    np.testing.assert_allclose(beside, without, rtol=1e-14, atol=1e-16)
+
+
+def test_a_mixture_with_a_unit_running_at_age_0():
+    from surpyval.pymc import mixture_log_likelihood
+
+    for name in ("Weibull", "Gamma"):
+        dist = _dist(name)
+        theta = [pt.dvector(p) for p in dist.parameter_names]
+        at = [np.array([v, 1.3 * v]) for v in PARAMS[name]]
+        out = []
+        for x, c in (([8.0, 9.0], [0, 1]), ([8.0, 9.0, 0.0], [0, 1, 1])):
+            ll = mixture_log_likelihood(
+                dist, x=x, c=c, weights=[0.4, 0.6], m=2, **_kw(dist, theta)
+            )
+            out += [ll, *pt.grad(ll, theta)]
+        found = pytensor.function(theta, out)(*at)
+        for one, other in zip(found[:3], found[3:]):
+            np.testing.assert_allclose(other, one, rtol=1e-13, atol=1e-15)

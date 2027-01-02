@@ -340,6 +340,8 @@ SURVIVING_LEVEL = frozenset(
 _NO_DERIVATIVES = "the fit takes no derivatives: "
 NOT_DIFFERENTIATED = {
     "Uniform": _NO_DERIVATIVES + "the MLE is the sample extremes",
+    "Uniform[censored]": _NO_DERIVATIVES + "it is solved for, a region at a "
+    "time",
     "Binomial": _NO_DERIVATIVES + "a closed-form estimate",
     "Bernoulli": _NO_DERIVATIVES + "a closed-form estimate",
     "FixedEventProbability": _NO_DERIVATIVES + "a closed-form estimate",
@@ -368,7 +370,6 @@ NOT_DIFFERENTIATED = {
 # the "maximum" property does not apply to them (a case of another class
 # whose fit is not a likelihood maximisation excludes it with the reason).
 NOT_A_LIKELIHOOD_FIT: dict[str, str] = {
-    "surpyval.NonParametric": "a product-limit or self-consistency estimate",
     "surpyval.RelativeSurvival": (
         "a non-parametric estimate: an observed cumulative hazard less an "
         "expected one"
@@ -402,15 +403,6 @@ NOT_A_LIKELIHOOD_FIT: dict[str, str] = {
     ),
     "surpyval.ml.SurvivalTree": "a tree of greedy splits",
     "surpyval.ml.RandomSurvivalForest": "an ensemble of trees",
-    "surpyval.univariate.competing_risks.CompetingRisks": (
-        "a non-parametric (Aalen-Johansen) estimate, or with interval-"
-        "censored rows a non-parametric maximum likelihood over step "
-        "functions (the self-consistency EM), with no AIC; its convergence "
-        "is a Karush-Kuhn-Tucker check"
-    ),
-    "surpyval.multistate.MultiState": (
-        "a non-parametric (Aalen-Johansen) estimate"
-    ),
     "surpyval.recurrent.NonParametricCounting": (
         "the non-parametric mean cumulative function"
     ),
@@ -419,24 +411,6 @@ NOT_A_LIKELIHOOD_FIT: dict[str, str] = {
     ),
     "surpyval.recurrent.TerminalMCF": (
         "the non-parametric mean cumulative function with a terminal event"
-    ),
-    "surpyval.recurrent.PanelCountMCF": (
-        "a maximum of a working likelihood (Poisson, or the "
-        "pseudo-likelihood) over step functions, with no AIC; its "
-        "convergence is a Karush-Kuhn-Tucker check"
-    ),
-    "surpyval.recurrent.CauseSpecificPanelCountMCF": (
-        "PanelCountMCF's maximum of a working likelihood for each cause, "
-        "with no AIC"
-    ),
-    "surpyval.recurrent.CauseSpecificPanelCountRegression": (
-        "PanelCountRegression's maximum of a working likelihood for each "
-        "cause, with no AIC"
-    ),
-    "surpyval.recurrent.PanelCountRegression": (
-        "a maximum of a working likelihood (Poisson, or the "
-        "pseudo-likelihood) with a step-function baseline, with no AIC; "
-        "its convergence is a check of the gradient"
     ),
     "surpyval.degradation.DegradationModel": (
         "two stages: each unit's path by least squares, or a mixed model "
@@ -842,6 +816,24 @@ def fitted(case):
     The same object is shared by every test, so tests must not change it.
     """
     return _fitted(case.name)
+
+
+@functools.cache
+def _reference(name):
+    from surpyval.tests.conformance.registry import CASE_BY_NAME
+
+    case = CASE_BY_NAME[name]
+    out = {}
+    for key, value in predictions(case, _fitted(name)).items():
+        out[key] = value.copy()
+        out[key].setflags(write=False)
+    return out
+
+
+def reference(case):
+    """:func:`predictions` of the case's :func:`fitted` model at its own
+    query (worked out once per session; the arrays cannot be written to)."""
+    return dict(_reference(case.name))
 
 
 def skip_without_finite_maximum(case):

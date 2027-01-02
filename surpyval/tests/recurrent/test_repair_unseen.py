@@ -1,6 +1,8 @@
 """Imperfect-repair fits where no item was watched after a failure: nothing
 shows what a repair does, and every repair parameter fits equally well."""
 
+import warnings
+
 import numpy as np
 import pytest
 
@@ -40,7 +42,12 @@ def test_nothing_watched_after_a_failure(fitter, label, x, i, c):
 @ALL
 def test_one_item_watched_on_is_enough(fitter, label):
     """The likelihood then does depend on the repair, by its definition."""
-    model = fitter.fit([5, 8, 7, 9, 12], i=[1, 1, 2, 3, 4], c=[0, 1, 0, 0, 1])
+    # (no item failed twice: G1's q runs off on such data, and Kijima's could)
+    with fit_anyway(), warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = fitter.fit(
+            [5, 8, 7, 9, 12], i=[1, 1, 2, 3, 4], c=[0, 1, 0, 0, 1]
+        )
     others = [
         float(model._neg_ll(np.r_[value, model.params[1:]]))
         for value in (0.1, 0.5, 0.9)

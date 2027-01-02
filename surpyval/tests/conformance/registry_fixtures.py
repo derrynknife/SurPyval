@@ -91,10 +91,19 @@ def genf_data():
 
 
 def uni_exact_data():
-    """``uni_data`` with every value exactly observed: the Uniform's MLE
-    refuses censored values (#460)."""
+    """``uni_data`` with every value exactly observed: a Uniform's MLE has
+    bounds on such data only (#460, #2524)."""
     data = uni_data()
     data["c"] = np.zeros_like(data["c"])
+    return data
+
+
+def uni_open_data():
+    """``uni_data`` with its last three units still running: a Uniform's
+    last age is then past them all, and hangs on every row."""
+    data = uni_data()
+    data["c"] = np.zeros_like(data["c"])
+    data["c"][np.argsort(data["x"])[-3:]] = 1
     return data
 
 

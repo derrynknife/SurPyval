@@ -3,13 +3,13 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
-import autograd.numpy as anp
 import numpy as np
 from autograd import elementwise_grad
 from autograd.extend import defvjp, primitive
 from autograd.tracer import getval, isbox
 from numpy.typing import ArrayLike
 
+import surpyval.utils.boxed_numpy as anp
 from surpyval.recurrent.parametric.crow_amsaa import CrowAMSAA
 from surpyval.recurrent.parametric.nhpp_fitter import start_from_baseline
 from surpyval.recurrent.renewal.renewal_model import (
@@ -21,6 +21,7 @@ from surpyval.utils.removed_names import RemovedName
 if TYPE_CHECKING:
     from surpyval.recurrent.renewal.renewal_model import RenewalModel
 
+from surpyval.recurrent.renewal._ari_proof import ARIProblem
 from surpyval.recurrent.renewal._bayes_fit import RenewalBayesMixin
 from surpyval.recurrent.renewal._derivatives import (
     intensity_derivatives,
@@ -771,6 +772,9 @@ class ARI(RenewalBayesMixin, RenewalFitMixin):
         self._refuse_unseen_repair(data, type(self).__name__, "rho")
 
         neg_ll = self.create_negll_func(data, baseline, m)
+        self._known_maximum(
+            neg_ll, lambda: ARIProblem(data, baseline), type(self).__name__
+        )
         base_params0 = self._default_start(
             lambda: self._initial_baseline_params(data, baseline), init
         )

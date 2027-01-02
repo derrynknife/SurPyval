@@ -78,6 +78,25 @@ def test_density_is_hazard_times_survival(case):
 @pytest.mark.parametrize(
     "case",
     cases_for(
+        "sf_ff",
+        needs=("sf", "ff"),
+        where=lambda c: c.model_class.endswith(".CompetingRisks")
+        and c.name != "CompetingRisks[interval]",
+    ),
+)
+def test_event_mass_is_the_drop_in_survival(case):
+    # Exact event times only. The interval estimate has no mass at a time.
+    model = fitted(case)
+    for event in (None, *case.events):
+        sf = model.sf(model.x, event=event)
+        np.testing.assert_allclose(
+            model.df(model.x, event=event), -np.diff(sf, prepend=1.0)
+        )
+
+
+@pytest.mark.parametrize(
+    "case",
+    cases_for(
         "between_counts", needs=("sf",), where=lambda c: not c.continuous
     ),
 )

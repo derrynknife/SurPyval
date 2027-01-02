@@ -208,14 +208,28 @@ def with_covariates(data: Any, columns: list) -> Any:
     )
 
 
+def _as_read(data: Any) -> tuple[np.ndarray, np.ndarray]:
+    """``(x, c)`` with each row still running that has a right truncation
+    as the interval in which it is known to have failed
+    (:func:`data_reshape._as_read`)."""
+    x, c = _columns(data), np.asarray(data.c).copy()
+    tr = np.asarray(data.tr, dtype=float)
+    failed = (c == 1) & np.isfinite(tr)
+    x[failed, 1] = tr[failed]
+    c[failed] = 2
+    return x, c
+
+
 def relabel(data: Any, mapping: dict) -> Any:
     """``data`` with its failures' event types renamed by ``mapping``
     (:func:`data_reshape.relabel`): a suspension keeps none. With states
     ``s``, an event type is a state, so ``s`` is renamed with it."""
+    x, c = _columns(data), np.asarray(data.c)
+    if None in mapping:
+        x, c = _as_read(data)
     e = np.empty(len(data.e), dtype=object)
     e[:] = [
-        (v if flag == 1 else mapping.get(v, v))
-        for v, flag in zip(data.e, np.asarray(data.c))
+        (v if flag == 1 else mapping.get(v, v)) for v, flag in zip(data.e, c)
     ]
     s = getattr(data, "s", None)
     if s is not None:
@@ -223,7 +237,7 @@ def relabel(data: Any, mapping: dict) -> Any:
         for k, v in enumerate(s):
             renamed[k] = mapping.get(v, v)
         s = renamed
-    return rebuilt(data, e=e, s="same" if s is None else s)
+    return rebuilt(data, x=x, c=c, e=e, s="same" if s is None else s)
 
 
 def for_event_type(data: Any, types: set, masked: str) -> Any:
@@ -233,8 +247,9 @@ def for_event_type(data: Any, types: set, masked: str) -> Any:
     ``masked == "count"``) are right censored at the age the item was
     last known to be without this mode's failure; its right truncation is
     dropped. The result has no event types."""
-    x = _columns(data)
-    c = np.asarray(data.c).copy()
+    x, c = _columns(data), np.asarray(data.c).copy()
+    if masked == "count":
+        x, c = _as_read(data)
     tl = np.asarray(data.tl, dtype=float)
     of_type = np.array(
         [

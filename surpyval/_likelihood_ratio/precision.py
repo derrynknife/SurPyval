@@ -77,31 +77,52 @@ DIGITS = 50
 
 #: A root is far where a parameter at it, the bound's or a nuisance one,
 #: is more than this factor times its estimate's scale (``max(|estimate|,
-#: 1)``), or a denormal (below ``np.finfo(float).tiny``). A double holds
+#: 1)``), or at the bottom of the doubles (``LOWEST``). A double holds
 #: 16 digits; at a factor of 1e8 a parameter's terms in the likelihood,
 #: combined with the data and the other parameters at their own scales
 #: (``1 - p`` of a NegativeBinomial as ``r`` grows), keep 8 digits at
 #: most, and the deviance's differences of 1e-3 (``_LR_RESOLVED``) at a
 #: likelihood of tens are at 1e-5 of it: half the digits are gone. A
 #: parameter falling towards 0 is not far for that alone: the doubles
-#: resolve it to the smallest normal (a frailty variance at its edge, 0,
-#: is the model without frailty), and where its terms lose their digits
-#: it reaches a denormal first (an ExpoWeibull ``alpha`` near
-#: ``exp(-1/beta)``, 5e-324 for ``e^-1107``; the parent, 12 Dec 2026).
-#: Roots nearer the estimate are those of a profile the doubles hold, and
-#: are not checked (nor slowed: the check costs a second or more).
+#: resolve it to near the smallest normal, down to ``LOWEST`` (a frailty
+#: variance at its edge, 0, is the model without frailty), and where its
+#: terms lose their digits it reaches the bottom first (an ExpoWeibull
+#: ``alpha`` near ``exp(-1/beta)``, 5e-324 for ``e^-1107``; the parent, 12
+#: Dec 2026). Roots nearer the estimate are those of a profile the doubles
+#: hold, and are not checked (nor slowed: the check costs a second or more).
 FAR = 1e8
 
+#: A parameter nearer 0 than this, but not 0, is at the bottom of the doubles.
+#: The smallest normal double is 2.2251e-308, and the searches' coordinates
+#: end there (``_LN_TINY``); but a search held at that end stops a hair above
+#: it, at 2.2300e-308 for one, where it had no smaller number to go to. So
+#: there is a margin: 1e-300 is far below any value that data give a
+#: parameter, and far enough above the end that a search stopped by it is not
+#: taken for one that came to rest (a JointFrailty whose ``terminal_scale``
+#: ended there had a lower end of 0.0098 for its ``terminal_shape``, with no
+#: warning, where the profile is under the critical value all the way to 0).
+#: A parameter whose best value is 0 (a repair's ``rho``, a frailty variance)
+#: comes to the bottom too, and is at rest there: the likelihood at 0 itself
+#: tells the two apart (``LikelihoodRatioSearches._lr_at_rest``).
+LOWEST = 1e-300
 
-def is_far(theta: npt_like, theta_hat: npt_like) -> bool:
+
+def is_far(
+    theta: npt_like,
+    theta_hat: npt_like,
+    at_rest: Callable[[int], bool] | None = None,
+) -> bool:
     """Whether a root at ``theta`` (every parameter) is far from the
-    estimate ``theta_hat`` (``FAR``)."""
-    tiny = np.finfo(float).tiny
-    for t, h in zip(np.asarray(theta, float), np.asarray(theta_hat, float)):
+    estimate ``theta_hat`` (``FAR``). ``at_rest`` says of a parameter at the
+    bottom of the doubles (``LOWEST``), by its place, whether it is there
+    because its best value is 0: it is not far then."""
+    pairs = zip(np.asarray(theta, float), np.asarray(theta_hat, float))
+    for j, (t, h) in enumerate(pairs):
         if not np.isfinite(t):
             return True
-        if t != 0.0 and abs(t) < tiny:
-            return True
+        if t != 0.0 and abs(t) < LOWEST:
+            if at_rest is None or not at_rest(j):
+                return True
         scale = max(abs(h), 1.0)
         if abs(t) > FAR * scale:
             return True
@@ -218,15 +239,17 @@ def check_root(
     coords: Sequence[Any],
     crit: float,
     resolved: float,
+    at_rest: Callable[[int], bool] | None = None,
 ) -> tuple[bool, float]:
     """Whether a walk's root at ``theta`` stands: ``(kept, deviance)``,
     the deviance at 50 digits (``deviance_at``; ``nan`` where not
-    checked). A root that is not far (``is_far``) is kept unchecked. A
+    checked). A root that is not far (``is_far``, with its ``at_rest``) is
+    kept unchecked. A
     far root of a family with no likelihood at 50 digits (``neg_ll``
     ``None``) is not kept: it lies beyond where the doubles resolve the
     parameters, and nothing shows it is a crossing (the maintainer's
     "only where proven"; the coordinator for the parent, 11 Dec 2026)."""
-    if not is_far(theta, theta_hat):
+    if not is_far(theta, theta_hat, at_rest):
         return True, float("nan")
     if neg_ll is None:
         return False, float("nan")

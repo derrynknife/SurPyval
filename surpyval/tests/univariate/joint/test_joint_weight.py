@@ -23,11 +23,12 @@ import pytest
 
 import surpyval
 from surpyval import JointAFT, JointPH, Weibull
-from surpyval.degradation.path_models import PATH_MODELS
+from surpyval.degradation.path_models import PATH_MODELS, LinearPath
 from surpyval.serialisation import required_schema
 from surpyval.tests.univariate.joint import test_joint_links as links
 from surpyval.tests.univariate.joint._fleet import line_area, simulate_links
 from surpyval.univariate.joint import JointModel
+from surpyval.univariate.joint import _likelihood as lk
 from surpyval.univariate.joint._likelihood import (
     EXP_SPAN,
     LaggedPath,
@@ -426,3 +427,30 @@ def test_an_accelerated_model_takes_no_weight():
     # it has no cumulative link (its effective age accumulates the marker)
     with pytest.raises(TypeError, match="weight"):
         JointAFT(Weibull, weight=("window", 1.0))
+
+
+@pytest.mark.parametrize("weight", [("exponential", 40.0), ("window", 60.0)])
+@pytest.mark.parametrize("shape", [(6, 9, 15), (6, 1, 15), (4,), (), (3, 0)])
+def test_ages_that_repeat_are_worked_out_once(weight, shape, monkeypatch):
+    """Ages repeated along an axis have the sums they have written out one by
+    one, to the last bit, and the next call finds the rule kept."""
+    rng = np.random.default_rng(0)
+    own = shape if len(shape) < 3 else (shape[0], 1, shape[2])
+    ages = np.broadcast_to(rng.uniform(0.0, 1500.0, own), shape)
+    params = [rng.normal(size=shape[:-1] + (1,) * bool(shape)) for _ in "ab"]
+    area = lk.WeightedArea(LinearPath, weight)
+    got = area.path(ages, *params)
+    asked = []
+    rule = lk._weighted_rule
+    monkeypatch.setattr(
+        lk, "_weighted_rule", lambda *a: asked.append(1) or rule(*a)
+    )
+    np.testing.assert_array_equal(area.path(ages, *params), got)
+    assert not asked
+    monkeypatch.setattr(lk, "_rule_kept", None)
+    monkeypatch.setattr(
+        lk.WeightedArea,
+        "rule",
+        lambda self, x: rule(self.kind, self.scale, np.array(x)),
+    )
+    np.testing.assert_array_equal(area.path(ages, *params), got)

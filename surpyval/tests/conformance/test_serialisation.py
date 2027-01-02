@@ -13,7 +13,7 @@ import numpy as np
 import pytest
 
 from surpyval.tests.conformance.checks import check_round_trip
-from surpyval.tests.conformance.registry import cases_for, fitted
+from surpyval.tests.conformance.registry import cases_for, fitted, reference
 
 _DATA = "the data fitted, which a dictionary leaves out by default"
 _SEARCH = "the optimiser's result or the function it searched"
@@ -69,7 +69,6 @@ NOT_SAVED = {
         "data": _DATA,
         "surv_data": _DATA,
         "res": _SEARCH,
-        "optimizer": "the name of the optimiser that found the fit",
         "fitting_info": "the options of the fit (kept for plotting positions)",
     },
     "ParametricRecurrenceModel": {
@@ -80,6 +79,7 @@ NOT_SAVED = {
         "data": _DATA,
         "res": _SEARCH,
         "fun": _SEARCH,
+        "optimizer": "how the fit was found, where it was not searched for",
     },
     "PromotionTimeCureModel": {"data": _DATA, "res": _SEARCH},
     "ProportionalIntensityModel": {"res": _SEARCH},
@@ -168,7 +168,7 @@ def check_attributes(model, restored):
 @pytest.mark.parametrize("case", cases_for("serialise"))
 def test_strict_json_round_trip(case):
     model = fitted(case)
-    restored = check_round_trip(case, model)
+    restored = check_round_trip(case, model, ref=reference(case))
     # (NeverOccurs and InstantlyOccurs are classes, with nothing fitted)
     if not isinstance(model, type):
         check_attributes(model, restored)

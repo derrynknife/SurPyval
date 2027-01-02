@@ -36,6 +36,37 @@ def test_mean_and_moment_include_f0():
     assert m.moment(1) == pytest.approx(m.mean(), abs=1e-12)
 
 
+@pytest.mark.parametrize("fitted", [False, True])
+@pytest.mark.parametrize("in_place", [False, True])
+def test_issue_2404_mean_follows_changed_params(fitted, in_place):
+    if fitted:
+        m = Weibull.fit([10.0, 20.0, 30.0, 41.0, 53.0])
+    else:
+        m = Weibull.from_params([100.0, 2.0])
+    before = m.mean()
+    if in_place:
+        m.params[0] *= 2
+    else:
+        m.params = np.array([2 * m.params[0], m.params[1]])
+    assert m.mean() == pytest.approx(2 * before)
+    assert m.mean() == pytest.approx(m.moment(1))
+
+
+@pytest.mark.parametrize(
+    "name, value, expected",
+    [("gamma", 5.0, 10.5), ("lfp_p", 0.7, 7.2), ("f0", 0.3, 6.0)],
+)
+def test_issue_2404_defective_mean_follows_offset_and_masses(
+    name, value, expected
+):
+    # Shape 1 gives a mean of 10 before the offset and mixture weights.
+    m = Weibull.from_params([10, 1], gamma=2, lfp_p=0.8, f0=0.1)
+    assert m.mean(defective=True) == pytest.approx(8.4)
+    setattr(m, name, value)
+    assert m.mean(defective=True) == pytest.approx(expected)
+    assert m.mean() == np.inf
+
+
 def test_qf_inverts_ff_for_offset_zi():
     m = Weibull.from_params([10, 3], gamma=2, f0=0.2)
     # The zero-inflation mass sits at 0 (consistent with ff(0) == f0).

@@ -10,6 +10,10 @@ import pytest
 
 SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "coverage_tables.py"
 
+pytestmark = pytest.mark.skipif(
+    not SCRIPT.exists(), reason="the script ships with the repository only"
+)
+
 
 @pytest.fixture(scope="module")
 def tables():

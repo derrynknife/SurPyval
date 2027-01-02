@@ -2,9 +2,11 @@ from __future__ import annotations
 
 from typing import Any
 
-import autograd.numpy as np
+import numpy as onp
 import numpy.typing as npt
+from scipy.optimize import brentq, minimize_scalar
 
+import surpyval.utils.boxed_numpy as np
 from surpyval.univariate.parametric.parametric_fitter import (
     Boxable,
     Numeric,
@@ -15,6 +17,9 @@ from surpyval.utils.surpyval_data import SurpyvalData
 
 from .._moments import power_product
 
+#: The functions that make a law.
+_LAW = ("sf", "ff", "df", "hf", "Hf", "log_sf", "log_ff", "log_df")
+
 
 def _hazard(x: npt.NDArray, a: float, b: float) -> npt.NDArray:
     """The hazard, ``1 / (b - x)`` on ``[a, b]``, without the rounding of
@@ -22,6 +27,87 @@ def _hazard(x: npt.NDArray, a: float, b: float) -> npt.NDArray:
     left = np.where(x < b, b - x, np.where(np.isnan(x), np.nan, 0.0))
     with np.errstate(divide="ignore"):
         return np.where(x < a, 0.0, 1.0 / left)
+
+
+def _best_reach(
+    data: SurpyvalData, a: float, b: float
+) -> "tuple[float, bool] | None":
+    r"""The best ``K - b`` for a Uniform on ``[a, b]`` with a limited share
+    (``Uniform_._exact_mle``), and whether it is proven to be; ``None`` where
+    the likelihood is highest as the share falls to 0, or rises to 1 and is
+    nothing there.
+
+    Where every unit is at risk from ``a`` on, the slope of the
+    log-likelihood in ``K``, times :math:`K - a`, is :math:`-N + \sum_j w_j
+    [(K - a) / (K - e_j) - 1]`, for ``N`` failures and units still running
+    at :math:`e_j = \min(x_j, b)` past ``a``. Each term falls to 0 as ``K``
+    grows, so there is one peak: where the slope is 0, or at ``K = b``, a
+    share of 1, where it is below 0 already. With late entry there can be
+    more than one, and with a window that ends too: the highest found is
+    taken."""
+    n = onp.asarray(data._likelihood_counts(), dtype=float)
+    x, failed = onp.asarray(data.x, dtype=float), onp.asarray(data.c) == 0
+    start = onp.clip(onp.maximum(data.tl, a), a, b)
+    end = onp.maximum(onp.minimum(x, b), start)
+    late, closes = onp.any(start > a), onp.isfinite(data.tr)
+    # (in units of b - a, from b back)
+    wide = b - a
+    close = onp.clip(data.tr, a, b)
+    to_start, to_end = (b - start) / wide, (b - end) / wide
+    to_close = (b - close) / wide
+    # (the logs of ratios near 1 from their distance to it: a large reach
+    # leaves few digits of it, and the noise times the counts made a peak)
+    at_risk, open_for = (end - start) / wide, (close - start) / wide
+
+    def height(reach: Any) -> float:
+        with onp.errstate(all="ignore"):
+            risk = onp.log1p(at_risk / (reach + to_end))
+            by = onp.log1p(open_for / (reach + to_close))
+            each = onp.where(failed, -onp.log(reach + to_start), -risk)
+            each = onp.where(closes, each - onp.log(-onp.expm1(-by)), each)
+            total = float(onp.sum(n * each))
+        return total if total < onp.inf else -onp.inf
+
+    if not late and not closes.any():
+        running = ~failed & (end > a)
+
+        def slope(v: float) -> float:
+            reach = onp.exp(v)
+            up = n[running] * (1.0 - to_end[running])
+            up = up / (reach + to_end[running])
+            return float(onp.sum(up) - onp.sum(n[failed]))
+
+        if not slope(-700.0) > 0:
+            return 0.0, True
+        top = 1.0
+        while slope(top) > 0:
+            top += 5.0
+            if top > 700.0:  # (failures weigh next to nothing)
+                return None
+        at = brentq(slope, -700.0, top, xtol=1e-14, rtol=1e-15)
+        return wide * float(onp.exp(at)), True
+    grid = onp.linspace(-40.0, 40.0, 801)
+    heights = onp.array([height(onp.exp(v)) for v in grid])
+    at = int(onp.argmax(heights))
+    if at == len(grid) - 1 or heights[-1] >= heights[at] - 1e-9:
+        return None
+    best, reach = height(0.0), 0.0
+    if at > 0:
+        found = minimize_scalar(
+            lambda v: -height(onp.exp(v)),
+            bounds=(grid[at - 1], grid[at + 1]),
+            method="bounded",
+            options={"xatol": 1e-12},
+        )
+        # (by more than rounding: a share of 1 is 1, and not 1 - 7e-16)
+        noise = 1e-13 * (float(onp.sum(n)) + abs(found.fun))
+        if -found.fun > best + noise:
+            best, reach = -found.fun, float(onp.exp(found.x))
+    if reach < 1e-9 and onp.any(start >= b):
+        # (a unit that entered after the last failure is alive there, which a
+        # share of 1 rules out: the likelihood rises to it and has it not)
+        return None
+    return wide * reach, False
 
 
 class Uniform_(OptimisedFitMixin, ParametricFitter):
@@ -37,7 +123,12 @@ class Uniform_(OptimisedFitMixin, ParametricFitter):
         R(x) = \frac{b - x}{b - a}.
 
     ``fit`` estimates the parameters from data (which may be censored
-    and truncated); ``from_params`` builds the model from known values.
+    and truncated); ``from_params`` builds the model from known values. By
+    maximum likelihood the ends of failures alone are the first and the last
+    of them. With censored rows the best ends are solved for, a region of
+    ``(a, b)`` at a time (``docs/proofs/uniform_any.rst``), with no start and
+    no search: ``optimizer`` is then ``"direct"``, and such a fit has its
+    estimates alone, no standard error and no bound.
 
     .. note::
        The ends of the support are not regular parameters, so two of the
@@ -553,8 +644,10 @@ class Uniform_(OptimisedFitMixin, ParametricFitter):
         # where the Hessian says nothing about its uncertainty: a censored
         # fit carried a covariance that was not positive definite, and its
         # Wald bounds were NaN or silently several times too wide (#460).
-        # So censored data are refused; MPS takes them, and MSE intervals
-        # too.
+        # A user's own fit to censored data is solved for (#2524,
+        # ``fitters.direct_uniform``) and does not come here. A Uniform
+        # inside another model, or a law of the user's own, does: refused;
+        # MPS takes such data, and MSE intervals too.
         if np.asarray(data.x).ndim == 2 or (data.c != 0).any():
             raise ValueError(
                 "Uniform distribution MLE does not support censored "
@@ -564,6 +657,65 @@ class Uniform_(OptimisedFitMixin, ParametricFitter):
                 "how='MSE' where a row is an interval (c = 2)."
             )
         return np.array([np.min(data.x), np.max(data.x)])
+
+    def _has_the_uniform_law(self) -> bool:
+        """Whether the functions of this law are the Uniform's: a subclass
+        can have others, whose best ends are not these."""
+        return not any(
+            name in vars(self)
+            or getattr(type(self), name) is not getattr(Uniform_, name)
+            for name in _LAW
+        )
+
+    def _exact_mle(
+        self, data: SurpyvalData, lfp: bool, fixed: "dict | None"
+    ) -> "tuple[npt.NDArray, float, bool] | None":
+        r"""``(params, share, proven)`` of the fits that ``_closed_form_mle``
+        is not asked of: with weights, with an end held, or with a limited
+        share; ``None`` for those left to the search. (A search cannot
+        follow a likelihood that drops to nothing at the first failure: it
+        stopped at 0.0013 for failures at 3, 5 and 9, #2523.)
+
+        *Failures alone.* A row adds :math:`-w \log(\min(b, t_r) -
+        \max(a, t_l))`, which is never less for a narrower :math:`[a, b]`
+        that still holds the failures: the ends are the first and the last,
+        and an end that is held changes nothing for the other.
+
+        *With a limited share* :math:`p`, and units still running. The
+        hazard is :math:`1 / (K - t)` between the ends and 0 elsewhere, with
+        :math:`K = a + (b - a) / p \ge b`. Hold :math:`K` and move ``a`` up
+        to the first failure, or ``b`` down to the last: the hazard at each
+        failure stays, and each unit is at risk for no longer. So the ends
+        are those here too, whenever the units entered, and ``K`` alone is
+        left (:func:`_best_reach`). A window that ends only adds the chance
+        to fail in it, which falls; but a unit still running in one is known
+        to fail by its end, which needs ``b`` past the last failure, and is
+        left to the search. So are ranges and units found failed."""
+        x, c = np.asarray(data.x, dtype=float), np.asarray(data.c)
+        held = dict(fixed or {})
+        failed = c == 0
+        if (
+            x.ndim != 1
+            or not failed.any()
+            or not np.all(failed | (lfp & (c == 1)))
+            or np.any(~failed & np.isfinite(data.tr))
+            or "lfp_p" in held
+            or (not lfp and len(held) == self.k)
+            or not self._has_the_uniform_law()
+        ):
+            return None
+        first, last = float(np.min(x[failed])), float(np.max(x[failed]))
+        a, b = float(held.get("a", first)), float(held.get("b", last))
+        if not (a <= first and last <= b and a < b):
+            return None
+        params = np.array([a, b])
+        if not lfp:
+            return params, 1.0, True
+        found = _best_reach(data, a, b)
+        if found is None:
+            return None
+        beyond, proven = found
+        return params, (b - a) / (b - a + beyond), proven
 
     @staticmethod
     def _lr_triangle(
@@ -617,8 +769,7 @@ class Uniform_(OptimisedFitMixin, ParametricFitter):
         all and 0 elsewhere, so the end runs from the least time (``a``) or
         the greatest (``b``), where the search has no likelihood to cross
         on the inner side, out to a width of :math:`e^{crit / 2n}` times
-        the fit's. (A fit with an end fixed is found by a search, which
-        stops just outside of that time.)"""
+        the fit's."""
         data = model.surv_data
         x = np.asarray(data.x, dtype=float)
         idx = {"a": 0, "b": 1}.get(name)

@@ -58,6 +58,7 @@ from surpyval.bayes.regression import (
     BayesianMixtureCure,
     BayesianRegression,
     BayesianZeroInflated,
+    RegressionTarget,
 )
 from surpyval.tests.bayes.kit import Recorded
 
@@ -243,6 +244,55 @@ def _small(kind):
     return sp.PromotionTimeCure(sp.Exponential), (x, Z, c), {}
 
 
+def _log_likelihoods(kind, data, theta):
+    """The log-likelihood of ``_small``'s data at each row of ``theta``,
+    written out: the law of an Exponential with one covariate ``z`` on its
+    rate (``Distributional``), on the ceiling of its hazard
+    (``PromotionTimeCure``) or on its share of zeros (``ZeroInflated``)."""
+    x, Z, c = data
+    z, failed = Z[:, 0], c == 0
+    rate, *rest, coef = np.asarray(theta, dtype=float).T[:, :, None]
+    if kind == "Distributional(Exponential)":
+        own = rate * np.exp(coef * z)
+        return np.sum(failed * np.log(own) - own * x, axis=1)
+    if kind == "PromotionTimeCure(Exponential)":
+        ceiling = rest[0] * np.exp(coef * z)
+        log_h = np.log(ceiling * rate) - rate * x
+        return np.sum(failed * log_h + ceiling * np.expm1(-rate * x), axis=1)
+    odds = np.log(rest[0]) - np.log1p(-rest[0]) + coef * z
+    lived = -np.logaddexp(0.0, odds) + failed * np.log(rate) - rate * x
+    return np.sum(np.where(x == 0, -np.logaddexp(0.0, -odds), lived), axis=1)
+
+
+@pytest.fixture
+def written_out(monkeypatch):
+    """The grid's half a million likelihoods worked out all at once, by the
+    formula (``_log_likelihoods``), and not one by one: 40 of each call,
+    spread over it, are the model's own too."""
+
+    def use(kind, data):
+        own = RegressionTarget.log_lik
+
+        def log_lik(self, theta):
+            theta = np.atleast_2d(theta)
+            if len(theta) < 1000:
+                return own(self, theta)
+            with np.errstate(all="ignore"):
+                parts = np.array_split(theta, 1 + len(theta) // 20000)
+                out = [_log_likelihoods(kind, data, part) for part in parts]
+            out = np.concatenate(out)
+            out[np.isnan(out)] = -np.inf
+            some = np.linspace(0, len(theta) - 1, 40).astype(int)
+            np.testing.assert_allclose(
+                out[some], own(self, theta[some]), rtol=1e-10
+            )
+            return out
+
+        monkeypatch.setattr(RegressionTarget, "log_lik", log_lik)
+
+    return use
+
+
 @pytest.mark.parametrize(
     "kind",
     [
@@ -251,8 +301,9 @@ def _small(kind):
         "PromotionTimeCure(Exponential)",
     ],
 )
-def test_small_data_against_the_grid(kind):
+def test_small_data_against_the_grid(kind, written_out):
     fitter, (x, Z, c), options = _small(kind)
+    written_out(kind, (x, Z, c))
     exact = quietly(fitter.fit_bayes, x, Z, c, method="grid", **options)
     assert exact.method == "grid"
     plain = quietly(fitter.fit_bayes, x, Z, c, **options)

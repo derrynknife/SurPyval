@@ -166,3 +166,33 @@ def test_delta_method_scale_free_falls_back_where_a_variance_is_zero():
     cov = np.array([[0.25, 0.0], [0.0, 0.0]])
     got = delta_method_se(f, np.array([1.0, 3.0]), cov, scale_free=True)
     np.testing.assert_allclose(got, [1.0], rtol=1e-9)
+
+
+def test_a_step_that_leaves_the_domain_is_shortened():
+    # An additive hazards model's log H at a rate of 6e-9 and a coefficient
+    # of 0, whose own step (1.2e-8, from a standard error of 0.002) gives a
+    # negative hazard: the derivative there is 1 / rate all the same.
+    rate, cov = 6e-9, np.diag([1.4e-3, 2e-3]) ** 2
+
+    def log_hazard(p):
+        with np.errstate(invalid="ignore"):
+            return np.log(np.array([p[0] + p[1]]) * 50.0)
+
+    se = delta_method_se(log_hazard, [rate, 0.0], cov, scale_free=True)
+    by_hand = np.hypot(1.4e-3, 2e-3) / rate
+    np.testing.assert_allclose(se, by_hand, rtol=1e-3)
+    # (nothing is made up where no step has a value on both sides)
+    with np.errstate(invalid="ignore"):
+        se = delta_method_se(np.sqrt, np.zeros(2), cov, scale_free=True)
+    assert np.isnan(se).all()
+
+
+@pytest.mark.parametrize("edge", [1.0, 1e-3, 1e6])
+def test_a_step_is_not_shortened_until_it_rounds_away(edge):
+    # (a difference of two equal numbers gave a standard error of 0)
+    cov = np.array([[1e-4]]) * edge**2
+    with np.errstate(invalid="ignore"):
+        se = delta_method_se(
+            lambda p: np.sqrt(p - edge), [edge], cov, scale_free=True
+        )
+    assert np.isnan(se).all()

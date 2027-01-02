@@ -5,13 +5,13 @@ import functools
 from collections.abc import Callable
 from typing import Any
 
-import autograd.numpy as np
 import numpy as onp
 import numpy.typing as npt
 from autograd.extend import defvjp_argnums, primitive
 from autograd.numpy.numpy_vjps import unbroadcast_f
 from autograd.tracer import isbox
 
+import surpyval.utils.boxed_numpy as np
 from surpyval.univariate import parametric as para
 from surpyval.univariate.parametric.distributions._mp_limits import (
     mp_exp,
@@ -33,6 +33,7 @@ from surpyval.utils.surpyval_data import SurpyvalData
 from surpyval.utils.warnings import ignoring_warnings
 
 from .._moments import gamma_variance
+from .._weighted import searched_neg_ll
 from .gumbel_lev import GumbelLEV, GumbelLEV_
 
 # ln 2: log(1 - e^-r) is taken as log1p(-e^-r) above it and as
@@ -548,11 +549,14 @@ class ExpoWeibull_(OptimisedFitMixin, ParametricFitter):
         log_x = np.log(x)
         log_x[np.isnan(log_x)] = 0
         with starting_point():
-            gumb = para.Gumbel.fit(log_x, c, n, how="MLE" if refine else "MPP")
+            # (named: the start of the search, whatever the plots' default)
+            points = {"how": "MPP", "heuristic": "Nelson-Aalen"}
+            how = {"how": "MLE"} if refine else points
+            gumb = para.Gumbel.fit(log_x, c, n, **how)
             # ``res`` is the optimiser result, present only on an MLE
             # fit -- which is the only branch that sets refine.
-            if refine and not gumb.res.success:  # type: ignore[attr-defined]
-                gumb = para.Gumbel.fit(log_x, c, n, how="MPP")
+            if refine and not gumb.res.success:
+                gumb = para.Gumbel.fit(log_x, c, n, **points)
         mu, sigma = gumb.params
         alpha, beta = np.exp(mu), 1.0 / sigma
         if np.isinf(alpha) | np.isnan(alpha):
@@ -979,6 +983,8 @@ class ExpoWeibull_(OptimisedFitMixin, ParametricFitter):
         found = min(found, (float(past.fun), *at))
         return limit(*found)
 
+    _RUNS_OFF_IN = ("beta", "mu")
+
     def _fit_numerically(
         self,
         model: Any,
@@ -1075,7 +1081,7 @@ class ExpoWeibull_(OptimisedFitMixin, ParametricFitter):
             if hr == 1:
                 # (no lower than the limit itself, there is no maximum on
                 # the way to it)
-                reached = min(reached, float(limit._neg_ll))
+                reached = min(reached, searched_neg_ll(limit))
             if not onp.isfinite(at).all():
                 return None
 

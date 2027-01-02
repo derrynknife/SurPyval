@@ -83,6 +83,7 @@ def test_an_unconverged_nhpp_fit_warns(monkeypatch):
         model = sp.recurrent.Duane.fit(**recurrent_data())
     assert model.maximum == "verified"
     monkeypatch.setattr(nhpp_fitter, "prove_intensity", lambda *a: None)
+    monkeypatch.setattr(nhpp_fitter, "prove_shape", lambda *a: None)
     with pytest.warns(UserWarning, match="did not reach a verified maximum"):
         model = sp.recurrent.Duane.fit(**recurrent_data())
     assert model.maximum == "unverified"

@@ -33,12 +33,12 @@ from collections.abc import Callable
 from types import SimpleNamespace
 from typing import Any
 
-import autograd.numpy as np
 import numpy as onp
 import numpy.typing as npt
 from autograd import elementwise_grad
-from scipy.optimize import minimize
+from scipy.optimize import minimize, minimize_scalar
 
+import surpyval.utils.boxed_numpy as np
 from surpyval.multivariate.parametric.data import series_columns
 from surpyval.univariate.parametric.fitters import (
     verified_maximum,
@@ -54,12 +54,14 @@ from surpyval.utils.distribution_argument import (
     distribution_of,
     which_was_meant,
 )
+from surpyval.utils.fitter_repr import ToldApart
 from surpyval.utils.no_bayes import refuses_fit_bayes
 from surpyval.utils.no_maximum import (
     NoFiniteMaximumError,
     combined_gap,
     combined_maximum,
     fitted_anyway,
+    maximum_warnings_quiet,
     no_maximum_refusal,
     reached,
     warn_no_maximum,
@@ -238,7 +240,7 @@ def _domain_checked(method: Callable[..., Any]) -> Callable[..., Any]:
     "Use fit and its bounds; each margin alone has a Bayesian fit "
     "(Weibull.fit_bayes).",
 )
-class Copula:
+class Copula(ToldApart):
     """Bivariate copula family.
 
     Subclasses define :meth:`cdf` (and, for speed/stability, may override the
@@ -681,6 +683,8 @@ class Copula:
         """Per-row log-likelihood for two prepared dimensions ``d0, d1``.
         ``known``, a boolean array where given, is set to ``False`` for the
         rows that stand at the floor."""
+        if "place" in d0 or "place" in d1:
+            return self._past_the_ends(params, d0, d1, known)
         c0, c1 = d0["c"], d1["c"]
         N = len(c0)
         ll = onp.zeros(N)
@@ -730,7 +734,83 @@ class Copula:
 
         if d0["has_trunc"] or d1["has_trunc"]:
             ll = ll - self._trunc_logmass(params, d0, d1, known)
+        if "windows" in d0 or "windows" in d1:
+            from ._small_windows import IMPOSSIBLE
+
+            self._small_windows(ll, params, d0, d1, known)
+            if known is not None:
+                known[ll <= IMPOSSIBLE] = False
+        for d in (d0, d1):
+            if "beside" in d:
+                ll = ll + d["beside"]
         return ll
+
+    def _past_the_ends(
+        self, params: Any, d0: Any, d1: Any, known: Any
+    ) -> npt.NDArray:
+        """:meth:`_pair_loglik` where a row of a series lies past a margin's
+        scores (``_small_windows.at_the_ends``): the copula's part is worked
+        out at two scores for that end, and a row is known where they agree.
+        They do not for a copula whose dependence goes on into that tail,
+        whose part depends on how far out the row is; the value is then, if
+        lower, that next to the last score."""
+        from ._small_windows import (
+            AT_THE_ENDS,
+            IMPOSSIBLE,
+            LAST_SCORE,
+            at_the_ends,
+        )
+
+        placed = onp.zeros(len(d0["c"]), dtype=bool)
+        share = onp.zeros(placed.shape)
+        for d in (d0, d1):
+            if "place" in d:
+                placed |= d["place"] != 0
+                share = share + d["share"]
+
+        def at(end: float) -> npt.NDArray:
+            ends = at_the_ends(d0, end), at_the_ends(d1, end)
+            return self._pair_loglik(params, *ends, known)
+
+        near, far = (at(end) for end in AT_THE_ENDS)
+        agree = onp.abs(near - far) <= 1e-9 * onp.maximum(onp.abs(near), 1.0)
+        apart = placed & ~agree
+        if apart.any():
+            last = at(LAST_SCORE)
+            last = onp.where(last > IMPOSSIBLE, last, onp.nan)
+            lowest = onp.fmin(onp.fmin(near, far), last)
+            near = onp.where(apart, lowest, near)
+        if known is not None:
+            known[placed & (~agree | (share <= IMPOSSIBLE))] = False
+        return near + share
+
+    def _small_windows(
+        self, ll: Any, params: Any, d0: Any, d1: Any, known: Any
+    ) -> None:
+        """Put into ``ll`` the rows with an interval, or a truncation
+        window, that holds next to none of its margin, from the margins'
+        logs (``_small_windows.py``)."""
+        from ._small_windows import HELD, rows_loglik
+
+        rows = onp.zeros(ll.shape, dtype=bool)
+        for d in (d0, d1):
+            if "windows" in d:
+                rows |= d["small"]
+        at = onp.flatnonzero(rows)
+        if not at.size:
+            return
+        values = onp.column_stack(
+            [onp.broadcast_to(p, ll.shape)[at] for p in params]
+            or [onp.zeros(at.size)]
+        )
+        each, of = onp.unique(values, axis=0, return_inverse=True)
+        for i, value in enumerate(each):
+            own = at[onp.ravel(of) == i]
+            found = rows_loglik(self, value[: len(params)], (d0, d1), own)
+            here = ~onp.isnan(found)
+            ll[own[here]] = found[here]
+            if known is not None:
+                known[own] = here & (found != HELD)
 
     def _boundary_cdf(self, u: Any, v: Any, params: Any) -> Any:
         """``C(u, v)`` with the boundary values every copula shares.
@@ -895,7 +975,11 @@ class Copula:
         term -- a step function has none, and the term would not depend
         on the copula parameter anyway.
         """
+        from ._small_windows import from_the_start, with_model_windows
+
         semiparametric = _is_nonparametric(margin)
+        if not semiparametric:
+            x, c = from_the_start(margin, x, c, xl, xr)
         scale = 1.0
         if semiparametric:
             n_units = float(onp.max(getattr(margin, "r", [len(x)])))
@@ -908,9 +992,11 @@ class Copula:
         # An interval may start at the edge of a margin's support (0 for a
         # LogNormal, whose ff takes log(0) = -inf on the way to the correct
         # value 0); that is not an error, so it is not reported as one.
-        with onp.errstate(divide="ignore"):
-            ulo = scale * onp.asarray(margin.ff(xl), dtype=float)
-            uhi = scale * onp.asarray(margin.ff(xr), dtype=float)
+        ulo = uhi = u
+        if onp.any(onp.asarray(c) == 2):
+            with onp.errstate(divide="ignore"):
+                ulo = scale * onp.asarray(margin.ff(xl), dtype=float)
+                uhi = scale * onp.asarray(margin.ff(xr), dtype=float)
         ulo = onp.clip(ulo, _U_CLIP, 1 - _U_CLIP)
         uhi = onp.clip(uhi, _U_CLIP, 1 - _U_CLIP)
         if semiparametric:
@@ -924,7 +1010,7 @@ class Copula:
             scale * _ff_where_finite(margin, tr, 1.0),
             1.0,
         )
-        return {
+        out = {
             "c": onp.asarray(c, dtype=int),
             "u": u,
             "ulo": ulo,
@@ -934,6 +1020,9 @@ class Copula:
             "ur": onp.clip(ur, 0.0, 1.0),
             "has_trunc": has_trunc,
         }
+        if semiparametric:
+            return out
+        return with_model_windows(out, margin, (x, xl, xr, tl, tr))
 
     def neg_ll(self, params: Any, dims: list, weights: npt.NDArray) -> float:
         """The copula-stage negative log-likelihood (used by the fit)."""
@@ -1315,13 +1404,28 @@ class Copula:
         elif verified:
             maximum = reached(True, proven=gap is not None)
             self._warn_if_at_independence(data, theta)
-            self._warn_if_in_one_order(margin_models, data, theta, fitted)
+            if not self._warn_if_nearly_perfect(data, theta, dims, fitted):
+                self._warn_if_in_one_order(margin_models, data, theta, fitted)
         else:
             maximum = "unverified"
-            warn_unverified(
-                f"The {self.name} copula fit",
-                None if known else _BELOW_FLOATS,
-            )
+            if not self._warn_if_nearly_perfect(
+                data, theta, dims, fitted, stopped=True
+            ):
+                highest = (
+                    how == "IFM"
+                    and not maximum_warnings_quiet()
+                    and self._has_a_highest_point(dims, data.n, theta)
+                )
+                warn_unverified(
+                    f"The {self.name} copula fit",
+                    None if known else _BELOW_FLOATS,
+                    known=(
+                        "With these margins the likelihood has a highest "
+                        "point, which the search may not have reached"
+                        if known and highest
+                        else None
+                    ),
+                )
         if how == "IFM":
             # The two-stage estimate is a maximum where each stage is: the
             # margins fitted here say what theirs reached (and warned).
@@ -1354,9 +1458,13 @@ class Copula:
         return model
 
     def _prepared(self, margin_models: list, data: Any) -> list:
-        """Each dimension's data in the unit square (``_prepare_dim``)."""
+        """Each dimension's data in the unit square (``_prepare_dim``), for
+        the copula's likelihood as a function of its own parameters
+        (``_small_windows.of_theta``)."""
+        from ._small_windows import of_theta
+
         return [
-            self._prepare_dim(margin_models[d], *data.dimension(d))
+            of_theta(self._prepare_dim(margin_models[d], *data.dimension(d)))
             for d in range(data.D)
         ]
 
@@ -1394,19 +1502,38 @@ class Copula:
     def _refuse_if_it_runs_off(self, margin_models: list, data: Any) -> None:
         """Refuse data on which, with these margins, the likelihood is
         proven to have no maximum (``_proof.runs_off``)."""
-        from surpyval.multivariate.parametric.copula import _proof
+        if data.D == 2:
+            self._refuse_rows_that_run_off(
+                self._prepared(margin_models, data), data.n
+            )
 
-        if fitted_anyway() or data.D != 2 or not _proof.may_run_off(self):
+    def _refuse_rows_that_run_off(self, dims: list, weights: Any) -> None:
+        """:meth:`_refuse_if_it_runs_off`, for two series' rows as they are
+        prepared."""
+        from surpyval.multivariate.parametric.copula import _existence, _proof
+
+        if fitted_anyway() or not _proof.may_run_off(self):
             return
-        way = _proof.runs_off(
-            self, self._prepared(margin_models, data), data.n
-        )
+        way = _proof.runs_off(self, dims, weights)
+        if way is None:
+            way = _existence.mostly_tied(self, dims, weights)
         if way is None:
             return
         up = way.endswith("+")
         order = "the same order" if up else "opposite orders"
         limit = self.dependence_limits[1 if up else -1]
-        if way.startswith("unbounded"):
+        if way.startswith("tied"):
+            why = (
+                "the rows, observed in both series, to which the margins give "
+                + (
+                    "one probability in the two"
+                    if up
+                    else "probabilities that add up to 1"
+                )
+                + " outnumber the others, and with nu small enough the "
+                f"likelihood grows without bound as {limit}"
+            )
+        elif way.startswith("unbounded"):
             why = (
                 f"in the rows observed in both, the two series are in exactly "
                 f"{order}, and the margins give the "
@@ -1486,6 +1613,77 @@ class Copula:
             )
             return
 
+    def _perfect_pairs(self) -> list:
+        """The perfect dependences that the family only tends to: each the
+        pairs of series, with the sign, that it takes together."""
+        if self.n_axes == 2:
+            return [[(0, 1, sign)] for sign in self.dependence_limits]
+        pairs = itertools.combinations(range(self.n_axes), 2)
+        return [[(i, j, 1) for i, j in pairs]]
+
+    def _has_a_highest_point(
+        self, dims: list, weights: Any, theta: npt.NDArray
+    ) -> bool:
+        """Whether that is proven, with these margins (``_existence``)."""
+        from ._existence import copula_stage
+
+        params = onp.asarray(theta, dtype=float)
+        return copula_stage(self, dims, weights, params).exists is True
+
+    def _warn_if_nearly_perfect(
+        self,
+        data: Any,
+        theta: npt.NDArray,
+        dims: list,
+        fitted: list,
+        stopped: bool = False,
+    ) -> bool:
+        """Warn of series that nearly determine each other: margins fitted to
+        the data give them the same probabilities but for the accuracy of a
+        fit, and the parameter says how nearly. ``stopped``: the search ended
+        without a verified maximum. Returns whether the rows are so."""
+        from ._perfect import nearly_on_the_line
+
+        for pairs in self._perfect_pairs():
+            if nearly_on_the_line(pairs, dims, data.n, fitted):
+                break
+        else:
+            return False
+        if maximum_warnings_quiet():
+            return True
+        i, j, sign = pairs[0]
+        both = onp.all(data.c[:, [i, j]] == 0, axis=1)
+        same = (
+            "the same probability"
+            if sign > 0
+            else "probabilities that add up to 1"
+        )
+        lies = (
+            "With these margins the likelihood has a highest point, and it "
+            if self._has_a_highest_point(dims, data.n, theta)
+            else "A highest point of the likelihood, if it has one, "
+        )
+        warnings.warn(
+            f"Series {i} and {j} nearly determine each other: in every one "
+            f"of the {int(onp.sum(data.n[both]))} rows that observe both, "
+            f"the fitted margins give them {same}, as nearly as margins can "
+            f"be fitted. {lies}lies at a dependence next to a "
+            f"perfect one. The reported {self._reported(theta, i, j)} "
+            + (
+                "is where the search stopped, not a verified maximum, and "
+                if stopped
+                else ""
+            )
+            + "says only how nearly those margins map one series onto the "
+            "other; the dependence measures and standard errors derived from "
+            f"it mean little. If series {j} is a function of series {i}, "
+            "model that relationship directly rather than with a copula; if "
+            "not, pass margins fitted to other data.",
+            UserWarning,
+            stacklevel=caller_stacklevel(),
+        )
+        return True
+
     def _reported(self, theta: npt.NDArray, i: int, j: int) -> str:
         """What the fit reports of the dependence of series ``i`` and ``j``,
         for a warning."""
@@ -1542,8 +1740,8 @@ class Copula:
             for name, value in zip(self.parameter_names, theta)
         )
         margins = (
-            "margins of these families can map one series exactly onto the "
-            "other in them"
+            "margins of these families can map one series onto the "
+            "other in them, as near as a search can tell"
             if joint
             else "the margins map one series exactly onto the other in them"
         )
@@ -1717,7 +1915,7 @@ class Copula:
             # Each margin is fitted with the rows' counts and its own
             # dimension's truncation window (a margin fitted without them
             # is biased, and the copula stage inherits the bias).
-            xd, cd, xld, xrd, tld, trd = data.dimension(d)
+            xd, cd, xld, xrd, tld, trd = data._as_given(d)
             kwargs: dict = {"c": cd, "n": data.n}
             if onp.isfinite(tld).any():
                 kwargs["tl"] = tld
@@ -1760,8 +1958,21 @@ class Copula:
         init: npt.NDArray | None = None,
     ) -> tuple[npt.NDArray, bool]:
         """``(theta, verified)``: the copula's parameters for the fitted
-        margins, by Nelder-Mead in the unbounded space, and whether they
-        are a verified maximum (principle 13; ``verified_maximum``, by
+        margins, and whether they are a verified maximum
+        (:meth:`_first_stage`)."""
+        return self._first_stage(margin_models, data, init)[:2]
+
+    def _first_stage(
+        self,
+        margin_models: list,
+        data: Any,
+        init: npt.NDArray | None = None,
+    ) -> tuple[npt.NDArray, bool, list]:
+        """:meth:`_search_theta`'s answer, and every top of the likelihood
+        that was seen, the one that the search itself ended on first.
+
+        The search is by Nelder-Mead in the unbounded space, and its answer
+        verified as a maximum (principle 13; ``verified_maximum``, by
         central differences: the likelihood is not written for autograd).
         Nelder-Mead's tolerances are absolute, so an answer that is not
         verified is polished (``verify_or_polish``). A parameter on a bound
@@ -1770,11 +1981,8 @@ class Copula:
         rise off it."""
         if not self.parameter_names:
             # (the independence copula: nothing to estimate)
-            return onp.zeros(0), True
-        dims = [
-            self._prepare_dim(margin_models[d], *data.dimension(d))
-            for d in range(data.D)
-        ]
+            return onp.zeros(0), True, [onp.zeros(0)]
+        dims = self._prepared(margin_models, data)
         to_unbounded, to_bounded = self._bounds_transforms()
 
         def obj(phi: npt.NDArray) -> float:
@@ -1811,7 +2019,7 @@ class Copula:
         theta = onp.asarray(to_bounded(res.x), dtype=float)
         n_obs = float(onp.sum(data.n))
         if not onp.isfinite(res.fun):
-            return theta, False
+            return theta, False, [theta]
 
         def natural(params: npt.NDArray) -> float:
             return float(self.neg_ll(params, dims, data.n))
@@ -1820,14 +2028,109 @@ class Copula:
         # highest (the AMH's theta = 1, a Clayton at its independence end)
         # is checked there (``verified_maximum``).
         theta = self._onto_closed_bounds(theta, natural)
-        if verified_maximum(natural, theta, self.bounds, n_obs):
-            return theta, True
+        verified = verified_maximum(natural, theta, self.bounds, n_obs)
+        if not verified:
+            with onp.errstate(all="ignore"):
+                res, _ = verify_or_polish(obj, res, n_obs, numerical=True)
+            theta = self._onto_closed_bounds(
+                onp.asarray(to_bounded(res.x), dtype=float), natural
+            )
+        # The search ends at the peak that it started on the side of; the
+        # likelihood can be higher at another, or at the end of the range
+        tops = [theta, *self._other_tops(theta, natural)]
+        higher = self._highest(theta, natural, tops[1:])
+        if higher is not None:
+            theta, verified = higher, False
+        if not verified:
+            verified = verified_maximum(natural, theta, self.bounds, n_obs)
+        return theta, verified, tops
+
+    def _higher_elsewhere(
+        self, theta: npt.NDArray, natural: Callable[..., float]
+    ) -> npt.NDArray | None:
+        """The likeliest of :meth:`_other_tops`, where that is likelier than
+        ``theta``; else ``None``."""
+        return self._highest(theta, natural, self._other_tops(theta, natural))
+
+    @staticmethod
+    def _highest(
+        theta: npt.NDArray, natural: Callable[..., float], tops: list
+    ) -> npt.NDArray | None:
         with onp.errstate(all="ignore"):
-            res, _ = verify_or_polish(obj, res, n_obs, numerical=True)
-        theta = self._onto_closed_bounds(
-            onp.asarray(to_bounded(res.x), dtype=float), natural
-        )
-        return theta, verified_maximum(natural, theta, self.bounds, n_obs)
+            best, at = natural(theta), None
+            best -= 1e-9 * max(1.0, abs(best))
+            for top in tops:
+                value = natural(top)
+                if value < best:
+                    best, at = value, top
+        return at
+
+    def _other_tops(
+        self, theta: npt.NDArray, natural: Callable[..., float]
+    ) -> list:
+        """The tops of the likelihood of the one parameter of the family, but
+        for the one that ``theta`` is on, that a look along its range shows:
+        of other peaks, and ends that belong to the range. None for a family
+        of more than one parameter. An end that the range only tends to is no
+        answer: where the likelihood rises to one, or past the last place
+        looked at, that is left as it is."""
+        if len(self.bounds) != 1:
+            return []
+        places = _along(self.bounds[0], bool(self.closed_bounds))
+
+        def lost(value: float) -> float:
+            """The negative log-likelihood, past every other where it is not
+            known."""
+            with onp.errstate(all="ignore"):
+                found = natural(onp.array([value]))
+            return found if onp.isfinite(found) else onp.inf
+
+        here = lost(float(theta[0]))
+        if not onp.isfinite(here):
+            return []
+        last = len(places) - 1
+        values = onp.array([lost(at) for at in places])
+        around = onp.r_[onp.inf, values, onp.inf]
+        tops = []
+        for i, at in enumerate(places):
+            end = at in self.bounds[0]
+            if not onp.isfinite(values[i]) or not (0 < i < last or end):
+                continue
+            if values[i] > min(around[i], around[i + 2]):
+                continue
+            if not end and (
+                values[i] >= here and places[i - 1] < theta[0] < places[i + 1]
+            ):
+                # (the peak that the search ended on)
+                continue
+
+            def top_within(low: float, high: float) -> tuple:
+                # (to all digits only where it can be the answer)
+                size = max(1.0, abs(low), abs(high))
+                for within in (1e-3, 1e-9):
+                    found = minimize_scalar(
+                        lost,
+                        bounds=(low, high),
+                        method="bounded",
+                        options={"xatol": within * size},
+                    )
+                    if found.fun > here + 0.01:
+                        break
+                return found.fun, float(found.x)
+
+            low, high = places[max(i - 1, 0)], places[min(i + 1, last)]
+            found = [min((values[i], at), top_within(low, high))]
+            if end:
+                # A peak can be hidden between the two places before an end
+                low, high = (1, 2) if i == 0 else (last - 2, last - 1)
+                hidden = top_within(places[low], places[high])
+                if hidden[0] < min(values[low], values[high]):
+                    found.append(hidden)
+            for _, top in found:
+                moved = self._onto_closed_bounds(onp.array([top]), natural)
+                if abs(moved[0] - theta[0]) > 1e-6 * max(1.0, abs(theta[0])):
+                    tops.append(moved)
+        return tops
 
     def _onto_closed_bounds(
         self, theta: npt.NDArray, natural: Callable[..., float]
@@ -1877,7 +2180,10 @@ class Copula:
         joint = [
             _JointMargin(margin_models[d], data, d) for d in range(data.D)
         ]
-        theta0 = self._fit_theta(margin_models, data, init)
+        if type(self)._search_theta is Copula._search_theta:
+            tops = self._first_stage(margin_models, data, init)[2]
+        else:
+            tops = [self._fit_theta(margin_models, data, init)]
         n_cop = len(self.parameter_names)
         splits = onp.cumsum([j.n_free for j in joint])[:-1]
         to_unbounded, to_bounded = self._bounds_transforms()
@@ -1897,41 +2203,136 @@ class Copula:
             ]
             return self.neg_ll(theta, dims, data.n)
 
-        # The two-stage estimate may sit on a closed bound (the AMH's
-        # theta = 1, where the search's transform saturated), which the
-        # unbounded space cannot hold: the joint search starts just inside.
-        with onp.errstate(divide="ignore", invalid="ignore"):
-            theta_start = onp.asarray(to_unbounded(theta0), dtype=float)
-        if not onp.all(onp.isfinite(theta_start)):
-            theta_start = onp.asarray(
-                to_unbounded(self._just_inside(theta0)), dtype=float
-            )
-        start = onp.concatenate([theta_start] + [j.start for j in joint])
-        with onp.errstate(all="ignore"):  # as in ``_fit_theta``
-            res = minimize(
-                obj,
-                start,
-                method="Nelder-Mead",
-                options={"xatol": 1e-6, "fatol": 1e-6},
-            )
-            # Accepted as a maximum only where it is one (principle 13),
-            # polished where it is not, as in ``_search_theta``.
-            verified = False
-            if onp.isfinite(res.fun):
-                res, verified = verify_or_polish(
-                    obj, res, float(onp.sum(data.n)), numerical=True
+        def start_at(theta: npt.NDArray, rest: list) -> npt.NDArray:
+            # The two-stage estimate may sit on a closed bound (the AMH's
+            # theta = 1, where the search's transform saturated), which the
+            # unbounded space cannot hold: the joint search starts just inside.
+            with onp.errstate(divide="ignore", invalid="ignore"):
+                start = onp.asarray(to_unbounded(theta), dtype=float)
+            if not onp.all(onp.isfinite(start)):
+                start = onp.asarray(
+                    to_unbounded(self._just_inside(theta)), dtype=float
                 )
-        theta, models = unpack(res.x)
-        if all(m is not None for m in models):
+            return onp.concatenate([start, *rest])
+
+        def climbed(start: npt.NDArray) -> tuple:
+            """Where the search from ``start`` ends, whether that is a
+            verified maximum, its parameters, and the copula's likelihood
+            there with its margins held."""
+            with onp.errstate(all="ignore"):  # as in ``_fit_theta``
+                res = minimize(
+                    obj,
+                    start,
+                    method="Nelder-Mead",
+                    options={"xatol": 1e-6, "fatol": 1e-6},
+                )
+                # Accepted as a maximum only where it is one (principle 13),
+                # polished where it is not, as in ``_search_theta``.
+                verified = False
+                if onp.isfinite(res.fun):
+                    res, verified = verify_or_polish(
+                        obj, res, float(onp.sum(data.n)), numerical=True
+                    )
+            theta, models = unpack(res.x)
+            theta = onp.asarray(theta, dtype=float)
+            if any(m is None for m in models):
+                return res, verified, theta, models, None
             dims = [
                 self._prepare_dim(models[d], *data.dimension(d))
                 for d in range(data.D)
             ]
-            theta = self._onto_closed_bounds(
-                onp.asarray(theta, dtype=float),
-                lambda t: float(self.neg_ll(t, dims, data.n)),
+
+            def natural(params: npt.NDArray) -> float:
+                return float(self.neg_ll(params, dims, data.n))
+
+            theta = self._onto_closed_bounds(theta, natural)
+            return res, verified, theta, models, natural
+
+        def lost(end: tuple) -> float:
+            """The negative log-likelihood where a climb ended."""
+            value = onp.inf if end[4] is None else end[4](end[2])
+            return value if onp.isfinite(value) else onp.inf
+
+        # Which of the tops that were seen with the margins held is the best
+        # once they move as well only a climb from each says
+        rest = [j.start for j in joint]
+        ends = [climbed(start_at(theta, rest)) for theta in tops]
+        best = ends[0]
+        for end in ends[1:]:
+            # (as good is not better: the first stage's own stays)
+            if lost(end) < lost(best) - 1e-9 * max(1.0, abs(lost(best))):
+                best = end
+        # With these margins another top can be higher (as in
+        # ``_search_theta``): the search goes on from there
+        higher = None
+        if best[4] is not None:
+            higher = self._higher_elsewhere(best[2], best[4])
+        if higher is not None:
+            again = climbed(start_at(higher, [best[0].x[n_cop:]]))
+            best = min((best, again), key=lost)
+        first, last = onp.concatenate(rest), best[0].x[n_cop:]
+        if best[1] and onp.any(onp.abs(last) > _FAR_MARGIN * onp.abs(first)):
+            # A margin far from its own fit can be on its way to nowhere,
+            # along a ridge so flat that each place on it passes for a
+            # maximum: a second search says whether it goes on
+            again = climbed(best[0].x)
+            if lost(again) < lost(best) - _GOES_ON:
+                best = (*again[:1], False, *again[2:])
+        res, verified, theta, models, natural = best
+        if natural is None or not self._on_a_closed_bound(theta):
+            return theta, models, verified
+
+        # With the parameter on an end of its range the margins are climbed
+        # alone: the joint search held them to one just inside of it
+        def margins_alone(part: npt.NDArray) -> float:
+            built = [
+                j.build(p) for j, p in zip(joint, onp.split(part, splits))
+            ]
+            if any(m is None for m in built):
+                return onp.inf
+            dims = [
+                self._prepare_dim(built[d], *data.dimension(d))
+                for d in range(data.D)
+            ]
+            return self.neg_ll(theta, dims, data.n)
+
+        part = res.x[n_cop:]
+        n_obs = float(onp.sum(data.n))
+        if not part.size:
+            return theta, models, verified
+        with onp.errstate(all="ignore"):
+            alone = minimize(
+                margins_alone,
+                part,
+                method="Nelder-Mead",
+                options={"xatol": 1e-6, "fatol": 1e-6},
             )
-        return onp.asarray(theta, dtype=float), models, verified
+            if not alone.fun <= lost(best):
+                return theta, models, verified
+            alone, ok = verify_or_polish(
+                margins_alone, alone, n_obs, numerical=True
+            )
+        built = [j.build(p) for j, p in zip(joint, onp.split(alone.x, splits))]
+        dims = [
+            self._prepare_dim(built[d], *data.dimension(d))
+            for d in range(data.D)
+        ]
+        ok = ok and verified_maximum(
+            lambda params: float(self.neg_ll(params, dims, data.n)),
+            theta,
+            self.bounds,
+            n_obs,
+        )
+        return theta, built, ok
+
+    def _on_a_closed_bound(self, theta: npt.NDArray) -> bool:
+        """Whether a parameter is at an end that belongs to its range."""
+        return any(
+            name in self.closed_bounds and value in bound
+            for name, value, bound in zip(
+                self.parameter_names, theta, self.bounds
+            )
+        )
 
     def _just_inside(self, theta: npt.NDArray) -> npt.NDArray:
         """``theta`` with any value on (or beyond) a finite bound moved
@@ -2008,6 +2409,12 @@ for _name in _DOMAIN_CHECKED:
     setattr(Copula, _name, _domain_checked(Copula.__dict__[_name]))
 
 
+#: How many times its size in the margin's own fit makes a parameter of a
+#: margin far from it in a joint fit, and how much higher a second search from
+#: there ends that had not come to rest
+_FAR_MARGIN, _GOES_ON = 100.0, 1e-6
+
+
 class _JointMargin:
     """One margin's parameters in the joint (``how="MLE"``) search.
 
@@ -2071,7 +2478,7 @@ class _JointMargin:
         """The offset must stay below every time of the dimension (the
         univariate fitter's bound), ignoring exact zeros for a
         zero-inflated margin."""
-        x, c, xl, _, _, _ = data.dimension(d)
+        x, c, xl, _, _, _ = data._as_given(d)
         times = onp.where(c == 2, xl, x)
         times = times[onp.isfinite(times)]
         positive = times[times != 0]
@@ -2327,6 +2734,26 @@ def _ff_where_finite(margin: Any, t: Any, fill: float) -> npt.NDArray:
     if finite.any():
         out[finite] = onp.asarray(margin.ff(t[finite]), dtype=float)
     return out
+
+
+def _along(bounds: tuple, closed: bool) -> list:
+    """Places along the range ``bounds`` of a copula's one parameter, from
+    next to independence to where a rank correlation is next to 1, with its
+    finite ends where they are ``closed``."""
+    low, high = bounds
+    if low is not None and high is not None:
+        shares = [0.01, 0.05, 0.2, 0.35, 0.5, 0.65, 0.8, 0.9, 0.95, 0.99]
+        inner = [low + (high - low) * share for share in shares]
+        return [low, *inner, high] if closed else inner
+    steps = [0.1, 0.3, 0.8, 2.0, 4.0, 8.0, 16.0, 32.0]
+    if low is not None:
+        inner = [low + step for step in steps]
+        return [low, *inner] if closed else inner
+    if high is not None:
+        inner = [high - step for step in reversed(steps)]
+        return [*inner, high] if closed else inner
+    steps = [0.5, 2.0, 5.0, 10.0, 20.0, 40.0]
+    return [*(-step for step in reversed(steps)), 0.01, *steps]
 
 
 class _StalledSearch:

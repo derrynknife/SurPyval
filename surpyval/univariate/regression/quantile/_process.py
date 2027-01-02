@@ -91,9 +91,12 @@ def peng_huang(
     X: npt.NDArray,
     n: npt.NDArray,
     taus: npt.NDArray,
+    seen: "list | None" = None,
 ) -> npt.NDArray:
     """Peng and Huang's estimates at the levels ``taus``, one row each, as
-    far as the process goes. ``X`` holds the intercept column."""
+    far as the process goes. ``X`` holds the intercept column. ``seen``, a
+    list, is given each level's programme, ``(tau, X, y, above, below,
+    linear, b)`` as in :func:`_weighted_l1`."""
     dH = np.diff(np.concatenate([[0.0], -np.log1p(-taus)]))
     events = np.where(delta == 1, n, 0.0)
     observed = events @ X
@@ -110,6 +113,8 @@ def peng_huang(
         if not _informative(resid, delta, n):
             break
         out.append(b)
+        if seen is not None:
+            seen.append((taus[j], X, Y, events, events, linear, b))
         at_risk = (resid >= -ON_LINE).astype(float)
     return np.asarray(out, dtype=float).reshape(-1, X.shape[1])
 
@@ -120,9 +125,11 @@ def portnoy(
     X: npt.NDArray,
     n: npt.NDArray,
     taus: npt.NDArray,
+    seen: "list | None" = None,
 ) -> npt.NDArray:
     """Portnoy's estimates at the levels ``taus``, one row each, as far as
-    the process goes. ``X`` holds the intercept column."""
+    the process goes. ``X`` holds the intercept column, and ``seen`` is that
+    of :func:`peng_huang`."""
     censored = delta == 0
     crossed_at = np.full(Y.size, np.nan)
     out: list[npt.NDArray] = []
@@ -133,7 +140,8 @@ def portnoy(
             w = np.where(crossed, (tau - start) / (1.0 - start), 1.0)
             # The weight at +infinity: its check loss is -tau x'b.
             linear = -tau * ((n * (1.0 - w) * crossed) @ X)
-            b = _weighted_l1(X, Y, tau * w * n, (1.0 - tau) * w * n, linear)
+            above, below = tau * w * n, (1.0 - tau) * w * n
+            b = _weighted_l1(X, Y, above, below, linear)
             if b is None:
                 return np.asarray(out, dtype=float).reshape(-1, X.shape[1])
             resid = Y - X @ b
@@ -144,6 +152,8 @@ def portnoy(
         if not _informative(resid, delta, n):
             break
         out.append(b)
+        if seen is not None:
+            seen.append((tau, X, Y, above, below, linear, b))
     return np.asarray(out, dtype=float).reshape(-1, X.shape[1])
 
 
@@ -154,10 +164,11 @@ def fit_process(
     n: npt.NDArray,
     taus: npt.NDArray,
     method: str,
+    seen: "list | None" = None,
 ) -> tuple[npt.NDArray, npt.NDArray, npt.NDArray]:
     """The quantile process of the log times ``Y`` on the covariates ``Z``
     (no aliased column) at the grid ``taus``, as far as it goes:
-    ``(taus, intercepts, slopes)``.
+    ``(taus, intercepts, slopes)``. ``seen`` is that of :func:`peng_huang`.
 
     The log times and each covariate are standardised by their (count
     weighted) mean and standard deviation before the programmes are solved,
@@ -172,7 +183,7 @@ def fit_process(
     spread = np.where(spread > 0, spread, 1.0)
     X = np.column_stack([np.ones(Y.size), (Z - centre) / spread])
     fit = peng_huang if method == "peng-huang" else portnoy
-    theta = fit((Y - loc) / scale, delta, X, n, taus)
+    theta = fit((Y - loc) / scale, delta, X, n, taus, seen)
     slopes = scale * theta[:, 1:] / spread
     intercepts = loc + scale * theta[:, 0] - slopes @ centre
     return taus[: theta.shape[0]], intercepts, slopes

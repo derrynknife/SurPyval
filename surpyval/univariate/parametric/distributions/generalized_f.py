@@ -1,13 +1,17 @@
 from __future__ import annotations
 
+import contextlib
+from collections.abc import Iterator
 from typing import Any
 
-import autograd.numpy as np
 import numpy as onp
 import numpy.typing as npt
+from autograd.scipy.special import digamma as ag_digamma
+from autograd.scipy.special import polygamma as ag_polygamma
 from autograd.tracer import getval
 from scipy.special import betaincinv, digamma, expit
 
+import surpyval.utils.boxed_numpy as np
 from surpyval.univariate.parametric.distributions._mp_limits import (
     mp_beyond,
     mp_exp,
@@ -24,20 +28,23 @@ from surpyval.utils.autograd_gamma_compat import betaln_accurate
 from surpyval.utils.no_maximum import (
     estimates_only,
     estimates_only_active,
+    fit_anyway,
     quiet_maximum_warnings,
     warn_no_maximum,
 )
 from surpyval.utils.surpyval_data import SurpyvalData
 from surpyval.utils.warnings import ignoring_warnings
 
+from .._weighted import searched_neg_ll
 from ._cut_off_laws import best_cut_off_law
 from ._gamma_edge import GammaEdge
 from ._generalized_f_life import mean_residual_life
-from ._laplace_limit import best_laplace, laplace_regions
+from ._laplace_limit import best_laplace, laplace_neg_ll, laplace_regions
 from ._limits import plain_likelihood
 from ._quantile import broadcast_values, solve_log_tails
 from ._stable import (
     log1mexp,
+    numpy_for,
     on_support,
     positive_or_one,
     power_at_zero,
@@ -68,6 +75,44 @@ _LARGE_TAILS = 1e10
 _ONE_LARGE = 1e16
 
 
+#: A tail with a shape below the first, and a log above the second, is 1 but
+#: for a few of its last digits (``_next_to_one``).
+_SMALL_SHAPE, _NEXT_TO_ONE = 1e-6, -1e-3
+
+
+def _next_to_one(
+    tail: Boxable, s: Boxable, other: Boxable, log_y: Boxable
+) -> Boxable:
+    r"""``tail``, the log of a far tail :math:`y^s / (s B(s, t))`, with its
+    digits where it is next to 0 with the shape ``s``: the difference of
+    two logs of 50 there, it had three at a shape of 1e-22, where a window's
+    chance is 1e-12, and a fit was 0.0004 more likely than it is. It is ``s``
+    times a number: :math:`-\ln(s B(s, t))` is taken from the first two terms
+    in ``s`` of :math:`\ln \Gamma(1 + t + s) - \ln \Gamma(1 + t) - \ln
+    \Gamma(1 + s) - \ln(1 + s / t)`, with ``t`` the ``other`` shape."""
+    np = numpy_for(tail, s, other, log_y)
+    near = (getval(s) < _SMALL_SHAPE) & (getval(tail) > _NEXT_TO_ONE)
+    if not onp.any(near):
+        return tail
+    s = np.where(near, s, 0.0)
+    slope = ag_digamma(1.0 + other) + onp.euler_gamma
+    bend = ag_polygamma(1, 1.0 + other) - onp.pi**2 / 6.0
+    lead = s * (slope + 0.5 * s * bend) - np.log1p(s / other)
+    return np.where(near, s * log_y + lead, tail)
+
+
+@contextlib.contextmanager
+def _to_compare(data: SurpyvalData) -> Iterator[None]:
+    """For a GeneralizedGamma fitted to ``data`` to compare with: without
+    its warnings and, where some rows are censored, made though it is proven
+    to have no maximum. (On failures alone it is refused: the laws cut off at
+    one end are compared with by themselves.)"""
+    censored = bool(onp.any(onp.asarray(data.c) != 0))
+    with ignoring_warnings():
+        with fit_anyway() if censored else contextlib.nullcontext():
+            yield
+
+
 def _next_to_the_limit(s1: Any, s2: Any, P: Any, past: float) -> Any:
     """Whether the functions at the shapes ``s1`` and ``s2`` are taken from
     the generalised gamma: both ``past`` that, or one past ``_ONE_LARGE`` at
@@ -84,19 +129,49 @@ def _shapes(Q: Boxable, P: Boxable) -> tuple:
     One of the two denominators is a difference that cancels when
     :math:`P \ll Q^2`; it is taken from :math:`s_1 s_2 = 2 / (P (Q^2 +
     2P))` instead."""
+    np = numpy_for(Q, P)
+    # (np.float64 is a float. An array is not kept, not even of one value: it
+    # is the same object after a change made to it in place)
+    plain = isinstance(Q, float) and isinstance(P, float)
+    if plain:
+        # (four times for one likelihood, at the same shapes)
+        at, found = _LAST_SHAPES[0]
+        if at == (Q, P) and type(at[0]) is type(Q) and type(at[1]) is type(P):
+            return found
     tmp = Q * Q + 2.0 * P
     delta = np.sqrt(tmp)
     # (numpy's division: P squared is 0 below 1e-162, and the shape is inf,
     # where Python's floats raise)
+    # (autograd takes the slope of abs at 0 as 0: there it is Q itself)
+    size = np.where(Q == 0, Q, np.abs(Q))
     with onp.errstate(divide="ignore", over="ignore", invalid="ignore"):
         product = np.divide(2.0, P * tmp)
-        big = tmp + np.abs(Q) * delta  # no cancellation
+        big = tmp + size * delta  # no cancellation
         s_small = np.divide(2.0, big)  # the shape on Q's side
         s_large = product / s_small
     positive = Q >= 0
     s1 = np.where(positive, s_small, s_large)
     s2 = np.where(positive, s_large, s_small)
+    if plain:
+        _LAST_SHAPES[0] = ((Q, P), (delta, s1, s2))
     return delta, s1, s2
+
+
+#: The last shapes that :func:`_shapes` was asked for as numbers, and what it
+#: found (one tuple, replaced whole, so that threads can share it).
+_LAST_SHAPES: list = [((None, None), None)]
+
+
+def _where_asked(asked: Any, a: Any, b: Any, x: Any) -> npt.NDArray:
+    """The log of the regularised incomplete beta function at the rows
+    ``asked``, and -1 at the others."""
+    asked, a, b, x = onp.broadcast_arrays(asked, a, b, x)
+    if onp.all(asked):
+        return abetaincln(a, b, x)
+    out = onp.full(asked.shape, -1.0)
+    if onp.any(asked):
+        out[asked] = abetaincln(a[asked], b[asked], x[asked])
+    return out
 
 
 def _mp_log_beta(a: Any, b: Any) -> Any:
@@ -358,7 +433,7 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
         limit = self._gg_edge(surv_data, results, zi, lfp)
         if limit is None:
             return False
-        limit_neg_ll = float(limit._neg_ll)
+        limit_neg_ll = searched_neg_ll(limit)
         mu, sigma, Q = (float(v) for v in limit.params)
         margin = 1e-9 * max(1.0, abs(limit_neg_ll))
         against = f"{-limit_neg_ll:.10g} against {-neg_ll:.10g}"
@@ -393,7 +468,7 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
         from surpyval.univariate.parametric import GeneralizedGamma
 
         try:
-            with ignoring_warnings(), onp.errstate(all="ignore"):
+            with _to_compare(surv_data), onp.errstate(all="ignore"):
                 limit = GeneralizedGamma._fit_from_surpyval_data(
                     surv_data,
                     how="MLE",
@@ -417,7 +492,7 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
             off = self._neg_ll_func(
                 limit.surv_data, *limit.params, 1e-4, *rest, hr=limit.hr
             )
-        return bool(off > limit._neg_ll)
+        return bool(off > searched_neg_ll(limit))
 
     def _off_level(self, params: Any, n: float, held: Any) -> Any:
         """P moved from where the density is the generalised gamma's
@@ -528,7 +603,7 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
         from surpyval.univariate.parametric import GeneralizedGamma
 
         try:
-            with ignoring_warnings(), onp.errstate(all="ignore"):
+            with _to_compare(surv_data), onp.errstate(all="ignore"):
                 limit = GeneralizedGamma._fit_from_surpyval_data(
                     surv_data,
                     how="MLE",
@@ -538,7 +613,7 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
                 )
         except (ValueError, RuntimeError):
             return False
-        best = float(limit._neg_ll)
+        best = searched_neg_ll(limit)
         if not best < other - 1e-9 * max(1.0, abs(other)):
             return False
         mu, sigma, Q = (float(v) for v in limit.params)
@@ -567,13 +642,16 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
         r"""The member ``[mu, sigma, Q, P]`` on the ridge to the limit as P
         runs to infinity with shapes :math:`s_1 = a c` and :math:`s_2 = b
         c`: :math:`\delta^2 = 1/s_1 + 1/s_2`, :math:`Q = (1/s_1 - 1/s_2)
-        / \delta`, :math:`P = (\delta^2 - Q^2) / 2` and :math:`\sigma = c
-        \delta`."""
-        s1, s2 = a * c, b * c
-        d2 = 1.0 / s1 + 1.0 / s2
-        delta = onp.sqrt(d2)
-        Q = (1.0 / s1 - 1.0 / s2) / delta
-        return onp.array([mu, c * delta, Q, (d2 - Q * Q) / 2.0])
+        / \delta`, :math:`P = 2 / (s_1 + s_2)` and :math:`\sigma = c
+        \delta`. Not a number with a rate, ``a`` or ``b``, of 0:
+        the limit is then a power law with an end, and no member is on this
+        ridge (#2544)."""
+        s1, s2 = onp.float64(a * c), onp.float64(b * c)
+        with onp.errstate(all="ignore"):
+            d2 = 1.0 / s1 + 1.0 / s2
+            delta = onp.sqrt(d2)
+            Q = (1.0 / s1 - 1.0 / s2) / delta
+            return onp.array([mu, c * delta, Q, 2.0 / (s1 + s2)])
 
     def _ridge_limits(
         self, neg_ll: Any, params: Any, data: Any = None
@@ -587,9 +665,9 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
         They are searched from the fit ``params``, and that finds the peak
         next to it: there can be one at every failure. So with the ``data``
         whose plain likelihood ``neg_ll`` is, the limit's own likelihood is
-        searched too (``best_laplace``), from every failure, and what it
-        finds is taken where ``neg_ll`` has a member there that is more
-        likely."""
+        searched too (``best_laplace``), from every failure, the more
+        likely of the two is taken, and its value is the limit's own
+        (``laplace_neg_ll``)."""
         params = onp.asarray(params, dtype=float)
         if params.size != 4 or not onp.all(onp.isfinite(params)):
             return None
@@ -640,8 +718,8 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
         rates = float(onp.exp(u[1])), float(onp.exp(u[2]))
         at_best = (full, (float(u[0]), *rates))
         if data is not None and plain_likelihood(self, neg_ll, params, data):
-            symmetric = self._more_likely(nll, symmetric, data, True)
-            at_best = self._more_likely(nll, at_best, data, False)
+            symmetric = self._more_likely(symmetric, data, True)
+            at_best = self._more_likely(at_best, data, False)
         full, sym = at_best[0], symmetric[0]
         if not onp.isfinite(full):
             return None
@@ -661,16 +739,18 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
         }
 
     @staticmethod
-    def _more_likely(
-        nll: Any, found: tuple, data: Any, symmetric: bool
-    ) -> tuple:
+    def _more_likely(found: tuple, data: Any, symmetric: bool) -> tuple:
         """``found``, a ``(nll, (mu, a, b))`` of the limit, or the one that
-        ``best_laplace`` finds where its member is more likely by more than
-        the rounding of the two."""
+        ``best_laplace`` finds where it is more likely by more than the
+        rounding of the two, with the limit's own likelihood of ``data``
+        (that of the member found, where they agree)."""
+        own = laplace_neg_ll(data, found[1])
+        if not abs(own - found[0]) <= 1e-9 * max(1.0, abs(own)):
+            found = own, found[1]
         law = best_laplace(data, symmetric)
         if law is None:
             return found
-        value = nll(*law)
+        value = laplace_neg_ll(data, law)
         margin = 1e-7 * max(1.0, abs(value))
         return (value, law) if value < found[0] - margin else found
 
@@ -770,7 +850,7 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
 
         law = best_laplace(data)
         if law is not None:
-            inside = most - float(neg_ll(member(*law)))
+            inside = most - laplace_neg_ll(data, law)
             if inside > 0:
                 out += laplace_regions(data, law, inside, member)
         return out
@@ -928,7 +1008,7 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
         from surpyval.univariate.parametric import GeneralizedGamma
 
         try:
-            with ignoring_warnings(), onp.errstate(all="ignore"):
+            with _to_compare(data), onp.errstate(all="ignore"):
                 limit = GeneralizedGamma._fit_from_surpyval_data(
                     data, how="MLE"
                 )
@@ -977,7 +1057,10 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
 
             gg = None
             try:
-                with ignoring_warnings(), onp.errstate(all="ignore"):
+                with (
+                    _to_compare(model.surv_data),
+                    onp.errstate(all="ignore"),
+                ):
                     fit = GeneralizedGamma._fit_from_surpyval_data(
                         model.surv_data, how="MLE"
                     )
@@ -1063,6 +1146,7 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
     def _z(x: Numeric, mu: Boxable, sigma: Boxable, delta: Boxable) -> tuple:
         """``z = delta (ln x - mu) / sigma`` and ``x``, with the points at
         and below 0, and at infinity, replaced by 1 (for ``_edges``)."""
+        np = numpy_for(x, mu, sigma, delta)
         x_pos = positive_or_one(x)
         if onp.any(onp.isposinf(getval(x_pos))):
             x_pos = np.where(np.isinf(x_pos), 1.0, x_pos)
@@ -1083,6 +1167,7 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
         variable :math:`B`, at :math:`B` and its complement :math:`1 - B =
         s_2 / (s_2 + s_1 e^z)`, each computed from logs so neither rounds
         (:math:`\ln B = -\operatorname{softplus}(-(z + \ln(s_1/s_2)))`)."""
+        np = numpy_for(x, mu, sigma, Q, P)
         delta, s1, s2 = _shapes(Q, P)
         z, _ = self._z(x, mu, sigma, delta)
         v = z + np.log(s1) - np.log(s2)
@@ -1102,8 +1187,13 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
         far = np.abs(v) > _FAR_V
         b_in = np.where(small_b & ~far, b, 0.25)
         c_in = np.where(small_b | far, 0.25, one_minus_b)
-        direct_f = abetaincln(s1, s2, b_in)
-        direct_s = abetaincln(s2, s1, c_in)
+        if np is onp:
+            # (without a gradient, each only at its own rows)
+            direct_f = _where_asked(small_b & ~far, s1, s2, b_in)
+            direct_s = _where_asked(~(small_b | far), s2, s1, c_in)
+        else:
+            direct_f = abetaincln(s1, s2, b_in)
+            direct_s = abetaincln(s2, s1, c_in)
         if np.any(far):
             # and their complements from a log of -1, not of a tail that
             # may round to 0 at extreme shapes
@@ -1121,8 +1211,11 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
         if np.any(far):
             v_far = np.where(far, v, 2.0 * _FAR_V)
             lead = -betaln_accurate(s1, s2)
-            tail_f = s1 * -softplus(-v_far) - np.log(s1) + lead
-            tail_s = s2 * -softplus(v_far) - np.log(s2) + lead
+            log_b, log_c = -softplus(-v_far), -softplus(v_far)
+            tail_f = s1 * log_b - np.log(s1) + lead
+            tail_s = s2 * log_c - np.log(s2) + lead
+            tail_f = _next_to_one(tail_f, s1, s2, log_b)
+            tail_s = _next_to_one(tail_s, s2, s1, log_c)
             low = far & (v < 0)
             high = far & (v > 0)
             # and the other tail is 1 minus it, in logs: about -F (or
@@ -1303,6 +1396,7 @@ class GeneralizedF_(OptimisedFitMixin, ParametricFitter):
         # softplus(v): the same, since softplus(v) - v = softplus(-v), but
         # without s1 v and s1 softplus(v) cancelling far out (they lost 3
         # digits at s1 = 200, v = 24)
+        np = numpy_for(x, mu, sigma, Q, P)
         delta, s1, s2 = _shapes(Q, P)
         z, x_pos = self._z(x, mu, sigma, delta)
         v = z + np.log(s1) - np.log(s2)

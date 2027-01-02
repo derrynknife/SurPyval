@@ -318,6 +318,10 @@ def test_issue_1907_failed_jackknife_refits_are_warned_on_every_call(
     # bootstrap's kept refits do. It said so on the first call only. One
     # model for each place that keeps a jackknife (a model that draws it
     # again on each call, as DestructiveDegradation does, warned anyway).
+    from surpyval.univariate.parametric import _bootstrap
+
+    # (a Weibull's are worked out together, and none can fail)
+    monkeypatch.setattr(_bootstrap, "_solved_together", lambda *_: None)
     bound = make()
     _flaky_jackknife(monkeypatch)
     kw = dict(method="bca", n_boot=10, random_state=1)

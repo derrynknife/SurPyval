@@ -27,11 +27,11 @@ from __future__ import annotations
 
 from typing import Any, NamedTuple, NoReturn
 
-import autograd.numpy as np
 import numpy as onp
 import numpy.typing as npt
 from autograd import hessian, value_and_grad
 
+import surpyval.utils.boxed_numpy as np
 from surpyval.univariate.parametric.fitters.concave import (
     family_of,
     kinds_of_data,

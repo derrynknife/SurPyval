@@ -7,15 +7,18 @@ negative of the textbook ``gamma``), so a positive coefficient shortens life --
 matching ``WeibullAFT``/``LogNormalAFT``.
 """
 
+import json
 import warnings
 
 import numpy as np
 import pandas as pd
 import pytest
+from scipy.stats import norm
 
 import surpyval as sp
 from surpyval import BuckleyJames, LogNormalAFT
 from surpyval.tests._helpers import counted_regression_data
+from surpyval.univariate.regression.buckley_james import buckley_james
 
 
 def _aft_data(N, seed, gamma=(0.8, -0.5), mu=1.5, sigma=0.6, cens_mu=2.2):
@@ -407,3 +410,189 @@ def test_issue_1946_table_of_bounds_says_which_row_is_aliased(method):
             ["coef_1"],
         )
         assert np.isnan(named).all()
+
+
+# ---------------------------------------------------------------------------
+# Equations without a solution
+# ---------------------------------------------------------------------------
+# Four units, the last still running at 10.
+NO_SOLUTION = ([7, 4, 2, 10], [[2], [1], [2], [0]], [0, 0, 0, 1])
+
+
+def _round_by_hand(slope):
+    """One round of Buckley and James's iteration on ``NO_SOLUTION``, for the
+    slope of the log age, written out: the running unit gets the mean of the
+    residuals above its own, each with the jump of their Kaplan-Meier curve
+    there, and a straight line is fitted."""
+    x, Z, _ = NO_SOLUTION
+    y, z = np.log(x), np.array(Z)[:, 0].astype(float)
+    e = y - slope * z
+    order = np.argsort(e[:3])
+    survival, at_risk = 1.0, 4
+    above, mass = 0.0, 0.0
+    for i in order:
+        # (with the running unit gone the rest share what is left)
+        at_risk = np.sum(e[:3] >= e[i]) + (e[3] >= e[i])
+        jump = survival / at_risk
+        survival -= jump
+        if e[i] > e[3]:
+            above, mass = above + jump * e[i], mass + jump
+    if mass:
+        y[3] = slope * z[3] + above / mass
+    return np.polyfit(z, y, 1)[0]
+
+
+def test_no_slope_solves_the_equations_of_the_example():
+    # A round is linear in the slope while no residual passes the running
+    # unit's or another: between these slopes it is looked at on both ends.
+    x, Z, _ = NO_SOLUTION
+    y, z = np.log(x), np.array(Z)[:, 0]
+    pairs = [(i, j) for i in range(4) for j in range(i) if z[i] != z[j]]
+    cuts = np.sort([(y[i] - y[j]) / (z[i] - z[j]) for i, j in pairs])
+    ends = np.concatenate([[cuts[0] - 50], cuts, [cuts[-1] + 50]])
+    for a, b in zip(ends[:-1], ends[1:]):
+        inside = np.array([a, b]) + (b - a) * np.array([1e-9, -1e-9])
+        off = [_round_by_hand(v) - v for v in inside]
+        assert off[0] * off[1] > 0
+    assert all(abs(_round_by_hand(v) - v) > 1e-3 for v in cuts)
+
+
+def test_a_cycle_is_not_said_to_have_converged():
+    # It said converged=True: the middle of the two is no solution.
+    x, Z, c = NO_SOLUTION
+    with pytest.warns(UserWarning, match="did not converge") as said:
+        model = BuckleyJames.fit(x, Z, c=c)
+    assert model.converged is False
+    # the estimate is as it was
+    np.testing.assert_allclose(model.beta, 0.870508, atol=5e-7)
+    # and the middle of the two that a round by hand goes between
+    one = _round_by_hand(-model.beta[0])
+    for _ in range(200):
+        one = _round_by_hand(one)
+    two = _round_by_hand(one)
+    np.testing.assert_allclose(_round_by_hand(two), one, rtol=1e-10)
+    with pytest.warns(UserWarning, match="did not converge"):
+        fine = BuckleyJames.fit(x, Z, c=c, tol=1e-12, max_iter=1000)
+    np.testing.assert_allclose(-fine.beta[0], 0.5 * (one + two), atol=1e-10)
+    assert len(said) == 1
+    message = str(said[0].message)
+    assert "after 44 rounds" in message
+    assert "back and forth between two values" in message
+    assert f"up to {abs(one - two):.2g} apart in coef_0" in message
+    low, high = np.ravel(model.param_cb(method="wald", alpha_ci=0.32))
+    share = abs(one - two) / ((high - low) / 2 / norm.ppf(0.84))
+    assert f"({share:.2g} of its standard error)" in message
+    assert "their middle is reported" in message
+    assert "Converged           : False (44 iters)" in str(model)
+    again = sp.from_dict(json.loads(json.dumps(model.to_dict())))
+    assert again.converged is False
+
+
+def test_a_longer_cycle_is_named():
+    seen = {}
+    for seed in range(60):
+        rng = np.random.default_rng([2, seed])
+        Z = rng.normal(size=(30, 1))
+        life = np.exp(0.5 * Z[:, 0] + rng.normal(size=30))
+        end = rng.exponential(3, 30)
+        with warnings.catch_warnings(record=True) as said:
+            warnings.simplefilter("always")
+            model = BuckleyJames.fit(
+                np.minimum(life, end), Z, c=(life > end).astype(int)
+            )
+        said = [str(w.message) for w in said if "converge" in str(w.message)]
+        assert len(said) <= (0 if model.converged else 1)
+        if said and "round a cycle of" in said[0]:
+            seen[seed] = said[0]
+            assert model.n_iter == 100
+            assert "the last of them is reported" in said[0]
+    assert seen
+
+
+def _warnings_of(found, se):
+    with warnings.catch_warnings(record=True) as said:
+        warnings.simplefilter("always")
+        buckley_james._warn_not_converged(found, np.array([0, 2]), se)
+    return [str(w.message) for w in said]
+
+
+@pytest.mark.parametrize("count", [2, 3])
+def test_a_cycle_is_warned_of_from_a_hundredth_of_a_standard_error(count):
+    def found(apart):
+        # the second coefficient moves by so much, the first not at all
+        cycle = np.ones((count, 2))
+        cycle[0, 1] += apart
+        return buckley_james._Iteration(cycle[-1], 9, False, cycle)
+
+    se = np.array([1e-3, 2.0])
+    assert _warnings_of(found(0.0199), se) == []
+    (said,) = _warnings_of(found(0.0201), se)
+    assert "up to 0.02 apart in coef_2 (0.01 of its standard error)" in said
+    # without a standard error the size of the cycle says nothing
+    for none in (None, np.array([1.0, np.nan]), np.array([1.0, np.inf])):
+        assert len(_warnings_of(found(1e-4), none)) == 1
+    # one that still moves is no cycle
+    moves = buckley_james._Iteration(np.ones(2), 9, False, None)
+    assert len(_warnings_of(moves, se)) == 1
+
+
+def test_a_small_cycle_is_quiet_and_not_converged():
+    for seed in range(20):
+        rng = np.random.default_rng([4, seed])
+        Z = rng.normal(size=(200, 1))
+        life = np.exp(0.5 * Z[:, 0] + rng.normal(size=200))
+        end = rng.exponential(3, 200)
+        with warnings.catch_warnings(record=True) as said:
+            warnings.simplefilter("always")
+            model = BuckleyJames.fit(
+                np.minimum(life, end), Z, c=(life > end).astype(int)
+            )
+        if not model.converged and model.n_iter < 100:
+            break
+    # a round moves it, and by less than a hundredth of a standard error
+    assert not model.converged and not said
+    Y, delta, z, w = model._data
+    found = buckley_james._fit_beta(Y, delta, z, w, 1e-5, 100)
+    se = np.sqrt(buckley_james.bj_covariance(Y, delta, z, w, found.beta))
+    assert 1e-5 < np.ptp(found.cycle) < 0.01 * se[0, 0]
+
+
+def test_a_fit_stopped_early_says_that_it_still_moves():
+    x, Z, c = NO_SOLUTION
+    with pytest.warns(UserWarning, match="max_iter=2 rounds .* still move"):
+        model = BuckleyJames.fit(x, Z, c=c, max_iter=2)
+    assert not model.converged
+
+
+def test_the_middle_of_a_cycle_can_be_a_solution_or_a_jump_over_0():
+    solves = buckley_james._solves
+    at, along = np.array([1.0, 2.0]), np.array([0.3, 0.0])
+    # a solution there
+    assert solves(lambda b: 1.5 * (at - b), at, along, 1e-5)
+    # none, but the step jumps from one side of 0 to the other
+    jump = np.array([0.2, 0.1])
+    assert solves(
+        lambda b: jump if b[0] < at[0] - 1e-7 else -2 * jump, at, along, 1e-5
+    )
+    # it jumps past 0, or not over it, or further off
+    past = np.array([-0.2, 0.1])
+    assert not solves(
+        lambda b: jump if b[0] < at[0] else past, at, along, 1e-5
+    )
+    assert not solves(
+        lambda b: jump if b[0] < at[0] else 2 * jump, at, along, 1e-5
+    )
+    assert not solves(
+        lambda b: jump if b[0] < at[0] + 0.01 else -jump, at, along, 1e-5
+    )
+
+
+def test_the_refits_of_a_bootstrap_stay_quiet():
+    rng = np.random.default_rng(3)
+    Z = rng.normal(size=(40, 1))
+    life = np.exp(0.5 * Z[:, 0] + rng.normal(size=40))
+    model = BuckleyJames.fit(np.minimum(life, 3), Z, c=(life > 3).astype(int))
+    with warnings.catch_warnings(record=True) as said:
+        warnings.simplefilter("always")
+        model.param_cb(n_boot=100, random_state=1)
+    assert not [w for w in said if "did not converge" in str(w.message)]

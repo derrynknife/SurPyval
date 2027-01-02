@@ -30,6 +30,10 @@ time 0 the likelihood is 0 there. If nothing was, it is that of the rate ``c
 exp(gamma'Z) / t``, and without a direction there is a maximum exactly where
 the likelihood rises from the best such rate (:func:`_rises_from_reciprocal`).
 
+**Growth models.** ``GoelOkumoto``, ``YamadaDelayedS`` and
+``RayleighDefects`` run off to their limit where the failures do not slow
+down: :mod:`._growth_limit`.
+
 **Counts over intervals.** The log of the number expected in an interval
 moves by as much as ``da + dgamma'Z`` along a direction with ``db = 0``, as
 the log of the rate does at an event of known time, so those directions prove
@@ -58,14 +62,10 @@ from surpyval.univariate.regression._no_maximum import (
     PENALISE_IT,
     refusal_wanted,
 )
-from surpyval.utils.linalg import finite_lstsq, finite_svd
 from surpyval.utils.no_maximum import NoFiniteMaximumError
 from surpyval.utils.no_maximum_proof import Model, raising_direction, rows_of
 
-#: The slope of the log-likelihood in ``b`` at the rate ``c / t``, per event
-#: and in the logs' own spread, that is a tie: the rounding of the logs. (A
-#: maximum so near the edge has a ``b`` of that order.)
-_TIE = 1e-13
+from ._growth_limit import settled, slope_from
 
 
 class Watched(NamedTuple):
@@ -80,6 +80,9 @@ class Watched(NamedTuple):
     #: Whether the time of every event is known (one of a count has that
     #: of the end of its interval in ``events``).
     exact: bool = True
+    #: The data split (``split_for_nhpp_likelihood``) where every item was
+    #: watched over the same stretch, with covariates that do not change.
+    same: "dict | None" = None
 
 
 def watched_of(data: Any) -> Watched | None:
@@ -106,7 +109,27 @@ def watched_of(data: Any) -> Watched | None:
             [Z[s["mask_o"]], Z[s["mask_left"]][left], Z[s["mask_i"]][inside]]
         ),
         not (left.any() or inside.any()),
-    )
+    )._replace(same=s if _watched_alike(data, parts) else None)
+
+
+def _watched_alike(data: Any, parts: list) -> bool:
+    """Whether every item was watched over the same stretch, without a gap:
+    ``parts`` are the starts, the ends and the rows of the pieces that the
+    data split into. (That all the time watched adds up to one stretch is not
+    enough: one item can have been watched after another.)"""
+    start = np.concatenate([p[0] for p in parts]).astype(float)
+    end = np.concatenate([p[1] for p in parts]).astype(float)
+    item = np.concatenate([np.asarray(data.i)[p[2]] for p in parts])
+    ends = set()
+    for each in np.unique(item):
+        own = np.flatnonzero((item == each) & (end > start))
+        if not own.size:
+            return False
+        own = own[np.argsort(start[own], kind="stable")]
+        if np.any(start[own][1:] != end[own][:-1]):
+            return False
+        ends.add((start[own[0]], end[own[-1]]))
+    return len(ends) == 1
 
 
 def watched_of_rows(rows: dict) -> Watched:
@@ -149,7 +172,7 @@ def _running_off(
     move with it: ``"covariates"`` (they alone), or with the baseline's shape,
     or that alone, ``"end"`` (a power law's, which only rises) or ``"shape"``
     (either way); ``None`` where no direction is proven."""
-    start, end, Z, events, Z_events, exact = watched
+    start, end, Z, events, Z_events, exact = watched[:6]
 
     def moved(
         ages: npt.NDArray, columns: npt.NDArray, spread: bool = False
@@ -190,46 +213,21 @@ def _rises_from_reciprocal(watched: Watched) -> bool:
     them watched from time 0. That rate is constant in the log of time, so
     it is a Poisson regression of the events on the logs' spans; ``True``
     too where that is not solved well enough to tell."""
-    start, end, Z, events, Z_events, _ = watched
+    start, end, Z, events, Z_events = watched[:5]
     last = end.max()
-    w, y = np.log(start / last), np.log(end / last)
-    v = np.log(events / last)
-    middle, spread = Z.mean(axis=0), Z.std(axis=0)
-    varies = spread > 0
-    X = np.column_stack(
-        [np.ones(len(Z)), (Z - middle)[:, varies] / spread[varies]]
-    )
-    at = np.column_stack(
-        [np.ones(len(v)), (Z_events - middle)[:, varies] / spread[varies]]
-    )
-    span, square = y - w, 0.5 * (y - w) * (y + w)
-    # (a full set of columns: a combination of the others changes nothing)
-    _, held, V = finite_svd(X, full_matrices=False)
-    basis = V[held > 1e-10 * held[0]].T
-    X, at = X @ basis, at @ basis
-    theta = finite_lstsq(
-        X, np.full(len(X), np.log(v.size / span.sum())), rcond=None
-    )[0]
-    seen = at.sum(axis=0)
-    for _ in range(200):
-        rate = np.exp(X @ theta) * span
-        score = seen - X.T @ rate
-        information = (X.T * rate) @ X
-        try:
-            step = np.linalg.solve(information, score)
-        except np.linalg.LinAlgError:
-            return True
-        # (a rate that jumps more than e**2 is stepped towards)
-        theta = theta + step / max(1.0, 0.5 * float(np.max(np.abs(X @ step))))
-        if np.max(np.abs(X @ step)) < 1e-13:
-            break
-    rate = np.exp(X @ theta)
-    slope = float(v.sum() - rate @ square)
-    # How far off the best rate can still be, and what it is worth
-    score = seen - X.T @ (rate * span)
-    off = finite_lstsq((X.T * (rate * span)) @ X, score, rcond=None)[0]
-    error = 10.0 * abs(float((X.T @ (rate * square)) @ off))
-    return slope + error > _TIE * v.size * -float(w.min())
+
+    def log(t: npt.NDArray) -> npt.NDArray:
+        # (of its place in what was watched, however late that was)
+        return np.log1p((t - last) / last)
+
+    w, y, span = log(start), log(end), np.log1p((end - start) / start)
+    found = slope_from(log(events), span, 0.5 * span * (y + w), Z, Z_events)
+    if found is None:
+        return True
+    slope, error, tie = found
+    # The last digits of the times, which move their logs by as much
+    lost = 4.0 * float(np.finfo(float).eps) * events.size
+    return slope + error > (tie if lost < tie else -lost)
 
 
 def no_maximum(
@@ -258,6 +256,28 @@ def no_maximum(
     constant = dist is None or bool(getattr(dist, "has_scale", False))
     found = _running_off(watched, constant, line)
     shape = getattr(dist, "_shape_parameter", "")
+    end = None if found is not None or frailty else settled(dist, watched)
+    if end in ("limit", "first"):
+        if end == "limit":
+            why = (
+                f"the likelihood keeps rising as {dist._edge}, towards "
+                f"{dist._limit_name} (with the covariates allowed for, the "
+                "failures come no earlier than that would put them)"
+            )
+            fix = (
+                "Use a CoxLewis or CrowAMSAA baseline, whose rate can rise, "
+                "or test for longer, until the failures slow"
+            )
+        else:
+            why = (
+                f"the likelihood keeps rising as {dist._sooner} (every "
+                "failure was counted in the first interval watched)"
+            )
+            fix = (
+                "Count the failures in that interval in shorter ones, or fit "
+                "ProportionalIntensityHPP (a constant baseline)"
+            )
+        return _said(why, fix, varying)
     if found is None:
         late = watched.exact and np.all(watched.start > 0)
         if frailty or line != "log time" or not late:

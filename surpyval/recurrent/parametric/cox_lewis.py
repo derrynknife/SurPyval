@@ -2,13 +2,13 @@ import math
 from collections.abc import Callable
 from typing import Any
 
-import autograd.numpy as np
 import numpy as onp
 import numpy.typing as npt
 from autograd.extend import defvjp, primitive
 from autograd.numpy.numpy_vjps import unbroadcast_f
 from autograd.tracer import getval, isbox
 
+import surpyval.utils.boxed_numpy as np
 from surpyval.recurrent.parametric.counting_process import Boxable
 from surpyval.utils.fitter import singleton_fitter
 
@@ -91,7 +91,7 @@ class CoxLewis(NHPPFitter):
         traced = any(map(isbox, (x, alpha, beta)))
         # (as an autograd primitive where it is traced, #760)
         over: Callable = _expm1_over if traced else _expm1_over_value
-        late = onp.asarray(getval(beta) * getval(x) > _LATE)
+        late = onp.asarray(getval(beta) * getval(x) > LARGE_EXPONENT)
         if not late.any():
             return np.exp(alpha) * over(beta, x)
         # Events that come late in the time watched have an alpha of -1800
@@ -123,7 +123,7 @@ class CoxLewis(NHPPFitter):
         # asymptote are never reached: return inf rather than log of a
         # non-positive number. log1p and the beta -> 0 limit
         # ``N exp(-alpha)`` keep a tiny or zero beta exact.
-        if getval(alpha) < -_LATE and getval(beta) > 0:
+        if getval(alpha) < -LARGE_EXPONENT and getval(beta) > 0:
             # (exp(-alpha) can be infinite)
             with np.errstate(divide="ignore"):
                 log_arg = np.log(np.asarray(N, dtype=float)) + np.log(beta)
@@ -170,7 +170,7 @@ class CoxLewis(NHPPFitter):
 
 #: The ``beta x`` (and ``-alpha``) beyond which the exponentials of the two
 #: are not taken apart.
-_LATE = 300.0
+LARGE_EXPONENT = 300.0
 
 
 def search_units(t: npt.ArrayLike) -> list:
@@ -192,7 +192,7 @@ def _expm1_over_value(beta: Any, x: npt.NDArray) -> npt.NDArray:
 
 
 #: ``_expm1_over_value`` as an autograd primitive (#760), whose
-#: derivatives are ``_expm1_over_slope`` in ``beta`` and ``e**(beta x)``
+#: derivatives are ``expm1_over_slope`` in ``beta`` and ``e**(beta x)``
 #: in ``x``, each differentiable in turn
 _expm1_over = primitive(_expm1_over_value)
 
@@ -203,7 +203,7 @@ _expm1_over = primitive(_expm1_over_value)
 _SLOPE_SERIES = tuple((k - 1) / math.factorial(k) for k in range(2, 20))
 
 
-def _expm1_over_slope(beta: Boxable, x: Boxable) -> Boxable:
+def expm1_over_slope(beta: Boxable, x: Boxable) -> Boxable:
     """The derivative of ``_expm1_over`` in ``beta``, ``(x e**u -
     expm1(u) / beta) / beta`` with ``u = beta x``, written for autograd.
     That form cancels as ``u -> 0`` (and is 0 / 0 at 0, where the slope is
@@ -231,7 +231,7 @@ def _expm1_over_slope(beta: Boxable, x: Boxable) -> Boxable:
 defvjp(
     _expm1_over,
     lambda ans, beta, x: unbroadcast_f(
-        beta, lambda g: g * _expm1_over_slope(beta, x)
+        beta, lambda g: g * expm1_over_slope(beta, x)
     ),
     lambda ans, beta, x: unbroadcast_f(x, lambda g: g * np.exp(beta * x)),
 )

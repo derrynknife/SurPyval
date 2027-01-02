@@ -17,6 +17,7 @@ import numpy as np
 import numpy.typing as npt
 
 from surpyval.utils.no_maximum import fit_anyway
+from surpyval.utils.rows_as_read import known_to_have_failed
 from surpyval.utils.validation import check_alpha_ci, warn_past_tested
 
 #: Boltzmann's constant in electronvolts per kelvin: exactly
@@ -273,7 +274,7 @@ class AcceleratedLifeAnalysisMixin:
         Z = np.asarray(data.Z, dtype=float)
         levels, which = np.unique(Z, axis=0, return_inverse=True)
         which = np.ravel(which)
-        failed = np.asarray(data.c) != 1
+        failed = known_to_have_failed(data.c, data.t)
         counts = np.asarray(data.n)
         kept, left_out = [], {}
         for j, level in enumerate(levels):

@@ -18,10 +18,19 @@ across each fitter.
 from collections.abc import Callable
 from typing import Any
 
-import autograd.numpy as np
 import numpy as onp
 import numpy.typing as npt
 
+import surpyval.utils.boxed_numpy as np
+from surpyval.univariate.parametric._rate_across import where_it_changes
+from surpyval.univariate.parametric._since_entry import (
+    AS_IT_WAS,
+    Life,
+    is_huge,
+    ll_given_windows,
+    ways_of,
+    without,
+)
 from surpyval.univariate.parametric.parametric_fitter import (
     Boxable,
     ParametricFitter,
@@ -162,8 +171,14 @@ def _log_window_from_sf(
     gap = at_low - np.where(none, 0.0, log_sf(high, rows))
     narrow = ~none & (narrow | _few(gap, at_low))
     if narrow.any():
+        plain = getattr(functions, "plain", None)
         across = _across(
-            low[narrow], high[narrow], rows[narrow], functions("hf"), start
+            low[narrow],
+            high[narrow],
+            rows[narrow],
+            functions("hf"),
+            start,
+            None if plain is None else plain("hf"),
         )
         gap = _put(across, narrow, gap)
     return at_low + log1mexp(np.where(none, 1.0, gap))
@@ -181,6 +196,7 @@ def _across(
     rows: npt.NDArray,
     rate: AtRows,
     start: float,
+    plain: AtRows | None = None,
 ) -> Boxable:
     """What a hazard ``rate`` gathers across windows that hold next to
     none of the units: the rate in the middle times the width. Such a
@@ -190,13 +206,22 @@ def _across(
     width are those of ``log t``. (By the hazard at the middle time, a
     window from ``t`` to ``5 t`` was a sixth too unlikely, and a
     LogNormalPO with a sigma of 1e13 on 20 truncated lives had a
-    log-likelihood 3.99 too high.)"""
-    if start >= 0:
+    log-likelihood 3.99 too high.)
+
+    That is for a rate that hardly changes across the window. Where it does,
+    it is added up over as many pieces as that takes (``_rate_across``): a
+    Gompertz whose hazard falls by many powers of ten in a window had a
+    chance above 1 there, and a log-likelihood of 67.6 for units that were
+    only seen running or found failed."""
+    by_log = start >= 0
+    if by_log:
         middle = onp.sqrt(low) * onp.sqrt(high)
         width = middle * onp.log1p((high - low) / low)
     else:
         middle, width = low + 0.5 * (high - low), high - low
-    return rate(middle, rows) * width
+    return where_it_changes(
+        rate(middle, rows) * width, low, high, rows, rate, by_log, plain
+    )
 
 
 def _reversed_hazard(functions: Functions) -> AtRows:
@@ -237,8 +262,14 @@ def _log_lower_window(
     gap = at_high - _put(log_ff(low[both], rows[both]), both, floor)
     narrow = both & _few(gap, at_high)
     if narrow.any():
+        plain = getattr(functions, "plain", None)
         across = _across(
-            low[narrow], high[narrow], rows[narrow], reversed_hazard, start
+            low[narrow],
+            high[narrow],
+            rows[narrow],
+            reversed_hazard,
+            start,
+            None if plain is None else _reversed_hazard(plain),
         )
         gap = _put(across, narrow, gap)
     inside = log1mexp(np.where(both, gap, 1.0))
@@ -390,22 +421,31 @@ def model_log_window(
     own = getattr(model, "_log_window", None)
     if own is not None:
         return own(low, high, Z, *params)
-    functions = _at_rows(model, Z, params)
+    functions = _AtRows(model, Z, params)
     return log_window(low, high, functions, support_start(model))
 
 
-def _at_rows(
-    model: Any, Z: npt.NDArray, params: tuple[Boxable, ...]
-) -> Functions:
+class _AtRows:
     """``model``'s functions by name, each at the rows of ``Z`` asked."""
 
-    def named(name: str) -> AtRows:
+    def __init__(self, model: Any, Z: npt.NDArray, params: tuple) -> None:
+        self.model, self.Z, self.params = model, Z, params
+
+    def __call__(self, name: str) -> AtRows:
+        model, Z, params = self.model, self.Z, self.params
         if name in OWN_FORMS and not has_own(model.dist, OWN_FORMS[name]):
             raise AttributeError(name)
         fn = getattr(model, name)
         return lambda x, rows: fn(x, Z[rows], *params)
 
-    return named
+    @property
+    def plain(self) -> "_AtRows | None":
+        """The same at the parameters without autograd's boxes; ``None``
+        where they have none."""
+        bare = tuple(unboxed(p) for p in self.params)
+        if all(p is q for p, q in zip(self.params, bare)):
+            return None
+        return _AtRows(self.model, self.Z, bare)
 
 
 def model_log_window_error(
@@ -420,7 +460,7 @@ def model_log_window_error(
     own = getattr(model, "_log_window_error", None)
     if own is not None:
         return own(low, high, Z, *params)
-    functions = _at_rows(model, Z, params)
+    functions = _AtRows(model, Z, params)
     off = log_window_error(low, high, functions, support_start(model))
     in_range = getattr(model, "_ages_in_range", None)
     if in_range is None:
@@ -434,7 +474,7 @@ def model_log_ff(
 ) -> Boxable:
     """``log F`` of a regression ``model`` at ``x``, one age for each row of
     ``Z``, however far down the lower tail (:func:`_deep_log_ff`)."""
-    log_ff = _deep_log_ff(_at_rows(model, Z, params))
+    log_ff = _deep_log_ff(_AtRows(model, Z, params))
     return log_ff(x, onp.arange(onp.shape(x)[0]))
 
 
@@ -444,17 +484,6 @@ def support_start(model: Any) -> float:
     (nan)."""
     start = float(getattr(model, "support", (-onp.inf, onp.inf))[0])
     return -onp.inf if onp.isnan(start) else start
-
-
-def truncation_correction(
-    model: Any, data: SurpyvalData, *params: Boxable
-) -> Boxable:
-    """Log of the probability mass within each observation's truncation
-    interval, summed over the truncated rows (see
-    :func:`truncation_log_mass`)."""
-    if data.x_tl.size == 0:
-        return 0.0
-    return (data.n_t * truncation_log_mass(model, data, *params)).sum()
 
 
 def truncation_log_mass(
@@ -569,7 +598,7 @@ def tail_is_known(
             )
             # (a log below any float's was not taken of ``ff``)
             by_log = onp.isfinite(log_p) & (log_p < _LOG_LEAST)
-            if _has_far(_at_rows(model, Z, params)):
+            if _has_far(_AtRows(model, Z, params)):
                 by_log = onp.isfinite(log_p)
             steps = onp.finfo(float).smallest_subnormal
             if not onp.all((p >= _TINY) | by_log | (steps <= within * p)):
@@ -587,13 +616,32 @@ def regression_neg_ll(
     model : object
         Must provide ``log_df``, ``log_sf``, ``log_ff`` and ``ff``, each
         taking ``(x, Z, *params)``; and may provide ``_log_window(low,
-        high, Z, *params)`` (:func:`model_log_window`).
+        high, Z, *params)`` (:func:`model_log_window`), and ``hf``, which has
+        more digits far out than the difference of ``log_df`` and ``log_sf``
+        that is taken without it.
     data : SurpyvalData
         Data split into observation types with covariates attached via
         ``add_covariates``.
     *params : float
         The distribution parameters followed by the regression parameters.
     """
+    # (the windows first, as rows far out are taken another way)
+    windows: Any = 0.0
+    if data.x_tl.size:
+        inside = truncation_log_mass(model, data, *params)
+        windows = (data.n_t * inside).sum()
+    if is_huge(windows):
+        ways = _steep_windows(model, data, params)
+        if ways is not None:
+            return _neg_ll_given_windows(model, data, ways, params, inside)
+    return -(_ll_of_rows(model, data, params) - windows)
+
+
+def _ll_of_rows(
+    model: Any, data: SurpyvalData, params: tuple[Boxable, ...]
+) -> Boxable:
+    """What the rows add to :func:`regression_neg_ll`, their windows left
+    out."""
     ll: Boxable = 0.0
 
     if data.x_o.size > 0:
@@ -613,9 +661,80 @@ def regression_neg_ll(
         )
         ll = ll + (data.n_i * inside).sum()
 
-    ll = ll - truncation_correction(model, data, *params)
+    return ll
 
-    return -ll
+
+def _steep_windows(
+    model: Any, data: Any, params: tuple[Boxable, ...]
+) -> npt.NDArray | None:
+    """How the rows of each window (of ``data.x_tl``) are taken where some
+    have next to no chance (``parametric._since_entry``), or ``None`` where
+    none has."""
+    # (a cure model's distribution does not say whether it is discrete, and a
+    # model of a check, ``diagnostics``, may have none)
+    if getattr(getattr(model, "dist", None), "discrete", False):
+        return None
+    own = [unboxed(v) for v in params]
+
+    of = _AtRows(model, data.Z_t, tuple(own))
+
+    late = onp.asarray(data.x_tl > support_start(model))
+    every = onp.ones(len(late), dtype=bool)
+    ways = ways_of(
+        data.x_tl, data.x_tr, of("log_sf"), _deep_log_ff(of), (late, every)
+    )
+    return ways if ways.any() else None
+
+
+def _life(of: _AtRows) -> Life:
+    """A model's life from its functions."""
+
+    def hf(x: npt.NDArray, rows: npt.NDArray) -> Boxable:
+        # (not every model has one of its own)
+        if getattr(of.model, "hf", None) is None:
+            return np.exp(of("log_df")(x, rows) - of("log_sf")(x, rows))
+        return of("hf")(x, rows)
+
+    def log_df(x: npt.NDArray, rows: npt.NDArray) -> Boxable:
+        plain = of("log_df")(x, rows)
+        lost = ~onp.isfinite(unboxed(plain))
+        if not (lost.any() and _has_far(of)):
+            return plain
+        far = of("_log_df_far")(x[lost], rows[lost])
+        if lost.all():
+            return far
+        kept = of("log_df")(x[~lost], rows[~lost])
+        return _put(kept, ~lost, _put(far, lost, onp.zeros(len(x))))
+
+    return Life(log_df, of("log_sf"), _deep_log_ff(of), hf)
+
+
+def _neg_ll_given_windows(
+    model: Any,
+    data: SurpyvalData,
+    ways: npt.NDArray,
+    params: tuple[Boxable, ...],
+    inside: Any,
+) -> Boxable:
+    """:func:`regression_neg_ll` with the rows that their windows' ``ways``
+    take given those windows. ``inside`` are the log
+    chances of all windows."""
+    of = _AtRows(model, data.Z_t, params)
+    life = _life(of)
+    if of.plain is not None:
+        life = life._replace(plain=_life(of.plain))
+    ll = ll_given_windows(data, ways, life, support_start(model))
+    rest: Any = without(data, ways)
+    if not len(rest.truncated_mask):
+        return -ll
+    if rest.x_tl.size:
+        # (one that is not a number would spoil the slopes of all)
+        if onp.isfinite(unboxed(inside)).all():
+            kept = inside[ways == AS_IT_WAS]
+        else:
+            kept = truncation_log_mass(model, rest, *params)
+        ll = ll - (rest.n_t * kept).sum()
+    return -(ll + _ll_of_rows(model, rest, params))
 
 
 def regression_row_ll(model: Any, data: SurpyvalData, *params: Boxable) -> Any:

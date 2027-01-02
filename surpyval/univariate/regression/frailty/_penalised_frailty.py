@@ -18,13 +18,13 @@ from __future__ import annotations
 
 from typing import Any
 
-import autograd.numpy as anp
 import numpy as np
 import numpy.typing as npt
 from autograd import grad as ag_grad
 from autograd import hessian as ag_hessian
 
-from surpyval.utils.covariates import coefficient_names
+import surpyval.utils.boxed_numpy as anp
+from surpyval.utils.covariates import coefficient_names, in_age_units
 from surpyval.utils.no_maximum import reached, warn_unverified
 from surpyval.utils.no_maximum_proof import rows_of
 from surpyval.utils.surpyval_data import SurpyvalData
@@ -41,6 +41,7 @@ from .._no_maximum import (
 from .._penalised import PenalisedObjective, Penalty, penalised_fit
 from ..kinds import PROPORTIONAL_HAZARD
 from ..proportional_hazards.cox_separation import unpenalised
+from ._entry_interval import warn_ran_off
 from .frailty_fitter import _AUTOGRAD, GroupedRows, _make_transforms
 from .frailty_model import FrailtyModel
 
@@ -81,11 +82,17 @@ def fit_frailty_penalised(
             [coefs[j] for j in free],
             UNPENALISED,
         )
-    to_unc, to_nat = _make_transforms(fitter.dist, k)
+    to_search, from_search = _make_transforms(fitter.dist, k)
+    # A Gompertz's shape is searched in the ages' unit (#2374)
+    unit = in_age_units(np.ones(k + p + 1), fitter.dist, range(k), rows.x)
+
+    def to_nat(u: Any, p: int, ops: Any = None) -> Any:
+        return from_search(u * unit, p, ops)
+
     alone = SurpyvalData(rows.x, c, w, rows.truncation(), group_and_sort=True)
     found = baseline_start(fitter.dist, alone, refusal_wanted(), words=FRAILTY)
     base = np.asarray(found.params, dtype=float)
-    start = to_unc(np.concatenate([base, np.zeros(p), [0.5]]), p)
+    start = to_search(np.concatenate([base, np.zeros(p), [0.5]]), p) / unit
     index = np.arange(k, k + p)
 
     def neg_ll(Zs: npt.NDArray, nat: Any) -> Any:
@@ -159,15 +166,24 @@ def fit_frailty_penalised(
                 scale,
                 edge.penalty.effective_df + 1.0,
             )
-    if not verified:
-        warn_unverified("The penalised frailty fit")
-
     scale = penalty.scale
-    nat = np.asarray(to_nat(u_hat[:-1].tolist() + [0.0], p), dtype=float)
+    nat = np.asarray(to_nat(np.r_[u_hat[:-1], 0.0], p), dtype=float)
     dist_params = nat[:k]
     beta = nat[k : k + p] / scale
     params = np.concatenate([dist_params, beta, [theta]])
     neg_ll_value = float(fitter._neg_ll_of(params, data, p))
+    # (the coefficients, and so the penalty, as they are)
+    off = fitter._ran_off(
+        lambda u: interior(Zm / scale, u),
+        np.maximum(u_hat, np.r_[np.full(k + p, -np.inf), np.log(1e-12)]),
+        params,
+        data,
+        p,
+    )
+    if off is not None:
+        warn_ran_off(off)
+    elif not verified:
+        warn_unverified("The penalised frailty fit")
 
     n_groups = labels.shape[0]
     post = fitter._posterior_frailties(params, data, p)
@@ -190,7 +206,9 @@ def fit_frailty_penalised(
     model.n_obs_weighted = float(w.sum())
     model.n_groups = n_groups
     model._neg_ll = neg_ll_value
-    model.maximum = reached(verified)
+    model.maximum = (
+        "no finite maximum" if off is not None else reached(verified)
+    )
     model.penalty = penalty
     model._fit_data = data
     model.entry_selects = rows.entry_selects

@@ -37,9 +37,11 @@ from surpyval.univariate.parametric._maximum_exists import (
     LimitLaw,
     range_in_words,
     rounding_share,
+    same_age,
     spread_of_any_share,
     spread_parameter,
 )
+from surpyval.utils.aliases import is_own
 from surpyval.utils.no_maximum import (
     late_entry_advice,
     no_maximum_refusal,
@@ -102,6 +104,34 @@ def rows_of(
     with a ``tr`` of 9 has the range 5 to 9. A ``discrete`` family's count of
     ``k`` is a failure between ``k - 1`` and ``k``. ``rounding`` is the share
     of the ages' size that is rounding (:func:`_same_ages`)."""
+    rows, says = _every_row(data, support, discrete)
+    return _same_ages(rows.where(says), rounding)
+
+
+def first_known(data: Any) -> float:
+    """The first age by which a unit is known to have failed, a unit still
+    running by the end of its window; infinite where there is none. The units
+    that say nothing, as their range is their whole window, count as well: a
+    law under which they could not have been seen is not one for the data.
+
+    Examples
+    --------
+    >>> from surpyval import SurpyvalData
+    >>> from surpyval.univariate.parametric.fitters._truncated_maximum import (
+    ...     first_known,
+    ... )
+    >>> first_known(SurpyvalData([1, 4, 6], c=[1, 0, 0], tr=[3, 9, 9]))
+    3.0
+    """
+    rows = _every_row(data, (-np.inf, np.inf), False)[0]
+    return float(np.min(rows.end[rows.n > 0], initial=np.inf))
+
+
+def _every_row(
+    data: Any, support: tuple[float, float], discrete: bool
+) -> tuple[Rows, npt.NDArray]:
+    """All the rows of ``data``, as :func:`rows_of` reads them, and which of
+    them say something."""
     x, c = np.asarray(data.x, dtype=float), np.asarray(data.c)
     low, high = (x[:, 0], x[:, 1]) if x.ndim == 2 else (x, x)
     exact = c == 0
@@ -115,28 +145,23 @@ def rows_of(
     start, end = np.maximum(start, tl), np.minimum(end, tr)
     n = np.asarray(data._likelihood_counts(), dtype=float)
     says = (exact | (start > tl) | (end < tr)) & (n > 0)
-    rows = Rows(start, end, tl, tr, n, exact).where(says)
-    return _same_ages(rows, rounding)
+    return Rows(start, end, tl, tr, n, exact), says
 
 
 def _same_ages(rows: Rows, rounding: float) -> Rows:
     """``rows`` with the latest start and the earliest end made the same age
     where they differ by rounding alone, as data without windows are read
-    (``_maximum_exists.meeting_time``): bin edges worked out as a width times
-    a count differ in the last digit, and then only seem to rule out a law
-    with every failure there. By how much is a share ``rounding`` of the ages,
-    less for a family placed freely along them than for one on their log
-    (``_maximum_exists.rounding_share``): in nanoseconds since 1970, a
-    millisecond is 6e-13 of an age."""
+    (``_maximum_exists.meeting_time``): bin edges worked out as a width times a
+    count differ in the last digit, and then only seem to rule out a law with
+    every failure there. By how much is a share ``rounding`` of the ages
+    (``_maximum_exists.same_age``), less for a family placed freely along them
+    than for one on their log (``_maximum_exists.rounding_share``): in
+    nanoseconds since 1970, a millisecond is 6e-13 of an age."""
     latest, earliest = _shared_age(rows)
     if not (np.isfinite(earliest) and earliest < latest < np.inf):
         return rows
-    meet = (rows.end == earliest) | (rows.start == latest)
-    allowed = rounding * max(abs(earliest), abs(latest))
-    width = float(np.min((rows.end - rows.start)[meet]))
-    if np.isfinite(width):
-        allowed = max(allowed, SAME_AGE * width)
-    if latest - earliest > allowed:
+    ages = np.concatenate(rows[:4])
+    if not same_age(latest, earliest, ages, rounding):
         return rows
     near = (rows.start > earliest) & (rows.start <= latest)
     start = np.where(near, earliest, rows.start)
@@ -222,7 +247,8 @@ class Limit(NamedTuple):
     the share of the failures before the one age, or before the flat law's
     windows, and the power law's ``h``, on the scale of :func:`_scaled`.
     ``rounding`` is what the log-likelihoods can be off by: each unit's, in
-    its last digits, times the units. ``passed`` says that the rows prove
+    its last digits, times the units, or what the search for ``h`` can be
+    short by, if that is more. ``passed`` says that the rows prove
     some member more likely than the limit (:func:`failures_came`), if by
     too little to see: there is a maximum then, whatever a fit makes of it."""
 
@@ -281,14 +307,35 @@ class _Scaled(NamedTuple):
     density: float
 
 
-def _scaled(rows: Rows, logs: bool) -> _Scaled:
+#: How many times the ages an end is that is far beyond them: for a search,
+#: and for a proof, which reads every end and loses only the digits of the
+#: ages beside it (at 1e9 seven of sixteen are left)
+_FAR_OFF, FAR_FOR_A_PROOF = 1e4, 1e9
+
+
+def _in_sight(ends: list, far: float) -> npt.NDArray:
+    """The finite ones of the rows' ends (start, end, and those of the
+    window), without those that are far beyond every row's nearer end, as
+    1e18 written for no end: measured from the middle between them the ages
+    2 and 5 have no digits left (#2515)."""
+    seen = np.concatenate([v[np.isfinite(v)] for v in ends])
+    near = np.fmin(
+        *(np.where(np.isfinite(v), np.abs(v), np.inf) for v in ends[:2])
+    )
+    size = float(np.max(near[np.isfinite(near)], initial=0.0))
+    close = seen[np.abs(seen) <= far * size]
+    return close if len(close) and np.ptp(close) > 0 else seen
+
+
+def _scaled(rows: Rows, logs: bool, far: float = _FAR_OFF) -> _Scaled:
     """``rows`` on the scale of a family, on the logs of the ages with
-    ``logs``."""
+    ``logs``; ends more than ``far`` times the ages away are no part of the
+    scale."""
     ends = list(rows[:4])
     with np.errstate(divide="ignore", invalid="ignore"):
         if logs:
             ends = [np.where(np.isinf(v), v, np.log(v)) for v in ends]
-        seen = np.concatenate([v[np.isfinite(v)] for v in ends])
+        seen = _in_sight(ends, far)
         middle = float(np.min(seen)) / 2.0 + float(np.max(seen)) / 2.0
         wide = float(np.ptp(seen))
         unit = wide or 1.0
@@ -320,7 +367,7 @@ def _scaled(rows: Rows, logs: bool) -> _Scaled:
 _SMALL = 1e-2
 
 
-def _log_length(h: float, wide: npt.NDArray) -> npt.NDArray:
+def _log_length(h: float | npt.NDArray, wide: npt.NDArray) -> npt.NDArray:
     """The log of the integral of ``exp(-h u)`` for ``u`` from 0 to ``wide``,
     ``h`` above 0 where that is infinite."""
     t = h * wide
@@ -330,7 +377,7 @@ def _log_length(h: float, wide: npt.NDArray) -> npt.NDArray:
     ended = np.where(np.isinf(wide), 1.0, wide)
     exactly = np.where(
         np.isinf(wide),
-        -np.log(abs(h) or 1.0),
+        -np.log(np.where(h == 0, 1.0, np.abs(h))),
         # (the larger end taken out of a density that rises)
         np.log(ended)
         + np.maximum(-safe, 0.0)
@@ -356,21 +403,27 @@ def _mean_from_start(h: float, wide: npt.NDArray) -> npt.NDArray:
     return np.where(small, ended * np.where(small, series, 0), exactly)
 
 
-def _power_law(rows: Rows, spans: Spans, side: int) -> tuple[float, float]:
+def _power_law(
+    rows: Rows, spans: Spans, side: int
+) -> tuple[float, float, float]:
     """The best log-likelihood of the densities ``exp(-side h y)``, ``h``
     above 0, inside the windows, the family's other failures before every age
     in the data (``side`` 1) or after them (-1); minus infinity where they
     rule some row out, or where ``h`` falls to 0 (the flat law's, which
-    counts it). And that ``h``.
+    counts it). And that ``h``, and the most that the value can be short of
+    the highest.
 
     ``rows`` are the scaled ones and ``spans`` theirs. The log-likelihood is
     concave in ``h``: a row's second derivative is the variance of the law
-    inside the row's range less that inside its window, which is the wider."""
+    inside the row's range less that inside its window, which is the wider.
+    So it lies below its tangents: between two ``h`` at which the slope has
+    turned it is no higher than at the first by the slope there times the
+    distance."""
     # (the same law, mirrored, for one that rises)
     outside = np.isinf(rows.tl if side > 0 else rows.tr)
     held = np.isinf(rows.start if side > 0 else rows.end)
     if (outside & ~held).any() or outside.all():
-        return -np.inf, 0.0
+        return -np.inf, 0.0, 0.0
     n, exact = rows.n[~outside], rows.exact[~outside]
     late, wide, early, window = spans.where(~outside)
     if side < 0:
@@ -389,11 +442,15 @@ def _power_law(rows: Rows, spans: Spans, side: int) -> tuple[float, float]:
         while (slope(at + step) > 0) == (step > 0):
             at += step
             if abs(at) > 60.0:  # (no h, or ages a double cannot tell apart)
-                return -np.inf, 0.0
-        # (the value is flat there: its error is of the order of xtol squared)
-        h = float(np.exp(brentq(slope, *sorted((at, at + step)), xtol=1e-8)))
+                return -np.inf, 0.0, 0.0
+        q = float(brentq(slope, *sorted((at, at + step)), xtol=1e-8))
+        h, apart = float(np.exp(q)), 1e-7
+        while not slope(q - apart) >= 0 >= slope(q + apart):
+            apart *= 10.0
+        low, high = np.exp(q - apart), np.exp(q + apart)
         value = np.where(exact, 0.0, _log_length(h, wide)) - h * late
-        return float(np.sum(n * (value - _log_length(h, window)))), h
+        best = float(np.sum(n * (value - _log_length(h, window))))
+        return best, h, slope(q - apart) * float(high - low)
 
 
 def number_to_beat(rows: Rows, logs: bool) -> Limit:
@@ -404,14 +461,22 @@ def number_to_beat(rows: Rows, logs: bool) -> Limit:
 
     Not for a ``GumbelLEV`` with an exact failure at the end of its own
     window (:func:`at_own_end`)."""
+    best = max(limits_of(rows, logs), key=lambda limit: limit.log_likelihood)
+    digits = _ROUNDING * float(np.sum(rows.n))
+    return best._replace(rounding=max(best.rounding, digits))
+
+
+def limits_of(rows: Rows, logs: bool) -> list[Limit]:
+    """The limits that :func:`number_to_beat` is the best of, one of minus
+    infinity among them."""
     if not len(rows.n):
-        return Limit(-np.inf)
+        return [Limit(-np.inf)]
     exact, n = rows.exact, rows.n
     found = [Limit(-np.inf)]
     latest, earliest = _shared_age(rows)
     if latest <= earliest:
         if exact.any():
-            return Limit(np.inf, "one age")
+            return [Limit(np.inf, "one age")]
         ends = float(np.sum(n[(rows.end < rows.tr) & (rows.end == earliest)]))
         at_start = (rows.start > rows.tl) & (rows.start == latest)
         starts = float(np.sum(n[at_start]))
@@ -422,7 +487,7 @@ def number_to_beat(rows: Rows, logs: bool) -> Limit:
             found.append(Limit(_shares(ends, starts), "one age", 0, share))
     scaled, spans, _, wide, density = _scaled(rows, logs)
     if not wide > 0:
-        return max(found)
+        return found
     start, end, tl, tr = scaled[:4]
     ran, failed = np.isfinite(start), np.isfinite(end)
     no_start, no_end = np.isinf(tl), np.isinf(tr)
@@ -436,10 +501,9 @@ def number_to_beat(rows: Rows, logs: bool) -> Limit:
         share = before / (before + after) if before + after > 0 else 0.5
         found.append(Limit(flat, "flat", 0, share))
     for side in (1, -1):
-        value, h = _power_law(scaled, spans, side)
-        found.append(Limit(value + density, "power", side, h))
-    best = max(found, key=lambda limit: limit.log_likelihood)
-    return best._replace(rounding=_ROUNDING * float(np.sum(n)))
+        value, h, short = _power_law(scaled, spans, side)
+        found.append(Limit(value + density, "power", side, h, short))
+    return found
 
 
 def at_own_end(rows: Rows) -> bool:
@@ -814,6 +878,8 @@ def _law_behind(dist: Any) -> str:
     """The key of ``_FAMILIES`` for ``dist``: its own, or that of the law
     whose failures a discrete one counts in whole steps; ``""`` for any other
     distribution."""
+    if not is_own(dist):
+        return ""
     name = type(dist).__name__
     if name == "DiscreteWeibull_":
         return "Weibull_"
@@ -835,6 +901,12 @@ def truncated_rows(dist: Any, data: Any) -> Rows | None:
     return rows_of(data, (low, high), dist.discrete, rounding)
 
 
+def rows_that_say(dist: Any, data: Any) -> npt.NDArray:
+    """Which rows of ``data`` those of :func:`truncated_rows` are."""
+    low, high = (float(v) for v in dist.support)
+    return _every_row(data, (low, high), dist.discrete)[1]
+
+
 def place_and_spread(dist: Any, params: npt.ArrayLike) -> tuple[float, float]:
     """The location and scale of a member of a location-scale family, on the
     scale of :func:`log_likelihood_of`, from its ``params``."""
@@ -847,7 +919,7 @@ def place_and_spread(dist: Any, params: npt.ArrayLike) -> tuple[float, float]:
     return first, second
 
 
-def _params_at(dist: Any, place: float, spread: float) -> npt.NDArray:
+def params_at(dist: Any, place: float, spread: float) -> npt.NDArray:
     """The ``params`` of the member at ``place`` and ``spread``; a scale too
     small for a float is nan."""
     with np.errstate(all="ignore"):
@@ -860,36 +932,55 @@ def _params_at(dist: Any, place: float, spread: float) -> npt.NDArray:
     return np.array([place, spread])
 
 
-def _share_before(rows: Rows) -> float:
-    """Where the ranges meet at one age: the share of the units on either
-    side of it that failed by then."""
+def _units_beside(rows: Rows) -> tuple[float, float]:
+    """Where the ranges meet at one age: the units that failed by then, and
+    those that failed after it."""
     latest, earliest = _shared_age(rows)
     before = (rows.end < rows.tr) & (rows.end == earliest)
     after = (rows.start > rows.tl) & (rows.start == latest)
-    units = float(np.sum(rows.n[before | after]))
-    return float(np.sum(rows.n[before])) / units
+    return float(np.sum(rows.n[before])), float(np.sum(rows.n[after]))
+
+
+def _share_before(rows: Rows) -> float:
+    """The share of those units (:func:`_units_beside`) that failed by
+    then."""
+    before, after = _units_beside(rows)
+    return before / (before + after)
 
 
 def _only_touch(rows: Rows) -> bool:
-    """Whether the ranges only meet at one age, where some end and others
-    start, in a way that leaves the likelihood without a maximum.
+    """Whether the ranges only meet at one age ``c``, where ``u`` units' end
+    and ``v`` others' start, in a way that leaves the likelihood without a
+    maximum.
 
-    A range of a unit without a window that ends at the age has at most the
-    probability of a failure by then, and one that starts there at most the
-    rest, so no law does better than the shares of the units on either side.
-    Failures gathering at the age tend to that, and none of the family has
-    it: a range bounded on both sides, or one that contains the age, has less
-    than its bound. A window on a range that touches the age can raise its
-    probability above the share, and proves nothing."""
+    Take a range ``(p, c]`` with the window ``(l, r]``. Its probability
+    given the window is at most that of ``(l, c]``. That only rises where
+    the window starts earlier, as :math:`(x - e) / (y - e) \\le x / y` for
+    :math:`x \\le y`, and where it ends earlier, though not before ``c``.
+    A range that starts at ``c`` is the mirror image. So where one window
+    ``(l*, r*]`` starts no later and ends no later than those of the ranges
+    that end at ``c``, and starts no earlier and ends no earlier than those
+    of the ranges that start there, no law gives any of them more than it
+    has in that window. The likelihood is then at most that of ``u`` units
+    failing by ``c`` and ``v`` after it, whose best is the shares ``u`` and
+    ``v`` are of the units.
+
+    Failures gathering at the age tend to those shares, whatever the
+    windows. None of the family has them if some step above gives anything
+    away: another row, which each member gives less than 1, or a range or a
+    window that is not all of its side of ``c`` or not that window. Without
+    a window at all the one window is the whole line."""
     latest, earliest = _shared_age(rows)
     if rows.exact.any() or latest != earliest:
         return False
     ends = (rows.end < rows.tr) & (rows.end == earliest)
     starts = (rows.start > rows.tl) & (rows.start == latest)
-    touch = ends | starts
-    free = np.isinf(rows.tl) & np.isinf(rows.tr)
-    bounded = np.isfinite(rows.start) & np.isfinite(rows.end)
-    return bool(free[touch].all() and (~touch | bounded).any())
+    first, last = np.max(rows.tl[starts]), np.max(rows.tr[starts])
+    if (rows.tl[ends] < first).any() or (rows.tr[ends] < last).any():
+        return False
+    whole = (rows.tl == first) & (rows.tr == last)
+    whole &= np.where(ends, rows.start == first, rows.end == last)
+    return bool((~(ends | starts) | ~whole).any())
 
 
 def _outgrows(rows: Rows, hr: float = 1.0, logs: bool = False) -> bool:
@@ -908,22 +999,38 @@ def _outgrows(rows: Rows, hr: float = 1.0, logs: bool = False) -> bool:
     raises the survival function to that power, and multiplies the exponents
     of what is lost: the density at ``x`` given the window is the same, as
     there nearly every unit survives.)"""
+    gain, net = _net_gain(rows, hr, logs)
+    if not gain > 0:
+        return False
+    if abs(net) > 1e-9 * gain:
+        return net > 0
+    e, gains, x, losses, p, start = _at_the_mode(rows, hr)
+    return _no_less(gains, np.full(len(x), e), x, losses, p, start, logs)
+
+
+def _at_the_mode(rows: Rows, hr: float) -> tuple:
+    """For :func:`_outgrows`: ``e``, the counts and ages of the failures at
+    their own windows' ends before it, and the counts, starts and windows'
+    starts of the ranges that start after it."""
     _, e = _shared_age(rows)
     own = rows.exact & (rows.end == rows.tr) & (rows.end < e)
     late = (rows.start > rows.tl) & (rows.start > e)
-    if np.isinf(e) or not own.any():
-        return False
-    x, p, start = rows.end[own], rows.start[late], np.maximum(rows.tl, e)[late]
-    gains, losses = rows.n[own], hr * rows.n[late]
+    start = np.maximum(rows.tl, e)[late]
+    ages = rows.end[own], hr * rows.n[late], rows.start[late], start
+    return e, rows.n[own], *ages
+
+
+def _net_gain(rows: Rows, hr: float, logs: bool) -> tuple[float, float]:
+    """What the failures of :func:`_at_the_mode` gain, times ``s``, and that
+    less what the ranges there lose; ``(0, 0)`` where there is no gain."""
+    e, gains, x, losses, p, start = _at_the_mode(rows, hr)
+    if np.isinf(e) or not len(x):
+        return 0.0, 0.0
     if logs:
         gain = float(np.sum(gains * np.log(e / x)))
-        net = gain - float(np.sum(losses * np.log(p / start)))
-    else:
-        gain = float(np.sum(gains * (e - x)))
-        net = gain - float(np.sum(losses * (p - start)))
-    if abs(net) > 1e-9 * gain:
-        return net > 0
-    return _no_less(gains, np.full(len(x), e), x, losses, p, start, logs)
+        return gain, gain - float(np.sum(losses * np.log(p / start)))
+    gain = float(np.sum(gains * (e - x)))
+    return gain, gain - float(np.sum(losses * (p - start)))
 
 
 #: The most units whose gain and loss are compared in exact arithmetic
@@ -1040,7 +1147,7 @@ def own_end_proves_none(
     have no upper limit on any data, and its fits say so."""
     name = type(dist).__name__
     ends = np.asarray(data.tr, dtype=float)
-    if dist.discrete or not np.isfinite(ends).any():
+    if dist.discrete or not np.isfinite(ends).any() or not is_own(dist):
         return None
     starts = name in _STARTS_AT and (offset or name == "Uniform_")
     anywhere = name in ("GeneralizedGamma_", "GeneralizedF_")
@@ -1153,12 +1260,132 @@ def failures_came(rows: Rows, logs: bool) -> str:
     return ""
 
 
+#: The families that :func:`one_entry_came` is proven for.
+_ONE_ENTRY = ("Logistic_", "LogLogistic_")
+
+
+def _entered_at_one(rows: Rows) -> bool:
+    """Whether the rows are failures at known ages and running units, one
+    failure at least, that all entered at one age and in no window that
+    ends."""
+    ran = np.isfinite(rows.start) & (rows.exact | np.isinf(rows.end))
+    return bool(
+        rows.exact.any()
+        and ran.all()
+        and np.isfinite(rows.tl).all()
+        and np.isinf(rows.tr).all()
+        and np.ptp(rows.tl) == 0
+    )
+
+
+def _since_entry(rows: Rows, logs: bool) -> npt.NDArray:
+    """The times from the entry, of the logs of the ages with ``logs`` (from
+    the ages' own differences, as in :func:`failures_came`)."""
+    since = rows.start - rows.tl
+    return np.log1p(since / rows.tl) if logs else since
+
+
+def best_with_spread_held(
+    dist: Any, data: Any, params: npt.ArrayLike
+) -> npt.NDArray | None:
+    """The best member of a Logistic or a LogLogistic with the spread of
+    ``params``, on failures and running units that all entered at one age;
+    ``None`` for other data, and where that spread has no best member.
+
+    With the slope ``a`` held and a failure counted twice, the chances to
+    live on from the entry to where each unit was last seen sum to the number
+    of units at the best place, and at no other (step 1 of Theorem 7a of
+    ``docs/proofs/truncated.rst``): the sum falls as ``c``, the log odds to
+    have failed by the entry, rises. There is one just where ``a`` is above
+    the slope that :func:`one_entry_came` gives. A search can stop short of
+    it where ``c`` is large and the likelihood nearly level."""
+    behind = _law_behind(dist)
+    rows = truncated_rows(dist, data) if behind in _ONE_ENTRY else None
+    if rows is None or not _entered_at_one(rows):
+        return None
+    logs = _FAMILIES[behind][1]
+    slope = 1.0 / place_and_spread(dist, params)[1]
+    if not 0 < slope < np.inf:
+        return None
+    gone = slope * _since_entry(rows, logs)
+    twice = rows.n * np.where(rows.exact, 2.0, 1.0)
+    units = float(np.sum(rows.n))
+
+    def over(c: float) -> float:
+        lasts = -np.logaddexp(log_expit(-c), log_expit(c) + gone)
+        return float(np.sum(twice * np.exp(lasts)) / units - 1.0)
+
+    # (past 36 a double cannot tell the chance to have failed from 1)
+    low, high = -1.0, 36.0
+    while over(low) < 0 and low > -1e6:
+        low *= 2.0
+    if not over(low) > 0 > over(high):
+        return None
+    c = float(brentq(over, low, high))
+    entry = float(np.log(rows.tl[0]) if logs else rows.tl[0])
+    return params_at(dist, entry - c / slope, 1.0 / slope)
+
+
+def one_entry_came(rows: Rows, logs: bool) -> tuple[str, float]:
+    r"""For a Logistic, or a LogLogistic with ``logs``, on exact failures and
+    running units that all entered at one age: ``"early"`` where the
+    likelihood has no maximum, as no member is as likely as the law with a
+    constant hazard after the entry (in the log of the age with ``logs``);
+    ``"late"`` where there is one, unless one age explains every row
+    (:func:`settled`); ``""`` for other rows and for a tie. And the slope
+    ``a`` up to which no member with that slope held has a best place.
+
+    With ``t`` the time from the entry (of the logs), ``d`` failures and
+    ``T`` the sum of all ``t``, the best constant hazard is ``H = d / T``. A
+    failure counts twice in ``W(a)``, the sum of :math:`e^{-a t}`, which falls
+    to the number of units at one ``a``. There is a maximum just where ``H``
+    is above that (Theorem 7a of ``docs/proofs/truncated.rst``), which is
+    ``W(H)`` below the number of units. It says nothing with a known hazard
+    ratio."""
+    if not _entered_at_one(rows):
+        return "", np.nan
+    t = _since_entry(rows, logs)
+    size = 1.0 if logs else float(np.max(np.abs(rows.start)))
+    units, twice = np.sum(rows.n), rows.n * np.where(rows.exact, 2.0, 1.0)
+    best = np.sum(rows.n[rows.exact]) / np.sum(rows.n * t)
+
+    def over(a: float) -> float:
+        return float(np.sum(twice * np.exp(-a * t)) / units - 1.0)
+
+    # What rounding can do to ``apart``. Each ``t`` is within ``4 eps size`` of
+    # its own (the ages as given are off by half a digit, their difference
+    # and its log by a few more), so ``best`` is within that times ``best *
+    # units / d`` of itself, relatively. As ``a t e^(-a t) <= 1 / e``, a share
+    # moves by at most ``best`` times what ``t`` does, and by the relative
+    # change of ``best``. A failure counts twice, and the sums themselves
+    # round by a few digits for each row: less than ``_APART`` up to a
+    # million rows. Nearer than all of that is a tie, of which nothing is said.
+    eps = float(np.finfo(float).eps)
+    failed = np.sum(rows.n[rows.exact])
+    digits = 16.0 * eps * size * best * (1.0 + units / failed)
+    apart = over(best)
+    if not abs(apart) > _APART + digits:
+        return "", np.nan
+    top = best
+    while over(top) > 0:
+        top *= 2.0
+    return "late" if apart < 0 else "early", float(brentq(over, 0.0, top))
+
+
 #: The other families that can gather their failures at any time, with a
 #: hazard past it, and one backwards in time before it, that grow without end
 #: as they do. So a time that explains every row (:func:`settled`) leaves them
-#: with no maximum as well. Nothing else is proven here of their truncated
-#: data, which are fitted, and the search says what it finds.
-_GATHER = ("BirnbaumSaunders_", "InverseGaussian_", "Gamma_", "Beta_")
+#: with no maximum as well. So do ranges that only touch (:func:`_only_touch`),
+#: as they gather with any share of the failures before the time. Nothing else
+#: is proven here of their truncated data, which are fitted, and the search
+#: says what it finds.
+_GATHER = (
+    "BirnbaumSaunders_",
+    "InverseGaussian_",
+    "Gamma_",
+    "Beta_",
+    "Gompertz_",
+)
 
 
 def windows_prove_none(dist: Any, data: Any, hr: float = 1.0) -> Answer | None:
@@ -1169,28 +1396,36 @@ def windows_prove_none(dist: Any, data: Any, hr: float = 1.0) -> Answer | None:
     other distribution, and for data without windows. The data must lie
     inside the support. (Of any other distribution, only units all looked at
     once, at one age, are read (:func:`_why_level`), and of ``_GATHER`` one
-    time that explains every row.)
+    time that explains every row or that all their ranges touch.)
 
     Every reason but the last holds row by row, by comparisons of the ages
-    alone; that one, :func:`failures_came`, compares two means of them.
-    All hold with a known hazard ratio ``hr`` too: it only raises the survival
-    function of every law to a power."""
+    alone; that one, :func:`failures_came`, compares two means of them, or
+    :func:`one_entry_came` two sums. All but the last of these hold with a
+    known hazard ratio ``hr`` too: it only raises the survival function of
+    every law to a power."""
     rows = truncated_rows(dist, data)
-    if rows is None:
+    if rows is None or not is_own(dist):
         return None
     refusal = _why_level(dist, rows)
     if refusal is not None:
-        return Answer(refusal=refusal)
+        return Answer(refusal=refusal, level=True)
     behind = _law_behind(dist)
     if not behind:
-        if type(dist).__name__ in _GATHER and settled(rows) is False:
+        if type(dist).__name__ in _GATHER:
             spread = spread_of_any_share(dist)
-            return Answer(refusal=_one_time_explains(dist, rows, spread))
+            if settled(rows) is False:
+                return Answer(refusal=_one_time_explains(dist, rows, spread))
+            if _only_touch(rows):
+                # (with the law that a fit made all the same runs to)
+                level = _shares(*_units_beside(rows))
+                gathers = LimitLaw(level, "failures that gather at one age")
+                return Answer(_why_touching(dist, rows, spread), gathers)
         return None
     refusal = _why_none(dist, behind, rows, hr)
     if refusal is not None:
-        return Answer(refusal=refusal)
-    refusal = _why_simpler(dist, behind, rows)
+        # (with no row that says more than its window, all fit equally well)
+        return Answer(refusal=refusal, level=not len(rows.n))
+    refusal = _why_simpler(dist, behind, rows, hr)
     if refusal is None:
         return None
     return Answer(refusal, limit_to_beat(dist, data))
@@ -1235,7 +1470,15 @@ def _one_time_explains(dist: Any, rows: Rows, spread: str) -> str:
     return one_time_refusal(dist.name, when, spread)
 
 
-def _why_simpler(dist: Any, behind: str, rows: Rows) -> str | None:
+def _why_touching(dist: Any, rows: Rows, spread: str) -> str:
+    """The refusal of ``rows`` that only touch (:func:`_only_touch`)."""
+    at, share = _shared_age(rows)[0], _share_before(rows)
+    return touching_refusal(dist.name, at, share, spread, dist.discrete)
+
+
+def _why_simpler(
+    dist: Any, behind: str, rows: Rows, hr: float = 1.0
+) -> str | None:
     """What the refusal of ``rows`` says, where a law that no member reaches
     explains them as well as any could; ``None`` elsewhere."""
     spread, logs = spread_parameter(behind), _FAMILIES[behind][1]
@@ -1251,9 +1494,12 @@ def _why_simpler(dist: Any, behind: str, rows: Rows) -> str | None:
                 f"fix {spread} with `fixed={{'{spread}': ...}}`",
             ),
         )
+    if behind in _ONE_ENTRY and hr == 1:
+        came, slope = one_entry_came(rows, logs)
+        if came == "early":
+            return _why_one_entry(dist, spread, logs, slope)
     if _only_touch(rows):
-        at, share = _shared_age(rows)[0], _share_before(rows)
-        return touching_refusal(dist.name, at, share, spread, dist.discrete)
+        return _why_touching(dist, rows, spread)
     side = spread_out_fits(rows)
     if not side:
         return None
@@ -1264,6 +1510,29 @@ def _why_simpler(dist: Any, behind: str, rows: Rows) -> str | None:
         f"{side} every time in the data, explains the data ever better, and "
         f"no {dist.name} reaches that limit",
         "Provide a failure at a known time, or between two known ones",
+    )
+
+
+def _why_one_entry(dist: Any, spread: str, logs: bool, slope: float) -> str:
+    """The refusal of rows that :func:`one_entry_came` calls early."""
+    rate = "a rate that falls as one over the age" if logs else "a constant"
+    if not logs:
+        rate += " rate"
+    place = "alpha falls to 0" if logs else "mu falls without end"
+    # (the slope is beta itself, and 1 / sigma. A twentieth further on: just
+    # past it the best place is far out, and a search does not end there)
+    slope *= 1.05
+    held = f"above {slope:.4g}" if logs else f"below {1.0 / slope:.4g}"
+    return no_maximum_refusal(
+        dist.name,
+        f"every unit entered at the same age, and {rate} from there on "
+        f"explains the failures better than any {dist.name} does, so the "
+        f"likelihood keeps increasing as {place}",
+        late_entry_advice(
+            "watched from the start (without a tl)",
+            f"fix {spread} at a value {held} with "
+            f"`fixed={{'{spread}': ...}}`",
+        ),
     )
 
 
@@ -1292,16 +1561,18 @@ def windows_decide(
     - units all looked at once, at one age, are for every family that they
       leave without a single best answer (:func:`_why_level`);
     - those of ``_GATHER`` are, and refused where one age explains them all;
-    - a Gompertz's are where no single age explains them all and some unit
-      without an upper window limit had failed by an age, and was running at
-      an earlier one after its entry.
+    - a Gompertz's are, and refused where one age explains them all or their
+      ranges only touch at one; where some unit without an upper window limit
+      had failed by an age, and was running at an earlier one after its entry,
+      there is a maximum, and elsewhere the fit is held to the best of its
+      limits (``windowed_gompertz.limit_of``).
 
     Everything else is left to the checks of data without windows: ``False``.
     """
     if offset or fixed:
         return False
     rows = truncated_rows(dist, data)
-    if rows is None:
+    if rows is None or not is_own(dist):
         return False
     behind, name = _law_behind(dist), type(dist).__name__
     if behind and (lfp or zi):
@@ -1317,14 +1588,7 @@ def windows_decide(
         return False
     if _why_level(dist, rows) is not None:
         return True
-    if name in _GATHER:
-        return True
-    if name == "Gompertz_":
-        latest, earliest = _shared_age(rows)
-        after = np.isinf(rows.tr) & (rows.start > rows.tl)
-        failed = after & np.isfinite(rows.end)
-        return latest > earliest and bool(failed.any())
-    return False
+    return name in _GATHER
 
 
 def _why_level(dist: Any, rows: Rows) -> str | None:
@@ -1341,9 +1605,11 @@ def _why_level(dist: Any, rows: Rows) -> str | None:
     curve of them ``p`` is the share. So does a NegativeBinomial, whose
     failures fall ever faster as its mean falls to 0, and rise ever faster as
     ``r`` and the mean grow. A BetaGeometric's only fall, which leaves ``p``
-    no nearer to 0 than evenly spread failures have it where the window
-    ends: it is left to the fit there. (A known hazard ratio raises the
-    survival function to a power, and changes none of this.)"""
+    above what evenly spread failures have it where the window ends. A share
+    above that is had on a whole curve too (``docs/proofs/counts.rst``,
+    Theorem 26a); one that is not is had by none, and left to the fit. (A
+    known hazard ratio raises the survival function to a power, and changes
+    none of this.)"""
     spread = spread_of_any_share(dist)
     at, earliest = _shared_age(rows)
     if not spread or at != earliest:
@@ -1358,7 +1624,10 @@ def _why_level(dist: Any, rows: Rows) -> str | None:
     ):
         return None
     if type(dist).__name__ == "BetaGeometric_" and np.isfinite(window[1]):
-        return None
+        low = max(window[0], 0.0)
+        even = (at - low) / (window[1] - low)
+        if not _share_before(rows) > even + 1e-9:
+            return None
     return one_age_refusal(dist.name, at, _share_before(rows), spread, window)
 
 
@@ -1397,6 +1666,11 @@ def limit_to_beat(
     there is a maximum, only where :func:`limits_bound` holds."""
     if offset or lfp or zi or fixed:
         return None
+    if type(dist).__name__ == "Gompertz_" and is_own(dist):
+        # (imported here: it imports this module)
+        from .windowed_gompertz import limit_to_beat as of_gompertz
+
+        return of_gompertz(dist, surv_data)
     limit = best_limit(dist, surv_data)
     if limit is None or limit.passed or limit.log_likelihood == -np.inf:
         return None
@@ -1452,13 +1726,35 @@ def far_out(
 def limits_bound(dist: Any, data: Any) -> bool:
     """Whether no member of ``dist`` far out is more likely than
     :func:`best_limit`, so that one that is proves that there is a maximum:
-    always, but for a ``GumbelLEV`` with a failure :func:`at_own_end`."""
+    always, but for a ``GumbelLEV`` with a failure :func:`at_own_end` whose
+    density is not known to be outweighed (:func:`_outweighed`)."""
     rows = truncated_rows(dist, data)
     return not (
         _law_behind(dist) == "GumbelLEV_"
         and rows is not None
         and at_own_end(rows)
+        and not _outweighed(rows)
     )
+
+
+def _outweighed(rows: Rows, hr: float = 1.0) -> bool:
+    """Whether the exact failures at the ends of their own windows gain less
+    than the other rows lose, for a ``GumbelLEV`` whose scale ``s`` falls to
+    0, wherever its mode ``m`` is.
+
+    With the mode at ``m`` such a failure at ``x`` before it gains ``(m - x)
+    / s``, a range that starts after ``m`` loses what :func:`_outgrows` says,
+    and one that ends before ``m`` inside its window loses the exponential of
+    such a term, which nothing makes up for. So ``m`` is at most the earliest
+    end ``e`` of those, or as near to it as a multiple of ``s``. Up to there
+    the gains rise with ``m`` and the losses fall, so the sum is greatest at
+    ``e``, and where it is below 0 there, the log-likelihood falls without
+    end as ``s`` does. Without a gain it falls too, as each exact failure
+    adds the log of ``1 / s`` alone, and with one no age explains every row
+    (:func:`settled` has refused those), so some row loses a multiple of
+    ``1 / s``."""
+    gain, net = _net_gain(rows, hr, False)
+    return not gain > 0 or net < -1e-9 * gain
 
 
 def runs_off(dist: Any, limit: Limit) -> tuple[int, ...]:
@@ -1664,5 +1960,14 @@ def member_above(
             return None
         first = at(top.x)
     place = middle - wide * first[1] / first[0]
-    params = _params_at(dist, float(place), float(wide / first[0]))
+    params = params_at(dist, float(place), float(wide / first[0]))
     return params if np.isfinite(params).all() else None
+
+
+# -- what the regressions take of this (``regression/_rare_groups.py``) -------
+
+FAMILIES, ROUNDING = _FAMILIES, _ROUNDING
+law_behind = _law_behind
+log_length = _log_length
+member_terms = _member_terms
+scaled_rows = _scaled

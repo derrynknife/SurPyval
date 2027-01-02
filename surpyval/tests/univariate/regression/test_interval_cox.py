@@ -83,7 +83,7 @@ def _log_likelihood(model, x, c, Z, n=None, tl=None):
 def test_the_likelihood_is_the_models_own():
     x, c, Z = _simulated()
     model = IntervalCoxPH.fit(x, Z, c=c)
-    assert model.maximum == "not proven"
+    assert model.maximum == "verified"
     assert_allclose(model.log_likelihood, _log_likelihood(model, x, c, Z))
 
 
@@ -483,7 +483,7 @@ def test_1959_a_resample_that_aliases_an_estimated_column_fails():
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         model = IntervalCoxPH.fit(x, np.c_[Z, z3, Z[:, 0]], c=c)
-    assert model.maximum == "not proven"
+    assert model.maximum == "verified"
     np.testing.assert_array_equal(model.aliased, [3])
     n_boot, seed = 40, 6
     rs = model._resampling(lambda sample: sample, "")

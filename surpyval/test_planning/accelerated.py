@@ -26,9 +26,9 @@ from typing import Any
 
 import autograd
 import numpy as np
-from autograd import numpy as anp
 from scipy import optimize, stats
 
+import surpyval.utils.boxed_numpy as anp
 from surpyval.test_planning import _information as info
 from surpyval.test_planning._checks import (
     check_count,

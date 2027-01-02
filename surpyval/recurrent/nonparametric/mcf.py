@@ -151,6 +151,9 @@ def _bootstrap_mcf_bounds(
         lambda fit: fit._mcf(q, interp),
         n_boot,
         as_generator(random_state),
+        # (where the items tell nothing of their spread the caller gives nan,
+        # and says so: a single item's MCF is 0 until its first event)
+        point=True,
     )
     fits.warn(likelihood=False, advice="treat the bounds as rough")
     draws = fits.values.reshape(-1, q.size)

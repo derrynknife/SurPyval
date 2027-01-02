@@ -3,7 +3,6 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
-import autograd.numpy as np
 import numpy as onp
 import numpy.typing as npt
 from autograd.extend import defvjp, primitive
@@ -12,6 +11,7 @@ from autograd.scipy.special import gammaln as agammaln
 from autograd.tracer import getval, isbox
 from scipy.special import digamma, gammainccinv, gammaincinv
 
+import surpyval.utils.boxed_numpy as np
 from surpyval.univariate.parametric.distributions._mp_limits import (
     mp_beyond,
     mp_exp,
@@ -26,6 +26,7 @@ from surpyval.univariate.parametric.parametric_fitter import (
 from surpyval.utils.autograd_gamma_compat import gammainc as agammainc
 from surpyval.utils.autograd_gamma_compat import gammainccln as agammainccln
 from surpyval.utils.autograd_gamma_compat import gammaincln as agammaincln
+from surpyval.utils.autograd_gamma_compat import log_gamma_1p
 from surpyval.utils.saddle_point import (
     LARGE_SHAPE,
     gamma_logs_large,
@@ -35,7 +36,13 @@ from surpyval.utils.saddle_point import (
 from surpyval.utils.surpyval_data import SurpyvalData
 
 from .._moments import power_product
-from ._stable import on_support, positive_or_one, power_at_zero
+from ._stable import (
+    _value,
+    log1mexp,
+    on_support,
+    positive_or_one,
+    power_at_zero,
+)
 
 #: The standard-Gamma time past which (and past ``a + 2 sqrt(a) + 1``)
 #: the hazard is taken from the continued fraction (``Gamma_.hf``), which
@@ -45,7 +52,7 @@ from ._stable import on_support, positive_or_one, power_at_zero
 #: differences of terms of size 1 that cancel to one of size ``1 / y``, a
 #: factor ``y`` more: ``alpha``'s was 2e-7 off mpmath's at ``y = 100``
 #: and 4e-5 at 1000, ``x``'s 8e-8 at 1000 (#777).
-_FRACTION_FROM = 30.0
+FRACTION_FROM = 30.0
 #: The fraction's most terms, and its convergence test.
 _FRACTION_TERMS = 500
 _FRACTION_TOL = 4e-16
@@ -346,6 +353,52 @@ def _polish_large_shape(y: Any, alpha: Any, p: Any, lower: Any) -> Any:
     return y_arr if y_arr.ndim else float(y_arr)
 
 
+#: Below this rate times age (the least number with all its digits) the
+#: tails are taken from its log (``_next_to_0``).
+_LEAST = float(onp.finfo(float).tiny)
+
+
+#: Below this shape ``F`` is 1 less ``S``, which is as small, and the log of
+#: ``Gamma(alpha)`` is ``-log(alpha)``: from 5.6e-309 down scipy has both as
+#: infinite, its reciprocal being no double.
+_LEAST_SHAPE = 1e-300
+
+
+def _log_gamma(alpha: Any) -> Any:
+    """``log Gamma(alpha)``, at every shape a double holds."""
+    tiny = _value(alpha) < _LEAST_SHAPE
+    if not onp.any(tiny):
+        return agammaln(alpha)
+    small = np.where(tiny, alpha, _LEAST_SHAPE)
+    rest = agammaln(np.where(tiny, 1.0, alpha))
+    return np.where(tiny, -np.log(small), rest)
+
+
+def _next_to_0(x: Any, alpha: Any, beta: Any, y: Any) -> Any:
+    """Which of the ages ``x`` are so near 0 that ``y``, their product with
+    the rate ``beta``, has lost its digits or is 0 though they are not;
+    ``None`` where none is, as in all but the most extreme data. ``F`` need
+    not be small there: at a shape of 0.003 it is 0.13 at 1e-300."""
+    y_v = _value(y)
+    if not y_v.size or y_v.min() >= _LEAST:
+        return None
+    near = (y_v < _LEAST) & (_value(x) > 0) & (_value(beta) > 0)
+    if not onp.any(near):
+        return None
+    return near & onp.ones(onp.shape(_value(alpha)), dtype=bool)
+
+
+def _log_ff_next_to_0(x: Any, alpha: Any, beta: Any, near: Any) -> Any:
+    r""":math:`\ln F = \alpha (\ln \beta + \ln x) - \ln \Gamma(1 + \alpha)`
+    at the ages ``near`` 0 (:func:`_next_to_0`), where the rest of the series,
+    :math:`1 - \beta x \alpha / (\alpha + 1) + \cdots`, is 1; and -1 at the
+    others."""
+    none = onp.zeros(near.shape)
+    x, a, b = (np.where(near, v + none, 1.0) for v in (x, alpha, beta))
+    log_ff = a * (np.log(b) + np.log(x)) - log_gamma_1p(a)
+    return np.where(near, log_ff, -1.0)
+
+
 #: The bits by which ``y`` or ``alpha`` outgrows the other for the first
 #: term of a tail to hold to 50 digits (``_mp_log_tail``).
 _MP_APART = 200
@@ -545,6 +598,21 @@ class Gamma_(OptimisedFitMixin, ParametricFitter):
             return self._offset_seed(data)
         return np.asarray(self._moment_estimate(data.x), dtype=float)
 
+    def _ceiling_above_fit(
+        self, surv_data: SurpyvalData, params: npt.NDArray, memo: dict | None
+    ) -> float | None:
+        """How far below the maximum the fit ``params`` is at most, on
+        censored rows without windows, where a ceiling over the shape shows
+        it to be within ``PROVEN_WITHIN`` of it for little work
+        (``fitters.gamma_proof``)."""
+        from surpyval.univariate.parametric.fitters.gamma_proof import (
+            AT_A_FIT,
+            gap,
+        )
+
+        # (the fit itself takes longer with more rows)
+        return gap(surv_data, params, AT_A_FIT + 12 * len(surv_data.c))
+
     def sf(self, x: Numeric, alpha: Boxable, beta: Boxable) -> Boxable:
         r"""
 
@@ -618,7 +686,13 @@ class Gamma_(OptimisedFitMixin, ParametricFitter):
         array([0.32332358, 0.76189669, 0.9380312 , 0.98624603, 0.9972306 ])
         """
         x = np.array(x)
-        return agammainc(alpha, beta * x)
+        y = beta * x
+        near = _next_to_0(x, alpha, beta, y)
+        if near is None:
+            return agammainc(alpha, y)
+        log_ff = _log_ff_next_to_0(x, alpha, beta, near)
+        rest = agammainc(alpha, np.where(near, 1.0, y))
+        return np.where(near, np.exp(log_ff), rest)
 
     def df(self, x: Numeric, alpha: Boxable, beta: Boxable) -> Boxable:
         r"""
@@ -713,7 +787,7 @@ class Gamma_(OptimisedFitMixin, ParametricFitter):
         # plain values: traced, they were operations in every gradient)
         y_v, a_v = getval(y), getval(alpha)
         start = a_v + 2.0 * np.sqrt(a_v) + 1.0
-        tail = (y_v > _FRACTION_FROM) & (y_v < np.inf) & (y_v > start)
+        tail = (y_v > FRACTION_FROM) & (y_v < np.inf) & (y_v > start)
         if not np.any(tail):
             return self._hf_from_logs(x, alpha, beta)
         # each branch at a point it is finite at (y = 1 in the body, and
@@ -722,7 +796,7 @@ class Gamma_(OptimisedFitMixin, ParametricFitter):
         body = self._hf_from_logs(
             np.where(tail, 1.0 / getval(beta), x), alpha, beta
         )
-        y_tail = np.where(tail, y, 2.0 * (start + _FRACTION_FROM))
+        y_tail = np.where(tail, y, 2.0 * (start + FRACTION_FROM))
         if isbox(alpha):
             # the fraction with its slope in alpha, which the gradient
             # takes, in the one pass (``_cached_jet``)
@@ -996,7 +1070,7 @@ class Gamma_(OptimisedFitMixin, ParametricFitter):
         at_inf = x_pos == np.inf
         if np.any(at_inf):
             x_pos = np.where(at_inf, 1.0, x_pos)
-        log_scale = alpha * np.log(beta) - agammaln(alpha)
+        log_scale = alpha * np.log(beta) - _log_gamma(alpha)
         inside = log_scale + (alpha - 1) * np.log(x_pos) - beta * x_pos
         large = onp.asarray(getval(alpha)) >= LARGE_SHAPE
         if onp.any(large):
@@ -1055,10 +1129,27 @@ class Gamma_(OptimisedFitMixin, ParametricFitter):
         return _mp_log_tail(alpha, beta * x, upper=True)
 
     def log_ff(self, x: Numeric, alpha: Boxable, beta: Boxable) -> Boxable:
-        return agammaincln(alpha, beta * x)
+        y = beta * x
+        near = _next_to_0(x, alpha, beta, y)
+        if near is None:
+            tiny = _value(alpha) < _LEAST_SHAPE
+            if onp.any(tiny):
+                whole = agammaincln(np.where(tiny, 1.0, alpha), y)
+                less = np.log1p(-np.exp(agammainccln(alpha, y)))
+                return np.where(tiny & (_value(y) > 0), less, whole)
+            return agammaincln(alpha, y)
+        log_ff = _log_ff_next_to_0(x, alpha, beta, near)
+        rest = agammaincln(alpha, np.where(near, 1.0, y))
+        return np.where(near, log_ff, rest)
 
     def log_sf(self, x: Numeric, alpha: Boxable, beta: Boxable) -> Boxable:
-        return agammainccln(alpha, beta * x)
+        y = beta * x
+        near = _next_to_0(x, alpha, beta, y)
+        if near is None:
+            return agammainccln(alpha, y)
+        less = -_log_ff_next_to_0(x, alpha, beta, near)
+        rest = agammainccln(alpha, np.where(near, 1.0, y))
+        return np.where(near, log1mexp(less, np.log(less))[0], rest)
 
     def mpp_y_transform(self, y: npt.NDArray, *params: Boxable) -> Boxable:
         alpha = params[0]

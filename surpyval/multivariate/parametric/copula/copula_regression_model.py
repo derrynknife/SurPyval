@@ -740,7 +740,9 @@ class CopulaRegressionModel(ParameterBoundsMixin, SerialisableMixin):
         if self._neg_ll is None or self._n_obs is None:
             layout = self._parameter_layout()
             self._neg_ll = neg_ll_of(layout, self.data)(layout.values)
-            self._n_obs = ic_sample_size(self.data.c, self.data.n)
+            self._n_obs = ic_sample_size(
+                self.data.c, self.data.n, t=self.data.t
+            )
         return float(self._neg_ll), float(self._n_obs)
 
     def neg_ll(self) -> float:
@@ -867,9 +869,7 @@ class CopulaRegressionModel(ParameterBoundsMixin, SerialisableMixin):
         kept = self.__dict__.get("_lr_region_kept")
         if kept is not None:
             return kept
-        from surpyval.univariate.regression._likelihood_ratio import (
-            LikelihoodRegion,
-        )
+        from ._region import CopulaRegion
 
         layout = self._parameter_layout()
         cov = onp.array(self._joint_covariance())
@@ -879,7 +879,7 @@ class CopulaRegressionModel(ParameterBoundsMixin, SerialisableMixin):
             # variance
             cov[gone[:, None] | gone] = 0.0
             cov[gone, gone] = onp.maximum(layout.values[gone] ** 2, 1e-4)
-        region = LikelihoodRegion(
+        region = CopulaRegion(
             neg_ll_of(layout, self.data),
             layout.values,
             layout.names,

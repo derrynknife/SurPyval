@@ -2,13 +2,13 @@ from __future__ import annotations
 
 from typing import Any
 
-import autograd.numpy as np
 import numpy as onp
 import numpy.typing as npt
 from numpy import euler_gamma
 from scipy.special import gamma as gamma_func
 from scipy.special import gammaln
 
+import surpyval.utils.boxed_numpy as np
 from surpyval.univariate.parametric.distributions._mp_limits import (
     mp_exp,
     mp_log_value,
@@ -27,7 +27,9 @@ from .._residual_life import upper_gamma_scaled
 from ._stable import (
     log1mexp,
     log_ratio,
+    log_scale_of,
     on_support,
+    over,
     positive_or_one,
     power_at_zero,
     ratio_power,
@@ -231,7 +233,7 @@ class Weibull_(OptimisedFitMixin, ParametricFitter):
         sf = np.exp(-ratio_power(x, alpha, beta))
         # Far in the tail the power overflows where sf is 0: the density
         # is 0 there, not inf * 0 (#561)
-        return (beta / alpha) * np.where(sf == 0, 0.0, power) * sf
+        return over(beta, alpha) * np.where(sf == 0, 0.0, power) * sf
 
     def hf(self, x: Numeric, alpha: Boxable, beta: Boxable) -> Boxable:
         r"""
@@ -269,7 +271,7 @@ class Weibull_(OptimisedFitMixin, ParametricFitter):
         # At x = 0 with beta < 1, 0 ** (beta - 1) is inf: the hazard
         # really is unbounded there.
         with np.errstate(divide="ignore"):
-            return (beta / alpha) * ratio_power(x, alpha, beta - 1)
+            return over(beta, alpha) * ratio_power(x, alpha, beta - 1)
 
     def Hf(self, x: Numeric, alpha: Boxable, beta: Boxable) -> Boxable:
         r"""
@@ -457,7 +459,7 @@ class Weibull_(OptimisedFitMixin, ParametricFitter):
         at_inf = x_pos == np.inf
         if np.any(at_inf):
             x_pos = np.where(at_inf, 1.0, x_pos)
-        log_scale = np.log(beta) - np.log(alpha)
+        log_scale = np.log(beta) - log_scale_of(alpha)
         with np.errstate(over="ignore"):
             t = ratio_power(x_pos, alpha, beta)
         inside = log_scale + (beta - 1) * log_ratio(x_pos, alpha) - t

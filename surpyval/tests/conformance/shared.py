@@ -85,6 +85,8 @@ def fingerprint(model):
     if params is not None and not callable(params):
         h.update(b"params")
         _digest(h, np.asarray(params, dtype=object))
+    # (what a fit leaves until it is asked for: asking changes nothing)
+    getattr(model, "fitting_info", None)
     for name in sorted(getattr(model, "__dict__", {})):
         if name.startswith("_"):
             continue
@@ -211,21 +213,35 @@ class UnitResults:
 # ---------------------------------------------------------------------------
 # Every cache, emptied
 # ---------------------------------------------------------------------------
+def function_caches(module):
+    """The functions of ``module`` that keep what they return
+    (``functools.cache``), by name."""
+    return {
+        name: value
+        for name, value in vars(module).items()
+        if callable(getattr(value, "cache_clear", None))
+    }
+
+
 def clear_caches():
     """Empty every cache of a fit, or of a result computed from one, that
-    the conformance tests share: the case fits (``registry.fitted``), the
-    shared fits' fingerprints (:func:`shared_fit`), and, where
-    ``test_options`` is loaded, its units' results (``UNIT_RESULTS``) and
-    its probes' fit (``_PROBE_FIT``). A test run after it fits its models
-    and computes its bounds afresh: the mutation runs' plugin
+    the conformance tests share: those of every function of this folder
+    that keeps what it returns (``registry.fitted``'s and
+    ``registry.reference``'s among them: :func:`function_caches` of each
+    module loaded), the shared fits' fingerprints (:func:`shared_fit`), and,
+    where ``test_options`` is loaded, its units' results (``UNIT_RESULTS``)
+    and its probes' fit (``_PROBE_FIT``). A test run after it fits its
+    models and computes its bounds afresh: the mutation runs' plugin
     (``scripts/mutation/mutmut_plugin.py``) calls it before every test,
     so each test reaches the code it checks."""
-    from surpyval.tests.conformance import registry_families
-
-    registry_families._fitted.cache_clear()
+    folder = __name__.rpartition(".")[0] + "."
+    for name, module in list(sys.modules.items()):
+        if name.startswith(folder) and module is not None:
+            for function in function_caches(module).values():
+                function.cache_clear()
     _PRINTS.clear()
     _HANDED.clear()
-    options = sys.modules.get("surpyval.tests.conformance.test_options")
+    options = sys.modules.get(folder + "test_options")
     if options is not None:
         options.UNIT_RESULTS.clear()
         options._PROBE_FIT.clear()

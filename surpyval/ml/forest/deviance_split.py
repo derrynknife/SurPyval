@@ -39,6 +39,7 @@ import numpy as np
 from numpy.typing import NDArray
 from scipy.optimize import minimize, minimize_scalar
 
+from surpyval.utils.rows_as_read import known_to_have_failed, rows_as_read
 from surpyval.utils.surpyval_data import SurpyvalData
 
 # Cap on candidate split values per feature: above this, candidates are
@@ -143,14 +144,10 @@ def _exp_theta0(data: SurpyvalData) -> "float | None":
     event-weight over exposure, or ``None`` when the data carries no
     event information.
     """
-    # Read the censoring codes directly rather than the likelihood
-    # buckets. Those buckets hand censored rows with a finite truncation
-    # bound to the likelihood as intervals (#310), which is right for a
-    # likelihood but wrong here: a right-censored row would arrive in
-    # the interval branch and be counted as an event.
-    c, x, n = data.c, data.x, data.n
-    lead = x if x.ndim == 1 else x[:, 0]
-    trail = x if x.ndim == 1 else x[:, -1]
+    # (a unit still running that is known to fail by its right truncation
+    # is an event, within an interval, as it is in the likelihood)
+    lead, trail, c = rows_as_read(data.x, data.c, data.t)
+    n = data.n
 
     observed = c == 0
     right = c == 1
@@ -877,7 +874,7 @@ def split_gain_threshold(
     if min_split_gain == "aic":
         threshold = float(_SPLIT_DOF[model])
     elif min_split_gain == "bic":
-        d = float(np.sum(data.n * (data.c != 1)))
+        d = float(np.sum(data.n * known_to_have_failed(data.c, data.t)))
         if d <= 0:
             d = float(np.sum(data.n))
         threshold = _SPLIT_DOF[model] * np.log(d) / 2.0
@@ -948,7 +945,7 @@ def deviance_split(
     best_u = -1
     best_v = -float("inf")
 
-    event_weight = data.n * (data.c != 1)
+    event_weight = data.n * known_to_have_failed(data.c, data.t)
     total_events = event_weight.sum()
 
     # All candidates -- and both children of each -- are scored over the

@@ -39,6 +39,9 @@ derivative show, and planes finish it.
 Zeros next to units found failed by some age are the mirror image: ``1 -
 f0`` stands for ``p``, and the survival function for ``F``.
 
+A ``Discretize`` of a family is that family on interval data
+(:mod:`.count_rows`), once its zeros are split off.
+
 What is not proven: late entry with a limited share, windows that end, both
 options with units found failed by an age, and other families.
 """
@@ -48,11 +51,11 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any, NamedTuple
 
-import autograd.numpy as anp
 import numpy as np
 import numpy.typing as npt
 from scipy import special
 
+import surpyval.utils.boxed_numpy as anp
 from surpyval.utils.linalg import finite_pinv
 from surpyval.utils.maximum_proof import PROVEN_WITHIN, ceiling, inverse_root
 
@@ -65,6 +68,7 @@ from .concave import (
     flat_of,
     prove_in,
 )
+from .count_rows import as_ranges, continuous_law
 
 _Array = npt.NDArray
 
@@ -237,6 +241,12 @@ _FAMILIES: "dict[str, tuple[str, bool, Callable, Callable]]" = {
     "Exponential_": ("smallest", True, _rate, _rate_back),
     "Rayleigh_": ("smallest", True, _rayleigh, _rayleigh_back),
 }
+#: The same, for the regressions' own modules.
+POSITION_AND_SPREAD = _FAMILIES
+
+
+#: The two under names that other proofs import
+FAMILIES, LAWS = _FAMILIES, _LAWS
 
 
 # -- the log-likelihood ------------------------------------------------------
@@ -1078,6 +1088,7 @@ def _ceilings(
     size = size - failed * phi - rest
     if rows.sure:
         level = level + rows.sure * _log_rest(phi)
+        size = size - rows.sure * _log_rest(phi)
     off = corners - c[:, None]
     at_middle = np.sum(u * odds, axis=1)[:, None]
     at_corners = np.einsum("kij,kj->ki", log_G, odds)
@@ -1433,7 +1444,10 @@ def _rows_of(
         return (y - middle) / spread
 
     n = [np.asarray(v, float) for v in (data.n_o, data.n_r, data.n_l)]
-    from_zero = data.x_il <= 0 if zeros else np.zeros(data.x_il.size, bool)
+    # (on the log of the ages an interval from 0 is a unit found failed)
+    from_zero = data.x_il <= 0
+    if not (zeros or logs):
+        from_zero = np.zeros(data.x_il.size, bool)
     sure, exact, running = 0.0, data.x_o, data.x_r
     if zeros:
         zero = exact == 0
@@ -1517,6 +1531,11 @@ def _by_triangles(
     return natural(peak.t), float(np.exp(peak.phi)), top, True, False
 
 
+#: More than the relative error of a sum of positive weights, of up to some
+#: thousands of them
+_ROOM_IN_THE_SUM = 1e-12
+
+
 def _by_tangent(
     dist: Any,
     data: Any,
@@ -1535,7 +1554,11 @@ def _by_tangent(
     failed, running = float(np.sum(data.n_o)), np.asarray(data.n_r, float)
     log_cdf = np.asarray(dist.log_ff(data.x_r, *params), dtype=float)
     rows = _ONLY_RUNNING._replace(never=data.x_r, n_never=running)
-    phi = float(rows.best_share(log_cdf[None], failed)[0])
+    # A little below the best share, so that the exact sum of the weights as
+    # computed is not above the failures' where the rounded one is not
+    # ("Proofs: A Limited Share That Can Fail", after Theorem 6)
+    aim = failed * (1.0 - _ROOM_IN_THE_SUM)
+    phi = float(rows.best_share(log_cdf[None], aim)[0])
     odds = _odds(phi + log_cdf)
     weight = running * odds
 
@@ -1623,7 +1646,11 @@ def _plain(
     """The proof of the fit without either option."""
     known = coordinates(dist, data, held)
     if known is None:
-        return None
+        # (or by the family's own ceiling)
+        gap = None if held else dist._ceiling_above_fit(data, params, None)
+        if gap is None or gap > PROVEN_WITHIN:
+            return None
+        return params, gap, False
     proven = prove_in(
         lambda p: dist._neg_ll_func(data, *p, 0.0, 0.0, 1.0),
         (known.to, known.back, known.positive),
@@ -1647,6 +1674,9 @@ def _prove_limited(
     cov: Any,
 ) -> "tuple[_Array, float, float | None, bool, bool] | None":
     """The proof of a fit with a limited ``share``, without zeros."""
+    behind = continuous_law(dist)
+    if behind is not None:
+        dist, data = behind, as_ranges(data)
     family = family_of(dist)
     if not data.x_r.size and not np.any(np.isfinite(data.tr_unique)):
         # Every unit failed: each term rises with the share
@@ -1774,6 +1804,39 @@ def prove_shares(
         )
 
 
+def by_tangents(
+    dist: Any, data: Any, params: npt.ArrayLike, share: float
+) -> bool:
+    """Whether a fit with a limited ``share``, and no other option, is shown
+    to be the maximum by the tangents of an exponential family (Theorem 6 of
+    "Proofs: A Limited Share That Can Fail"), and not by triangles.
+
+    Examples
+    --------
+    >>> import surpyval as surv
+    >>> from surpyval.univariate.parametric.fitters.share_proof import (
+    ...     by_tangents,
+    ... )
+    >>> data = {"x": [3, 5, 8, 9, 20], "c": [0, 0, 0, 0, 1]}
+    >>> model = surv.LogNormal.fit(**data, lfp=True)
+    >>> by_tangents(model.dist, model.surv_data, model.params, model.lfp_p)
+    True
+    """
+    exact_and_running = data.x_o.size and data.x_r.size
+    if (
+        family_of(dist) not in _NATURAL_PARAMETERS
+        or not exact_and_running
+        or data.x_l.size
+        or data.x_il.size
+        or _windowed(dist, data)
+    ):
+        return False
+    with np.errstate(all="ignore"):
+        at = np.asarray(params, dtype=float)
+        short = _by_tangent(dist, data, at, float(share), {}, None)
+    return short is not None and short <= PROVEN_WITHIN
+
+
 def _windowed(dist: Any, data: Any) -> bool:
     """Whether a window opens after the start, or has an end."""
     low = dist.support[0]
@@ -1792,6 +1855,14 @@ def _prove_mirrored(
     """The proof of a fit with zeros and units found failed by some age,
     without windows."""
     nothing = ShareProof(params, 1.0, f0, None)
+    behind = continuous_law(dist)
+    if behind is not None:
+        if np.any(data.x_o == 1):
+            # (a count of 1 is not a zero; its range would be read as one)
+            return nothing
+        x = np.asarray(data.x, dtype=float)
+        zero = (x if x.ndim == 1 else x[:, 0]) == 0
+        dist, data = behind, as_ranges(data, zero & (np.asarray(data.c) == 0))
     family = family_of(dist)
     if family in _LINEAR_HAZARD:
         short = _zeros_with_linear_hazard(dist, data, params, f0)

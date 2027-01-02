@@ -57,9 +57,10 @@ import functools
 from dataclasses import dataclass
 from typing import Any
 
-import autograd.numpy as anp
 import numpy as np
 import numpy.typing as npt
+
+import surpyval.utils.boxed_numpy as anp
 
 #: The stencil's step, and the step of the differences of its ``log
 #: det``, in the coordinates in which the integrand's Gauss-Newton

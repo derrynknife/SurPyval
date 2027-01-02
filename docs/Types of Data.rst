@@ -284,26 +284,26 @@ Not every estimator can use every type of data. For the univariate estimators:
    * - Maximum Product Spacing (MPS)
      - Yes
      - Yes
-     - No
-     - One value for all
-     - One value for all
+     - Yes
+     - Yes
+     - Yes
    * - Probability Plotting (MPP)
      - Yes
      - With ``heuristic="Turnbull"``
      - With ``heuristic="Turnbull"``
-     - Yes, with the (default) Nelson-Aalen, Kaplan-Meier, Fleming-Harrington or Turnbull heuristic
+     - Yes, with the (default) Fleming-Harrington, Kaplan-Meier, Nelson-Aalen or Turnbull heuristic
      - With ``heuristic="Turnbull"``
    * - Mean Square Error (MSE)
      - Yes
      - Yes
      - Yes
-     - No
-     - No
+     - Yes
+     - Yes
    * - Method of Moments (MOM)
      - No
      - No
      - No
-     - No
-     - No
+     - Yes
+     - Yes
 
 When in doubt, use Turnbull for a non-parametric view and MLE (the default ``how``) for a parametric fit: between them they handle every combination. Where a method cannot handle your data, SurPyval raises an error saying so rather than silently ignoring part of the data.

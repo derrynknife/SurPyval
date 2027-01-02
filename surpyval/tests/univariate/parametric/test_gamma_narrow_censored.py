@@ -85,13 +85,14 @@ def test_the_best_point_is_returned(spread, seed):
     # them.)
 
 
-def test_a_uniform_keeps_its_answer():
+def test_a_weighted_uniform_has_its_ends_at_the_data():
     """Its best member is on an edge, where its Wald bound has nothing to be
-    made of: a weighted fit stays next to it, as it was."""
+    made of. The ends are the first and the last failure whatever the
+    weights are, and are not searched for (#2523)."""
     x, w = np.linspace(1, 9, 12), np.linspace(0.5, 2, 12)
     model = Uniform.fit(x, w=w)
-    np.testing.assert_allclose(model.params, [1, 9], atol=1e-3)
-    assert model.optimizer == "Nelder-Mead"
+    np.testing.assert_array_equal(model.params, [1, 9])
+    assert model.optimizer == "closed-form"
 
 
 @pytest.mark.parametrize(

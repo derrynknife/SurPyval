@@ -36,7 +36,9 @@ def test_nonparametric(name, data):
             gen.xcnt(censoring=gen.RIGHT_CENSORING, right_truncation=False),
             label="data",
         )
-    status, model = outcome(getattr(sp, name).fit, **d)
+    # (truncated data without a best curve too, which Turnbull refuses)
+    with fit_anyway():
+        status, model = outcome(getattr(sp, name).fit, **d)
     assert status == "ok", model
     check_round_trip(case_for(name, d), model, x=query_points(d))
 

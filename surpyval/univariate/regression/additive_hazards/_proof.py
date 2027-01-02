@@ -110,6 +110,9 @@ def ceiling_over(region: LinearRegion) -> Ceiling | None:
     )
     _, sizes, turned = finite_svd(np.linalg.qr(bend, mode="r"))
     curved = int(np.sum(sizes > _FLAT * sizes[0]))
+    if not curved:
+        # (each row all but certain: nothing to put a plane beside)
+        return None
     along, level_in = turned[:curved].T, turned[curved:].T
     # One standard error in each direction with curvature
     step = along @ np.linalg.inv(np.linalg.qr(bend @ along, mode="r"))

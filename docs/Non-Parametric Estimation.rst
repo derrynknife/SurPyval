@@ -139,7 +139,7 @@ Then, since we know that the reliability, or survival function, is related to th
 .. math::
    R(x) = e^{-H(x)}
 
-So we now have the survival/reliability function. One benefit of the Nelson-Aalen estimator is that it does not estimate a probability of 0 for the highest value (in a completely observed data set). This means that for a completely observed data set the whole estimation can be plotted on a transformed y-axis. For this reason SurPyval uses the Nelson-Aalen as the default plotting position.
+So we now have the survival/reliability function. One benefit of the Nelson-Aalen estimator is that it does not estimate a probability of 0 for the highest value (in a completely observed data set). This means that for a completely observed data set the whole estimation can be plotted on a transformed y-axis. The Fleming-Harrington estimate below has the same benefit, and is SurPyval's default plotting position (the Nelson-Aalen was, before v0.37).
 
 **How it relates to the Kaplan-Meier.** Compare the factor each estimator applies at a failure time: Kaplan-Meier multiplies by :math:`1 - d_i/r_i`, Nelson-Aalen by :math:`e^{-d_i/r_i}`. Since :math:`e^{-u} \geq 1 - u` for all :math:`u`, the Nelson-Aalen survival estimate is always at least as large as the Kaplan-Meier. When :math:`d_i/r_i` is small (large risk set, few ties) the two factors are almost equal and so are the estimates; they separate when a large fraction of the risk set fails at once — with many ties, or in the tail where the risk set is small. In the worked example above, the survival at time 1 is 0.714 by Kaplan-Meier and 0.751 by Nelson-Aalen, and at the last value 0 versus 0.077.
 
@@ -196,6 +196,8 @@ with equality exactly when there is a single death/failure at that time (:math:`
    R_{KM}(x) \leq R_{FH}(x) \leq R_{NA}(x).
 
 In the worked example the survival at time 1 (two tied failures among seven) is 0.714, 0.734 and 0.751 respectively. The Fleming-Harrington and Nelson-Aalen estimates are particularly useful for small samples, see [FH]_.
+
+Which of them is right on average where failures are tied, and of what (the cumulative hazard or the reliability), and what the Fleming-Harrington has from each of the other two, is worked out with proofs in :doc:`Theorems 33 to 42 </proofs/nonparametric>`.
 
 The variance of :math:`\hat{H}` uses the same tie-splitting as the estimator,
 
@@ -255,6 +257,8 @@ In SurPyval the iteration stops when the largest change in any :math:`p_j` falls
 Why a Turnbull fit need not equal the Kaplan-Meier
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+Some rows say nothing about the curve: a unit still running before the first failure, or a range as wide as the window that the unit was seen through. They stay in the data and in its printed counts, and the EM runs without them, so the estimate is that of the other rows. Whether there is a best curve, and only one (``npmle``, ``maximum_exists``), is said of all rows. If the curve gives such a window no chance, though units are known to have failed in it, a warning names the units and the range. The expected ladder does not count them either.
+
 Once the EM has produced the expected ladder :math:`(r_j, d_j)`, SurPyval lets you choose how to turn it into a survival curve with ``turnbull_estimator``: ``'Kaplan-Meier'``, ``'Nelson-Aalen'`` or ``'Fleming-Harrington'`` (the default). Under truncation the EM always iterates with the Kaplan-Meier (self-consistency) update above and the chosen estimator is applied to the converged ladder; without truncation the chosen estimator's curve is also used within the iteration, i.e. the masses :math:`p_j` of the next E-step are the drops of the chosen estimator's curve. The Nelson-Aalen and Fleming-Harrington curves never reach zero, so in that case the drops add up to less than one and a small share of the right censored items' expected failures is placed beyond the last finite value (it shows up in :math:`r` but not in the reported :math:`d`). Either way:
 
 - Only ``turnbull_estimator='Kaplan-Meier'`` gives the NPMLE. With it, on exact, right censored and left truncated data, ``Turnbull`` agrees with ``KaplanMeier`` for both the curve and the confidence bounds, to within the EM's tolerance (around :math:`10^{-9}`): with censoring or truncation the Turnbull fit is iterated to convergence rather than computed in closed form, so it is not equal to the last digit.
@@ -270,9 +274,9 @@ The confidence bounds from ``cb()`` for a Turnbull model use the variance formul
 
 - With no truncation and only exact and right censored observations (where Turnbull reduces to the Kaplan-Meier) the variance is computed from the *observed* counts, i.e. the ordinary Greenwood ladder. The EM's expected ladder would treat redistributed censored mass as extra observed failures and give intervals that are too narrow.
 - With truncation, the variance ladder also uses observed counts: exact failures count once at their time, censored items leave the risk set at their censoring time, and each item is only at risk inside its own truncation window. Ghost failures, which are needed to get the *estimate* right, are not data and are excluded. Only genuinely interval or left censored items, whose failure time is unknown, are spread over their possible pieces.
-- With interval or left censoring and no truncation, the expected ladder is used as though it were observed. This ignores the uncertainty in where the censored failures were allocated, so the bounds are an approximation.
+- With interval or left censoring and no truncation the same observed counts are used, every item being at risk from the start: one still running leaves the risk set at its censoring time, and only the interval and left censored items are spread over their possible pieces, as though that were where they failed. This ignores the uncertainty in where those failures were, so the bounds are an approximation.
 
-In the last case, and whenever you want calibrated intervals for a Turnbull estimate, use ``cb(method='bootstrap')``. The simultaneous bands of ``band()`` rest on the Kaplan-Meier process's limit, for exact and right-censored data: on a Turnbull estimate whose data have interval- or left-censored units they are refused, as there the NPMLE converges at :math:`n^{1/3}` to a non-Gaussian limit (Groeneboom and Wellner, 1992), and so they are with right truncation (``tr``), where the Turnbull estimate is not the Kaplan-Meier; the refusal points to the pointwise ``cb()``. On exact and right-censored data, left truncated or not, the Turnbull estimate with ``turnbull_estimator='Kaplan-Meier'`` is the Kaplan-Meier estimate, and its bands are kept; ``to_dict`` stores the counts, so a restored model does the same.
+With interval or left censored items, and whenever you want calibrated intervals for a Turnbull estimate, use ``cb(method='bootstrap')``. The simultaneous bands of ``band()`` rest on the Kaplan-Meier process's limit, for exact and right-censored data: on a Turnbull estimate whose data have interval- or left-censored units they are refused, as there the NPMLE converges at :math:`n^{1/3}` to a non-Gaussian limit (Groeneboom and Wellner, 1992), and so they are with right truncation (``tr``), where the Turnbull estimate is not the Kaplan-Meier; the refusal points to the pointwise ``cb()``. On exact and right-censored data, left truncated or not, the Turnbull estimate with ``turnbull_estimator='Kaplan-Meier'`` is the Kaplan-Meier estimate, and its bands are kept; ``to_dict`` stores the counts, so a restored model does the same.
 
 The variance at each value uses the same pieces as the estimate there: the expected failures in a piece :math:`(x_k, x_{k+1}]` enter both at :math:`x_{k+1}`, where the estimate drops, so where the estimate is still 1 the bounds are :math:`[1, 1]`. Expected counts that are equal, or zero, up to rounding error are treated as exactly so: at a last value where every item still at risk fails the variance is undefined, just as for exact data. One sensitivity remains. The width of the log(-log) interval on its own scale is roughly :math:`1/\sqrt{D}` for :math:`D` expected failures so far, so where the ladder holds only a tiny fraction of a failure the bounds are :math:`[0, 1]` even though the estimate is 1 to eight decimal places. That happens where the EM leaves a small residue of mass on a piece the NPMLE gives none, which it can with the Nelson-Aalen and Fleming-Harrington options or under truncation (the Kaplan-Meier option without truncation avoids it, as described above). ``bound_type='plain'`` or ``cb(method='bootstrap')`` avoid it too.
 
@@ -285,7 +289,7 @@ The NPMLE is a delicate object, and it is worth being clear about what it does *
 
 **Mass outside the observation windows.** With truncation the estimate is conditional: with left truncation it describes survival *given survival to the earliest entry time*; with right truncation it describes the distribution *given failure before the latest truncation time*. There is no information below the smallest left truncation time or above the largest right truncation time, and in effect the estimate assumes that the first value, if left truncated, had a 100% chance of observation, and likewise for the last value if right truncated. Only a parametric model, by assuming a shape, can extrapolate into those regions.
 
-**A likelihood with no maximum.** Under truncation each observation's likelihood is a ratio, the mass of the pieces it could have failed in (its *support*) over the mass of its truncation *window*. The supremum of such a product can lie where some windows carry no mass at all, a limit the parameter space does not contain: the NPMLE then *does not exist*, the EM climbs towards the boundary without settling, and raising ``max_iter`` does not help. Or the likelihood can be flat in some direction, so the maximum exists but is *not unique*. Which applies is a property of the data, not of the fit, and SurPyval decides it before the EM runs; the answer is ``model.npmle``, one of ``"exists"``, ``"not unique"``, ``"does not exist"`` or ``"undetermined"``.
+**A likelihood with no maximum.** Under truncation each observation's likelihood is a ratio, the mass of the pieces it could have failed in (its *support*) over the mass of its truncation *window*. The supremum of such a product can lie where some windows carry no mass at all, a limit the parameter space does not contain: the NPMLE then *does not exist*, the EM climbs towards the boundary without settling, and raising ``max_iter`` does not help. ``Turnbull.fit`` refuses such data before the EM runs. Or the likelihood can be flat in some direction, so the maximum exists but is *not unique*. Which applies is a property of the data, not of the fit; the answer is ``model.npmle``, one of ``"exists"``, ``"not unique"`` or ``"undetermined"``.
 
 The criterion (derived in full in ``surpyval/univariate/nonparametric/_turnbull_npmle.py``) comes from three results:
 
@@ -295,11 +299,55 @@ The criterion (derived in full in ``surpyval/univariate/nonparametric/_turnbull_
 
 The first case of the last result is the collapse seen with left censoring and staggered entry: a left censored observation whose support reaches below the other observations' entry times, where their conditional likelihoods cannot see it. It also covers the delayed-entry Kaplan-Meier that falls to zero when every item at risk fails before the next item enters. The second needs a censored observation whose support runs across the gap: a left or interval censored one, or an item right censored before the next item enters (one item entering at 0 and censored at 1, another entering at 5 and failing at 6: nothing in the data says how much probability lies in :math:`(1, 5]`). With exact and right censored observations only, SurPyval returns the delayed-entry Kaplan-Meier, the maximiser that puts none there. Entering every unit at a common time removes both.
 
-With windows truncated on both sides *and* censored observations none of these arguments applies in full, and existence can depend on the counts, not just on which observation could have failed where. SurPyval reports ``"exists"`` when the first condition holds, ``"does not exist"`` when it finds a piece whose mass always raises the likelihood, and otherwise ``"undetermined"``; then the EM's convergence is the guide. For interval censored data with left truncation, Hudgens [Hudgens2005np]_ gives a necessary and sufficient condition for existence; the one-sided result above was derived and checked numerically on its own, not transcribed from that paper.
+With windows truncated on both sides *and* censored observations none of these arguments applies in full, and existence can depend on the counts, not just on which observation could have failed where. SurPyval reports ``"exists"`` when the first condition holds, ``"does not exist"`` when it finds a piece whose mass always raises the likelihood, looks again without the observations and pieces that decide nothing, and otherwise says ``"undetermined"``, with a warning. For interval censored data with left truncation, Hudgens [Hudgens2005np]_ gives a necessary and sufficient condition for existence; the one-sided result above was derived and checked numerically on its own, not transcribed from that paper.
 
-SurPyval warns when the verdict is ``"does not exist"`` (the estimate is not identifiable) or ``"not unique"``. On 240 simulated samples of 30 left truncated observations with every kind of censoring, the verdict agreed with what the EM does every time: all 63 with ``"does not exist"`` drifted to the boundary (the smallest window mass shrinking tenfold or more between 1,000 and 10,000 iterations), the one ``"not unique"`` sample settled in different places from different starts with the same likelihood, and the 176 with ``"exists"`` did not drift. The share of the fitted mass on pieces that some observation gains from and none pays for, still reported as ``exploitable_mass``, ranged from 0.11 to 0.99 on the samples whose NPMLE does not exist, which is why it no longer decides the warning.
+SurPyval refuses the data when the verdict is ``"does not exist"``, and warns when it is ``"not unique"`` or ``"undetermined"``. On 240 simulated samples of 30 left truncated observations with every kind of censoring, the verdict agreed with what the EM does every time: all 63 with ``"does not exist"`` drifted to the boundary (the smallest window mass shrinking tenfold or more between 1,000 and 10,000 iterations), the one ``"not unique"`` sample settled in different places from different starts with the same likelihood, and the 176 with ``"exists"`` did not drift. The share of the fitted mass on pieces that some observation gains from and none pays for, still reported as ``exploitable_mass``, ranged from 0.11 to 0.99 on the samples whose NPMLE does not exist, which is why it no longer decides the warning.
 
-"Exists" rules out the free directions above, not every ambiguity: besides the placement of mass inside a piece, interval censored data can have a ridge of maxima with the same likelihood [GentlemanGeyer1994np]_. Two of those 176 samples did.
+**A curve that is fixed only in part.** The conditions above do not see every free direction. Truncated data can have a ridge of maxima with the same likelihood; two of those 176 samples did. Three units are enough for one: one found failed at 2, one last seen running at 1, and one first watched at 1 and still running at 2. They say that half the units outlive 2, and nothing of the survival at 1 but that it is a half or more. (:doc:`Theorem 26 <proofs/nonparametric>` is the exact condition for a single best answer with late entry.) The likelihood depends on the curve only through a few products of its steps, and where other steps give the same products the curve is free. SurPyval looks for such steps at the maximum and then says ``"not unique"``, with the times at which the survival is free (Theorem 43 on that page, which Lean has not checked). With windows truncated on both sides and censored units it can stay open, and ``npmle`` is ``"undetermined"``. Without truncation there is none: the masses of the innermost intervals are the same at every maximum (on uniqueness see also [GentlemanGeyer1994np]_).
+
+**Is the estimate the maximum?** ``model.maximum`` says what is known of the estimate among *all* distributions. ``"verified"`` is proven: no distribution has a log-likelihood more than ``model.maximum_gap`` (at most :math:`10^{-6}`) above the estimate's.
+
+- A Kaplan-Meier estimate is the maximum by its formula, with or without late entry: at each failure time the share :math:`d / r` is the best chance of failing there, and it puts nothing in between. The exception is an estimate that reaches 0 before a later unit enters. Then there is no most likely distribution (``"no finite maximum"``), and the fit warns; the curve is the usual one, and can be used before it reaches 0.
+- The Nelson-Aalen and Fleming-Harrington curves are not chosen to maximise the likelihood, so for them it is ``"not applicable"``. The same goes for a Turnbull estimate with either option, and the default is Fleming-Harrington.
+- A Turnbull estimate with ``turnbull_estimator='Kaplan-Meier'`` is proven at the fit without truncation, with truncation on one side and any censoring, and with exact observations and any truncation. In each the likelihood is concave in the right coordinates (the masses, the steps of the cumulative hazard, or the logs of the masses), so there is one height and no second peak. An EM that stops short is taken on to the maximum.
+- Censored observations truncated on *both* sides can have two peaks. There the estimate is ``"not proven"``: it is a peak, and a higher one may exist. Some such data can be simplified to one of the proven kinds, and are. With a few different windows (a study of two or three cohorts, say) ``model.maximum_check()``, described below, can tell.
+
+**Two peaks: how to get the better curve.** The search for a Turnbull estimate climbs from equal probabilities to the peak it meets, and with censored units truncated on both sides that can be the lower of two. The fit does not go on to the higher one. ``model.maximum_check()`` looks for it. In seconds, mostly, it proves the estimate, or finds a better curve: its ``status`` is then ``"beaten"``, ``by`` is how much higher the log-likelihood is, and ``params`` is the better survival at the times ``model.x``. The model itself is not changed. Here 6 units failed in :math:`(3, 4]` and 7 in :math:`(2, 4]`, all seen only if they failed in :math:`(1, 4]`; 4 failed in :math:`(1, 3]`; and 2 in :math:`(0, 2]`, seen only if they failed in :math:`(0, 3]`:
+
+.. code-block:: python
+
+    import numpy as np
+    import surpyval as surv
+
+    inf = np.inf
+    model = surv.Turnbull.fit(
+        xl=[3, 2, 1, 0], xr=[4, 4, 3, 2], c=[2, 2, 2, 2], n=[6, 7, 4, 2],
+        tl=[1, 1, -inf, -inf], tr=[4, 4, inf, 3],
+        turnbull_estimator="Kaplan-Meier",
+    )
+    check = model.maximum_check()
+    print(model.x, model.R.round(3))
+    print(check.status, round(check.by, 3), check.params.round(3))
+
+.. code-block:: text
+
+    [0. 1. 2. 3. 4.] [1.   0.75 0.75 0.5  0.  ]
+    beaten 0.098 [1.    1.    0.778 0.75  0.   ]
+
+The better curve has no failures before 1 and hardly any between 2 and 3. With more than six different windows, as where each unit has its own, the check cannot tell and says ``"not known"``.
+
+The theorems, with their proofs, are in :doc:`proofs/nonparametric`.
+
+.. jupyter-execute::
+
+    from surpyval import KaplanMeier, Turnbull
+
+    mle = Turnbull.fit(
+        xl=[1, 2, 3, 1, 9], xr=[5, 3, 6, 8, 10],
+        turnbull_estimator='Kaplan-Meier',
+    )
+    print(mle.maximum, mle.maximum_gap < 1e-6)
+    print(KaplanMeier.fit([2, 3, 3, 4], c=[0, 1, 0, 0]).maximum)
 
 **A collapsed estimate.** If the iteration produces a non-finite update, or (under truncation) the survival estimate collapses to essentially zero across the region the data can identify, SurPyval warns and sets ``degenerate = True`` on the model. The fitted model also records ``converged`` and ``iters``. Treat any Turnbull estimate for which a warning was raised with suspicion: it is telling you that the data do not pin down a unique curve.
 
@@ -311,15 +359,19 @@ The Turnbull estimator is the only non-parametric method that can handle left ce
 On Surpyval's recommended estimator
 -----------------------------------
 
-Two distinct "defaults" are worth separating. When a non-parametric estimate is
-used *internally* as the plotting position for a parametric probability plot,
-surpyval uses the Nelson-Aalen estimator (as noted above), because for a
+The Fleming-Harrington estimator is the recommended choice, and the default
+wherever surpyval has to choose for you: it gives the plotting positions of a
+parametric probability plot (``how="MPP"`` and ``plot()``), and it is the
+estimator applied to a Turnbull ladder. (Until v0.37 the plotting positions
+were the Nelson-Aalen's; ``heuristic="Nelson-Aalen"`` still gives them.) For a
 completely observed data set it never assigns probability 1 to the largest
-value and so plots cleanly on a transformed axis. When you want a *standalone*
-non-parametric survival estimate, however, the Fleming-Harrington estimator is
-the recommended choice (and is the default estimator applied to a Turnbull
-ladder). The rationale is that it has near-optimal behaviour: it
-performs well where the Kaplan-Meier and the Nelson-Aalen behave poorly.
+value, and so plots cleanly on a transformed axis. And it does not depend on
+how ties are pulled apart: move the failures tied at one time a little apart,
+in any order, and the Nelson-Aalen estimate of the new data adds up to the
+Fleming-Harrington estimate of the old. It is the only estimator of its kind
+that does so and is the Nelson-Aalen without ties (Theorems 36 and 39 of
+:doc:`proofs/nonparametric`). So it performs well where the Kaplan-Meier and
+the Nelson-Aalen behave poorly.
 
 The Kaplan-Meier, since its estimate of the probability of failure reaches 1 at the last failure of a completely observed sample, results in cases where it overstates the probability of failure in the tail: having seen every one of a finite sample fail says little about whether the population could last longer. (A related but distinct warning applies to competing risks: one minus a Kaplan-Meier that treats failures from other causes as censored overstates the probability of failing from the cause of interest, and the Nelson-Aalen construction has the same problem. Use the cumulative incidence methods described in :doc:`Competing Risks Analysis` there.) As an example, a comparison between a Nelson-Aalen and Kaplan-Meier estimate over time (I have plotted the Fleming-Harrington estimate for later discussion):
 

@@ -12,12 +12,12 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
-import autograd.numpy as anp
 import numpy as np
 import numpy.typing as npt
 from autograd import value_and_grad
 from scipy.optimize import least_squares, minimize
 
+import surpyval.utils.boxed_numpy as anp
 from surpyval.univariate.parametric.fitters.concave import family_of
 from surpyval.utils.linalg import finite_svd
 from surpyval.utils.warnings import ignoring_warnings

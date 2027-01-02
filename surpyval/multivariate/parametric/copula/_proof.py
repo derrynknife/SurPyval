@@ -36,7 +36,7 @@ from scipy.linalg import eigh
 from scipy.optimize import minimize_scalar
 from scipy.special import log_ndtr, ndtri
 
-from surpyval.multivariate.parametric.copula import _curvature
+from surpyval.multivariate.parametric.copula import _curvature, _powers
 from surpyval.multivariate.parametric.copula._curvature import (
     Cells,
     Points,
@@ -135,12 +135,33 @@ def _kind(a: int, b: int) -> tuple[str, bool]:
     return "side", a == 1
 
 
+def _by_its_numbers(d: dict) -> npt.NDArray:
+    """Which rows of the series ``d`` have the likelihood that its numbers
+    ``u`` give: not one with a window or an interval that holds next to none
+    of the margin, nor one whose value, or an end of whose interval, is cut
+    off next to 0 or 1: those are taken from the margin's logs
+    (``_small_windows``)."""
+    if "windows" not in d:
+        return np.ones(np.shape(d["c"]), dtype=bool)
+    from ._small_windows import small_parts
+
+    interval, window = small_parts(d)
+    ranged = d["c"] == 2
+    low = np.where(ranged, d["ulo"], d["u"])
+    high = np.where(ranged, d["uhi"], d["u"])
+    cut = (low <= _U_CLIP) | (high >= 1.0 - _U_CLIP)
+    return ~(interval | window | (d["small"] & cut))
+
+
 def rows_of(
-    dims: list, weights: Any, turn_u: bool, turn_v: bool
+    dims: list, weights: Any, turn_u: bool, turn_v: bool, order: bool = False
 ) -> list[Rows] | None:
     """The rows by kind, with a series that is turned (a rotation) seen
     from its other end; ``None`` for a truncation window that is not
-    covered (one with a right end in both series)."""
+    covered (one with a right end in both series), and for a row whose
+    likelihood is not that of its numbers (:func:`_by_its_numbers`), unless
+    they are asked for their ``order`` alone: which of a row's two is the
+    larger is right wherever they are cut off."""
     weights = np.asarray(weights, dtype=float)
     ends: list = []
     codes = []
@@ -161,6 +182,8 @@ def rows_of(
         codes.append(c)
     out: list[Rows] = []
     counted = weights > 0
+    if not order and any((~_by_its_numbers(d) & counted).any() for d in dims):
+        return None
     (u0, u1), (v0, v1) = ends
     for a in np.unique(codes[0]):
         for b in np.unique(codes[1]):
@@ -238,8 +261,8 @@ class _Stopped(Exception):
 class _Work:
     """What is left of the work allowed on ``rows`` rows."""
 
-    def __init__(self, rows: int) -> None:
-        self.left = _WORK + _WORK_A_ROW * rows
+    def __init__(self, rows: int, times: float = 1.0) -> None:
+        self.left = times * (_WORK + _WORK_A_ROW * rows)
 
     def take(self, units: int) -> None:
         self.left -= units
@@ -371,6 +394,13 @@ class Problem:
                 self.m += float(n @ most)
             else:
                 self.d += float(n @ (most - least))
+
+    #: The cells a side of the fit gets first
+    first = _CELLS
+
+    def climb(self, *args: Any) -> tuple[float, float, float]:
+        """:func:`_climb`."""
+        return _climb(*args)
 
     # -- the log-likelihood -------------------------------------------------
     def parameter(self, t: float) -> float:
@@ -658,6 +688,9 @@ def runs_off(family: Any, dims: list, weights: Any) -> str | None:
       parameter. All of them come near their highest values together, and
       none reaches it.
 
+    It is also "unbounded" where rows only touch the diagonal, or grow while
+    others fall, if the sum of their powers is above 0 (:mod:`_powers`).
+
     Examples
     --------
     >>> import numpy as np
@@ -678,6 +711,7 @@ def runs_off(family: Any, dims: list, weights: Any) -> str | None:
             weights,
             family.rotation in (90, 180),
             (family.rotation in (180, 270)) != (sign < 0),
+            order=True,
         )
         if not rows or any(r.wide for r in rows):
             continue
@@ -685,7 +719,19 @@ def runs_off(family: Any, dims: list, weights: Any) -> str | None:
         if all(_tends_to_a_chance(r, bool(dense)) for r in rows):
             real = sign if family.rotation not in (90, 270) else -sign
             return ("unbounded" if dense else "limit") + "-+"[real > 0]
+    for sign in base.dependence_limits:
+        if _powers.total(dims, weights, turned_of(family, sign)) > 0:
+            real = sign if family.rotation not in (90, 270) else -sign
+            return "unbounded" + "-+"[real > 0]
     return None
+
+
+def turned_of(family: Any, sign: int) -> tuple:
+    """The series that ``family`` sees from their other end where its own
+    parameter tends to perfect dependence, on the side ``sign``."""
+    rotation = family.rotation
+    turned = rotation in (90, 180), (rotation in (180, 270)) != (sign < 0)
+    return tuple(d for d in (0, 1) if turned[d])
 
 
 #: How far apart two probabilities have to be to be told apart for certain.
@@ -826,24 +872,23 @@ def _grid(
     if not (end - start) * (end - near) > 0:
         return np.array([end])
     if problem.gaussian:
-        return np.linspace(near, end, _CELLS)[1:]
+        return np.linspace(near, end, problem.first)[1:]
     if problem.name == "AMH":
         # (finer towards +-1, where D can come near 0)
         sign = np.sign(end - start)
         left = max(1.0 - sign * near, 1e-2)
-        out = sign * (1.0 - np.geomspace(left, 1e-2, _CELLS))[1:]
+        out = sign * (1.0 - np.geomspace(left, 1e-2, problem.first))[1:]
         return np.r_[out, end]
     low = problem.low
     a, b = near - low, end - low
     if b > a:
         if a < 0.02:
-            return (
-                low + np.r_[0.02, np.geomspace(0.02, max(b, 0.03), _CELLS)[1:]]
-            )
-        return low + np.geomspace(a, b, _CELLS)[1:]
+            steps = np.geomspace(0.02, max(b, 0.03), problem.first)
+            return low + np.r_[0.02, steps[1:]]
+        return low + np.geomspace(a, b, problem.first)[1:]
     if a <= 0.01:
         return np.array([end])
-    return np.r_[low + np.geomspace(a, 0.01, _CELLS)[1:], end]
+    return np.r_[low + np.geomspace(a, 0.01, problem.first)[1:], end]
 
 
 def _far_end(problem: Problem, t: float, side: int, value: float) -> float:
@@ -876,15 +921,23 @@ def prove(
     problem = Problem(family, dims, weights, mirrored)
     if not problem.known or not np.isfinite(theta):
         return Proof(theta, None)
-    if problem.gaussian:
-        t = float(np.arctanh(theta))
-    else:
-        t = -float(theta) if mirrored else float(theta)
     other = (
         Problem(family, dims, weights, not mirrored, problem.work)
         if base.name == "Frank"
         else None
     )
+    return prove_problem(problem, other, theta, within)
+
+
+def prove_problem(
+    problem: Problem, other: Problem | None, theta: float, within: float
+) -> Proof:
+    """:func:`prove`, for a problem that is set up; ``other`` is its mirror
+    image on the other side of 0, for a family that goes on there."""
+    if problem.gaussian:
+        t = float(np.arctanh(theta))
+    else:
+        t = -float(theta) if problem.mirrored else float(theta)
     likelier = False
     try:
         with np.errstate(all="ignore"):
@@ -1071,7 +1124,7 @@ def _prove_at(
     fall = (f[1][0] - f[2][0] + f[1][1] + f[2][1]) / on + 0.5 * beside * on
     top = f[1][0] + f[1][1]
     # Up from the middle point, and then down from it
-    up = _climb(
+    up = problem.climb(
         problem.value,
         lambda t: problem.bends(t, False),
         edges[j:],
@@ -1082,7 +1135,7 @@ def _prove_at(
         problem.snapped,
     )
     try:
-        down = _climb(
+        down = problem.climb(
             lambda s: problem.value(-s),
             lambda s: problem.bends(-s[::-1], False)[::-1],
             -edges[: j + 1][::-1],

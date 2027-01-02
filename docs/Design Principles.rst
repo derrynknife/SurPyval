@@ -313,7 +313,9 @@ Estimation
     verified maximum (zero gradient, positive-definite Hessian), and a fit
     given ``init`` is also started from the default start. A likelihood
     with no finite maximum is refused where that is proven from the data,
-    and otherwise warns so (#392), whatever the model. A Wald bound of a
+    and otherwise warns so (#392), whatever the model (:doc:`Proof Record`
+    states what the data need, and ``conformance/test_proof_record.py`` fits
+    data on both sides of each condition). A Wald bound of a
     fit with none is ``nan``, with one warning, unless what it bounds does
     not depend on what ran off (``utils/wald_maximum.py``;
     ``test_wald_without_maximum.py`` compares those that stay with the fit
@@ -374,8 +376,8 @@ Estimation
     on the life alone, for ``CoxPH``, its case-cohort fits and ``FineGray``, for
     ``BinomialRegression`` and ``DiscreteTimeRegression`` and for the
     ``CrowAMSAA``, ``Duane``, ``CoxLewis`` and constant
-    intensities, on the data listed under "Proof of the maximum" in
-    :doc:`Parametric Estimation`. A fit with zeros or a limited share has a
+    intensities, on the data listed in :doc:`Proof Record`, by the
+    arguments under "Proof of the maximum" in :doc:`Parametric Estimation`. A fit with zeros or a limited share has a
     proof of its own there, though its log-likelihood is not concave
     (``fitters/share_proof.py``), and one without it is ``"not proven"``.
     The most the fit can be short by is kept as ``model.maximum_gap``
@@ -409,8 +411,17 @@ Estimation
     it says ``"verified"`` exactly where it has a ``maximum_gap``. Every
     other fit that passes the checks is ``"not proven"`` by default: a
     higher peak elsewhere, or a likelihood that has none, can pass them.
+    A new claim is called proven only where Lean has checked the theorem
+    that it rests on; older ones that rest on a proof in words keep the
+    word while they are put into Lean (``conformance/test_proof_record.py``,
+    ``conformance/waiting_for_lean.toml``).
     The word changes nothing else: bounds, tests and ``fit_best`` treat it
-    as ``"verified"``.
+    as ``"verified"``. Whether there is a maximum at all is a separate
+    question, answered by ``model.maximum_exists`` (*checked* by
+    ``conformance/test_maximum.py``: ``True`` wherever the fit is
+    ``"verified"``, and no proof there that there is none), and what is
+    known of each model, by which theorem, is in one record (*checked* by
+    ``conformance/test_proof_record.py`` against what the fits say).
 
     A search's own report that it succeeded is not evidence. *Checked* by
     ``conformance/test_stopped_searches.py``: every scipy search of every

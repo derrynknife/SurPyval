@@ -31,6 +31,7 @@ from surpyval.tests.conformance.registry import (
     cases_for,
     fitted,
     predictions,
+    reference,
     refit,
     tvc_path,
 )
@@ -81,9 +82,10 @@ def _bounds(case, model):
     return out
 
 
-def _assert_same(case, model, restored, saved=True):
+def _assert_same(case, model, restored, saved=True, ref=None):
     assert type(restored) is type(model)
-    ref = predictions(case, model)
+    if ref is None:
+        ref = predictions(case, model)
     new = predictions(case, restored)
     assert ref.keys() == new.keys()
     for key in ref:
@@ -100,7 +102,8 @@ def test_fitted_model_round_trips_through_pickle(case):
     restored = _round_trip(model)
     with warnings.catch_warnings(), np.errstate(all="ignore"):
         warnings.simplefilter("ignore")
-        _assert_same(case, model, restored, case.applies("serialise"))
+        saved = case.applies("serialise")
+        _assert_same(case, model, restored, saved, reference(case))
         assert _comparison(restored) == _comparison(model)
         ref, new = _bounds(case, model), _bounds(case, restored)
     assert ref.keys() == new.keys()

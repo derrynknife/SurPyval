@@ -30,20 +30,28 @@ this summary, and fix them, not this file, when they are wrong.
   draft open, a push to `dev` runs nothing.
 - CI (`actions.yml`) runs on a pull request from `dev` into `main`; a
   newer push to `dev` cancels its out-of-date run. Pull requests into
-  `dev` get no checks. What runs (`DECISIONS.md`, 19 Dec 2026):
+  `dev` get no checks. What runs (`DECISIONS.md`, 28 Dec 2026):
   - **push** (each push to `dev` while the *draft* pull request `dev` ->
-    `main`, the CI check of dev, is open): lint, 3.12 in full in twelve
-    parts, 3.11 and 3.13 in two parts each (the conformance sample of the
-    tests not marked slow and the modules a version difference has broken
-    before), doctests on all three, PyMC, torch, wheel, docs. No
-    calibration smoke run.
+    `main`, the CI check of dev, is open): a limited set. Lint; the tests
+    recorded at under 2 seconds and the new ones (`--quicker-than=2`), on
+    3.12 in four parts, and on 3.11 and 3.13 in one part each those of the
+    conformance sample not marked slow and of the modules a version
+    difference has broken before; doctests on 3.12, the quicker PyMC
+    tests, torch, wheel, docs. No coverage, no calibration smoke run. A
+    fault that only a slower test shows is not found by a push: run the
+    slow tests of what you changed yourself, and read the nightly run.
   - **release** (the pull request is not a draft; when in doubt the
-    workflow runs this): all of push
-    with 3.11 and 3.13 in the larger sample instead of two parts, and
-    the calibration smoke run, started after the test parts finish.
-  - **nightly** (11:47 UTC, `dev`): the larger 3.11 and 3.13 sample and
-    the calibration smoke run. A schedule runs `main`'s copy of the
-    workflow, so it starts only after the next release.
+    workflow runs this): everything. 3.12 in full in twelve parts, 3.11
+    and 3.13 in the larger sample, doctests on all three, all PyMC tests,
+    the other jobs of push, and the calibration smoke run, started after
+    the test parts finish.
+  - **nightly** (11:47 UTC, `dev`): 3.12 in full, the larger 3.11 and
+    3.13 sample, doctests on these two, all PyMC tests and the calibration
+    smoke run. Where it does not pass, `failed-night.yml` opens an issue
+    ("The nightly test run on dev failed"), or comments on the open one:
+    mend the faults on `dev`, then close it. A schedule runs `main`'s copy of the workflow, so 3.12 in
+    full starts only after the release of 0.37; until then only the
+    release runs the slow tests on 3.12.
   - **weekly** (`calibration-weekly.yml`): the full studies on `main`,
     3.11 and 3.13 in full, the weekly-only tests and the likelihood-ratio
     bounds check on random data (`scripts/lr_bounds_check.py`) on `dev`.
@@ -71,13 +79,14 @@ this summary, and fix them, not this file, when they are wrong.
   in `WEEKLY_ONLY`: the weekly run only (on `dev`, so before a release),
   never a smoke job.
 - The release run tests 3.12 in full; 3.11 and 3.13 skip the long tests
-  (`.github/long_tests.txt`) and run a sample of the conformance suite
+  (`ci/long_tests.txt`) and run a sample of the conformance suite
   (one parametrisation per test and case, and one not marked slow where
   that one is), and run in full weekly
-  (`DECISIONS.md`, 17 Dec 2026). Refresh `.github/test_durations.json`
-  from the `test-durations` artifact of a green release-mode run (the
-  mean over interpreters), then regenerate the list
-  (`python scripts/long_tests.py > .github/long_tests.txt`). A test that
+  (`DECISIONS.md`, 17 Dec 2026). Refresh `ci/test_durations.json`
+  from the `test-durations` artifact of a green release or nightly run
+  (the mean over interpreters), or from a run's logs
+  (`scripts/durations_from_logs.py`), then regenerate the list
+  (`python scripts/long_tests.py > ci/long_tests.txt`). A test that
   fails on 3.11 or 3.13 and not on 3.12 goes in that script's
   `NEVER_SKIP`, and its module in `QUICK` (`actions.yml`).
 
@@ -100,9 +109,9 @@ flake8 surpyval conftest.py scripts
 mypy surpyval
 ```
 
-On CI a push to `dev` takes about 50 to 55 minutes and the release run
-about 2 hours or more (both estimated): it adds the larger samples
-and, after the tests, the calibration smoke run.
+On CI a push to `dev` takes about half an hour and the release run
+about 2 hours or more (both estimated): it runs the whole suite, not the
+quick tests alone, and, after the tests, the calibration smoke run.
 
 The calibration studies take about 70 runner-hours in all (the smoke
 run, nightly and on the release, takes minutes a job); run the studies a

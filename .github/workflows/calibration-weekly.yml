@@ -106,7 +106,7 @@ jobs:
         run: >-
           python -m pytest -n auto --dist loadgroup --run-ml
           --shard=${{ matrix.shard }}/8
-          --shard-durations=.github/test_durations.json
+          --shard-durations=ci/test_durations.json
           --hang-limit=2400 --timeout=2460 --timeout-method=thread
           --durations=20
 

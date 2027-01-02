@@ -239,10 +239,11 @@ def check_data(
             "An event at time 0 has no expected hazard to compare with: "
             "every event time must be above 0."
         )
-    if not np.any(c_arr == 0):
+    if Z is None and not np.any(c_arr == 0):
+        # (an excess hazard regression has its best answer then: no excess)
         raise ValueError(
             "There are no events (every row is right censored): there is "
-            "nothing to estimate the excess hazard from."
+            "nothing to estimate net survival from."
         )
     return RelativeData(
         x=x_arr,

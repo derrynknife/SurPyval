@@ -238,7 +238,7 @@ def test_without_covariates_it_is_the_aalen_johansen_estimate(link):
         assert_allclose(
             model.cif(k, event=cause), aj.cif(k, cause), atol=1e-13
         )
-    # (the product limit; CompetingRisks.sf is exp(-Nelson-Aalen))
+    # (the product limit, as CompetingRisks.sf is by default)
     survive = 1 - sum(aj.cif(k, cause) for cause in "abc")
     assert_allclose(model.sf(k), survive, atol=1e-13)
     assert model.sf(7) == 0.0

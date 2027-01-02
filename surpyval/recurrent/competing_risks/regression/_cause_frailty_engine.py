@@ -17,13 +17,14 @@ from __future__ import annotations
 
 from typing import Any
 
-import autograd.numpy as anp
 import numpy as np
 import numpy.typing as npt
-from autograd import grad as _ag_grad
 from autograd.tracer import getval
 
+import surpyval.utils.boxed_numpy as anp
+from surpyval.recurrent._baseline_slopes import baseline_slopes
 from surpyval.recurrent._bounded import unconstraining_maps
+from surpyval.recurrent._frailty_proof import prove_causes
 from surpyval.recurrent.joint_frailty import minimise
 from surpyval.recurrent.parametric._no_best_fit import run_offs_are_kept
 from surpyval.recurrent.regression.nhpp_proportional_intensity import (
@@ -36,7 +37,13 @@ from surpyval.univariate.regression._fit_skeleton import (
     say_verdict,
 )
 from surpyval.univariate.regression._no_maximum import refusal_wanted
-from surpyval.utils.no_maximum import NoFiniteMaximumError, no_maximum_refusal
+from surpyval.utils.maximum_proof import PROVEN_WITHIN
+from surpyval.utils.no_maximum import (
+    PASSED_CHECKS,
+    NoFiniteMaximumError,
+    estimates_only_active,
+    no_maximum_refusal,
+)
 from surpyval.utils.no_maximum_proof import Model, raising_direction, rows_of
 from surpyval.utils.recurrent_utils import handle_xicn, validate_nhpp_data
 from surpyval.utils.warnings import ignoring_warnings
@@ -176,11 +183,46 @@ class CauseFrailtyLikelihood:
             return float(self(np.asarray(params, dtype=float)))
 
     def gradient(self, params: Any) -> npt.NDArray:
-        """Autograd's gradient at a plain array."""
+        """The slope at a plain array. In an item's cumulative intensity
+        ``A`` the negative log-likelihood has the slope ``(1 + N theta) / (1
+        + theta A)``, the frailty's mean given the item's events, and all but
+        ``theta`` goes through that."""
+        at = np.asarray(params, dtype=float)
+        out = np.zeros(self.size)
         with np.errstate(all="ignore"), ignoring_warnings():
-            return np.asarray(
-                _ag_grad(self)(np.asarray(params, dtype=float)), dtype=float
-            )
+            values = self.exposures(at)
+            A, theta, N = sum(values), at[-1], self.h.N
+            if theta >= THETA_ZERO:
+                frailty = (1.0 + N * theta) / (1.0 + theta * A)
+                share = A / (1.0 + theta * A)
+                out[-1] = -(
+                    np.sum(self.h.steps / (1.0 + theta * self.h.steps))
+                    - N @ share
+                    - np.sum(share) / theta
+                    + np.sum(np.log1p(theta * A)) / theta**2
+                )
+            else:
+                frailty = np.ones(N.size)
+            for dist, (base, coef), (end, start), value, times, Z in zip(
+                self.dists,
+                self.parts,
+                self.ends,
+                values,
+                self.h.times,
+                self.event_Z,
+            ):
+                weight = frailty
+                if Z.shape[1]:
+                    weight = weight * np.exp(self.Z @ at[coef])
+                    out[coef] = self.Z.T @ (frailty * value) - Z.sum(axis=0)
+                out[base] = -baseline_slopes(
+                    dist,
+                    at[base],
+                    times,
+                    np.concatenate([end[0], start[0]]),
+                    np.concatenate([weight * end[1], -weight * start[1]]),
+                )
+        return out
 
 
 class Search:
@@ -415,22 +457,51 @@ def maximise(
     theta = 0.0
     if best is not None and np.isfinite(best.fun):
         theta = float(np.exp(best.x[-1]))
-    zero = (
-        best is None
-        or not best.fun < res0.fun - 1e-8
-        or not theta > _THETA_SMALL
-    )
-    if zero:
-        search, best, begun = null, res0, u0
-    verdict = judge_search(search, best, search.coefs, begun, n_obs)
-    at = np.asarray(search.natural(verdict.res.x), dtype=float) / to_sd
+    # (a proof moves the fit as that of a shared frailty does: ``_settled``)
+    own = None
+    for _ in range(3):
+        zero = (
+            best is None
+            or not best.fun < res0.fun - 1e-8
+            or not theta > _THETA_SMALL
+        )
+        chosen, res = (null, res0) if zero else (search, best)
+        origin = u0 if zero else begun
+        verdict = judge_search(chosen, res, chosen.coefs, origin, n_obs)
+        found = np.asarray(chosen.natural(verdict.res.x), dtype=float)
+        gap = None
+        if verdict.no_maximum or not np.isfinite(verdict.res.fun):
+            break
+        if verdict.maximum in PASSED_CHECKS and estimates_only_active():
+            break
+        told = prove_causes(lik, kept, found, in_fit=True)
+        gap, better = told.gap, told.better
+        if own is not None and gap is not None:
+            own = None
+        if better is None or not better[1] > 0:
+            break
+        if own is None and not told.exists:
+            own = verdict, found, zero
+        # A better fit turned up on the way: the search goes on from there
+        with np.errstate(all="ignore"):
+            onward = search.search(better[0])
+            res = minimise(search, onward)
+        if not res.fun < verdict.res.fun - PROVEN_WITHIN:
+            break
+        best, begun, theta = res, onward, float(np.exp(res.x[-1]))
+    if own is not None:
+        verdict, found, zero = own
+        gap = None
+    at = found / to_sd
     lost = np.setdiff1d(np.arange(p), kept)
     for _, coef in lik.parts:
         at[coef.start + lost] = np.nan
-    say_verdict(verdict, "The fit of the event types and their frailty")
+    if gap is None:
+        say_verdict(verdict, "The fit of the event types and their frailty")
     return {
         "params": at,
         "theta_zero": bool(zero),
         "ll_null": -float(null(res0.x)),
-        "maximum": verdict.maximum,
+        "maximum": verdict.maximum if gap is None else "verified",
+        "maximum_gap": gap,
     }

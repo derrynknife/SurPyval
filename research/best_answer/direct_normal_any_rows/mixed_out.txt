@@ -1,0 +1,18 @@
+kind: fits, refused, (of them trial ended), same, trial higher, trial lower or not ended
+no window [168, 0, 0, 168, 0, 0]
+late entry [165, 0, 0, 163, 2, 0]
+right [190, 0, 0, 188, 2, 0]
+both [186, 0, 0, 186, 0, 0]
+looks: median 6.0 99% 8.0 most 87
+time per sample ms: SurPyval 75.17565410426255 trial 1.4564389420523176
+(331, np.int64(1), 8, 'no finite maximum', -4.991372244814556, np.float64(-4.991263842443004), False, np.float64(-77955.57052214017), np.float64(219.94770784560555))
+(497, np.int64(1), 8, 'no finite maximum', -4.825273469352396, np.float64(-4.825157813727856), False, np.float64(-11791058.353888167), np.float64(3495.9525585101605))
+(564, np.int64(2), 8, 'no finite maximum', -9.367954618843214, np.float64(-9.367833706026431), True, np.float64(86000.48503548412), np.float64(291.3308708235749))
+(645, np.int64(2), 8, 'no finite maximum', -10.273719662005533, np.float64(-10.273474789049942), False, np.float64(232682.26624413775), np.float64(710.7963753730459))
+kind: fits, refused, (of them trial ended), same, trial higher, trial lower or not ended
+no window [163, 0, 0, 163, 0, 0]
+late entry [156, 0, 0, 156, 0, 0]
+right [166, 0, 0, 166, 0, 0]
+both [176, 0, 0, 176, 0, 0]
+looks: median 6.0 99% 8.0 most 10
+time per sample ms: SurPyval 81.0716414386514 trial 1.2014835487807074

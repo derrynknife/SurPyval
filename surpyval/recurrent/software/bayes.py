@@ -1197,6 +1197,7 @@ def fit_littlewood_verrall(
     points: int | None = None,
 ) -> BayesianLittlewoodVerrall:
     """See ``LittlewoodVerrall.fit_bayes``."""
+    from surpyval.recurrent.parametric._no_best_fit import run_offs_kept
     from surpyval.utils.no_maximum import quiet_maximum_warnings
 
     check_option("psi", psi, tuple(PSI))
@@ -1205,7 +1206,7 @@ def fit_littlewood_verrall(
     given = np.append(spans, since) if since > 0 else spans
     flags = np.r_[np.zeros(spans.size, dtype=int), 1] if since > 0 else None
     try:
-        with quiet_maximum_warnings():
+        with quiet_maximum_warnings(), run_offs_kept():
             mle = LittlewoodVerrall.fit(given, flags, gaps=True, psi=psi)
         mle.x, mle._data = failures, data
     except _NoAlpha:

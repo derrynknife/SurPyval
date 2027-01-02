@@ -20,6 +20,7 @@ the searches found elsewhere in the region, or the simpler model's own
 
 from __future__ import annotations
 
+import copy
 import warnings
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
@@ -27,6 +28,7 @@ from typing import Any
 
 import numpy as np
 import numpy.typing as npt
+from scipy.optimize import brentq
 
 from surpyval._likelihood_ratio.check import (
     found_so_far,
@@ -36,6 +38,7 @@ from surpyval._likelihood_ratio.check import (
     warn_unsettled,
 )
 from surpyval._likelihood_ratio.engine import LikelihoodRatioSearches
+from surpyval._likelihood_ratio.precision import is_far
 from surpyval._likelihood_ratio.search import (
     LimitFit,
     critical_value,
@@ -60,6 +63,20 @@ _FAR_TIME = 1e100
 #: ... and one this large is where the doubles end: the search was still
 #: inside the region there.
 _LAST_TIME = 1e300
+
+#: Of a profile that a family works out by itself
+#: (``EstimateAtOneHalf._lr_end_by_itself``): how near the critical value it
+#: is where the walk's end stands, as a share of it; the first step from the
+#: estimate, in the log of the parameter; and how far the steps go.
+_ITSELF_NEAR = 1e-4
+_ITSELF_STEP = 0.05
+_ITSELF_MOST = 12.0
+
+
+class _OutOfLooks(BaseException):
+    """A side has had all its looks at the likelihood
+    (``EstimateAtOneHalf._lr_walked_side``). Not an ``Exception``, which a
+    search may take for a point without a likelihood."""
 
 
 def _past_the_fit(
@@ -146,18 +163,23 @@ class EstimateAtOneHalf(LikelihoodRatioSearches):
 
     def _lr_param_side(self, idx: int, crit: float, direction: Any) -> float:
         """``LikelihoodRatioSearches._lr_param_side``, and where it is
-        reported (``_lr_reporting``) taken out to the region's outline
+        reported (``_lr_reporting``) the end of a profile worked out by
+        itself (``_lr_end_by_itself``), or taken out to the region's outline
         where that goes further (``_lr_outline``)."""
-        value = super()._lr_param_side(idx, crit, direction)
+        value = self._lr_walked_side(idx, crit, direction)
         if not self.__dict__.get("_lr_reported"):
-            return value
-        outline = self._lr_outline(crit)
-        if outline is None:
             return value
         key = self._lr_key(idx, crit, direction)
         kept = self.__dict__.setdefault("_lr_outlined", {})
         coord = self._lr_coords()[0][idx]
         if key not in kept:
+            end = self._lr_end_by_itself(idx, crit, direction, value)
+            if end is not None:
+                kept[key] = float(coord.to_u(end)), True, False
+        if key not in kept:
+            outline = self._lr_outline(crit)
+            if outline is None:
+                return value
             at, side = coord.to_u(value), 1 if direction > 0 else 0
             with np.errstate(all="ignore"):
                 kept[key] = self._lr_other_side(
@@ -165,6 +187,138 @@ class EstimateAtOneHalf(LikelihoodRatioSearches):
                 )
         found = kept[key]
         return value if found is None else float(coord.from_u(found[0]))
+
+    def _lr_end_by_itself(
+        self, idx: int, crit: float, direction: Any, value: float
+    ) -> float | None:
+        """The end of the interval on parameter ``idx`` where the family works
+        its profile out by itself (``family._lr_profile_by_itself``) and it
+        does not cross ``crit`` at the walk's end, ``value``: the first
+        crossing out from the estimate. ``None`` where the walk's stands, or
+        no crossing is found."""
+        known = getattr(self.dist, "_lr_profile_by_itself", None)
+        if known is None or crit == 0 or self._user_fixed_idx():
+            return None
+        if len(self.params) != len(self.dist.parameter_names):
+            return None
+        found = known(self.surv_data)
+        if found is None or found[0] != idx:
+            return None
+        profile, best = found[1], self._lr_reference_nll()
+
+        def excess(log_value: float) -> float:
+            least = profile(float(np.exp(log_value)))[0]
+            return 2.0 * (least - best) - crit
+
+        near = _ITSELF_NEAR * max(crit, 1.0)
+        with np.errstate(all="ignore"):
+            if 0 < value < np.inf and abs(excess(np.log(value))) <= near:
+                return None
+            start = last = float(np.log(self.params[idx]))
+            if not excess(start) < 0:
+                return None
+            way = 1.0 if direction > 0 else -1.0
+            step = _ITSELF_STEP
+            while abs(last - start) < _ITSELF_MOST:
+                at = last + way * step
+                over = excess(at)
+                if np.isnan(over):
+                    return None
+                if over >= 0:
+                    log_end = brentq(excess, last, at, xtol=1e-12)
+                    end = float(np.exp(log_end))
+                    there = abs(excess(log_end)) <= near
+                    same = there and self._lr_same(profile(end))
+                    return end if same else None
+                last, step = at, 1.25 * step
+        return None
+
+    def _lr_same(self, found: tuple[float, npt.NDArray]) -> bool:
+        """Whether a profile worked out by itself has the likelihood that
+        the searches have, at the parameters it found (where they are
+        numbers)."""
+        least, params = found
+        if not np.all(np.isfinite(params)) or is_far(params, self.params):
+            return True
+        return abs(self._lr_neg_ll(params) - least) <= 1e-6 * (1 + abs(least))
+
+    def _lr_walked_side(self, idx: int, crit: float, direction: Any) -> float:
+        """The engine's ``_lr_param_side``, in no more looks at the likelihood
+        than the family allows a side (``family._LR_FAR_LOOKS``). Without a
+        likelihood at 50 digits a walk stops at a point far from the estimate
+        (``precision.is_far``). With one it goes on, and where the likelihood
+        is level it can do so for minutes, to no end. A family says how many
+        looks at far points it may take for that, and how many at 50 digits;
+        a side that needs more is found again as without the 50 digits."""
+        most = getattr(self.dist, "_LR_FAR_LOOKS", None)
+        found = self.__dict__.get("_lr_sides", {})
+        if (
+            most is None
+            or self._lr_key(idx, crit, direction) in found
+            or self._lr_mp_neg_ll()[0] is None
+        ):
+            return super()._lr_param_side(idx, crit, direction)
+        before = {
+            name: (kept, copy.copy(kept))
+            for name, kept in self.__dict__.items()
+            if isinstance(kept, (dict, set)) and name.startswith("_lr_")
+        }
+        there = dict(self.__dict__)
+        self.__dict__["_lr_looks_left"] = list(most)
+        # (points solved at another level are not counted: none is taken)
+        shared = self.__dict__.pop("_lr_profiles", None)
+        try:
+            return super()._lr_param_side(idx, crit, direction)
+        except _OutOfLooks:
+            # What the walk kept goes (in place: the callers hold some)
+            self.__dict__.clear()
+            self.__dict__.update(there)
+            for now, then in before.values():
+                now.clear()
+                now.update(then)
+        finally:
+            self.__dict__.pop("_lr_looks_left", None)
+            self.__dict__.pop("_lr_profiles", None)
+            if shared is not None:
+                self.__dict__["_lr_profiles"] = shared
+        self.__dict__["_lr_in_doubles"] = True
+        try:
+            return super()._lr_param_side(idx, crit, direction)
+        finally:
+            del self.__dict__["_lr_in_doubles"]
+
+    def _lr_look(self, kind: int) -> None:
+        """Count a look at the likelihood, far in doubles (0) or at 50 digits
+        (1), against what the side has left (``_lr_walked_side``)."""
+        left = self.__dict__.get("_lr_looks_left")
+        if left is not None:
+            left[kind] -= 1
+            if left[kind] < 0:
+                raise _OutOfLooks
+
+    def _lr_one_by_one(self) -> bool:
+        """Where each look is counted (``_lr_look``)."""
+        return "_lr_looks_left" in self.__dict__ or super()._lr_one_by_one()
+
+    def _lr_raw_neg_ll(self, theta: npt.NDArray) -> float:
+        if "_lr_looks_left" in self.__dict__ and is_far(theta, self.params):
+            self._lr_look(0)
+        return super()._lr_raw_neg_ll(theta)
+
+    def _lr_mp_neg_ll(self) -> tuple[Any, bool]:
+        """The engine's, each look counted (``_lr_look``), and none where the
+        side is found without it (``_lr_walked_side``)."""
+        if "_lr_in_doubles" in self.__dict__:
+            return None, False
+        neg_ll, missing = super()._lr_mp_neg_ll()
+        if neg_ll is None or "_lr_looks_left" not in self.__dict__:
+            return neg_ll, missing
+
+        def counted(*args: Any) -> Any:
+            self._lr_look(1)
+            return neg_ll(*args)
+
+        return counted, missing
 
     @staticmethod
     def _lr_other_side(

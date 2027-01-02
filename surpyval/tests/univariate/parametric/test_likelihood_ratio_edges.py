@@ -10,6 +10,7 @@ some profiles level off below the critical value, where the bound is the
 edge of the parameter's space.
 """
 
+import functools
 import itertools
 import warnings
 
@@ -28,6 +29,7 @@ from surpyval.tests._helpers import (
     no_warnings,
 )
 from surpyval.tests.conformance.registry import CASE_BY_NAME
+from surpyval.univariate.parametric.fitters import _offset_bounds
 
 CRIT_95 = z(0.975) ** 2
 CRIT_80 = z(0.9) ** 2
@@ -560,6 +562,7 @@ def test_601_99_quantile_bound_is_the_extreme_on_alphas_face(ew):
     )
 
 
+@pytest.mark.usefixtures("searched_for")
 def test_601_unsettled_bound_warns_once_at_the_caller(monkeypatch):
     # A bound whose search was still moving out when its continuations
     # ran out is the most extreme point found, with one warning saying
@@ -846,6 +849,7 @@ def test_lr_band_does_not_collapse_onto_the_estimate():
     assert lower == pytest.approx((1 - p_hi) ** 2, rel=1e-3)
 
 
+@pytest.mark.usefixtures("searched_for")
 def test_lr_band_is_nan_with_a_warning_when_every_search_fails(monkeypatch):
     np.random.seed(1)
     model = W.fit(W.random(30, 10, 3))
@@ -864,6 +868,7 @@ def test_lr_band_is_nan_with_a_warning_when_every_search_fails(monkeypatch):
     assert np.isnan(band).all()
 
 
+@pytest.mark.usefixtures("searched_for")
 def test_lr_param_bound_is_nan_with_a_warning_when_unsolved(monkeypatch):
     np.random.seed(1)
     model = W.fit(W.random(30, 10, 3))
@@ -891,6 +896,12 @@ def test_lr_bounds_after_restoring_with_the_data():
     )
 
 
+@functools.lru_cache(maxsize=None)
+def _fit_to_restore(kind):
+    x = 15 + 10 * np.random.default_rng(4).weibull(2.0, 14)
+    return W.fit(x, offset=kind == "offset")
+
+
 @pytest.mark.parametrize("kind", ["plain", "offset"])
 @pytest.mark.parametrize(
     "bounds",
@@ -904,9 +915,9 @@ def test_lr_bounds_after_restoring_with_the_data():
     ids=["cb", "one-sided cb", "param_cb", "quantile_cb", "mean_cb"],
 )
 def test_any_lr_bound_can_be_the_first_asked_of_a_restored_fit(bounds, kind):
-    # Each asks for the data itself: the one asked first has to
-    x = 15 + 10 * np.random.default_rng(4).weibull(2.0, 14)
-    model = W.fit(x, offset=kind == "offset")
+    # Each asks for the data itself: the one asked first has to (of the
+    # restored fit, new for each; the fit itself is one for all five)
+    model = _fit_to_restore(kind)
     restored = surv.from_dict(model.to_dict(with_data=True))
     np.testing.assert_allclose(bounds(restored), bounds(model), rtol=1e-6)
 
@@ -1009,6 +1020,7 @@ def test_one_sided_beyond_one_half_is_the_far_side(case, call, estimate):
     # 0.6 is the upper at 0.4. Squaring z(1 - alpha_ci) lost the sign:
     # a Weibull's lower bound on alpha at 0.6 was its lower bound at 0.4,
     # below the estimate.
+    beyond = {}
     for alpha in (0.6, 0.9):
         for side, other in (("lower", "upper"), ("upper", "lower")):
             with warnings.catch_warnings():
@@ -1016,12 +1028,11 @@ def test_one_sided_beyond_one_half_is_the_far_side(case, call, estimate):
                 far = np.ravel(call(_fresh(case), alpha, side))
                 near = np.ravel(call(_fresh(case), 1.0 - alpha, other))
             np.testing.assert_array_equal(far, near)
+            beyond[alpha, side] = float(far[0])
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        model = _fresh(case)
-        hat = float(np.ravel(estimate(model))[0])
-        lower = float(np.ravel(call(model, 0.6, "lower"))[0])
-        upper = float(np.ravel(call(model, 0.6, "upper"))[0])
+        hat = float(np.ravel(estimate(_fresh(case)))[0])
+    lower, upper = beyond[0.6, "lower"], beyond[0.6, "upper"]
     # On the far side: the lower bound at 0.6 at or above the estimate,
     # and the upper at or below it
     assert upper <= hat <= lower
@@ -1039,7 +1050,21 @@ def _limit_and_crit(searches, alpha_ci, bound):
     return fit, theirs, crit - d
 
 
-def test_an_offset_band_reaches_the_limit_model():
+@pytest.fixture(scope="module")
+def offset_lognormal():
+    """Its bounds are the searches' alone: those that are shown to be the
+    bound (``_offset_bounds``) are switched off for it."""
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(_offset_bounds, "offset_bounds", lambda _: None)
+        model = _fresh("LogNormal[offset]")
+        # (asked for once, and kept)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            model.param_cb("mu", alpha_ci=0.01, method="lr")
+    return model
+
+
+def test_an_offset_band_reaches_the_limit_model(offset_lognormal):
     # An offset LogNormal tends to the Normal as its offset runs to minus
     # infinity (sigma -> 0, mu -> infinity), and members as near it as any
     # are in the region where its deviance is below the critical value.
@@ -1047,12 +1072,18 @@ def test_an_offset_band_reaches_the_limit_model():
     # stalled: the 99% Hf(6) upper bound was 0.2039, or 0.1016 with a
     # change of one ulp in the critical value. It is the Normal's own
     # bound over its part of the region, and so is the Hf(13) lower one.
-    model = _fresh("LogNormal[offset]")
+    model = offset_lognormal
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         band = model.cb(
             [6.0, 13.0], on="Hf", alpha_ci=0.01, bound="two-sided", method="lr"
         )
+        shown = _fresh("LogNormal[offset]").cb(
+            [6.0, 13.0], on="Hf", alpha_ci=0.01, bound="two-sided", method="lr"
+        )
+    np.testing.assert_allclose(
+        shown, band, rtol=0, atol=1e-7 * np.ptp(band, axis=1).min()
+    )
     searches = model._lr_extended()
     fit, theirs, crit = _limit_and_crit(searches, 0.01, "two-sided")
     assert fit.model.dist.name == "Normal"
@@ -1100,12 +1131,14 @@ def _normal_extreme(searches, x, crit):
     return theta(res.x)
 
 
-def test_an_offset_parameter_runs_to_the_limit_with_the_offset():
+def test_an_offset_parameter_runs_to_the_limit_with_the_offset(
+    offset_lognormal,
+):
     # Where the offset's interval runs to minus infinity (the Normal in
     # the region), mu runs to infinity and sigma to 0 on the way to the
     # Normal: their sides are those edges. Their walks lost the valley
     # and read a crossing that was not there (mu's 80% upper bound 7.29).
-    model = _fresh("LogNormal[offset]")
+    model = offset_lognormal
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         gamma = model.param_cb("gamma", alpha_ci=0.2, method="lr")
@@ -1116,23 +1149,24 @@ def test_an_offset_parameter_runs_to_the_limit_with_the_offset():
     assert sigma[0] == 0.0
 
 
-def test_an_expo_weibull_bound_reaches_its_power_law_limit():
+def test_an_expo_weibull_bound_reaches_its_power_law_limit(ew):
     # As beta grows with mu falling, the ExpoWeibull tends to the power
     # law (x/alpha)**(beta mu) up to alpha, the four-parameter Beta with
     # a = 0 and its second shape 1. The 95% qf(0.2) upper bound is that
     # limit's: the searches found 7.94364 and 7.94366 down the valley,
     # each short of it by where they stopped.
-    model = _fresh("ExpoWeibull")
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        found = model.quantile_cb([0.2], alpha_ci=0.05, method="lr")
-    searches = model._lr_searches()
+        found = ew.quantile_cb([0.2], alpha_ci=0.05, method="lr")
+    searches = ew._lr_searches()
     fit, theirs, crit = _limit_and_crit(searches, 0.05, "two-sided")
     assert fit.model.dist.name == "Beta4"
     np.testing.assert_array_equal(fit.model.params[1:3], [1.0, 0.0])
     fns = theirs.model._lr_plain_fns("qf", [0.2])
     limit = theirs._summary_cb_lr_at(fns, crit, "two-sided", "qf")
-    assert found[0, 1] == limit[0, 1]
+    # (found by two ways: by the law of the family's own likelihood, and by
+    # that of the Beta4's)
+    assert found[0, 1] == pytest.approx(limit[0, 1], rel=1e-9)
 
 
 def _normal_like(name):
@@ -1244,7 +1278,7 @@ def test_an_offset_gamma_rate_crosses_below_and_runs_to_the_normal_above():
             assert (deviance < CRIT_95) == below
 
 
-def test_a_limit_beyond_the_level_is_not_taken():
+def test_a_limit_beyond_the_level_is_not_taken(monkeypatch):
     # The Normal an offset LogNormal tends to is d = 0.70 from the
     # supremum here: at a level whose critical value is below d, the
     # limit is not in the region and changes nothing, and mu has an
@@ -1263,10 +1297,22 @@ def test_a_limit_beyond_the_level_is_not_taken():
         assert crit < d
         assert searches._lr_limit_deviance(fit, crit) is None
         t = np.array([45.0, 55.0])
+        shown = model.cb(t, on="sf", alpha_ci=0.5, method="lr")
+        mu = model.param_cb("mu", alpha_ci=0.5, method="lr")
+        # (the searches' band, without the bounds that are shown, which are
+        # sure to 1e-7 of their distance from the estimate)
+        monkeypatch.setattr(_offset_bounds, "offset_bounds", lambda _: None)
+        model = surv.LogNormal.fit(x, offset=True)
+        searches = model._lr_extended()
         band = model.cb(t, on="sf", alpha_ci=0.5, method="lr")
         members = searches._cb_lr_at(t, "sf", crit, "two-sided")
-        mu = model.param_cb("mu", alpha_ci=0.5, method="lr")
+        assert np.all(
+            np.isfinite(model.param_cb("mu", alpha_ci=0.5, method="lr"))
+        )
     np.testing.assert_array_equal(band, members)
+    np.testing.assert_allclose(
+        shown, band, atol=1e-7 * np.ptp(band, axis=1).min(), rtol=0
+    )
     assert np.all(np.isfinite(mu))
 
 
@@ -1321,16 +1367,15 @@ def test_a_generalised_family_offset_limit_has_no_sides(name):
     assert offset[0] == -np.inf
 
 
-def test_expo_weibull_limit_sides_run_along_the_valley():
+def test_expo_weibull_limit_sides_run_along_the_valley(ew):
     # The ExpoWeibull's power law is reached with beta running up (its
     # path) and mu down (its side), alpha just above the largest time:
     # members along that valley come to the limit's deviance, below the
     # 95% critical value, and the searches put beta's upper side and
     # mu's lower side at the edge.
-    model = _fresh("ExpoWeibull")
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        searches = model._lr_searches()
+        searches = ew._lr_searches()
         # the power law; the Frechet (mu's upper side) is the second
         fit, frechet = searches._lr_limit_fits()
         assert fit.path == (1, 1.0) and fit.sides == ((2, -1.0),)
@@ -1346,8 +1391,8 @@ def test_expo_weibull_limit_sides_run_along_the_valley():
         deviances = [
             2.0 * (searches._lr_neg_ll(theta) - nll_hat) for theta in members
         ]
-        beta = model.param_cb("beta", alpha_ci=0.05, method="lr")
-        mu = model.param_cb("mu", alpha_ci=0.05, method="lr")
+        beta = ew.param_cb("beta", alpha_ci=0.05, method="lr")
+        mu = ew.param_cb("mu", alpha_ci=0.05, method="lr")
     assert np.all(np.diff(np.abs(np.array(deviances) - d)) < 0)
     assert abs(deviances[-1] - d) < 1e-2 * d
     assert np.all(np.diff([theta[2] for theta in members]) < 0)

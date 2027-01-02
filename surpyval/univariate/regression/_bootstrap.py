@@ -30,9 +30,9 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
-import autograd.numpy as np
 import numpy.typing as npt
 
+import surpyval.utils.boxed_numpy as np
 from surpyval._bootstrap import (
     INSTEAD,
     REFIT_ERRORS,
@@ -68,6 +68,9 @@ def bound_method(
     :func:`~surpyval.utils.validation.check_bound_method`."""
     from ._inference import offered_without_data
 
+    if method is None and getattr(owner, "_by_moments", False):
+        # (the default is asked for, and refused with the ones to name)
+        method = "wald"
     offered = ("wald", "lr", "bootstrap") + (("bca",) if bca else ())
     offered, reasons = offered_without_data(owner, name, offered)
     return check_bound_method(owner, name, method, offered, **reasons)
@@ -138,7 +141,8 @@ class Refits:
         )
         self.draws.warn(
             advice="there are too few failures at some covariate values; "
-            "treat the bounds as rough" + compare + note
+            "treat the bounds as rough" + compare + note,
+            likelihood=not getattr(self.model, "_by_moments", False),
         )
 
 
@@ -153,6 +157,8 @@ def no_refits_alternative(model: Any, name: str = "cb") -> str | None:
     refusal names the bootstrap, not the Wald bound."""
     lr_gap = getattr(model, "_lr_gap", None)
     if callable(lr_gap) and lr_gap(name) is not None:
+        return None
+    if getattr(model, "_by_moments", False):
         return None
     if getattr(model, "weighted", False):
         return "method='wald'"
@@ -211,6 +217,9 @@ def resampling(model: Any) -> Resampling:
     }
     if not model._is_accelerated_life():
         kwargs["center"] = model._has_center()
+    if getattr(model, "_by_moments", False):
+        # The same method: these take no start and hold no parameter
+        kwargs = {"center": kwargs["center"], "how": model.how}
 
     columns = getattr(model, "feature_names", None)
 

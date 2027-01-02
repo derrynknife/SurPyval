@@ -304,7 +304,7 @@ class ShapeRegion:
     def _settled(self, region: Any) -> Any:
         region.top = self.top
         if region.free.size:
-            return region if region.settle() else None
+            return region if region.settle(quick=True) else None
         inside = np.all(region.limits[1] >= 0)
         return region if inside else None
 

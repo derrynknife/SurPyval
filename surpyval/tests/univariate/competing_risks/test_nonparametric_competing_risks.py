@@ -72,6 +72,23 @@ def test_fit_from_df_does_not_shadow_density_method():
     assert np.isfinite(vals).all()
 
 
+def test_issue_2514_df_counts_tied_failures_and_the_last_failure():
+    x = [10] * 6 + [20, 30, 40, 50]
+    e = list("aaabbbabab")
+    km = CompetingRisks.fit(x, e, how="Kaplan-Meier")
+    mass = km.df(km.x)
+    np.testing.assert_allclose(mass, [0.6, 0.1, 0.1, 0.1, 0.1])
+    np.testing.assert_allclose(mass, km.iif(km.x, "a") + km.iif(km.x, "b"))
+
+    # Each query picks its own step, even out of order or in isolation.
+    assert km.df(50) == pytest.approx(0.1)
+    na = CompetingRisks.fit(x, e, how="Nelson-Aalen")
+    first = 1 - np.exp(-0.6)
+    np.testing.assert_allclose(
+        na.df([[15, 5], [10, np.nan]]), [[first, 0], [first, np.nan]]
+    )
+
+
 def test_the_requested_survival_estimator_is_reported():
     # method only changed the stored S array; sf/ff/Hf always used exp(-H)
     import json
@@ -87,7 +104,7 @@ def test_the_requested_survival_estimator_is_reported():
     q = np.array([0.5, 1.0, 2.0])
 
     km = CompetingRisks.fit(x, e, how="Kaplan-Meier")
-    na = CompetingRisks.fit(x, e)
+    na = CompetingRisks.fit(x, e, how="Nelson-Aalen")
     assert np.allclose(km.sf(q), KaplanMeier.fit(x).sf(q))
     assert np.allclose(na.sf(q), NelsonAalen.fit(x).sf(q))
     assert np.allclose(km.ff(q), 1 - km.sf(q))
@@ -129,10 +146,12 @@ def test_empty_data_is_refused():
 
 class TestCIFProductLimit:
     def test_na_method_cif_sums_to_one(self):
-        # 278: default Nelson-Aalen method paired d/r with exp(-H) and
+        # 278: the Nelson-Aalen method paired d/r with exp(-H) and
         # the total incidence exceeded 1 (1.216 here).
         cr = CompetingRisks.fit(
-            x=[1, 1, 1, 2, 2, 3], e=["a", "a", "b", "a", "b", "a"]
+            x=[1, 1, 1, 2, 2, 3],
+            e=["a", "a", "b", "a", "b", "a"],
+            how="Nelson-Aalen",
         )
         total = float(np.ravel(cr.cif(3, "a"))[0]) + float(
             np.ravel(cr.cif(3, "b"))[0]

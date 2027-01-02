@@ -2,11 +2,11 @@ from __future__ import annotations
 
 from typing import Any
 
-import autograd.numpy as np
 import numpy.typing as npt
 from scipy.optimize import brentq
 from scipy.special import ndtri
 
+import surpyval.utils.boxed_numpy as np
 from surpyval.univariate import parametric as para
 from surpyval.univariate.parametric.distributions._mp_limits import (
     mp_beyond,
@@ -16,6 +16,7 @@ from surpyval.univariate.parametric.fitters.closed_form import (
     is_uncensored_and_untruncated,
     weighted_mean_and_std,
 )
+from surpyval.univariate.parametric.fitters.direct_shape import for_a_start
 from surpyval.univariate.parametric.parametric_fitter import (
     Boxable,
     Numeric,
@@ -158,7 +159,8 @@ class LogNormal_(OptimisedFitMixin, ParametricFitter):
         x, c, n = data.x, data.c, data.n
         logs = np.log(x)
         try:
-            norm_mod = para.Normal.fit(logs, c=c, n=n, how="MLE")
+            with for_a_start():
+                norm_mod = para.Normal.fit(logs, c=c, n=n, how="MLE")
         except NoFiniteMaximumError:
             # A start never refuses data that the fit it is for can be made
             # to: it has neither the windows nor the fixed parameter that

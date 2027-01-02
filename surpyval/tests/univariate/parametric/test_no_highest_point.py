@@ -15,6 +15,7 @@ from surpyval.univariate.parametric.fitters.no_ceiling import (
     _WITH_AN_OFFSET,
     _WITH_AN_OFFSET_FREE,
 )
+from surpyval.utils.no_maximum import fit_anyway
 
 #: Ten lives from the first of them on, so that an offset can be any
 #: distance below it that floating point has.
@@ -237,9 +238,9 @@ def test_how_mps_and_a_limited_share():
         # The offset, or the shape that has to fall below 1, held
         lambda x: surv.Weibull.fit(x, offset=True, fixed={"gamma": 9.0}),
         lambda x: surv.Weibull.fit(x, offset=True, fixed={"beta": 2.0}),
-        # A unit known to have failed by the first exact failure
+        # A unit known to have failed before the first exact failure
         lambda x: surv.Weibull.fit(
-            np.r_[x, x.min()], c=np.r_[np.zeros(60), -1], offset=True
+            np.r_[x, x.min() - 0.1], c=np.r_[np.zeros(60), -1], offset=True
         ),
         # No failure whose time is known
         lambda x: surv.Weibull.fit(
@@ -261,9 +262,30 @@ def test_the_fits_whose_likelihood_has_an_upper_limit_are_not(fit):
     assert "highest point" not in repr(model)
 
 
+def test_a_unit_found_failed_by_the_first_failure_sets_no_limit():
+    """Its chance falls more slowly than the density of that failure grows,
+    for a shape near 0 (``proofs/offsets_mixtures``, Theorem 5)."""
+    x = 10 + 4 * np.random.default_rng(20261225).weibull(2.2, 60)
+    data = surv.SurpyvalData(np.r_[x, x.min()], c=np.r_[np.zeros(60), -1])
+    beta = 0.01
+    levels = [
+        -surv.Weibull._neg_ll_func(
+            data, np.exp(1 / beta), beta, x.min() - v, 0.0, 1.0
+        )
+        for v in 10.0 ** -np.arange(3, 15, 3)
+    ]
+    assert np.all(np.diff(levels) > 0)
+    # (59 later failures and that one's log of 1 / v, less a hundredth each)
+    assert np.diff(levels)[-1] == pytest.approx(3 * np.log(10) * 0.98, abs=0.1)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = surv.Weibull.fit(data, offset=True)
+    assert model.maximum == "local maximum"
+
+
 def test_a_fit_that_warned_keeps_its_state():
     """An offset run onto the first failure has no maximum at all."""
-    with pytest.warns(UserWarning, match="No finite maximum"):
+    with fit_anyway(), pytest.warns(UserWarning, match="No finite maximum"):
         model = surv.Weibull.fit(
             [1.0, 1.01, 1.02, 1.5, 3.0, 8.0, 20.0], offset=True
         )

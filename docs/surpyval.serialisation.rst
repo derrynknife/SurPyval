@@ -278,6 +278,19 @@ Keys any model writes when they apply
      - The model was fitted with sampling weights ``w``: ``true``.
    * - ``effective_n``
      - With ``weighted``: the effective sample size.
+   * - ``too_few_units``
+     - A weighted ``Parametric`` with too few units for a covariance: how many
+       different units there are, how many parameters were estimated, and how
+       many of these the units tell of. A reader without the key refuses the
+       standard errors too, for another reason.
+   * - ``untold``
+     - A weighted parametric regression with a unit alone in its group: the
+       directions of the parameters that no unit tells of (``ways``, a row a
+       parameter) and the inverse information (``bread``), of the reported
+       parameters and (``inner_ways``, ``inner_bread``) of those the bounds
+       are computed in. ``covariance`` is then the whole one, and what rests
+       on a direction is ``nan`` when it is asked for. A reader without the
+       key gives that group's standard error, which is far too small.
    * - ``data``
      - ``to_dict(with_data=True)`` (``Parametric`` and ``NonParametric``):
        the fitted data, ``x``, ``c``, ``n``, ``t`` (and ``w``). Some
@@ -295,7 +308,7 @@ Keys any model writes when they apply
      - A regression model fitted with ``center=True``: the covariate
        values its baseline is at.
    * - ``maximum_gap``
-     - A fit proven to be the maximum of its likelihood: the most its
+     - A ``"verified"`` fit, whose ceiling was worked out: the most its
        log-likelihood can be below the highest there is, at most 0.000001
        (0 for an exact formula; times the mean weight, for a fit with
        weights ``w``). Without it, a ``maximum`` of
@@ -307,6 +320,42 @@ Keys any model writes when they apply
        hazard is 0: the time of the observation that holds it there. Its
        standard errors are approximate. SurPyval 0.35 and earlier ignore
        it.
+   * - ``maximum_exists``
+     - A fit that is not ``"verified"``, where it is shown that
+       there is one (``true``) or that there is none (``false``):
+       ``model.maximum_exists``. Not written where another key says it
+       (``maximum``, ``no_highest_point``). SurPyval 0.35 and earlier ignore
+       it.
+   * - ``maximum_exists_why``
+     - With ``maximum_exists``, the reason in words.
+   * - ``stopped_short``
+     - An ``"unverified"`` fit that ended at a limit of its family though
+       there is shown to be a best answer: ``"unbeaten"`` where no other start
+       that was tried ended higher, else ``"short"``. Its Wald bounds
+       are ``nan``. SurPyval 0.36 and earlier ignore it and give them.
+   * - ``maximum_check``
+     - A fit by another measure than a likelihood, shown to be the best when
+       it was made: what ``model.maximum_check()`` returns, as a dictionary, without
+       the measure. Better parameters are not kept: ``params`` says so.
+   * - ``optima``
+     - A ``Parametric`` fit or a parametric regression of whose optima
+       something is known: their
+       ``number``, its own included (``model.solution.n_optima``); ``how``
+       that is known (``"exactly"``, ``"at most"`` or ``"at least"``); and the
+       ``theorem``, where it is proven. Not written where the data are saved
+       too and the rows say it again, nor for a regression before it was asked
+       for: ``model.solution`` works it out from the data, which a saved
+       regression has not. For parameters that were changed after
+       the fit ``number`` is ``null`` and ``how`` is ``"changed"``: nothing is
+       then said of their optima. ``fit_at_none`` is ``true`` where a count
+       showed that the fit is at none of them.
+       SurPyval 0.36 and earlier ignore it.
+   * - ``other_peaks``
+     - A ``Parametric`` fit or a parametric regression whose search found more
+       optima than its own: a list with the ``params`` of each, in the order
+       of the model's, its ``gamma`` where the fit has an offset, and how far its
+       log-likelihood is ``below`` that of the fit. Not written where there are none, nor for parameters that were
+       changed after the fit. SurPyval 0.36 and earlier ignore it.
    * - ``no_highest_point``
      - A fit with an offset, a mixture, or a ``ChangePoint`` fit that
        estimated ``tau``, whose ``maximum`` is ``"local maximum"`` because
@@ -342,7 +391,8 @@ it:
      - The sample size used by ``bic`` and ``aic_c``.
    * - ``maximum``
      - Whether the fit reached a maximum of the likelihood: ``"verified"``
-       (proven), ``"not proven"`` (it passed the checks made at the fit),
+       (the most that any others can be better by was worked out),
+       ``"not proven"`` (it passed the checks made at the fit),
        ``"local maximum"`` (an additive hazards fit, a fit with an offset,
        a mixture or a change point at an estimated time whose likelihood has
        no highest point, or a distribution, an ``ExpoWeibull`` say, that a
@@ -353,6 +403,12 @@ it:
        ``"not proven"``.
    * - ``data_summary``
      - The "Data" line of the model's printout.
+   * - ``found``
+     - How the fit was found: its ``optimizer`` and, by another method than
+       maximum likelihood, whether the search ``settled`` and the
+       ``mismatch`` that a fit by moments left; and ``users_class`` where a
+       class of your own made the fit. ``maximum_check()`` of a model read
+       back needs it to say what it said of the fit.
    * - ``distribution`` or ``dist``
      - The name of the distribution (``"Weibull"``).
    * - ``how``
@@ -384,12 +440,12 @@ with its own ``schema``.
      - When it applies
    * - ``Parametric``
      - ``"parameterization": "parametric"``
-     - ``distribution``, ``how``, ``param_names``, ``params``, ``lfp``, ``p``, ``zi``, ``f0``, ``offset``, ``gamma``, ``hess_inv``, ``covariance``, ``_neg_ll``, ``maximum``, ``data_summary``, ``ic_n``
+     - ``distribution``, ``how``, ``param_names``, ``params``, ``lfp``, ``p``, ``zi``, ``f0``, ``offset``, ``gamma``, ``hess_inv``, ``covariance``, ``_neg_ll``, ``maximum``, ``data_summary``, ``ic_n``, ``found``
      - ``fixed``, ``custom``, ``event_counts``, ``n_trials``, ``hr`` (a hazard ratio other than 1; schema 5), ``offset_bound`` (an offset fit: the largest ``gamma`` its data allow)
    * - ``NonParametric``
      - ``"parameterization": "non-parametric"``
      - ``x``, ``r``, ``d``, ``R``, ``F``, ``H``, ``greenwood``, ``data_summary``
-     - ``estimator``, ``tol``, ``max_iter``, ``algorithm``, ``support``, ``band_n``, ``interval_or_left_units``, ``right_truncated_units``
+     - ``estimator``, ``tol``, ``max_iter``, ``algorithm``, ``support``, ``band_n``, ``interval_or_left_units``, ``right_truncated_units``, ``maximum`` (a Kaplan-Meier or a Turnbull estimate)
    * - ``ParametricRegressionModel``
      - ``"parameterization": "parametric-regression"``
      - ``kind``, ``distribution``, ``phi_param_map``, ``params``, ``k``, ``k_dist``, ``fixed``, ``gamma``, ``p``, ``f0``, ``covariance``, ``_neg_ll``, ``maximum``, ``ic_n``, ``data_summary``
@@ -521,7 +577,7 @@ with its own ``schema``.
    * - ``CompetingRisks``
      - ``"model": "CompetingRisks"``
      - ``event_idx_map``, ``n_event_types``
-     - the Aalen-Johansen estimate: ``method``, ``x``, ``d``, ``r``, ``h0``, ``H0``, ``S``, ``d_e``, ``h0_e``, ``H0_e``, ``IIF``, ``CIF``, and ``support``; the NPMLE of interval-censored rows, marked ``estimator`` (``"NPMLE"``; absent for Aalen-Johansen): ``beyond``, ``_neg_ll``, ``converged``, ``gap``, ``iterations``, ``tol``, ``max_iter``, ``atom_cause``, ``atom_lower``, ``atom_upper``, ``atom_mass``, ``data_xl``, ``data_xr``, ``data_cause``, ``data_n``
+     - the Aalen-Johansen estimate: ``method``, ``x``, ``d``, ``r``, ``h0``, ``H0``, ``S``, ``d_e``, ``h0_e``, ``H0_e``, ``IIF``, ``CIF``, and ``support``; ``maximum`` (either estimate); the NPMLE of interval-censored rows, marked ``estimator`` (``"NPMLE"``; absent for Aalen-Johansen): ``beyond``, ``_neg_ll``, ``converged``, ``gap``, ``iterations``, ``tol``, ``max_iter``, ``atom_cause``, ``atom_lower``, ``atom_upper``, ``atom_mass``, ``data_xl``, ``data_xr``, ``data_cause``, ``data_n``
    * - ``MultiState``
      - ``"model": "MultiState"``
      - ``transitions``, ``x``, ``tl``, ``state``, ``e``, ``n``, ``i``
@@ -556,11 +612,11 @@ with its own ``schema``.
      - --
    * - ``CauseSpecificPanelCountMCF``
      - ``"model": "CauseSpecificPanelCountMCF"``
-     - ``how``, ``event_types``, ``x``, ``i``, ``n`` (one list per cause)
+     - ``how``, ``event_types``, ``x``, ``i``, ``n`` (one list per cause), ``cause_maximum`` (whether each cause's fit is the maximum, and how far it can be below it)
      - --
    * - ``CauseSpecificPanelCountRegression``
      - ``"model": "CauseSpecificPanelCountRegression"``
-     - ``how``, ``event_types``, ``x``, ``i``, ``n`` (one list per cause), ``Z``, ``params``
+     - ``how``, ``event_types``, ``x``, ``i``, ``n`` (one list per cause), ``Z``, ``params``, ``cause_maximum`` (whether each cause's fit is the maximum, and how far it can be below it)
      - ``feature_names``
    * - ``DiscreteGrowthModel``
      - ``"model": "DiscreteGrowthModel"``
@@ -596,11 +652,11 @@ with its own ``schema``.
      - ``support``, ``lone_from`` (as ``NonParametricCounting``'s)
    * - ``PanelCountMCF``
      - ``"model": "PanelCountMCF"``
-     - ``how``, ``x``, ``i``, ``n``
+     - ``how``, ``x``, ``i``, ``n``, ``maximum``
      - --
    * - ``PanelCountRegression``
      - ``"model": "PanelCountRegression"``
-     - ``how``, ``x``, ``i``, ``n``, ``Z``, ``params``
+     - ``how``, ``x``, ``i``, ``n``, ``Z``, ``params``, ``maximum``
      - --
    * - ``RelativeSurvival``
      - ``"model": "RelativeSurvival"``

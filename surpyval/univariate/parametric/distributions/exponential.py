@@ -3,12 +3,12 @@ from __future__ import annotations
 import warnings
 from typing import Any
 
-import autograd.numpy as np
 import numpy as onp
 import numpy.typing as npt
 from scipy.special import gamma as gamma_func
 from scipy.special import gammaln
 
+import surpyval.utils.boxed_numpy as np
 from surpyval.univariate.nonparametric import plotting_positions
 from surpyval.univariate.parametric.fitters.closed_form import (
     entry_times,
@@ -632,7 +632,7 @@ class Exponential_(OptimisedFitMixin, ParametricFitter):
         c: npt.NDArray | None = None,
         n: npt.NDArray | None = None,
         t: npt.NDArray | None = None,
-        heuristic: str = "Nelson-Aalen",
+        heuristic: str = "Fleming-Harrington",
         rr: str = "y",
         on_d_is_0: bool = False,
         offset: bool = False,

@@ -5,9 +5,9 @@ from __future__ import annotations
 import warnings
 from typing import TYPE_CHECKING, Any
 
-import autograd.numpy as np
 import numpy.typing as npt
 
+import surpyval.utils.boxed_numpy as np
 from surpyval._likelihood_ratio.check import (
     found_so_far,
     reports,
@@ -29,6 +29,12 @@ from surpyval.utils.shapes import (
     check_paired_rows,
     covariate_rows,
     keeps_query_shape,
+)
+from surpyval.utils.untold import (
+    carried,
+    known_part,
+    untold_of,
+    with_untold,
 )
 from surpyval.utils.validation import (
     BOUNDS,
@@ -311,16 +317,18 @@ class DistributionalRegressionModel(ParametricRegressionModel):
         >>> model.covariance().shape
         (4, 4)
         """
+        return known_part(self._whole_covariance())
+
+    def _whole_covariance(self) -> npt.NDArray:
         restored = self._restored_covariance
         if restored is not None:
-            return restored
+            return self._saved_with_untold(restored, 0)
         self._check_inference()
         _, _, cov = self._inference_state()
         if self._fit_centring is not None:
-            J = self._fit_centring[2]
-            cov = J @ cov @ J.T
+            cov = carried(cov, self._fit_centring[2])
         if self._aliased_coefficients.size:
-            cov = np.array(cov, dtype=float)
+            cov = with_untold(np.array(cov, dtype=float), untold_of(cov))
             at = self.k_dist + self._aliased_coefficients
             cov[at, :] = np.nan
             cov[:, at] = np.nan
@@ -924,8 +932,14 @@ class DistributionalRegressionModel(ParametricRegressionModel):
                 jacobian(lambda v: self._link_value(name, rows, v))(p),
                 dtype=float,
             ).reshape(rows.shape[0], -1)
-        cov = np.nan_to_num(np.asarray(self.covariance(), dtype=float))
+        cov = self._whole_covariance()
+        untold, cov = untold_of(cov), np.asarray(cov, dtype=float)
+        if not np.all(np.isnan(cov)):
+            # (an aliased coefficient's; a fit with no covariance has no bound)
+            cov = np.nan_to_num(cov)
         se = np.sqrt(np.einsum("ij,jk,ik->i", J, cov, J))
+        if untold is not None:
+            se = np.where(untold.touched(J), np.nan, se)
         if bound == "two-sided":
             z = norm.ppf(1 - alpha_ci / 2)
             return np.column_stack([eta - z * se, eta + z * se])
@@ -1263,15 +1277,19 @@ class DistributionalRegressionModel(ParametricRegressionModel):
         elif hasattr(self, "data") and getattr(self, "res", None) is not None:
             try:
                 with ignoring_warnings():
-                    cov = self.covariance()
+                    cov = self._whole_covariance()
             except Exception:
                 cov = None
         else:
-            cov = self._restored_covariance
+            with ignoring_warnings():
+                cov = self._restored_covariance
+                if cov is not None:
+                    cov = self._whole_covariance()
         if cov is not None:
             free = ~np.isnan(np.diag(cov))
             if np.all(np.isfinite(np.asarray(cov)[np.ix_(free, free)])):
                 out["covariance"] = np.asarray(cov, dtype=float).tolist()
+                out.update(self._untold_entry(cov))
                 state = self._serialised_inference()
                 if state is not None:
                     out["inference_centring"] = state
@@ -1385,6 +1403,7 @@ class DistributionalRegressionModel(ParametricRegressionModel):
             out._restored_covariance = np.array(
                 model_dict["covariance"], dtype=float
             )
+            out._restore_untold(model_dict)
         state = model_dict.get("inference_centring")
         if isinstance(state, dict) and "covariance" in model_dict:
             restored = (

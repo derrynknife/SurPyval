@@ -14,6 +14,10 @@ from scipy.optimize import approx_fprime
 
 import surpyval as sp
 from surpyval.univariate.parametric.fitters import Gradient, identity, mps
+from surpyval.univariate.parametric.fitters.spacings_in_a_window import (
+    Measured,
+    measured,
+)
 
 #: An Exponential given by its cumulative hazard
 _LINE = sp.CustomDistribution(
@@ -76,12 +80,28 @@ def test_the_value_and_slope_the_search_is_given(name, params, gamma):
     dist = _dist(name)
     x = np.array([1.0, 2.0, 4.5, 6.0, 9.0, 11.0, 13.0])
     c = np.array([1, 1, 0, 0, 0, 0, 0])
-    args = (dist, x, identity, identity, c, np.ones(7, dtype=int))
-    args = (*args, -np.inf, np.inf, True)
+    whole = np.tile([-np.inf, np.inf], (7, 1))
+    spaced = Measured(x, c, np.ones(7, dtype=int), whole)
+    args = (dist, spaced, identity, identity, True)
     at = np.array([gamma, *params])
     value, slope = Gradient(mps.mps_fun).value_and_grad(at, *args)
     by_hand = _spacings(lambda a: dist.ff(a, *params), x - gamma, c)
     assert value == pytest.approx(by_hand, abs=1e-9)
+    differences = approx_fprime(at, lambda v: mps.mps_fun(v, *args), 1e-7)
+    assert slope == pytest.approx(differences, abs=1e-4)
+    # By the made up rows it is the same, with units found failed between two
+    # ages as well: from before the offset, across it and after it
+    whole = np.tile([-np.inf, np.inf], (10, 1))
+    ends = np.column_stack([np.r_[x, 0.2, 2.5, 5.0], np.r_[x, 5.0, 4.4, 8.0]])
+    spaced = Measured(ends, np.r_[c, 2, 2, 2], np.ones(10, dtype=int), whole)
+    args = (dist, spaced, identity, identity, True)
+    value, slope = Gradient(mps.mps_fun).value_and_grad(at, *args)
+    by = [
+        0.0 if a <= gamma else float(dist.ff(a - gamma, *params))
+        for a in ends[7:].ravel()
+    ]
+    more = np.log(np.diff(np.reshape(by, (3, 2))))
+    assert 10 * value == pytest.approx(7 * by_hand - more.sum(), abs=1e-9)
     differences = approx_fprime(at, lambda v: mps.mps_fun(v, *args), 1e-7)
     assert slope == pytest.approx(differences, abs=1e-4)
 
@@ -162,15 +182,26 @@ def test_a_start_with_room_is_kept():
     init = np.array(model.fitting_info["init"])
     info = model.fitting_info
     data = model.data
-    args = (sp.Weibull, data["x"], info["inv_trans"], info["const"])
-    args = (*args, data["c"], data["n"], -np.inf, np.inf, False)
+    args = (sp.Weibull, measured(sp.Weibull, data), info["inv_trans"])
+    args = (*args, info["const"], False)
     assert mps._finite_start(model, args, init) is init
 
 
 def test_no_start_with_room_is_still_said():
-    # A Normal of sigma 0.01 has no room for a failure 60 of them away
+    # A Gamma of so little spread has no room for the last failure
     with pytest.warns(UserWarning, match="MPS FAILED"):
-        sp.Normal.fit([1, 2, 5, 90], how="MPS", fixed={"sigma": 0.01})
+        sp.Gamma.fit([1, 2, 5, 90], how="MPS", fixed={"beta": 100.0})
+
+
+def test_a_best_answer_past_the_doubles_is_reached():
+    # A Normal of sigma 0.01 has no room for a failure 60 of them away, and
+    # the search failed. The log of the product is still a number: next to
+    # -((mu - 1)^2 + (mu - 2)^2 + (mu - 5)^2 + (90 - mu)^2) / (2 sigma^2),
+    # which is highest at the mean of the ages
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        model = sp.Normal.fit([1, 2, 5, 90], how="MPS", fixed={"sigma": 0.01})
+    assert model.params == pytest.approx([24.5, 0.01], abs=1e-5)
 
 
 # -- every parameter fixed ----------------------------------------------------
@@ -194,3 +225,70 @@ def test_every_parameter_fixed(how, offset):
     )
     likelihood = sp.Weibull.fit([3, 8, 9], offset=offset, fixed=fixed)
     assert likelihood.optimizer == model.optimizer
+
+
+@pytest.mark.parametrize(
+    "x, n",
+    [
+        ([16.0, 16.68, 23.95, 36.631], [1, 8, 58, 1]),
+        ([13.77, 15.13, 19.28, 21.143], [1, 1, 54, 1]),
+    ],
+)
+@pytest.mark.parametrize("name", ["LogNormal", "Weibull"])
+def test_an_offset_is_said_to_run_off_only_where_it_does(name, x, n):
+    # Of the first, the search stopped on the ridge at an offset of -510 and
+    # said that there was no finite maximum. A member at -771 is above the
+    # limit law
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        model = getattr(sp, name).fit(x, n=n, how="MPS", offset=True)
+    found = model.maximum_check()
+    said = any("No finite maximum" in str(w.message) for w in caught)
+    assert found.status == ("none" if said else "proven")
+    if (name, x[0]) == ("LogNormal", 16.0):
+        assert not caught
+        # (the member at -771 in 40 digits, ``test_spacings_proof``)
+        data = [np.array(v) for v in (x, np.zeros(4, int), n)]
+        value = sp.LogNormal.neg_mean_D(
+            data[0] - model.gamma, *data[1:], -np.inf, np.inf, *model.params
+        )
+        assert -value * sum(n) >= -171.10742929564 - 1e-8
+
+
+def test_the_unit_of_the_ages_does_not_decide_the_answer():
+    x, options = np.array([6.0, 5.0, 3.0]), dict(c=[1, 0, 1], n=[2, 3, 3])
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", UserWarning)
+        near = sp.Gompertz.fit(x, how="MPS", **options)
+        far = sp.Gompertz.fit(1e4 * x, how="MPS", **options)
+    assert far.sf(1e4 * x) == pytest.approx(near.sf(x), abs=1e-5)
+
+
+def test_an_offset_that_is_not_settled_is_not_said_to_run_off(monkeypatch):
+    from surpyval.univariate.parametric.fitters.offset_spacings import Verdict
+
+    def warned():
+        with pytest.warns(UserWarning) as caught:
+            sp.LogLogistic.fit(
+                [10, 14, 16, 17, 17.5, 18], how="MPS", offset=True
+            )
+        return str(caught[0].message)
+
+    assert "No finite maximum" in warned()
+    monkeypatch.setattr(mps, "best_offset", lambda *a: Verdict(None))
+    assert "No finite maximum" not in warned()
+
+
+def test_a_run_off_is_said_whatever_another_scale_shows(monkeypatch):
+    # An ExpoWeibull whose product rises with beta all the way was searched
+    # again on ages divided by their median. That search stopped in silence,
+    # which was taken for a best answer
+    x = [4.0, 6.0, 9.0, 13.0, 20.0]
+    best = sp.ExpoWeibull.fit(x, how="MPS").params
+    looks = iter([(1,), (), (), ()])
+    monkeypatch.setattr(mps._RunsOff, "check", lambda *a: next(looks))
+    monkeypatch.setattr(mps._RunsOff, "__call__", lambda *a: False)
+    monkeypatch.setattr(mps, "is_local_minimum", lambda *a, **k: False)
+    monkeypatch.setattr(mps, "_at_a_scale_of_1", lambda model: (best, True))
+    with pytest.warns(UserWarning, match="No finite maximum.* as beta"):
+        sp.ExpoWeibull.fit(x, how="MPS")

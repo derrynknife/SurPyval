@@ -94,7 +94,7 @@ production phase of one module's development [JM1972]_ (as tabulated in
     assert days[-1] == 250 and len(days) == 26
     assert round(model.params[0], 2) == 33.99, model.params
     assert round(model.params[1], 5) == 0.00579, model.params
-    assert model.maximum == "not proven"
+    assert model.maximum == "verified"
 
 The fit says that about 34 faults were there to be found, each found at a
 rate of 0.0058 a day. The last failure was on day 250, and with no other
@@ -180,7 +180,7 @@ better; a difference under 2 is no real preference):
     assert min(_aic, key=_aic.get) == "Yamada delayed S-shaped"
     assert max(_aic, key=_aic.get) == "Crow-AMSAA"
     _proven = {k for k, f in fits.items() if f.maximum == "verified"}
-    assert _proven == {"Crow-AMSAA", "Homogeneous Poisson Process"}
+    assert set(fits) - _proven == {"Inflection S-shaped"}, _proven
     assert all(f.maximum in ("verified", "not proven") for f in fits.values())
 
 The delayed S-shaped curve fits these failures best: they were slow to
@@ -202,6 +202,13 @@ line each:
 The trend test asks whether there is growth at all: is the failure rate
 changing, or would a constant rate do? Here it is falling (p = 0.014). If
 it were not, no growth model should be believed, whatever it printed.
+
+``model.maximum`` says whether the fit is proven to be the most likely curve
+of its model. All of these are but the inflection S-shaped one, whose proof
+takes longer than its fit: ask for it with ``maximum_check()``. Counts from
+systems that were watched over different times can have two best curves, and
+``maximum_check()`` then gives the other one, whose forecast can be quite different. The data each model
+needs for a best fit are in :doc:`Proof Record`.
 
 ``cramer_von_mises`` tests whether the failures follow the fitted curve (a
 small p-value says they do not), and a plot of each fitted curve against
@@ -608,7 +615,7 @@ next failure that allows for not knowing the rate:
     :hide-code:
     :hide-output:
 
-    assert lv.maximum == "not proven"
+    assert lv.maximum == "verified"
     _lv_sf = float(lv.next_failure_sf(30.0))
     assert 0 < _lv_sf < 1
 

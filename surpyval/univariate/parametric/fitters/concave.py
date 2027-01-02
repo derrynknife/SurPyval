@@ -26,16 +26,35 @@ parameter at a value is, where it is a linear equation in them.
   entry*: the log hazard is ``a + b v``, ``v`` the log of the time or the
   time, and a row adds it, if it failed, less the integral of its
   exponential over the time it was watched.
+  The Gompertz with left censored or interval rows can have two peaks: with
+  its shape held it is concave in the log of the rate, and otherwise it is
+  proven by a ceiling over the shape (``fitters.gompertz_proof``).
 - *Exponential and Rayleigh, any censoring and window*: in the rate, the
   second derivative of a row is the variance of the law inside the row's
   range less that inside its window, which is the wider.
 - *Normal and LogNormal, exact failures in windows, Gamma and Beta, exact
   failures*: exponential families in their natural parameters.
+- *Gamma, any censoring*: with at least as many exact failures as censored
+  rows, or with its shape or its rate held (:func:`gamma_data`). With fewer
+  exact failures the likelihood is not known to be concave, and a fit is
+  proven by a ceiling over the shape (``fitters.gamma_proof``, which has the
+  argument).
+- *Beta, any censoring*, with one of its shapes held at 1 or more
+  (:func:`_beta_with_one_held`). With both free it is proven by a ceiling
+  (``fitters.beta_proof``).
 - *BirnbaumSaunders, any censoring*: ``z = u sqrt(x) - v / sqrt(x)`` is
   linear in ``u`` and ``v``, and so is its slope in ``x``.
+- *NegativeBinomial with* ``r`` *held, any censoring*: a count's place is
+  that of a gamma variable between two arrival times.
+- *PromotionTime*: the log hazard is linear in numbers of some laws
+  (``promotion_time_proof``).
+- *Discretize of any of these that has intervals above*: the same
+  log-likelihood, each count a range (:mod:`.count_rows`).
 - *InverseGaussian, failures and suspensions*: a suspension is a Brownian
   path with drift ``nu`` that has stayed below ``h``, a convex set of paths,
-  drifts and levels.
+  drifts and levels. A range of ages is not concave in the two, but in the
+  drift alone, with ``lam`` held; with both free it is proven by a ceiling
+  over one number (``fitters.inverse_gaussian_proof``).
 - *Poisson, any censoring*: at least ``k`` events is the ``k``-th arrival
   in time, and the logs of two arrival times have a log-concave density.
 - *Regressions*: as their distribution, with ``z`` (or the log hazard)
@@ -51,18 +70,22 @@ parameter at a value is, where it is a linear equation in them.
 from collections.abc import Callable
 from typing import Any, NamedTuple
 
-import autograd.numpy as np
 import numpy as onp
 import numpy.typing as npt
 from autograd import hessian, jacobian, value_and_grad
 
+import surpyval.utils.boxed_numpy as np
 from surpyval.utils.linalg import finite_lstsq, finite_svd
 from surpyval.utils.maximum_proof import Proof, prove
 from surpyval.utils.splines import lowest_slopes
 
+from .count_rows import continuous_law
+
 #: What rows, and what windows, a log-likelihood is concave on.
 _WATCHED = frozenset({"exact", "right"})
 _ANY = _WATCHED | {"left", "interval"}
+#: The same, for the regressions' own modules.
+ANY_CENSORING = _ANY
 _ENTRY = frozenset({"entry"})
 _WINDOWS = _ENTRY | {"end"}
 
@@ -89,6 +112,10 @@ class Coordinates(NamedTuple):
     #: Per parameter (by its position) that can be held at a value ``v``:
     #: the linear equation it then is, ``(coefficients, right side)``.
     held: dict
+    #: Whether a fit that passes its checks and whose proof is lost (to
+    #: rounding, for intervals 1e-7 of an age wide) is only "not proven", and
+    #: not "unverified", with a warning.
+    quiet: bool = False
 
 
 def _both(first: Any, second: Any) -> Any:
@@ -274,6 +301,19 @@ _FAMILIES: "dict[str, tuple[Coordinates, ...]]" = {
     ),
 }
 
+#: Those that are concave only with one parameter held at a value, by the
+#: class and the parameter's position. A NegativeBinomial's in the log odds
+#: at a given ``r``: ``_negative_binomial_maximum``, step 1.
+_ONE_HELD: "dict[tuple[str, int], Coordinates]" = {
+    ("NegativeBinomial_", 0): Coordinates(
+        _ANY,
+        (0,),
+        lambda p: _both(p[0], np.log(p[1]) - np.log1p(-p[1])),
+        lambda t: _both(t[0], 1.0 / (1.0 + np.exp(-t[1]))),
+        {0: lambda v: ((1.0, 0.0), v)},
+    ),
+}
+
 
 def kinds_of_data(data: Any, support: npt.ArrayLike) -> frozenset:
     """The kinds of rows and windows in ``data`` (a ``SurpyvalData``), as
@@ -313,16 +353,87 @@ def family_of(dist: Any) -> str:
     return kind.__name__ if kind.__module__.startswith(ours) else ""
 
 
+def running_at_start(
+    dist: Any, x: npt.ArrayLike, c: npt.ArrayLike, offset: bool = False
+) -> npt.NDArray:
+    """Which rows are units still running at the start of the support of
+    ``dist``, one of the package's own: they have a chance of 1 whatever the
+    parameters, and so no part in a product of chances. None with an
+    ``offset``, which moves the start.
+
+    Examples
+    --------
+    >>> import surpyval as sp
+    >>> from surpyval.univariate.parametric.fitters.concave import (
+    ...     running_at_start,
+    ... )
+    >>> running_at_start(sp.Weibull, [0.0, 0.0, 2.0], [1, 0, 1])
+    array([ True, False, False])
+    >>> running_at_start(sp.Normal, [0.0, 0.0, 2.0], [1, 0, 1]).any()
+    np.False_
+    """
+    x, c = onp.asarray(x, dtype=float), onp.asarray(c)
+    known = bool(family_of(dist)) and not (offset or dist.discrete)
+    start = float(dist.support[0]) if known else -onp.inf
+    # (a start that is a parameter is not a number, and nothing is below it)
+    return (c == 1) & (x <= start)
+
+
+def lost_proof_tells(dist: Any) -> bool:
+    """Whether a fit of ``dist`` that passes the checks where it stopped, and
+    is not proven though its likelihood is concave, is taken not to be a
+    maximum. So for the families of :data:`_FAMILIES`. Of a ``Discretize``, a
+    PromotionTime and a NegativeBinomial with ``r`` held, a proof lost (in
+    rounding, say) leaves the fit "not proven": their data are tested for a
+    maximum by other means.
+
+    Examples
+    --------
+    >>> from surpyval import Discretize, Weibull
+    >>> from surpyval.univariate.parametric.fitters.concave import (
+    ...     lost_proof_tells,
+    ... )
+    >>> lost_proof_tells(Weibull), lost_proof_tells(Discretize(Weibull))
+    (True, False)
+    """
+    return family_of(dist) in _FAMILIES
+
+
 def coordinates(
     dist: Any, data: Any, fixed: "dict[int, float]"
 ) -> "Coordinates | None":
     """The coordinates in which the log-likelihood of ``dist`` on ``data``
     is concave, with the parameters ``fixed`` (by position) held at their
     values; ``None`` where none are known."""
-    known = _FAMILIES.get(family_of(dist))
+    if family_of(dist) == "PromotionTimeFitter":
+        from .promotion_time_proof import promotion_coordinates
+
+        one = promotion_coordinates(dist)
+        fits = one is not None and not fixed
+        kinds = kinds_of_data(data, dist.support)
+        return one if fits and one is not None and kinds <= one.data else None
+    behind = continuous_law(dist)
+    name = family_of(dist if behind is None else behind)
+    known = _FAMILIES.get(name)
+    if known is None and len(fixed) == 1:
+        one = _ONE_HELD.get((name, next(iter(fixed))))
+        known = None if one is None else (one,)
     if known is None:
         return None
+    if family_of(dist) == "Gamma_":
+        known += _gamma_censored(data, fixed)
+    if family_of(dist) == "Gompertz_" and set(fixed) == {0}:
+        # (at one shape the summed hazard is linear in the rate)
+        known += (_GOMPERTZ_HAZARD._replace(data=_ANY | _ENTRY, quiet=True),)
+    if family_of(dist) == "InverseGaussian_" and set(fixed) == {1}:
+        # (the chance of a range is log-concave in the drift alone)
+        known += (known[0]._replace(data=_ANY, quiet=True),)
+    if family_of(dist) == "Beta_" and len(fixed) == 1:
+        known += _beta_with_one_held(fixed)
     kinds = kinds_of_data(data, dist.support)
+    if behind is not None and "exact" in kinds:
+        # (a count is a range of the continuous law's, never an exact age)
+        kinds = kinds - {"exact"} | {"interval"}
     for each in known:
         if kinds <= each.data and set(fixed) <= set(each.held):
             return each
@@ -338,14 +449,18 @@ _REGRESSIONS = {
     ("Proportional Hazard", "Weibull_"),
     ("Proportional Hazard", "Exponential_"),
     ("Proportional Hazard", "Gumbel_"),
+    ("Proportional Hazard", "Gompertz_"),
+    ("Proportional Hazard", "Rayleigh_"),
     ("Proportional Hazard", "DiscreteWeibull_"),
     ("Proportional Hazard", "Geometric_"),
     ("Accelerated Failure Time", "Weibull_"),
     ("Accelerated Failure Time", "Exponential_"),
+    ("Accelerated Failure Time", "Rayleigh_"),
     ("Accelerated Failure Time", "LogNormal_"),
     ("Accelerated Failure Time", "LogLogistic_"),
     ("Accelerated Failure Time", "Gamma_"),
     ("Proportional Odds", "Logistic_"),
+    ("Proportional Odds", "LogLogistic_"),
     # (covariates on the life alone)
     ("Distributional", "Weibull_"),
     ("Distributional", "Exponential_"),
@@ -372,6 +487,14 @@ _LOG_COUNT_RATE = _LOG_RATE._replace(
     back=lambda t: np.array([-np.expm1(-np.exp(t[0]))]),
     held={0: lambda v: ((1.0,), onp.log(-onp.log1p(-v)))},
 )
+#: A Rayleigh in the log of ``1 / (2 sigma^2)``, the rate of the Exponential
+#: that the squared age has. A linear predictor adds to it, twice where it
+#: multiplies the age.
+_LOG_SQUARE_RATE = _LOG_RATE._replace(
+    to=lambda p: np.array([-np.log(2.0) - 2.0 * np.log(p[0])]),
+    back=lambda t: np.array([np.exp(-0.5 * (t[0] + np.log(2.0)))]),
+    held={0: lambda v: ((1.0,), -onp.log(2.0) - 2.0 * onp.log(v))},
+)
 #: The baselines of one parameter. With late entry a failure on count ``k``
 #: that entered after ``t`` is ``log(1 - exp(-r))`` less ``r (k - 1 - t)``
 #: at the rate ``r``: concave in ``log r`` too.
@@ -380,12 +503,14 @@ _LOG_RATES = {
     for family, each in (
         ("Exponential_", _LOG_RATE),
         ("Geometric_", _LOG_COUNT_RATE),
+        ("Rayleigh_", _LOG_SQUARE_RATE),
     )
 }
 #: A Gamma's shape ``k`` and ``k`` times the log of its mean, which a linear
 #: predictor times ``k`` adds to: the argument is that for the accelerated
-#: life models (:func:`life_coordinates`). With the shape held at a value
-#: they serve for any censoring; the rate held at one is no linear equation.
+#: life models (:func:`life_coordinates`), and ``fitters.gamma_proof`` has it
+#: for censored rows, on which they serve as :func:`gamma_data` says. The
+#: rate held at a value is no linear equation.
 _LOG_MEAN = Coordinates(
     frozenset({"exact"}),
     (1,),
@@ -393,6 +518,55 @@ _LOG_MEAN = Coordinates(
     lambda t: _both(t[1], t[1] * np.exp(-t[0] / t[1])),
     {0: lambda v: ((0.0, 1.0), v)},
 )
+
+
+def gamma_data(data: Any, shape_held: bool = False) -> frozenset:
+    """The kinds of rows on which a Gamma's log-likelihood is concave in
+    its shape ``k`` and ``k`` times the log of its mean: any where the shape
+    is held or ``data`` have, by weight, at least as many exact failures as
+    censored rows (``fitters.gamma_proof``, 1 and 2), and otherwise exact
+    failures alone.
+
+    Examples
+    --------
+    >>> from surpyval import SurpyvalData
+    >>> from surpyval.univariate.parametric.fitters.concave import gamma_data
+    >>> sorted(gamma_data(SurpyvalData([1, 2, 3], [0, 0, 1])))
+    ['exact', 'interval', 'left', 'right']
+    >>> sorted(gamma_data(SurpyvalData([1, 2, 3], [0, 1, 1])))
+    ['exact']
+    """
+    censored = sum(float(onp.sum(n)) for n in (data.n_r, data.n_l, data.n_i))
+    if shape_held or censored <= float(onp.sum(data.n_o)):
+        return _ANY
+    return frozenset({"exact"})
+
+
+def _gamma_censored(
+    data: Any, fixed: "dict[int, float]"
+) -> "tuple[Coordinates, ...]":
+    """The coordinates for a Gamma's censored rows (:func:`gamma_data`).
+    With the rate held it is the shape itself: the log of the chance of a
+    range has the second derivative ``Var(log x | range) - Var(log x)`` in
+    it, and the log of a Gamma age, whose density is log-concave, varies the
+    less in a range."""
+    if set(fixed) == {1}:
+        return (_NATURAL._replace(data=_ANY, quiet=True),)
+    return (_LOG_MEAN._replace(data=gamma_data(data, 0 in fixed), quiet=True),)
+
+
+def _beta_with_one_held(
+    fixed: "dict[int, float]",
+) -> "tuple[Coordinates, ...]":
+    """The coordinates for a Beta's censored rows with one of its shapes held
+    at 1 or more: the other shape. In ``alpha`` the log of the chance of a
+    range has the second derivative ``Var(log x | range) - Var(log x)``. The
+    log density of ``y = log x`` is ``alpha y + (beta - 1) log(1 - e^y)``, and
+    concave for ``beta`` from 1 up: a range has the smaller variance. (The
+    other way round it is ``log(1 - x)``.) Below 1 it is not concave, and
+    nothing is claimed."""
+    ((_, value),) = fixed.items()
+    return (_NATURAL._replace(data=_ANY, quiet=True),) if value >= 1 else ()
 
 
 def regression_coordinates(
@@ -409,7 +583,12 @@ def regression_coordinates(
     kinds = kinds_of_data(data, dist.support)
     known = _LOG_RATES.get(family) or _FAMILIES[family]
     if family == "Gamma_":
-        known = (_LOG_MEAN._replace(data=_ANY) if 0 in fixed else _LOG_MEAN,)
+        known = (
+            _LOG_MEAN._replace(
+                data=gamma_data(data, 0 in fixed),
+                quiet=not (0 in fixed or kinds <= _LOG_MEAN.data),
+            ),
+        )
     k = 1 if family in _LOG_RATES else 2
     on_baseline = {i for i in fixed if i < k}
     scaled = kind in ("Accelerated Failure Time", "Distributional") and k == 2
@@ -459,7 +638,7 @@ def with_coefficients(
 
     held = {i: on_baseline(equation) for i, equation in base.held.items()}
     held.update({k + j: on_coefficient(j) for j in range(k_coef)})
-    return Coordinates(base.data, base.positive, to, back, held)
+    return Coordinates(base.data, base.positive, to, back, held, base.quiet)
 
 
 class _LifeLaw(NamedTuple):
@@ -566,10 +745,13 @@ def life_coordinates(
       \psi'(k) < 0`). The last is the perspective :math:`k f(u / k)` of the
       convex :math:`f(c) = c + x e^{-c}`, at :math:`u = k c`, and so convex
       in ``k`` and ``u`` together; and ``u`` is linear in :math:`k \theta`
-      with :math:`k \log k` in the constant's coordinate. A suspension is
-      not concave in these: with one, only a fit with the shape held is
-      proven (the log of a Gamma age has a log-concave density, and the log
-      rate is linear in :math:`\theta`).
+      with :math:`k \log k` in the constant's coordinate. A censored row is
+      a concave function of these plus a known one of ``k``, which the exact
+      failures make up for where they are at least as many
+      (:func:`gamma_data`; ``fitters.gamma_proof`` has the argument). With
+      fewer, only a fit with the shape held is proven here (the log of a
+      Gamma age has a log-concave density, and the log rate is linear in
+      :math:`\theta`).
 
     *Where the life itself is a sum* (``Linear``, ``GeneralLinear``), the
     same holds of the laws whose location is the life: Normal, Logistic and
@@ -602,6 +784,8 @@ def life_coordinates(
     summed = form.of_log == of_log
     held_life = {i for i in fixed if i >= k}
     kinds = kinds_of_data(data, dist.support)
+    if family == "Gamma_":
+        laws = (laws[0]._replace(data=gamma_data(data)), laws[1])
     for law in laws:
         if (
             kinds <= law.data
@@ -625,7 +809,7 @@ def life_coordinates(
     else:
         lives = None
         if not held_life and not (form.of_log and shift is not None):
-            lives = _lives_at_each(form, names, signs, stresses)
+            lives = _lives_at_each(form, names, stresses)
         if lives is None:
             return None
         to_m, from_m = lives
@@ -668,7 +852,12 @@ def life_coordinates(
     if not summed and form.of_log:
         positive += tuple(range(k, k + len(names)))
     return Coordinates(
-        law.data, positive, to, back, {i: held(i) for i in fixed}
+        law.data,
+        positive,
+        to,
+        back,
+        {i: held(i) for i in fixed},
+        family == "Gamma_" and of_shape is None and not kinds <= {"exact"},
     )
 
 
@@ -676,17 +865,18 @@ def _itself(m: Any) -> Any:
     return m
 
 
-def _lives_at_each(
-    form: Any, names: "list[str]", signs: tuple, stresses: npt.NDArray
-) -> "tuple[Callable, Callable] | None":
-    """From a life model's parameters to its log life at each different
-    stress, where it is the life that is a sum (``form``), and to the life
-    itself where it is the log life; and back. ``None`` unless there are as
-    many stresses as parameters, and each set of lives has its own
-    parameters."""
-    rows = onp.unique(onp.asarray(stresses, dtype=float), axis=0)
-    if len(rows) != len(names):
-        return None
+class LifeTerms(NamedTuple):
+    """The log life (or the life) of each stress row of a life model that is
+    a sum: ``design`` times its parameters, and ``known``."""
+
+    design: npt.NDArray
+    known: npt.NDArray
+
+
+def life_terms(form: Any, names: "list[str]", rows: npt.NDArray) -> LifeTerms:
+    """The terms of a life model (its ``LinearForm``, and its parameters'
+    ``names`` in order) at the stresses ``rows``."""
+    signs = form.signs or (1,) * len(names)
     D = onp.empty((len(rows), len(names)))
     D[:, names.index(form.constant)] = signs[0]
     how: "dict[str, Callable]" = {
@@ -696,7 +886,24 @@ def _lives_at_each(
     }
     for j, (name, kind) in enumerate(form.terms):
         D[:, names.index(name)] = signs[j + 1] * how[kind](rows[:, j])
-    known = form.power * onp.log(rows[:, 0]) if form.power else 0.0
+    known = onp.zeros(len(rows))
+    if form.power:
+        known = form.power * onp.log(rows[:, 0])
+    return LifeTerms(D, known)
+
+
+def _lives_at_each(
+    form: Any, names: "list[str]", stresses: npt.NDArray
+) -> "tuple[Callable, Callable] | None":
+    """From a life model's parameters to its log life at each different
+    stress, where it is the life that is a sum (``form``), and to the life
+    itself where it is the log life; and back. ``None`` unless there are as
+    many stresses as parameters, and each set of lives has its own
+    parameters."""
+    rows = onp.unique(onp.asarray(stresses, dtype=float), axis=0)
+    if len(rows) != len(names):
+        return None
+    D, known = life_terms(form, names, rows)
     size = onp.abs(D).max(axis=0)
     if not onp.all(size > 0) or onp.linalg.cond(D / size) > 1e8:
         return None

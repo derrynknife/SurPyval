@@ -10,10 +10,11 @@ from collections.abc import Callable
 from math import comb
 from typing import Any
 
-import autograd.numpy as np
 import numpy as onp
 from autograd.tracer import getval
 from scipy.special import gamma, gammaln, zeta
+
+import surpyval.utils.boxed_numpy as np
 
 #: The smallest double with all its digits.
 _TINY = float(onp.finfo(float).tiny)

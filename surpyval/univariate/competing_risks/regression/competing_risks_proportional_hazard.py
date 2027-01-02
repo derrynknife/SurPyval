@@ -206,6 +206,8 @@ class CompetingRisksProportionalHazards(
     and :meth:`summary` describe them, as ``CoxPH``'s do.
     """
 
+    _optimises = "partial likelihood"
+
     # Populated by ``fit``; declared for the type checker. ``model`` is
     # ``"Cox"`` or ``"Fine-Gray"``, the ``model`` argument of ``fit``.
     model: str

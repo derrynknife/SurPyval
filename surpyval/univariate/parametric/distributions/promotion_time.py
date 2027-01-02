@@ -5,10 +5,10 @@ from __future__ import annotations
 
 from typing import Any
 
-import autograd.numpy as np
 import numpy as onp
 import numpy.typing as npt
 
+import surpyval.utils.boxed_numpy as np
 from surpyval.univariate.parametric.parametric_fitter import (
     Boxable,
     Numeric,
@@ -16,8 +16,11 @@ from surpyval.univariate.parametric.parametric_fitter import (
     ParametricFitter,
     log1mexp,
 )
+from surpyval.utils.no_maximum import warn_unverified
 from surpyval.utils.surpyval_data import SurpyvalData
 from surpyval.utils.warnings import ignoring_warnings
+
+from ._mp_limits import mp_exp, mp_log_value
 
 #: The distributions F0 it takes: continuous lifetimes on the positive
 #: half-line that everyone reaches. The Exponential is left out because the
@@ -34,6 +37,18 @@ _TAKES = (
     "ExpoWeibull",
 )
 
+#: Those whose likelihood-ratio searches use the likelihood at 50 digits on
+#: data with late entry: it finds bounds that were given as open. With a
+#: LogNormal or an ExpoWeibull it found none, at up to 7 times the time, and
+#: the others have no functions at 50 digits.
+_AT_50_DIGITS = ("Weibull", "Gamma")
+
+#: The most looks that one end of a likelihood-ratio interval may take for it:
+#: at the likelihood far from the estimate, and at the one at 50 digits. The
+#: ends it finds took up to 6,832 and 400 on some 40 data sets; those of an
+#: end that is infinite either way went past 160,000.
+LR_FAR_LOOKS = (15_000, 1_500)
+
 #: The shares that fail that a search may start from.
 _START = (0.02, 0.98)
 
@@ -47,6 +62,9 @@ class PromotionTimeFitter(OptimisedFitMixin, ParametricFitter):
     survival function levels off there, the quantiles past ``1 -
     exp(-theta)`` are infinite, and so is the mean.
     """
+
+    _counted_after = "all"
+    _LR_FAR_LOOKS = LR_FAR_LOOKS
 
     def __init__(self, distribution: ParametricFitter) -> None:
         name = str(getattr(distribution, "canonical_name", None))
@@ -108,7 +126,94 @@ class PromotionTimeFitter(OptimisedFitMixin, ParametricFitter):
         theta = -onp.log1p(-min(max(float(p), _START[0]), _START[1]))
         return onp.array([*onp.asarray(start, dtype=float), theta])
 
+    def _ceiling_above_fit(
+        self, surv_data: SurpyvalData, params: npt.NDArray, memo: dict | None
+    ) -> float | None:
+        """How far below the highest likelihood the fit ``params`` with a
+        Weibull F0 is, where that is proven to be within ``PROVEN_WITHIN``,
+        on failures and running units (``fitters.promotion_time_proof``)."""
+        from ..fitters.promotion_time_proof import weibull_shortfall
+
+        return weibull_shortfall(self, surv_data, params)
+
     # -- its functions ------------------------------------------------------
+
+    def _start_above_fit(
+        self, surv_data: SurpyvalData, results: dict, options: tuple
+    ) -> npt.NDArray | None:
+        """A member above the law whose hazard has no ceiling, where the
+        slope there says that there is one and the search stopped next to
+        that law: the likelihood is then level for a long way."""
+        from ..fitters.promotion_time_proof import member_above
+
+        offset, zi, lfp, fixed = options
+        if offset or zi or lfp or fixed or results.get("hr", 1.0) != 1.0:
+            return None
+        edge = self._edge_below(surv_data)
+        reached = -float(results["_neg_ll"])
+        if edge is None or reached > edge.log_likelihood + 1e-4:
+            return None
+        return member_above(self, surv_data, edge)
+
+    def _edge_below(self, surv_data: SurpyvalData) -> Any:
+        """The law whose hazard has no ceiling (``edge_of``), for a plain fit
+        whose likelihood is proven to rise from it."""
+        from .._maximum_exists import ROUNDING, failure_ranges, read_data
+        from ..fitters.promotion_time_proof import edge_of
+
+        if read_data(self, surv_data) is None:
+            return None
+        rows = failure_ranges(self, surv_data, False)
+        failed = np.isfinite(rows.end)
+        ages = np.where(failed, rows.end, rows.start)
+        edge = edge_of(self, ages, failed, rows.weight)
+        return edge if edge is not None and edge.slope > ROUNDING else None
+
+    def _known_of_the_best(
+        self, surv_data: SurpyvalData
+    ) -> tuple[str, str] | None:
+        """What the slope at the law whose hazard has no ceiling proves."""
+        edge = self._edge_below(surv_data)
+        if edge is None:
+            return None
+        return (
+            "There is a best answer, and this fit stopped short of it: "
+            f"it is above {edge.what} (log-likelihood "
+            f"{edge.log_likelihood:.6g}), and can have parameters too large "
+            "for a number to hold",
+            (
+                "read theta as a large number and no more, or fit that "
+                "law, a Weibull or a Rayleigh"
+                if "theta" in edge.what
+                else "read mu as a large number and no more"
+            ),
+        )
+
+    def _warn_of_search(
+        self,
+        surv_data: SurpyvalData,
+        results: dict,
+        unverified: bool,
+        reason: str | None,
+        plain: bool,
+    ) -> None:
+        """As every family's, and what is known of the best answer."""
+        best = (
+            self._known_of_the_best(surv_data)
+            if unverified and plain
+            else None
+        )
+        if best is None:
+            super()._warn_of_search(
+                surv_data, results, unverified, reason, plain
+            )
+            return
+        warn_unverified(
+            "The maximum-likelihood search",
+            reason,
+            advice=best[1],
+            known=best[0],
+        )
 
     def Hf(self, x: Numeric, *params: Boxable) -> Boxable:
         r"""Cumulative hazard, :math:`H(x) = \theta F_0(x)`, which rises
@@ -155,6 +260,51 @@ class PromotionTimeFitter(OptimisedFitMixin, ParametricFitter):
             return inside
         return np.where(
             small, np.log(theta) + self.latency.log_ff(x, *law), inside
+        )
+
+    # -- its likelihood at 50 digits ----------------------------------------
+    # With late entry a search over the other parameters runs far out along
+    # the level stretch where theta and F0's scale grow together, and a walk
+    # to a bound stops at a point that far for a law with no likelihood at 50
+    # digits to check a crossing with: the bound was then given as open.
+    def _lr_at_50_digits(self, data: SurpyvalData) -> bool:
+        """Whether the likelihood-ratio searches use the functions at 50
+        digits on ``data``: with late entry, for some F0s
+        (``_AT_50_DIGITS``)."""
+        tl = getattr(data, "tl", None)
+        return (
+            tl is not None
+            and self.latency.canonical_name in _AT_50_DIGITS
+            and bool(onp.any(onp.asarray(tl, dtype=float) > self.support[0]))
+        )
+
+    def _lr_profile_by_itself(self, data: SurpyvalData) -> tuple | None:
+        """The parameter whose likelihood-ratio interval is checked against
+        its profile worked out by itself, and that profile: a Weibull F0's
+        shape (``fitters.promotion_time_profile``), or ``None``."""
+        from ..fitters.promotion_time_profile import shape_profile
+
+        profile = shape_profile(self, data)
+        return None if profile is None else (1, profile)
+
+    def _mp_log_sf(self, x: Any, *params: Any) -> Any:
+        *law, theta = params
+        return mp_log_value(-theta * mp_exp(self.latency._mp_log_ff(x, *law)))
+
+    def _mp_log_ff(self, x: Any, *params: Any) -> Any:
+        # (in here, as it is optional: the fits read this module's names)
+        from surpyval._likelihood_ratio.precision import mpmath
+
+        return mpmath.log(-mpmath.expm1(self._mp_log_sf(x, *params)))
+
+    def _mp_log_df(self, x: Any, *params: Any) -> Any:
+        from surpyval._likelihood_ratio.precision import mpmath
+
+        *law, theta = params
+        return mp_log_value(
+            mpmath.log(theta)
+            + self.latency._mp_log_df(x, *law)
+            + self._mp_log_sf(x, *params)
         )
 
     def _time_at_H(self, H: Any, *params: Any) -> Any:
@@ -229,9 +379,15 @@ def PromotionTime(distribution: ParametricFitter) -> PromotionTimeFitter:
     3,000 units with a Rayleigh :math:`F_0`, 10,000 with a Weibull and over
     a million with a LogLogistic.
 
-    The fit is not proven to be the highest point of the likelihood
-    (``maximum`` is ``"not proven"``), and says so by a warning only where
-    :math:`\theta` runs off without end. With a BirnbaumSaunders
+    On failures and units still running, a fit with a Weibull, Gamma,
+    LogNormal, Rayleigh or InverseGaussian :math:`F_0` is proven to be the
+    highest point of the likelihood (``maximum`` is ``"verified"``; but for
+    the Weibull, with late entry too). Data that do not show the failures
+    slowing down have none: the likelihood keeps rising as :math:`\theta`
+    grows without end, and the fit is refused, with the law it tends to. With
+    the other :math:`F_0`, and other censoring, ``maximum`` is ``"not
+    proven"``, and a warning says where :math:`\theta` runs off. With a
+    BirnbaumSaunders
     :math:`F_0` the likelihood is now and then a little higher (0.02 to 0.2
     in the logarithm) as ``alpha`` and ``beta`` both grow without bound.
 

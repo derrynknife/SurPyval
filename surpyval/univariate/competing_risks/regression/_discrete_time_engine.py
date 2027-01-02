@@ -80,15 +80,17 @@ _SPENT = 1e-13
 def remembered(f: Callable[[npt.NDArray], Any]) -> Callable:
     """``f`` with its last two values kept: a profile's step asks for the
     value at the point it left and again at the one it took."""
-    kept: dict[bytes, Any] = {}
+    from surpyval._bootstrap import keep_last
+
+    kept: dict[bytes, tuple[Any]] = {}
 
     def value(b: npt.NDArray) -> Any:
         key = b.tobytes()
-        if key not in kept:
-            if len(kept) == 2:
-                del kept[next(iter(kept))]
-            kept[key] = f(b)
-        return kept[key]
+        found = kept.get(key)
+        if found is None:
+            found = (f(b),)
+            keep_last(kept, key, found, 2)
+        return found[0]
 
     return value
 

@@ -16,10 +16,10 @@ from __future__ import annotations
 
 from typing import Any
 
-import autograd.numpy as np
 import numpy as onp
 import numpy.typing as npt
 
+import surpyval.utils.boxed_numpy as np
 from surpyval.univariate.parametric.parametric import uniform_draws
 from surpyval.univariate.parametric.parametric_fitter import (
     Boxable,
@@ -390,7 +390,9 @@ def probability_bootstrap(
             stacklevel=caller_stacklevel(),
         )
     rs = Resampling([n - k, k], lambda r: r.counts[1] / r.counts.sum())
-    fits = bootstrap_draws(rs, lambda p: [p], n_boot, random_state)
+    fits = bootstrap_draws(
+        rs, lambda p: [p], n_boot, random_state, point=k in (0, n)
+    )
     draws = fits.values.reshape(-1, 1)
     exact = "method='exact' (the default)"
     if kind == "bootstrap":

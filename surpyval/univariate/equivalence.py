@@ -38,7 +38,8 @@ hours has survival :math:`S(h(1 + k\rho_i); \theta)`, and so
   s_{b,i}; \theta)`: its combined clock passed the failure age between
   the two, whatever the path between them, so no rate is assumed;
 - a unit that entered observation late, at :math:`(h_{l,i}, s_{l,i})`, is
-  divided by :math:`S(h_{l,i} + k s_{l,i}; \theta)`.
+  divided by :math:`S(h_{l,i} + k s_{l,i}; \theta)`; one of them that was
+  found failed was alive then, so it is an interval that starts there.
 
 The data are univariate: one row per unit on the main clock ``x`` (with
 ``c``, ``n`` and ``tl`` as for any univariate fit), and the subordinate
@@ -100,19 +101,19 @@ from __future__ import annotations
 
 from typing import Any
 
-import autograd.numpy as anp
 import numpy as np
 import numpy.typing as npt
 from autograd import grad, hessian, jacobian
 from scipy.special import expit
 from scipy.stats import chi2, norm
 
+import surpyval.utils.boxed_numpy as anp
 from surpyval.serialisation import (
     SerialisableMixin,
     require_model_tag,
     stamp_schema,
 )
-from surpyval.univariate import _equivalence_bounds
+from surpyval.univariate import _equivalence_bounds, _equivalence_proof
 from surpyval.univariate.information_criteria import (
     InformationCriteriaMixin,
     ic_sample_size,
@@ -128,12 +129,17 @@ from surpyval.utils.linalg import (
 )
 from surpyval.utils.no_bayes import NO_TARGET, refuses_fit_bayes
 from surpyval.utils.no_maximum import (
+    PASSED_CHECKS,
+    NoFiniteMaximumError,
+    estimates_only_active,
     fit_anyway,
     fitted_anyway,
     maximum_entry,
     quiet_maximum_warnings,
     reached,
+    restored_gap,
     restored_maximum,
+    warn_local_maximum,
     warn_no_maximum,
     warn_unverified,
 )
@@ -600,8 +606,22 @@ class _Data:
                 "be at or before the row's x (the lower end of an "
                 "interval), on the main clock and the secondary clock."
             )
+        # A unit found failed was alive when it entered: it failed between
+        # then and x, on both clocks
+        late = (c == -1) & ((hl > 0) | (sl > 0))
+        if (late & (hl == h) & (sl == s)).any():
+            rows = np.flatnonzero(late & (hl == h) & (sl == s))[:5].tolist()
+            raise ValueError(
+                f"Rows {rows} were found failed (c = -1) at the moment they "
+                "entered observation (tl): they left no time to fail in. "
+                "Give the reading at which each came under observation, or "
+                "drop those rows."
+            )
+        c = np.where(late, 2, c)
+        h_lo, s_lo = np.where(late, hl, h_lo), np.where(late, sl, s_lo)
         # A unit seen still running at 0 on both clocks says nothing.
         keep = ~(zero & (c == 1))
+        self.found_late = late[keep]
         self.h, self.s, self.c, self.n = h[keep], s[keep], c[keep], n[keep]
         self.h_lo, self.s_lo = h_lo[keep], s_lo[keep]
         self.hl, self.sl = hl[keep], sl[keep]
@@ -636,7 +656,8 @@ class _Data:
         identify ``k`` (every unit at one rate, say)."""
         keep = np.asarray(counts) > 0
         out = object.__new__(_Data)
-        for name in ("h", "s", "c", "h_lo", "s_lo", "hl", "sl", "Z"):
+        rows = ("h", "s", "c", "h_lo", "s_lo", "hl", "sl", "Z", "found_late")
+        for name in rows:
             setattr(out, name, getattr(self, name)[keep])
         out.n = np.asarray(counts, dtype=float)[keep]
         out.clocks, out.names = self.clocks, self.names
@@ -734,11 +755,21 @@ class _Data:
         return bool(i.size and (self.h_lo[i] == self.h[i]).any())
 
     def to_arrays(self) -> dict:
+        """The rows as they were given."""
+        late = self.found_late
         out = dict(
-            h=self.h, s=self.s, c=self.c, n=self.n, hl=self.hl, sl=self.sl
+            h=self.h,
+            s=self.s,
+            c=np.where(late, -1, self.c),
+            n=self.n,
+            hl=self.hl,
+            sl=self.sl,
         )
-        if self.i_int.size:
-            out.update(h_lo=self.h_lo, s_lo=self.s_lo)
+        if self.i_int.size > late.sum():
+            out.update(
+                h_lo=np.where(late, self.h, self.h_lo),
+                s_lo=np.where(late, self.s, self.s_lo),
+            )
         if self.names:
             out["Z"] = self.Z
         return out
@@ -859,21 +890,28 @@ def _log_lik_of(
         # log(1 - S(T_hi) / S(T_lo)); S(0) = 1 where the window opens at 0
         i = d.i_int
         lo = (d.h_lo[i] + k * d.s_lo[i]) * pace_int
-        pos = lo > 0
-        safe = anp.where(pos, lo, 1.0)
-        lsf_lo = anp.where(pos, dist.log_sf(safe, *theta), 0.0)
+        lsf_lo = _log_sf_from_zero(dist, lo, theta)
         lsf_hi = dist.log_sf(T[i], *theta)
         ll = ll + anp.sum(
             d.n[i] * (lsf_lo + anp.log(-anp.expm1(lsf_hi - lsf_lo)))
         )
     if d.i_tl.size:
         Tl = (d.hl[d.i_tl] + k * d.sl[d.i_tl]) * pace_tl
-        pos = Tl > 0
-        safe = anp.where(pos, Tl, 1.0)
-        ll = ll - anp.sum(
-            d.n[d.i_tl] * anp.where(pos, dist.log_sf(safe, *theta), 0.0)
-        )
+        ll = ll - anp.sum(d.n[d.i_tl] * _log_sf_from_zero(dist, Tl, theta))
     return ll
+
+
+def _log_sf_from_zero(dist: Any, T: Any, theta: Any) -> Any:
+    """``dist.log_sf`` at combined ages that can be 0, where it is 0.
+
+    At ``k = 0`` an age read as 0 on the first clock and not on the second is
+    0, and moves with ``k``. An Exponential's log survival is a straight line
+    from there, so that it is taken as it is: its slope counts. The others'
+    derivatives there can be infinite or ``nan``, and are left out."""
+    if canonical_name(dist) == "Exponential":
+        return dist.log_sf(T, *theta)
+    pos = T > 0
+    return anp.where(pos, dist.log_sf(anp.where(pos, T, 1.0), *theta), 0.0)
 
 
 def _profile(dist: Any, d: _Data, k: float) -> tuple[float, np.ndarray]:
@@ -1071,7 +1109,8 @@ class EquivalenceFitter:
             The count of units in each row.
         tl : array_like or float, optional
             Late entry: each unit's reading on the main clock when
-            observation began. The second clock's goes in
+            observation began. A unit found failed (``c = -1``) failed
+            between then and ``x``. The second clock's goes in
             ``SecondaryClock(..., tl=...)``. (The 0.28 form, a pair per
             unit of shape ``(N, 2)``, is refused since v0.30.)
         clocks : tuple of two str, optional
@@ -1477,7 +1516,7 @@ def _refit(fitter: EquivalenceFitter, d: _Data, init: Any) -> EquivalenceModel:
     if d.names:
         with quiet_maximum_warnings():
             model = _fit(fitter, d, init, coarse=False)
-        if model.maximum == "not proven" and model.k > 0.05 * d.k_ref():
+        if model.maximum in PASSED_CHECKS and model.k > 0.05 * d.k_ref():
             return model
     return _fit(fitter, d, init)
 
@@ -1487,10 +1526,14 @@ def _fit(
     d: _Data,
     init: Any = None,
     coarse: bool = True,
+    again: int = 3,
+    near: bool = False,
 ) -> EquivalenceModel:
     """The fit. Without ``coarse`` it searches from ``init`` alone, and
     not from the best of a coarse profile over ``k`` too, nor compares the
-    answer with ``k = 0``."""
+    answer with ``k = 0``. Where the proof of the answer meets a better one
+    it is searched from there, up to ``again`` times; ``near`` searches
+    from ``init`` alone, but for ``k = 0``."""
     from surpyval.univariate.parametric.fitters import (
         is_local_minimum,
         preconditioned_bfgs,
@@ -1498,9 +1541,11 @@ def _fit(
 
     dist = fitter.dist
     names = d.names
-    kept = _estimable(d)
+    kept, given = _estimable(d), d
     d = d.with_covariates(kept)
     _refuse_separated(d)
+    _equivalence_proof.refuse_one_age(fitter.name, dist, d)
+    _equivalence_proof.refuse_every_k(dist, d)
     n_dist, spread = len(dist.bounds), np.std(d.Z, axis=0)
     k_ref = d.k_ref()
     can_be_zero = (
@@ -1513,7 +1558,9 @@ def _fit(
     null = None
     if coarse:
         candidates, null = _coarse_profile(dist, d, k_ref, can_be_zero)
-    starts = [max(candidates, key=lambda t: t[0])] if coarse else []
+    starts = []
+    if coarse and not near:
+        starts = [max(candidates, key=lambda t: t[0])]
     if init is not None:
         init = np.asarray(init, dtype=float).ravel()
         wanted = [*fitter.parameter_names, *names]
@@ -1522,6 +1569,9 @@ def _fit(
                 f"init holds {len(wanted)} values, {wanted}; got "
                 f"{init.size}."
             )
+        if near:
+            # (a peak at k = 0 is found from next to it)
+            init[n_dist] = max(init[n_dist], 1e-6 * k_ref)
         if init[n_dist] > 0:
             at = np.append(init[:n_dist], init[n_dist + 1 :][kept])
             # (an aliased coefficient's nan is not among them)
@@ -1594,7 +1644,61 @@ def _fit(
             ):
                 maximum = "unverified"
 
-    a, b = d.clocks
+    gap = None
+    if not (fitted_anyway() or estimates_only_active()):
+        proof = _equivalence_proof.judge(
+            fitter.name, dist, d, theta[:n_dist], k_hat, theta[n_dist:]
+        )
+        if proof.refusal is not None:
+            # (a limit does better than any answer: an ordinary peak short
+            # of it is kept, and said to be no more than that)
+            if maximum in PASSED_CHECKS and proof.at_peak:
+                maximum = "local maximum"
+            elif proof.better is None or not again:
+                raise NoFiniteMaximumError(proof.refusal)
+        if proof.better is not None and maximum != "local maximum" and again:
+            start = np.zeros(n_dist + 1 + len(names))
+            start[: n_dist + 1] = proof.better[: n_dist + 1]
+            start[n_dist + 1 + kept] = proof.better[n_dist + 1 :]
+            from surpyval.univariate.regression._aliasing import (
+                collect_aliased,
+            )
+
+            with collect_aliased():
+                near = proof.refusal is not None
+                return _fit(fitter, given, start, coarse, again - 1, near)
+        if proof.gap is not None and maximum in PASSED_CHECKS:
+            maximum, gap = reached(True, proven=True), proof.gap
+
+    _say_maximum(maximum, k_hat, d.clocks)
+
+    model = EquivalenceModel()
+    model.dist = dist
+    fitted = np.concatenate([theta[:n_dist], [k_hat], theta[n_dist:]])
+    model.params = np.full(n_dist + 1 + len(names), np.nan)
+    estimated = np.append(np.arange(n_dist + 1), n_dist + 1 + kept)
+    model.params[estimated] = fitted
+    model.feature_names = names or None
+    model.clocks = d.clocks
+    model.data = d.to_arrays()
+    model._data = d
+    model.maximum, model.maximum_gap = maximum, gap
+    model._neg_ll = float(
+        -_log_lik(dist, d, list(theta[:n_dist]), k_hat, theta[n_dist:])
+    )
+    model._null_neg_ll = None if null is None else float(-null[0])
+    model._ic_n = None
+    model._covariance = _covariance(dist, d, fitted)
+    if kept.size < len(names) and model._covariance is not None:
+        whole = np.full((model.params.size,) * 2, np.nan)
+        whole[np.ix_(estimated, estimated)] = model._covariance
+        model._covariance = whole
+    return model
+
+
+def _say_maximum(maximum: str, k_hat: float, clocks: Any) -> None:
+    """The warning of what the fit's answer is not."""
+    a, b = clocks
     if maximum == "no finite maximum":
         warn_no_maximum(
             f"k, what one unit of {b} is worth in {a}, runs off towards "
@@ -1607,29 +1711,13 @@ def _fit(
         )
     elif maximum == "unverified":
         warn_unverified("The equivalent-scale fit")
-
-    model = EquivalenceModel()
-    model.dist = dist
-    fitted = np.concatenate([theta[:n_dist], [k_hat], theta[n_dist:]])
-    model.params = np.full(n_dist + 1 + len(names), np.nan)
-    estimated = np.append(np.arange(n_dist + 1), n_dist + 1 + kept)
-    model.params[estimated] = fitted
-    model.feature_names = names or None
-    model.clocks = d.clocks
-    model.data = d.to_arrays()
-    model._data = d
-    model.maximum = maximum
-    model._neg_ll = float(
-        -_log_lik(dist, d, list(theta[:n_dist]), k_hat, theta[n_dist:])
-    )
-    model._null_neg_ll = None if null is None else float(-null[0])
-    model._ic_n = None
-    model._covariance = _covariance(dist, d, fitted)
-    if kept.size < len(names) and model._covariance is not None:
-        whole = np.full((model.params.size,) * 2, np.nan)
-        whole[np.ix_(estimated, estimated)] = model._covariance
-        model._covariance = whole
-    return model
+    elif maximum == "local maximum":
+        warn_local_maximum(
+            f"the likelihood is higher still as k goes to infinity, where "
+            f"{b} alone explains the failures and {a} adds nothing",
+            "The answer is the best peak short of that",
+            f"compare it with the distribution fitted to {b} alone",
+        )
 
 
 def _refuse_separated(d: _Data) -> None:
@@ -2068,6 +2156,9 @@ class EquivalenceModel(InformationCriteriaMixin, SerialisableMixin):
     clocks: tuple
     data: Any
     maximum: str
+    #: The most the log-likelihood can be below its highest value, where
+    #: that is proven (``maximum`` is then ``"verified"``)
+    maximum_gap: float | None = None
     _covariance: Any
     _null_neg_ll: Any
     _neg_ll: Any
@@ -3103,7 +3194,7 @@ class EquivalenceModel(InformationCriteriaMixin, SerialisableMixin):
                 None if self._null_neg_ll is None else float(self._null_neg_ll)
             ),
             "ic_n": self._ic_sample_size_or_none(),
-            **maximum_entry(self.maximum),
+            **maximum_entry(self.maximum, self.maximum_gap),
         }
         if self._covariance is not None:
             out["covariance"] = np.asarray(self._covariance).tolist()
@@ -3152,6 +3243,7 @@ class EquivalenceModel(InformationCriteriaMixin, SerialisableMixin):
         out._null_neg_ll = None if null is None else float(null)
         out._ic_n = cls._restored_ic_n(model_dict)
         out.maximum = restored_maximum(model_dict)
+        out.maximum_gap = restored_gap(model_dict)
         out.data = None
         if model_dict.get("feature_names"):
             from surpyval.univariate.regression.regression_data import (

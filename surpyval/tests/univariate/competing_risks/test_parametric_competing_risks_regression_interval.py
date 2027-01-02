@@ -8,6 +8,7 @@ no window at all (the fit a cause at a time)."""
 
 import json
 import math
+from dataclasses import replace
 
 import numpy as np
 import numpy.testing as npt
@@ -22,9 +23,16 @@ from surpyval import (
     ParametricCompetingRisks,
     ParametricCompetingRisksRegression,
     Weibull,
+    WeibullAFT,
     WeibullPH,
     WeibullPO,
     life_models,
+)
+from surpyval.univariate.competing_risks.parametric import (
+    _interval_likelihood as without,
+)
+from surpyval.univariate.competing_risks.regression import (
+    _interval_likelihood as joint,
 )
 from surpyval.utils.no_maximum import NoFiniteMaximumError, fit_anyway
 
@@ -80,10 +88,9 @@ def mixed_rows(n=120, seed=7):
 
 def brute(theta, X, Z, e, c, n, tl):
     """The negative log-likelihood, a row at a time, each window's
-    integral by adaptive quadrature over the cumulative hazard of the row's
-    own cause. (Over the time the integrand is all but infinite at 0 where
-    that cause's shape is small, and the integral was 1e-3 off, or not, with
-    the last digits of the parameters.)"""
+    integral by adaptive quadrature: over the age, and in a window from 0
+    over the log of the cause's own cumulative hazard, as the integrand is
+    all but infinite at an age of 0 where a shape is small."""
     a, b = np.split(np.asarray(theta, dtype=float), 2)
     par = {"a": a, "b": b}
 
@@ -97,6 +104,24 @@ def brute(theta, X, Z, e, c, n, tl):
     def S(u, z):
         return math.exp(-H("a", u, z) - H("b", u, z))
 
+    def from_zero(k, hi, z):
+        other = "b" if k == "a" else "a"
+        alpha, beta, _, _ = par[k]
+        gamma, delta, _, _ = par[other]
+        at_1, other_at_1 = H(k, alpha, z), H(other, gamma, z)
+
+        def failing(v):
+            log_age = math.log(alpha) + (v - math.log(at_1)) / beta
+            beside = math.exp(delta * (log_age - math.log(gamma)))
+            return math.exp(v - math.exp(v) - other_at_1 * beside)
+
+        top = math.log(H(k, hi, z))
+        ends = [top - 50.0, top - 10.0, top - 3.0, top]
+        return sum(
+            quad(failing, a, b, epsabs=0, epsrel=1e-11, limit=200)[0]
+            for a, b in zip(ends[:-1], ends[1:])
+        )
+
     total = 0.0
     for (lo, hi), z, k, flag, m, entry in zip(X, Z, e, c, n, tl):
         lo = entry if flag == -1 else lo
@@ -106,13 +131,13 @@ def brute(theta, X, Z, e, c, n, tl):
             p = h(k, lo, z) * S(lo, z)
         elif k is None:
             p = S(lo, z) - S(hi, z)
+        elif lo == 0:
+            p = from_zero(k, hi, z)
         else:
-            alpha, beta, g0, g1 = par[k]
-            risk = math.exp(g0 * z[0] + g1 * z[1])
             p = quad(
-                lambda s: S(alpha * (s / risk) ** (1 / beta), z),
-                H(k, lo, z),
-                H(k, hi, z),
+                lambda u: h(k, u, z) * S(u, z),
+                lo,
+                hi,
                 epsabs=0,
                 epsrel=1e-11,
                 limit=200,
@@ -685,3 +710,104 @@ def test_a_cause_that_separates_is_said_to_have_no_maximum():
     with fit_anyway(), pytest.warns(UserWarning, match="b: "):
         model = Fit(X, Z, e, c=c)
     assert model.maximum == "no finite maximum"
+
+
+@pytest.mark.parametrize("family", ["PH", "AFT", "PO"])
+def test_failures_at_ages_too_small_for_a_number_are_counted(family):
+    # Issue 2382, with covariates: causes with shapes near 0 have many of
+    # their failures at ages below 1e-300, which were left out of a window
+    # from 0. At its covariates each cause is a life distribution, so the
+    # chances of the two add up to 1 - S(3), which needs no integral; for
+    # Weibull hazards each is that of the model without covariates too.
+    rng = np.random.default_rng(1)
+    fitter = {"PH": WeibullPH, "AFT": WeibullAFT, "PO": WeibullPO}[family]
+    Z = np.array([[-1.0], [0.0], [2.0]])
+    start = fitter.fit(rng.weibull(1.5, 40), rng.normal(size=(40, 1)))
+    causes = [replace(joint.Cause.of(k, start), center=None) for k in "ab"]
+    data = joint.JointRegression(
+        causes,
+        np.repeat([[0.0, 3.0]], 6, axis=0),
+        np.repeat(Z, 2, axis=0),
+        np.full(6, 2.0),
+        np.ones(6),
+        np.array(["a", "b"] * 3, dtype=object),
+        None,
+    )
+    params = [[10.0, 0.01, 0.3], [5.0, 0.004, -0.4]]
+    data.adapt(params)
+    got = [np.exp(np.asarray(data.log_windows(i, params))) for i in (0, 1)]
+    H = [
+        np.asarray(fitter.Hf(np.full(3, 3.0), Z, *p), dtype=float)
+        for p in params
+    ]
+    npt.assert_allclose(got[0] + got[1], -np.expm1(-H[0] - H[1]), rtol=1e-6)
+    if family == "PO":
+        return
+    for z, chances in zip(Z[:, 0], np.transpose(got)):
+        theta = []
+        for alpha, beta, gamma in params:
+            by = -gamma / beta if family == "PH" else -gamma
+            theta += [alpha * np.exp(by * z), beta]
+        plain = without.prepare(
+            ["a", "b"],
+            [Weibull, Weibull],
+            np.array([[0.0, 3.0]] * 2),
+            np.array([2, 2]),
+            np.ones(2),
+            np.array(["a", "b"], dtype=object),
+            np.array([[-np.inf, np.inf]] * 2),
+        )
+        plain.adapt(np.array(theta))
+        split = without.split(np.array(theta), plain.sizes)
+        right = [
+            without.window_probability(i, plain.rows[i], plain, split)[0]
+            for i in (0, 1)
+        ]
+        npt.assert_allclose(chances, right, rtol=1e-11)
+
+
+def test_a_law_that_spreads_out_without_end_keeps_its_chances():
+    # As without covariates: every node of b's window from 0 was at an age
+    # that rounds to 0.
+    rng = np.random.default_rng(1)
+    start = LogNormalAFT.fit(rng.weibull(1.5, 40), rng.normal(size=(40, 1)))
+    Z = np.array([[-1.0], [0.0], [2.0]])
+    data = joint.JointRegression(
+        [replace(joint.Cause.of(k, start), center=None) for k in "ab"],
+        np.repeat([[0.0, 3.0]], 6, axis=0),
+        np.repeat(Z, 2, axis=0),
+        np.full(6, 2.0),
+        np.ones(6),
+        np.array(["a", "b"] * 3, dtype=object),
+        None,
+    )
+    params = [[1.1, 0.5, 0.3], [2e6, 4e6, -0.4]]
+    data.adapt(params)
+    got = sum(np.exp(np.asarray(data.log_windows(i, params))) for i in (0, 1))
+    H = sum(
+        np.asarray(LogNormalAFT.Hf(np.full(3, 3.0), Z, *p), dtype=float)
+        for p in params
+    )
+    npt.assert_allclose(got, -np.expm1(-H), rtol=1e-9)
+
+
+def test_the_covariance_at_an_estimate_of_0():
+    # Two groups with the same windows: the coefficients are 0, by the
+    # processor 1e-17 or 0 itself, and with 0 for their unit the information
+    # was singular, which ended the fit in a LinAlgError
+    information = np.array([[50.0, 3.0, 0.0], [3.0, 2.0, 0.4], [0, 0.4, 1.0]])
+    right = np.linalg.inv(information)
+    for size in (0.7, 1e-17, 1e-160, 0.0):
+        found = joint._inverse_at(information, np.array([0.25, size, -size]))
+        npt.assert_allclose(found, right, rtol=1e-12)
+    model = Fit(
+        [[1, 2], [2, 3], [1, 2], [2, 3]],
+        [[0], [0], [1], [1]],
+        ["a", "b", "a", "b"],
+        c=[2, 2, 2, 2],
+        model=ExponentialPH,
+    )
+    for cause in ("a", "b"):
+        assert abs(model.models[cause].params[1]) < 1e-12
+        se = model.models[cause].standard_errors()
+        assert np.all(np.isfinite(se)) and np.all(se > 0)

@@ -482,6 +482,8 @@ def test_a_profile_is_read_without_more_hessians(monkeypatch, name):
     c = (rng.uniform(size=20) < 0.3).astype(int)
     Z = np.concatenate([np.ones(20), -np.ones(20)])[:, None]
     calls = _count_profiles(monkeypatch)
+    # (a Weibull is solved without a search, and reads no profile)
+    monkeypatch.setattr(skeleton, "_without_a_search", lambda *_: None)
     hessians = []
     full = skeleton.search_derivatives
 
@@ -932,6 +934,29 @@ def test_710_weibull_po_maximum_far_along_alpha_is_verified():
     assert model.neg_ll() == pytest.approx(109.298285, abs=1e-5)
 
 
+def test_a_flat_peak_on_a_ridge_is_told_from_a_run_off():
+    # Draw 241 on Python 3.11: the search stopped short of the maximum and
+    # said "no finite maximum"; Newton's method came to it from there, and was
+    # not believed, for the law close by has none. But the likelihood falls
+    # either side of it.
+    def ridge(along):
+        # (p[0] goes with p[1] on a ridge, and the height along it is given)
+        def f(p):
+            return along(p[1]) + 50.0 * (p[0] - 3.0 * p[1]) ** 2
+
+        return f
+
+    def falls(along, at):
+        fun = ridge(along)
+        x = np.array([3.0 * at, at])
+        res = OptimizeResult(x=x, fun=float(fun(x)))
+        return skeleton._falls_either_way(fun, res, [(1, 0)], 1.0)
+
+    assert falls(lambda u: 1e-5 * (u - 7.0) ** 2 + 100.0, 7.0)
+    assert not falls(lambda u: 100.0 + anp.exp(-u), 25.0)
+    assert not falls(lambda u: 100.0 + 0.0 * u, 7.0)
+
+
 def test_710_a_profile_rising_to_the_limit_is_a_run_off():
     # exp(0.1 u): the likelihood rises without bound as u runs to -inf,
     # b with it; c stays where it is.
@@ -947,6 +972,76 @@ def test_710_a_profile_rising_to_the_limit_is_a_run_off():
     )
     assert found.kind == "run-off"
     assert found.running == (0, 1)
+
+
+def test_2397_a_walk_ends_at_an_edge(monkeypatch):
+    # The profile rises to u = -40.3, and can be followed only in steps of
+    # less than a third of the way left to there: the walk came nearer for
+    # ever, in steps ever smaller. (The work is counted, not timed.)
+    calls = []
+    point = baseline_profile.profile_point
+
+    def followed(fun, guess, j, w, lost=None):
+        calls.append(w)
+        assert len(calls) < 200
+        if guess[0] - w > 0.3 * (guess[0] + 40.3):
+            return None
+        return point(fun, guess, j, w, lost)
+
+    monkeypatch.setattr(baseline_profile, "profile_point", followed)
+    found = baseline_profile.walk_profile(
+        lambda p: anp.exp(0.1 * p[0]) + (p[1] - 1.0) ** 2,
+        np.array([-15.0, 1.0]),
+        0,
+        one_sided=(0,),
+    )
+    assert found.kind == "run-off" and found.running == (0,)
+    # An edge that near says nothing (FEWEST_EFOLDS)
+    calls.clear()
+    found = baseline_profile.walk_profile(
+        lambda p: anp.exp(0.1 * p[0]) + (p[1] - 1.0) ** 2,
+        np.array([-35.0, 1.0]),
+        0,
+        one_sided=(0,),
+    )
+    assert found is None
+
+
+def test_2397_a_maximum_before_a_steep_fall_is_no_run_off():
+    # A slow rise to a maximum by u = -40.3 and a steep fall past it: from
+    # this start one step in four meets it, time after time. The profile is
+    # known to be lower farther out, so it does not rise all the way.
+    found = baseline_profile.walk_profile(
+        lambda p: 0.1 * p[0]
+        + anp.exp(anp.minimum(-1e6 * (p[0] + 40.3), 600.0)),
+        np.array([-29.8833]),
+        0,
+        one_sided=(0,),
+    )
+    assert found is None or found.kind == "interior"
+
+
+def test_2397_a_maximum_past_the_most_points_is_no_run_off(monkeypatch):
+    # Followed in steps of half an e-fold at most, with a maximum at -150:
+    # where the points are used up nothing is said
+    calls = []
+    point = baseline_profile.profile_point
+
+    def followed(fun, guess, j, w, lost=None):
+        calls.append(w)
+        if abs(guess[0] - w) > 0.5:
+            return None
+        return point(fun, guess, j, w, lost)
+
+    monkeypatch.setattr(baseline_profile, "profile_point", followed)
+    found = baseline_profile.walk_profile(
+        lambda p: 1e-4 * (p[0] + 150.0) ** 2,
+        np.array([-15.0]),
+        0,
+        one_sided=(0,),
+    )
+    assert found is None
+    assert len(calls) < 10 * baseline_profile.MOST_POINTS
 
 
 def test_710_a_profile_with_a_maximum_is_finished_there():
@@ -1362,3 +1457,261 @@ def test_what_runs_off_in_the_law_is_named(maximum):
 def test_data_proven_to_have_none_are_said_to():
     with pytest.warns(UserWarning, match="No finite maximum: these data are"):
         skeleton.say_verdict(_verdict("no finite maximum", 50.0))
+
+
+#: One group watched from the start, and one taken over at 10, of which nine
+#: failed at 11 and one at 1000. The second is fitted better the smaller its
+#: scale, and the first is not: the coefficient has to run off.
+ONE_LATE = {
+    "x": [3, 5, 6, 7.5, 8, 9, 11, 12.5, 14, 20] + [11] * 9 + [1000],
+    "Z": np.repeat([0.0, 1.0], 10)[:, None],
+    "tl": np.repeat([0.0, 10.0], 10),
+}
+#: Both groups taken over, at 10 and at 20, with ages in the same ratios to
+#: those: as the baseline's scale goes to 0 any coefficient will do.
+BOTH_LATE = {
+    "x": [11] * 9 + [1000] + [22] * 9 + [2000],
+    "Z": np.repeat([0.0, 1.0], 10)[:, None],
+    "tl": np.repeat([10.0, 20.0], 10),
+}
+
+
+@pytest.mark.parametrize("running", [False, True])
+def test_no_survivors_are_named_where_every_unit_failed(running):
+    """What runs off comes of the late entry, and the warning blamed a
+    covariate that separates the failures from survivors, of which there are
+    none."""
+    with pytest.warns(UserWarning, match="No finite maximum") as caught:
+        model = sp.PO(sp.LogLogistic).fit(**ONE_LATE)
+    assert model.maximum == "no finite maximum"
+    said = str(caught[0].message)
+    assert "coefficient(s) [0]" in said and "survivors" not in said
+    # (as the refusal for a baseline that cannot be moved to Z = 0)
+    data = sp.SurpyvalData([1.0, 2.0], c=[0, int(running)])
+    clause = skeleton._runaway_clause(
+        [0], (), "Weibull", survivors=skeleton.has_survivors(data)
+    )
+    assert ("survivors" in clause[0]) == running
+
+
+@pytest.mark.parametrize("ours", [True, False])
+def test_a_run_off_of_the_users_own_model_is_a_plain_error(ours):
+    """What a search saw is no theorem about a law of the user's own."""
+    far = skeleton.Centring(np.array([1e3]), 2, lambda p, s: [np.inf, p[1]])
+    with pytest.raises(ValueError, match="No finite maximum: the search") as e:
+        far.finish(
+            np.array([1.0, 1e15, 2.0]),
+            0.0,
+            lambda *_: 0.0,
+            ((0, None), (0, None)),
+            baseline=("beta",),
+            ours=ours,
+        )
+    assert (type(e.value) is NoFiniteMaximumError) is ours
+    assert (type(e.value) is ValueError) is not ours
+
+
+@pytest.mark.parametrize("family", ["additive", "distributional", "frailty"])
+def test_no_family_names_survivors_where_there_are_none(family):
+    """As for the hazards and lives above: the sentence is chosen in one
+    place, from the data that each family fitted."""
+    if family == "additive":
+        # (one group known only to have failed by its first inspection)
+        fit, data = sp.LogNormalAH.fit, {
+            "x": [[0, 1], [0, 2], [0, 3], [4, 5], [6, 7], [7, 9]],
+            "Z": np.array([1.0, 1, 1, 0, 0, 0])[:, None],
+        }
+    elif family == "distributional":
+        fit, data = sp.Distributional(sp.LogLogistic).fit, ONE_LATE
+    else:
+        pairs = np.arange(20) // 2
+        fit, data = sp.LogNormalFrailty.fit, {**BOTH_LATE, "groups": pairs}
+    with pytest.warns(UserWarning, match="No finite maximum") as caught:
+        model = fit(**data)
+    assert model.maximum == "no finite maximum"
+    said = " ".join(str(w.message) for w in caught)
+    assert "coefficient(s) [" in said and "survivors" not in said
+
+
+@pytest.mark.parametrize(
+    "fitter",
+    [
+        sp.PO(sp.LogLogistic),
+        sp.AFT(sp.LogLogistic),
+        sp.PH(sp.LogNormal),
+        sp.Distributional(sp.LogNormal),
+    ],
+    ids=lambda fitter: fitter._repr_name(),
+)
+def test_a_coefficient_that_need_not_run_off_is_not_named(fitter):
+    """The likelihood goes to its limit with the baseline, whatever the
+    coefficient is. Its profile is level, so that rounding, another on each
+    processor, decided whether the warning named it too."""
+    with pytest.warns(UserWarning, match="No finite maximum") as caught:
+        model = fitter.fit(**BOTH_LATE)
+    assert model.maximum == "no finite maximum"
+    said = " ".join(str(w.message) for w in caught)
+    first = fitter.dist.parameter_names[0]
+    assert f"{first} (" in said and "coefficient(s)" not in said
+    assert "survivors" not in said
+
+
+@pytest.mark.parametrize("order", [[0, 1], [1, 0]])
+def test_of_two_that_can_stand_in_for_each_other_both_are_named(order):
+    """Neither covariate is 0 for any of the units still running: either
+    coefficient can run off with the other held. Held one after the other,
+    the later alone was named, whichever that was."""
+    Z = np.column_stack(
+        [np.repeat([0.0, 1.0], [5, 4]), np.r_[np.zeros(5), 2.0, 1, 2, 1]]
+    )[:, order]
+    x = [4.0, 5.5, 7.0, 8.0, 10.0, 6.0, 6.0, 6.0, 6.0]
+    with fit_anyway(), warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = sp.LogNormalAFT.fit(x, Z=Z, c=[0] * 5 + [1] * 4)
+    assert model.maximum == "no finite maximum"
+    assert model._runaway == {2: -np.inf, 3: -np.inf}
+
+
+@pytest.mark.parametrize(
+    "limits, named",
+    [
+        # Either of the first two takes it there; the third need not
+        (lambda b: b[0] + b[1], [0, 1]),
+        # The first has to, and one of the other two
+        (lambda b: anp.minimum(b[0], b[1] + b[2]), [0, 1, 2]),
+        # The first alone
+        (lambda b: b[0], [0]),
+        # None: the baseline does it
+        (lambda b: 0.0 * b[0] + 40.0, []),
+        # Any two of the three
+        (
+            lambda b: anp.minimum(
+                b[0] + b[1], anp.minimum(b[1] + b[2], b[0] + b[2])
+            ),
+            [0, 1, 2],
+        ),
+    ],
+)
+@pytest.mark.parametrize("order", [[0, 1, 2], [2, 0, 1], [2, 1, 0]])
+def test_which_are_named_does_not_depend_on_their_order(limits, named, order):
+    def fun(p):
+        return anp.exp(-limits(p[1:][anp.argsort(np.array(order))]))
+
+    at = np.full(4, 30.0)
+    res = OptimizeResult(x=at, fun=float(fun(at)))
+    seen = skeleton.SearchVerdict(
+        res, "no finite maximum", None, [0, 1, 2], ("alpha",)
+    )
+    coefs = [(1, 0), (2, 1), (3, 2)]
+    got = skeleton._only_needed(fun, seen, coefs, np.zeros(4), 1.0, 1.0)
+    assert sorted(order[k] for k in got.runaway) == named
+
+
+def test_units_that_idled_before_they_failed_are_no_survivors():
+    """Eight units, idle for a while (z = 1) and then run until each failed.
+    Idling did not age them, so its coefficient runs off; the rows that end
+    with a unit still whole are stretches of a life, and not survivors."""
+    idle = np.array([3, 40, 11, 90, 25, 60, 7, 130])
+    ran = np.array([5, 9, 7, 12, 8, 6, 10, 11])
+    with pytest.warns(UserWarning, match="No finite maximum") as caught:
+        sp.WeibullAFT.fit_tvc(
+            i=np.repeat(np.arange(8), 2),
+            xl=np.c_[0 * idle, idle].ravel(),
+            xr=np.c_[idle, idle + ran].ravel(),
+            c=np.tile([1, 0], 8),
+            Z=np.tile([1.0, 0.0], 8)[:, None],
+        )
+    said = str(caught[0].message)
+    assert "coefficient(s) [0] grow without bound" in said
+    assert "survivors" not in said
+
+
+def test_a_walk_ends_where_its_profile_has_levelled_off(monkeypatch):
+    # The profile of sigma rises to its limit and stays there, to the last
+    # place. The walk went on to where sigma^2 is no number, 1,460 looks at
+    # the derivatives in all and over two minutes, and took a false point at
+    # that edge for the end of the rise: the fit said "unverified"
+    # fmt: off
+    x = [12.99, 9.144, 8.277, 8.36, 6.006, 3.798, 6.917, 5.874, 6.896, 7.833,
+         4.328, 6.512, 8.374, 3.094, 16.7, 11.98, 8.571, 5.725, 6.255, 10.22,
+         3.655, 15.54, 7.33, 21.51]
+    Z = [-0.279, -1.198, -0.496, 0.611, 0.364, -0.483, -0.083, 0.281, 0.607,
+         -0.707, -0.449, 0.304, -1.023, 0.68, -0.853, 0.829, -1.236, -0.483,
+         0.225, 0.052, 1.328, -1.335, 0.651, 0.882]
+    # fmt: on
+    looks = []
+    known = baseline_profile.filled_derivatives
+
+    def counted(*args, **kwargs):
+        looks.append(1)
+        return known(*args, **kwargs)
+
+    monkeypatch.setattr(baseline_profile, "filled_derivatives", counted)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = sp.LogNormalAFT.fit(
+            x, Z=np.array(Z)[:, None], c=[1, -1, -1, -1] * 6, tl=0.4
+        )
+    assert model.maximum == "no finite maximum"
+    assert 0 < len(looks) < 400
+
+
+def test_a_walk_ends_on_a_level_that_only_rounding_moves(monkeypatch):
+    # The profile of alpha is level from 1e103 on, but for the rounding of the
+    # terms of the log-likelihood, 1e-12: the walk took that for a rise and
+    # for a fall in turn, with ever shorter steps, 332 looks in all
+    # fmt: off
+    x = [5510, 9830, 11400, 10800, 4490, 4200, 5640, 4240, 17200, 9910, 13100,
+         13900, 17600, 19800, 8840, 8540, 12000, 11000, 5920, 6330, 4390,
+         13700, 9640, 13300]
+    Z = [-0.844, 1.76, 1.78, 1.18, -1.24, 0.458, -1.93, 0.384, -1.01, -0.344,
+         0.521, 1.26, -0.725, 0.042, -1.55, 1.19, 0.261, -0.189, 0.356, 1.64,
+         0.394, -0.0645, 0.696, 0.854]
+    tl = [400, 800, 1000, 900, 300, 300, 400, 300, 1600, 800, 1200, 1200, 1600,
+          1800, 700, 700, 1000, 900, 400, 500, 300, 1200, 800, 1200]
+    tr = [13300, 19900, 25500, 24900, 15500, 14100, 19100, 16000, 44400, 22900,
+          27400, 29200, 28300, 30200, 23000, 21400, 21800, 32300, 12200, 18400,
+          12800, 26900, 21400, 35300]
+    # fmt: on
+    looks = []
+    known = baseline_profile.filled_derivatives
+
+    def counted(*args, **kwargs):
+        looks.append(1)
+        return known(*args, **kwargs)
+
+    monkeypatch.setattr(baseline_profile, "filled_derivatives", counted)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = sp.WeibullPH.fit(
+            x, Z=np.array(Z)[:, None], c=[1, -1, -1, -1] * 6, tl=tl, tr=tr
+        )
+    assert model.maximum == "no finite maximum"
+    assert 0 < len(looks) < 200
+
+
+@pytest.mark.parametrize(
+    "of, kind",
+    [
+        # at the limit, to the last place, where the walk starts
+        (lambda w: anp.exp(0.1 * w), "run-off"),
+        # a peak there, however far out
+        (lambda w: 1e-3 * (w + 470.0) ** 2, "interior"),
+        # level outwards, but better on the way back
+        (lambda w: 1e-3 / (1.0 + anp.exp(10.0 * (w + 465.0))), None),
+        # level all along: the data say nothing of the parameter
+        (lambda w: 0.0 * w, None),
+    ],
+)
+def test_a_walk_that_starts_on_the_level(of, kind):
+    # A search can stop so far out that no rise is left to see. The walk said
+    # nothing of it, and the fit passed for one at a maximum
+    def fun(v):
+        return 13.0 + of(v[0]) + (v[1] - 1.0) ** 2
+
+    said = baseline_profile.walk_profile(fun, [-470.0, 1.0], 0, (0,))
+    if kind is None:
+        assert said is None or said.kind != "run-off"
+    else:
+        assert said.kind == kind
+        assert said.running == ((0,) if kind == "run-off" else ())

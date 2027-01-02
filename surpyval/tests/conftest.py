@@ -260,3 +260,13 @@ def pytest_terminal_summary(terminalreporter):
         terminalreporter.section("pooled calibration coverage")
         for line in lines:
             terminalreporter.write_line(line)
+
+
+@pytest.fixture
+def searched_for(monkeypatch):
+    """The likelihood-ratio bounds of every model by the searches: a test of
+    them, on a model whose bounds are otherwise solved directly
+    (``surpyval.univariate._direct_lr``)."""
+    from surpyval.univariate import _direct_lr
+
+    monkeypatch.setattr(_direct_lr, "_LEAST_CRIT", float("inf"))

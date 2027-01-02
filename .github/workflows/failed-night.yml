@@ -1,0 +1,69 @@
+name: failed night
+
+# Tells of a nightly run (actions.yml on the schedule) that did not pass, in
+# an issue: one, with a comment for each further night while it is open
+# (#2528; the maintainer's decision of 28 December 2026). The text and its
+# tests: ci/report_failed_night.py, surpyval/tests/test_failed_night.py.
+#
+# A workflow of its own, not a job of actions.yml: such a job would be skipped
+# on the release run, and publish.yml asks a pass of every job of that run.
+# GitHub starts it when a run of actions.yml has ended, and, as with the
+# schedule, from the default branch's copy: it works from the release that
+# brings it to ``main``.
+#
+# It goes on for a scheduled run of this repository that failed or was
+# stopped. A job that runs into its time limit has the conclusion
+# "cancelled", and so has its run if no other job failed (the night of 26
+# December 2026); a run stopped by hand looks the same, so that is told of
+# too, and the text says that it may be either. A night that a newer one
+# replaced before it began is "cancelled" with no job, and the script then
+# tells nothing; one that has begun is never replaced (``concurrency`` in
+# actions.yml).
+#
+# It checks out the default branch, never the commit that was tested, runs no
+# code of the package and takes no artifact: the names of the tests come from
+# the jobs' logs, and reach ``gh`` in a file.
+#
+# By hand (Actions -> failed night -> Run workflow, with the number of a run
+# from its address) it tells of that night: to try it, or for one it missed. The
+# script refuses a run that is not a scheduled one of the tests.
+on:
+  workflow_run:
+    workflows: [actions]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      run:
+        description: "The number of the nightly run to tell of, from its address"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+  issues: write
+
+jobs:
+  tell:
+    if: >-
+      github.repository == 'derrynknife/SurPyval'
+      && (github.event_name == 'workflow_dispatch'
+      || (github.event.workflow_run.event == 'schedule'
+      && github.event.workflow_run.head_repository.full_name
+      == github.repository
+      && contains(fromJSON('["failure", "timed_out", "cancelled"]'),
+      github.event.workflow_run.conclusion)))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          sparse-checkout: ci
+          persist-credentials: false
+
+      - name: Open an issue, or add to the open one
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_TO_TELL_OF: ${{ inputs.run || github.event.workflow_run.id }}
+        run: python3 ci/report_failed_night.py

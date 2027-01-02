@@ -18,6 +18,16 @@ from surpyval.utils.surpyval_data import accepts_surpyval_data
 from surpyval.utils.units import takes_unit
 
 
+def _algorithm_of_refits(asked: str, ran: str, t: npt.NDArray) -> str:
+    """The algorithm that a resample of a Turnbull fit is fitted by: the one
+    that the fit ``ran``. Of data with windows it ran the one for data
+    without where only rows that say nothing have them; a resample then
+    chooses for itself, as was ``asked``."""
+    if asked == "auto" and ran == "EMICM" and np.isfinite(t).any():
+        return asked
+    return ran
+
+
 @refuses_fit_bayes(
     "A non-parametric estimate",
     STEP_FUNCTION,
@@ -52,7 +62,25 @@ class NonParametricFitter(FitterRepr, UnivariateDataFrameMixin):
             out.H = 0.0 - np.log(out.R)
 
         out.greenwood = self._compute_var(estimator, r, d)
+        self._say_what_it_reached(out)
         return out
+
+    def _say_what_it_reached(self, out: NonParametric) -> None:
+        """The ``maximum`` of an exact estimate: that of Kaplan and Meier is
+        the most likely distribution there is, but where it reaches 0 before
+        a later unit enters (the argument is in ``_npmle_proof``). The
+        others' curves do not maximise a likelihood."""
+        if self.how != "Kaplan-Meier":
+            return
+        from surpyval.univariate.nonparametric._npmle_proof import (
+            warn_ends_before_an_entry,
+        )
+
+        name = "Kaplan-Meier estimate"
+        if warn_ends_before_an_entry(out.r, out.d, out.x, name):
+            out.maximum = "no finite maximum"
+        else:
+            out.maximum, out.maximum_gap = "verified", 0.0
 
     def _compute_var(
         self, estimator: str, r: npt.ArrayLike, d: npt.ArrayLike
@@ -239,7 +267,11 @@ class NonParametricFitter(FitterRepr, UnivariateDataFrameMixin):
             weighted one, and its variance (behind ``cb``,
             ``quantile_cb``, ``rmst`` and ``mean_cb``) the robust,
             infinitesimal-jackknife variance (R's ``survfit(...,
-            weights = w, robust = TRUE)``); ``band`` and
+            weights = w, robust = TRUE)``). From the first failure of a
+            unit with more than half of the weight at risk on, as at late
+            ages, the bounds are mostly wider than R's, which are too narrow
+            there: such a failure has the variance of its count, as in a
+            fit without weights (:doc:`/Weighted Data`). ``band`` and
             ``cb(method='bootstrap')`` refuse. A ``Turnbull`` fit is the
             weighted NPMLE (each row counting ``n w`` in the EM; R's
             ``icenReg::ic_np(..., weights = w)``), which has no variance
@@ -273,7 +305,11 @@ class NonParametricFitter(FitterRepr, UnivariateDataFrameMixin):
             or right truncated observations and the estimator is not
             ``Turnbull``, if a ``Turnbull`` fit is given an unknown
             ``turnbull_estimator``, if an exactly observed value is
-            infinite, or if ``set_lower_limit`` is not below the data.
+            infinite, or if ``set_lower_limit`` is not below the data. A
+            :class:`~surpyval.utils.no_maximum.NoFiniteMaximumError`, which is
+            a ``ValueError``, if the data of a ``Turnbull`` fit are truncated
+            and have no best curve: some unit failed, or may have failed, when
+            no other was being watched that is known to have lived on, say.
 
         Examples
         --------
@@ -375,16 +411,6 @@ class NonParametricFitter(FitterRepr, UnivariateDataFrameMixin):
             # resample with the settings this fit used, not the defaults.
             data["tol"] = tol
             data["max_iter"] = max_iter
-            # "auto" kept as the algorithm it chose, which a resample
-            # (with the same truncation) would choose too
-            from surpyval.univariate.nonparametric.turnbull import (
-                resolve_turnbull_algorithm,
-            )
-
-            turnbull_algorithm = resolve_turnbull_algorithm(
-                turnbull_algorithm, t
-            )
-            data["algorithm"] = turnbull_algorithm
             out = NonParametric()
             t_obj = self._fit(
                 x,
@@ -396,12 +422,15 @@ class NonParametricFitter(FitterRepr, UnivariateDataFrameMixin):
                 max_iter,
                 turnbull_algorithm,
             )
+            data["algorithm"] = _algorithm_of_refits(
+                turnbull_algorithm, t_obj["turnbull_algorithm"], t
+            )
 
-            # Truncated fits supply a separate observed-information ladder
-            # for the variance (the estimation ladder's ghost events would
-            # understate it); untruncated fits use the estimation ladder.
-            var_r = t_obj.pop("var_r", t_obj["r"])
-            var_d = t_obj.pop("var_d", t_obj["d"])
+            # The variance has a ladder of its own, of the observed counts:
+            # the estimation ladder's ghost events, and the units still
+            # running that it shares out as later failures, would
+            # understate it.
+            var_r, var_d = t_obj.pop("var_r"), t_obj.pop("var_d")
             out.greenwood = self._compute_var(turnbull_estimator, var_r, var_d)
             for k, v in t_obj.items():
                 setattr(out, k, v)
@@ -534,6 +563,7 @@ class NonParametricFitter(FitterRepr, UnivariateDataFrameMixin):
         out.greenwood = var
         out.weighted = True
         out.effective_n = effective_sample_size(n, data.w)
+        self._say_what_it_reached(out)
         return out
 
     def _fit_weighted_turnbull(
@@ -560,7 +590,6 @@ class NonParametricFitter(FitterRepr, UnivariateDataFrameMixin):
         from surpyval.univariate.nonparametric.turnbull import (
             check_turnbull_algorithm,
             check_turnbull_estimator,
-            resolve_turnbull_algorithm,
         )
         from surpyval.utils.surpyval_data import SurpyvalData
         from surpyval.utils.weights import (
@@ -583,7 +612,6 @@ class NonParametricFitter(FitterRepr, UnivariateDataFrameMixin):
                 "censored (c=1)."
             )
         warn_if_few_effective(n, data.w)
-        turnbull_algorithm = resolve_turnbull_algorithm(turnbull_algorithm, t)
         fitted = self._fit(
             x,
             c,
@@ -613,7 +641,9 @@ class NonParametricFitter(FitterRepr, UnivariateDataFrameMixin):
             "estimator": turnbull_estimator,
             "tol": tol,
             "max_iter": max_iter,
-            "algorithm": turnbull_algorithm,
+            "algorithm": _algorithm_of_refits(
+                turnbull_algorithm, fitted["turnbull_algorithm"], t
+            ),
         }
         return out
 

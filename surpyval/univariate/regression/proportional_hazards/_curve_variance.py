@@ -17,7 +17,9 @@ each multiplied by ``e^{2 beta'(z - c)}``. It is what R's
 ``coxsurv.fit``). Each row of the data counts ``n w`` in every sum (``w``
 the case weights of a weighted fit, 1 otherwise); the covariance is the
 fit's own (the robust one for a weighted fit, as R's ``survfit`` uses
-``fit$var``).
+``fit$var``). For a fit with weights only ``A`` and ``B`` of these are
+used: a weight is no count, and the baseline's variance and its covariance
+with the coefficients are those of ``_weighted_curve``.
 
 :func:`curve_components` returns, at each event time, the running sums
 ``A`` (the baseline cumulative hazard), ``V`` (the baseline's variance)

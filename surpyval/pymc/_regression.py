@@ -110,7 +110,20 @@ def accelerated_failure_time(base: Family) -> Family:
         *b, lp = p
         return base.centre(pt, *b) / pt.exp(lp)
 
-    return Family(log_df, log_sf, log_ff, centre)
+    tails = base.log_tails
+
+    def log_tails(pt: Any, x: Any, *p: Any) -> Any:
+        assert tails is not None
+        *b, lp = p
+        return tails(pt, pt.exp(lp) * x, *b)
+
+    return Family(
+        log_df,
+        log_sf,
+        log_ff,
+        centre,
+        log_tails=None if tails is None else log_tails,
+    )
 
 
 def _coefficients(

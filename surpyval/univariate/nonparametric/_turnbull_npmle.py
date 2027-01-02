@@ -125,15 +125,37 @@ checked: an atom ``a`` that every window containing it also has in its
 support (mass at ``a`` raises every ratio it enters and lowers none), inside
 the support of an observation whose window minus support contains some
 other observation's whole support (so that ratio is below 1 at every
-admissible ``p``); adding mass at ``a`` then always helps. Remaining blocks
-are reported as "undetermined".
+admissible ``p``); adding mass at ``a`` then always helps (Theorem 27 of
+``docs/proofs/nonparametric.rst``). The fit then leaves
+out the rows and pieces that decide nothing, which can leave one of the cases
+above (``_npmle_proof.simplify`` and ``settle``: about a quarter of the random
+small structures that got here). What remains is reported as
+"undetermined".
 
-What is not claimed: "exists" rules out a free relative scale between
-parts of the data, the non-uniqueness these arguments are about. It does
-not rule out the usual Turnbull ambiguity of where inside a piece the mass
-sits (the ``R_upper`` and ``R_lower`` range), nor a ridge of maxima with
-the same likelihood, which interval-censored data can have (Gentleman and
-Geyer, 1994) and two of the 176 "exists" samples below did.
+A fit says "not unique" as well where these arguments give "exists" and what
+is left, when the rows and pieces that decide nothing are left out, comes in
+groups that no window joins (``_other_bests``).
+
+Nor do these arguments see a *ridge* of maxima with the same likelihood, where
+the data fix only how some parts of the curve compare. Two of the 176 "exists"
+samples below have one. The counts can decide whether there is one, so that it
+is looked for at the maximum, when the EM has run
+(``_other_bests.at_the_best``, which has the argument): the verdict of the fit,
+``model.npmle``, is then "not unique" too. With windows open on one side that
+settles it for all data. With windows closed on both sides and censored rows
+it can stay open, and the fit says "undetermined". (Without truncation there
+is no ridge: the masses of the innermost intervals are the same at every
+maximum, ``_npmle_proof``.) ``model.maximum_check()`` says it as well, of a fit
+with ``turnbull_estimator="Kaplan-Meier"``: the curves of the other two
+estimators are worked out from the best one and do not maximise the likelihood
+themselves, so that it has nothing to check in them and refuses. Their
+``npmle`` is that of the best curve that they come from.
+
+What is not claimed: "exists" does not rule out the usual Turnbull ambiguity of
+where inside a piece the mass sits (the ``R_upper`` and ``R_lower`` range).
+Nor does it say that a peak is the highest: with censored
+rows whose windows are closed on both sides there can be two (the same
+module, which proves the fit to be the maximum in the other cases).
 
 Verification
 ------------

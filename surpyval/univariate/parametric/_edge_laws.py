@@ -43,6 +43,7 @@ fail at one age or never (:func:`one_step`).
 from __future__ import annotations
 
 from collections.abc import Callable
+from fractions import Fraction
 from typing import TYPE_CHECKING, Any, NamedTuple
 
 import numpy as np
@@ -63,15 +64,19 @@ class Edge(NamedTuple):
     """A family's simpler law fitted to the rows."""
 
     log_likelihood: float
-    #: Whether the family's likelihood rises from it
-    rises: bool
+    #: Whether the family's likelihood rises from it; ``None`` where that is
+    #: within rounding, and only a "no" refuses the data
+    rises: bool | None
     #: The one number of the simpler law
     value: float
 
 
-def _rises(terms: npt.NDArray) -> bool:
-    """Whether the terms of a slope sum to more than rounding."""
-    return bool(np.sum(terms) > _NO_SLOPE * np.sum(np.abs(terms)))
+def _rises(terms: npt.NDArray) -> bool | None:
+    """Whether the terms of a slope sum to more than 0; ``None`` where the
+    sum is within rounding of it. (Terms that cancel are no proof of 0: they
+    are rounded.)"""
+    total, rounding = np.sum(terms), _NO_SLOPE * np.sum(np.abs(terms))
+    return None if abs(total) <= rounding else bool(total > 0)
 
 
 def _peak(slope: Callable[[float], float], start: float) -> float:
@@ -204,9 +209,10 @@ def half_fail_at_once(rows: Ranges) -> Edge:
     return edge._replace(log_likelihood=float(edge[0] - jacobian))
 
 
-def infinite_mean(rows: Ranges) -> Edge:
+def infinite_mean(rows: Ranges, h: "float | None" = None) -> Edge:
     """The InverseGaussian with an infinite mean, ``F(x) = 2 Phi(-h /
-    sqrt(x))``; ``value`` is ``h``, the root of ``lam``."""
+    sqrt(x))``; ``value`` is ``h``, the root of ``lam``: the best one, or
+    the one given."""
     r = _by_kind(rows)
     log_2 = np.log(2.0)
 
@@ -241,25 +247,54 @@ def infinite_mean(rows: Ranges) -> Edge:
                 )
             )
 
-    h = _peak(slope, _middle(rows) ** 0.5)
-    with np.errstate(all="ignore"):
-        ll = (
-            np.sum(
-                r.n_exact
-                * (
-                    np.log(h)
-                    - h * h / (2 * r.exact)
-                    - 0.5 * _LOG_2PI
-                    - 1.5 * np.log(r.exact)
+    def height(h: float) -> float:
+        with np.errstate(all="ignore"):
+            return float(
+                np.sum(
+                    r.n_exact
+                    * (
+                        np.log(h)
+                        - h * h / (2 * r.exact)
+                        - 0.5 * _LOG_2PI
+                        - 1.5 * np.log(r.exact)
+                    )
+                )
+                + np.sum(r.n_left * log_ff(r.left, h))
+                + np.sum(r.n_right * log_sf(r.right, h))
+                + np.sum(
+                    r.n_between * _log_diff(log_ff(r.hi, h), log_ff(r.lo, h))
                 )
             )
-            + np.sum(r.n_left * log_ff(r.left, h))
-            + np.sum(r.n_right * log_sf(r.right, h))
-            + np.sum(r.n_between * _log_diff(log_ff(r.hi, h), log_ff(r.lo, h)))
-        )
+
+    if h is None:
+        h = _peak(slope, _middle(rows) ** 0.5)
+        ll = _concave_top(height, slope, h)
+    else:
+        ll = height(h)
+    with np.errstate(all="ignore"):
         failed = np.concatenate([r.n_exact, r.n_left, r.n_between])
         running = r.n_right * np.exp(log_ff(r.right, h) - log_sf(r.right, h))
-    return Edge(float(ll), _rises(np.concatenate([failed, -running])), h)
+    return Edge(ll, _rises(np.concatenate([failed, -running])), h)
+
+
+def _concave_top(
+    height: Callable[[float], float], slope: Callable[[float], float], h: float
+) -> float:
+    """The most that ``height``, concave in ``log h``, can be, by where its
+    tangents on the two sides of its peak at ``h`` cross; ``height(h)`` where
+    those do not enclose one. (An age of the law is ``h^2 / Z^2``, and
+    ``log Z^2`` has a log-concave density:
+    docs/proofs/gamma_beta_gompertz.rst, Theorem 4.)"""
+    best = height(h)
+    for step in (1e-6, 1e-4, 1e-2):
+        low, high = h * np.exp(-step), h * np.exp(step)
+        up, down = low * slope(low), -high * slope(high)
+        if up > 0 and down > 0:
+            # (the higher end of either tangent, over the 2 steps between)
+            left, right = height(low), height(high)
+            share = (right - left + 2 * step * down) / (up + down)
+            return float(max(best, left + up * min(max(share, 0), 2 * step)))
+    return best
 
 
 def _middle(rows: Ranges) -> float:
@@ -410,7 +445,7 @@ def rises_from_one_or_never(rows: Ranges) -> bool:
 
 #: The families that can gather at any one age, and those that can flatten
 #: towards the same chance of failure at every age, by the fitter's class
-_GATHER = frozenset(
+GATHER = frozenset(
     {
         "Weibull_",
         "LogNormal_",
@@ -430,7 +465,7 @@ _GATHER = frozenset(
         "InverseGaussian_",
     }
 )
-_FLATTEN = (_GATHER - {"BirnbaumSaunders_", "InverseGaussian_"}) | {
+_FLATTEN = (GATHER - {"BirnbaumSaunders_", "InverseGaussian_"}) | {
     "NegativeBinomial_",
     "BetaGeometric_",
 }
@@ -486,7 +521,7 @@ def least_squares_limit(
     if x.size == 0:
         return None
     found: list[tuple[float, str]] = []
-    if name in _GATHER:
+    if name in GATHER:
         for at in np.unique(x):
             here = ff[x == at]
             squares = (
@@ -543,15 +578,15 @@ class Step(NamedTuple):
     after: float
     #: How many ages the rows have
     ages: int
-    #: Whether no law of any kind, rising or not, has a higher likelihood
+    #: Whether no law of any kind, rising or not, has a higher likelihood:
+    #: exactly, or by far more than rounding (:func:`_unbeaten`)
     unbeaten: bool
 
 
-def _two_shares(
-    a: float, b: float, c: float, d: float, e: float
-) -> tuple[float, float]:
+def _two_shares(a: Any, b: Any, c: Any, d: Any, e: Any) -> tuple[Any, Any]:
     """``v`` and ``w``, ``0 <= v <= w <= 1``, at the highest point of
-    ``v^a (w - v)^b w^c (1 - v)^d (1 - w)^e``, with ``a > 0``."""
+    ``v^a (w - v)^b w^c (1 - v)^d (1 - w)^e``, with ``a > 0``. (Exact, of
+    fractions, where ``b`` is 0.)"""
     if b == 0:
         v = a / (a + d)
         w = c / (c + e) if c + e > 0 else v
@@ -573,6 +608,33 @@ def _two_shares(
 
     w = optimize.brentq(slope, 1e-300, 1.0 - 2.0**-53, xtol=1e-15)
     return part(w) * w, w
+
+
+def _unbeaten(
+    slopes: npt.NDArray,
+    total: float,
+    least: float,
+    held: "set[int]",
+    exactly: "Callable[[int], Any] | None",
+) -> bool:
+    """Whether no law of any kind is more likely than the best with one
+    step: whether no mass between two ages would help, that is whether none
+    of the ``slopes`` of the log-likelihood in those masses is above the
+    ``total`` weight.
+
+    Data are refused on it, so rounding is never given the benefit of the
+    doubt. Next to the total ``exactly`` says what a slope is, in fractions.
+    Where it cannot, only the slopes in ``held`` may be there, those of the
+    masses that the step has: they are the total, as it is the best step.
+    Any other has to be below it by far more than rounding, which goes by the
+    ``least`` weight in the data."""
+    margin = total * max(1e-9, 1e-12 * total / least)
+    near = np.flatnonzero(slopes > total - margin)
+    if exactly is None:
+        return {int(k) for k in near} <= held
+    if np.any(slopes[near] > total + margin):
+        return False
+    return all(exactly(int(k)) <= int(total) for k in near)
 
 
 def one_step(rows: Ranges, rounding: float) -> Step | None:
@@ -606,7 +668,8 @@ def one_step(rows: Ranges, rounding: float) -> Step | None:
     ``w``; without ``B`` the shares are ``A / (A + D)`` and ``C / (C + E)``,
     pooled where the first is the higher (:func:`_two_shares`).
 
-    It is the best of all laws where moving mass anywhere is no gain: the
+    It is the best of all laws where moving mass anywhere is no gain, which
+    is decided exactly or not at all (:func:`_unbeaten`): the
     log-likelihood is concave in the masses between the ages, so none is
     higher by more than the largest of the sums of ``1 / probability``
     over the rows that a mass between two ages would help, less the
@@ -660,22 +723,48 @@ def one_step(rows: Ranges, rounding: float) -> Step | None:
     )
 
     # What a little mass between each two ages would gain
-    chance = np.select(
-        [
-            failed & (first == m),
-            failed & (end == m),
-            failed,
-            first < m,
-            first == m,
-        ],
-        [able - by, by, able, 1.0, 1.0 - by],
-        1.0 - able,
-    )
+    kinds = [
+        failed & (first == m),
+        failed & (end == m),
+        failed & (first < m) & (end > m),
+        ~failed & (first < m),
+        ~failed & (first == m),
+        ~failed & (first > m),
+    ]
+
+    def chances(v: Any, w: Any) -> "list[Any]":
+        # (a fraction, as a count over 1 would be rounded)
+        return [w - v, v, w, Fraction(1), 1 - v, 1 - w]
+
+    chance = np.select(kinds, [float(p) for p in chances(by, able)])
     gain = np.zeros(last + 2)
     np.add.at(gain, first, w / chance)
     np.add.at(gain, end, -w / chance)
     total = float(np.sum(w))
-    most = float(np.max(np.cumsum(gain)[: last + 1])) - total
+    slopes = np.cumsum(gain)[: last + 1]
+    # The mass of the step: by m, after it, and never
+    held = {m - 1} | ({m} if able > by else set())
+    held |= {last} if able < 1.0 else set()
+    exactly: "Callable[[int], Any] | None" = None
+    if b == 0 and total < 2.0**53 and np.all(w == np.floor(w)):
+        # (sums of counts are exact)
+        exact = chances(
+            *_two_shares(*(Fraction(int(n)) for n in (a, b, c, d, e)))
+        )
+
+        # The units of each kind whose range holds each place for a mass
+        holding = np.zeros((len(kinds), last + 2))
+        for row, kind in zip(holding, kinds):
+            np.add.at(row, first[kind], w[kind])
+            np.add.at(row, end[kind], -w[kind])
+        holding = np.cumsum(holding, axis=1)
+
+        def in_fractions(k: int) -> Any:
+            parts = zip(holding[:, k].tolist(), exact)
+            return sum((int(n) / p for n, p in parts if n), Fraction(0))
+
+        exactly = in_fractions
+
     return Step(
         log_likelihood,
         float(np.max(ages[number == m])),
@@ -683,5 +772,5 @@ def one_step(rows: Ranges, rounding: float) -> Step | None:
         able,
         float(np.max(ages[number == m - 1])) if m > 1 else -np.inf,
         last,
-        most <= 1e-9 * max(1.0, abs(log_likelihood)),
+        _unbeaten(slopes, total, float(np.min(w)), held, exactly),
     )

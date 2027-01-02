@@ -73,7 +73,7 @@ def test_likelihood_is_the_sum_of_pareto_densities(gaps, fitted):
 
 
 def test_fit_is_a_maximum_of_the_likelihood(gaps, fitted):
-    assert fitted.maximum == "not proven"
+    assert fitted.maximum == "verified"
     best = fitted.log_likelihood
     for k in range(3):
         for factor in (0.97, 1.03):
@@ -346,8 +346,8 @@ def test_from_params_refusals():
 
 
 def test_data_refusals(gaps):
-    with pytest.raises(ValueError, match="at least 5 failures"):
-        LittlewoodVerrall.fit([1.0, 3.0, 7.0, 15.0])
+    with pytest.raises(ValueError, match="at least 2 failures"):
+        LittlewoodVerrall.fit([1.0, 3.0], c=[0, 1])
     with pytest.raises(ValueError, match="times between failures are 0"):
         LittlewoodVerrall.fit([1.0, 3.0, 3.0, 7.0, 15.0, 40.0])
     with pytest.raises(ValueError, match="Littlewood-Verrall"):

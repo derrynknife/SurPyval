@@ -30,6 +30,7 @@ Replaces the abandoned autograd-gamma package. VJP approach:
   those analytic first ones.
 """
 
+import math
 import os
 import threading
 from collections import OrderedDict
@@ -44,7 +45,7 @@ from autograd.numpy.numpy_boxes import ArrayBox
 from autograd.numpy.numpy_vjps import unbroadcast_f
 from autograd.scipy.special import betaln as _ag_betaln
 from autograd.scipy.special import gammaln as _ag_gammaln
-from autograd.tracer import getval
+from autograd.tracer import getval, isbox
 from scipy.special import betainc as _sc_betainc
 from scipy.special import betaincc as _sc_betaincc
 from scipy.special import digamma as _sc_digamma
@@ -869,6 +870,10 @@ def log_gamma_ratio(y: Boxable, a: Boxable) -> Boxable:
     shifted = 0.0
     for _ in range(int(_ASYMPTOTIC_FROM)):
         below = z < _ASYMPTOTIC_FROM
+        if not np.any(below):
+            # Each later step would add 0 to the value and to every
+            # derivative. (A comparison gives plain numbers, not a box.)
+            break
         z_safe = anp.where(below, z, 1.0)
         shifted = shifted + anp.where(below, anp.log1p(a / z_safe), 0.0)
         z = anp.where(below, z + 1.0, z)
@@ -939,13 +944,23 @@ def beta_cf(
         np.asarray(b, dtype=float),
         np.asarray(x, dtype=float),
     )
+    most = _CF_TERMS if terms is None else terms
+    if 0 < x.size <= _CF_BY_ROW:
+        rows = zip(a.ravel().tolist(), b.ravel().tolist(), x.ravel().tolist())
+        try:
+            found = [_beta_cf_row(*row, most) for row in rows]
+        except ZeroDivisionError:
+            # (inf in the arrays' arithmetic)
+            pass
+        else:
+            return np.array(found).reshape(x.shape)
     tiny = 1e-300
     c = np.ones_like(x)
     d = 1.0 - (a + b) * x / (a + 1.0)
     d = 1.0 / np.where(np.abs(d) < tiny, tiny, d)
     h = d.copy()
     done = np.zeros(x.shape, dtype=bool)
-    for m in range(1, _CF_TERMS if terms is None else terms):
+    for m in range(1, most):
         for aa in (
             m * (b - m) * x / ((a + 2 * m - 1) * (a + 2 * m)),
             -(a + m) * (a + b + m) * x / ((a + 2 * m) * (a + 2 * m + 1)),
@@ -960,6 +975,37 @@ def beta_cf(
             break
     # Not converged: nan, never the unconverged value (#473, #520).
     return np.where(done, h, np.nan)
+
+
+#: ``beta_cf`` takes its rows one by one, in Python's own floats, for this many
+#: or fewer: the same operations, to the bit, without what each costs in numpy
+#: whatever the size (some 25 to a term).
+_CF_BY_ROW = 64
+
+
+def _beta_cf_row(a: float, b: float, x: float, most: int) -> float:
+    """``beta_cf`` of one row, by the same operations."""
+    tiny = 1e-300
+    c = 1.0
+    d = 1.0 - (a + b) * x / (a + 1.0)
+    d = 1.0 / (tiny if abs(d) < tiny else d)
+    h = d
+    for m in range(1, most):
+        aa = m * (b - m) * x / ((a + 2 * m - 1) * (a + 2 * m))
+        d = 1.0 + aa * d
+        d = 1.0 / (tiny if abs(d) < tiny else d)
+        c = 1.0 + aa / c
+        c = tiny if abs(c) < tiny else c
+        h = h * d * c
+        aa = -(a + m) * (a + b + m) * x / ((a + 2 * m) * (a + 2 * m + 1))
+        d = 1.0 + aa * d
+        d = 1.0 / (tiny if abs(d) < tiny else d)
+        c = 1.0 + aa / c
+        c = tiny if abs(c) < tiny else c
+        h = h * d * c
+        if abs(d * c - 1.0) < 1e-16 or not math.isfinite(h):
+            return h
+    return math.nan
 
 
 #: The most terms of ``beta_cf``. Inside its region, x below (a + 1) /
@@ -997,6 +1043,22 @@ def _lngamma1p(a: npt.NDArray) -> npt.NDArray:
         series = c + a_s * series
     series = a_s * (-_EULER + a_s * series)
     return np.where(small, series, _sc_gammaln(1.0 + np.where(small, 1.0, a)))
+
+
+def log_gamma_1p(a: Boxable) -> Boxable:
+    """:func:`_lngamma1p` of an ``a`` above 0, in autograd numpy."""
+    value = a
+    while isbox(value):
+        value = getval(value)
+    small = np.asarray(value, dtype=float) < _LNGAMMA1P_SERIES
+    a_s = anp.where(small, a, 0.0)
+    series: Any = 0.0
+    for c in _LNGAMMA1P_COEFFS[::-1]:
+        series = c + a_s * series
+    series = a_s * (a_s * series - _EULER)
+    return anp.where(
+        small, series, _ag_gammaln(1.0 + anp.where(small, 1.0, a))
+    )
 
 
 #: The most terms of ``_beta_series_log``; it is used where b x < a + 1,

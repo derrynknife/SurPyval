@@ -422,10 +422,10 @@ def caller_stacklevel() -> int:
     return level
 
 
-def warn_no_covariance() -> None:
+def warn_no_covariance(why: str | None = None) -> None:
     """Warn, once at the caller, that a model's information matrix could
     not be evaluated or inverted, so its covariance is unavailable (and
-    NaN).
+    NaN); or ``why`` else it is.
 
     Examples
     --------
@@ -441,7 +441,8 @@ def warn_no_covariance() -> None:
     import warnings
 
     warnings.warn(
-        "The information matrix could not be evaluated or inverted (the "
+        why
+        or "The information matrix could not be evaluated or inverted (the "
         "optimum may be at a parameter boundary); covariance is "
         "unavailable.",
         UserWarning,

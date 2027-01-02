@@ -69,13 +69,26 @@ loses it all. ``_edge_laws`` fits those laws and has the slopes.
   exact failures and running units, where the log-likelihood is concave
   in ``sqrt(lam) / mu`` and ``sqrt(lam)``. With other rows a rise proves
   a maximum, and no rise proves nothing.
+  Its lam fixed: exact for all rows. The log-likelihood is concave in ``v =
+  sqrt(lam) / mu`` (``fitters.inverse_gaussian_proof``, 1). As ``v`` grows all
+  of the mass moves to 0, so some unit has to have lasted past an age. At ``v
+  = 0``, the infinite mean, its slope is ``sqrt(lam)`` times the units that
+  failed less the sum of ``F / (1 - F)`` over those running, ``F`` that law's
+  chance of a failure by their ages: it has to be above 0.
+  Its mu fixed: exact, but for ranges that end at ``mu``. As lam falls to 0
+  the mass goes to 0, and as it grows to ``mu``. So some unit has to have
+  lasted past an age, and some row's range must not have ``mu`` in it. Where
+  each has it, no member is as likely as the limit (each row's chance is below
+  its own there: 1, or 1/2 for a unit running at ``mu`` itself), but for a
+  unit found failed by just ``mu``, whose chance falls to 1/2: with one the
+  fit has to beat the limit.
 - Exponential, Rayleigh, Poisson and Geometric: exact, with a maximum
   where some row's range ends and some row's starts after the first
   possible value: their one parameter only moves the mass later. A
   Poisson of counts that are all 0, and a Geometric of values that are
-  all 1, are fitted all the same, and held to their limit: the estimate
-  stands for it (a mean of 0), and a bound on the other side is right (no
-  events in ten units bound the mean from above).
+  all 1, have theirs at the end of the range, a law of the family under
+  which the data are certain (``_mle_at_an_end``). With zeros or a limited
+  share, or held at another law, they are held to that limit.
 - NegativeBinomial and BetaGeometric: as the Geometric, and a rise from
   the simpler law (the Poisson, the Geometric), and from a law whose
   units fail at 1 or never, where none is known to have failed after 1.
@@ -83,19 +96,52 @@ loses it all. ``_edge_laws`` fits those laws and has the slopes.
   rise from the Poisson on complete data (Aragon, Eberly and Eberly
   1992). Otherwise the fit runs, and has to beat both laws: there can be
   a maximum without a rise.
-- GeneralizedGamma, failures at known ages only
-  (``_generalized_gamma_maximum``, with the proof): it tends to a power law
+- NegativeBinomial with windows (``tl``, ``tr``): none where every row
+  allows the first value of its window, or every row the last. Otherwise the
+  fit has to beat the best law at each edge of the family
+  (``_negative_binomial_windows``, with the proof).
+- BetaGeometric with windows: none where every row allows the first trial of
+  its window, or where units that fail on their first trial or never would
+  make every row certain. Otherwise as the NegativeBinomial
+  (``_beta_geometric_windows``, with the proof).
+- GeneralizedGamma (``_generalized_gamma_maximum`` for failures at known
+  ages, ``_generalized_gamma_censored`` for other rows, with the proofs): it
+  tends to a power law
   cut off at the last failure, or a Pareto law from the first, and to
   nothing else that isn't a member. There
   is a maximum exactly when a member is above the better of the two, which a
-  ceiling over every parameter value settles, but near a tie. Data on which
-  it proves that there is none are refused, and the refusal names the best
-  of the Weibull, LogNormal and Gamma to fit in its place. With censored
-  rows, or where it can't tell, the fit is made as before.
-- Hypoexponential with two stages, exact failures and running units: one
-  failure is enough. The density is at most the smaller rate, so that
+  ceiling over every parameter value settles, but near a tie. Failures alone
+  on which it proves that there is none are refused, and the refusal names
+  the best of the Weibull, LogNormal and Gamma to fit in its place. With other
+  rows they are refused after the search, and only where it did not end at an
+  ordinary peak: a peak is kept, as a local maximum (``Answer.peak_stays``).
+  Where it can't tell, the fit is made as before.
+- ExpoWeibull (``_expo_weibull_maximum``, with the proof): it tends to a
+  power law cut off above and to a Frechet law. Data on which every member is
+  proven to be below the power law, and that above the Frechet law, are
+  refused in the same way: only where the search ended at no ordinary peak.
+- GeneralizedGamma, GeneralizedF and ExpoWeibull on left and right censored
+  rows only: test 2, where there is no rise. Their densities are log-concave
+  on the log age (for the ExpoWeibull with ``v = (x / alpha)^beta`` the
+  second derivative of the log is at most ``-(1 + min(mu, 1)) v / 2``, by
+  ``v <= sinh v``), so there is none, by the argument for the Gamma.
+- Hypoexponential with two stages: with exact failures and running units
+  one failure is enough. The density is at most the smaller rate, so that
   rate cannot run off, and every unit gains as the larger one comes back
-  from infinity.
+  from infinity. With other rows there is a maximum where two rates are
+  above the best Exponential, the one law it runs to
+  (``_hypoexponential_maximum``), and else the fit has to beat that. With
+  more stages, the best law with one fewer (:func:`_more_stages`): a peak of
+  three can be below it.
+
+A ``Discretize`` of a family is that family on interval data
+(``fitters.count_rows``), and is read as it: each count is a range.
+
+- PromotionTime of a Rayleigh, Gamma, LogNormal or InverseGaussian, on
+  failures and running units: exact, by the slope at the law whose hazard
+  never levels off (``fitters.promotion_time_proof``). Of a Weibull a rise
+  from it proves a maximum, and no rise with a search over the shapes that
+  there is none.
 
 **One option at a time** (or a limited share with zeros) changes what the
 rows ask of the law, with the rest of the argument as above:
@@ -136,9 +182,21 @@ rows ask of the law, with the rest of the argument as above:
   ``N > 3 m`` too there is a maximum. With ``N = 3 m`` the likelihood is
   finite at the first failure, and rises from there where ``sum(u) *
   sum(1 / u) < N^2 / 2``, ``u`` the other times less the first: a rise
-  from both proves a maximum. Else the fit has to beat the limits.
+  from both proves a maximum. Else, with ``N > 3 m``, bounds on the slope of
+  the likelihood over every offset find its highest peak, which is the maximum
+  where it is above the Normal, and there is none where it is not
+  (``fitters.offset_formula``). What they leave open the fit has to settle: it
+  has to beat the limits.
+- A NegativeBinomial or a BetaGeometric with either parameter fixed: the
+  other moves all of the mass to 1 at one end of its range and past every
+  count at the other, so some row's range must end and some must start.
 - The spread fixed (Weibull's beta, a sigma): some row's range must end
   and some must start, as only the position is left to move.
+- The shape or the rate of a Gamma or a Gompertz fixed, or either shape of a
+  Beta: the
+  same, as the other alone only moves the mass, all of it to one end of the
+  support or the other, and a row that such a law does not allow loses all of
+  its likelihood on the way.
 - The position fixed (Weibull's alpha, a mu): the log-likelihood is
   concave in ``b`` of ``z = b (y - m)``. There is a maximum unless the
   fixed value lies in every row's range, or, on left and right censored
@@ -155,32 +213,38 @@ in the last digit.
 from __future__ import annotations
 
 from collections.abc import Callable
+from decimal import MAX_EMAX, MIN_EMIN, Context
+from fractions import Fraction
 from functools import partial
 from typing import TYPE_CHECKING, Any, NamedTuple
 
 import numpy as np
 import numpy.typing as npt
 
+from surpyval.utils.aliases import is_own
 from surpyval.utils.no_maximum import (
     edge_law_refusal,
+    estimates_only_active,
     few_ages_refusal,
+    fitted_anyway,
     flat_law_refusal,
     maximum_warnings_quiet,
+    no_maximum_refusal,
     one_age_refusal,
     one_time_refusal,
     touching_refusal,
 )
 
 from . import _edge_laws
+from .fitters.count_rows import continuous_law
+from .fitters.offset_formula import formula_peak
 from .fitters.share_proof import Split, split_zeros, zero_share
 
 if TYPE_CHECKING:
     from surpyval.utils.surpyval_data import SurpyvalData
 
-#: Two ages closer than this share of their size are the same age. So are
-#: the ends of two intervals closer than this share of the narrower one's
-#: width: an edge at 0 has no size of its own, and ``0.1 * 3 - 0.3`` is
-#: 5.6e-17.
+#: Two ages closer than this share of their size are the same age. (An edge
+#: at 0 has no size of its own: :func:`same_age`.)
 ROUNDING = 1e-12
 
 #: The same for a law placed freely along the ages (a Normal, or one with
@@ -221,6 +285,9 @@ class LimitLaw(NamedTuple):
         ", the standard errors and the bounds are where the search stopped "
         "and are meaningless"
     )
+    #: Whether no law of its kind is more likely. Where that is not proven a
+    #: fit above it proves nothing.
+    proven: bool = True
 
     def beaten_by(self, log_likelihood: float) -> bool:
         """Whether a fit's log-likelihood is above the law's by more than
@@ -244,6 +311,17 @@ class Answer(NamedTuple):
 
     refusal: str | None = None
     limit: LimitLaw | None = None
+    #: Whether the data are refused though there is a best value, as a whole
+    #: curve of parameters has it and the data cannot choose among them
+    level: bool = False
+    #: Whether a fit that ends at an ordinary peak is kept where ``limit`` is
+    #: above it, as a local maximum. With a ``refusal`` (the data are proven to
+    #: have no maximum) only another is refused, after the search
+    peak_stays: bool = False
+    #: Whether nothing is proven, of data that a count of the distinct failures
+    #: refuses: a fit that ends at an ordinary peak is given, and compared with
+    #: ``limit``; another is refused by that count, after the search
+    few: bool = False
 
 
 class Ranges(NamedTuple):
@@ -252,6 +330,10 @@ class Ranges(NamedTuple):
     start: npt.NDArray
     end: npt.NDArray
     weight: npt.NDArray
+    #: Whether its unit is known to have failed. A range can have no end for
+    #: one that did, up to the end of the support, which with a limited share
+    #: is not a unit that is still running
+    failed: npt.NDArray
 
     @property
     def one_sided(self) -> bool:
@@ -260,7 +342,7 @@ class Ranges(NamedTuple):
 
 
 def failure_ranges(
-    dist: Any, surv_data: SurpyvalData, zi: bool = False
+    dist: Any, surv_data: SurpyvalData, zi: bool = False, every: bool = False
 ) -> Ranges:
     """The rows of ``surv_data`` as ranges of failure times of ``dist``.
 
@@ -270,7 +352,7 @@ def failure_ranges(
     probability is 1 under every law, and it is left out. So are, with
     ``zi``, the rows that may be zeros, whose range reaches down to 0: an
     exact zero, a left censored row and an interval from 0 (the likelihood
-    counts the zeros in it)."""
+    counts the zeros in it). ``every`` keeps them all."""
     from ._fit_inputs import _row_sets
 
     start, end, c = _row_sets(surv_data)
@@ -279,14 +361,14 @@ def failure_ranges(
     low, high = getattr(dist, "dist", dist).support
     start = np.where(start <= low, -np.inf, start)
     end = np.where(end >= high, np.inf, end)
-    says = ~(np.isneginf(start) & np.isposinf(end))
+    says = every | ~(np.isneginf(start) & np.isposinf(end))
     if zi:
         says &= np.isfinite(start)
     weight = np.asarray(surv_data.n, dtype=float)
     # A weighted likelihood's rows count by their weights
     if surv_data.likelihood_weights is not None:
         weight = weight * surv_data.likelihood_weights
-    return Ranges(start[says], end[says], weight[says])
+    return Ranges(start[says], end[says], weight[says], c[says] != 1)
 
 
 def _exact_and_running(surv_data: SurpyvalData) -> Ranges:
@@ -295,7 +377,8 @@ def _exact_and_running(surv_data: SurpyvalData) -> Ranges:
     weight = np.asarray(surv_data.n, dtype=float)
     if surv_data.likelihood_weights is not None:
         weight = weight * surv_data.likelihood_weights
-    return Ranges(x, np.where(surv_data.c == 1, np.inf, x), weight)
+    running = np.asarray(surv_data.c) == 1
+    return Ranges(x, np.where(running, np.inf, x), weight, ~running)
 
 
 def rounding_share(scale: str | None) -> float:
@@ -304,27 +387,65 @@ def rounding_share(scale: str | None) -> float:
     return LAST_DIGITS if scale == "age" else ROUNDING
 
 
+def same_age(
+    one: float, other: float, ages: npt.NDArray, rounding: float
+) -> bool:
+    """Whether two finite ages differ by rounding alone: by no more than a
+    share ``rounding`` of their size.
+
+    For a law placed freely along the ages (:data:`LAST_DIGITS`) an edge can
+    be what is left of larger numbers, and says less than its own digits:
+    ``0.1 * 3 - 0.3`` is 5.6e-17 for 0, and ``1000.1 - 1000`` is 2.3e-14
+    above 0.1. Then it is a share of the way to the nearest other of the
+    ``ages``, the numbers that it was worked out with, for two that are next
+    to each other or at 0. Whole numbers are held as they are. (Not a share
+    of the width of a range: one up to 1e15, for no limit, made 2 and 5 the
+    same age.)
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> from surpyval.univariate.parametric._maximum_exists import (
+    ...     LAST_DIGITS,
+    ...     ROUNDING,
+    ...     same_age,
+    ... )
+    >>> same_age(0.1 * 3, 0.3, np.array([0.1, 0.5]), ROUNDING)
+    True
+    >>> same_age(0.1 * 3 - 0.3, 0.0, np.array([-0.1, 0.1]), LAST_DIGITS)
+    True
+    >>> same_age(1000.1 - 1000, 0.1, np.array([0.0, 0.2]), LAST_DIGITS)
+    True
+    >>> same_age(5.0, 2.0, np.array([1.0, 1e15]), ROUNDING)
+    False
+    """
+    apart, size = abs(one - other), max(abs(one), abs(other))
+    if apart <= rounding * size:
+        return True
+    at_0 = min(abs(one), abs(other)) <= 1e-3 * size or one * other < 0
+    if rounding != LAST_DIGITS or not (at_0 or apart <= 1e-6 * size):
+        return False
+    if one == np.rint(one) and other == np.rint(other):
+        return False
+    rest = ages[np.isfinite(ages) & (ages != one) & (ages != other)]
+    near = np.minimum(np.abs(rest - one), np.abs(rest - other))
+    return len(near) > 0 and bool(apart <= ROUNDING * np.min(near))
+
+
 def meeting_time(
     rows: Ranges, rounding: float = ROUNDING
 ) -> tuple[float, float] | None:
     """Test 1: ``(latest start, earliest end)`` where one failure time
     lies in every row's range, or where the ranges only touch at one;
     ``None`` where no time does. The latest start is above the earliest
-    end only where the two differ by rounding, a share ``rounding`` of
-    their size (or ``ROUNDING`` of the narrower interval's width)."""
+    end only where the two differ by rounding (:func:`same_age`)."""
     if rows.start.size == 0:
         return -np.inf, np.inf
     last, first = float(np.max(rows.start)), float(np.min(rows.end))
     if last <= first:
         return last, first
-    size = max(abs(first), abs(last))
-    # (an exact failure has no width, and a censored row has no end)
-    meet = (rows.end == first) | (rows.start == last)
-    width = float(np.min((rows.end - rows.start)[meet]))
-    allowed = rounding * size
-    if np.isfinite(width):
-        allowed = max(allowed, ROUNDING * width)
-    return (last, first) if last - first <= allowed else None
+    ages = np.concatenate([rows.start, rows.end])
+    return (last, first) if same_age(last, first, ages, rounding) else None
 
 
 #: What test 2 averages
@@ -341,7 +462,7 @@ def _transformed(scale: str | None, x: npt.NDArray) -> npt.NDArray:
     return np.log(x) if scale == "log" else np.log(x) - np.log1p(-x)
 
 
-def _mean_ages(scale: str, rows: Ranges) -> tuple[float, float, float]:
+def mean_ages(scale: str, rows: Ranges) -> tuple[float, float, float]:
     """The mean ``y`` of the units found failed and of those found
     working, on left and right censored rows, and the difference between
     them that rounding can make."""
@@ -367,34 +488,140 @@ def _mean_ages(scale: str, rows: Ranges) -> tuple[float, float, float]:
     )
 
 
-def chance_rises(scale: str, rows: Ranges) -> bool:
+def chance_rises(scale: str, rows: Ranges) -> bool | None:
     """Test 2, on rows that are all left or right censored: whether the
     likelihood rises from the flat law, which is whether the units found
     failed have a higher mean ``y`` than those found working. A difference
-    within the rounding of the means is none."""
-    failed, working, rounding = _mean_ages(scale, rows)
-    return failed - working > rounding
+    within the rounding of the means is looked at in fractions
+    (:func:`_exact_sign`); ``None`` where that does not settle it."""
+    failed, working, rounding = mean_ages(scale, rows)
+    if abs(failed - working) > rounding:
+        return failed > working
+    if not _whole(rows.weight):
+        return None
+    by = np.isneginf(rows.start)
+    # Each unit as many times as there are of the other kind
+    n, others = _whole_times(rows.weight), [0, 0]
+    for k in (0, 1):
+        others[k] = sum(m for m, kind in zip(n, by) if kind != k)
+    times = [m * (others[1] if kind else -others[0]) for m, kind in zip(n, by)]
+    return _exact_sign(scale, np.where(by, rows.end, rows.start), times) > 0
+
+
+def _whole_times(weight: npt.NDArray) -> "list[int]":
+    return [int(n) for n in weight]
+
+
+#: How near 0 a sum can be, as a share of its terms, for rounding to have
+#: decided its sign
+_NEAR_0 = 1e-12
+
+
+def _whole(weight: npt.NDArray) -> bool:
+    """Whether the weights are whole numbers, whose sums a double holds."""
+    return bool(
+        np.all(weight == np.floor(weight)) and np.sum(weight) < 2.0**53
+    )
+
+
+def more_dispersed(rows: Ranges) -> bool | None:
+    """Whether the counts, each known, have a variance (divided by their
+    number) above the mean of ``k - 1``. Near a tie it is decided in whole
+    numbers, and ``None`` where the weights are not whole.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> from surpyval.univariate.parametric._maximum_exists import (
+    ...     Ranges,
+    ...     more_dispersed,
+    ... )
+    >>> k = np.array([1.0, 2.0, 3.0])
+    >>> failed = np.ones(3, dtype=bool)
+    >>> for first in (2002002.0, 2002001.0):
+    ...     n = np.array([first, 2000.0, 2000001.0])
+    ...     more_dispersed(Ranges(k - 1, k, n, failed))
+    True
+    False
+    """
+    y, n = rows.end - 1.0, rows.weight
+    mean = float(np.average(y, weights=n))
+    squares, means = float(n @ (y - mean) ** 2), float(n @ y)
+    if abs(squares - means) > 1e-9 * (squares + means):
+        return squares > means
+    if not (_whole(n) and _whole(y)):
+        return None
+    pairs = [(int(a), int(b)) for a, b in zip(y.tolist(), n.tolist())]
+    units = sum(b for _, b in pairs)
+    first = sum(a * b for a, b in pairs)
+    second = sum(a * a * b for a, b in pairs)
+    return units * second - first * first > units * first
+
+
+#: The logs of ages, to add them up
+_DIGITS = Context(prec=60, Emax=MAX_EMAX, Emin=MIN_EMIN)
+
+#: The last place of a number, as a share of it
+_PLACE = Fraction(1, 2**52)
+
+
+def _exact_sign(
+    scale: str, ages: npt.NDArray, times: "list[int]", at: float | None = None
+) -> int:
+    """The sign of the sum of ``y``, or of ``y - y(at)``, over the ``ages``,
+    each as many ``times`` as given: in fractions, and logs to 60 digits. An
+    age is known to its last place, so a sum that one of those makes 0 is 0:
+    the tie of 0.3 and 0.7 about 0.5, or of 10, 20 and 30 in another unit, is
+    one."""
+    count: dict[float, int] = {}
+    for x, n in zip(ages.tolist(), times):
+        count[x] = count.get(x, 0) + n
+    if at is not None:
+        count[at] = count.get(at, 0) - sum(times)
+    total = known = Fraction(0)
+    for x, n in ((Fraction(x), n) for x, n in count.items() if n):
+        if scale == "age":
+            total += n * x
+            known += abs(n * x) * _PLACE
+            continue
+        odds = x / (1 - x) if scale == "logit" else x
+        log = _DIGITS.ln(_DIGITS.divide(odds.numerator, odds.denominator))
+        total += n * Fraction(log)
+        known += abs(n) * _PLACE / (1 - x if scale == "logit" else 1)
+    return 0 if abs(total) <= known else (1 if total > 0 else -1)
+
+
+def _ages_of(rows: Ranges) -> int:
+    """How many different ages left and right censored rows have."""
+    failed = np.isneginf(rows.start)
+    return np.unique(np.where(failed, rows.end, rows.start)).size
 
 
 def fewest_first(rows: Ranges) -> bool:
     """Whether the share found failed at the youngest age is below the
-    share over all ages, on left and right censored rows."""
+    share over all ages, on left and right censored rows: by whole counts
+    exactly, and else by more than rounding."""
     failed = np.isneginf(rows.start)
     age = np.where(failed, rows.end, rows.start)
     youngest = age - np.min(age) <= ROUNDING * abs(np.min(age))
-    units = np.sum(rows.weight)
-    # Counts are whole numbers, whose products are exact here
-    below = np.sum(rows.weight[youngest & failed]) * units - np.sum(
-        rows.weight[failed]
-    ) * np.sum(rows.weight[youngest])
-    return bool(below < -1e-14 * units**2)
+    weight, rounding = rows.weight, 1e-14
+    if _whole(weight):
+        # (Python's whole numbers, whose products are exact)
+        weight = np.array([int(n) for n in weight], dtype=object)
+        rounding = 0.0
+    units = np.sum(weight)
+    below = np.sum(weight[youngest & failed]) * units - np.sum(
+        weight[failed]
+    ) * np.sum(weight[youngest])
+    return bool(below < -rounding * units**2)
 
 
 def is_flat(rows: Ranges) -> bool:
     """Whether left and right censored rows are flat: at no age is the
     share found failed, among the units inspected up to it, below the
     share over all ages. No law then does better than the same chance of
-    failure at every age."""
+    failure at every age. (``False`` too where rounding could have decided
+    it: weights that are not whole, and shares next to equal.)"""
     failed = np.isneginf(rows.start)
     age = np.where(failed, rows.end, rows.start)
     order = np.argsort(age, kind="stable")
@@ -403,9 +630,19 @@ def is_flat(rows: Ranges) -> bool:
     last = np.append(np.diff(age) > ROUNDING * np.abs(age[1:]), True)
     failures = np.cumsum(weight * failed)
     units = np.cumsum(weight)
-    # Counts are whole numbers, whose products are exact here
     below = failures[last] * units[-1] - failures[-1] * units[last]
-    return bool(np.all(below >= -1e-14 * units[-1] ** 2))
+    # (at the last age the two are the same product)
+    below, up_to = below[:-1], np.flatnonzero(last)[:-1]
+    near = np.abs(below) <= _NEAR_0 * units[-1] ** 2
+    if np.any(below[~near] < 0):
+        return False
+    if np.any(near) and not _whole(rows.weight):
+        return False
+    whole = (int(failures[-1]), int(units[-1]))
+    return all(
+        int(failures[i]) * whole[1] >= whole[0] * int(units[i])
+        for i in up_to[near].tolist()
+    )
 
 
 def flat_law(rows: Ranges) -> LimitLaw:
@@ -467,7 +704,10 @@ def _one_time(
     above = float(np.sum(rows.weight[starts]))
     share = below / (below + above)
     if rows.one_sided and np.all(ends | starts):
-        return Answer(refusal=one_age_refusal(dist.name, first, share, spread))
+        return Answer(
+            refusal=one_age_refusal(dist.name, first, share, spread),
+            level=True,
+        )
     return Answer(
         refusal=touching_refusal(
             dist.name, first, share, spread, dist.discrete
@@ -487,14 +727,18 @@ def _two_ways_out(family: _Family, dist: Any, rows: Ranges) -> Answer:
         return gathers
     if not rows.one_sided:
         return Answer()
-    if (
+    rises = (
         fewest_first(rows)
         if family.scale is None
         else chance_rises(family.scale, rows)
-    ):
+    )
+    if rises:
         return Answer()
+    if rises is None:
+        # (within rounding of level)
+        return Answer(limit=flat_law(rows))
     if family.scale is not None and family.settles:
-        failed, working, _ = _mean_ages(family.scale, rows)
+        failed, working, _ = mean_ages(family.scale, rows)
         shown = (
             f"the units found failed have a {_MEAN[family.scale]} of "
             f"{failed:.4g}, not above the {working:.4g} of those found "
@@ -529,7 +773,17 @@ def _birnbaum_saunders(dist: Any, rows: Ranges) -> Answer:
         "Fit another family (the LogNormal is close to it), or fix alpha "
         "with `fixed={'alpha': ...}`"
     )
+    # Where the two edges meet every age has the chance 1/2. No law whose
+    # chance rises is as likely where the rows are flat and just half of the
+    # units had failed.
+    failed = np.isneginf(rows.start)
+    halves = (
+        rows.one_sided
+        and 2 * np.sum(rows.weight[failed]) == np.sum(rows.weight)
+        and is_flat(rows)
+    )
     edge = _edge_laws.half_never_fail(rows)
+    refused = edge.rises is False or halves
     if not edge.rises:
         # Next to 0, beside the root of the ages, the best law of this
         # edge is where the two edges meet
@@ -544,14 +798,18 @@ def _birnbaum_saunders(dist: Any, rows: Ranges) -> Answer:
         )
     else:
         edge = _edge_laws.half_fail_at_once(rows)
+        refused = edge.rises is False or halves
         if edge.rises:
             return Answer()
         law = (
             "a law under which half of the units fail at once (alpha growing "
             "without bound and beta falling to 0)"
         )
+    # (within rounding of level it has to beat that law)
     return Answer(
-        refusal=edge_law_refusal(dist.name, law, "", advice),
+        refusal=(
+            edge_law_refusal(dist.name, law, "", advice) if refused else None
+        ),
         limit=LimitLaw(edge.log_likelihood, law),
     )
 
@@ -575,7 +833,8 @@ def _inverse_gaussian(dist: Any, rows: Ranges) -> Answer:
         "LogNormal is close to it), or fix mu with `fixed={'mu': ...}`"
     )
     refusal = None
-    if np.all((rows.start == rows.end) | np.isposinf(rows.end)):
+    known = np.all((rows.start == rows.end) | np.isposinf(rows.end))
+    if known and edge.rises is False:
         refusal = edge_law_refusal(
             dist.name, law, why, advice[0].upper() + advice[1:]
         )
@@ -632,6 +891,126 @@ def _moves_only(dist: Any, rows: Ranges) -> Answer:
     return _bounded_on_one_side(dist, rows) or Answer()
 
 
+def _two_stages(dist: Any, rows: Ranges) -> Answer:
+    """The Hypoexponential with two stages."""
+    from ._hypoexponential_maximum import beats_an_exponential
+
+    beyond = _bounded_on_one_side(dist, rows)
+    if beyond is not None:
+        return beyond
+    if np.all((rows.start == rows.end) | np.isposinf(rows.end)):
+        return Answer()
+    found, best, rate = beats_an_exponential(*rows[:3])
+    if found:
+        return Answer()
+    return Answer(
+        limit=LimitLaw(
+            best,
+            f"an Exponential with failure_rate = {rate:.4g} (one rate "
+            "growing without bound: a stage that takes no time)",
+            "fit with fewer stages (stages=1) and compare the AIC",
+        )
+    )
+
+
+def _more_stages(surv_data: SurpyvalData, dist: Any, rows: Ranges) -> Answer:
+    """The Hypoexponential with three stages or more: as a rate grows without
+    end its stage takes no time, and a rate can fall to 0 only where no unit
+    is known to have failed. So the laws of fewer stages are all that the
+    family runs to, and there is a maximum exactly where some member is above
+    the best of them. Slower to fit than to read, so it is worked out once."""
+    beyond = _bounded_on_one_side(dist, rows)
+    if beyond is not None or estimates_only_active():
+        return beyond or Answer()
+    # (the data are asked before the fit and after it)
+    kept = surv_data.__dict__.setdefault("_fewer_stages", {})
+    if dist.k not in kept:
+        kept[dist.k] = _fewer_stages(surv_data, dist)
+    return Answer(limit=kept[dist.k])
+
+
+def _fewer_stages(surv_data: SurpyvalData, dist: Any) -> LimitLaw | None:
+    from surpyval.utils.no_maximum import quiet_maximum_warnings
+    from surpyval.utils.warnings import ignoring_warnings
+
+    fewer = dist._for_stages(dist.k - 1)
+    with ignoring_warnings(), quiet_maximum_warnings():
+        model = fewer._fit_from_surpyval_data(surv_data, how="MLE")
+    best, gap = -float(model._neg_ll), model.maximum_gap
+    rates = ", ".join(f"{rate:.4g}" for rate in model.params)
+    return LimitLaw(
+        # (as high as it can be)
+        best + (0.0 if gap is None else float(gap)),
+        f"a Hypoexponential with {dist.k - 1} stages (rates {rates}), as "
+        "one more stage takes no time",
+        f"fit with fewer stages (stages={dist.k - 1})",
+        # (a better one can have been missed)
+        proven=model.maximum == "verified",
+    )
+
+
+def _promotion_time(dist: Any, rows: Ranges) -> Answer:
+    """A PromotionTime on failures and running units, by its slope at the law
+    whose hazard has no ceiling (``fitters.promotion_time_proof``)."""
+    from .fitters.promotion_time_proof import edge_of, weibull_has_none
+
+    failed = np.isfinite(rows.end)
+    ages = np.where(failed, rows.end, rows.start)
+    edge = edge_of(dist, ages, failed, rows.weight)
+    if edge is None or edge.slope > ROUNDING:
+        # (none is known only where :func:`_promotion_reader` says that it
+        # is not read)
+        return Answer()
+    advice = (
+        "watch more of the units for longer, or fit the law it tends to "
+        "(a Weibull, or a Rayleigh)"
+        if "theta" in edge.what
+        else "watch more of the units until they fail, or use another F0"
+    )
+    limit = LimitLaw(edge.log_likelihood, edge.what, advice)
+    settled = edge.slope <= -ROUNDING
+    if settled and type(dist.latency).__name__ == "Weibull_":
+        # (another shape can have one all the same)
+        settled = weibull_has_none(ages, failed, rows.weight)
+    if not settled:
+        return Answer(limit=limit)
+    return Answer(
+        edge_law_refusal(
+            dist.name,
+            edge.what,
+            "the failures do not slow down enough before the units still "
+            "running were last seen to show that some never fail",
+            advice[0].upper() + advice[1:],
+        ),
+        limit,
+    )
+
+
+def _promotion_reader(dist: Any, surv_data: SurpyvalData) -> _Reader | None:
+    """How a PromotionTime's data are read, or ``None``: another F0, rows
+    other than failures and running units, or failures all at one age."""
+    from .fitters.promotion_time_proof import has_an_edge
+
+    rows = failure_ranges(dist, surv_data, False)
+    exact = (rows.start == rows.end) & (rows.end > 0)
+    failed = np.isfinite(rows.end) & (rows.end > 0)
+    if not np.any(exact) or np.any(failed & ~exact):
+        return None
+    if has_an_edge(dist, rows.end[exact]):
+        return _promotion_time
+    # An F0 that gathers at the one time at which every failure can be (those
+    # still running may never fail) raises an exact one's density without end
+    if type(dist.latency).__name__ == "Rayleigh_":
+        return None
+    gathers = _one_time(
+        dist,
+        Ranges(*(v[failed] for v in rows)),
+        _Family("log", dist.parameter_names[1]),
+        "every unit that failed",
+    )
+    return None if gathers is None else lambda dist, rows: gathers
+
+
 def _count(parameter: str, dist: Any, rows: Ranges) -> Answer:
     """The Poisson and the Geometric, fitted where every row allows the
     first possible value."""
@@ -667,7 +1046,8 @@ def _dispersed_counts(poisson: bool, dist: Any, rows: Ranges) -> Answer:
                 / np.sum(rows.weight)
             )
             return Answer(
-                refusal=one_age_refusal(dist.name, ages[0], share, spread)
+                refusal=one_age_refusal(dist.name, ages[0], share, spread),
+                level=True,
             )
         if is_flat(rows):
             return _flat(dist, rows, _FLAT, spread)
@@ -685,13 +1065,16 @@ def _dispersed_counts(poisson: bool, dist: Any, rows: Ranges) -> Answer:
             "without bound)"
         )
         advice = "use Geometric"
-    if edge.rises and (
+    counts = rows.end - np.where(np.isneginf(rows.start), 0.0, rows.start)
+    more: bool | None = edge.rises
+    if poisson and np.all(counts == 1.0):
+        more = more_dispersed(rows)
+    if more and (
         not rows.one_sided or _edge_laws.rises_from_one_or_never(rows)
     ):
         return Answer()
     limit = LimitLaw(edge.log_likelihood, law, advice)
-    counts = rows.end - np.where(np.isneginf(rows.start), 0.0, rows.start)
-    if poisson and np.all(counts == 1.0):
+    if poisson and np.all(counts == 1.0) and more is not None:
         return Answer(
             limit=limit,
             refusal=edge_law_refusal(
@@ -706,6 +1089,127 @@ def _dispersed_counts(poisson: bool, dist: Any, rows: Ranges) -> Answer:
     return Answer(limit=max(limits, key=lambda law: law.log_likelihood))
 
 
+def _windowed_trials(surv_data: SurpyvalData, dist: Any, _: Ranges) -> Answer:
+    """The BetaGeometric of counts seen through windows, by the laws at its
+    edges (``_beta_geometric_windows``, with the proof)."""
+    from . import _beta_geometric_windows as windows
+
+    side = windows.gathers(surv_data)
+    if side:
+        law, why, advice = {
+            "first": (
+                "one under which every unit fails on the first trial that "
+                "its window (`tl`, `tr`) lets it be seen at",
+                "every observation allows that first trial",
+                "Provide units that outlived the first trial after their "
+                "entry",
+            ),
+            "never": (
+                "one under which a unit fails on its first trial or never",
+                "every unit is still running, or was seen only as it failed "
+                "(`tr`) and may have failed on its first trial",
+                "Provide units seen without an end to their window that "
+                "failed, or some that failed after their first trial",
+            ),
+            "at once": (
+                "one under which a unit fails on its first trial or never, "
+                "and all of those seen from the start do on the first",
+                "every unit seen from the start may have failed on its first "
+                "trial, and every one that entered later (`tl`) is still "
+                "running",
+                "Provide units seen from the start that outlived their first "
+                "trial, or some that entered later and failed",
+            ),
+        }[side]
+        return Answer(refusal=edge_law_refusal(dist.name, law, why, advice))
+    rows = windows.windowed(surv_data)
+    assert rows is not None  # (:func:`covered`)
+    best = max(windows.edges(rows), key=lambda edge: edge.log_likelihood)
+    what, advice = {
+        "geometric": (
+            f"a Geometric with p = {best.value:.4g} (a and b growing without "
+            "bound)",
+            "use Geometric",
+        ),
+        "a = 0": (
+            f"one with a = 0 (b = {best.value:.4g}), under which no unit "
+            "fails but those seen only as they did (`tr`)",
+            "watch some units until they fail, whenever that is, or fix a "
+            "with `fixed={'a': ...}`",
+        ),
+        "b = 0": (
+            f"one with b = 0 (a = {best.value:.4g}), under which every unit "
+            "seen from the start fails on its first trial",
+            "watch some units from their first trial, or fix b with "
+            "`fixed={'b': ...}`",
+        ),
+        "first or never": (
+            "one under which a unit fails on its first trial or never "
+            f"({best.value:.4g} of them never; a and b falling to 0)",
+            "watch some units for longer",
+        ),
+    }[best.kind]
+    # (found by a search: only the fit's proof says that there is a maximum)
+    return Answer(
+        limit=LimitLaw(best.log_likelihood, what, advice, proven=False)
+    )
+
+
+def _windowed_counts(surv_data: SurpyvalData, dist: Any, _: Ranges) -> Answer:
+    """The NegativeBinomial of counts seen through windows, by the laws at
+    its edges (``_negative_binomial_windows``, with the proof)."""
+    from . import _negative_binomial_windows as windows
+
+    side = windows.gathers(surv_data)
+    if side:
+        value = "first" if side < 0 else "last"
+        return Answer(
+            refusal=edge_law_refusal(
+                dist.name,
+                f"one under which every unit fails at the {value} value that "
+                "its window (`tl`, `tr`) lets it be seen at",
+                f"every observation allows that {value} value",
+                (
+                    "Provide units that outlived the first trial after "
+                    "their entry"
+                    if side < 0
+                    else "Provide units that failed before the last trial "
+                    "of their window"
+                ),
+            )
+        )
+    rows = windows.windowed(surv_data)
+    assert rows is not None  # (:func:`covered`)
+    best = max(windows.edges(rows), key=lambda edge: edge.log_likelihood)
+    what, advice = {
+        "poisson": (
+            f"a Poisson of x - 1 with mean {best.value:.4g} (r growing "
+            "without bound)",
+            "use Poisson on x - 1 (with 1 taken off `tl` and `tr` too)",
+        ),
+        "log-series": (
+            "a log-series law of x - 1, with chances in proportion to "
+            f"{best.value:.4g}**(x - 1) / (x - 1) (r falling to 0)",
+            "fix r with `fixed={'r': ...}`, or watch some units from their "
+            "first trial",
+        ),
+        "p = 0": (
+            f"one with p = 0 (r = {best.value:.4g}), which only the ends of "
+            "the windows (`tr`) hold together",
+            "watch some units for longer, or fix p with `fixed={'p': ...}`",
+        ),
+        "first or never": (
+            f"one under which a share {best.value:.4g} never fails and the "
+            "others fail at 1 (r and p falling to 0)",
+            "provide units that failed after the first trial",
+        ),
+    }[best.kind]
+    # (found by a search: only the fit's proof says that there is a maximum)
+    return Answer(
+        limit=LimitLaw(best.log_likelihood, what, advice, proven=False)
+    )
+
+
 _Reader = Callable[[Any, Ranges], Answer]
 
 # -- one option ---------------------------------------------------------------
@@ -717,10 +1221,9 @@ _FAILED_OR_NEVER = (
 
 
 def _limited_share(family: _Family, dist: Any, rows: Ranges) -> Answer:
-    failed = np.isfinite(rows.end)
     gathers = _one_time(
         dist,
-        Ranges(*(v[failed] for v in rows)),
+        Ranges(*(v[rows.failed] for v in rows)),
         family,
         _FAILED_OR_NEVER,
     )
@@ -767,11 +1270,14 @@ def _limited_share_inspected(
         "provide exact failure times or narrower intervals, or fit without "
         "`lfp=True`",
     )
+    peaks = type(dist).__name__ in _GATHER_OR_FLATTEN
     if not step.unbeaten:
-        return Answer(limit=limit)
+        return Answer(limit=limit, peak_stays=peaks)
     if step.ages < 3 and by < 1.0 and (step.ages == 1 or by < able < 1.0):
         # The family reaches it, for as many shapes as there are
-        return Answer(refusal=few_ages_refusal(dist.name, step.ages))
+        return Answer(
+            refusal=few_ages_refusal(dist.name, step.ages), level=True
+        )
     if anywhere and np.isfinite(step.after):
         return Answer(
             refusal=one_time_refusal(
@@ -779,7 +1285,9 @@ def _limited_share_inspected(
                 range_in_words(step.after, at, "time"),
                 family.spread,
                 _FAILED_OR_NEVER,
-            )
+            ),
+            limit=limit if peaks else None,
+            peak_stays=peaks,
         )
     why = edge_law_refusal(
         dist.name,
@@ -788,7 +1296,42 @@ def _limited_share_inspected(
         "Provide exact failure times or narrower intervals, or fit without "
         "`lfp=True`",
     )
-    return Answer(refusal=why, limit=limit)
+    return Answer(refusal=why, limit=limit, peak_stays=peaks)
+
+
+def _limited_share_to_the_end(
+    surv_data: SurpyvalData, dist: Any, rows: Ranges
+) -> Answer:
+    """A limited share of a Beta with no exact failure, where some unit is
+    only known to have failed by 1, or after an age. In the limit a law has
+    one step, or the same share failed at every age inside and all of the
+    units by 1. The rows alone refuse nothing here: the fit has to beat the
+    best of both, and there is no best member known where it does not."""
+    from ._fit_inputs import _row_sets
+
+    start, end, c = _row_sets(surv_data)
+    start = np.where(start <= 0, -np.inf, start)
+    # (every range of a unit that failed has its end, 1 as well)
+    end = np.where(c == 1, np.inf, np.minimum(end, 1.0))
+    says = ~(np.isneginf(start) & np.isposinf(end))
+    weight = np.asarray(surv_data._likelihood_counts(), dtype=float)
+    own = Ranges(start[says], end[says], weight[says], (c != 1)[says])
+    limits = []
+    step = _edge_laws.one_step(own, ROUNDING)
+    if step is not None:
+        what = f"one whose failures all come at {step.age:g}"
+        limits.append(LimitLaw(step.log_likelihood, what))
+    if rows.one_sided:
+        # (of ``rows`` those that failed by 1 are left out, and one that
+        # failed after an age counts as running at it)
+        flat = LimitLaw(0.0, "one with its mass at the ends of its range")
+        if np.any(np.isneginf(rows.start)) and np.any(np.isposinf(rows.end)):
+            flat = flat_law(rows)
+        limits.append(flat)
+    if not limits:
+        return Answer()
+    best = max(limits, key=lambda law: law.log_likelihood)
+    return Answer(limit=best, peak_stays=True)
 
 
 def _limited_share_of_one_parameter(dist: Any, rows: Ranges) -> Answer:
@@ -803,7 +1346,9 @@ def _limited_share_of_one_parameter(dist: Any, rows: Ranges) -> Answer:
     ages = np.where(np.isneginf(rows.start), rows.end, rows.start)
     if np.ptp(ages) <= ROUNDING * np.max(np.abs(ages)):
         # Every rate that is high enough, with a share of its own
-        return Answer(refusal=few_ages_refusal(dist.name, 1, "a second"))
+        return Answer(
+            refusal=few_ages_refusal(dist.name, 1, "a second"), level=True
+        )
     limit = flat_law(rows)
     why = edge_law_refusal(
         dist.name,
@@ -845,6 +1390,51 @@ def _zero_inflated(family: _Family, dist: Any, rows: Ranges) -> Answer:
     return gathers or Answer()
 
 
+def _inverse_gaussian_held(
+    held: str, value: float, dist: Any, rows: Ranges
+) -> Answer:
+    """An InverseGaussian with ``mu`` or ``lam`` held at ``value``."""
+    fixed = f"the fixed {held} = {value:g}"
+    advice = f"Fix another value, or leave {held} free"
+    other = "mu" if held == "lam" else "lam"
+    if np.all(rows.start <= 0):
+        return Answer(
+            refusal=edge_law_refusal(
+                dist.name,
+                f"one with all of its mass at 0 ({other} falling to 0)",
+                "no unit is known to have lasted past any age",
+                "Provide a unit that was seen to last (an exact failure was)",
+            )
+        )
+    if held == "lam":
+        edge = _edge_laws.infinite_mean(rows, float(np.sqrt(value)))
+        if edge.rises:
+            return Answer()
+        law = "one with an infinite mean (mu growing without bound)"
+        why = (
+            f"with {fixed}, too many units outlasted the failures for the "
+            "data to bound the mean"
+        )
+        return Answer(
+            edge_law_refusal(dist.name, law, why, advice),
+            LimitLaw(edge.log_likelihood, law),
+        )
+    near = rounding_share("log") * value
+    if not np.all((rows.start <= value + near) & (rows.end >= value - near)):
+        return Answer()
+    law = f"one with all of its mass at {fixed} (lam growing without bound)"
+    ends, starts = rows.end <= value + near, rows.start >= value - near
+    at_it = bool(np.any(ends & starts))
+    ll = float(np.sum(rows.weight * (ends | starts)) * np.log(0.5))
+    if np.any(ends) and not at_it:
+        return Answer(limit=LimitLaw(ll, law, advice))
+    why = f"a failure at {value:g} is consistent with every observation"
+    return Answer(
+        edge_law_refusal(dist.name, law, why, advice),
+        None if at_it else LimitLaw(ll, law),
+    )
+
+
 def _spread_fixed(family: _Family, dist: Any, rows: Ranges) -> Answer:
     if np.all(np.isneginf(rows.start)):
         side, way = "lasted past any age", "before"
@@ -863,6 +1453,31 @@ def _spread_fixed(family: _Family, dist: Any, rows: Ranges) -> Answer:
     )
 
 
+def _exact_about(family: _Family, age: float, rows: Ranges) -> int | None:
+    """The sign of the slope in :func:`_position_fixed`, where the ages as
+    they are given and whole counts settle it, else ``None``."""
+    if not _whole(rows.weight) or family.scale is None:
+        return None
+    by = np.isneginf(rows.start)
+    ages = np.where(by, rows.end, rows.start)
+    n = _whole_times(rows.weight)
+    if family.chance == 0.5:
+        times = [m if kind else -m for m, kind in zip(n, by)]
+        return _exact_sign(family.scale, ages, times, age)
+    # The two kinds do not count the same: only where they pull one way, or
+    # not at all
+    found, working = (
+        _exact_sign(
+            family.scale,
+            ages,
+            [m if of == kind else 0 for m, of in zip(n, by)],
+            age,
+        )
+        for kind in (True, False)
+    )
+    return found - working if found * working <= 0 else None
+
+
 def _position_fixed(
     family: _Family, value: float, dist: Any, rows: Ranges
 ) -> Answer:
@@ -878,6 +1493,7 @@ def _position_fixed(
     advice = f"Fix another value, or leave {family.position} free"
     log_ff, log_sf = np.log(family.chance), np.log1p(-family.chance)
     if np.all((rows.start <= age + near) & (rows.end >= age - near)):
+        ends, starts = rows.end <= age + near, rows.start >= age - near
         law = f"one with all of its mass at {fixed}"
         why = edge_law_refusal(
             dist.name,
@@ -887,11 +1503,24 @@ def _position_fixed(
         )
         # A range that only reaches the age has the chance on that side
         # of it; an exact failure there has no upper limit
-        ends, starts = rows.end <= age + near, rows.start >= age - near
         if np.any(ends & starts):
             return Answer(refusal=why)
+        level = False
+        if np.all(ends | starts):
+            # (each unit was only seen to fail by it or to outlast it, whose
+            # chance is the same whatever the spread)
+            why = no_maximum_refusal(
+                dist.name,
+                f"every unit was only seen to have failed by {age:g} or to "
+                f"have lasted past it, whose chance is {family.chance:.3g} "
+                f"with {fixed}, so every {family.spread} fits equally well",
+                f"Provide observations at another age, or leave "
+                f"{family.position} free",
+                "has no single best answer",
+            )
+            level = True
         ll = np.sum(rows.weight * (ends * log_ff + starts * log_sf))
-        return Answer(refusal=why, limit=LimitLaw(float(ll), law))
+        return Answer(refusal=why, limit=LimitLaw(float(ll), law), level=level)
     if not rows.one_sided:
         return Answer()
     failed = np.isneginf(rows.start)
@@ -900,7 +1529,9 @@ def _position_fixed(
     terms = terms * rows.weight * (y - at)
     size = ROUNDING * np.sum(np.abs(terms))
     size += rounding * np.sum(rows.weight) * abs(at)
-    if np.sum(terms) > size:
+    slope = float(np.sum(terms))
+    total = slope if abs(slope) > size else _exact_about(family, age, rows)
+    if total is not None and total > 0:
         return Answer()
     law = f"the same chance of failure, {family.chance:.3g}, at every age"
     why = edge_law_refusal(
@@ -911,7 +1542,9 @@ def _position_fixed(
         advice,
     )
     ll = np.sum(rows.weight * np.where(failed, log_ff, log_sf))
-    return Answer(refusal=why, limit=LimitLaw(float(ll), law))
+    # (within rounding of level the fit has to beat that law)
+    refusal = None if total is None else why
+    return Answer(refusal=refusal, limit=LimitLaw(float(ll), law))
 
 
 def _offset_first_failure(dist: Any, rows: Ranges) -> Answer:
@@ -940,7 +1573,9 @@ def _offset_refusal(dist: Any, first: float, why: str) -> str:
     )
 
 
-def _offset_inverse_gaussian(dist: Any, rows: Ranges) -> Answer:
+def _offset_inverse_gaussian(
+    data: SurpyvalData, dist: Any, rows: Ranges
+) -> Answer:
     x, w = rows.end, rows.weight
     first, total = float(np.min(x)), float(np.sum(w))
     at_first = x - first <= LAST_DIGITS * abs(first)
@@ -988,7 +1623,23 @@ def _offset_inverse_gaussian(dist: Any, rows: Ranges) -> Answer:
                 advice,
             )
         )
-    return Answer(limit=max(limits, key=lambda limit: limit.log_likelihood))
+    limit = max(limits, key=lambda limit: limit.log_likelihood)
+    if not balanced:
+        found = formula_peak(dist, data)
+        if found is not None and found.highest:
+            return Answer()
+        if found is not None and found.highest is False:
+            why = "no offset leaves a member as likely as that"
+            return Answer(
+                edge_law_refusal(
+                    dist.name,
+                    limit.what,
+                    why,
+                    limit.advice[0].upper() + limit.advice[1:],
+                ),
+                limit,
+            )
+    return Answer(limit=limit)
 
 
 _GAMMA = _Family("log", "alpha")
@@ -1066,7 +1717,7 @@ _READERS: dict[str, _Reader] = {
     "Geometric_": partial(_count, "p"),
     "BirnbaumSaunders_": _birnbaum_saunders,
     "InverseGaussian_": _inverse_gaussian,
-    "Hypoexponential_": _moves_only,
+    "Hypoexponential_": _two_stages,
     "NegativeBinomial_": partial(_dispersed_counts, True),
     "BetaGeometric_": partial(_dispersed_counts, False),
 }
@@ -1076,7 +1727,6 @@ _OFFSET_READERS: dict[str, _Reader] = {
     "Exponential_": _offset_first_failure,
     "Rayleigh_": _offset_first_failure,
     "Gompertz_": _offset_gompertz,
-    "InverseGaussian_": _offset_inverse_gaussian,
 }
 
 #: The readers whose slopes are those of the family itself, with no
@@ -1091,14 +1741,20 @@ _NO_HAZARD_RATIO = {
 }
 
 
+#: The families of two parameters that, either of them held, only move the
+#: mass earlier or later with the other.
+_SLIDES_WITH_ONE = {"NegativeBinomial_", "BetaGeometric_"}
+
+
 def _share_reader(name: str, exact: bool) -> _Reader | None:
     """How a fit with a limited share is read, by whether some failure is
     exact."""
     if name in ("Exponential_", "Rayleigh_"):
         return _limited_share_of_one_parameter
     family = _POSITION_SPREAD.get(name)
+    # (an InverseGaussian can also run to an infinite mean)
+    family = family or _GATHER_OR_FLATTEN.get(name)
     if exact:
-        family = family or _GATHER_OR_FLATTEN.get(name)
         return partial(_limited_share, family) if family else None
     return partial(_limited_share_inspected, family) if family else None
 
@@ -1116,21 +1772,127 @@ def _split_reader(
     return partial(_with_zeros, split, reader)
 
 
+def _split_stages(dist: Any, surv_data: SurpyvalData) -> _Reader | None:
+    """How a Hypoexponential's data with zeros are read: the rows that are
+    not zeros as they are without them, by the number of stages."""
+    split = split_zeros(surv_data)
+    if split is None:
+        return None
+    reader: _Reader = _moves_only if dist.k == 1 else _two_stages
+    if dist.k > 2:
+        reader = partial(_more_stages, split.rest)
+    return _split_reader(reader, dist, surv_data)
+
+
+def _split_counts(
+    name: str, dist: Any, surv_data: SurpyvalData, lfp: bool
+) -> _Reader | None:
+    """How the counts of a discrete family (``name``, or that behind a
+    ``Discretize``) with zeros are read: those that are not zeros by
+    themselves, where the zeros split off. (A count of 1 is no zero, though
+    its range ``(0, 1]`` would be read as one that may be.)"""
+    split = split_zeros(surv_data)
+    if split is None:
+        return None
+    if lfp and continuous_law(dist) is None:
+        return None
+    reader = _share_reader(name, False) if lfp else _READERS.get(name)
+    rows = failure_ranges(dist, split.rest)
+    if reader is None or not rows.start.size:
+        return None
+    counts = partial(_with_zeros, split, reader)
+    return lambda dist, _: counts(dist, rows)
+
+
 _GENERALIZED_GAMMA = _Family("log", "sigma")
 
 
+def _no_rise(dist: Any, rows: Ranges) -> Answer:
+    """Left and right censored rows on which the chance of failure does not
+    rise with age, for a family whose density is log-concave on the log age
+    and that has more than one shape: the argument for the Gamma (above)
+    holds for it, with every one of its limits."""
+    if not rows.one_sided or chance_rises("log", rows):
+        return Answer()
+    failed, working, _ = mean_ages("log", rows)
+    limit = flat_law(rows)
+    why = edge_law_refusal(
+        dist.name,
+        limit.what,
+        "every observation is left or right censored, and the units found "
+        f"failed have a mean log age of {failed:.4g}, not above the "
+        f"{working:.4g} of those found working",
+        "Check that c = -1 marks the units found failed and c = 1 those "
+        "still working; otherwise provide exact failure times or intervals",
+    )
+    return Answer(refusal=why, limit=limit)
+
+
+def _known_ages(rows: Ranges) -> bool:
+    """Whether there are rows, and every failure at a known age has a finite
+    one (another is refused by name afterwards)."""
+    return bool(len(rows.start) and not np.any(np.isposinf(rows.start)))
+
+
+def _few(surv_data: SurpyvalData) -> bool:
+    """Whether a count of distinct failures against three free parameters
+    would refuse the data (``_check_identifiable``). It proves nothing: two
+    failures and some running units can leave a maximum."""
+    from ._fit_inputs import too_few_distinct
+
+    return too_few_distinct(surv_data, 3) is not None
+
+
+def _held_to_the_limits(rows: Ranges, proof: Any, laws: str) -> _Reader | None:
+    """With that count, where nothing is proven: the fit is made, and given
+    where it ends at an ordinary peak (``Answer.few``), with what every law
+    that the family tends to can reach (``laws``; ``proof.best_limit``)."""
+    from ._shape_profile import scaled
+
+    data = scaled(*rows[:3])
+    best = np.inf if data is None else proof.best_limit(data)
+    if not np.isfinite(best):
+        return None
+    limit = LimitLaw(
+        best,
+        f"the best of {laws}",
+        "the data hold few different failure times: fit a family with fewer "
+        "parameters, such as surpyval.Weibull",
+    )
+    return lambda dist, rows: Answer(limit=limit, few=True)
+
+
 def _generalized_gamma(dist: Any, surv_data: SurpyvalData) -> _Reader | None:
-    """How a GeneralizedGamma's data are read: failures at known ages only,
-    and only where the proof (``_generalized_gamma_maximum``) settles it."""
+    """How a GeneralizedGamma's data are read, where the proof settles it:
+    ``_generalized_gamma_maximum`` for failures at known ages,
+    ``_generalized_gamma_censored`` for the others."""
     from ._generalized_gamma_maximum import decide
 
     rows = failure_ranges(dist, surv_data)
-    if not len(rows.start) or not np.all(rows.start == rows.end):
+    if not _known_ages(rows):
         return None
     gathers = _one_time(dist, rows, _GENERALIZED_GAMMA)
     if gathers is not None:
         return lambda dist, rows: gathers
-    exists = decide(rows.start, rows.weight).exists
+    if rows.one_sided and not chance_rises("log", rows):
+        return _no_rise
+    if np.all(rows.start == rows.end):
+        exists = decide(rows.start, rows.weight).exists
+    else:
+        if estimates_only_active() or fitted_anyway():
+            # (many fits, made whatever the answer, which takes a third of
+            # one: each is compared with the limit afterwards)
+            return None
+        from . import _generalized_gamma_censored as proof
+
+        exists = proof.exists_on(*rows[:3])
+        if exists is None and _few(surv_data):
+            return _held_to_the_limits(
+                rows,
+                proof,
+                "the power laws that stop at an age and the Pareto laws that "
+                "start at one",
+            )
     if exists is None:
         return None
     if exists:
@@ -1152,7 +1914,9 @@ def _generalized_gamma_refusal(
 ) -> Answer:
     """Why a GeneralizedGamma has no maximum on these failures, and the law
     it runs to (a ``CutOffLaw``)."""
+    few = np.any(np.asarray(surv_data.c) != 0) and _few(surv_data)
     cut, rate = float(np.exp(law.cut)), float(law.rate)
+    of = "failures" if np.all(np.asarray(surv_data.c) == 0) else "units"
     if law.side > 0:
         what = (
             f"a Pareto law that starts at the first failure, 1 - F(x) = "
@@ -1166,7 +1930,7 @@ def _generalized_gamma_refusal(
             "without bound, sigma * Q held)"
         )
     why = (
-        f"with {units:g} failures three parameters are often more than the "
+        f"with {units:g} {of} three parameters are often more than the "
         "ages can fix; nothing is wrong with the data"
     )
     advice = (
@@ -1184,8 +1948,68 @@ def _generalized_gamma_refusal(
             )
     return Answer(
         refusal=edge_law_refusal(dist.name, what, why, advice),
-        limit=LimitLaw(float(law.log_likelihood), what, advice),
+        limit=None if few else LimitLaw(law.log_likelihood, what, advice),
+        # (failures alone, and few of them, are refused before the search, as
+        # they were)
+        peak_stays=of == "units" and not few,
     )
+
+
+#: (Holding beta alone is no way out: the law gathers as mu grows too.)
+_EXPO_WEIBULL = _Family("log", "beta and mu")
+
+
+def _expo_weibull(dist: Any, surv_data: SurpyvalData) -> _Reader | None:
+    """How an ExpoWeibull's data are read, where the proof settles it
+    (``_expo_weibull_maximum``)."""
+    from . import _expo_weibull_maximum as proof
+    from .distributions._cut_off_laws import best_cut_off_law
+
+    rows = failure_ranges(dist, surv_data)
+    if not _known_ages(rows):
+        return None
+    gathers = _one_time(dist, rows, _EXPO_WEIBULL)
+    if gathers is not None:
+        return lambda dist, rows: gathers
+    if rows.one_sided and not chance_rises("log", rows):
+        return _no_rise
+    if estimates_only_active() or fitted_anyway():
+        # (as for a GeneralizedGamma)
+        return None
+    exists = proof.exists_on(*rows[:3])
+    if exists is None and _few(surv_data):
+        return _held_to_the_limits(
+            rows,
+            proof,
+            "the power laws that stop at an age and the Frechet laws",
+        )
+    if exists is None:
+        return None
+    if exists:
+        return lambda dist, rows: Answer()
+    law = best_cut_off_law(surv_data, logs=True, sides=(-1,))
+    if law is None:
+        return None
+    few = _few(surv_data)
+    cut = float(np.exp(law.cut))
+    what = (
+        f"a power law that stops at the last failure, F(x) = (x / {cut:.6g})"
+        f"**{law.rate:.4g} up to x = {cut:.6g} (beta growing without bound "
+        "and mu falling to 0, beta * mu held)"
+    )
+    advice = (
+        "Fit surpyval.Weibull, the ExpoWeibull with mu = 1, or fix mu with "
+        "`fixed={'mu': ...}`; or, where the data may have an upper limit, a "
+        "family that has one"
+    )
+    why = "the data look bounded above; nothing is wrong with them"
+    answer = Answer(
+        refusal=edge_law_refusal(dist.name, what, why, advice),
+        # (few failures are refused before the search, as they were)
+        limit=None if few else LimitLaw(law.log_likelihood, what, advice),
+        peak_stays=not few,
+    )
+    return lambda dist, rows: answer
 
 
 def _best_simpler_family(surv_data: SurpyvalData) -> tuple[str, float] | None:
@@ -1220,30 +2044,66 @@ def _option_reader(
     fixed: dict[str, float] | None,
 ) -> _Reader | None:
     """How a fit of ``dist`` with one option is read, if it is."""
-    name = type(dist).__name__
+    behind = continuous_law(dist)
+    name = type(dist if behind is None else behind).__name__
     c, x = np.asarray(surv_data.c), np.asarray(surv_data.x, dtype=float)
     exact = c == 0
     first = x if x.ndim == 1 else x[:, 0]
-    if zi and (dist.discrete or not np.any(~exact | (first > 0))):
+    if zi and not np.any(~exact | (first > 0)):
         return None
+    if zi and dist.discrete:
+        return _split_counts(name, dist, surv_data, lfp)
+    if behind is not None:
+        # (each count is a range, and none an exact failure)
+        exact = np.zeros_like(exact)
+    # A Beta of which some unit is only known to have failed by 1, or after an
+    # age, without an exact failure, can also run to a law split between its
+    # two ends. (With a share that can fail the first says something too.)
+    ends = x if x.ndim == 1 else x[:, 1]
+    by_the_end = np.isin(c, (-1, 2)) & (ends >= 1)
+    splits = name == "Beta_" and bool(
+        np.any(by_the_end) and not np.any(exact & (first > 0))
+    )
     if lfp and zi:
+        if splits:
+            return None
         reader = _share_reader(name, bool(np.any(exact & (first > 0))))
         return _split_reader(reader, dist, surv_data)
     if offset:
         kinds = (0,) if name == "InverseGaussian_" else (0, 1)
         if not np.any(exact) or not np.all(np.isin(c, kinds)):
             return None
+        if name == "InverseGaussian_":
+            return partial(_offset_inverse_gaussian, surv_data)
         return _OFFSET_READERS.get(name)
     if lfp:
+        if splits:
+            return partial(_limited_share_to_the_end, surv_data)
         return _share_reader(name, bool(np.any(exact)))
     family = _POSITION_SPREAD.get(name)
+    if zi and name == "PromotionTimeFitter":
+        return _split_reader(
+            _promotion_reader(dist, surv_data), dist, surv_data
+        )
+    if zi and name == "Hypoexponential_":
+        return _split_stages(dist, surv_data)
     if zi:
         if family is None or not np.any(first[exact] > 0):
             return _split_reader(_READERS.get(name), dist, surv_data)
         return partial(_zero_inflated, family)
+    held, value = next(iter((fixed or {}).items()))
+    if name in ("Gamma_", "Beta_", "Gompertz_"):
+        # (either of the two only moves the mass earlier or later)
+        return partial(_spread_fixed, _GAMMA._replace(spread=held))
+    if name == "InverseGaussian_" and 0 < value < np.inf:
+        return partial(_inverse_gaussian_held, held, float(value))
+    if name in _SLIDES_WITH_ONE:
+        # (all of the rows at 1 is left to the fit)
+        if np.all(np.isneginf(failure_ranges(dist, surv_data).start)):
+            return None
+        return _moves_only
     if family is None:
         return None
-    held, value = next(iter((fixed or {}).items()))
     if held == family.spread:
         return partial(_spread_fixed, family)
     if held == family.position and np.isfinite(value):
@@ -1257,8 +2117,45 @@ def _option_reader(
 def position_is_fixed(dist: Any, fixed: dict[str, float] | None) -> bool:
     """Whether the position alone is fixed, where left censored rows
     alone, or right censored ones, can leave a maximum."""
-    family = _POSITION_SPREAD.get(type(dist).__name__)
-    return family is not None and list(fixed or {}) == [family.position]
+    name = type(continuous_law(dist) or dist).__name__
+    family = _POSITION_SPREAD.get(name)
+    position = "mu" if name == "InverseGaussian_" else None
+    if family is not None:
+        position = family.position
+    return position is not None and list(fixed or {}) == [position]
+
+
+def _covered_windows(
+    dist: Any, surv_data: SurpyvalData, name: str
+) -> _Reader | None:
+    """:func:`covered`, of a plain fit of a NegativeBinomial or a
+    BetaGeometric (``name``) to counts seen through windows."""
+    from . import _beta_geometric_windows, _negative_binomial_windows
+    from ._fit_inputs import too_few_distinct
+    from .fitters._truncated_maximum import windows_prove_none
+
+    windows: Any = _negative_binomial_windows
+    reader: Any = _windowed_counts
+    if name == "BetaGeometric_":
+        windows, reader = _beta_geometric_windows, _windowed_trials
+    level = windows_prove_none(dist, surv_data)
+    if level is not None and level.level:
+        # (units all looked at once: many answers are equally good, a law
+        # at an edge among them, and they are refused with that)
+        return None
+    if windows.gathers(surv_data):
+        return partial(reader, surv_data)
+    rows = windows.windowed(surv_data)
+    if rows is None:
+        # (counts too long to be looked at)
+        return None
+    if too_few_distinct(surv_data, dist.k) is not None:
+        # (the count refuses them, unless there is a member above every
+        # edge found)
+        best = max(edge.log_likelihood for edge in windows.edges(rows))
+        if windows.member_above(surv_data, best) is None:
+            return None
+    return partial(reader, surv_data)
 
 
 def covered(
@@ -1271,38 +2168,68 @@ def covered(
     hr: float = 1.0,
 ) -> _Reader | None:
     """How ``dist``'s data are read, or ``None`` for a fit they do not
-    cover: another family, one with truncated rows, with two options at
+    cover: another family, one with truncated rows (but for the
+    NegativeBinomial), with two options at
     once (an offset, a limited failure population, zero inflation, a fixed
     parameter; but a limited share with zeros is where the zeros split off),
     or with one that no rule is proven for."""
+    if not is_own(dist):
+        return None
     base = getattr(dist, "dist", dist)
     name = type(base).__name__
     low, high = base.support
     tl = np.asarray(surv_data.tl, dtype=float)
     tr = np.asarray(surv_data.tr, dtype=float)
     options = int(offset) + int(lfp or zi) + len(fixed or {})
+    if (
+        name in ("NegativeBinomial_", "BetaGeometric_")
+        and not options
+        and hr == 1
+        and (np.any(tl > low) or np.any(np.isfinite(tr)))
+    ):
+        return _covered_windows(dist, surv_data, name)
     if options > 1 or np.any(tr < high):
         return None
     if np.any(tl > (-np.inf if offset else low)):
         return None
     if options:
-        if hr != 1:
+        if hr != 1 or (lfp and np.any(np.isfinite(tr))):
+            # (seen only as it failed by the end of the support, a unit is
+            # one that can fail)
             return None
         return _option_reader(dist, surv_data, offset, lfp, zi, fixed)
     if hr != 1 and name in _NO_HAZARD_RATIO:
         return None
-    if name == "Hypoexponential_" and not (
-        base is dist
-        and dist.k == 2
-        and np.all(np.isin(np.asarray(surv_data.c), (0, 1)))
-    ):
-        # (the rule was not tried on more stages or other rows)
-        return None
+    if name == "Hypoexponential_" and base is dist and dist.k > 2:
+        from ._fit_inputs import too_few_distinct
+
+        # (whether some three are above the best two is known only after a
+        # search, of seconds: too few failures are counted before it)
+        few = too_few_distinct(surv_data, dist.k) is not None
+        return None if few else partial(_more_stages, surv_data)
+    if name == "Hypoexponential_":
+        if base is not dist or dist.k != 2:
+            return None
+        rows = failure_ranges(dist, surv_data)
+        if rows.one_sided and _ages_of(rows) == 1:
+            # (a whole curve of rates is as good as any)
+            return None
     if base is not dist and not np.isposinf(high):
         # (a Discretize of a Beta has the one value 1)
         return None
     if name == "GeneralizedGamma_":
         return _generalized_gamma(dist, surv_data)
+    if name == "ExpoWeibull_":
+        return None if hr != 1 else _expo_weibull(dist, surv_data)
+    if name == "GeneralizedF_":
+        rows = failure_ranges(dist, surv_data)
+        if hr != 1 or not len(rows.start) or not rows.one_sided:
+            return None
+        if meeting_time(rows) is not None or chance_rises("log", rows):
+            return None
+        return _no_rise
+    if name == "PromotionTimeFitter":
+        return _promotion_reader(dist, surv_data) if hr == 1 else None
     reader = _READERS.get(name)
     if hr != 1 and name in ("Gamma_", "Beta_"):
         # No rise does not settle these with a hazard ratio
@@ -1355,4 +2282,10 @@ def limit_to_beat(
     (``log_likelihood`` as the fit searches it, with a weighted fit's
     weights scaled to sum to the units.)"""
     answer = read_data(dist, surv_data, offset, lfp, zi, fixed, hr)
-    return None if answer is None else answer.limit
+    judged = answer is not None and (answer.peak_stays and not lfp)
+    if answer is None or answer.level or judged or answer.few:
+        # (of a level likelihood the best value is reached, and any refit
+        # made all the same is at it; a peak that stays is compared with its
+        # limit by its own family, but for one with a limited share)
+        return None
+    return answer.limit

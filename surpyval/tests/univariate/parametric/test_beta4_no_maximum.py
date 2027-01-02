@@ -24,6 +24,7 @@ from surpyval.tests.conformance.registry import (
     CASE_BY_NAME,
     beta4_interior_data,
 )
+from surpyval.utils.no_maximum import state_of_checks
 
 NO_MAXIMUM = "No finite maximum: the Beta4 likelihood is unbounded"
 
@@ -368,7 +369,7 @@ def _profile_lower_alpha(x, alpha_ci):
 
 def test_lr_bounds_of_an_interior_fit_match_an_independent_profile():
     model, rec = _fit(x=_INTERIOR)
-    assert model.maximum == "not proven"
+    assert state_of_checks(model) == "not proven"
     assert not [w for w in rec if "finite maximum" in str(w.message)]
     assert model.params[2] < _INTERIOR.min()
     assert model.params[3] > _INTERIOR.max()
@@ -424,7 +425,7 @@ def test_an_interval_on_an_end_stops_at_the_extreme_observation():
     # was [-0.0891, inf] (b's [-inf, 2.243]).
     x = np.random.default_rng(0).beta(1.5, 3, 50)
     model, _ = _fit(x=x)
-    assert model.maximum == "not proven"
+    assert state_of_checks(model) == "not proven"
     crit = chi2.ppf(0.95, 1)
     for end, extreme, inner in (("a", x.min(), 1), ("b", x.max(), 0)):
         with warnings.catch_warnings(record=True) as rec:
@@ -846,7 +847,7 @@ def test_a_bound_held_by_a_ridge_is_not_given(name):
     # lower bounds were 0.7712 and 0.7830, with both ends there.
     x = np.random.default_rng([33, 56]).beta(2, 3, 100)
     model, _ = _fit(x=x)
-    assert model.maximum == "not proven"
+    assert state_of_checks(model) == "not proven"
     with pytest.warns(RuntimeWarning, match="no lower end that could be"):
         low, _ = model.param_cb(name, alpha_ci=0.01, method="lr")
     assert low == 0

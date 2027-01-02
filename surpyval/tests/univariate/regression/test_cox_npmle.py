@@ -204,28 +204,15 @@ def test_exact_data_is_close_to_cause_specific_cox():
 # ---------------------------------------------------------------------------
 # Check 5: an independent optimiser over the full likelihood
 # ---------------------------------------------------------------------------
-def _independent_loglik(model, x, c, e, Z, tl, tr):
-    """The log-likelihood of the rows at ``model``'s parameters, written
-    out row by row from the model's definition (each cause's probability
-    on each atom, the window's probability), not from the engine."""
+def _rows_atoms(model, x, c, e, tl, tr):
+    """The atoms (and causes) that each row's outcome is made of, shape
+    (rows, causes, atoms), and the atoms its window lets be seen, shape
+    (rows, atoms). Neither depends on the parameters."""
     left, right = model.left, model.right
     causes = list(model.causes)
-    total = 0.0
+    seen = np.zeros((len(c), len(causes), right.size), dtype=bool)
+    window = np.zeros((len(c), right.size), dtype=bool)
     for i in range(len(c)):
-        z = np.atleast_1d(Z[i]) - model.center
-        r = np.exp(np.nan_to_num(model.betas) @ z)
-        S = 1.0
-        mass = np.zeros((len(causes), right.size))
-        for j in range(right.size):
-            u = r * model.d[:, j]
-            lam = u.sum()
-            if j == right.size - 1:
-                drop = S
-            else:
-                drop = S * (1 - np.exp(-lam))
-            if lam > 0:
-                mass[:, j] = drop * u / lam
-            S -= drop
         lo, hi = (x[i, 0], x[i, 1])
         if c[i] == -1:
             lo = -np.inf
@@ -235,15 +222,32 @@ def _independent_loglik(model, x, c, e, Z, tl, tr):
         inside |= (left == lo) & (right == hi) & (lo == hi)
         if c[i] == 1:
             inside = (right > lo) & (right <= tr[i])
-            P = mass[:, inside].sum()
-        elif e[i] is None:
-            P = mass[:, inside].sum()
+        if c[i] == 1 or e[i] is None:
+            seen[i] = inside
         else:
-            P = mass[causes.index(e[i]), inside].sum()
-        window = (left >= tl[i]) & (right <= tr[i])
-        Q = mass[:, window].sum()
-        total += np.log(P) - np.log(Q)
-    return total
+            seen[i, causes.index(e[i])] = inside
+        window[i] = (left >= tl[i]) & (right <= tr[i])
+    return seen, window
+
+
+def _independent_loglik(betas, d, Z, center, seen, window):
+    """The log-likelihood of the rows at the coefficients ``betas`` and the
+    baseline ``d``, written out from the model's definition (each cause's
+    probability on each atom, the window's probability), not from the
+    engine: all rows at once."""
+    z = np.reshape(Z, (len(seen), -1)) - center
+    r = np.exp(z @ np.nan_to_num(betas).T)
+    u = r[:, :, None] * d
+    lam = u.sum(axis=1)
+    # what is left just before each atom, all of which the last one takes
+    S = np.exp(-(np.cumsum(lam, axis=1) - lam))
+    drop = S * (1 - np.exp(-lam))
+    drop[:, -1] = S[:, -1]
+    share = np.divide(drop, lam, out=np.zeros_like(lam), where=lam > 0)
+    mass = share[:, None, :] * u
+    P = (mass * seen).sum(axis=(1, 2))
+    Q = (mass.sum(axis=1) * window).sum(axis=1)
+    return np.sum(np.log(P) - np.log(Q))
 
 
 def _small_mixed():
@@ -265,7 +269,8 @@ def test_independent_optimiser_finds_the_same_maximum():
     assert set(c) == {-1, 0, 1, 2}
     model = CoxPH.fit(x, Z, c=c, e=e, tl=tl, tr=tr)
     assert model.maximum == "not proven"
-    ll_model = _independent_loglik(model, x, c, e, Z, tl, tr)
+    rows = (Z, model.center, *_rows_atoms(model, x, c, e, tl, tr))
+    ll_model = _independent_loglik(model.betas, model.d, *rows)
     assert ll_model == pytest.approx(model.log_likelihood, abs=1e-9)
 
     # Search over (betas, d >= 0) of the same support from a neutral
@@ -276,17 +281,14 @@ def test_independent_optimiser_finds_the_same_maximum():
     if on_last.size:
         free[on_last[0], L] = False
     K = len(model.causes)
-    template = CoxNPMLEModel.from_dict(model.to_dict())
 
     def nll(theta):
-        template.betas = theta[:K].reshape(K, 1)
         d = np.zeros_like(model.d)
         d[free] = theta[K:]
         if on_last.size:
             d[on_last[0], L] = 1.0
-        template.d = d
         with np.errstate(all="ignore"):
-            v = -_independent_loglik(template, x, c, e, Z, tl, tr)
+            v = -_independent_loglik(theta[:K].reshape(K, 1), d, *rows)
         return v if np.isfinite(v) else 1e10
 
     n_free = int(free.sum())

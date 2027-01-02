@@ -830,9 +830,15 @@ class BayesianParametric(DiagnoseMixin, SerialisableMixin):
         two is kept and the other is one minus it (a double next to 1
         loses nothing that way), so the pair sums to 1 and is exactly
         ``(0, 1)`` below the support: the weights sum to 1 only to a
-        rounding, which would otherwise be what ``sf`` reads there."""
+        rounding, which would otherwise be what ``sf`` reads there.
+
+        ``sf`` is not worked out where ``ff`` is well below one half, and so
+        the smaller: it would not be read."""
         F = np.clip(self._expect("ff", x), 0.0, 1.0)
-        S = np.clip(self._expect("sf", x), 0.0, 1.0)
+        S = np.ones(F.shape)
+        late = ~(F < 0.49)
+        if np.any(late):
+            S[late] = np.clip(self._expect("sf", x[late]), 0.0, 1.0)
         small = F <= S
         return np.where(small, F, 1.0 - S), np.where(small, 1.0 - F, S)
 
@@ -2434,7 +2440,7 @@ class BayesianParametric(DiagnoseMixin, SerialisableMixin):
     # ------------------------------------------------------------------
     def plot(
         self,
-        heuristic: str = "Nelson-Aalen",
+        heuristic: str = "Fleming-Harrington",
         plot_bounds: bool = True,
         alpha_ci: float = 0.05,
         ax: Any = None,

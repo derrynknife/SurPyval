@@ -27,6 +27,7 @@ from surpyval.univariate.regression._likelihood import log_window
 from surpyval.utils.linalg import numerical_gradient, numerical_hessian
 
 from ._inference import ParameterLayout
+from ._small_windows import dim_rows, from_the_start, with_small_windows
 from .archimedean import (
     AMHCopula,
     ClaytonCopula,
@@ -105,13 +106,17 @@ class SeriesAt:
         self, name: str, x: Any, rows: npt.NDArray, below: float = 0.0
     ) -> npt.NDArray:
         """``name`` at the rows ``rows`` (a mask) of the times ``x``."""
+        x = onp.asarray(x, dtype=float)[rows]
+        return self._at_rows(name, x, onp.flatnonzero(rows), below)
+
+    def _at_rows(
+        self, name: str, x: npt.NDArray, rows: npt.NDArray, below: float = 0.0
+    ) -> npt.NDArray:
+        """``name`` at the times ``x``, each at the covariates of the row
+        that ``rows`` (an index, which may repeat one) has for it."""
         Z = self.series.Z
         return self.series.call(
-            name,
-            onp.asarray(x, dtype=float)[rows],
-            self.params,
-            None if Z is None else Z[rows],
-            below,
+            name, x, self.params, None if Z is None else Z[rows], below
         )
 
     def _ff_where_finite(self, t: Any, fill: float) -> npt.NDArray:
@@ -126,7 +131,7 @@ class SeriesAt:
     ) -> dict:
         """The arrays ``Copula._prepare_dim`` gives the likelihood, with
         each row's margin at its own covariates."""
-        c = onp.asarray(c, dtype=int)
+        x, c = from_the_start(self.series.lower, x, c, xl, xr)
         interval, exact = c == 2, c == 0
         # (an interval row's point value is not read)
         point = onp.full(c.shape, 0.5)
@@ -138,7 +143,7 @@ class SeriesAt:
         logf[exact] = self._on("log_df", x, exact, below=-onp.inf)
         ul = self._ff_where_finite(tl, 0.0)
         ur = self._ff_where_finite(tr, 1.0)
-        return {
+        out = {
             "c": c,
             "u": onp.clip(point, _U_CLIP, 1 - _U_CLIP),
             "ulo": onp.clip(ulo, _U_CLIP, 1 - _U_CLIP),
@@ -150,6 +155,13 @@ class SeriesAt:
                 onp.isfinite(tl).any() or onp.isfinite(tr).any()
             ),
         }
+        return with_small_windows(
+            out,
+            (x, xl, xr, tl, tr),
+            self._at_rows,
+            lambda name: hasattr(self.series.fitter, name),
+            self.series.lower,
+        )
 
     def row_log_likelihoods(self, dimension: tuple) -> npt.NDArray:
         """Each row's log-likelihood under this margin alone, as the
@@ -277,7 +289,7 @@ class Dependence:
                 )
             out = onp.empty(theta.size)
             for rows, value in self._parts(theta, dims):
-                first, second = (_rows_of(d, rows) for d in dims)
+                first, second = (dim_rows(d, rows) for d in dims)
                 seen = None if known is None else known[rows]
                 out[rows] = self.family._pair_loglik(
                     [value], first, second, seen
@@ -371,12 +383,6 @@ class Dependence:
 def _by_value(codes: npt.NDArray) -> list[npt.NDArray]:
     """The rows of each distinct value of ``codes``."""
     return [onp.flatnonzero(codes == v) for v in onp.unique(codes)]
-
-
-def _rows_of(dim: dict, rows: npt.NDArray) -> dict:
-    return {
-        k: v[rows] if isinstance(v, onp.ndarray) else v for k, v in dim.items()
-    }
 
 
 def to_search(value: Any, bound: tuple) -> npt.NDArray:
@@ -495,17 +501,17 @@ def margin_bounds(margin: Any) -> list:
 # -- the gradient ---------------------------------------------------------
 class _SeriesAtEach(SeriesAt):
     """A :class:`Series` at several parameter vectors at once, ``each`` (a
-    row per vector): for the arrays of the data repeated once per vector,
+    row per vector): for the arrays of the ``n`` rows repeated per vector,
     ``prepare`` gives each copy's margin at its own vector. The rows are
     taken in one call, each with its own distribution parameters and
     ``Z beta``; a margin whose functions take no parameter for each row is
     called once for each distinct set of the distribution's."""
 
-    def __init__(self, series: Series, each: npt.NDArray) -> None:
+    def __init__(self, series: Series, each: npt.NDArray, n: int) -> None:
         self.series = series
         fitter, Z = series.fitter, series.Z
         k_dist = each.shape[1] if Z is None else fitter.k_dist
-        self.copies = each.shape[0]
+        self._n = n
         self._eta = None
         if Z is not None:
             # (a regression reads the covariates through ``Z beta`` alone,
@@ -514,14 +520,13 @@ class _SeriesAtEach(SeriesAt):
         self._each = each[:, :k_dist]
         self._by_row = True
 
-    def _on(
-        self, name: str, x: Any, rows: npt.NDArray, below: float = 0.0
+    def _at_rows(
+        self, name: str, x: npt.NDArray, rows: npt.NDArray, below: float = 0.0
     ) -> npt.NDArray:
         series = self.series
-        x = onp.asarray(x, dtype=float)[rows]
         if x.size == 0:
             return onp.empty(0)
-        dist = onp.repeat(self._each, rows.size // self.copies, axis=0)[rows]
+        dist = self._each[rows // self._n]
         before = x < series.lower
         at = onp.where(before, series.lower + 1.0, x) if before.any() else x
         fn = getattr(series.fitter, name)
@@ -587,7 +592,7 @@ def neg_ll_gradient_of(
     def neg_ll_each(points: npt.NDArray) -> npt.NDArray:
         """The negative log-likelihood at each row of ``points``."""
         dims = [
-            _SeriesAtEach(s, points[:, sl]).prepare(*tiled[d])
+            _SeriesAtEach(s, points[:, sl], n).prepare(*tiled[d])
             for d, (s, sl) in enumerate(zip(layout.series, layout.slices))
         ]
         ll = _rows_loglik_each(dependence, points[:, : layout.n_cop], dims, n)
@@ -679,7 +684,7 @@ def _rows_loglik_each(
         keys = theta[rows] if one else onp.sign(theta[rows])
         for part in _by_value(keys):
             own = rows[part]
-            first, second = (_rows_of(d, own) for d in dims)
+            first, second = (dim_rows(d, own) for d in dims)
             value = [theta[own[0]] if one else RowTheta.of(theta[own])]
             out[own] = dependence.family._pair_loglik(value, first, second)
     return out
@@ -702,6 +707,8 @@ def neg_ll_of(
     parameter: ``inf`` outside their space. Each margin's arrays are kept
     for its last few parameters: a difference in one entry moves one
     margin, or none, and the margins are most of the work."""
+    from surpyval._bootstrap import keep_last
+
     weights = onp.asarray(data.n, dtype=float)
     dimensions = [data.dimension(d) for d in range(2)]
     kept: list[dict] = [{}, {}]
@@ -710,13 +717,11 @@ def neg_ll_of(
         key = margin.params.tobytes()
         found = kept[d].get(key)
         if found is None:
-            if len(kept[d]) >= 3:
-                kept[d].pop(next(iter(kept[d])))
             found = margin.prepare(*dimensions[d])
         else:
-            del kept[d][key]
+            kept[d].pop(key, None)
         # (the last used is the last to go)
-        kept[d][key] = found
+        keep_last(kept[d], key, found, 3)
         return found
 
     def f(vector: npt.NDArray) -> float:

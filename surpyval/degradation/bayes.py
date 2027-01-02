@@ -39,10 +39,11 @@ import numpy as np
 import numpy.typing as npt
 from scipy.integrate import quad
 from scipy.optimize import brentq
-from scipy.special import gammainc, gammaincc, gammaln, log_ndtr, ndtr
+from scipy.special import gammainc, gammaincc, log_ndtr, ndtr
 
 from surpyval.bayes.result import BayesianResult, fit_target, interval_levels
 from surpyval.bayes.target import Target, register_adapter, register_target
+from surpyval.degradation._process_proof import _eta, _rho
 from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.validation import check_alpha_ci, check_option
 from surpyval.utils.warnings import ignoring_warnings
@@ -479,8 +480,13 @@ class ProcessTarget(Target):
     ) -> ProcessTarget:
         """The target of ``fitter``'s maximum-likelihood fit to the
         readings (``gauge``: the gamma process's gauge settings, as
-        :func:`_gauge_settings` takes them)."""
+        :func:`_gauge_settings` takes them).
+
+        The fit is where a search starts, so it is made on readings without
+        a maximum too (a proper prior gives those a posterior), and says
+        nothing of what it reached."""
         from surpyval.degradation.process_models import GammaProcess
+        from surpyval.utils.no_maximum import quiet_maximum_warnings
 
         kind = "gamma" if fitter is GammaProcess else "wiener"
         extra: dict = {} if kind == "wiener" else {"resolution": resolution}
@@ -492,16 +498,17 @@ class ProcessTarget(Target):
                 exact_start=g["exact_start"],
                 gauge_method=g["method"],
             )
-        mle = fitter.fit(
-            x,
-            y,
-            i,
-            threshold,
-            Z=Z,
-            stress_ref=stress_ref,
-            y0=y0,
-            **extra,
-        )
+        with quiet_maximum_warnings():
+            mle = fitter.fit(
+                x,
+                y,
+                i,
+                threshold,
+                Z=Z,
+                stress_ref=stress_ref,
+                y0=y0,
+                **extra,
+            )
         readings = {
             "x": np.asarray(x, dtype=float),
             "y": np.asarray(y, dtype=float),
@@ -526,6 +533,8 @@ class ProcessTarget(Target):
     def _increment_log_lik(self, theta: npt.NDArray) -> npt.NDArray:
         """The log-likelihood of each increment at rows of parameters,
         ``(N, n)``."""
+        from surpyval.degradation.process_models import _log_below
+
         theta = np.atleast_2d(np.asarray(theta, dtype=float))
         dt, dy = self.dt[None, :], self.dy[None, :]
         if self.z is None:
@@ -539,15 +548,19 @@ class ProcessTarget(Target):
                 return -0.5 * (
                     np.log(2 * np.pi * var) + (dy - a * dtau) ** 2 / var
                 )
-            k = a * dtau
-            out = (
-                k * np.log(b) + (k - 1.0) * self._log_dy - b * dy - gammaln(k)
+            # As the fit works it out (``_gamma_terms``), in terms that do
+            # not cancel: with ``log Gamma(k)`` taken from ``k log(b dy)``,
+            # a shape of 1e60, where the fit can stand on data without a
+            # maximum, had a likelihood of e^(1e50).
+            log_k, log_b = np.log(a) + np.log(dtau), np.log(b)
+            log_by = log_b + self._log_dy
+            out = -self._log_dy - (
+                np.exp(log_by) * _eta(log_k - log_by) + _rho(np.exp(log_k))
             )
             if self.zero.any():
                 assert self.resolution is not None
-                below = gammainc(k[:, self.zero], b * self.resolution)
-                out[:, self.zero] = np.log(
-                    np.maximum(below, np.finfo(float).tiny)
+                out[:, self.zero] = _log_below(
+                    log_k[:, self.zero], log_b + np.log(self.resolution)
                 )
             return out
 
@@ -598,6 +611,16 @@ class ProcessTarget(Target):
 
     def estimates(self) -> npt.NDArray:
         return np.asarray(self.mle._estimates(), dtype=float)
+
+    def start(self) -> npt.NDArray:
+        """The estimates, a gamma process's shape no larger than its own
+        search starts from (``capped_start``)."""
+        from surpyval.degradation.process_models import capped_start
+
+        out = self.estimates()
+        if self.kind == "gamma":
+            out[:2] = capped_start(out[0], out[1], self.dt)
+        return out
 
     def unit_log_lik(self, theta: npt.NDArray) -> npt.NDArray:
         theta = np.atleast_2d(np.asarray(theta, dtype=float))
@@ -1664,10 +1687,8 @@ def fit(
     """The Bayesian fit of a Wiener or gamma process; see the fitters'
     ``fit_bayes`` (``gauge``: the gamma process's gauge settings, as
     :func:`_gauge_settings` takes them)."""
-    from surpyval.utils.no_maximum import quiet_maximum_warnings
-
     try:
-        with quiet_maximum_warnings(), np.errstate(all="ignore"):
+        with np.errstate(all="ignore"):
             target = ProcessTarget.from_readings(
                 fitter,
                 x,

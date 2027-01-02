@@ -21,6 +21,7 @@ from surpyval.univariate.parametric import _bound_check
 from surpyval.univariate.parametric._likelihood_ratio_extended import (
     ExtendedLikelihoodRatio,
 )
+from surpyval.utils.no_maximum import fit_anyway
 
 # 20 failures among 56 units, 36 of them running at 234.93
 FAILED = [
@@ -317,7 +318,7 @@ def test_a_fit_whose_offset_ran_off_is_searched_near_the_data_too():
         34.29, 22.88, 31.31, 35.35,
     ]  # fmt: skip
     c = [1, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 1, 0]
-    with pytest.warns(UserWarning, match="No finite maximum"):
+    with fit_anyway(), pytest.warns(UserWarning, match="No finite maximum"):
         model = sp.LogLogistic.fit(x, c=c, offset=True)
     with warnings.catch_warnings():
         warnings.simplefilter("error")
@@ -337,7 +338,7 @@ def test_a_far_fits_bounds_reach_the_second_maximum():
     x = [
         13.0102, 7.8023, 9.1005, 12.2346, 12.6036, 12.505, 12.957, 11.844,
     ] + [13.2959] * 12  # fmt: skip
-    with pytest.warns(UserWarning, match="No finite maximum"):
+    with fit_anyway(), pytest.warns(UserWarning, match="No finite maximum"):
         model = sp.Weibull.fit(x, c=[0] * 8 + [1] * 12, offset=True)
     median = model.quantile_cb(0.5, alpha_ci=0.2, method="lr")
     hazard = model.cb(11.57, on="hf", alpha_ci=0.2, method="lr")
@@ -353,7 +354,8 @@ def test_a_far_fits_shape_ends_with_its_region():
     x = np.round(np.sort(30.0 + 3.0 * np.log(-np.log(rng.random(30)))), 2)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        model = sp.Weibull.fit(x, offset=True)
+        with fit_anyway():
+            model = sp.Weibull.fit(x, offset=True)
         assert x[0] - model.gamma > 100 * np.ptp(x), model.gamma
         lower, upper = model.param_cb("beta", alpha_ci=0.05, method="lr")
 

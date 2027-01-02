@@ -1,9 +1,16 @@
+import warnings
+
 import numpy as np
 import pytest
 
+import surpyval as surv
 from surpyval.tests._helpers import no_warnings
 from surpyval.univariate.nonparametric.plotting_positions import (
     plotting_positions,
+)
+from surpyval.utils.no_maximum import (
+    BootstrapRefitWarning,
+    NoFiniteMaximumError,
 )
 
 
@@ -203,3 +210,96 @@ def test_estimator_positions_are_those_of_the_risk_sets_bit_for_bit(
     np.testing.assert_array_equal(r, r_ref)
     np.testing.assert_array_equal(d, d_ref)
     np.testing.assert_array_equal(F, 1 - ESTIMATOR_FUNCS[heuristic](r, d))
+
+
+def test_turnbull_has_no_failure_where_nobody_failed():
+    # On truncated data the estimate's steps left 1.6e-9 of a failure at 3.1,
+    # where a unit is still running. Plotted, that point turned the line of a
+    # Weibull from a shape of 1.6 to one of 7.8
+    x, c = [3.1, 39.4, 18.7, 13.8, 9.2], [1, 0, 0, 0, -1]
+    tr = [np.inf, np.inf, 23.7, np.inf, np.inf]
+    t = np.column_stack([np.full(5, -np.inf), tr])
+    at, _, d, F = plotting_positions(x=x, c=c, t=t, heuristic="Turnbull")
+    assert set(at[d > 0]) == {9.2, 13.8, 18.7, 39.4}
+    assert np.all(F[at < 9.2] == 0)
+    model = surv.Weibull.fit(x, c=c, tr=tr, how="MPP", heuristic="Turnbull")
+    log_x, y = np.log(at[d > 0]), np.log(-np.log1p(-F[d > 0]))
+    assert model.beta == pytest.approx(np.polyfit(log_x, y, 1)[0], rel=1e-9)
+    assert 1.6 < model.beta < 1.7
+
+
+#: Issue #2554: data that settle no Turnbull curve, and why
+UNSETTLED = {
+    "none, failures alone": (
+        dict(x=[2, 5, 6, 7, 8], tl=[1, 4, 4, 4, 4]),
+        "no best curve .* falls to 0 at t = 2, before some units entered",
+    ),
+    "none, inspections": (
+        dict(
+            x=[[1, 2], [4, 6], 6, [4, 8], 8],
+            c=[2, 2, 1, 2, 1],
+            n=[5, 8, 10, 9, 6],
+            tl=[1, 4, 4, 4, 4],
+        ),
+        "no best curve",
+    ),
+    "many, shares alone": (
+        dict(
+            x=[12.5, 12.5, [4, 6.5], 6.5, [7.5, 8.5], 8.5],
+            c=[-1, 1, 2, 1, 2, 1],
+            n=[50, 5, 12, 70, 12, 56],
+            tl=[0, 0, 4, 4, 7.5, 7.5],
+        ),
+        "many best curves .* at t = 4, 6.5, 7.5 and 8.5 can be changed",
+    ),
+    "many, a gap": (
+        dict(
+            x=[[4, 6.5], 6.5, [7.5, 8.5], 8.5],
+            c=[2, 1, 2, 1],
+            n=[12, 70, 12, 56],
+            tl=[4, 4, 7.5, 7.5],
+        ),
+        "many best curves .* by t = 7.5 is known to have survived",
+    ),
+}
+
+
+@pytest.mark.parametrize("name", UNSETTLED)
+def test_issue_2554_no_line_through_a_curve_that_is_not_settled(name):
+    data, why = UNSETTLED[name]
+    for dist in (surv.Weibull, surv.Exponential, surv.LogNormal):
+        with pytest.raises(ValueError, match=f"{why}.*Use how='MLE'") as no:
+            dist.fit(**data, how="MPP", heuristic="Turnbull")
+        none = isinstance(no.value, NoFiniteMaximumError)
+        assert none is name.startswith("none")
+    # The advice: a fit that needs no such curve. (Of the second sample there
+    # is no best Weibull either, and it says so.)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = surv.Weibull.fit(**data)
+    assert np.all(np.isfinite(model.params))
+
+
+def test_issue_2554_late_entry_is_not_sent_to_the_turnbull_heuristic():
+    x, c = [[4, 6], 6, 5, 9], [2, 1, 0, 0]
+    with pytest.raises(ValueError, match="use how='MLE'") as late:
+        surv.Weibull.fit(x, c=c, tl=[3, 3, 0, 0], how="MPP")
+    assert "heuristic='Turnbull'" not in str(late.value)
+    for tl in (None, 0):
+        # (a start at 0 cuts nothing off a life)
+        with pytest.raises(ValueError, match="heuristic='Turnbull', or use"):
+            surv.Weibull.fit(x, c=c, tl=tl, how="MPP")
+
+
+def test_issue_2554_resamples_without_a_curve_are_left_out_and_counted():
+    """With one of the two that link the early and late units not drawn, a
+    resample can have no best curve."""
+    data = dict(x=[2, 3, 6, 5, 6, 7, 8], tl=[1, 1, 1, 4, 4, 4, 4])
+    curve = surv.Turnbull.fit(**data)
+    plot = surv.Weibull.fit(**data, how="MPP", heuristic="Turnbull")
+    draws = dict(method="bootstrap", n_boot=60, random_state=1)
+    for model in (curve, plot):
+        with pytest.warns(BootstrapRefitWarning, match="left out") as said:
+            bounds = model.cb([4, 6], **draws)
+        assert np.all(np.isfinite(bounds))
+        assert len(said) == 1

@@ -304,13 +304,42 @@ def test_a_scale_at_the_end_of_a_doubles_range(family):
     assert said == [True, False, False, True, True, False]
 
 
+def _halving(Z, *params):
+    """A multiplier whose log is only that of its value."""
+    return 0.5 ** -anp.dot(Z, anp.array(params))
+
+
 def test_a_window_no_form_has_is_not_known():
-    # exp(-800) is 0, and so is a hazard under it: a floor, not a likelihood
+    # 0.5 ** 1200 is 0, and so is a hazard under it: a floor, not a likelihood
     fitter = sp.PH(sp.Weibull)
-    args = np.array([2.0]), np.array([4.0]), np.array([[-800.0]])
+    fitter.phi = _halving
+    args = np.array([2.0]), np.array([4.0]), np.array([[-1200.0]])
     got = model_log_window(fitter, *args, 10.0, 1.5, 1.0)
     assert got == np.log(np.finfo(float).tiny)
     assert model_log_window_error(fitter, *args, 10.0, 1.5, 1.0) == np.inf
+
+
+@pytest.mark.parametrize("kind, line", [("PH", -1.0), ("PO", 1.0)])
+@pytest.mark.parametrize("size", [600.0, 705.0, 712.0, 744.0, 800.0, 3000.0])
+@pytest.mark.parametrize("ends", [(0.02, 0.04), (2.0, 4.0), (20.0, 40.0)])
+def test_a_window_far_below_the_floats_by_its_covariates(
+    kind, line, size, ends
+):
+    # The baseline's own chances are not small: F is phi H_0 there, and
+    # F_0 / (phi S_0) with the odds, not phi F_0 and F_0 / phi
+    fitter = getattr(sp, kind)(sp.Weibull)
+    args = tuple(np.array([v]) for v in ends) + (np.array([[line * size]]),)
+    got = model_log_window(fitter, *args, 10.0, 1.5, 1.0)
+    H = [(mp.mpf(v) / 10) ** 1.5 for v in ends]
+    if kind == "PH":
+        parts = H
+    else:
+        parts = [mp.expm1(h) for h in H]
+    true = float(mp.log(parts[1] - parts[0])) - size
+    assert got == pytest.approx(true, abs=1e-9)
+    if kind == "PH" or size < 709:
+        # (the odds with a multiplier past the floats are not vouched for)
+        assert model_log_window_error(fitter, *args, 10.0, 1.5, 1.0) < 1e-9
 
 
 @pytest.mark.parametrize("name", ["Weibull", "LogNormal"])

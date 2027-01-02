@@ -31,13 +31,17 @@ contributing :math:`\\theta f_0 e^{-\\theta F_0}`, a unit still running
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from typing import Any
 
-import autograd.numpy as np
 import numpy as onp
 import numpy.typing as npt
+from scipy.optimize import minimize
 
+import surpyval.utils.boxed_numpy as np
+from surpyval.univariate.parametric.distributions.promotion_time import (
+    LR_FAR_LOOKS,
+)
 from surpyval.univariate.parametric.parametric_fitter import (
     Boxable,
     Numeric,
@@ -48,6 +52,7 @@ from surpyval.utils.aliases import canonical_name
 from surpyval.utils.shapes import check_paired_rows, covariate_rows
 from surpyval.utils.warnings import ignoring_warnings
 
+from .._log_age import name_of_ours, shown_name
 from .._no_maximum import (
     COVARIATES,
     UNPENALISED,
@@ -86,10 +91,19 @@ THETA = "theta"
 _START = (-onp.log(0.98), -onp.log(0.02))
 
 
+#: The ``theta`` past which the plateau is too low for the data to show, the
+#: one that a likelihood-ratio profile is searched from there besides, and the
+#: ones from which on it has run off, and where it has
+#: (``_lr_profile_starts``).
+_NO_PLATEAU, _FEW, _RUN_OFF, _FAR_OFF = 30.0, 10.0, 1e3, 1e8
+
+
 class PromotionTimeDistribution:
     """A lifetime distribution whose cumulative hazard is bounded: the
     latency's parameters, then ``theta``, with :math:`S(t) =
     \\exp\\{-\\theta F_0(t)\\}`."""
+
+    _LR_FAR_LOOKS = LR_FAR_LOOKS
 
     def __init__(self, latency: Any) -> None:
         self.latency = latency
@@ -177,6 +191,172 @@ class PromotionTimeDistribution:
         # Some units never fail, whatever theta (exp(-theta) > 0)
         return float("inf")
 
+    def _lr_profile_starts(
+        self, searches: Any, params: npt.NDArray, idx: int
+    ) -> list:
+        """A start for the profile of the parameter ``idx`` at its value in
+        ``params``, besides those from the fit, where the data show no
+        plateau. The fit's ``theta`` then runs off and a search from it stays
+        there, with the likelihood level in ``theta``, though away from the
+        estimate a ``theta`` of a few units can have the higher one.
+
+        It is where a search held to ``theta`` below ``_RUN_OFF`` comes to
+        from ``theta = _FEW``, where the likelihood is higher than with
+        ``theta`` run off, and inside the region that the walk goes to the end
+        of: past it a lower deviance does not move the crossing. None
+        elsewhere, for a search that is started twice on a level goes further
+        along it, to where doubles cannot confirm a crossing."""
+        k = self.k - 1
+        if k not in searches._free() or idx == k:
+            return []
+        fitter = searches.fitted.model
+        if self.latency._time_roles is None or fitter.links[k] != "log":
+            return []
+        data = searches.surv_data
+        middle = onp.mean(onp.atleast_2d(data.Z), axis=0, keepdims=True)
+        fitted = fitter._dist_params_at(middle, searches.params)
+        *lat, theta = onp.ravel(fitted)
+        if not theta > _NO_PLATEAU:
+            return []
+
+        def at_middle(at: npt.NDArray) -> Any:
+            """``theta`` at the mean covariates, over that at 0: numpy's
+            number, of which one over 0 is infinite."""
+            return onp.divide(fitter._dist_params_at(middle, at)[k][0], at[k])
+
+        t = float(onp.median(data.x))
+        with onp.errstate(all="ignore"):
+            H = theta * onp.ravel(self._F0(t, lat))[0]
+            unit = 1.0 / at_middle(params)
+            few = self._with_theta(params, idx, _FEW, unit, t, H)
+            found, value = self._best_from(searches, few, idx, at_middle, True)
+            theta = found[k] * at_middle(found)
+            if not theta < 0.99 * _RUN_OFF:
+                return []
+            above = 2.0 * (value - searches._lr_reference_nll())
+            if not above < searches._lr_walked_to:
+                return []
+            unit = 1.0 / at_middle(found)
+            far = self._with_theta(found, idx, _FAR_OFF, unit, t, H)
+            _, off = self._best_from(searches, far, idx, at_middle, False)
+        return [found] if value < off - 1e-6 else []
+
+    def _lr_nearer(self, searches: Any, params: npt.NDArray, idx: int) -> Any:
+        """The best parameters with ``theta`` at ``_FAR_OFF`` and the one at
+        ``idx`` held at its value in ``params``, or ``None``. Past there the
+        likelihood is level in ``theta``: the cumulative hazard is
+        ``theta F0``, and the latency's time scale goes with it."""
+        k = self.k - 1
+        fitter = searches.fitted.model
+        if (
+            idx == k
+            or k not in searches._free()
+            or self.latency._time_roles is None
+            or fitter.links[k] != "log"
+        ):
+            return None
+        data = searches.surv_data
+        middle = onp.mean(onp.atleast_2d(data.Z), axis=0, keepdims=True)
+
+        def at_middle(at: npt.NDArray) -> Any:
+            return onp.divide(fitter._dist_params_at(middle, at)[k][0], at[k])
+
+        t = float(onp.median(data.x))
+        with onp.errstate(all="ignore"):
+            *lat, theta = onp.ravel(fitter._dist_params_at(middle, params))
+            if not theta > _FAR_OFF:
+                return None
+            H = theta * onp.ravel(self._F0(t, lat))[0]
+            unit = 1.0 / at_middle(params)
+            near = self._with_theta(params, idx, _FAR_OFF, unit, t, H)
+            found, value = self._best_from(
+                searches, near, idx, at_middle, False
+            )
+        return found if onp.isfinite(value) else None
+
+    def _with_theta(
+        self,
+        params: npt.NDArray,
+        idx: int,
+        theta: float,
+        unit: float,
+        t: float,
+        H: float,
+    ) -> npt.NDArray:
+        """``params`` with ``theta`` at the mean covariates, ``unit`` times it
+        at the reference, and the latency's time scale such that the
+        cumulative hazard at ``t`` is ``H``; where that scale is the parameter
+        ``idx``, which is held, with the ``theta`` that it leaves."""
+        out, k = onp.array(params, dtype=float), self.k - 1
+        roles = self.latency._time_roles
+        if idx < k and roles[idx] != "shape":
+            out[k] = unit * H / onp.ravel(self._F0(t, out[:k]))[0]
+            return out
+        out[k] = unit * theta
+        longer = t / onp.ravel(self.latency.qf(H / theta, *out[:k]))[0]
+        for i, role in enumerate(roles):
+            if role == "log_time":
+                out[i] += onp.log(longer)
+            elif role != "shape":
+                out[i] *= longer if role == "time" else 1 / longer
+        return out
+
+    def _best_from(
+        self,
+        searches: Any,
+        start: npt.NDArray,
+        idx: int,
+        at_middle: Callable[[npt.NDArray], Any],
+        few: bool,
+    ) -> tuple[npt.NDArray, float]:
+        """The best parameters found from ``start`` with the one at ``idx``
+        held, and ``theta`` at the mean covariates held too or, for a ``few``,
+        at most ``_RUN_OFF``; and their negative log-likelihood. Not a number
+        where there is none, or the search did not leave a place that is not
+        the best.
+
+        The search moves over that ``theta``, and over each coefficient by the
+        spread of its covariate, so that neither the unit of a covariate nor
+        its 0 has a part in it."""
+        k, coords = self.k - 1, searches._lr_coords()[0]
+        free = [j for j in searches._free() if j not in (idx, k)]
+        lost = onp.full(start.size, onp.nan), onp.nan
+        size = onp.ones(start.size)
+        columns = onp.concatenate(
+            searches.fitted.model._require_positions()
+        ).astype(int)
+        spread = onp.std(onp.atleast_2d(searches.surv_data.Z), axis=0)
+        spread = spread[columns]
+        size[self.k :] = 1.0 / onp.where(spread > 0, spread, 1.0)
+        size = onp.append(size[free], [1.0] if few else [])
+
+        def params_at(v: npt.NDArray) -> npt.NDArray:
+            out, u = start.copy(), v * size
+            out[free] = [coords[j].from_u(w) for j, w in zip(free, u)]
+            theta = onp.exp(u[-1]) if few else theta_0
+            out[k] = theta / at_middle(out)
+            return out
+
+        def nll(v: npt.NDArray) -> float:
+            value = float(searches.neg_ll(params_at(v)))
+            return value if onp.isfinite(value) else 1e300
+
+        theta_0 = start[k] * at_middle(start)
+        at = [coords[j].to_u(start[j]) for j in free]
+        if few:
+            at.append(float(onp.log(theta_0)))
+        v = onp.array(at, dtype=float) / size
+        if not onp.all(onp.isfinite(v)) or not nll(v) < 1e300:
+            return lost
+        if not v.size:
+            return params_at(v), nll(v)
+        ends: list[Any] = [(None, None)] * len(free)
+        ends += [(None, onp.log(_RUN_OFF))] if few else []
+        found = minimize(nll, v, method="L-BFGS-B", bounds=ends)
+        if not found.success and not found.fun < nll(v) - 1e-6:
+            return lost
+        return params_at(found.x), float(found.fun)
+
     def _latency_start(
         self, data: Any, held: dict | None, words: Words
     ) -> Any:
@@ -196,6 +376,10 @@ class PromotionTimeDistribution:
 
         with ignoring_warnings():
             try:
+                # (where one time explains the failures the fit with a share
+                # is one of few that is not refused, and no better a start)
+                if self.latency._unread_share(data) is not None:
+                    raise ValueError("one time explains the failures")
                 fitted = self.latency._fit_from_surpyval_data(data, lfp=True)
                 params = [float(v) for v in fitted.params]
                 p = float(fitted.lfp_p)
@@ -257,13 +441,12 @@ def _check_latency(latency: Any) -> None:
         ParametricFitter,
     )
 
-    name = getattr(latency, "name", None)
     if not isinstance(latency, ParametricFitter):
         raise ValueError(
             "PromotionTimeCure takes the distribution F0 (Weibull, "
             "LogNormal, ...); got {!r}.".format(latency)
         )
-    if canonical_name(latency) == "Gompertz":
+    if name_of_ours(latency) == "Gompertz":
         raise ValueError(
             "A promotion-time cure model is not available with a Gompertz "
             "F0: with a negative shape the Gompertz's own distribution "
@@ -272,11 +455,11 @@ def _check_latency(latency: Any) -> None:
             "itself a cure model: fit Gompertz (or Distributional(Gompertz)) "
             "instead."
         )
-    if canonical_name(latency) not in LATENCIES:
+    if name_of_ours(latency) not in LATENCIES:
         raise ValueError(
             "A promotion-time cure model is not available with a {} F0: "
             "F0 is one of {} (continuous lifetimes on the positive "
-            "half-line).".format(name, ", ".join(LATENCIES))
+            "half-line).".format(shown_name(latency), ", ".join(LATENCIES))
         )
 
 
@@ -298,6 +481,13 @@ class PromotionTimeCureFitter(DistributionalFitter):
     name_suffix = ""
 
     _shortens = (THETA,)
+
+    def _lr_mp_neg_ll(self, data: Any) -> Any:
+        """The likelihood of ``data`` at 50 digits, for the likelihood-ratio
+        searches, or ``None`` (``_promotion_at_50_digits``)."""
+        from ._promotion_at_50_digits import neg_ll_at_50_digits
+
+        return neg_ll_at_50_digits(self, data)
 
     def _concave(self, data: Any, held: dict) -> Any:
         return _concave.cure(self, data, held, mixture=False)
@@ -336,7 +526,7 @@ class PromotionTimeCureFitter(DistributionalFitter):
     def _model_class(self) -> Any:
         return PromotionTimeCureModel
 
-    def _say_verdict(self, verdict: Any, values: dict) -> None:
+    def _say_verdict(self, verdict: Any, values: dict, data: Any) -> None:
         """As the family's, except where theta runs off towards infinity
         (the cure fraction towards 0), alone or with the latency's
         parameters carrying it there: the data then show no cured
@@ -365,7 +555,7 @@ class PromotionTimeCureFitter(DistributionalFitter):
                 "longer".format(self.dist.latency.name),
             )
             return
-        super()._say_verdict(verdict, values)
+        super()._say_verdict(verdict, values, data)
 
     def _repr_details(self) -> list[str]:
         return [f"{self.dist.latency.name} F0"]
@@ -756,6 +946,13 @@ class PromotionTimeCureModel(CuredShareBounds, DistributionalRegressionModel):
                 with ignoring_warnings():
                     out[j] = integrate_life(of("sf"), 0.0, of("Hf"))
         return float(out[0]) if out.size == 1 else out
+
+    def _mean_at(self, rows_c: npt.NDArray, params: Any) -> npt.NDArray:
+        """The mean that the bounds are of: infinite at any parameters, as
+        :meth:`mean` has it. (An integral of the survival is finite where the
+        share that never fails is too small for it to see.)"""
+        known = onp.all(onp.isfinite(rows_c), axis=1)
+        return onp.where(known, onp.inf, onp.nan)
 
     def distribution_at(self, Z: Any) -> Any:
         """

@@ -24,10 +24,11 @@ from __future__ import annotations
 
 from typing import Any
 
-import autograd.numpy as anp
 import numpy as np
 import numpy.typing as npt
 from autograd.extend import defvjp, primitive
+
+import surpyval.utils.boxed_numpy as anp
 
 #: The shapes of the rate, and the names of their parameters.
 SHAPES: dict[str, tuple[str, ...]] = {

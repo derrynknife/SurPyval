@@ -666,7 +666,8 @@ def bootstrap_cb(
     variability, not path re-selection. Refits whose curve is not
     finite everywhere are dropped rather than poisoning the quantiles.
     Refits whose life fit has no finite maximum are kept at the estimate
-    they reached and counted, and resamples whose life fit has no
+    they reached (at its limit, where one stress coefficient alone ran off:
+    ``_at_its_limit``) and counted, and resamples whose life fit has no
     maximum at all are left out and counted, in one warning
     (``warn_bootstrap_refits``), as the distributions' bootstrap bounds
     do.
@@ -729,7 +730,7 @@ def bootstrap_cb(
     finally:
         DEGRADATION_REFIT.reset(token)
     curves = fits.values
-    if len(curves) < 2:
+    if len(curves) < 2 and fits.of_one < 2:
         detail = (
             " (a resample may not span enough stress levels to identify "
             "the covariate fit)"
@@ -749,7 +750,8 @@ def bootstrap_cb(
         advice="treat the bounds as rough; more units, or units followed "
         "closer to the threshold, would settle them",
     )
-    if kind == "bootstrap":
+    if kind == "bootstrap" or fits.of_one:
+        # (refits of one resample give nan either way)
         warn_end_refits(curves, alpha_ci, bound)
         return percentile_bounds(curves, alpha_ci, bound)
     from surpyval.univariate._refit_bounds import bca_bounds
@@ -826,6 +828,16 @@ def _curves_resampling(
         curve = np.asarray(
             curve_fn(x) if Z is None else curve_fn(x, Z), dtype=float
         )
+        rows = None
+        if Z is not None and method_name != "qf":
+            rows = _at_its_limit(m.life_model, Z)
+        if rows is not None:
+            with np.errstate(all="ignore"):
+                there = np.asarray(curve_fn(x, rows), dtype=float)
+            # (a cumulative hazard without end stays as the fit has it, and
+            # so does a time, for ``qf``: that of no failure is infinite)
+            ends = np.isfinite(there) & ((method_name != "Hf") | (there < 1))
+            curve = np.where(ends, there, curve)
         if not np.isfinite(curve[~missing]).all():
             raise ValueError("the refit's curve is not finite")
         return SimpleNamespace(
@@ -837,6 +849,116 @@ def _curves_resampling(
     return Resampling(
         np.ones(n_units), refit, units=np.arange(n_units), errors=(Exception,)
     )
+
+
+#: The part of the linear predictor from a coefficient that ran off, for a
+#: curve at its limit: ``exp(-600)`` of anything is nothing beside 1, and
+#: neither is out of the range of a float.
+_FAR_OFF = 600.0
+
+
+def _at_its_limit(life: Any, Z: Any) -> Any:
+    """The covariates ``Z``, moved so that the curve of a refit's life model
+    ``life`` there is that of the limit its fit ran off to, or ``None`` where
+    the limit is not known.
+
+    A resample can hold no failure of the units at a higher stress: the
+    coefficient of the stress then runs off, those units outlive any time, and
+    the search stops a little short of that, how short depending on the
+    processor. The limit is known where one coefficient ran off and nothing
+    else did, and every unit seen to fail has a 0 in its column (from the
+    ``center``): their lives do not depend on it, and any other goes to the
+    limit on its side. With two coefficients, or the baseline at ``Z = 0``,
+    running off together, a unit's own predictor can stay where it is, which
+    neither shows by itself. Nor is it known where another could have run off
+    in the place of the one that did (:func:`_only_way_off`)."""
+    from surpyval.univariate.regression._ran_off import failures_at
+    from surpyval.univariate.regression.parametric_regression_model import (
+        ParametricRegressionModel,
+    )
+
+    if not isinstance(life, ParametricRegressionModel):
+        return None
+    if life._is_additive() or not life._is_linear_predictor():
+        return None
+    off = getattr(life, "_runaway", None) or {}
+    if len(off) != 1:
+        return None
+    ((i, end),) = off.items()
+    j = i - life.k_dist
+    if j < 0 or not np.isinf(end):
+        return None
+    data = life.data
+    if data is None or data.Z is None:
+        return None
+    failed = failures_at([j], life._centred(data.Z), data.c)
+    if failed is None or np.any(failed != 0):
+        return None
+    if not _only_way_off(j, life._centred(data.Z), data.c):
+        return None
+    rows = np.array(
+        covariate_rows(life._prepare_Z(Z), life._n_covariates()), dtype=float
+    )
+    from_there = np.asarray(life._centred(rows))[:, j]
+    far = np.sign(from_there) * _FAR_OFF / abs(float(life.params[i]))
+    rows[:, j] += np.where(from_there == 0, 0.0, far - from_there)
+    return rows
+
+
+def _only_way_off(j: int, Z: npt.ArrayLike, c: npt.ArrayLike) -> bool:
+    """Whether a coefficient of column ``j`` of ``Z`` that runs off is the
+    only way for the fit of lives ``Z`` and ``c`` to do so.
+
+    The ways are the changes of the constant and the coefficients that leave
+    the predictor of every unit that failed at a known time as it is, and move
+    no other's to where the unit is less likely: a cone. Where it has another
+    way than along ``j`` (two covariates, neither of which is 0 for any unit
+    that survived), which one a search took says nothing of the data, and a
+    unit with one of the covariates and not the other has no limit. That is
+    so if some way has another part than that of ``j``, which a linear
+    programme for each part, up and down, finds.
+
+    Examples
+    --------
+    >>> from surpyval.degradation._bounds import _only_way_off
+    >>> c = [0, 0, 1, 1]
+    >>> _only_way_off(0, [[0, 0], [0, 1], [1, 0], [1, 1]], c)
+    True
+    >>> _only_way_off(0, [[0, 0], [0, 0], [1, 1], [1, 2]], c)
+    False
+    """
+    from scipy.optimize import linprog
+
+    Z, c = np.asarray(Z, dtype=float), np.asarray(c)
+    # Longer lives are up, towards which a unit still running is free to go
+    # and one found failed (-1) is not
+    moved = np.where(c == 1, Z[:, j], -Z[:, j])
+    moved = moved[(c != 0) & (Z[:, j] != 0)]
+    if not moved.size or np.any(np.sign(moved) != np.sign(moved[0])):
+        return False
+    if np.any(~np.isin(c, (-1, 0, 1))):
+        return False  # (an interval has a side of its own for each end)
+    rows = np.column_stack([np.ones(len(Z)), Z])
+    rows /= np.maximum(np.max(np.abs(rows), axis=0), 1e-300)
+    failed = rows[c == 0]
+    others = np.where(c == 1, -1.0, 1.0)[c != 0, None] * rows[c != 0]
+    for k in range(rows.shape[1]):
+        if k == j + 1:
+            continue
+        for way in (1.0, -1.0):
+            aim = np.zeros(rows.shape[1])
+            aim[k] = way
+            found = linprog(
+                aim,
+                A_ub=others,
+                b_ub=np.zeros(len(others)),
+                A_eq=failed,
+                b_eq=np.zeros(len(failed)),
+                bounds=(-1.0, 1.0),
+            )
+            if found.status != 0 or found.fun < -1e-6:
+                return False
+    return True
 
 
 def _on_method(on: str) -> str:

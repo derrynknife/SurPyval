@@ -3,6 +3,7 @@ transition and state occupation probabilities it predicts."""
 
 from __future__ import annotations
 
+import copy
 import warnings
 from typing import Any
 
@@ -41,6 +42,8 @@ _VARIANCES = ("aalen", "greenwood")
 _TIES = ("efron", "breslow")
 _CLOCKS = ("forward", "reset")
 _CB_METHODS = ("wald", "bootstrap")
+#: The most sets of bootstrap refits that a model keeps, and the bytes of all
+_KEPT_SETS, _KEPT_BYTES = 4, 100_000_000
 
 
 @refuses_fit_bayes(
@@ -121,6 +124,8 @@ class MultiStateProportionalHazards(SerialisableMixin):
     multi-state and competing risks models", *Computer Methods and
     Programs in Biomedicine*, 99(3), 261-274.
     """
+
+    _optimises = "partial likelihood"
 
     #: The states and the allowed transitions.
     transitions: TransitionMatrix
@@ -1386,13 +1391,15 @@ class MultiStateProportionalHazards(SerialisableMixin):
         warning."""
         from dataclasses import replace
 
-        from surpyval._bootstrap import Resampling, bootstrap_draws
+        from surpyval._bootstrap import Resampling, check_n_boot
 
         d = self._data
         # the start of the prediction is the model's, not a resample's
         start = self._start(s)
         if from_state is None:
             p0 = self._p0(start, None)
+
+        check_n_boot(n_boot)
 
         def refit(resample: Any) -> Any:
             n_new = resample.counts
@@ -1417,11 +1424,11 @@ class MultiStateProportionalHazards(SerialisableMixin):
                 self.clock,
             )
             fit.start = self.start
-            if from_state is None:
-                fit._cache[("p0", start)] = p0
             return fit
 
         def occupancy(fit: Any) -> npt.NDArray:
+            if from_state is None:
+                fit._cache[("p0", start)] = p0
             return np.ravel(fit.occupancy(x, Z, state, start, from_state))
 
         rs = Resampling(
@@ -1429,14 +1436,89 @@ class MultiStateProportionalHazards(SerialisableMixin):
             refit,
             units=d.cluster if d.ids_given else None,
         )
-        fits = bootstrap_draws(rs, occupancy, n_boot, random_state)
+        fits, values = self._refits_of(rs, occupancy, n_boot, random_state)
         fits.warn(
             advice="the bounds are from the refits that succeeded; treat "
             "them as rough, or use more data"
         )
-        if not fits.values.size:
+        if not values.size:
             return np.full((1, x.size), np.nan)
-        return fits.values
+        return values
+
+    def _refits_of(
+        self, rs: Any, value: Any, n_boot: Any, random_state: Any
+    ) -> tuple[Any, npt.NDArray]:
+        """The bootstrap's refits and ``value`` of each. The refits are kept
+        for a whole number as the seed, so that bounds on other states, at
+        other times or levels take them again: the last :data:`_KEPT_SETS`
+        sets of them, of :data:`_KEPT_BYTES` in all at most, and none of what
+        a refit works out for a prediction. They are taken again only while
+        all that they were drawn from is as it was (:meth:`_drawn_from`)."""
+        from surpyval._bootstrap import array_bytes, bootstrap_draws, keep_last
+        from surpyval.utils.warnings import ignoring_warnings
+
+        whole = isinstance(random_state, (int, np.integer))
+        if whole and not isinstance(random_state, bool):
+            kept = self.__dict__.setdefault("_boot_refits", {})
+            key = (int(n_boot), int(random_state), self._drawn_from())
+            fits = kept.get(key)
+            if fits is None:
+                fits = bootstrap_draws(rs, None, n_boot, random_state)
+                keep_last(kept, key, fits, _KEPT_SETS)
+                for old in list(kept):
+                    held = [one.fits for one in list(kept.values())]
+                    if array_bytes(held) <= _KEPT_BYTES:
+                        break
+                    kept.pop(old, None)
+
+            def alone(fit: Any) -> Any:
+                # (with predictions of its own, gone after this one)
+                own = copy.copy(fit)
+                own._cache = {}
+                return value(own)
+
+            try:
+                with ignoring_warnings(), np.errstate(all="ignore"):
+                    values = [alone(fit) for fit in fits.fits]
+                return fits, np.array(values, dtype=float)
+            except rs.errors:
+                # (a refit without a value is to be left out and counted)
+                pass
+        fits = bootstrap_draws(rs, value, n_boot, random_state)
+        return fits, fits.values
+
+    def _drawn_from(self) -> bytes:
+        """A digest of the data and the options that a refit is made from, by
+        their values: the arrays can be the user's own, and be changed in
+        place after the fit, as an option can be set by hand."""
+        import hashlib
+
+        d = self._data
+        options = (
+            d.ids_given,
+            d.n_clusters,
+            d.reached,
+            tuple(d.tm.states),
+            np.asarray(self.shared).tolist(),
+            [str(name) for name in self.covariate_names],
+            self.tie_method,
+            self.clock,
+            self.start,
+            self.shared_groups,
+            self.baseline_groups,
+        )
+        digest = hashlib.sha256(repr(options).encode())
+        for held in (*vars(d).values(), self._Z):
+            if isinstance(held, np.ndarray):
+                digest.update(repr((held.shape, held.dtype.str)).encode())
+                digest.update(np.ascontiguousarray(held).tobytes())
+        return digest.digest()
+
+    def __getstate__(self) -> dict:
+        """What pickles: everything but the refits kept."""
+        state = self.__dict__.copy()
+        state.pop("_boot_refits", None)
+        return state
 
     # -- serialisation ------------------------------------------------------
 

@@ -86,12 +86,14 @@ from surpyval.utils.covariates import (
 )
 from surpyval.utils.linalg import finite_pinv, wald_bound_on_support
 from surpyval.utils.no_maximum import reached, warn_no_maximum, warn_unverified
+from surpyval.utils.rows_as_read import known_to_have_failed
 from surpyval.utils.shapes import (
     check_paired_rows,
     covariate_rows,
     keeps_query_shape,
     numeric_array,
 )
+from surpyval.utils.silent_rows import says_nothing
 from surpyval.utils.validation import (
     BOUNDS,
     check_alpha_ci,
@@ -113,6 +115,12 @@ from .._aliasing import (
     constant_columns,
     warn_aliased,
 )
+from .._baseline_exists import (
+    UNUSED,
+    hazards_exist,
+    unused_by_curve,
+    unused_by_steps,
+)
 from .._baseline_runoff import atom_rows, curve_rows
 from .._bootstrap import bound_method
 from .._concordance import ConcordanceMixin
@@ -132,7 +140,9 @@ from ..regression_data import (
     check_covariate_width,
 )
 from ..semi_parametric_regression_model import hazard_steps
+from . import _concave_baseline
 from . import _cs_npmle as engine
+from . import _profile_cover
 from .cox_separation import LEAVE_OUT, refuse_if_separated
 
 if TYPE_CHECKING:
@@ -355,7 +365,7 @@ def parse(
     else:
         causes = ordered_labels(cause_obj[~missing])
     if (
-        not np.any(c_arr != 1)
+        not np.any(known_to_have_failed(c_arr, t_arr))
         or not causes
         or (not single and not np.any(~missing))
     ):
@@ -402,7 +412,29 @@ def _aliased(rows: _Rows) -> tuple[npt.NDArray, npt.NDArray]:
             for k in range(K)
         ]
     )
+    aliased = np.union1d(aliased, _unused(rows, K)).astype(int)
     return aliased, informative[:, None] * var[None, :]
+
+
+def _unused(rows: _Rows, K: int) -> npt.NDArray:
+    """The columns of which every coefficient is equally good, as they are the
+    same in all the units compared (:mod:`.._baseline_exists`)."""
+    s = engine.build(rows.xl, rows.xr, rows.cause, rows.n, rows.tl, rows.tr, K)
+    if s.verdict != EXISTS:
+        return np.zeros(0, dtype=int)
+    N, end = rows.n.size, s.left.size - 1
+    a, b = s.a[:N], s.b[:N]
+    if K == 1 and s.a.size == N:
+        return unused_by_curve(np.where(b < end, b + 1, 0), a, rows.Z)
+    # (a unit still running depends on nothing past its age)
+    ran = (rows.cause < 0) & (b == end)
+    first, last = a.copy(), np.where(ran, a - 1, b)
+    first[:] = 0
+    window = s.row[N:]
+    first[window] = s.a[N:]
+    closes = s.b[N:] < end
+    last[window[closes]] = np.maximum(last[window[closes]], s.b[N:][closes])
+    return unused_by_steps(first, last, s.allowed, rows.Z)
 
 
 class _Fit:
@@ -412,6 +444,7 @@ class _Fit:
         self.rows = rows
         self.K = K
         self.kept = kept
+        self.tol = tol
         self.mean = covariate_center(rows.Z, rows.n)
         self.s = engine.build(
             rows.xl, rows.xr, rows.cause, rows.n, rows.tl, rows.tr, K
@@ -541,6 +574,15 @@ def _runaway(fit: _Fit, scale: npt.NDArray) -> npt.NDArray:
     )
 
 
+def _has_maximum(fit: _Fit) -> bool:
+    """Whether the data are proven to have a maximum
+    (:mod:`.._baseline_exists`)."""
+    if fit.s.verdict != EXISTS:
+        return False
+    Z = fit.rows.Z[:, fit.kept]
+    return hazards_exist(fit.s, fit.rows.n, Z) is True
+
+
 def _check_maximum(
     fit: _Fit, scale: npt.NDArray, names: list, warn: bool = True
 ) -> str:
@@ -551,7 +593,8 @@ def _check_maximum(
     kept = fit.kept
     if kept.size:
         collapsed = _runaway(fit, scale)
-        if collapsed.size:
+        # (a baseline hazard on its way to infinity can hide the information)
+        if collapsed.size and not _has_maximum(fit):
             if warn:
                 warn_no_maximum(
                     "the likelihood keeps increasing as coefficient(s) {} "
@@ -671,6 +714,46 @@ def _refuse_runoff(
         )
 
 
+def _climb_on(fit: _Fit) -> bool:
+    """Take the fit to a higher peak, where one is seen along the profile
+    (:func:`._profile_cover.higher_peak`), for one cause without right
+    truncation: with late entry the likelihood can have two. Whether it
+    did."""
+    best = fit.solution
+    peak = _profile_cover.higher_peak(
+        _concave_baseline.rows_of_structure(fit.s, fit.rows.n),
+        fit.lik.Z,
+        fit.beta,
+        best.value,
+    )
+    if peak is None:
+        return False
+    theta = fit.lik.join(peak[0], peak[1][None, :])
+    with np.errstate(all="ignore"):
+        found = engine.maximise(fit.lik, theta, tol=fit.tol)
+    if not found.value > best.value:
+        return False
+    fit.solution = found
+    return True
+
+
+def _proven_gap(fit: _Fit) -> float | None:
+    """How far the fit can be below the maximum, where it is proven to be
+    the maximum (:mod:`._concave_baseline`)."""
+    rows = fit.rows
+    if fit.K > 1 and not _concave_baseline.places_do_not_matter(
+        rows.xl, rows.xr, rows.cause
+    ):
+        # (a baseline that rises elsewhere may be better)
+        return None
+    return _concave_baseline.shortfall(
+        _concave_baseline.rows_of_structure(fit.s, fit.rows.n),
+        fit.lik.Z,
+        fit.beta,
+        fit.d,
+    )
+
+
 def fit_npmle(
     rows: _Rows,
     causes: list,
@@ -686,9 +769,15 @@ def fit_npmle(
     p = rows.Z.shape[1]
     aliased, scale = _aliased(rows)
     kept = np.setdiff1d(np.arange(p), aliased)
-    if aliased.size:
+    # (a constant column is the baseline's to absorb, and is said to be)
+    unused = _unused(rows, K)
+    unused = unused[~constant_columns(rows.Z)[unused]]
+    if unused.size:
+        warn_aliased(unused, UNUSED)
+    others = np.setdiff1d(aliased, unused)
+    if others.size:
         warn_aliased(
-            aliased,
+            others,
             "the likelihood does not depend on them beyond a combination "
             "of the other columns (a constant column, which the baselines "
             "absorb, or a linear combination of the others)",
@@ -715,7 +804,13 @@ def fit_npmle(
         _warn_tau(fit.s.tau)
     cols = coefficient_names(_Named(feature_names), p)
     names = _names(causes, single, [cols[i] for i in kept])
-    maximum = _check_maximum(fit, scale, names)
+    gap = _proven_gap(fit) if fit.s.verdict == EXISTS else None
+    if gap is None and fit.s.verdict == EXISTS and _climb_on(fit):
+        gap = _proven_gap(fit)
+    if gap is None:
+        maximum = _check_maximum(fit, scale, names)
+    else:
+        maximum = reached(True, proven=True)
     if inference and kept.size and maximum != "no finite maximum":
         info = fit.profile_information()
     else:
@@ -756,6 +851,7 @@ def fit_npmle(
     model.log_likelihood = float(fit.solution.value)
     model.n_iter = int(fit.solution.n_iter)
     model.maximum = maximum
+    model.maximum_gap = gap
     if maximum == "no finite maximum":
         model._runaway = flat_kept[_runaway(fit, scale)]
     model._fit_data = rows
@@ -1042,6 +1138,9 @@ class CoxNPMLEModel(
     n_iter: int = 0
     tol: float = 1e-10
     maximum: str = "unknown"
+    #: The most that the log-likelihood can be below its maximum, where that
+    #: is proven (``maximum`` is ``"verified"``); ``None`` otherwise.
+    maximum_gap: float | None = None
     #: The coefficients (indices into ``params``) that ran away, where
     #: ``maximum`` is ``"no finite maximum"``.
     _runaway: npt.NDArray = np.array([], dtype=int)
@@ -1553,7 +1652,12 @@ class CoxNPMLEModel(
 
     def _ic_sample_size_from_data(self) -> float:
         if self._fit_data is not None:
-            return ic_sample_size(self._fit_data.c, self._fit_data.n)
+            rows = self._fit_data
+            t = np.column_stack([rows.tl, rows.tr])
+            x = np.column_stack([rows.xl, rows.xr])
+            return ic_sample_size(
+                rows.c, rows.n, t=t, silent=says_nothing(x, rows.c, t)
+            )
         return float(np.nan)
 
     # -- inference ------------------------------------------------------

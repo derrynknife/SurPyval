@@ -568,7 +568,7 @@ class RegionOutline:
         for _ in range(40):
             if crit - da < 1e-7 or abs(b - a) < 1e-12 * max(1.0, abs(a)):
                 break
-            s = (np.sqrt(crit) - np.sqrt(max(da, 0.0))) / (
+            s: float = (np.sqrt(crit) - np.sqrt(max(da, 0.0))) / (
                 np.sqrt(db) - np.sqrt(max(da, 0.0))
             )
             s = min(max(float(s), 0.05), 0.95)
@@ -1232,18 +1232,23 @@ class RegionValleys:
         return out
 
     def open_side(self, k: int, direction: float, crit: float) -> bool:
-        """As ``RegionOutline.open_side``."""
+        """As ``RegionOutline.open_side``. A guess at the next point can leave
+        the range of another parameter long before the profile does: the
+        search from there then comes back, and the profile goes on. So what
+        came after must stay inside too."""
         n = 2 * k + (direction > 0)
         side = self.profiles()[n]
         if (k, direction) not in self._out:
             return False
-        side = side[: self._out[k, direction] - 1]
         d = [0.0, *(p[1] for p in side)]
         w = [0.0, *(abs(p[0][k] - self.u_hat[k]) for p in side)]
+        # (the points before it ran out, or a guess did)
+        cut = self._out[k, direction]
         return (
             max(d) < crit
+            and stays_inside(w[:cut], d[:cut], crit)
             and stays_inside(w, d, crit)
-            and not any(self._gap_after(crit)[n][: len(side)])
+            and not any(self._gap_after(crit)[n][: cut - 1])
         )
 
     def beyond(

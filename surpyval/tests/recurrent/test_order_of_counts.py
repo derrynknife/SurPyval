@@ -156,7 +156,7 @@ def test_other_counts_are_fitted(fitter):
         values = profile(fitter, rows_of(systems), u[u != 0])
         assert 0 < values.argmax() < values.size - 1
         model = fit(fitter, systems)
-        assert model.maximum == "not proven"
+        assert model.maximum == "verified"
 
 
 def test_what_is_said():
@@ -246,7 +246,7 @@ def test_a_late_mean_time_does_not_refuse_systems_watched_apart(fitter):
     # but a curve that levels off has just 2 and 1 expected: none is more
     # likely, and the limits have a log-likelihood 0.018 lower or more
     model = fit(fitter, ([(0, 10), [2]], [(1, 8), [1]]))
-    assert model.maximum == "not proven"
+    assert model.maximum == "verified"
     expected = [model.cif(10), model.cif(8) - model.cif(1)]
     assert np.ravel(expected) == pytest.approx([2, 1], rel=1e-3)
     best = np.log(2) - 3
@@ -279,7 +279,7 @@ def test_a_search_that_ends_where_the_likelihood_has_no_value():
         n=[1, 0, 1, 0, 2, 0, 0],
         tl=[0, 0, 0, 0, 2, 2, 2],
     )
-    assert model.maximum == "not proven"
+    assert model.maximum == "verified"
     # (4 expected in all, as many as were seen)
     seen = 2 * (model.cif(10) - model.cif(2)) + model.cif(10)
     assert float(np.ravel(seen)[0]) == pytest.approx(4, rel=1e-4)

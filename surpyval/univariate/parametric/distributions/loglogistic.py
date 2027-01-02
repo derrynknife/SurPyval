@@ -3,13 +3,13 @@ from __future__ import annotations
 from math import factorial
 from typing import Any
 
-import autograd.numpy as np
 import numpy as onp
 import numpy.typing as npt
 from autograd.scipy.special import expit
 from scipy.optimize import brentq
 from scipy.special import hyp2f1
 
+import surpyval.utils.boxed_numpy as np
 from surpyval.univariate.parametric.fitters._truncated_limits import (
     offset_past_logistic,
 )
@@ -157,7 +157,10 @@ class LogLogistic_(OptimisedFitMixin, ParametricFitter):
             # underflowed.
             return self._offset_seed(data)
         with starting_point():
-            start = self._fit_from_surpyval_data(data, how="MPP").params
+            # (named: the start of the search, whatever the plots' default)
+            start = self._fit_from_surpyval_data(
+                data, how="MPP", heuristic="Nelson-Aalen"
+            ).params
         return np.asarray(start, dtype=float)
 
     @staticmethod

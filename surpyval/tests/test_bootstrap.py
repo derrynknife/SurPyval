@@ -185,6 +185,8 @@ def test_a_seed_gives_the_same_draws_and_a_generator_continues():
 
 
 def test_fewer_than_two_refits_give_nan_with_a_warning():
+    # (as after refits that say nothing: those of one resample have said why)
+    bootstrap_draws(Resampling([1, 1], lambda r: 1.0), None, 2, 0).warn()
     with pytest.warns(UserWarning, match="Only 1 bootstrap refit"):
         out = percentile_interval(np.array([[1.0, 2.0]]), 0.1)
     assert out.shape == (2, 2) and np.all(np.isnan(out))

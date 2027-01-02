@@ -8,6 +8,7 @@ from surpyval.utils.wald_maximum import wald_needs_a_maximum
 from . import _royston_bounds
 from ._maximum_exists import failure_ranges, range_in_words
 from ._residual_means import ResidualMeansMixin
+from ._royston_life import life_left
 
 """
 Royston-Parmar flexible parametric survival models.
@@ -53,12 +54,12 @@ from contextvars import ContextVar
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any
 
-import autograd.numpy as anp
 import numpy as np
 from autograd.tracer import getval
 from scipy.optimize import minimize
 from scipy.special import ndtri as _ndtri
 
+import surpyval.utils.boxed_numpy as anp
 from surpyval.serialisation import (
     ARRAY,
     INT,
@@ -97,7 +98,9 @@ from surpyval.utils.no_maximum import (
 )
 from surpyval.utils.numeric import solve_bracketed
 from surpyval.utils.rng import as_generator
+from surpyval.utils.rows_as_read import rows_as_read
 from surpyval.utils.shapes import keeps_query_shape
+from surpyval.utils.silent_rows import says_nothing
 from surpyval.utils.splines import natural_cubic_basis
 from surpyval.utils.surpyval_data import accepts_surpyval_data
 from surpyval.utils.units import takes_unit
@@ -768,6 +771,9 @@ class RoystonParmarModel(
         if tau is not None:
             t = self._rmst_horizons(tau, "mean")
             return float(self._rmst_values(t)[0])
+        settled = life_left(self.params, self.knots, self.scale, 0.0)
+        if settled is not None:
+            return settled
         return integrate_life(self.sf, 0.0, self.Hf)
 
     @keeps_query_shape
@@ -799,6 +805,9 @@ class RoystonParmarModel(
             return np.where(t <= 0.0, 0.0, out)
 
         def left(age: float) -> float:
+            settled = life_left(self.params, self.knots, self.scale, age)
+            if settled is not None:
+                return settled
             here = float(log_sf(np.array([age]))[0])
             if not np.isfinite(here):
                 return np.nan
@@ -832,7 +841,10 @@ class RoystonParmarModel(
         return _royston_bounds._bounds_of(self, *asked)
 
     def _times(self) -> Any:
-        return None if self._data is None else self._data.x
+        data = self._data
+        if data is None:
+            return None
+        return np.concatenate(rows_as_read(data.x, data.c, data.t)[:2])
 
     def _asked_bound(
         self, name: str, method: Any, alpha_ci: float, bound: str
@@ -1739,7 +1751,9 @@ class RoystonParmar_(FitterRepr, UnivariateDataFrameMixin):
         )
         model.n_events = int(round(float(n_o.sum())))
         model._neg_ll = float(res.fun if gamma is res.x else neg_ll(gamma))
-        model._ic_n = ic_sample_size(data.c, data.n)
+        # (its lives start at 0)
+        silent = says_nothing(data.x, data.c, data.t, start=0.0)
+        model._ic_n = ic_sample_size(data.c, data.n, t=data.t, silent=silent)
         model.maximum = reached(
             verified and not falling, proven=gap is not None
         )

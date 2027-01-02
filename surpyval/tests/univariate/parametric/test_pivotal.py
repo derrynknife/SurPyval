@@ -6,12 +6,14 @@ maximum-likelihood fit. Their reference checks are in
 
 import json
 import pickle
+import re
 
 import numpy as np
 import pytest
 
 import surpyval as sp
 from surpyval.univariate.parametric import _pivotal
+from surpyval.utils.rng import as_generator
 
 X = np.array([30.0, 49, 82, 90, 96, 125, 151, 172, 199, 236])
 C_MIXED = np.array([0, 0, 1, 0, 0, 0, 0, 1, 0, 0])
@@ -32,8 +34,9 @@ def _line(model):
     design = _pivotal._design(model, family)
     x = np.asarray(model.data["x"], dtype=float)
     c = np.asarray(model.data["c"])
+    n = np.asarray(model.data["n"])
     order = np.lexsort((c, x))
-    t = x[order][design.ranks]
+    t = np.repeat(x[order], n[order])[design.ranks]
     y = design.y
     if family.origin:
         if design.rr == "y":
@@ -72,6 +75,87 @@ def test_on_d_is_0_is_followed():
     np.testing.assert_allclose(
         _line(model), _pivotal._ub_hat(model, family), rtol=1e-10
     )
+
+
+def _own_simulation(z, q, rr):
+    """``(u, b)`` of the lines through the rows of ``z`` against ``q``."""
+    zc, qc = z - z.mean(axis=1, keepdims=True), q - q.mean()
+    if rr == "y":
+        b = np.sum(zc * zc, axis=1) / (zc @ qc)
+    else:
+        b = (zc @ qc) / (qc @ qc)
+    return z.mean(axis=1) - b * q.mean(), b
+
+
+@pytest.mark.parametrize("rr", ["x", "y"])
+@pytest.mark.parametrize("heuristic", ["Nelson-Aalen", "Blom"])
+@pytest.mark.parametrize("failures", [4, 10])
+def test_running_units_are_plotted_where_they_were_taken_off(
+    failures, heuristic, rr
+):
+    # The pivots against a simulation written out here: standard samples that
+    # end at a set number of failures, plotted with the units still running at
+    # the age of the last failure. They were at the ages at which they would
+    # have failed, and a 90% interval of the shape held 46% of the time (#2406)
+    n_sim, size = 4000, 10
+    x = np.minimum(X, X[failures - 1])
+    c = (np.arange(size) >= failures).astype(int)
+    model = sp.Weibull.fit(
+        x, c=c, how="MPP", rr=rr, heuristic=heuristic, on_d_is_0=True
+    )
+    pivots = _pivotal.pivots(model, n_sim, 5)
+
+    U = np.sort(as_generator(5).uniform(size=(n_sim, size)), axis=1)
+    z = np.log(-np.log1p(-U))[:, :failures]
+    if heuristic == "Blom":
+        # every unit is a point, a running one at the last position
+        F = (np.arange(1, failures + 1) - 0.375) / (size + 0.25)
+        more = size - failures
+        z = np.hstack([z, np.repeat(z[:, -1:], more, axis=1)])
+        F = np.append(F, np.repeat(F[-1], more))
+    else:
+        # every age is a point
+        F = 1 - np.exp(-np.cumsum(1 / (size - np.arange(failures))))
+    u, b = _own_simulation(z, np.log(-np.log1p(-F)), rr)
+    np.testing.assert_allclose(pivots.b, b, rtol=1e-9)
+    np.testing.assert_allclose(pivots.u, u, rtol=1e-9, atol=1e-9)
+
+
+@pytest.mark.parametrize("heuristic", HEURISTICS)
+@pytest.mark.parametrize("rr", ["x", "y"])
+def test_a_plot_with_the_running_units_is_the_fits_own(rr, heuristic):
+    # ages shared by a failure and running units, by running units alone, and
+    # a unit taken off before the first failure
+    x = np.array([20.0, 30, 49, 49, 49, 82, 90, 90, 125, 151, 151, 151])
+    c = np.array([1, 0, 0, 1, 1, 0, 1, 1, 0, 0, 1, 1])
+    for dist in (sp.Weibull, sp.Exponential, sp.LogNormal):
+        model = dist.fit(
+            x, c=c, how="MPP", rr=rr, heuristic=heuristic, on_d_is_0=True
+        )
+        family = _pivotal._family(model)
+        np.testing.assert_allclose(
+            _line(model), _pivotal._ub_hat(model, family), rtol=1e-10
+        )
+
+
+def test_running_units_share_the_age_of_the_last_of_tied_failures():
+    # (tied failures are simulated as untied, and the units are taken off after
+    # all of them)
+    x = [30.0, 49, 82, 82, 82, 82, 82]
+    c = [0, 0, 0, 0, 0, 1, 1]
+    model = sp.Weibull.fit(x, c=c, how="MPP", heuristic="Blom", on_d_is_0=True)
+    design = _pivotal._design(model, _pivotal._family(model))
+    np.testing.assert_array_equal(design.ranks, [0, 1, 2, 3, 4, 4, 4])
+    np.testing.assert_array_equal(design.y[4:], np.repeat(design.y[4], 3))
+
+
+def test_running_units_off_the_plot_change_nothing():
+    # (the default: their times do not matter, only their ranks)
+    x, c = np.minimum(X, X[5]), (np.arange(10) > 5).astype(int)
+    apart = _pivotal.pivots(sp.Weibull.fit(X, c=c, how="MPP"), 500, 1)
+    level = _pivotal.pivots(sp.Weibull.fit(x, c=c, how="MPP"), 500, 1)
+    np.testing.assert_array_equal(apart.b, level.b)
+    np.testing.assert_array_equal(apart.u, level.u)
 
 
 @pytest.fixture(scope="module")
@@ -318,6 +402,58 @@ def test_rba_stretches_the_normal_sigma():
 def test_rba_refusals(make, match):
     with pytest.raises(ValueError, match=match):
         make().rba()
+
+
+@pytest.mark.parametrize("dist", [sp.Weibull, sp.LogNormal, sp.Normal])
+@pytest.mark.parametrize("basis", ["median", "mean"])
+@pytest.mark.parametrize(
+    "x, c, n, counts",
+    [
+        (X, [-1, *[0] * 9], [2, *[1] * 9], "2 units found.* and 0 failed"),
+        ([[20, 30], *X[1:]], [2, *[0] * 9], None, "0 units found.* and 1 fa"),
+        (
+            [[0, 50], [50, 90], [90, 150], 150],
+            [2, 2, 2, 1],
+            [2, 5, 2, 1],
+            "and 9 fa",
+        ),
+    ],
+)
+def test_issue_2567_rba_refuses_failures_at_unknown_ages(
+    dist, basis, x, c, n, counts
+):
+    # Its factors are for failures at known ages. A saved model is refused
+    # too. (The (log)normal's one basis is the default.)
+    args = ("mean",) if basis == "mean" and dist is sp.Weibull else ()
+    model = dist.fit(x, c=c, n=n)
+    back = sp.from_dict(json.loads(json.dumps(model.to_dict(with_data=True))))
+    for fitted in (model, back):
+        with pytest.raises(ValueError, match="at known ages") as error:
+            fitted.rba(*args)
+        assert re.search(counts, str(error.value))
+        assert "Use the fit as it is, and its bounds" in str(error.value)
+
+
+def test_issue_2567_rba_of_exact_failures_and_running_units_is_unchanged():
+    # The factors before the refusal: 8 failures, C4(8) = 0.9650304561
+    n = [1, 1, 3, 1, 1, 1, 1, 4, 1, 1]  # seven units running, 8 failures
+    for dist, basis, factor in (
+        (sp.Weibull, "median", 0.9650304561**3.5),
+        (sp.Weibull, "mean", 0.9650304561**6),
+        (sp.LogNormal, "median", np.sqrt(8 / 7) / 0.9650304561),
+        (sp.Normal, "median", np.sqrt(8 / 7) / 0.9650304561),
+    ):
+        model = dist.fit(X, c=C_MIXED, n=n)
+        adjusted = model.rba(basis)
+        np.testing.assert_allclose(
+            adjusted.params, model.params * [1.0, factor], rtol=1e-9
+        )
+        assert adjusted.bias_adjustment == f"rba ({basis}, 8 failures)"
+        # an interval that is one age is a failure at that age
+        pairs = dist.fit(xl=X, xr=np.where(C_MIXED == 1, np.inf, X), n=n)
+        np.testing.assert_allclose(
+            pairs.rba(basis).params, adjusted.params, rtol=1e-9
+        )
 
 
 def test_rba_basis_refusals():

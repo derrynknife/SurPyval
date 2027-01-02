@@ -42,12 +42,13 @@ moves), the standard destructive-degradation / degradation-distribution model
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from numbers import Number
 from typing import Any
 
 import numpy as np
 import numpy.typing as npt
-from scipy.optimize import minimize
+from scipy.optimize import OptimizeResult, minimize
 
 from surpyval._bootstrap import (
     bootstrap_draws,
@@ -68,6 +69,7 @@ from surpyval.univariate.information_criteria import (
     ic_sample_size,
 )
 from surpyval.univariate.parametric import LogNormal
+from surpyval.univariate.parametric.fitters import verify_or_polish
 from surpyval.univariate.parametric.parametric import resolve_distribution
 from surpyval.utils.aliases import canonical_name
 from surpyval.utils.dataframe import fit_from_columns
@@ -75,7 +77,13 @@ from surpyval.utils.distribution_argument import require_distribution
 from surpyval.utils.fitter_repr import FitterRepr
 from surpyval.utils.linalg import finite_lstsq, percentile_bounds
 from surpyval.utils.no_bayes import refuses_fit_bayes
-from surpyval.utils.no_maximum import warn_no_maximum
+from surpyval.utils.no_maximum import (
+    NoFiniteMaximumError,
+    estimates_only_active,
+    no_maximum_refusal,
+    reached,
+    warn_no_maximum,
+)
 from surpyval.utils.rng import as_generator
 from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.surpyval_data import refuses_surpyval_data_with
@@ -89,7 +97,8 @@ from surpyval.utils.validation import (
     warn_past_tested,
 )
 
-from ._maximum import verified_search
+from ._destructive_proof import MANY, exists, verify
+from ._maximum import refusal_wanted, verified_search
 from ._measurements import validate_xy
 
 
@@ -125,6 +134,20 @@ _TRANSFORMS = {
 # the log scale, so ordinary-least-squares initial values use log(y).
 _LOG_RESPONSE = {"LogNormal", "LogLogistic"}
 
+#: The location for the limit of a law as its location falls to 0
+_NEXT_TO_0 = 1e-300
+
+# Distributions whose location and sigma are not a location and a scale: how
+# each changes with the unit of the response (its power of the unit), and the
+# sigma to start a search from, given the means of the response at each time,
+# in units of about 1, and the standard deviation of its log.
+_UNITS: dict[str, tuple[float, float, Callable]] = {
+    "Weibull": (1.0, 0.0, lambda mean, sd: np.pi / np.sqrt(6.0) / sd),
+    "LogLogistic": (1.0, 0.0, lambda mean, sd: np.pi / np.sqrt(3.0) / sd),
+    "Gamma": (0.0, -1.0, lambda mean, sd: 1.0 / (np.mean(mean) * sd**2)),
+    "InverseGaussian": (1.0, 1.0, lambda mean, sd: np.mean(mean) / sd**2),
+}
+
 
 def _resolve_distribution(distribution: Any) -> Any:
     """
@@ -139,6 +162,12 @@ def _resolve_distribution(distribution: Any) -> Any:
     if isinstance(distribution, str):
         return resolve_distribution(distribution)
     return distribution
+
+
+def _in_unit(v: npt.NDArray, unit: npt.NDArray) -> npt.NDArray:
+    """``(beta0, beta1, log sigma)`` taken from the search's own unit of the
+    response to that of the data."""
+    return np.r_[v[:2] * unit[:2], v[2] + unit[2]]
 
 
 def _transform_ok(transform: str, x: npt.NDArray) -> bool:
@@ -189,6 +218,93 @@ def _warn_if_noise_free(model: Any, x: npt.NDArray) -> bool:
     return True
 
 
+def _refusal(
+    dist: Any, transform: str, x: npt.NDArray, y: npt.NDArray, c: npt.NDArray
+) -> "tuple[str, NoFiniteMaximumError] | None":
+    """Why there is no maximum with this ``transform``, where that is proven
+    (``_destructive_proof``): in a word, and the error to raise."""
+    found, why = exists(dist, transform, _TRANSFORMS[transform][0](x), x, y, c)
+    if found is not False and why not in MANY:
+        return None
+    path = f"beta0 + beta1*{_TRANSFORMS[transform][1]}"
+    wrong = "has no maximum"
+    if why == "law" and np.sum(c == 0) == 1:
+        said = (
+            f"a path, {path}, goes through the one exact measurement and has "
+            "every censored one on its side, so the likelihood keeps rising "
+            "as the scale sigma tends to its limit"
+        )
+        advice = "Provide more exact measurements (c = 0)"
+    elif why == "law":
+        said = (
+            f"every exact measurement lies on one path, {path} (noise-free "
+            "readings), and no censored one speaks against it, so the "
+            "likelihood keeps rising as the scale sigma tends to its limit"
+        )
+        advice = (
+            "The degradation is deterministic, every unit crossing the "
+            "threshold at the same time: model it as such, or provide the "
+            "readings with more digits if they were rounded"
+        )
+    elif why == "one time":
+        wrong = "has no single best answer"
+        said = (
+            "every unit was measured at the same time, so every path "
+            f"{path} through the same level there fits equally well"
+        )
+        advice = "Provide measurements at a second time"
+    elif why == "path":
+        said = (
+            f"the censored measurements let the path {path} run off: ever "
+            "higher or steeper paths lower no measurement's probability and "
+            "raise some"
+        )
+        advice = (
+            "Provide exact measurements (c = 0) at more times, or check that "
+            "c = 1 marks the measurements that are above y and c = -1 those "
+            "that are below it"
+        )
+    elif why == "turn":
+        said = (
+            "every exact measurement was made at one time, and the path "
+            f"{path} can turn about its value there: ever steeper paths lower "
+            "no measurement's probability and raise some"
+        )
+        advice = "Provide exact measurements (c = 0) at a second time"
+    elif why == "below":
+        said = (
+            "every measurement at the first or the last time is known only to "
+            f"be below a level, and the path {path} that fits the others best "
+            f"is at 0 there or below, where a {dist.name} response has no law"
+        )
+        advice = (
+            "Provide exact measurements (c = 0) at that time, or use a "
+            "response whose location can be any number, such as a LogNormal"
+        )
+    elif why == "level":
+        wrong = "has no single best answer"
+        said = (
+            "every measurement is censored, at levels that lie on one path "
+            f"{path}, so for every scale sigma there is a path that fits "
+            "equally well"
+        )
+        advice = "Provide exact measurements (c = 0)"
+    else:
+        said = (
+            "every measurement is censored, and the chance that one is below "
+            "its level does not rise with the level"
+        )
+        advice = (
+            "Provide exact measurements (c = 0), or check that c = 1 marks "
+            "the measurements that are above y and c = -1 those below it"
+        )
+    return why, NoFiniteMaximumError(
+        no_maximum_refusal(
+            "destructive degradation", said, advice, wrong=wrong
+        )
+    )
+
+
 def _name(distribution: Any) -> str:
     return distribution.name
 
@@ -224,9 +340,10 @@ class DestructiveDegradationModel(InformationCriteriaMixin, SerialisableMixin):
     ``random``) plus the fitted *degradation* distribution over time
     (``degradation_quantile``). The fitted parameters
     are the location intercept and slope ``beta`` and the scale ``sigma``;
-    ``maximum`` says what the fit reached (``"not proven"``, ``"unverified"``
-    or ``"no finite maximum"``; ``"not applicable"`` for a model built
-    from its parameters).
+    ``maximum`` says what the fit reached (``"verified"``, with how far it
+    can be below the maximum in ``maximum_gap``, ``"not proven"``,
+    ``"unverified"`` or ``"no finite maximum"``; ``"not applicable"`` for a
+    model built from its parameters).
 
     Examples
     --------
@@ -278,6 +395,9 @@ class DestructiveDegradationModel(InformationCriteriaMixin, SerialisableMixin):
         # from its parameters, "unknown" for one restored from a dict saved
         # without it (#564).
         self.maximum = "not applicable"
+        #: The most that the log-likelihood can be above the fit's, where
+        #: that is proven (``maximum == "verified"``)
+        self.maximum_gap: float | None = None
 
     def __getstate__(self) -> dict:
         # The kept likelihood-ratio search holds a closure over the data;
@@ -289,12 +409,57 @@ class DestructiveDegradationModel(InformationCriteriaMixin, SerialisableMixin):
 
     def __setstate__(self, state: dict) -> None:
         self.__dict__.update(state)
+        # (a pickle written before it was kept)
+        self.__dict__.setdefault("maximum_gap", None)
+
+    def _maximum_exists(self) -> tuple[bool | None, str]:
+        """Whether the likelihood that this model was fitted by has a
+        highest point (``_destructive_proof``): ``True``; ``False``, proven,
+        with the reason; or ``None``, not known, with what is missing."""
+        if self.data is None:
+            return None, "restored without its data"
+        x, y, c = (np.asarray(self.data[key]) for key in ("x", "y", "c"))
+        return exists(self.distribution, self.transform, self._phi(x), x, y, c)
 
     # -- degradation distribution over time -------------------------------
 
     def _loc(self, t: npt.ArrayLike) -> npt.NDArray:
         t = np.atleast_1d(np.asarray(t, dtype=float))
         return self.beta[0] + self.beta[1] * self._phi(t)
+
+    def _path(self, t: npt.ArrayLike) -> tuple[npt.NDArray, npt.NDArray]:
+        """The location at each time, and where it has come to its end.
+
+        The location of a ``Weibull``, ``LogLogistic``, ``Gamma`` or
+        ``InverseGaussian`` response is above 0, and a straight path can
+        cross 0. The response's law tends to a limit as the location falls
+        to 0 (all of it at 0, for these four), and that limit is the law
+        from there on: the location is held at :data:`_NEXT_TO_0`."""
+        loc = self._loc(t)
+        bounds = getattr(self.distribution, "bounds", None)
+        if not bounds or bounds[0][0] != 0:
+            return loc, np.zeros(loc.shape, dtype=bool)
+        ended = loc <= 0
+        return np.where(ended, _NEXT_TO_0, loc), ended
+
+    def _at_threshold(self, name: str, x: npt.ArrayLike) -> npt.NDArray:
+        """``sf`` or ``ff`` of the response at the threshold, or the log of
+        one, at each time ``x``; 0 or 1, exactly, where the path has ended."""
+        loc, ended = self._path(x)
+        fn = getattr(self.distribution, name)
+        if not ended.any():
+            return np.asarray(fn(self.threshold, loc, self.sigma), dtype=float)
+        with np.errstate(all="ignore"):
+            p = self.distribution.ff(self.threshold, _NEXT_TO_0, self.sigma)
+        sure = (float(np.ravel(p)[0]) >= 0.5) == name.endswith("ff")
+        if name.startswith("log"):
+            limit = 0.0 if sure else -np.inf
+        else:
+            limit = 1.0 if sure else 0.0
+        out = np.full(loc.shape, limit)
+        if not ended.all():
+            out[~ended] = fn(self.threshold, loc[~ended], self.sigma)
+        return out
 
     def degradation_quantile(
         self, p: npt.ArrayLike, x: npt.ArrayLike
@@ -311,8 +476,13 @@ class DestructiveDegradationModel(InformationCriteriaMixin, SerialisableMixin):
             Time(s) at which to read the degradation distribution; a
             scalar ``x`` gives a scalar result.
         """
-        loc = self._loc(x)
-        out = np.asarray(self.distribution.qf(p, loc, self.sigma), dtype=float)
+        loc, ended = self._path(x)
+        with np.errstate(all="ignore" if ended.any() else None):
+            out = np.asarray(
+                self.distribution.qf(p, loc, self.sigma), dtype=float
+            )
+        # (0 but for the location's own 1e-300)
+        out = np.where(ended & (np.abs(out) < 1e-200), 0.0, out)
         return out[0] if np.ndim(x) == 0 else out
 
     def median_degradation(self, x: npt.ArrayLike) -> npt.NDArray:
@@ -324,31 +494,19 @@ class DestructiveDegradationModel(InformationCriteriaMixin, SerialisableMixin):
     @keeps_query_shape
     def ff(self, x: npt.ArrayLike) -> npt.NDArray:
         """Failure (CDF) of the lifetime induced by crossing the threshold."""
-        loc = self._loc(x)
-        thr = self.threshold
-        if self.direction == "increasing":
-            # failed once degradation exceeds the threshold
-            out = np.asarray(
-                self.distribution.sf(thr, loc, self.sigma), dtype=float
-            )
-        else:
-            out = np.asarray(
-                self.distribution.ff(thr, loc, self.sigma), dtype=float
-            )
-        return out
+        # failed once degradation exceeds the threshold, or falls below it
+        return self._at_threshold(
+            "sf" if self.direction == "increasing" else "ff", x
+        )
 
     @keeps_query_shape
     def sf(self, x: npt.ArrayLike) -> npt.NDArray:
         """Reliability of the induced lifetime distribution, from the
         distribution's own survival (or failure, for increasing
         degradation), exact where ``ff`` rounds to 1."""
-        loc = self._loc(x)
-        fn = (
-            self.distribution.sf
-            if self.direction == "decreasing"
-            else self.distribution.ff
+        return self._at_threshold(
+            "sf" if self.direction == "decreasing" else "ff", x
         )
-        return np.asarray(fn(self.threshold, loc, self.sigma), dtype=float)
 
     @keeps_query_shape
     def Hf(self, x: npt.ArrayLike) -> npt.NDArray:
@@ -356,14 +514,9 @@ class DestructiveDegradationModel(InformationCriteriaMixin, SerialisableMixin):
         sf`` from the distribution's own log survival (or log failure, for
         increasing degradation), so it stays exact far into the tail,
         where ``sf`` underflows."""
-        loc = self._loc(x)
-        log_sf = (
-            self.distribution.log_sf
-            if self.direction == "decreasing"
-            else self.distribution.log_ff
-        )
+        name = "log_sf" if self.direction == "decreasing" else "log_ff"
         with np.errstate(divide="ignore"):
-            out = np.asarray(log_sf(self.threshold, loc, self.sigma), float)
+            out = self._at_threshold(name, x)
         # 0.0 - log, not -log: where sf is 1, -log(1) is -0.0 (#746).
         return 0.0 - out
 
@@ -978,6 +1131,22 @@ class DestructiveDegradation_(FitterRepr):
         beta0, beta1, log_sigma = params
         sigma = np.exp(log_sigma)
         loc = beta0 + beta1 * phi_t
+        if canonical_name(dist) in _UNITS and np.min(loc) <= 0:
+            # No law there. (A Weibull's density is nan of itself; a Gamma's
+            # or an InverseGaussian's is a number, of no meaning.)
+            return np.nan
+        return self._neg_ll_at(dist, loc, sigma, y, c)
+
+    @staticmethod
+    def _neg_ll_at(
+        dist: Any,
+        loc: npt.NDArray,
+        sigma: float,
+        y: npt.NDArray,
+        c: npt.NDArray,
+    ) -> float:
+        """The negative log-likelihood of the locations ``loc``, whatever
+        they are."""
         ll = 0.0
         obs = c == 0
         if obs.any():
@@ -1017,13 +1186,121 @@ class DestructiveDegradation_(FitterRepr):
             def fun(p: npt.NDArray) -> float:
                 return self._neg_ll(dist, phi_t, y, c, p)
 
-            res = minimize(fun, init, method="Nelder-Mead")
-            res2 = minimize(fun, res.x, method="BFGS")
+            def anywhere(p: npt.NDArray) -> float:
+                # (a search may pass through where there is no law)
+                loc = p[0] + p[1] * phi_t
+                return self._neg_ll_at(dist, loc, np.exp(p[2]), y, c)
+
+            res = minimize(anywhere, init, method="Nelder-Mead")
+            res2 = minimize(anywhere, res.x, method="BFGS")
             res = res2 if res2.success else res
+            if canonical_name(dist) in _UNITS:
+                res.fun = fun(res.x)
+                res = self._in_any_unit(dist, phi_t, y, c, (fun, res))
 
         beta = res.x[:2]
         sigma = float(np.exp(res.x[2]))
         return beta, sigma, float(res.fun), res, fun
+
+    def _in_any_unit(
+        self,
+        dist: Any,
+        phi_t: npt.NDArray,
+        y: npt.NDArray,
+        c: npt.NDArray,
+        search: tuple,
+    ) -> Any:
+        """The answer of ``search`` (its likelihood and its result), or, where
+        that did not end at a peak, the answer of one with the measurements
+        in units of their geometric mean.
+
+        The search starts sigma at the scatter of the measurements, which is
+        right for a scale. For a Weibull response, whose sigma is a shape,
+        that is a shape of 3e5 for readings in millions, where the
+        likelihood is 0 to a double. The second search is the same whatever
+        the data were read in; which of the two answers is kept can depend
+        on it, among those within 1e-6 of each other. ``own`` of the result
+        has the likelihood and the answer in the search's units, and the
+        unit of each parameter."""
+        fun, res = search
+        level, scale, start = _UNITS[canonical_name(dist)]
+        log_unit = float(np.mean(np.log(y)))
+        own = np.exp(np.log(y) - log_unit)
+
+        def fun_own(p: npt.NDArray) -> float:
+            return self._neg_ll(dist, phi_t, own, c, p)
+
+        unit = np.array([np.exp(level * log_unit)] * 2 + [scale * log_unit])
+        settled = False
+        if np.isfinite(res.fun):
+            at = np.r_[res.x[:2] / unit[:2], res.x[2] - unit[2]]
+            before = float(fun_own(at))
+            here, peak = verify_or_polish(
+                fun_own,
+                OptimizeResult(x=at, fun=before),
+                len(y),
+                numerical=True,
+            )
+            checked, settled = verify_or_polish(
+                fun, res, len(y), numerical=True
+            )
+            if peak:
+                # The check allows a slope that a long ridge (a Gamma's) can
+                # rise by 1e-3 on: here a search goes to its end
+                on = minimize(fun_own, here.x, method="BFGS")
+                if np.isfinite(on.fun) and on.fun < here.fun - 1e-6:
+                    here = on
+                # a higher point is the answer, whichever step came to it
+                settled = settled and not here.fun < before - 1e-6
+            if peak and settled:
+                res.settled = checked is res
+                return res
+            if peak:
+                at = _in_unit(here.x, unit)
+                return OptimizeResult(
+                    x=at, fun=float(fun(at)), own=(fun_own, here, unit)
+                )
+
+        first, last = float(np.min(phi_t)), float(np.max(phi_t))
+        A = np.column_stack([np.ones_like(phi_t), phi_t])
+        coef, *_ = finite_lstsq(A, own, rcond=None)
+        mean = np.maximum(A @ coef, 0.02)
+        sigma = start(mean, max(float(np.std(np.log(own / mean))), 1e-3))
+        ends = np.maximum(coef[0] + coef[1] * np.array([first, last]), 0.02)
+        if level == 0.0:
+            # (the location is the mean times the rate)
+            ends = ends * sigma
+
+        def path(u: npt.NDArray) -> npt.NDArray:
+            # by the logs of its locations at the first and the last time,
+            # it is above 0 at each (by more than its rounding)
+            low, high = np.exp(np.maximum(u[:2], np.log(1e-9)))
+            slope = (high - low) / (last - first) if last > first else 0.0
+            return np.array([low - slope * first, slope, u[2]])
+
+        def by_ends(u: npt.NDArray) -> float:
+            return fun_own(path(u))
+
+        u0 = np.log(np.r_[ends, sigma])
+        nm = minimize(by_ends, u0, method="Nelder-Mead")
+        bfgs = minimize(by_ends, nm.x, method="BFGS")
+        end = bfgs if np.isfinite(bfgs.fun) and bfgs.fun <= nm.fun else nm
+        found = OptimizeResult(x=path(end.x), fun=float(end.fun))
+        at = _in_unit(found.x, unit)
+        value = float(fun(at))
+        if not np.isfinite(value) or value > res.fun + 1e-6:
+            return res
+        if value > res.fun - 1e-6:
+            # as high, but for the search's own digits: it is the answer only
+            # where it can be checked, and the one before could not be
+            if (
+                settled
+                or not verify_or_polish(
+                    fun_own, found, len(y), numerical=True
+                )[1]
+            ):
+                return res
+        return OptimizeResult(x=at, fun=value, own=(fun_own, found, unit))
 
     @takes_unit
     def fit_from_df(
@@ -1115,7 +1392,9 @@ class DestructiveDegradation_(FitterRepr):
             positive response), ``Normal``, or another such as
             ``Logistic`` or ``LogLogistic`` -- as the object or its name.
             A distribution with positive support needs every measurement
-            positive.
+            positive. The location of a ``Weibull``, ``LogLogistic``,
+            ``Gamma`` or ``InverseGaussian`` is above 0: where a falling
+            path comes to 0 the response is 0, and every unit has failed.
         transform : str, optional
             Time transform :math:`\varphi(t)` for the location: ``"linear"``,
             ``"log"``, ``"sqrt"``, ``"reciprocal"``, or ``"best"`` to pick the
@@ -1132,18 +1411,31 @@ class DestructiveDegradation_(FitterRepr):
             ``ff``, ...) give the probability of having crossed
             ``threshold`` by each time.
 
+        Raises
+        ------
+        NoFiniteMaximumError
+            (A ``ValueError``.) The measurements are proven to leave the
+            likelihood without a maximum: they all lie on one path
+            (noise-free readings), or were all made at one time, or the
+            censored ones let the path run off; or, with a Weibull or
+            LogLogistic response, the best path is at 0 at the first or
+            the last time, where every reading is below a level.
+
         Warns
         -----
         UserWarning
             "No finite maximum" when every measurement lies on the fitted
-            path (noise-free readings): the fitted spread is then 0 to the
+            path but for rounding: the fitted spread is then 0 to the
             precision of the fit, and ``sigma`` is meaningless; the model's
-            ``maximum`` is ``"no finite maximum"``. Otherwise the answer is
-            checked as a maximum (a zero gradient and a positive-definite
-            Hessian of the likelihood in ``(beta0, beta1, log sigma)``);
-            one that is not warns that the fit "did not reach a verified
-            maximum", and ``maximum`` is ``"unverified"`` (``"not proven"``
-            when it is).
+            ``maximum`` is ``"no finite maximum"``. Otherwise, with a
+            Normal, LogNormal, Logistic, Gumbel or GumbelLEV response (and
+            a Weibull or LogLogistic one measured at two times), the answer
+            is proven to be the maximum, and ``maximum`` is ``"verified"``.
+            Any other is checked as one (a zero gradient and a
+            positive-definite Hessian of the likelihood in ``(beta0, beta1,
+            log sigma)``): ``maximum`` is ``"not proven"``, or
+            ``"unverified"`` with a warning that the fit "did not reach a
+            verified maximum".
 
         Examples
         --------
@@ -1207,6 +1499,11 @@ class DestructiveDegradation_(FitterRepr):
                 "response".format(dist.name)
             )
 
+        wanted = refusal_wanted()
+        if wanted and np.unique(x).size < 2:
+            none = _refusal(dist, "linear", x, y, c)
+            if none is not None:
+                raise none[1]
         if direction == "auto":
             # Direction from the sign of the (raw-time) trend in the data.
             obs = c == 0
@@ -1219,12 +1516,20 @@ class DestructiveDegradation_(FitterRepr):
             )
 
         if transform == "best":
+            refused = []
             scores = {}
             fits = {}
             n = x.shape[0]
             for name in _TRANSFORMS:
                 if not _transform_ok(name, x):
                     continue  # e.g. log(t) or 1/t with a time of zero
+                none = _refusal(dist, name, x, y, c) if wanted else None
+                if none is not None:
+                    if none[0] == "law":
+                        # it fits better than any other transform can
+                        raise none[1]
+                    refused.append(none[1])
+                    continue
                 try:
                     beta, sigma, nll, res, fun = self._fit_one(
                         dist, name, x, y, c
@@ -1240,6 +1545,8 @@ class DestructiveDegradation_(FitterRepr):
                 )
                 scores[name] = aicc
                 fits[name] = (beta, sigma, nll, res, fun)
+            if refused and not fits:
+                raise refused[0]
             if not fits:
                 raise RuntimeError("no time transform could be fit")
             best = min(scores, key=lambda k: scores[k])
@@ -1257,6 +1564,9 @@ class DestructiveDegradation_(FitterRepr):
                     "another transform or drop the non-positive "
                     "times".format(transform, _TRANSFORMS[transform][1])
                 )
+            none = _refusal(dist, transform, x, y, c) if wanted else None
+            if none is not None:
+                raise none[1]
             beta, sigma, nll, res, fun = self._fit_one(
                 dist, transform, x, y, c
             )
@@ -1281,14 +1591,33 @@ class DestructiveDegradation_(FitterRepr):
             return model
         # what the search reached, checked as a maximum (#564), in the
         # space it searched: (beta0, beta1, log sigma)
-        v, maximum = verified_search(
-            fun, res, x.shape[0], "The destructive degradation fit"
-        )
+        v, maximum, gap = self._verified(dist, transform, (x, y, c), fun, res)
         if not np.array_equal(v, res.x):
             # polished to a better point
             model = build(v[:2], float(np.exp(v[2])), float(fun(v)))
-        model.maximum = maximum
+        model.maximum, model.maximum_gap = maximum, gap
         return model
+
+    def _verified(
+        self, dist: Any, transform: str, data: tuple, fun: Any, res: Any
+    ) -> tuple[npt.NDArray, str, float | None]:
+        """What the search reached: its answer, or a higher point next to
+        it, its ``maximum``, and its ``maximum_gap`` where it is proven."""
+        x, y, c = data
+        if not estimates_only_active():
+            phi = _TRANSFORMS[transform][0](x)
+            with np.errstate(all="ignore"):
+                proven = verify(dist, phi, y, c, res.x)
+            if proven is not None:
+                return proven[0], reached(True, proven=True), proven[1]
+        if res.get("settled", False):
+            # (checked as below already)
+            return res.x, reached(True), None
+        fun, res, unit = res.get("own", (fun, res, None))
+        v, maximum = verified_search(
+            fun, res, x.shape[0], "The destructive degradation fit"
+        )
+        return v if unit is None else _in_unit(v, unit), maximum, None
 
 
 #: Singleton fitter -- call ``DestructiveDegradation.fit(...)``.

@@ -76,10 +76,10 @@ import warnings
 from collections.abc import Callable, Generator, Iterable, Iterator
 from typing import Any
 
-import autograd.numpy as anp
 import numpy as np
 import numpy.typing as npt
 
+import surpyval.utils.boxed_numpy as anp
 from surpyval.utils.warnings import caller_stacklevel
 
 from ._likelihood import (

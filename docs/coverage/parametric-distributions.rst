@@ -28898,7 +28898,7 @@ Observed coverage (or rate) of each checked cell, from the full run of the studi
      - 0.0095
      - ``test_coverage_pivotal::test_pivotal_bounds_cover[20-12]``
 
-- Fit is Weibull.fit(how="MPP") (Nelson-Aalen positions, y on x); 90% level. For complete and type II samples the pivotal argument is exact. t = 100 is the true scale (sf = 0.368).
+- Fit is Weibull.fit(how="MPP") (Fleming-Harrington positions, the same as Nelson-Aalen's here as nothing is tied, y on x); 90% level. For complete and type II samples the pivotal argument is exact. t = 100 is the true scale (sf = 0.368).
 - Fit is Weibull.fit(how="MPP"); 90% one-sided lower bound, coverage = P(truth >= lower).
 
 .. list-table:: Poisson (mean 2)

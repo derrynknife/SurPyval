@@ -2,12 +2,12 @@ from __future__ import annotations
 
 from typing import Any
 
-import autograd.numpy as np
 import numpy.typing as npt
 from autograd.scipy.special import betaln as abetaln
 from scipy.optimize import OptimizeResult
 from scipy.special import betaincinv, comb, digamma
 
+import surpyval.utils.boxed_numpy as np
 from surpyval.univariate.parametric.parametric_fitter import (
     Boxable,
     Numeric,

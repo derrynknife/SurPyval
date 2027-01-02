@@ -166,7 +166,9 @@ def _parametric(model, label=""):
     # There, as for a closed-form fit (whose covariance is autograd's
     # Hessian in the parameters, ``fitters/closed_form.py``), the
     # likelihood is checked in the parameters.
-    if u is not None and model.fitting_info and not np.any(u == 0.0):
+    # (0 to rounding too, as the steps of the differences cross it)
+    at_switch = u is not None and bool(np.any(np.abs(u) < 1e-12))
+    if u is not None and model.fitting_info and not at_switch:
         fun = _negative_log_likelihood(model)
         args = (model.offset, model.lfp, model.zi, True)
 

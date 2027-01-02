@@ -157,15 +157,29 @@ class SharedFrailtyLifeBoundsMixin:
             never = np.where(np.isnan(u), np.nan, np.inf)
             two = bound == "two-sided"
             return np.stack([never, never], axis=1) if two else never
-        if method == "lr" and self._region_is_open(alpha_ci, bound):
-            self._warn_open_region("The quantile has no lower bound above 0.")
-            none = np.where(np.isnan(u), np.nan, 0.0)
-            if bound == "lower":
-                return none
-            two = bound == "two-sided"
-            late = bounds(alpha_ci / 2 if two else alpha_ci, "upper")
-            return np.stack([none, late], axis=1) if two else late
-        return bounds(alpha_ci, bound)
+        if method != "lr":
+            return bounds(alpha_ci, bound)
+        is_open, unsure, deviance = self._open_at(rows, alpha_ci, bound)
+        if not is_open.any():
+            if unsure.any():
+                self._warn_unsure_region()
+            return bounds(alpha_ci, bound)
+        if not is_open.all():
+            return _each_apart(
+                is_open,
+                lambda at: self.quantile_cb(
+                    u[at], rows[at], alpha_ci, bound, "lr", frailty=frailty
+                ),
+            )
+        self._warn_open_region(
+            deviance, "The quantile has no lower bound above 0."
+        )
+        none = np.where(np.isnan(u), np.nan, 0.0)
+        if bound == "lower":
+            return none
+        two = bound == "two-sided"
+        late = bounds(alpha_ci / 2 if two else alpha_ci, "upper")
+        return np.stack([none, late], axis=1) if two else late
 
     @keeps_query_shape
     @wald_needs_a_maximum
@@ -191,7 +205,8 @@ class SharedFrailtyLifeBoundsMixin:
         :meth:`quantile_cb`. Where the rate is 0 so are both bounds.
 
         With ``method="lr"``, where the region holds hazards of any size
-        (:meth:`cb`), the rate has no bounds: ``nan``, with a warning.
+        (:meth:`cb`), the rate has no bounds: ``nan``, with a warning; or,
+        where they are those of some groups alone, a lower bound of 0.
 
         Examples
         --------
@@ -217,9 +232,30 @@ class SharedFrailtyLifeBoundsMixin:
         self._mix(None, frailty)
         t, rows = self._pairs(np.asarray(x, dtype=float).reshape(-1), Z)
         Zt = rows if rows.shape[1] else None
-        if method == "lr" and self._region_is_open(alpha_ci, bound):
-            self._warn_open_region("The bounds on the rate are nan.")
-            return np.full((t.size, 2)[: 1 + (bound == "two-sided")], np.nan)
+        if method == "lr" and t.size:
+            is_open, unsure, deviance = self._open_at(rows, alpha_ci, bound)
+            alike = deviance == self._limit_deviance()
+            if is_open.all() and alike:
+                self._warn_open_region(
+                    deviance, "The bounds on the rate are nan."
+                )
+                shape = (t.size, 2)[: 1 + (bound == "two-sided")]
+                return np.full(shape, np.nan)
+            if is_open.any() and not is_open.all():
+                return _each_apart(
+                    is_open,
+                    lambda at: self.iif_cb(
+                        t[at],
+                        rows[at],
+                        event,
+                        alpha_ci,
+                        bound,
+                        "lr",
+                        frailty=frailty,
+                    ),
+                )
+            if unsure.any():
+                self._warn_unsure_region()
 
         def value(model: Any, missing: tuple, at: npt.NDArray) -> Any:
             if event in missing:
@@ -228,18 +264,33 @@ class SharedFrailtyLifeBoundsMixin:
                 t[at], None if Zt is None else Zt[at], event, frailty=frailty
             )
 
-        return _bounds_over_everything(
-            self,
-            value,
-            t.size,
-            LOG,
-            method,
-            alpha_ci,
-            bound,
-            n_boot,
-            random_state,
-            [f"time {v:g}" for v in t],
+        def bounds(level: float, side: str) -> npt.NDArray:
+            return _bounds_over_everything(
+                self,
+                value,
+                t.size,
+                LOG,
+                method,
+                level,
+                side,
+                n_boot,
+                random_state,
+                [f"time {v:g}" for v in t],
+            )
+
+        if not (method == "lr" and t.size and is_open.any()):
+            return bounds(alpha_ci, bound)
+        # (of some of the groups alone, all these points: units with so large
+        # a hazard have failed long before)
+        self._warn_open_region(
+            deviance, "The rate has no lower bound above 0."
         )
+        none = np.where(np.isnan(t), np.nan, 0.0)
+        if bound == "lower":
+            return none
+        two = bound == "two-sided"
+        high = bounds(alpha_ci / 2 if two else alpha_ci, "upper")
+        return np.stack([none, high], axis=1) if two else high
 
     def _refuse_group_bound(
         self: Any, name: str, what: str, group: Any
@@ -254,18 +305,59 @@ class SharedFrailtyLifeBoundsMixin:
             f"{what} at a value of the frailty."
         )
 
-    def _warn_open_region(self: Any, so: str) -> None:
+    def _warn_open_region(self: Any, deviance: float, so: str) -> None:
         """Say that the likelihood-ratio region holds hazards of any size,
-        and ``so`` what the bounds are."""
+        whose ``deviance`` that is, or is not shown to have an end, and
+        ``so`` what the bounds are."""
+        lik, some = self._data("Likelihood-ratio"), True
+        if deviance == self._limit_deviance():
+            some = False
+        which = " in those groups" if some else ""
+        if lik.scaled:
+            how = (
+                "has no end",
+                f"the data do not rule out hazards of any size{which} (their "
+                f"deviance tends to {deviance:.3f})",
+            )
+        else:
+            how = (
+                "is not shown to have an end",
+                "the data are not shown to rule out hazards of any "
+                f"size{which} (the deviance of multiples of these baselines' "
+                f"hazards, a larger family, tends to {deviance:.3f})",
+            )
         warnings.warn(
-            "The likelihood-ratio region at this level has no end: every "
-            "group has a row with delayed entry, and with "
-            "entry_selects='groups' the data do not rule out hazards of any "
-            f"size (their deviance tends to {self._limit_deviance():.3f}). "
+            f"The likelihood-ratio region at this level {how[0]}: "
+            f"every group{' of some covariates' if some else ''} has a row "
+            "with delayed entry, and with entry_selects='groups' "
+            f"{how[1]}. "
             f"{so} Use a lower level, or method='bootstrap'.",
             UserWarning,
             stacklevel=caller_stacklevel(),
         )
+
+    def _warn_unsure_region(self: Any) -> None:
+        """Say that the region may have no end at some of the covariates."""
+        warnings.warn(
+            "The likelihood-ratio region at this level is not shown to have "
+            "an end at all these covariates: with entry_selects='groups' the "
+            "hazards of some groups alone can grow without bound, by "
+            "covariates that are the same for all of a group, in more ways "
+            "than were looked at. The bounds are those that a search finds, "
+            "and can be too narrow. Compare method='bootstrap'.",
+            UserWarning,
+            stacklevel=caller_stacklevel(),
+        )
+
+
+def _each_apart(
+    is_open: npt.NDArray, bounds: Callable[[npt.NDArray], npt.NDArray]
+) -> npt.NDArray:
+    """The ``bounds`` of the points where the region is open, and of the
+    others, each asked for by themselves."""
+    parts = [np.flatnonzero(is_open), np.flatnonzero(~is_open)]
+    found = np.concatenate([bounds(at) for at in parts])
+    return found[np.argsort(np.concatenate(parts))]
 
 
 def _quantile(

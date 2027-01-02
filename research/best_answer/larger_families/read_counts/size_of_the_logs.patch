@@ -1,0 +1,43 @@
+diff --git a/surpyval/univariate/parametric/_negative_binomial_windows.py b/surpyval/univariate/parametric/_negative_binomial_windows.py
+index 759c50de7..dcb33927e 100644
+--- a/surpyval/univariate/parametric/_negative_binomial_windows.py
++++ b/surpyval/univariate/parametric/_negative_binomial_windows.py
+@@ -207,6 +207,7 @@ class _Rows:
+             # (rows are sorted: the last is the furthest)
+             w = np.zeros((u.size, logs.shape[1] + 1))
+             np.cumsum(logs, axis=1, out=w[:, 1:])
++            size += (np.cumsum(np.abs(w), axis=1)[:, b - a] / (2 * _ULPS)) @ n
+             top = np.maximum(np.max(w, axis=1, keepdims=True), 0.0)
+             part = np.log(np.cumsum(np.exp(w - top), axis=1)[:, b - a]) + top
+             far = top[:, 0] > 600.0
+@@ -214,7 +215,8 @@ class _Rows:
+                 # (the first terms have no digits next to the largest)
+                 part[far] = np.logaddexp.accumulate(w[far], axis=1)[:, b - a]
+             total += part @ n
+-            size += (1.0 + np.cumsum(np.abs(logs), axis=1)[:, b - a - 1]) @ n
++            each = np.abs(steps[:, a : b[-1]]) + np.log(self.j[a : b[-1]] + 1.0)
++            size += (1.0 + np.cumsum(1.0 + each, axis=1)[:, b - a - 1]) @ n
+         if sums.from_.size:
+             t, terms = self.tails(sums.from_, u, v)
+             total += t @ sums.n_from
+@@ -233,7 +235,8 @@ class _Rows:
+         rho = (a[:, None] + q[:, None] * j) / (j + 1.0)
+         log_w = np.zeros((u.size, last - low + 1))
+         np.cumsum(np.log(rho), axis=1, out=log_w[:, 1:])
+-        size = size + np.sum(np.abs(np.log(rho)), axis=1)
++        size = size + np.sum(1.0 + np.abs(np.log(rho)), axis=1)
++        size = size + np.sum(np.abs(log_w), axis=1) / (2.0 * _ULPS)
+         # the masses from the first count on, each in terms of the largest,
+         # and their sums from the end
+         log_w[:, -1] += log_t
+@@ -273,8 +276,9 @@ class _Rows:
+             r = a / q
+             j = np.arange(k, dtype=float)
+             before = np.log((a[:, None] + q[:, None] * j) / (j + 1.0))
+-            each = np.sum(np.abs(before), axis=1)
++            each = np.sum(1.0 + np.abs(before), axis=1)
+             before = np.cumsum(before, axis=1)
++            each += np.sum(np.abs(before), axis=1) / (2.0 * _ULPS)
+             # The chance is 1 less those of the counts before, where that
+             # leaves its digits
+             under = np.exp(-whole) + np.sum(

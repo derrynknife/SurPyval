@@ -9,6 +9,10 @@ last bits, so they are compared to 1e-12 (``_same_fit``). Whether the
 flag changes a fit is checked exactly, against the same fit without it.
 (``tvc_fit`` was recorded again when start-stop rows came to be joined for
 the search's start: it moved by 2e-10, and is as close to the maximum.)
+``weibullph`` is not a recording but the maximum itself, where the three
+slopes of the log-likelihood are 0, solved with 60 digits and rounded to
+doubles. The search it had been recorded from stopped up to 4e-7 from it,
+7e-14 lower in log-likelihood.
 """
 
 import json

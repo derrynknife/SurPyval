@@ -2,10 +2,10 @@ from __future__ import annotations
 
 from typing import Any
 
-import autograd.numpy as np
 import numpy.typing as npt
 from scipy.special import ndtri
 
+import surpyval.utils.boxed_numpy as np
 from surpyval.univariate import parametric as para
 from surpyval.univariate.parametric.fitters.closed_form import (
     is_uncensored_and_untruncated,
@@ -93,8 +93,13 @@ class Normal_(OptimisedFitMixin, ParametricFitter):
         if 2 in c:
             raise ValueError(c)
         with starting_point():
+            # (named: the start of the search, whatever the plots' default)
             start = para.Normal.fit(
-                x[c != -1], c[c != -1], n[c != -1], how="MPP"
+                x[c != -1],
+                c[c != -1],
+                n[c != -1],
+                how="MPP",
+                heuristic="Nelson-Aalen",
             ).params
         return np.asarray(start, dtype=float)
 

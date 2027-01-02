@@ -8,6 +8,7 @@ from surpyval.ml.forest.deviance_split import (
     needs_full_likelihood_split,
 )
 from surpyval.utils.data_formats import _entered_before
+from surpyval.utils.rows_as_read import known_to_have_failed
 from surpyval.utils.surpyval_data import SurpyvalData
 
 
@@ -154,7 +155,7 @@ def log_rank_split(
         )
     # The failures each child keeps, n-weighted as the deviance split
     # counts them (#193).
-    event_weight = data.n * (data.c != 1)
+    event_weight = data.n * known_to_have_failed(data.c, data.t)
 
     # Each feature is sorted once and every threshold scored from the
     # cumulative at-risk and death counts of the rows below it (#190,

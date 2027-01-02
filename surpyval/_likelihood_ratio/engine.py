@@ -13,11 +13,11 @@ the solved points (``_LRPath``) and walk out to the critical value
 
 from __future__ import annotations
 
+import functools
 import warnings
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
-import autograd.numpy as np
 import numpy as onp
 import numpy.typing as npt
 from scipy.optimize import (
@@ -27,6 +27,8 @@ from scipy.optimize import (
 )
 from scipy.special import expit
 
+import surpyval.utils.boxed_numpy as np
+from surpyval._likelihood_ratio.ahead import SlopesAtOnce
 from surpyval._likelihood_ratio.check import (
     bound_as_asked,
     note,
@@ -34,9 +36,11 @@ from surpyval._likelihood_ratio.check import (
     reports,
     warn_unsettled,
 )
+from surpyval._likelihood_ratio.own_way import own_end
 from surpyval._likelihood_ratio.search import (
     _LN_MAX,
     _LN_TINY,
+    _LR_AT_ONCE,
     _LR_BRANCH_RESTARTS,
     _LR_CONFIRM_GAP,
     _LR_CONFIRM_SPREAD,
@@ -47,6 +51,7 @@ from surpyval._likelihood_ratio.search import (
     _LR_MEMO_SIZE,
     _LR_NOISE,
     _LR_RESOLVED,
+    _LR_SAME,
     _LR_UNREACHABLE,
     LikelihoodProblem,
     LimitFit,
@@ -175,6 +180,14 @@ class LikelihoodRatioSearches:
         if not onp.isfinite(theta).all():
             return np.nan
         nll = self._lr_raw_neg_ll(theta)
+        if self._lr_below_the_fit(nll):
+            return np.nan
+        return nll
+
+    def _lr_below_the_fit(self, nll: Any) -> Any:
+        """Whether a negative log-likelihood (or each of an array of them)
+        is below the fit's own minimum by more than the fit's precision
+        (``_lr_neg_ll``)."""
         params = np.asarray(self.params, dtype=float)
         kept = self.__dict__.get("_lr_nll_hat")
         if kept is None or kept[0] != params.tobytes():
@@ -185,9 +198,86 @@ class LikelihoodRatioSearches:
         if supremum is not None and supremum < floor:
             floor = supremum
         slack = max(_LR_NOISE, 2e-8 * abs(floor))
-        if 2.0 * (nll - floor) < -slack:
-            return np.nan
-        return nll
+        return 2.0 * (nll - floor) < -slack
+
+    def _lr_neg_ll_many(self, thetas: npt.NDArray) -> npt.NDArray:
+        """``_lr_neg_ll`` at each row of ``thetas``, those not kept yet
+        worked out at once where the likelihood gives many
+        (``LikelihoodProblem.neg_ll_many``)."""
+        problem = self._lr_problem()
+        keys = [theta.tobytes() for theta in thetas]
+        kept = self._lr_nll_kept()[0]
+        new = [
+            i
+            for i, key in enumerate(keys)
+            if key not in kept and onp.isfinite(thetas[i]).all()
+        ]
+        rows = np.size(getattr(self.surv_data, "x", 0))
+        size = _LR_AT_ONCE // max(1, rows)
+        if size > 1 and len(kept) + len(new) <= _LR_MEMO_SIZE:
+            for first in range(0, len(new), size):
+                these = new[first : first + size]
+                with np.errstate(all="ignore"):
+                    found = problem.neg_ll_many(thetas[these])
+                for i, nll in zip(these, found, strict=True):
+                    if nll is not None:
+                        kept[keys[i]] = nll
+        if not self._lr_one_by_one():
+            nlls = [kept.get(key) for key in keys]
+            if None not in nlls:
+                out = onp.array(nlls, dtype=float)
+                out[self._lr_below_the_fit(out)] = onp.nan
+                return out
+        return onp.array([self._lr_neg_ll(theta) for theta in thetas])
+
+    def _lr_values_near(
+        self,
+        theta: npt.NDArray,
+        free: list[int],
+        coords: list[_LRCoord],
+        scale: npt.NDArray,
+        z: npt.NDArray,
+        steps: npt.NDArray,
+    ) -> npt.NDArray:
+        """The negative log-likelihood (infinite where it is not finite)
+        at ``theta`` with its parameters ``free`` at ``z`` in their scaled
+        search coordinates, and with each coordinate in turn at each of
+        its ``steps`` (``SlopesAtOnce``)."""
+        here = theta.copy()
+        here[free] = [c.from_u(v) for c, v in zip(coords, scale * z)]
+        thetas = onp.tile(here, (2 * len(free) + 1, 1))
+        for k, (j, c) in enumerate(zip(free, coords)):
+            for side in (0, 1):
+                at = scale[k] * steps[k, side]
+                thetas[2 * k + 1 + side, j] = c.from_u(at)
+        nlls = self._lr_neg_ll_many(thetas)
+        nlls[~onp.isfinite(nlls)] = onp.inf
+        return nlls
+
+    def _lr_many_at(
+        self, theta: npt.NDArray, free: list[int], coords: list[_LRCoord]
+    ) -> Callable[[list[npt.NDArray]], npt.NDArray] | None:
+        """The negative log-likelihood (infinite where it is not finite)
+        at ``theta`` with its parameters ``free`` at many points in their
+        search coordinates together; ``None`` where the likelihood does not
+        give many."""
+        if not self._lr_problem().gives_many():
+            return None
+
+        def many(points: list[npt.NDArray]) -> npt.NDArray:
+            thetas = onp.tile(theta, (len(points), 1))
+            for th, u in zip(thetas, points):
+                th[free] = [c.from_u(v) for c, v in zip(coords, u)]
+            nlls = self._lr_neg_ll_many(thetas)
+            nlls[~onp.isfinite(nlls)] = onp.inf
+            return nlls
+
+        return many
+
+    def _lr_one_by_one(self) -> bool:
+        """Whether each likelihood is to be asked for by ``_lr_neg_ll``
+        alone, kept or not: where the asking is counted."""
+        return False
 
     def _lr_supremum_nll(self) -> float | None:
         """The negative log-likelihood of a model the family only tends
@@ -455,17 +545,7 @@ class LikelihoodRatioSearches:
         # call at one is counted (``_lr_guard_met``), memo or not, for the
         # check of a crossing (``_lr_confirm_root``).
         key = np.asarray(theta, dtype=float).tobytes()
-        memo = self.__dict__.get("_lr_nll_memo")
-        if memo is None or memo[0] is not self.surv_data:
-            memo = (self.surv_data, {}, set())
-            self.__dict__["_lr_nll_memo"] = memo
-        kept: dict[bytes, float] = memo[1]
-        # (a memo set by hand, without the third entry, keeps its own)
-        guarded: set[bytes] = (
-            memo[2]
-            if len(memo) > 2
-            else self.__dict__.setdefault("_lr_guarded", set())
-        )
+        kept, guarded = self._lr_nll_kept()
         if key in kept:
             if key in guarded:
                 self._lr_count_guard()
@@ -486,6 +566,21 @@ class LikelihoodRatioSearches:
             guarded.add(key)
             self._lr_count_guard()
         return nll
+
+    def _lr_nll_kept(self) -> tuple[dict[bytes, float], set[bytes]]:
+        """The likelihoods kept by the parameters' bytes, and those of them
+        where the likelihood's own guard bound (``_lr_raw_neg_ll``)."""
+        memo = self.__dict__.get("_lr_nll_memo")
+        if memo is None or memo[0] is not self.surv_data:
+            memo = (self.surv_data, {}, set())
+            self.__dict__["_lr_nll_memo"] = memo
+        # (a memo set by hand, without the third entry, keeps its own)
+        guarded: set[bytes] = (
+            memo[2]
+            if len(memo) > 2
+            else self.__dict__.setdefault("_lr_guarded", set())
+        )
+        return memo[1], guarded
 
     def _lr_minimum_guarded(
         self, idx: int, value: float, u: npt.NDArray | None
@@ -567,6 +662,27 @@ class LikelihoodRatioSearches:
     def _lr_function(self, name: str) -> Callable[..., Any]:
         """``ParametricProblem.function``."""
         return self._lr_problem().function(name)
+
+    def _lr_functions_many(
+        self, names: tuple[str, ...], psi: Callable[..., Any]
+    ) -> Callable[[Any, npt.NDArray], list[float | None]] | None:
+        """``psi`` of the family's functions ``names`` at a time and each
+        row of many parameter vectors together
+        (``LikelihoodProblem.functions_many``), ``None`` for a row to be
+        asked for alone; ``None`` where the family gives none."""
+        many = self._lr_problem().functions_many(names)
+        if many is None:
+            return None
+
+        def psi_many(time: Any, thetas: npt.NDArray) -> list[float | None]:
+            found = many(np.atleast_1d(time) - self.gamma, thetas)
+            if found is None:
+                return [None] * len(thetas)
+            values, alone = found
+            out = psi(*values).tolist()
+            return [None if a else v for v, a in zip(out, alone)]
+
+        return psi_many
 
     def _lr_lean_data(self) -> tuple | None:
         """``ParametricProblem.lean_data``."""
@@ -805,6 +921,16 @@ class LikelihoodRatioSearches:
             met_zero[0] = met_zero[0] or v == np.inf
             return v
 
+        def values_z(
+            z: npt.NDArray, steps: npt.NDArray
+        ) -> tuple[float, npt.NDArray]:
+            """``obj_z`` at ``z`` and at each of its ``steps``."""
+            nlls = self._lr_values_near(
+                theta, free, free_coords, scale, z, steps
+            )
+            met_zero[0] = met_zero[0] or bool((nlls == np.inf).any())
+            return float(nlls[0]), nlls[1:].reshape(-1, 2)
+
         # The model's exact gradient where it gives one (one pass in place
         # of 2p + 1 likelihoods), else three-point differences.
         def exact_jac(z: npt.NDArray) -> npt.NDArray:
@@ -863,6 +989,7 @@ class LikelihoodRatioSearches:
                     exact_jac,
                     z_bounds,
                     met_zero,
+                    values_z,
                 )
                 zero = zero or res.fun == np.inf
                 if np.isfinite(res.fun) and res.fun < best:
@@ -898,7 +1025,11 @@ class LikelihoodRatioSearches:
             return np.inf if zero else np.nan
         if self._follows_valleys:
             best, best_u, settled = _lr_follow_valley(
-                obj, best, best_u, bounds
+                obj,
+                best,
+                best_u,
+                bounds,
+                self._lr_many_at(theta, free, free_coords),
             )
             if not settled:
                 # Not shown to be the profile's minimum: the deviance
@@ -918,12 +1049,14 @@ class LikelihoodRatioSearches:
         exact_jac: Callable[[npt.NDArray], npt.NDArray],
         z_bounds: Any,
         met_zero: list[bool],
+        values_z: Callable[..., tuple[float, npt.NDArray]],
     ) -> Any:
         """One profile search (``_profile_neg_ll``) from ``z0``, in the
         scaled coordinates: SLSQP within the likelihood's support where it
         has one (``cons``), else L-BFGS-B, carried on derivative free where
         its line search met a point where the likelihood is 0
-        (``met_zero``, set by ``obj_z``)."""
+        (``met_zero``, set by ``obj_z``). ``values_z`` gives ``obj_z`` at a
+        point and at those of its slopes together (``SlopesAtOnce``)."""
         if cons:
             # (differences in steps of 1e-8, as the region's own
             # constrained searches take them: wider ones step out
@@ -942,13 +1075,19 @@ class LikelihoodRatioSearches:
                 options={"ftol": 1e-13, "maxiter": 1000},
             )
         met_zero[0] = False
+        fun: Any = obj_z
+        options = {"ftol": 1e-13, "gtol": 1e-9, "maxiter": 1000}
+        if jac == "3-point" and self._lr_problem().gives_many():
+            at_once = SlopesAtOnce(values_z, z_bounds, len(z0))
+            fun, jac = at_once.objective, at_once.gradient
+            options["maxfun"] = at_once.maxfun
         res = minimize(
-            obj_z,
+            fun,
             z0,
             method="L-BFGS-B",
             jac=jac,
             bounds=z_bounds,
-            options={"ftol": 1e-13, "gtol": 1e-9, "maxiter": 1000},
+            options=options,
         )
         if met_zero[0] and np.isfinite(res.fun):
             # Its line search met a point where the likelihood
@@ -1063,6 +1202,9 @@ class LikelihoodRatioSearches:
         crit = critical_value(alpha_ci, bound)
 
         def solve_side(direction: Any) -> Any:
+            own = searches._lr_own_side(idx, crit, direction)
+            if own is not None:
+                return own
             value = searches._lr_param_side(idx, crit, direction)
             with bound_as_asked(asked, alpha_ci=asked_alpha):
                 searches._lr_side_warnings(name, idx, crit, direction, value)
@@ -1205,7 +1347,8 @@ class LikelihoodRatioSearches:
                 "parameter's space: the walk read a crossing of the "
                 f"critical value {crit:.4g} at {name} = {at:.6g}, where a "
                 "parameter is far from its estimate (more than 1e8 times "
-                "its scale, or a denormal) and double precision may have "
+                "its scale, or at the smallest double) and double "
+                "precision may have "
                 f"lost the profile. {found}The bound is open: the edge of "
                 f"the space, {value}, is returned for it. {instead}",
                 RuntimeWarning,
@@ -1410,14 +1553,17 @@ class LikelihoodRatioSearches:
             status, w = self._lr_check_root(
                 idx, coord, path, float(w), crit, reached[0], key
             )
+        given_up = state.past_a_false_crossing(status, float(w))
+        if given_up is not None:
+            status, w = "branch", reached[0]
         for _ in range(_LR_BRANCH_RESTARTS):
             if status != "branch":
                 break
             # A lower branch of the profile at the crossing
             # (``_lr_confirm_root``): the walk goes on from it
             u_low, f_low = self.__dict__["_lr_branch"].pop(key)
-            self.__dict__["_lr_rejected"].pop(key, None)
-            self.__dict__["_lr_rejected_why"].pop(key, None)
+            for kept in ("_lr_rejected", "_lr_rejected_why"):
+                self.__dict__.get(kept, {}).pop(key, None)
             # (the points the walk solved on the higher branch, at and
             # beyond the crossing's neighbourhood, go: the walk's starts
             # past it are the lower branch's)
@@ -1455,6 +1601,10 @@ class LikelihoodRatioSearches:
             # (still a lower branch after the restarts: not a crossing)
             self.__dict__["_lr_branch"].pop(key, None)
             status, w = "steps", float(reached[0])
+        if given_up is not None and not (
+            status == "root" and state.stands(float(w))
+        ):
+            status, w = state.as_given_up(given_up)
         side = (idx, float(np.sign(direction)))
         # A walk's root not kept at 50 digits (``_lr_check_root``): the
         # side is open, unless the profile there at 50 digits is below
@@ -1755,6 +1905,24 @@ class LikelihoodRatioSearches:
             return str(dist_names[j])
         return f"parameter {j}"
 
+    def _lr_at_rest(self, theta: npt.NDArray, j: int) -> bool:
+        """Whether parameter ``j``, at the bottom of the doubles at ``theta``
+        (``precision.LOWEST``), is there because its best value is 0: the
+        likelihood with it at 0 is a number, and the same but for rounding.
+        One on its way to a limit past the doubles (a scale) has none at 0,
+        or another."""
+        at_zero = onp.array(theta, dtype=float)
+        at_zero[j] = 0.0
+        try:
+            with onp.errstate(all="ignore"):
+                here = float(self._lr_neg_ll(onp.asarray(theta, dtype=float)))
+                there = float(self._lr_neg_ll(at_zero))
+        except (ArithmeticError, ValueError):
+            return False
+        if not (onp.isfinite(here) and onp.isfinite(there)):
+            return False
+        return 2.0 * abs(there - here) <= _LR_SAME * max(1.0, abs(here))
+
     def _lr_far_at(
         self, idx: int, coord: _LRCoord, path: _LRPath, w: float
     ) -> tuple[str, float, str]:
@@ -1776,12 +1944,18 @@ class LikelihoodRatioSearches:
                 coords[j].from_u(v) for j, v in zip(free, path.u[k])
             ]
         for j in [idx, *free]:
-            if precision.is_far([theta[j]], [hat[j]]):
+            if precision.is_far(
+                [theta[j]],
+                [hat[j]],
+                lambda _, j=j: self._lr_at_rest(theta, j),  # type: ignore
+            ):
                 t = float(theta[j])
                 if not np.isfinite(t):
                     why = "not a finite double"
                 elif t != 0.0 and abs(t) < np.finfo(float).tiny:
                     why = "a denormal, below the smallest normal double"
+                elif t != 0.0 and abs(t) < precision.LOWEST:
+                    why = "at the smallest normal double"
                 else:
                     why = "more than 1e8 times its estimate's scale"
                 return self._lr_param_name(j), t, why
@@ -1797,7 +1971,8 @@ class LikelihoodRatioSearches:
         """Whether a point ``w`` of the walk on parameter ``idx``
         (``coord``) is far (``precision.is_far``: a parameter there, the
         walked one or a nuisance at the path's point nearest it, more than
-        1e8 times its estimate's scale, or a denormal), for a model with
+        1e8 times its estimate's scale, or at the bottom of the doubles),
+        for a model with
         no likelihood at 50 digits; ``None`` for a model with one. Beyond
         such a point a crossing could not be shown, nor checked, so the
         walk stops there and the side search does not look beyond it
@@ -1827,7 +2002,17 @@ class LikelihoodRatioSearches:
                 theta[free] = [
                     coords[j].from_u(v) for j, v in zip(free, path.u[k])
                 ]
-            return precision.is_far(theta, hat)
+            if not precision.is_far(
+                theta, hat, lambda j: self._lr_at_rest(theta, j)
+            ):
+                return False
+            # (one with as good as the same likelihood nearer, where the
+            # doubles resolve it, is no reason to stop: a promotion-time
+            # cure's theta runs off on a level, and its time scale with it)
+            if self._lr_problem().nearer() is None:
+                return True
+            d = 2.0 * (self._lr_neg_ll(theta) - self._lr_reference_nll())
+            return not self._lr_same_nearer(theta, idx, d)
 
         return far
 
@@ -2025,6 +2210,8 @@ class LikelihoodRatioSearches:
             theta[free] = [
                 coords[j].from_u(v) for j, v in zip(free, path.u[k])
             ]
+        if self._lr_same_nearer(theta, idx, crit):
+            return "root", w
         kept, d50 = precision.check_root(
             neg_ll,
             theta,
@@ -2033,6 +2220,7 @@ class LikelihoodRatioSearches:
             coords,
             crit,
             _LR_RESOLVED,
+            lambda j: self._lr_at_rest(theta, j),
         )
         if kept:
             return "root", w
@@ -2042,6 +2230,28 @@ class LikelihoodRatioSearches:
             neg_ll is not None,
         )
         return "steps", float(last)
+
+    def _lr_same_nearer(
+        self, theta: npt.NDArray, idx: int, crit: float
+    ) -> bool:
+        """Whether a far root at ``theta`` on parameter ``idx`` has the
+        critical deviance ``crit`` at a point that is not far too, with the
+        same value of ``idx``: one that the family knows to have as good as
+        the same likelihood (``family._lr_nearer``), on a level that the walk
+        went along. The doubles resolve it there."""
+        from surpyval._likelihood_ratio import precision
+
+        nearer = self._lr_problem().nearer()
+        hat = np.asarray(self.params, dtype=float)
+        if nearer is None or not precision.is_far(theta, hat):
+            return False
+        near = nearer(self, theta, idx)
+        if near is None or near[idx] != theta[idx]:
+            return False
+        if precision.is_far(near, hat):
+            return False
+        d = 2.0 * (self._lr_neg_ll(near) - self._lr_reference_nll())
+        return bool(np.isfinite(d) and abs(d - crit) <= _LR_RESOLVED)
 
     def _lr_edge_limit(
         self, idx: int, direction: Any, nll_hat: float
@@ -2234,22 +2444,14 @@ class LikelihoodRatioSearches:
         upper = np.full(n, np.nan)
         failed = []
         with np.errstate(all="ignore"):
-            region = self._lr_region(free, crit)
             for i, f in enumerate(fns):
 
                 def psi(theta: npt.NDArray, f: Callable = f) -> float:
                     return to_psi(f(theta))
 
                 sides: set[float] = set()
-                lo, hi = self._cb_lr_psi_bounds(
-                    psi,
-                    free,
-                    crit,
-                    want_lower,
-                    want_upper,
-                    ends,
-                    *region,
-                    unsettled=sides,
+                lo, hi = self._lr_function_sides(
+                    psi, free, crit, (want_lower, want_upper), ends, sides
                 )
                 if (want_lower and np.isnan(lo)) or (
                     want_upper and np.isnan(hi)
@@ -2281,6 +2483,11 @@ class LikelihoodRatioSearches:
             return instead() if callable(instead) else None
         except Exception:
             return None
+
+    def _lr_said_times(self, t: npt.NDArray) -> list[float]:
+        """The times ``t`` as a warning names them: these, where the
+        searches have no other unit than the one who asked."""
+        return [float(v) for v in t]
 
     @staticmethod
     def _lr_still_unsettled(
@@ -2405,7 +2612,7 @@ class LikelihoodRatioSearches:
         if at:
             t = np.atleast_1d(t).astype(float)
             warn_unsettled(
-                f"at t = {sorted({float(t[i]) for i in at})}",
+                f"at t = {sorted(set(self._lr_said_times(t[at])))}",
                 asked_alpha,
                 asked,
                 self._lr_instead(),
@@ -2461,6 +2668,9 @@ class LikelihoodRatioSearches:
                     np.log(sf(x, *theta)[0]) - np.log(ff(x, *theta)[0])
                 )
 
+            at_many = self._lr_functions_many(
+                ("sf", "ff"), lambda s, f: np.log(s) - np.log(f)
+            )
             ends = (_LN_TINY, -_LN_TINY)
             if on in ("sf", "R"):
                 value: Callable[[Any], Any] = expit
@@ -2480,12 +2690,20 @@ class LikelihoodRatioSearches:
                     return float(np.log(g) - np.log1p(-g))
                 return float(np.log(g))
 
+            at_many = (
+                None
+                if discrete
+                else self._lr_functions_many(
+                    ("hf" if on == "hf" else "df",), np.log
+                )
+            )
             if discrete:
                 ends = (_LN_TINY, -_LN_TINY)
                 value = expit
             else:
                 ends = (_LN_TINY, _LN_MAX)
                 value = np.exp
+        psi_of.many = at_many  # type: ignore[attr-defined]
 
         lower, upper, failed, unsettled_at = self._lr_band(
             t,
@@ -2508,7 +2726,7 @@ class LikelihoodRatioSearches:
         if unsettled is not None:
             unsettled += [(i, sign * s) for i, s in unsettled_at]
         if failed:
-            at = sorted({float(t[i]) for i in failed})
+            at = sorted(set(self._lr_said_times(t[failed])))
             warnings.warn(
                 f"{NOT_FOUND}t = {at} (the constrained optimiser "
                 "failed from every start); nan is returned there. "
@@ -2636,8 +2854,15 @@ class LikelihoodRatioSearches:
                 need_lo = want_lower and key_lo not in cache
                 need_hi = want_upper and key_hi not in cache
                 if need_lo or need_hi:
+
+                    def psi(theta: npt.NDArray) -> float:
+                        return psi_of(q, theta)
+
+                    many = getattr(psi_of, "many", None)
+                    if many is not None:
+                        psi.many = functools.partial(many, q)  # type: ignore
                     self._cb_lr_time(
-                        lambda theta: psi_of(q, theta),
+                        psi,
                         free,
                         crit,
                         ends,
@@ -2671,25 +2896,62 @@ class LikelihoodRatioSearches:
         ``_lr_unsettled`` where the search did not converge."""
         cache = self.__dict__.setdefault("_lr_bands", {})
         unsure = self.__dict__.setdefault("_lr_unsettled", set())
-        box, seeds, trace = self._lr_region(free, crit)
         sides: set[float] = set()
-        found = self._cb_lr_psi_bounds(
-            psi,
-            free,
-            crit,
-            needs[0],
-            needs[1],
-            ends,
-            box,
-            seeds,
-            trace,
-            unsettled=sides,
-        )
+        found = self._lr_function_sides(psi, free, crit, needs, ends, sides)
         for key, need, value, side in zip(keys, needs, found, (-1.0, 1.0)):
             if need:
                 cache[key] = value
                 if side in sides:
                     unsure.add(key)
+
+    def _lr_own_side(
+        self, idx: int, crit: float, direction: Any
+    ) -> float | None:
+        """The end of the interval on parameter ``idx`` that the family has
+        by its own way (``own_way``), kept; ``None`` where it is the
+        walk's."""
+        kept = self.__dict__.setdefault("_lr_own_sides", {})
+        key = self._lr_key(idx, crit, direction)
+        if key not in kept:
+            held = self._user_fixed_idx()
+            free = [j for j in range(len(self.params)) if j not in held]
+            way = float(np.sign(direction))
+            found = own_end(self, free.index(idx), free, crit, way)
+            # (as the parameter is, and not from its coordinate and back)
+            kept[key] = None if found is None else float(found.theta[idx])
+        return kept[key]
+
+    def _lr_function_sides(
+        self,
+        psi: Callable[[npt.NDArray], float],
+        free: list[int],
+        crit: float,
+        needs: tuple[bool, bool],
+        ends: tuple[float, float],
+        unsettled: set[float],
+    ) -> tuple[float, float]:
+        """The sides ``needs`` (lower, upper) of the bounds on ``psi`` at
+        ``crit``: those that the family has by its own way (``own_way``), and
+        the others over the region (``_cb_lr_psi_bounds``), with those whose
+        search did not converge in ``unsettled``."""
+        out, left = [np.nan, np.nan], list(needs)
+        for i, way in enumerate((-1.0, 1.0)):
+            own = own_end(self, psi, free, crit, way) if needs[i] else None
+            if own is not None and ends[0] < own.value < ends[1]:
+                out[i], left[i] = float(own.value), False
+        if any(left):
+            found = self._cb_lr_psi_bounds(
+                psi,
+                free,
+                crit,
+                left[0],
+                left[1],
+                ends,
+                *self._lr_region(free, crit),
+                unsettled=unsettled,
+            )
+            out = [f if w else v for f, w, v in zip(found, left, out)]
+        return out[0], out[1]
 
     def _lr_region(self, free: list[int], crit: float) -> tuple[
         list[tuple[Any, Any]],
@@ -3204,6 +3466,58 @@ class _LRSideSearch:
         if d < crit and self.direction * (w - reached[0]) >= 0:
             reached[:] = [float(w), float(d)]
         return d
+
+    def past_a_false_crossing(self, status: str, w: float) -> tuple | None:
+        """Where the walk stopped (``"steps"``, at ``w``) short of a point
+        that it solved below crit: the crossing between the two did not
+        stand, as the profile a hair past it is lower (``_lr_steady``). A
+        search can only overstate the profile, so the side does not end
+        there: the lower point is given to the walk to go on from, as a
+        lower branch is (``_lr_confirm_root``). Returns what the side goes
+        back to where the walk finds no crossing from there that ``stands``
+        (``as_given_up``), or ``None`` for any other walk. (A LogLogistic's
+        ``beta`` on data that run off to a limit: on a processor without
+        AVX-512 the other parameter stayed where the estimate had it, 5e7,
+        on a level part, up to a crossing at 2.3132. A hair past it the
+        deviance was 3.67 for 3.84, and the side was left open. It ends at
+        2.3597.)"""
+        path, reached = self.path, self.reached
+        if status != "steps" or not self.direction * (reached[0] - w) > 0:
+            return None
+        if reached[0] not in path.w:
+            return None
+        k = path.w.index(reached[0])
+        low = (path.u[k], path.f[k])
+        self.s.__dict__.setdefault("_lr_branch", {})[self.key] = low
+        return w, list(reached), list(path.w), list(path.u), list(path.f)
+
+    def stands(self, w: float) -> bool:
+        """Whether the check after the search (``parameter_side_reason``)
+        confirms the crossing ``w`` of a walk gone on past a false one. The
+        walk left the level part of the likelihood once, and can be on
+        another: a LogNormal's ``sigma`` ended at 1.368, where it goes on to
+        1.0. An open side, which says so, is better than one that is short."""
+        s, key = self.s, self.key
+        s._lr_keep_points(
+            self.idx, key, self.coord, self.path, self.crit, self.nll_hat
+        )
+        why = parameter_side_reason(
+            s,
+            self.idx,
+            self.crit,
+            float(np.sign(self.direction)),
+            float(self.coord.from_u(w)),
+        )
+        s.__dict__["_lr_points"].pop(key)
+        return why is None
+
+    def as_given_up(self, given_up: tuple) -> tuple[str, float]:
+        """The side as it was before ``past_a_false_crossing``."""
+        w, self.reached[:], *points = given_up
+        self.path.w, self.path.u, self.path.f = points
+        for kept in ("_lr_branch", "_lr_rejected", "_lr_rejected_why"):
+            self.s.__dict__.get(kept, {}).pop(self.key, None)
+        return "steps", w
 
     def checked(self, value: float, settled: bool) -> tuple[float, bool]:
         # A crossing the side search found beyond the walk's points is

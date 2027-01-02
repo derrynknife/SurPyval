@@ -26,6 +26,7 @@ from surpyval.recurrent.parametric import _bounds
 
 SEED = 20261212
 N_LAW = 4000
+N_REFIT = 200
 DKW_LEVEL = 1e-6
 
 # One system, ten failures, observed to T = 2000 (time-truncated).
@@ -295,12 +296,23 @@ def test_several_hpp_causes_total_is_a_poisson_count_over_t():
     rates = sum(float(model.models[k].params[0]) for k in "ab")
     sim = model._simulation()
     rng = np.random.default_rng(SEED)
-    totals = []
-    for _ in range(N_LAW):
-        fit = sim.refit(sim.draw(rng))
-        totals.append(float(model._summed(fit, "cif", np.array(100.0))[()]))
-    counts = np.array(totals)
-    np.testing.assert_allclose(counts, np.round(counts), atol=1e-6)
+    counts, by_hand = [], []
+    for k in range(N_LAW):
+        drawn = sim.draw(rng)
+        events = [int(np.sum(np.asarray(drawn[e].c) == 0)) for e in "ab"]
+        counts.append(sum(events))
+        # A cause's refit is its count over the window: held for all N_LAW
+        # draws of one cause, by the same function, in
+        # test_time_truncated_hpp_rate_is_a_poisson_count_over_t. So N_REFIT
+        # draws are refitted here, and any with a cause of no event
+        if k < N_REFIT or 0 in events:
+            fit = sim.refit(drawn)
+            total = float(model._summed(fit, "cif", np.array(100.0))[()])
+            by_hand.append((total, sum(events)))
+    assert len(by_hand) >= N_REFIT
+    total, counted = np.array(by_hand).T
+    np.testing.assert_allclose(total, counted, atol=1e-6)
+    counts = np.array(counts)
     k = np.arange(0, 60)
     exact = stats.poisson.cdf(k, rates * 100.0)
     ecdf = np.searchsorted(np.sort(counts), k, side="right") / counts.size

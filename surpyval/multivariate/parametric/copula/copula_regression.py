@@ -42,6 +42,7 @@ from ._regression_engine import (
     Found,
     RegressionLayout,
     Series,
+    neg_ll_of,
     search,
     to_search,
 )
@@ -619,7 +620,7 @@ def _fit_margins(specs: list, data: Any, Zs: list) -> list:
     and the counts."""
     fitted = []
     for d, (margin, Zd) in enumerate(zip(specs, Zs)):
-        x, c, xl, xr, tl, tr = data.dimension(d)
+        x, c, xl, xr, tl, tr = data._as_given(d)
         interval = c == 2
         if interval.any():
             x = onp.column_stack(
@@ -683,8 +684,15 @@ class _Fit:
         held = onp.zeros(layout.size, dtype=bool)
         if self.how == "IFM":
             held[layout.n_cop :] = True
+            if self.dependence.W is None:
+                # (a proof that the fit is the best takes too long here:
+                # ``maximum_check``)
+                self.dependence.family._refuse_rows_that_run_off(
+                    dims, self.data.n
+                )
         found = search(layout, self.data, layout.values, cov, held)
         found, at_end = self._at_an_end(layout, found, cov, held)
+        found, at_end = self._at_a_higher(layout, found, cov, held, at_end)
         self.entries, values = layout.split(found.values)
         if self.how == "MLE" and not (
             at_end and self._independent(self.entries)
@@ -785,6 +793,42 @@ class _Fit:
             if there.neg_ll <= found.neg_ll + _AS_GOOD:
                 return there, True
         return found, False
+
+    def _at_a_higher(
+        self,
+        layout: RegressionLayout,
+        found: Found,
+        cov: npt.NDArray,
+        held: npt.NDArray,
+        at_end: bool,
+    ) -> tuple[Found, bool]:
+        """The fit at another peak along the family's whole range, or at an
+        end that belongs to it, where that is likelier with these margins
+        (``Copula._higher_elsewhere``, as in a fit without covariates)."""
+        k, family = layout.n_cop, self.dependence.family
+        if self.dependence.W is not None or not onp.isfinite(found.neg_ll):
+            return found, at_end
+        neg = neg_ll_of(layout, self.data)
+
+        def natural(entries: npt.NDArray) -> float:
+            return neg(onp.concatenate([entries, found.values[k:]]))
+
+        higher = family._higher_elsewhere(found.values[:k], natural)
+        if higher is None:
+            return found, at_end
+        start, fixed = found.values.copy(), held.copy()
+        start[:k] = higher
+        end = bool(family.closed_bounds) and higher[0] in family.bounds[0]
+        if end and self._independent(higher):
+            # (as in ``_at_an_end``)
+            start, fixed[:] = layout.values.copy(), True
+            start[:k] = higher
+        elif end:
+            fixed[0] = True
+        there = search(layout, self.data, start, cov, fixed)
+        if not there.neg_ll < found.neg_ll:
+            return found, at_end
+        return there, end
 
     def _say(self, found: Found, dims: list) -> None:
         """Set ``maximum``, with the one warning it calls for."""

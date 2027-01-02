@@ -192,7 +192,7 @@ def test_the_fit_is_the_best_of_a_separate_search(name, shape, fixed):
         options=dict(xatol=1e-9, fatol=1e-11, maxiter=20000, maxfev=20000),
     )
     assert model.log_likelihood == pytest.approx(-res.fun, abs=1e-6)
-    assert model.maximum in ("not proven", "local maximum")
+    assert model.maximum in ("verified", "not proven", "local maximum")
     found = np.where(log_scale[free], np.exp(res.x), res.x)
     np.testing.assert_allclose(model.params[free], found, rtol=2e-3)
 

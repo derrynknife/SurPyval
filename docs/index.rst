@@ -25,6 +25,24 @@ tests, burn-in and warranty calculations, repairable systems, degradation),
 alongside the tools of biostatistics and econometrics (Kaplan-Meier, Cox
 regression, competing risks, frailty, predictive metrics).
 
+Answers that are solved and proven
+----------------------------------
+
+A search for the best fit can stop too soon, or on the wrong peak, without a sign of it.
+For many models SurPyval does not search. It *solves* for the best parameters, for your
+data, censored as they are, and says how much better any others could be. Data that are
+known to have no best answer are refused with the reason, or the model says so:
+
+.. code-block:: python
+
+    >>> model = surpyval.Weibull.fit(x, c=c)
+    >>> model.maximum
+    'verified'
+
+For the Weibull, the LogNormal, the LogLogistic and the Kaplan-Meier curve, among others,
+the main theorems are **proven**: Lean, a proof assistant, has checked every step of them.
+:doc:`What Is Proven` says what is proven, for which models and data, and what is not.
+
 Installation
 ------------
 
@@ -53,6 +71,9 @@ Where to start
 - New to SurPyval? Read the :doc:`Quickstart`. In ten minutes it fits a
   first model, shows why censoring matters, and gives a small example of
   every area of the package.
+- Want to know how far to trust an answer? :doc:`What Is Proven` says which
+  answers are proven, and :doc:`Trusting a Bound` says how
+  to check a confidence bound.
 - Not sure which model your data needs? :doc:`Choosing a Model` asks one
   yes-or-no question at a time: the shape of the problem, how to write each
   unit's record, and what you want to know, ending at the call to make.
@@ -97,7 +118,9 @@ The pages are in six groups, in the menu on the left:
   also includes :doc:`applications`, complete examples from several fields.
   Each theory page links to its how-to page and the other way round.
 - **SurPyval**: the API reference (:doc:`surpyval`), with every class,
-  function and argument, :doc:`Speed`, how far to trust a confidence bound
+  function and argument, :doc:`Speed`, which data give a fit a solution
+  (:doc:`When a Fit Has a Solution`) and why
+  (:doc:`Proofs That a Fit Has a Solution`), how far to trust a confidence bound
   and how to check one (:doc:`Trusting a Bound`), the measured
   :doc:`Coverage` of the bounds, the :doc:`changelog` and the
   :doc:`Deprecation Policy`.
@@ -259,8 +282,9 @@ and the data each can use, are:
    * - Maximum Product Spacing (MPS)
      - Parametric
      - Yes
-     - Left and right; not interval
-     - Yes, but one common ``tl`` and/or ``tr`` for all observations
+     - Yes: left, right and interval
+     - Yes: left and right, a different value for each observation if
+       needed
    * - Probability Plotting (MPP)
      - Parametric
      - Yes
@@ -271,7 +295,8 @@ and the data each can use, are:
      - Parametric
      - Yes
      - Yes: left, right and interval
-     - No
+     - Yes: left and right, a different value for each observation if
+       needed
    * - Method of Moments (MOM)
      - Parametric
      - Yes
@@ -350,6 +375,7 @@ Contents:
    :caption: Quickstart & Intro
 
    Quickstart
+   What Is Proven
    Choosing a Model
    Survival Analysis from Scratch
    Types of Data
@@ -429,10 +455,13 @@ Contents:
 
    surpyval
    Speed
+   When a Fit Has a Solution
+   Proofs That a Fit Has a Solution
    Trusting a Bound
    Coverage
    Bounds Matrix
    Coverage Map
+   Proof Record
    changelog
    Deprecation Policy
 

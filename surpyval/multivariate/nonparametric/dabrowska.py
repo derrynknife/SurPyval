@@ -156,7 +156,7 @@ class _Grid:
         HC = np.zeros((K, L))
         sel = both & f1 & f2
         np.add.at(HC, (r1[sel], r2[sel]), w[sel])
-        Y = _rev2(H) if K and L else H
+        Y: npt.NDArray = _rev2(H) if K and L else H
         A = HA[:, ::-1].cumsum(axis=1)[:, ::-1]
         B = HB[::-1, :].cumsum(axis=0)[::-1, :]
         C = HC

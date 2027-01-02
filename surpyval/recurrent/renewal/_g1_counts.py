@@ -729,8 +729,8 @@ class PileUp:
     @property
     def available(self) -> bool:
         """Whether few enough events are needed to find it."""
-        return -np.log(self.REST * (1 - self.r)) < -self.EVENTS * np.log(
-            self.r
+        return bool(
+            -np.log(self.REST * (1 - self.r)) < -self.EVENTS * np.log(self.r)
         )
 
     def ff(self, x: float) -> float:

@@ -13,10 +13,13 @@ from scipy.optimize import minimize, minimize_scalar
 
 import surpyval as surv
 from surpyval._likelihood_ratio.search import critical_value
-from surpyval.tests._helpers import quietly
+from surpyval.tests._helpers import keeping_likelihoods, quietly
 from surpyval.univariate.parametric._likelihood_ratio_extended import (
     ExtendedLikelihoodRatio,
 )
+
+#: (Most of these tests' time is that of the likelihood)
+likelihoods_kept = keeping_likelihoods()
 
 # 51 lives, some of them still running at 23.703
 RUNNING = (

@@ -4,9 +4,13 @@ holds, as the baseline at Z = 0 of a regression on a date has."""
 import autograd.numpy as anp
 import numpy as np
 import pytest
-from autograd import grad
+from autograd import grad, hessian
 
 import surpyval as sp
+from surpyval.univariate.parametric.distributions._stable import (
+    log_ratio,
+    ratio_power,
+)
 
 mpmath = pytest.importorskip("mpmath")
 
@@ -113,3 +117,83 @@ def test_the_other_functions_at_ordinary_scales_are_as_they_were():
         assert sp.Weibull.hf(X, alpha, beta).tolist() == (
             (beta / alpha * power).tolist()
         )
+
+
+@pytest.mark.parametrize(
+    "log_alpha", [-346.0, -186.0, 7.0, 180.0, 209.0, 500.0]
+)
+@pytest.mark.parametrize("name", ["Weibull", "LogLogistic"])
+def test_second_slopes_at_any_scale(name, log_alpha):
+    """In the log of the scale: that of log(x / alpha) is 0. It was +-1 from
+    an alpha of 1e77 on, as autograd's divides by alpha^4 (#2532)."""
+    x, beta = 24.58, 0.0242 if log_alpha < 0 else 0.7
+    law = getattr(sp, name)
+    at = np.array([log_alpha, beta])
+    z = beta * (np.log(x) - log_alpha)
+    if name == "Weibull":
+        H = np.exp(z)
+        # (d/dz of log F, twice)
+        first = H / np.expm1(min(H, 700.0))
+        second = first * (1.0 - H - first)
+        exact = {"log_sf": -H, "log_df": -H, "log_ff": second}
+    else:
+        F = 1.0 / (1.0 + np.exp(-z))
+        bend = -F * (1.0 - F)
+        exact = {"log_sf": bend, "log_df": 2.0 * bend, "log_ff": bend}
+    for function, value in exact.items():
+
+        def of(u, function=function):
+            return getattr(law, function)(np.array([x]), anp.exp(u[0]), u[1])[
+                0
+            ]
+
+        with np.errstate(all="ignore"):
+            got = hessian(of)(at)[0, 0]
+        np.testing.assert_allclose(got, beta**2 * value, rtol=1e-9, atol=1e-14)
+
+
+@pytest.mark.parametrize("scale", [1e-75, 1e75])
+@pytest.mark.parametrize("hair", [1 - 1e-9, 1 + 1e-9])
+@pytest.mark.parametrize("ratio", [1.0 + 1e-3, 3.0, 1e-4, 1e5])
+def test_the_slopes_where_the_log_takes_over(scale, hair, ratio):
+    """``log_ratio`` and ``ratio_power`` a hair to each side of where they go
+    by the log of the scale, at ages near it and far from it."""
+    scale, power = scale * hair, 1.7
+    x = np.array([scale * ratio])
+    r = np.log(x[0] / scale)
+    p = np.exp(power * r)
+    # (the derivatives in the log of the scale)
+    for of, first, second in (
+        (lambda u: log_ratio(x, anp.exp(u[0]))[0], -1.0, 0.0),
+        (
+            lambda u: ratio_power(x, anp.exp(u[0]), power)[0],
+            -power * p,
+            power**2 * p,
+        ),
+    ):
+        at = np.array([np.log(scale)])
+        np.testing.assert_allclose(grad(of)(at)[0], first, rtol=1e-9)
+        np.testing.assert_allclose(
+            hessian(of)(at)[0, 0], second, rtol=1e-8, atol=1e-12
+        )
+
+
+def test_ordinary_scales_keep_every_bit():
+    """Their slopes too: the formulas are the plain ones between 1e-75 and
+    1e75."""
+    r = np.random.default_rng(4)
+    for log_alpha in np.r_[r.uniform(-172, 172, 40)]:
+        alpha, power = float(np.exp(log_alpha)), float(r.uniform(0.3, 4))
+        x = alpha * np.exp(r.normal(size=5))
+        for ours, plain in (
+            (
+                lambda a: anp.sum(log_ratio(x, a)),
+                lambda a: anp.sum(anp.log(x / a)),
+            ),
+            (
+                lambda a: anp.sum(ratio_power(x, a, power)),
+                lambda a: anp.sum((x / a) ** power),
+            ),
+        ):
+            assert ours(alpha) == plain(alpha)
+            assert grad(ours)(alpha) == grad(plain)(alpha)

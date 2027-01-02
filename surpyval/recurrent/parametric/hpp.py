@@ -6,10 +6,10 @@ from typing import Any
 
 import numpy as np
 from autograd import hessian, jacobian
-from autograd import numpy as anp
 from numpy.typing import ArrayLike
 from scipy.optimize import root
 
+import surpyval.utils.boxed_numpy as anp
 from surpyval.recurrent.inference import bic_sample_size
 from surpyval.recurrent.parametric._bayes_fit import BayesFitMixin
 from surpyval.recurrent.parametric.counting_process import (

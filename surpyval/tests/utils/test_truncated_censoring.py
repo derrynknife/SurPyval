@@ -358,20 +358,34 @@ def test_559_data_with_no_finite_bound_is_refused_as_before():
         Exponential.fit(X_559, c=-ONES)
 
 
-def test_559_mps_still_refuses_data_with_no_failure():
-    # Maximum product of spacings has no spacing without an exact value;
-    # on these rows its objective ran a Weibull to beta = 23.9.
-    match = "Cannot have only right censored data"
-    with pytest.raises(ValueError, match=match):
-        Weibull.fit(X_559, c=ONES, tr=9.0, how="MPS")
-    with pytest.raises(ValueError, match="Cannot have only left censored"):
-        Weibull.fit(XM_559, c=-ONES, tl=0.5, how="MPS")
+@pytest.mark.parametrize("side", ["right", "left"])
+def test_559_mps_still_refuses_data_with_no_failure(side):
+    # Without an exact value there is no gap between failures, and the
+    # product of spacings is the likelihood of the rows, which has no maximum
+    # on these (it ran a Weibull to beta = 23.9): it is refused for the
+    # reason that maximum likelihood gives, which reads them as intervals.
+    for rows in _559_forms(side):
+        with pytest.raises(ValueError, match="has no maximum") as want:
+            Weibull.fit(**rows)
+        with pytest.raises(ValueError) as got:
+            Weibull.fit(how="MPS", **rows)
+        assert str(got.value) == str(want.value)
 
 
 def test_559_turnbull_probability_plot_fits_as_the_intervals_do():
-    censored, intervals = _559_forms("right")
-    with pytest.warns(UserWarning, match="Turnbull"):
-        model = Weibull.fit(how="MPP", heuristic="Turnbull", **censored)
-    with pytest.warns(UserWarning, match="Turnbull"):
-        reference = Weibull.fit(how="MPP", heuristic="Turnbull", **intervals)
+    # There is no Turnbull curve of these rows (#2554). There is one with two
+    # units beside them that were watched to 10 and found failed by 1 and by 9
+    how = dict(how="MPP", heuristic="Turnbull")
+    for rows in _559_forms("right"):
+        with pytest.raises(ValueError, match="no best curve .* how='MLE'"):
+            Weibull.fit(**how, **rows)
+    rest = {"xl": [0.0, 1.0], "xr": [1.0, 9.0], "tr": [10.0, 10.0]}
+    intervals = {k: np.append(v, rest[k]) for k, v in rows.items()}
+    censored = dict(
+        x=[*X_559, *zip(rest["xl"], rest["xr"])],
+        c=[*ONES, 2, 2],
+        tr=intervals["tr"],
+    )
+    model = Weibull.fit(**how, **censored)
+    reference = Weibull.fit(**how, **intervals)
     np.testing.assert_allclose(model.params, reference.params, rtol=1e-10)

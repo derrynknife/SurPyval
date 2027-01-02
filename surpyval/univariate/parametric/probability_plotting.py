@@ -13,8 +13,7 @@ carried their own near-identical copy of this logic.
 import re
 import warnings
 
-import autograd.numpy as np
-
+import surpyval.utils.boxed_numpy as np
 from surpyval.univariate.nonparametric._heuristics import (
     PLOTTING_METHODS,
     canonical_heuristic,
@@ -23,6 +22,7 @@ from surpyval.univariate.nonparametric.plotting_positions import (
     plotting_positions,
 )
 from surpyval.utils.numeric import _round_vals
+from surpyval.utils.silent_rows import rows_that_tell
 from surpyval.utils.validation import check_option
 from surpyval.utils.warnings import caller_stacklevel
 
@@ -94,8 +94,9 @@ def _weighted_positions(
             f"The {heuristic!r} plotting positions",
             "they are built from the ranks of units counted, which "
             "weights do not give",
-            "Use heuristic='Kaplan-Meier', 'Nelson-Aalen' (the default), "
-            "'Fleming-Harrington' or 'Turnbull', which are weighted.",
+            "Use heuristic='Fleming-Harrington' (the default), "
+            "'Kaplan-Meier', 'Nelson-Aalen' or 'Turnbull', which are "
+            "weighted.",
         )
     c_arr = np.zeros(len(x), dtype=int) if c is None else np.asarray(c)
     if (
@@ -119,7 +120,7 @@ def probability_plot_data(
     c: npt.NDArray | None,
     n: npt.NDArray,
     t: npt.NDArray,
-    heuristic: str = "Nelson-Aalen",
+    heuristic: str = "Fleming-Harrington",
     gamma: float = 0.0,
     params: npt.NDArray | None = None,
     cb_func: Callable[..., Any] | None = None,
@@ -148,11 +149,20 @@ def probability_plot_data(
     plot that wants to mark them.
     """
     if w is None:
+        # (without the units that say nothing, as the fit's are)
+        codes = np.zeros(len(x), dtype=int) if c is None else c
+        x_told, c_told, n_told, t_told = rows_that_tell(
+            dist,
+            (x, codes, n, t),
+            offset=gamma != 0,
+            # (one running at 0 tells of the share that fails there)
+            zi=np.ndim(x) == 1 and np.any((x == 0) & (codes == 0)),
+        )
         x_, r, d, F = plotting_positions(
-            x=x,
-            c=c,
-            n=n,
-            t=t,
+            x=x_told,
+            c=c_told,
+            n=n_told,
+            t=t_told,
             heuristic=heuristic,
         )
     else:

@@ -80,6 +80,7 @@ import doctest
 import faulthandler
 import json
 import os
+import re
 import statistics
 import sys
 import threading
@@ -186,7 +187,7 @@ def pytest_addoption(parser):
         help=(
             "deselect the tests whose ids are listed in this file, one a "
             "line (# starts a comment); the release run's 3.11 and 3.13 "
-            "jobs skip the long tests (.github/long_tests.txt), which 3.12 "
+            "jobs skip the long tests (ci/long_tests.txt), which 3.12 "
             "runs. A missing file is an error"
         ),
     )
@@ -201,6 +202,20 @@ def pytest_addoption(parser):
             "one is), so every model meets every conformance "
             "test; the release run's 3.11 and 3.13 jobs run this "
             "sample, and 3.12 the whole suite"
+        ),
+    )
+    parser.addoption(
+        "--quicker-than",
+        type=float,
+        default=None,
+        metavar="SECONDS",
+        help=(
+            "deselect the tests whose recorded time in the "
+            "--shard-durations file is this long or longer; those that "
+            "share what they compute are kept or left out together, by "
+            "their time in all. A test with no recorded time always runs: "
+            "it is new. A push to dev runs the tests under 2 seconds this "
+            "way. Without a file of times this is an error"
         ),
     )
     parser.addoption(
@@ -441,6 +456,13 @@ SHARED_BY_PARAMETER = (
     # parts made them again in each worker, about 270 s a run
     # (estimated).
     "surpyval/tests/test_json_serialisation.py",
+    # The case's fit and what it predicts, read by up to five tests of a
+    # case (all of them once: 108 s and 30 s, local; made again for each
+    # test that reads them: 323 s and 59 s).
+    "surpyval/tests/conformance/test_input_containers.py",
+    "surpyval/tests/conformance/test_labels.py",
+    # A case's fit to its own data, read by two tests of a case.
+    "surpyval/tests/conformance/test_maximum.py",
     # The Bayesian studies: a scenario's intervals of functions are read
     # off the fits its parameters' test makes (cached in the process).
     "surpyval/tests/calibration/test_coverage_laplace_families.py",
@@ -448,7 +470,15 @@ SHARED_BY_PARAMETER = (
     "surpyval/tests/calibration/test_coverage_mixture_cure_bayes.py",
     "surpyval/tests/calibration/test_sbc_bayes.py",
     "surpyval/tests/calibration/test_sbc_recurrent_bayes.py",
+    # The band computed first on a fresh fit, of one case and level, which
+    # five tests compare with (each worker made it again: for ExpoWeibull
+    # at 1e-10 it is a third to a half of each test's time).
+    "surpyval/tests/univariate/parametric/test_lr_band_call_order.py",
 )
+
+#: Parameters written before the one the tests of such a module share: the
+#: side of the band asked for alone, of one case and level.
+_NOT_SHARED = re.compile(r"^(lower|upper)-")
 
 # Modules whose tests share a module-scoped fixture that takes long to
 # build: the whole module is one unit, so one part and one worker build
@@ -466,6 +496,9 @@ SHARED_BY_MODULE = (
     "surpyval/tests/calibration/test_sbc_competing_risks_bayes.py",
     # ``bend_varying``: 113 s (CI), 7 builds: about 680 s.
     "surpyval/tests/univariate/joint/test_joint_spline.py",
+    # ``_model()``, kept in the module: about 160 s (local) of 1,400 s, and
+    # about 200 s (CI), 7 builds in the run of 6c96cdb8d: about 1,200 s.
+    "surpyval/tests/univariate/joint/test_joint_marker_causes.py",
     # ``pair``: about 190 s (CI), 5 builds: about 760 s.
     "surpyval/tests/univariate/joint/test_joint_markers.py",
     # ``rate_in_level``: 63 s (CI), 5 builds: 250 s.
@@ -478,6 +511,15 @@ SHARED_BY_MODULE = (
     "surpyval/tests/univariate/regression/test_formula_prediction.py",
     # ``model``: 57 s (CI), 2 builds: 57 s.
     "surpyval/tests/reference/test_joint_spline.py",
+    # ``no_spread``: 28 s (local), 2 builds: 28 s.
+    "surpyval/tests/univariate/test_pooled_rate.py",
+    # Fits whose walks of the profiles and bounds several tests read (two
+    # panel models, a CoxLewis; an ExpoWeibull, a NegativeBinomial, offset
+    # fits): 550 s of processor time for the two (local, four workers),
+    # where it was 720 s.
+    "surpyval/tests/univariate/parametric/"
+    "test_likelihood_ratio_after_search_check.py",
+    "surpyval/tests/univariate/parametric/test_likelihood_ratio_edges.py",
 )
 
 
@@ -492,7 +534,8 @@ def _shared_unit(nodeid):
     if path in SHARED_BY_MODULE:
         return path
     if path in SHARED_BY_PARAMETER and "[" in name and name.endswith("]"):
-        return f"{path}::[{name[name.index('[') + 1:-1]}]"
+        shared = _NOT_SHARED.sub("", name[name.index("[") + 1 : -1])
+        return f"{path}::[{shared}]"
     return nodeid
 
 
@@ -607,15 +650,46 @@ def _sampled_out(items):
     return out
 
 
+def _not_quicker(nodeids, durations, limit):
+    """The tests of ``nodeids`` that ``--quicker-than`` leaves out: those of
+    a ``_shared_unit`` whose recorded times add up to ``limit`` seconds or
+    more. The time of a unit is that of all its recorded tests, also of
+    those not among ``nodeids``: what they share takes as long for one of
+    them. A test with no recorded time is new and always kept, in such a
+    unit too: it is to be seen on the push that brings it."""
+    seconds: dict = {}
+    for i in sorted(durations):
+        u = _shared_unit(i)
+        seconds[u] = seconds.get(u, 0.0) + durations[i]
+    return {
+        i
+        for i in nodeids
+        if i in durations and seconds[_shared_unit(i)] >= limit
+    }
+
+
 def _subset(config, items):
-    """``--skip-listed`` and ``--conformance-sample``: drop what they
-    leave out, before the parts are chosen."""
+    """``--skip-listed``, ``--conformance-sample`` and ``--quicker-than``:
+    drop what they leave out, before the parts are chosen. Each chooses from
+    all of ``items``, so what is left with all three is part of what is left
+    with any of them."""
     drop = set()
     path = config.getoption("--skip-listed")
     if path:
         drop |= _listed(path)
     if config.getoption("--conformance-sample"):
         drop |= _sampled_out(items)
+    limit = config.getoption("--quicker-than")
+    if limit is not None:
+        times = config.getoption("--shard-durations")
+        durations = _read_durations(times)
+        if durations is None:
+            raise pytest.UsageError(
+                f"--quicker-than {limit:g} needs the recorded times: name "
+                "their file with --shard-durations"
+                + (f" ({times} is not there)" if times else "")
+            )
+        drop |= _not_quicker([i.nodeid for i in items], durations, limit)
     if not drop:
         return
     keep = [item for item in items if item.nodeid not in drop]
@@ -693,6 +767,21 @@ def pytest_sessionfinish(session):
         )
 
 
+def pytest_terminal_summary(terminalreporter, config):
+    """With ``--store-durations``, the tests of a second or more in the log
+    too: the file can be fetched only from where the run keeps it, the log
+    is read anywhere. They are nearly all of a run's time."""
+    if not config.getoption("--store-durations"):
+        return
+    slow = sorted(
+        ((v, k) for k, v in _durations.items() if v >= 1.0),
+        key=lambda pair: (-pair[0], pair[1]),
+    )
+    terminalreporter.section(f"{len(slow)} tests of a second or more")
+    for seconds, test in slow:
+        terminalreporter.write_line(f"time {seconds:.1f} {test}")
+
+
 def pytest_runtest_setup(item):
     """Each test and doctest starts with no figure open: one that draws on
     ``plt.gca()`` would otherwise draw on the axes an earlier test left
@@ -706,6 +795,11 @@ def pytest_runtest_setup(item):
 
 # ``surpyval/utils/score.py`` raises on import, to say where its function
 # went (#653): the ``--doctest-modules`` run must not import it.
+# ``surpyval/pymc/_rows.py`` and ``_still.py`` import pytensor at their top,
+# which comes with PyMC and is not installed for that run; they have no
+# examples.
 collect_ignore = [
     "surpyval/utils/score.py",
+    "surpyval/pymc/_rows.py",
+    "surpyval/pymc/_still.py",
 ]

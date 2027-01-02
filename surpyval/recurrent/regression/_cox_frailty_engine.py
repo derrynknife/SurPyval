@@ -48,21 +48,25 @@ from scipy.optimize import minimize_scalar
 
 #: The frailty distributions.
 FAMILIES = ("gamma", "lognormal")
-#: The largest frailty variance searched, as ``CoxFrailty``'s.
-THETA_MAX = 100.0
+#: The largest frailty variance searched. The best one is finite (see
+#: ``_cox_frailty_proof``), and nearly always below 100, where the grid ends;
+#: where the likelihood still rises there the grid goes on, by steps of a
+#: factor of 4.
+THETA_MAX = 1e8
 _LOG_MIN, _LOG_MAX = float(np.log(1e-6)), float(np.log(THETA_MAX))
-_GRID = np.r_[
-    _LOG_MIN, np.log([1e-3, 0.02, 0.07, 0.2, 0.5, 1.2, 3.0, 8, 25]), _LOG_MAX
-]
+_GRID = np.log(
+    [1e-6, 1e-3, 0.02, 0.07, 0.2, 0.5, 1.2, 3.0, 8, 25, 100]
+).tolist()
 _MAX_ITER = 200
 _HALVINGS = 40
 #: Half the Newton decrement (the rise in log-likelihood a full step
 #: promises) below which that step is the last: the next would be of the
 #: order of its square.
 _LAST_STEP = 1e-9
-#: The log-normal rule: nodes, and how far the log-integrand falls at its
-#: ends.
+#: The log-normal rule: nodes, the furthest apart they can be, and how far
+#: the log-integrand falls at its ends.
 _NODES = 201
+_STEP = 0.25
 _DROP = 42.0
 
 
@@ -127,14 +131,18 @@ def _lognormal_terms(D: npt.NDArray, A: npt.NDArray, t: float) -> tuple:
             far = np.where(short, 1.3 * far, far)
         ends.append(w + sign * far)
     lo, hi = ends
-    nodes = lo[:, None] + (hi - lo)[:, None] * np.linspace(0, 1, _NODES)
-    u = np.exp(nodes)
+    # (a wide range, of a large variance, takes more of them)
+    count = int(np.nanmax(hi - lo, initial=0.0) / _STEP) + 1
+    count = min(max(count, _NODES), 20_001)
+    nodes = lo[:, None] + (hi - lo)[:, None] * np.linspace(0, 1, count)
+    # (an integrand that far out is 0, not 0 times infinity)
+    u = np.exp(np.minimum(nodes, 700.0))
     log_f = D[:, None] * nodes - A[:, None] * u - nodes**2 / (2 * t)
     p = np.exp(log_f - top[:, None])
     total = p.sum(axis=1)
     psi = (
         top
-        + np.log(total * (hi - lo) / (_NODES - 1))
+        + np.log(total * (hi - lo) / (count - 1))
         - 0.5 * np.log(2 * np.pi * t)
     )
     p = p / total[:, None]
@@ -214,6 +222,8 @@ class CoxFrailtyEngine:
         self.Z, self.g, self.G, self.family = Z, g, G, family
         self.p = Z.shape[1]
         event = c == 0
+        #: Which rows are events, and where each row ends
+        self.event, self.end = event, xr
         self.times, deaths = np.unique(xr[event], return_counts=True)
         self.D = np.bincount(g[event], minlength=G).astype(float)
         self.S = Z[event].sum(axis=0)
@@ -453,15 +463,19 @@ class CoxFrailtyEngine:
         where no other is better."""
         solved: list[State] = []
         best, last = 0, null
-        for k, log_theta in enumerate(_GRID):
+        grid = list(_GRID)
+        for k, log_theta in enumerate(grid):
             last = self.at_theta(last, np.exp(log_theta))
             solved.append(last)
             if last.loglik > solved[best].loglik:
                 best = k
             elif last.loglik < solved[best].loglik - 20.0:
                 break
-        lower = _GRID[max(best - 1, 0)]
-        upper = _GRID[min(best + 1, len(_GRID) - 1)]
+            if best == k == len(grid) - 1 and log_theta < _LOG_MAX:
+                # (the loop goes on to what is added)
+                grid.append(min(log_theta + float(np.log(4.0)), _LOG_MAX))
+        lower = grid[max(best - 1, 0)]
+        upper = grid[min(best + 1, len(grid) - 1)]
 
         def bounded(tol: float) -> State:
             res = minimize_scalar(
@@ -475,7 +489,7 @@ class CoxFrailtyEngine:
         near = bounded(1e-2)
         top = near.loglik
         found = self.newton(near, log_theta=True)
-        inside = lower - 1.0 <= np.log(found.theta) <= _LOG_MAX
+        inside = lower - 1.0 <= np.log(found.theta) <= upper + 1.0
         if not (found.converged and inside and found.loglik >= top - 1e-9):
             found = bounded(1e-8)
         if found.loglik <= null.loglik + 1e-9 or found.theta < 2e-6:

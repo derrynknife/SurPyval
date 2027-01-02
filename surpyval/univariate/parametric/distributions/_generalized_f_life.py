@@ -100,7 +100,7 @@ def mean_residual_life(
     # width there; the place where the exponent bends, v = 0; the ends of
     # a small shape's long level side, about ln(1 + 1 / s1) past the top
     # and ln(1 + 1 / s2) short of it; and ``x``.
-    tops = [
+    tops: list[tuple[float, float]] = [
         (-v_a, 1.0),
         (np.log1p(1.0 / s1) - z_a, 1.0),
         (-np.log1p(1.0 / s2) - z_a, 1.0),

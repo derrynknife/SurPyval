@@ -43,10 +43,10 @@ import contextlib
 import contextvars
 import functools
 import warnings
+from collections import deque
 from collections.abc import Iterator
 from typing import Any
 
-import autograd.numpy as anp
 import numpy as np
 import numpy.typing as npt
 from autograd import grad as _ag_grad
@@ -55,10 +55,12 @@ from autograd.scipy.special import gammaln, logsumexp
 from autograd.tracer import getval
 from numpy.typing import ArrayLike
 from scipy.optimize import minimize
-from scipy.special import roots_legendre
+from scipy.special import digamma, roots_legendre
 from scipy.stats import chi2
 
+import surpyval.utils.boxed_numpy as anp
 from surpyval._parameter_bounds import ParameterBoundsMixin
+from surpyval.recurrent._baseline_slopes import _LEAST
 from surpyval.recurrent.inference import (
     LikelihoodInferenceMixin,
     check_alpha_ci,
@@ -431,8 +433,13 @@ _GK_WG[[1, 3, 5, 7, 9, 11, 13]] = [
 def _expm1_minus(w: Any) -> Any:
     """``exp(w) - 1 - w`` without cancellation near 0."""
     wv = getval(w)
+    if wv is w:
+        # (a plain array: the same steps with nothing asked of autograd)
+        xp: Any = np
+    else:
+        xp = anp
     if np.all(np.abs(wv) >= 0.05):
-        return anp.expm1(w) - w
+        return xp.expm1(w) - w
     series = w**2 * (
         0.5
         + w
@@ -442,7 +449,7 @@ def _expm1_minus(w: Any) -> Any:
         )
     )
     small = np.abs(wv) < 0.05
-    return anp.where(small, series, anp.expm1(w) - w)
+    return xp.where(small, series, xp.expm1(w) - w)
 
 
 def _gamma_constant(k: Any) -> Any:
@@ -462,6 +469,18 @@ def _gamma_constant(k: Any) -> Any:
             1.0 / 12
             - inv2 * (1.0 / 360 - inv2 * (1.0 / 1260 - inv2 * (1.0 / 1680)))
         )
+    )
+
+
+def _gamma_constant_slope(k: float) -> float:
+    """The slope of ``_gamma_constant`` in ``k``, ``digamma(k) - log k``, by
+    its series where ``k`` is large."""
+    if k < 30.0:
+        return float(digamma(k) - np.log(k))
+    inv = 1.0 / k
+    inv2 = inv * inv
+    return -0.5 * inv - inv2 * (
+        1.0 / 12 - inv2 * (1.0 / 120 - inv2 * (1.0 / 252 - inv2 / 240))
     )
 
 
@@ -758,7 +777,97 @@ def log_frailty_integral(
     if tv <= 0.0:
         return -1.0 * A - (anp.exp(log_B) if by_log else 1.0 * B) + 0.0 * D
     shape = Dv.shape
-    Dr, Ar, LBr = Dv.ravel(), Av.ravel(), LBv.ravel()
+    placed = _placed(
+        Dv.ravel(), Av.ravel(), LBv.ravel(), av, tv, family, n_nodes
+    )
+    if placed is None:
+        return 0.0 * D + 0.0 * A + 0.0 * B_in + np.nan
+    nodes, log_step, adaptive, blank = placed
+    nodes = nodes.reshape(shape + nodes.shape[-1:])
+    log_step = log_step.reshape(shape + log_step.shape[1:])
+    Dx = anp.expand_dims(D + 0.0 * Dv, -1)
+    Ax = anp.expand_dims(A + 0.0 * Av, -1)
+    with np.errstate(
+        over="ignore", under="ignore", invalid="ignore", divide="ignore"
+    ):
+        if by_log:
+            log_Bx = anp.expand_dims(log_B + 0.0 * Dv, -1)
+        else:
+            # (the log where B > 0; where it is 0, B e^(alpha w) itself,
+            # whose derivative in B is kept)
+            positive = LBv > -np.inf
+            Bx = anp.expand_dims(B + 0.0 * Dv, -1)
+            log_Bx = anp.log(anp.where(positive[..., None], Bx, 1.0))
+        terminal = anp.exp(anp.minimum(log_Bx + alpha * nodes, _EXP_CAP))
+        if not by_log:
+            e_aw = anp.exp(anp.clip(alpha * nodes, -_EXP_CAP, _EXP_CAP))
+            terminal = anp.where(positive[..., None], terminal, Bx * e_aw)
+        e_w = np.exp(np.clip(nodes, -_EXP_CAP, _EXP_CAP))
+        h = Dx * nodes - Ax * e_w - terminal
+        h = h + _log_density(nodes, theta, family)
+        if adaptive:
+            value = logsumexp(h + log_step, axis=-1)
+        else:
+            value = log_step + logsumexp(h, axis=-1)
+    if np.any(blank):
+        value = value + np.where(blank.reshape(shape), np.nan, 0.0)
+    return value
+
+
+#: The last placings of the nodes (``_placed``), and the most nodes of one that
+#: is kept
+_KEPT: deque[tuple] = deque(maxlen=2)
+_KEPT_NODES = 1_000_000
+
+
+def _placed(
+    Dr: npt.NDArray,
+    Ar: npt.NDArray,
+    LBr: npt.NDArray,
+    av: Any,
+    tv: Any,
+    family: str,
+    n_nodes: int,
+) -> tuple[npt.NDArray, npt.NDArray, bool, npt.NDArray] | None:
+    """The nodes in ``w = log u`` of each unit's integral
+    (``log_frailty_integral``), one row a unit, the logs of their weights
+    (one a unit for the uniform rule, one a node for the adaptive one),
+    whether the rule is the adaptive one, and the units that have no value.
+    ``None`` where no unit has one.
+
+    A search asks for the slopes where it has just asked for the value, so
+    the last two placings are kept (the integral to each unit's end and the
+    one to its entry). One with a unit whose mode or integral was not found
+    is not: it is said of each time.
+    """
+    # (as asked, and with the limits that the work is held to)
+    limits = (_MODE_STEPS, _MAX_NODES, _MAX_PANELS)
+    at = (av, tv, family, n_nodes, limits)
+    given = (Dr, Ar, LBr)
+    for key, arrays, placed in list(_KEPT):
+        if key == at and all(map(np.array_equal, arrays, given)):
+            return placed
+    before = _GUARD_HITS[0]
+    placed = _place(Dr, Ar, LBr, av, tv, family, n_nodes)
+    if (
+        placed is not None
+        and _GUARD_HITS[0] == before
+        and placed[0].size <= _KEPT_NODES
+    ):
+        _KEPT.append((at, tuple(np.array(v) for v in given), placed))
+    return placed
+
+
+def _place(
+    Dr: npt.NDArray,
+    Ar: npt.NDArray,
+    LBr: npt.NDArray,
+    av: Any,
+    tv: Any,
+    family: str,
+    n_nodes: int,
+) -> tuple[npt.NDArray, npt.NDArray, bool, npt.NDArray] | None:
+    """The nodes that ``_placed`` gives."""
     with np.errstate(all="ignore"):
         m, curv, unfound = _mode(Dr, Ar, LBr, av, tv, family)
     if np.any(unfound):
@@ -781,7 +890,7 @@ def log_frailty_integral(
     # nan there, which a search steps back from, and only there
     blank = unfound | ~(np.isfinite(m) & np.isfinite(s) & (s > 0))
     if np.all(blank):
-        return 0.0 * D + 0.0 * A + 0.0 * B_in + np.nan
+        return None
     if np.any(blank):
         # (the others' integrals are placed and computed as ever, about a
         # stand-in mode for these)
@@ -817,7 +926,7 @@ def log_frailty_integral(
     h_max = np.minimum(0.3 / max(1.0, abs(av)), 0.25 * s)
     want = (left + right) * s / h_max
     if not np.all(np.isfinite(want)):
-        return 0.0 * D + 0.0 * A + 0.0 * B_in + np.nan
+        return None
     adaptive = bool(np.max(want, initial=1.0) > _MAX_NODES)
     if adaptive:
         # More nodes than the uniform rule takes: the adaptive rule, its
@@ -876,46 +985,86 @@ def log_frailty_integral(
                 float(tv),
                 resolved=False,
             )
-        nodes = flat.reshape(shape + (flat.shape[-1],))
-        log_step = log_w.reshape(shape + (flat.shape[-1],))
-    else:
-        n_nodes = int(
-            np.clip(np.ceil(np.max(want, initial=1.0)), n_nodes, _MAX_NODES)
-        )
-        grid = np.linspace(-1.0, 1.0, n_nodes)
-        half = 0.5 * (left + right) * s
-        centre = m + 0.5 * (right - left) * s
-        nodes = centre[:, None] + half[:, None] * grid
-        step = half * (grid[1] - grid[0])
-        nodes = nodes.reshape(shape + (n_nodes,))
-        log_step = np.log(step).reshape(shape)
-    Dx = anp.expand_dims(D + 0.0 * Dv, -1)
-    Ax = anp.expand_dims(A + 0.0 * Av, -1)
-    with np.errstate(
-        over="ignore", under="ignore", invalid="ignore", divide="ignore"
-    ):
-        if by_log:
-            log_Bx = anp.expand_dims(log_B + 0.0 * Dv, -1)
-        else:
-            # (the log where B > 0; where it is 0, B e^(alpha w) itself,
-            # whose derivative in B is kept)
-            positive = LBv > -np.inf
-            Bx = anp.expand_dims(B + 0.0 * Dv, -1)
-            log_Bx = anp.log(anp.where(positive[..., None], Bx, 1.0))
-        terminal = anp.exp(anp.minimum(log_Bx + alpha * nodes, _EXP_CAP))
-        if not by_log:
-            e_aw = anp.exp(anp.clip(alpha * nodes, -_EXP_CAP, _EXP_CAP))
-            terminal = anp.where(positive[..., None], terminal, Bx * e_aw)
-        e_w = np.exp(np.clip(nodes, -_EXP_CAP, _EXP_CAP))
-        h = Dx * nodes - Ax * e_w - terminal
-        h = h + _log_density(nodes, theta, family)
+        return flat, log_w, True, blank
+    n_nodes = int(
+        np.clip(np.ceil(np.max(want, initial=1.0)), n_nodes, _MAX_NODES)
+    )
+    grid = np.linspace(-1.0, 1.0, n_nodes)
+    half = 0.5 * (left + right) * s
+    centre = m + 0.5 * (right - left) * s
+    nodes = centre[:, None] + half[:, None] * grid
+    step = half * (grid[1] - grid[0])
+    return nodes, np.log(step), False, blank
+
+
+def log_frailty_slopes(
+    D: npt.NDArray,
+    A: npt.NDArray,
+    alpha: float,
+    theta: float,
+    family: str,
+    log_B: npt.NDArray,
+) -> tuple[npt.NDArray, ...]:
+    """The slopes of ``log_frailty_integral`` in ``D``, ``A``, ``log_B``,
+    ``alpha`` (with ``D`` held) and ``theta``, for arrays of one shape and in
+    arrays, with nothing traced.
+
+    With the nodes held, as autograd's derivatives of the integral hold them,
+    each is an average over the nodes of the slope of the integrand's log,
+    weighted by the integrand: ``w``, ``-u``, ``-B u^alpha``,
+    ``-w B u^alpha``, and the slope of the log-density. ``nan`` where the
+    integral has no value.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> from surpyval.recurrent.joint_frailty import log_frailty_slopes
+    >>> # Without a terminal term, minus the slope in A is the mean of the
+    >>> # frailty given its events: for a gamma, (D + 1/theta)/(A + 1/theta)
+    >>> D, A, no_B = np.array([2.0]), np.array([1.5]), np.array([-np.inf])
+    >>> _, by_A, *_ = log_frailty_slopes(D, A, 1.0, 0.5, "gamma", no_B)
+    >>> bool(abs(-by_A[0] - (2 + 2) / (1.5 + 2)) < 1e-12)
+    True
+    """
+    missing = ~(np.isfinite(D) & np.isfinite(A) & (log_B < np.inf))
+    av, tv = np.float64(alpha), np.float64(theta)
+    none = tuple(np.full(D.shape, np.nan) for _ in range(5))
+    if np.any(missing) or not (np.isfinite(tv) and np.isfinite(av)):
+        return none
+    if tv <= 0.0:
+        zero = np.zeros(D.shape)
+        return zero, zero - 1.0, -np.exp(log_B), zero, zero
+    placed = _placed(D, A, log_B, av, tv, family, N_NODES)
+    if placed is None:
+        return none
+    w, log_step, adaptive, blank = placed
+    with np.errstate(all="ignore"):
+        u = np.exp(np.clip(w, -_EXP_CAP, _EXP_CAP))
+        exponent = log_B[:, None] + av * w
+        terminal = np.exp(np.minimum(exponent, _EXP_CAP))
+        h = D[:, None] * w - A[:, None] * u - terminal
+        h = h + _log_density(w, tv, family)
         if adaptive:
-            value = logsumexp(h + log_step, axis=-1)
+            h = h + log_step
+        share = np.exp(h - np.max(h, axis=1, keepdims=True))
+        share = share / np.sum(share, axis=1, keepdims=True)
+        # (a term at its cap does not move)
+        moving = share * np.where(exponent < _EXP_CAP, terminal, 0.0)
+        if family == "gamma":
+            k = 1.0 / tv
+            by_theta = k * k * (np.sum(share * _expm1_minus(w), axis=1))
+            by_theta = by_theta + k * k * _gamma_constant_slope(k)
         else:
-            value = log_step + logsumexp(h, axis=-1)
-    if np.any(blank):
-        value = value + np.where(blank.reshape(shape), np.nan, 0.0)
-    return value
+            by_theta = np.sum(share * w * w, axis=1) / (2.0 * tv * tv)
+            by_theta = by_theta - 0.5 / tv
+        out = (
+            np.sum(share * w, axis=1),
+            -np.sum(share * u, axis=1),
+            -np.sum(moving, axis=1),
+            -np.sum(moving * w, axis=1),
+            by_theta,
+        )
+    return tuple(np.where(blank, np.nan, v) for v in out)
 
 
 def _adaptive_panels(
@@ -1491,6 +1640,86 @@ class _Likelihood:
             )
         return -ll
 
+    def _recurrent_slopes(
+        self, params: npt.NDArray, weight: npt.NDArray
+    ) -> npt.NDArray:
+        """The slope in the recurrent baseline's parameters of
+        ``sum(log_r0) - sum(weight * R)`` (``_recurrent``)."""
+        d = self.units
+        if self.spline is not None:
+
+            def total(g: Any) -> Any:
+                log_r0, R = self._recurrent(g)
+                return anp.sum(log_r0) - anp.sum(weight * R)
+
+            return np.asarray(_ag_grad(total)(params[: 2 + self.more]))
+        rs, rk = params[0], params[1]
+        if d.time_scale == "calendar":
+            at = d.event_times
+            entered = d.entry > 0
+            start = np.where(entered, d.entry, d.end)
+            R = _window(d.entry, d.end, rs, rk)
+            by_shape = R * np.log(d.end / rs) + np.where(
+                entered, (start / rs) ** rk * np.log(d.end / start), 0.0
+            )
+        else:
+            at = d.gaps
+            piece = np.asarray(_power(d.pieces, rs, rk))
+            logs = np.log(np.where(d.pieces > 0, d.pieces, rs) / rs)
+            sums = np.zeros((2, piece.size + 1))
+            np.cumsum(piece, out=sums[0, 1:])
+            np.cumsum(piece * logs, out=sums[1, 1:])
+            R, by_shape = sums[:, d.piece_end + 1] - sums[:, d.piece_start]
+        n = float(at.size)
+        return np.array(
+            [
+                -n * rk / rs + rk / rs * (weight @ R),
+                n / rk + np.sum(np.log(at / rs)) - weight @ by_shape,
+            ]
+        )
+
+    def slopes(self, params: npt.NDArray) -> npt.NDArray:
+        """The slope of the negative log-likelihood at a plain array, in
+        arrays: autograd's, its integrals' nodes held as there
+        (``log_frailty_slopes``)."""
+        d, k = self.units, 2 + self.more
+        at = np.asarray(params, dtype=float)
+        p = self.Z.shape[1]
+        if self.spline is not None and not self.spline._rises(list(at[:k])):
+            return np.full(at.size, np.nan)
+        if self.spline is None and min(at[:2]) < _LEAST:
+            # (run to 0: left to differences, as ``baseline_slopes`` does)
+            return np.full(at.size, np.nan)
+        ts, tk, theta, alpha = at[k : k + 4]
+        _, D, A, log_B, log_C = self.log_terms(at)
+        by_D, by_A, by_B, by_alpha, by_theta = log_frailty_slopes(
+            D, A, alpha, theta, self.family, log_B
+        )
+        out = np.zeros(at.size)
+        # (what a rise of each unit's log terminal hazard brings)
+        risen = d.delta + by_B
+        out[k + 1] = np.sum(d.delta) / tk + risen @ np.log(d.end / ts)
+        out[k + 2] = np.sum(by_theta)
+        out[k + 3] = d.delta @ by_D + np.sum(by_alpha)
+        late = d.entry > 0
+        if np.any(late):
+            zero = np.zeros(int(np.sum(late)))
+            _, _, by_C, by_alpha, by_theta = log_frailty_slopes(
+                zero, zero, alpha, theta, self.family, log_C[late]
+            )
+            risen[late] -= by_C
+            out[k + 1] -= by_C @ np.log(d.entry[late] / ts)
+            out[k + 2] -= np.sum(by_theta)
+            out[k + 3] -= np.sum(by_alpha)
+        out[k] = -tk / ts * np.sum(risen)
+        weight = -by_A
+        if p:
+            weight = weight * np.exp(self.Z @ at[k + 4 : k + 4 + p])
+            out[k + 4 : k + 4 + p] = self.Z.T @ (d.n_events + by_A * A)
+            out[k + 4 + p :] = self.Z.T @ risen
+        out[:k] = self._recurrent_slopes(at, weight)
+        return -out
+
     def posterior_frailty(self, params: npt.NDArray) -> npt.NDArray:
         """Each unit's posterior mean frailty ``E[u | its history]``."""
         theta, alpha = (float(params[j + self.more]) for j in (4, 5))
@@ -1529,15 +1758,15 @@ _SMALL_THETA = 1e-7
 
 
 class _LikelihoodGradient:
-    """The gradient of the negative log-likelihood at a plain array, by
-    autograd: what the likelihood-ratio searches take in place of
-    differences, 2 likelihoods a parameter (#1837; a class, as
+    """The gradient of the negative log-likelihood at a plain array
+    (``_Likelihood.slopes``): what the likelihood-ratio searches take in
+    place of differences, 2 likelihoods a parameter (#1837; a class, as
     ``_FloatLikelihood`` is).
 
     The integral's nodes are held, which is the integral's own derivative
     to the rule's accuracy (``log_frailty_integral``). In ``theta`` near 0
     it is the slope at 0 in closed form: at 0 the likelihood is the model's
-    without frailty, whose expression has no ``theta`` in it (autograd
+    without frailty, whose expression has no ``theta`` in it (its slope
     reads 0 where the slope is -23.5 on one fixture), and just above it
     the density's terms in ``1 / theta`` cancel (24,652 at 1e-18)."""
 
@@ -1584,7 +1813,7 @@ class _LikelihoodGradient:
 
     def _value(self, at: npt.NDArray) -> npt.NDArray:
         with np.errstate(all="ignore"):
-            out = np.array(_ag_grad(self.lik)(at), dtype=float)
+            out = self.lik.slopes(at)
             near = self._near_zero(at)
             if near is not None:
                 out[4 + self.lik.more] = near

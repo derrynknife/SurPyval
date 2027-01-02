@@ -1439,7 +1439,8 @@ Data with no best fit
 
 On some data no parameters are the best: the fit keeps improving as one of
 them runs off to 0 or to infinity. Such data are refused before the search,
-with the reason and what to do instead. With exact event times
+with the reason and what to do instead (:doc:`Proof Record` has the condition
+for every model, with data on either side of it). With exact event times
 (``c = 0`` and ``c = 1`` rows):
 
 .. list-table::
@@ -1712,7 +1713,7 @@ counts are then negative binomial for the gamma frailty, not Poisson):
     :hide-code:
     :hide-output:
 
-    assert frail.maximum == "not proven" and frail.theta > 0.3
+    assert frail.maximum == "verified" and frail.theta > 0.3
     assert frail.frailty_test()["p"].iloc[0] < 0.01
     assert frail.standard_errors()[0] > plain.standard_errors()[0]
     assert table["frailty"][6] > 2 and table["frailty"][1] < 0.5
@@ -2198,6 +2199,16 @@ Kijima-I's ever-growing age can. This implies that the restoration that is done 
 repairs damage done since the last event. We could then use this model, via the
 non-parametric simulations of it, to estimate the number of events up to a
 given time.
+
+.. note::
+
+    On some data a Kijima model has no best fit. For the times of Kaminskiy and
+    Krivtsov used below (``load_g1_kaminskiy_krivtsov()``), the Kijima-II
+    log-likelihood nears -44.53 as ``q`` runs off and reaches it nowhere. The
+    fit is kept at its ordinary peak, perfect repair with -45.99, its
+    ``maximum`` is ``"local maximum"``, and a warning says which limit fits
+    better. Kijima I has a best fit to the same data, at ``q = 17.0`` with
+    -45.26. :doc:`proofs/repair` says exactly when there is one.
 
 .. jupyter-execute::
     :hide-code:

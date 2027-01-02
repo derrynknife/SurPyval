@@ -546,3 +546,36 @@ def test_a_scale_far_from_the_posteriors_is_searched_again():
     mode, cov, _ = find_mode(log_post, [np.zeros(2)], np.full(2, 5e-9))
     np.testing.assert_allclose(mode, peak, atol=1e-6)
     np.testing.assert_allclose(np.sqrt(np.diag(cov)), sd, rtol=1e-4)
+
+
+@pytest.mark.parametrize("last_digits", [0.0, 4e-15])
+def test_the_search_in_the_right_units_is_kept_at_the_same_height(
+    last_digits, monkeypatch
+):
+    """A scale 1e5 times the posterior's, and a start at the peak: the second
+    search ends where the first did, and by the rounding of its units its
+    height can be a last digit lower. The first one's covariance was kept
+    then (a spread of 2e5 for one of 0.3), from which no curvature at the
+    peak was finite: the fit was refused, on some processors only."""
+    from surpyval.bayes.engines import grid
+
+    peak, sd = np.array([-0.5, -0.95]), np.array([0.2, 0.3])
+
+    def log_post(x):
+        x = np.atleast_2d(x)
+        out = -13.3 - 0.5 * np.sum(((x - peak) / sd) ** 2, axis=1)
+        # (nothing has a chance far from the peak, as with a prior's range)
+        return np.where(np.all(np.abs(x) < 50, axis=1), out, -np.inf)
+
+    real, made = grid._scaled_search, []
+
+    def lower(*args):
+        mode, cov, height = real(*args)
+        made.append(1)
+        return mode, cov, height - last_digits * (len(made) > 1)
+
+    monkeypatch.setattr(grid, "_scaled_search", lower)
+    mode, cov, _ = grid.find_mode(log_post, [peak], np.array([0.5, 2e5]))
+    assert len(made) == 2
+    np.testing.assert_allclose(mode, peak, atol=1e-6)
+    np.testing.assert_allclose(np.sqrt(np.diag(cov)), sd, rtol=1e-4)

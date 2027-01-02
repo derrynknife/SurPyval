@@ -9,7 +9,7 @@ import pytest
 import surpyval as sp
 from surpyval.diagnostics.univariate import transform
 from surpyval.univariate.parametric._start_stop import joined_rows
-from surpyval.utils.no_maximum import NoFiniteMaximumError
+from surpyval.utils.no_maximum import NoFiniteMaximumError, fit_anyway
 
 #: Eight units, as they are, and in rows: the unit found failed by 9 and the
 #: one that failed between 13 and 15 entered after 0 in their last row
@@ -119,6 +119,7 @@ def test_only_units_alike_cancel():
     [{"offset": True}, {"lfp": True}, {"zi": True}, {"fixed": {"beta": 2.0}}],
     ids=lambda options: next(iter(options)),
 )
+@fit_anyway()
 def test_with_an_option_too(options):
     start = -np.inf if "offset" in options else 0.0
     x = [5, 6, 8, 9, 11, 14, 30, 30, 5, 7]

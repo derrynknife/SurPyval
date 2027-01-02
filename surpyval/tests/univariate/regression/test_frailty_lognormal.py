@@ -9,6 +9,7 @@ import json
 import warnings
 
 import autograd
+import autograd.numpy
 import numpy as np
 import pandas as pd
 import pytest
@@ -136,7 +137,7 @@ def test_derivatives_match_finite_differences():
     for theta in (0.05, 0.5, 2.0):
 
         def f(v):
-            return np.sum(lognormal_log_integral(D, v[:4], v[4]))
+            return autograd.numpy.sum(lognormal_log_integral(D, v[:4], v[4]))
 
         v = np.r_[H, theta]
         grad = autograd.grad(f)(v)

@@ -255,6 +255,7 @@ def test_an_offset_fit_is_told_the_likelihood_ratio_can_be_nan():
     assert np.isnan(_quiet(model.cb, [12.0], method="lr")).all()
 
 
+@fit_anyway()
 def test_an_offset_fit_with_no_maximum_is_told_to_fix_the_offset():
     x = 5.0 + 10.0 * np.random.default_rng(0).weibull(1.3, 30)
     model = _quiet(sp.Weibull.fit, x, offset=True)
@@ -453,7 +454,8 @@ SHARED = {"cb", "Hf", "quantile", "mean", "param"}
 @pytest.mark.parametrize("options, exact, other", [
     ({}, True, "lr"),
     ({"n": [2] + [1] * 11}, True, "lr"),
-    ({"w": np.linspace(0.5, 2.0, 12)}, False, "wald"),
+    # (no Wald bound: its ends are the first and the last failure, #2523)
+    ({"w": np.linspace(0.5, 2.0, 12)}, False, None),
     ({"fixed": {"a": 0.0}}, False, "lr"),
     ({"how": "MPP"}, False, None),
     ({"how": "MPS"}, False, None),
@@ -483,14 +485,14 @@ def test_a_uniforms_warning_names_what_it_takes(options, exact, other):
             # (an end of a fit with the other end fixed has no lower
             # likelihood-ratio bound past the data's own)
             assert all(np.isfinite(b).any() for b in followed.values())
-            if not named:
+            if not named and "how" in options:
                 assert "refit by maximum likelihood (how='MLE')" in text
     if other is None:
         refit = _quiet(sp.Uniform.fit, UNIFORM)
         assert np.isfinite(_quiet(refit.cb, [5.0], method="lr")).all()
 
 
-def test_a_censored_uniform_by_plotting_is_not_sent_to_a_refused_fit():
+def test_a_censored_uniform_by_plotting_is_not_sent_to_a_fit_without_one():
     c = [0] * 9 + [1] * 3
     model = _quiet(sp.Uniform.fit, UNIFORM, c=c, how="MPP")
     said = _said(
@@ -498,5 +500,7 @@ def test_a_censored_uniform_by_plotting_is_not_sent_to_a_refused_fit():
     )
     (text,) = [t for t in said if "inconsistent at a Uniform" in t]
     assert text.endswith("This fit has no bound that needs no refits.")
-    with pytest.raises(ValueError, match="does not support censored"):
-        sp.Uniform.fit(UNIFORM, c=c)
+    # (its maximum-likelihood fit has the estimates alone, #2524)
+    fitted = sp.Uniform.fit(UNIFORM, c=c)
+    with pytest.raises(ValueError, match="only the estimates are known"):
+        fitted.cb([5.0], method="lr")

@@ -224,25 +224,26 @@ data with every cause treated as a failure -- exactly, not approximately:
 
     assert np.allclose(total, all_cause_km.ff(t), rtol=0, atol=1e-12)
 
-The model's own all-cause ``ff`` is a different estimate unless you ask for
-this one. ``sf``, ``ff`` and ``Hf`` use the estimator given by ``how``, and
-the default is Nelson-Aalen, ``ff = 1 - exp(-H)``. That is never above the
-sum of the CIFs, and is below it from the first event on; the gap is small
-while few units have failed and grows as the risk sets shrink. Fit with ``how="Kaplan-Meier"`` when ``ff`` should match
-the CIFs:
+The model's own all-cause ``ff`` is that same number: ``sf``, ``ff`` and
+``Hf`` use the estimator given by ``how``, and the default is Kaplan-Meier, so
+that ``sf`` and the CIFs add up to one at every time. With
+``how="Nelson-Aalen"`` (the default before version 0.37) it is a different
+estimate, ``ff = 1 - exp(-H)``. That is never above the sum of the CIFs, and
+is below it from the first event on; the gap is small while few units have
+failed and grows as the risk sets shrink:
 
 .. jupyter-execute::
 
-    km_fit = CompetingRisks.fit(x, e, how="Kaplan-Meier")
-    print("ff, Nelson-Aalen :", np.round(model.ff(t), 4))
-    print("ff, Kaplan-Meier :", np.round(km_fit.ff(t), 4))
+    na_fit = CompetingRisks.fit(x, e, how="Nelson-Aalen")
+    print("ff, Kaplan-Meier :", np.round(model.ff(t), 4))
+    print("ff, Nelson-Aalen :", np.round(na_fit.ff(t), 4))
 
 .. jupyter-execute::
     :hide-code:
     :hide-output:
 
-    assert np.allclose(km_fit.ff(t), total, rtol=0, atol=1e-12)
-    assert np.all(model.ff(t) <= total + 1e-12)
+    assert np.allclose(model.ff(t), total, rtol=0, atol=1e-12)
+    assert np.all(na_fit.ff(t) < total)
 
 Now compare the CIF of wear-out with the naive "1 - Kaplan-Meier with shocks
 censored" curve, and with the truth. For this simulation the true CIF of wear
@@ -351,15 +352,19 @@ one, for ``sf``) before the first observed time.
      - The Nelson-Aalen hazard increment :math:`d_{k,j}/r_j` at the most
        recent observed time at or before ``x`` (a jump size, not a rate).
    * - ``Hf(x, event=None)``
-     - Cumulative (cause-specific) hazard :math:`\hat{H}_k(x)`.
+     - Cumulative (cause-specific) hazard, ``-log(sf)``:
+       :math:`\hat{H}_k(x)` itself with ``how="Nelson-Aalen"``.
    * - ``sf(x, event=None)`` / ``ff(x, event=None)``
      - The survival and ``1 - sf``, by the ``how`` the model was fitted
-       with: :math:`e^{-\hat{H}_k(x)}` (Nelson-Aalen, the default) or the
-       product limit :math:`\prod (1 - d_{k,j}/r_j)` (Kaplan-Meier). With an
+       with: the product limit :math:`\prod (1 - d_{k,j}/r_j)`
+       (Kaplan-Meier, the default) or :math:`e^{-\hat{H}_k(x)}`
+       (Nelson-Aalen). With an
        ``event`` these are the *net* quantities (the cause acting alone);
        with ``event=None`` they are all-cause.
    * - ``df(x, event=None)``
-     - ``hf * sf``.
+     - The drop of ``sf`` at the most recent observed time at or before
+       ``x`` (a probability mass, not a density). By default that of all
+       causes is the sum of the causes' ``iif``.
 
 .. jupyter-execute::
 
@@ -371,14 +376,14 @@ one, for ``sf``) before the first observed time.
 .. warning::
 
     ``ff(x, event=k)`` is the net failure probability: "one minus
-    Kaplan-Meier with the other causes censored" (exactly that with
-    ``how="Kaplan-Meier"``, its Nelson-Aalen version by default). It
+    Kaplan-Meier with the other causes censored" (exactly that by default,
+    its Nelson-Aalen version with ``how="Nelson-Aalen"``). It
     answers "what if cause ``k`` were the only cause?", which is only
     meaningful if the causes act independently. For "how likely is a
     failure from cause ``k``?" always use ``cif``.
 
-The ``how`` argument (``"Nelson-Aalen"``, the default, or
-``"Kaplan-Meier"``) selects the survival estimator that ``sf``, ``ff`` and
+The ``how`` argument (``"Kaplan-Meier"``, the default, or
+``"Nelson-Aalen"``) selects the survival estimator that ``sf``, ``ff`` and
 ``Hf`` report (``Hf`` is ``-log sf``, so the three stay consistent); the
 all-cause estimate is also stored as ``model.S`` at the distinct observed
 times ``model.x``. It does not change ``cif``: the Aalen-Johansen weights are
@@ -387,12 +392,12 @@ CIFs sum to the all-cause failure probability.
 
 .. jupyter-execute::
 
-    km_model = CompetingRisks.fit(x, e, how="Kaplan-Meier")
-    print("same CIFs          :", np.allclose(km_model.cif(t, "wear"), model.cif(t, "wear")))
-    print("sf (Kaplan-Meier)  :", np.round(km_model.sf(t), 4))
-    print("sf (Nelson-Aalen)  :", np.round(model.sf(t), 4))
+    na_model = CompetingRisks.fit(x, e, how="Nelson-Aalen")
+    print("same CIFs          :", np.allclose(na_model.cif(t, "wear"), model.cif(t, "wear")))
+    print("sf (Kaplan-Meier)  :", np.round(model.sf(t), 4))
+    print("sf (Nelson-Aalen)  :", np.round(na_model.sf(t), 4))
     print("CIFs sum to 1 - KM :", np.allclose(
-        km_model.cif(t, "wear") + km_model.cif(t, "shock"), km_model.ff(t)))
+        model.cif(t, "wear") + model.cif(t, "shock"), model.ff(t)))
 
 Like the single-cause step estimates, every function starts at its initial
 value before the first observed time (``sf`` 1, the others 0) and holds its
@@ -677,8 +682,8 @@ with the answer.
     print(np.round(no_shock.cb([50.0, 100.0], on="sf"), 3))
 
 For the non-parametric estimate the same quantity is the product of the
-kept causes' Nelson-Aalen net survivals,
-``np.exp(-sum(model.Hf(t, k) for k in kept))``, under the same assumption.
+kept causes' net survivals, by the ``how`` of the fit,
+``np.prod([model.sf(t, k) for k in kept], axis=0)``, under the same assumption.
 
 .. jupyter-execute::
     :hide-code:

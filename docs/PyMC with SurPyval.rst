@@ -44,8 +44,8 @@ Normal, Gumbel, Logistic, Rayleigh, Gompertz, InverseGaussian,
 GeneralizedGamma and BirnbaumSaunders distributions
 (``surpyval.pymc.SUPPORTED``); any other is refused with that list. (The
 generalised gamma's likelihood, with Temme's expansion for small ``Q``,
-is a larger graph than the others': pytensor takes about a minute to
-compile it, once per model.) The
+is a larger graph than the others': it takes seconds to compile with PyMC
+6 and up to about a minute with PyMC 5, once per model.) The
 likelihood helpers also take the proportional hazards, accelerated failure
 time and accelerated life fitters on those distributions
 (``surpyval.pymc.REGRESSION``), with covariates.
@@ -186,6 +186,11 @@ use the scaled complementary error function. At fixed parameters the term
 equals SurPyval's own log-likelihood to 1e-10 or better, for every family,
 row type and truncation pattern, and its gradient, which PyMC's samplers
 use, matches a numerical derivative of SurPyval's (both are tested).
+
+With PyMC 5, whose pytensor has less exact incomplete gamma functions, keep
+a Gamma's shape below about 10,000 (lives that spread by more than 1% of
+their mean): at a shape of 100,000 the probabilities of units still running
+or found failed are off in the fourth digit, and beyond it by more.
 
 The term is a ``pm.Potential``. It counts in ``pm.sample`` and
 ``pm.find_MAP`` as an observed variable would, but, like any potential, it
@@ -360,6 +365,7 @@ gives each system (or each group of systems, ``group=``) its own
 
 .. code:: python
 
+    from surpyval.pymc import group_models, pooled_likelihood, shrinkage
     from surpyval.recurrent import CrowAMSAA
 
     with pm.Model():

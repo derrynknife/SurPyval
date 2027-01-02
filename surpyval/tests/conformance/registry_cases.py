@@ -126,6 +126,7 @@ from surpyval.tests.conformance.registry_fixtures import (
     terminal_mcf_data,
     uni_data,
     uni_exact_data,
+    uni_open_data,
     unit_interval_data,
     xcnt_data,
     zi_data,
@@ -217,6 +218,19 @@ def _univariate():
             fitters += (f"surpyval.{alias[name]}",)
         out.append(continuous(name, fitters=fitters))
     out.append(continuous("Uniform", data=uni_exact_data))
+    # Censored rows: solved for (#2524), with the estimates and no bound
+    out.append(
+        continuous(
+            "Uniform",
+            case_name="Uniform[censored]",
+            fitters=(),
+            data=uni_open_data,
+            exclude={
+                "convergence[initial guess]": "it is solved for: no search, "
+                "so no initial guess to leave"
+            },
+        )
+    )
     # Complete data, on which the Exponential has its exact (chi-square)
     # interval (#1639); uni_data are progressively censored, and refuse it.
     out.append(
@@ -566,14 +580,21 @@ def _univariate():
         )
     # non-parametric
     out.append(_nonparametric("KaplanMeier"))
-    out.append(_nonparametric("NelsonAalen"))
-    out.append(_nonparametric("FlemingHarrington"))
+    not_most_likely = {
+        "maximum": "exp(-H) of an estimate of the cumulative hazard, which "
+        "is not the most likely distribution and does not claim to be "
+        "(maximum is 'not applicable')"
+    }
+    out.append(_nonparametric("NelsonAalen", exclude=not_most_likely))
+    out.append(_nonparametric("FlemingHarrington", exclude=not_most_likely))
     out.append(
         _nonparametric(
             "Turnbull",
             data=xcnt_data,
             rows=("x", "c", "n", "tl"),
             times=("x", "tl"),
+            # (so by default; test_maximum fits the Kaplan-Meier option)
+            exclude=not_most_likely,
         )
     )
     # mixtures and splines
@@ -621,7 +642,7 @@ def _competing_risks():
     def cr_from_df(d):
         df = pd.DataFrame({"x": d["x"], "e": d["e"], "n": d["n"]})
         return cr.CompetingRisks.fit_from_df(
-            df, x_col="x", e_col="e", n_col="n"
+            df, x_col="x", e_col="e", n_col="n", how="Nelson-Aalen"
         )
 
     def pcr_from_df(d):
@@ -6495,8 +6516,9 @@ _NO_WALD = {"Uniform"}
 # smallest observation, where the likelihood is unbounded, so it has no
 # maximum and every bound method refuses, whatever its method= (#1862,
 # the maintainer, 19 Dec 2026). test_beta4_no_maximum.py checks each
-# refusal and that the alternatives it names give bounds.
-_NO_BOUNDS = {"Beta4"}
+# refusal and that the alternatives it names give bounds. And a Uniform
+# fitted to censored rows, whose estimates alone are known (#2524).
+_NO_BOUNDS = {"Beta4", "Uniform[censored]"}
 
 
 #: The univariate cases whose bootstrap is swept (#286), at
@@ -10043,6 +10065,7 @@ _EXACT = "an exact (product-limit or Nelson-Aalen type) estimator"
 _NO_STARVE: dict[str, str] = {
     "Exponential": _CLOSED_FORM + " (failures / total time; init is unused)",
     "Uniform": _CLOSED_FORM + " (the sample extremes; init is unused)",
+    "Uniform[censored]": "solved for, a region at a time: init is unused",
     "Binomial": _CLOSED_FORM,
     "Bernoulli": _CLOSED_FORM,
     "FixedEventProbability": _CLOSED_FORM,

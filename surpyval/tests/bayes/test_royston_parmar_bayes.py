@@ -399,15 +399,27 @@ def test_units_and_origins_do_not_change_a_regressions_posterior(
     ref, (x, Z, c), fitter = regressions[scale]
     t = np.quantile(x, [0.1, 0.5, 0.9])
     q = np.array([0.1, 0.5, 0.8])
+    # The reference's own answers, asked for once: each of the five fits is
+    # compared with the same ones
+    of_ref = {
+        z: {
+            "sf": ref.sf(t, [[z]]),
+            "cri": np.asarray(ref.cri(t, [[z]])),
+            "draws": _sf_draws(ref, t[1], [[z]]),
+            "quantile_cri": ref.quantile_cri(q, [[z]]),
+        }
+        for z in (0.0, 1.0)
+    }
+    coef_of_ref = np.ravel(ref.param_cri("coef_0"))
 
     def same(got, k_time=1.0, k_cov=1.0, shift=0.0):
         for z in (0.0, 1.0):
             row = [[z * k_cov + shift]]
             np.testing.assert_allclose(
-                got.sf(t * k_time, row), ref.sf(t, [[z]]), rtol=1e-5
+                got.sf(t * k_time, row), of_ref[z]["sf"], rtol=1e-5
             )
             have = np.asarray(got.cri(t * k_time, row))
-            want = np.asarray(ref.cri(t, [[z]]))
+            want = of_ref[z]["cri"]
             # every end but the upper end at the median time, then that
             # end alone, to the resolution of a weighted quantile
             # (_sf_draws)
@@ -416,19 +428,19 @@ def test_units_and_origins_do_not_change_a_regressions_posterior(
             np.testing.assert_allclose(have[rest], want[rest], rtol=ENDS)
             same_weighted_quantile(
                 _sf_draws(got, t[1] * k_time, row),
-                _sf_draws(ref, t[1], [[z]]),
+                of_ref[z]["draws"],
                 have[1, 1],
                 want[1, 1],
                 0.975,
             )
             np.testing.assert_allclose(
                 got.quantile_cri(q, row) / k_time,
-                ref.quantile_cri(q, [[z]]),
+                of_ref[z]["quantile_cri"],
                 rtol=ENDS,
             )
         np.testing.assert_allclose(
             np.ravel(got.param_cri("coef_0")) * k_cov,
-            np.ravel(ref.param_cri("coef_0")),
+            coef_of_ref,
             rtol=ENDS,
         )
         # the working coordinates: the spline at the middle of its

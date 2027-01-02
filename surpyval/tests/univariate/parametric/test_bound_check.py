@@ -373,7 +373,8 @@ def test_a_refit_whose_best_is_at_a_limit_goes_on_to_it(monkeypatch):
     # as lambda grows, F(x) = (x / exp(mu)) ** power, which the truncation
     # does not touch. An ordinary fit stops on the way there, at a drop of
     # 1.78 for 1.64 (#2043)
-    model = surv.GeneralizedGamma.fit(X_TRUNCATED, tr=13.513035437082303)
+    with pytest.warns(UserWarning, match="A local maximum"):
+        model = surv.GeneralizedGamma.fit(X_TRUNCATED, tr=13.513035437082303)
     n, logs = len(X_TRUNCATED), np.sum(np.log(X_TRUNCATED))
 
     def drop(mu):
@@ -384,6 +385,14 @@ def test_a_refit_whose_best_is_at_a_limit_goes_on_to_it(monkeypatch):
     end = brentq(lambda mu: drop(mu) - chi2.ppf(0.8, 1), 2.51, 2.6)
     assert end == pytest.approx(2.52337769, abs=1e-8)  # what param_cb gives
     past = end + 0.01 * (end - model.params[0])
+    # The same law up to the last failure is above the fit itself, by 0.065:
+    # its bounds are not confirmed for that. What the refits reach is asked
+    # of it as a fit that is the maximum
+    assert drop(np.log(max(X_TRUNCATED))) == pytest.approx(-0.1297, abs=1e-4)
+    assert model.bound_check("mu", alpha_ci=0.1, bound="upper").status == [
+        "model not at a maximum"
+    ]
+    monkeypatch.setattr(model, "maximum", "not proven")
     for held, status in ((end, "agrees"), (past, "past")):
         monkeypatch.setattr(
             model,
@@ -679,6 +688,7 @@ def test_it_does_not_load_the_likelihood_ratio_engine():
 # -- the warnings that send a user here ---------------------------------------
 
 
+@pytest.mark.usefixtures("searched_for")
 @pytest.mark.parametrize("bound", ["two-sided", "lower", "upper"])
 @pytest.mark.parametrize(
     "fixture, name, compare",
@@ -708,6 +718,7 @@ def test_a_bound_not_confirmed_says_to_check_it_here(
     )
 
 
+@pytest.mark.usefixtures("searched_for")
 def test_a_bound_being_checked_is_not_said_to_need_it(weibull, monkeypatch):
     monkeypatch.setattr(after_search, "_beyond", lambda *a: np.zeros(2))
     model = surv.Weibull.fit(X, c=C, n=N)

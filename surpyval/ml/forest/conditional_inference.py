@@ -146,6 +146,7 @@ from surpyval.ml.forest.deviance_split import (
     needs_full_likelihood_split,
 )
 from surpyval.ml.forest.turnbull_score_split import log_rank_scores
+from surpyval.utils.rows_as_read import known_to_have_failed
 from surpyval.utils.surpyval_data import SurpyvalData
 from surpyval.utils.validation import check_option
 
@@ -531,7 +532,7 @@ def ctree_select(
     n = np.asarray(data.n, dtype=float)
     # The failures each child must keep, n-weighted as every split
     # counts them (#193).
-    failures = (np.asarray(data.c) != 1) * n
+    failures = known_to_have_failed(data.c, data.t) * n
     best_u, best_key = -1, (np.inf, np.inf)
     for u in features:
         statistic, p_value, n_cuts = max_statistic(

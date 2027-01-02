@@ -2,11 +2,11 @@ from __future__ import annotations
 
 from typing import Any
 
-import autograd.numpy as np
 import numpy.typing as npt
 from autograd.numpy.numpy_boxes import ArrayBox
 from autograd.scipy.special import gammaln
 
+import surpyval.utils.boxed_numpy as np
 from surpyval.univariate.parametric.discrete_fitter import (
     DiscreteParametricFitter,
     eulerian_numbers,
@@ -21,6 +21,7 @@ from surpyval.utils.no_maximum import warn_no_maximum
 from surpyval.utils.surpyval_data import SurpyvalData
 from surpyval.utils.warnings import ignoring_warnings
 
+from .._weighted import searched_neg_ll
 from ._discrete_tails import log_gamma_ratio
 
 #: Up to this whole k, ``BetaGeometric.log_sf`` sums the logs of its
@@ -59,6 +60,10 @@ class BetaGeometric_(OptimisedFitMixin, DiscreteParametricFitter):
         from surpyval import BetaGeometric
     """
 
+    #: A verified fit is taken the rest of the way to its maximum: the
+    #: search can stop 1e-6 short, too far for the proof of it
+    _can_be_level = True
+
     def __init__(self, name: str) -> None:
         super().__init__(
             name=name,
@@ -78,6 +83,57 @@ class BetaGeometric_(OptimisedFitMixin, DiscreteParametricFitter):
         # A neutral, proper starting point; the Beta(1, 1) mixing is the
         # uniform prior over p, i.e. a diffuse heterogeneity.
         return np.array([1.0, 1.0])
+
+    def _start_above_fit(
+        self, surv_data: SurpyvalData, results: dict, options: tuple
+    ) -> npt.NDArray | None:
+        """A member more likely than the fit to counts in windows, found by a
+        look over the family: a search from one start can run to the
+        Geometric past a maximum 1.3 higher."""
+        offset, zi, lfp, fixed = options
+        windows = np.any(surv_data.tl > 0) or np.any(np.isfinite(surv_data.tr))
+        if offset or zi or lfp or fixed or not windows:
+            return None
+        if float(results.get("hr", 1.0)) != 1.0:
+            return None
+        from .._beta_geometric_windows import member_above
+
+        return member_above(surv_data, -float(results["_neg_ll"]))
+
+    def _start_on_a_ridge(self, surv_data: SurpyvalData) -> Any:
+        """The best place that a look over ``1 / (a + b)`` finds
+        (``_beta_geometric_maximum.most_likely``). Along the ridge ``a / (a +
+        b)`` hardly changes and the likelihood is nearly level: Newton's
+        method took 1,000 steps there, 50 s on 40 rows of intervals."""
+        from .._beta_geometric_maximum import most_likely
+
+        return most_likely(surv_data)
+
+    def _gap_where_it_ran(
+        self, surv_data: SurpyvalData, results: dict
+    ) -> float | None:
+        """For counts in windows, by ``_beta_geometric_windows``."""
+        from .._beta_geometric_windows import shortfall
+
+        if not (np.any(surv_data.tl > 0) or np.any(np.isfinite(surv_data.tr))):
+            return None
+        return shortfall(surv_data, results["params"])
+
+    def _ceiling_above_fit(
+        self, surv_data: SurpyvalData, params: npt.NDArray, memo: dict | None
+    ) -> float | None:
+        """How far below the highest likelihood the fit ``params`` is, where
+        that is proven to be within ``PROVEN_WITHIN``, for any censoring and
+        late entry (``_beta_geometric_maximum``), and for windows that end
+        (``_beta_geometric_windows``: a tenth of the fit's time)."""
+        from .._beta_geometric_maximum import shortfall as without_ends
+        from .._beta_geometric_windows import shortfall
+
+        if not np.any(np.isfinite(surv_data.tr)):
+            gap = without_ends(surv_data, params)
+            if gap is not None or not np.any(surv_data.tl > 0):
+                return gap
+        return shortfall(surv_data, params)
 
     def _warn_if_at_limit(
         self,
@@ -117,8 +173,9 @@ class BetaGeometric_(OptimisedFitMixin, DiscreteParametricFitter):
                 )
         except ValueError:
             return super()._warn_if_at_limit(surv_data, results, zi, lfp)
-        margin = 1e-9 * max(1.0, abs(limit._neg_ll))
-        if neg_ll < limit._neg_ll - margin:
+        limit_neg_ll = searched_neg_ll(limit)
+        margin = 1e-9 * max(1.0, abs(limit_neg_ll))
+        if neg_ll < limit_neg_ll - margin:
             # (the family has a second limit, whose units fail at 1 or
             # never, which the Geometric's says nothing of)
             return super()._warn_if_at_limit(surv_data, results, zi, lfp)
@@ -128,7 +185,7 @@ class BetaGeometric_(OptimisedFitMixin, DiscreteParametricFitter):
             "Geometric limit (a and b growing without bound, a / (a + b) "
             "fixed), which the Geometric fit to the same data reaches "
             f"(p = {limit.params[0]:.4g}, log-likelihood "
-            f"{-limit._neg_ll:.6g} against {-neg_ll:.6g}): the data show no "
+            f"{-limit_neg_ll:.6g} against {-neg_ll:.6g}): the data show no "
             "variation in the per-cycle failure probability between units",
             f"The reported a = {a:.4g} and b = {b:.4g}, their standard "
             "errors and their bounds are meaningless",

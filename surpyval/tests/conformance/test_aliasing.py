@@ -24,10 +24,13 @@ tight: the aliased fit solves the same problem from the same start.
 """
 
 import importlib
+import itertools
 
 import numpy as np
 import pytest
 
+from surpyval._bootstrap import Resampling
+from surpyval._likelihood_ratio.engine import LikelihoodRatioSearches
 from surpyval.tests.conformance.leaks import deliberate, quiet
 from surpyval.tests.conformance.registry import (
     CASES,
@@ -307,9 +310,45 @@ def test_one_case_a_class_keeps_one_case_of_each_class():
     ] == others
 
 
+@pytest.fixture
+def few_refits(monkeypatch):
+    """A case bootstrap, and its jackknife, that makes three refits and takes
+    them in turn for the others: for a test that reads of a bound whether it
+    is given, its type and its shape, and none of its numbers."""
+    start = Resampling.__init__
+
+    def with_few(self, counts, refit, *args, **kwargs):
+        made = []
+        asked = itertools.count()
+
+        def one_of_few(resample):
+            if len(made) < 3:
+                made.append(refit(resample))
+                return made[-1]
+            return made[next(asked) % 3]
+
+        start(self, counts, one_of_few, *args, **kwargs)
+
+    monkeypatch.setattr(Resampling, "__init__", with_few)
+
+
+@pytest.fixture
+def near_ends(monkeypatch):
+    """A likelihood-ratio side that ends next to the estimate, not searched
+    for: for the same test as :func:`few_refits`. All that is before the
+    search (the refusals, the region) and after it is the model's own. (So a
+    search that fails on a fit with an aliased column does not show there.)"""
+
+    def next_to(self, idx, crit, direction):
+        at = float(self.params[idx])
+        return at + float(np.sign(direction)) * 1e-6 * (abs(at) or 1.0)
+
+    monkeypatch.setattr(LikelihoodRatioSearches, "_lr_param_side", next_to)
+
+
 @pytest.mark.parametrize("case", [_slow_lr(c) for c in EACH_METHOD_CASES])
 def test_each_method_answers_an_aliased_coefficient_as_an_estimated_one(
-    case,
+    case, few_refits, near_ends
 ):
     """Each method answers a coefficient the fit aliased as it answers an
     estimated one, except for the value and its warning: a method the

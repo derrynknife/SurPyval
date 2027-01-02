@@ -21,6 +21,8 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
+import numpy as np
+
 _LOG2 = math.log(2.0)
 _HALF_LOG_2PI = 0.5 * math.log(2.0 * math.pi)
 _SQRT2 = math.sqrt(2.0)
@@ -32,12 +34,26 @@ class Family:
     and ``centre(pt, *params)``: a point inside the support where ``F``
     and ``S`` are both strictly between 0 and 1 (and their logs have
     finite derivatives) for any parameters, the stand-in at which a
-    window's bound is evaluated where the bound itself must not be."""
+    window's bound is evaluated where the bound itself must not be.
+    ``large``: whether the graphs of ``F`` and ``S`` are so large that they
+    are better worked out for several ages at once.
+    ``log_tails(pt, x, *params)``: ``(log S, log F)`` together, of a family
+    whose logs, and density, are right however far out ``x`` is
+    (``_exact``); ``None`` of the others."""
 
     log_df: Callable[..., Any]
     log_sf: Callable[..., Any]
     log_ff: Callable[..., Any]
     centre: Callable[..., Any]
+    large: bool = False
+    log_tails: Callable[..., Any] | None = None
+
+
+def negated(pt: Any, truth: Any) -> Any:
+    """Whether ``truth`` is false. Not ``~truth``: where pytensor 2 finds no
+    C compiler it may work that out on Python's own ``True``, to -2, which
+    counts as true."""
+    return pt.eq(truth, np.array(False))
 
 
 def log1mexp(pt: Any, d: Any) -> Any:
@@ -45,9 +61,18 @@ def log1mexp(pt: Any, d: Any) -> Any:
     2012): ``log(-expm1(d))`` above ``-log 2`` and ``log1p(-exp(d))``
     below it, each fed only the arguments of its own branch."""
     near = d > -_LOG2
-    d_near = pt.switch(near, d, -1.0)
+    # (next to 0 by the first terms of its series: pytensor makes an op of its
+    # own of log(-expm1(d)), whose slope there is NaN where JAX takes it)
+    tiny = d > -1e-6
+    d_near = pt.switch(pt.and_(near, negated(pt, tiny)), d, -0.5)
     d_far = pt.switch(near, -1.0, d)
-    return pt.switch(near, pt.log(-pt.expm1(d_near)), pt.log1p(-pt.exp(d_far)))
+    d_tiny = pt.switch(tiny, d, -1e-6)
+    by_series = pt.log(-d_tiny) + d_tiny / 2.0
+    return pt.switch(
+        tiny,
+        by_series,
+        pt.switch(near, pt.log(-pt.expm1(d_near)), pt.log1p(-pt.exp(d_far))),
+    )
 
 
 def _log_ndtr(pt: Any, z: Any) -> Any:
@@ -100,20 +125,31 @@ EXPONENTIAL = Family(
 def _gompertz_h(pt: Any, x: Any, a: Any, b: Any) -> Any:
     y = a * x
     small = pt.abs(y) < 1e-3
-    ys = pt.switch(small, y, 0.0)
+    # (stand-ins that are not 0, for the reason given at ``_gg_stirlerr``)
+    ys = pt.switch(small, y, 5e-4)
     series = 1.0 + ys * (
         1.0 / 2 + ys * (1.0 / 6 + ys * (1.0 / 24 + ys * (1.0 / 120)))
     )
     a_l = pt.switch(small, 1.0, a)
-    x_l = pt.switch(small, 0.0, x)
+    x_l = pt.switch(small, 1.0, x)
     return pt.switch(small, b * x * series, b / a_l * pt.expm1(a_l * x_l))
+
+
+def _gompertz_centre(pt: Any, a: Any, b: Any) -> Any:
+    """Where ``H`` is ``log 2``, the median: ``H(1 / b)`` overflows for a
+    steep hazard. A hazard that falls so fast that there may be no median
+    has ``H`` below ``log 2``, and above 0, at the exponential's."""
+    y = _LOG2 * a / b
+    curved = (y > 1e-6) | ((y < -1e-6) & (y > -0.5))
+    y_c = pt.switch(curved, y, 1.0)
+    return _LOG2 / b * pt.switch(curved, pt.log1p(y_c) / y_c, 1.0)
 
 
 GOMPERTZ = Family(
     log_df=lambda pt, x, a, b: pt.log(b) + a * x - _gompertz_h(pt, x, a, b),
     log_sf=lambda pt, x, a, b: -_gompertz_h(pt, x, a, b),
     log_ff=lambda pt, x, a, b: log1mexp(pt, -_gompertz_h(pt, x, a, b)),
-    centre=lambda pt, a, b: 1.0 / b,
+    centre=_gompertz_centre,
 )
 
 
@@ -131,7 +167,11 @@ def _ig_ab(pt: Any, x: Any, mu: Any, lam: Any) -> Any:
 
 def _ig_log_ff(pt: Any, x: Any, mu: Any, lam: Any) -> Any:
     a, b = _ig_ab(pt, x, mu, lam)
-    return pt.logaddexp(_log_ndtr(pt, a), 2.0 * lam / mu + _log_ndtr(pt, -b))
+    # (the first term is the larger. Not logaddexp, whose slopes in the
+    # pytensor of PyMC 5 are 0 / 0 where both terms are below exp(-745))
+    first = _log_ndtr(pt, a)
+    second = 2.0 * lam / mu + _log_ndtr(pt, -b)
+    return first + pt.softplus(second - first)
 
 
 def _ig_log_sf(pt: Any, x: Any, mu: Any, lam: Any) -> Any:
@@ -161,6 +201,10 @@ INVERSE_GAUSSIAN = Family(
     log_sf=_ig_log_sf,
     log_ff=_ig_log_ff,
     centre=lambda pt, mu, lam: mu,
+    log_tails=lambda pt, x, mu, lam: (
+        _ig_log_sf(pt, x, mu, lam),
+        _ig_log_ff(pt, x, mu, lam),
+    ),
 )
 
 
@@ -220,17 +264,203 @@ LOGNORMAL = Family(
 
 
 # Gamma: alpha (shape), beta (rate)
-def _gamma_q(pt: Any, a: Any, y: Any) -> Any:
-    """The regularised upper incomplete gamma ``Q(a, y)``, its value from
-    ``gammaincc`` (exact in the upper tail) and its derivative from
-    ``-P(a, y)``'s: pytensor's derivative of ``gammaincc`` in ``a`` is
-    off by about 0.2% where ``P`` is near 1, that of ``gammainc`` is
-    not, and ``dQ = -dP``."""
+def _still() -> Any:
+    """What keeps a value and takes its slopes away: pytensor's
+    ``disconnected_grad``, or our own on the pytensor of PyMC 5, where it does
+    not last (``_still.py``)."""
     from importlib import import_module
 
-    zero_grad = import_module("pytensor.gradient").zero_grad
-    p = pt.gammainc(a, y)
-    return zero_grad(pt.gammaincc(a, y)) + zero_grad(p) - p
+    if not old_pytensor():
+        return import_module("pytensor.gradient").disconnected_grad
+    return import_module("surpyval.pymc._still").still
+
+
+def old_pytensor() -> bool:
+    """Whether this is the pytensor of PyMC 5."""
+    from importlib import import_module
+
+    return int(import_module("pytensor").__version__.split(".")[0]) < 3
+
+
+def _fixed(value: Any) -> bool:
+    """Whether a tensor is worked out from numbers alone."""
+    from importlib import import_module
+
+    constant = import_module("pytensor.graph.basic").Constant
+    left, seen = [value], set()
+    while left:
+        v = left.pop()
+        if v in seen or isinstance(v, constant):
+            continue
+        seen.add(v)
+        if getattr(v, "owner", None) is None:
+            return False
+        left.extend(v.owner.inputs)
+    return True
+
+
+def _with_slopes(pt: Any, *of: Any) -> Any:
+    """0, with the ``slope`` given in each ``(less, slope)``, ``less`` a
+    variable less its own value.
+
+    The second derivatives are not given: they would be 0, and wrong without
+    a word. So there is a term beside it that is 0 with slopes of 0, and that
+    has no second derivative, in one of the variables or in two: pytensor has
+    none of ``gammainc`` in the shape, and says so. With PyMC 5 it is NaN (the
+    term is lighter there; numba, which runs PyMC 6, takes NaN for a number
+    that cannot be)."""
+    out = sum(slope * less for less, slope in of)
+    less = sum(less for less, _ in of)
+    if old_pytensor():
+        return out + pt.abs(less) ** 1.5
+    refuses = pt.gammainc(1.0 + less, 1.0)
+    return out + less * (refuses - _still()(refuses))
+
+
+def _gamma_pq(pt: Any, a: Any, y: Any, fixed: bool = False) -> Any:
+    """The regularised incomplete gamma functions ``(P(a, y), Q(a, y))``.
+
+    Q has its value from ``gammaincc`` (exact in the upper tail) and its
+    derivative from ``-P(a, y)``'s: pytensor's derivative of ``gammaincc`` in
+    ``a`` was off by about 0.2% where ``P`` is near 1, that of ``gammainc``
+    was not, and ``dQ = -dP``.
+
+    The pytensor of PyMC 5 has the slope of both in ``a`` wrong in the tails,
+    and NaN from a shape of a few hundred (pytensor's issue 2579, mended
+    since). There the slope is a difference of the fourth order of the smaller
+    of the two, good to 1e-8.
+
+    At a ``fixed`` shape the slopes in ``y`` are all there is, and pytensor
+    has those right, and their derivatives."""
+    from importlib import import_module
+
+    if fixed:
+        return pt.gammainc(a, y), pt.gammaincc(a, y)
+    still = _still()
+    if hasattr(import_module("pytensor.scalar.math"), "_gammainc_grad_series"):
+        p = pt.gammainc(a, y)
+        return p, still(pt.gammaincc(a, y)) + still(p) - p
+    # (given as it is, and not as an op with a gradient of its own: PyMC
+    # puts what is inside such an op in its place before it differentiates)
+    a_, y_ = still(a), still(y)
+    safe = pt.switch(y_ > 0, y_, 1.0)
+    # a step of 0.3% of the scale on which log P changes
+    apart = pt.switch(y_ > 0, pt.abs(pt.log(safe) - pt.log(a_)), 0.0)
+    step = 0.003 / (1.0 / a_ + 1.0 / pt.sqrt(a_) + apart)
+    # (the other of the two is asked for at 0, where it costs nothing)
+    upper = y_ > a_
+    y_p, y_q = pt.switch(upper, 0.0, y_), pt.switch(upper, y_, 0.0)
+    p, q = 0.0, 0.0
+    for k, weight in ((1, 8.0), (2, -1.0)):
+        up, down = a_ + k * step, a_ - k * step
+        p = p + weight * (pt.gammainc(up, y_p) - pt.gammainc(down, y_p))
+        q = q + weight * (pt.gammaincc(down, y_q) - pt.gammaincc(up, y_q))
+    by_a = pt.switch(upper, q, p) / (12.0 * step)
+    by_y = pt.switch(
+        y_ > 0, pt.exp((a_ - 1.0) * pt.log(safe) - y_ - pt.gammaln(a_)), 0.0
+    )
+    change = _with_slopes(pt, (a - a_, still(by_a)), (y - y_, still(by_y)))
+    return (
+        still(pt.gammainc(a_, y_)) + change,
+        still(pt.gammaincc(a_, y_)) - change,
+    )
+
+
+#: How far below 1 the bound ``exp(-_FAR)`` on a tail's probability is where
+#: its log is worked out as one. (A double is 0 below ``exp(-745)``, but the
+#: slopes of ``gammainc`` in the shape are wrong long before that in the
+#: pytensor of PyMC 5. The nodes have the log and its slopes to 1e-12 here.)
+_FAR = 30.0
+_LAGUERRE = 10
+_NEXT_TO_0 = 1e-250
+
+
+def _put_back(pt: Any, like: Any, at: Any, values: Any) -> Any:
+    """0 in the shape of ``like``, with the ``values`` at the places ``at`` of
+    it flattened."""
+    out = pt.set_subtensor(
+        pt.zeros_like(like, dtype=float).flatten()[at], values
+    )
+    return out if like.ndim == 1 else out.reshape(like.shape, ndim=like.ndim)
+
+
+def _log_gamma_tails(pt: Any, a: Any, y: Any, log_y: Any, shape: Any) -> Any:
+    """``(log P(a, y), log Q(a, y))``; ``y`` may round to 0, its log
+    not. Where the parameter ``shape`` that ``a`` is made of is a number, the
+    second derivatives are right too.
+
+    Far from the mode the smaller of the two rounds to 0, and its slopes are
+    lost sooner. There (where the bound ``exp(a - y + a log(y / a))`` on it is
+    below ``exp(-_FAR)``) its log is that of the density at ``y`` plus the log
+    of the integral, away from the mode, of the density over that at ``y``. In
+    the log of the variable it falls nearly as an exponential, so a few nodes
+    of Gauss and Laguerre have it to rounding."""
+    from importlib import import_module
+
+    from numpy.polynomial.laguerre import laggauss
+
+    still = _still()
+    fixed = _fixed(shape)
+    a = still(a) if fixed else a
+
+    def held_still(value: Any) -> Any:
+        """(At a fixed shape pytensor differentiates it all itself.)"""
+        return value if fixed else still(value)
+
+    a, y = a + pt.zeros_like(y), y + pt.zeros_like(a)
+    log_y = log_y + pt.zeros_like(a)
+    a_, y_, log_y_ = still(a), still(y), still(log_y)
+    # (next to 0 the density over that at y is 1 there, and the form exact)
+    far = pt.or_(y_ - a_ - a_ * (log_y_ - pt.log(a_)) > _FAR, y_ < _NEXT_TO_0)
+    # by the incomplete gamma functions (at (1, 1) on the other rows)
+    a_n, y_n = pt.switch(far, 1.0, a), pt.switch(far, 1.0, y)
+    p, q = _gamma_pq(pt, a_n, y_n, fixed)
+    log_p, log_q = pt.log(p), pt.log(q)
+    # The rows that are far out, as a rule none (under JAX all of them, the
+    # others at Q(1, 600), and dropped)
+    where = far.flatten()
+    at = import_module("surpyval.pymc._rows").rows_first(where)
+    held = where[at]
+    a_r, log_r = a.flatten()[at], log_y.flatten()[at]
+    a_f = pt.switch(held, still(a_r), 1.0)
+    y_f = pt.switch(held, held_still(y.flatten()[at]), 600.0)
+    log_f = pt.switch(held, held_still(log_r), math.log(600.0))
+    above = y_f > a_f
+    t, weight = laggauss(_LAGUERRE)
+    # log s = log y +- t / gap
+    gap = pt.abs(y_f - a_f)
+    u = pt.shape_padright(pt.switch(above, 1.0, -1.0) / gap) * t
+    part = pt.exp(-pt.shape_padright(y_f) * (pt.expm1(u) - u))
+    whole = pt.dot(part, weight)
+    tail = a_f * log_f - y_f - pt.gammaln(a_f) - pt.log(gap) + pt.log(whole)
+    if not fixed:
+        # Its slopes: the mean of log s beyond y less digamma(a), and in log
+        # y the density times y over the probability. (Given as they are:
+        # pytensor takes minutes over what it makes of them.)
+        by_a = log_f + pt.dot(part * u, weight) / whole - pt.psi(a_f)
+        by_y = pt.switch(above, -1.0, 1.0) * gap / whole
+        tail = still(tail) + _with_slopes(
+            pt,
+            (a_r - still(a_r), still(by_a)),
+            (log_r - still(log_r), still(by_y)),
+        )
+    rest = pt.log1p(-pt.exp(tail))
+
+    return (
+        pt.switch(
+            far, _put_back(pt, far, at, pt.switch(above, rest, tail)), log_p
+        ),
+        pt.switch(
+            far, _put_back(pt, far, at, pt.switch(above, tail, rest)), log_q
+        ),
+    )
+
+
+def _gamma_log_tails(pt: Any, x: Any, alpha: Any, beta: Any) -> Any:
+    log_p, log_q = _log_gamma_tails(
+        pt, alpha, beta * x, pt.log(beta) + pt.log(x), alpha
+    )
+    return log_q, log_p
 
 
 GAMMA = Family(
@@ -240,9 +470,10 @@ GAMMA = Family(
         - beta * x
         - pt.gammaln(alpha)
     ),
-    log_sf=lambda pt, x, alpha, beta: pt.log(_gamma_q(pt, alpha, beta * x)),
-    log_ff=lambda pt, x, alpha, beta: pt.log(pt.gammainc(alpha, beta * x)),
+    log_sf=lambda pt, x, alpha, beta: _gamma_log_tails(pt, x, alpha, beta)[0],
+    log_ff=lambda pt, x, alpha, beta: _gamma_log_tails(pt, x, alpha, beta)[1],
     centre=lambda pt, alpha, beta: alpha / beta,
+    log_tails=_gamma_log_tails,
 )
 
 
@@ -306,7 +537,7 @@ _STIRLING = (
     -691.0 / 360360.0,
     1.0 / 156.0,
 )
-_H_SERIES = tuple(1.0 / math.factorial(n + 2) for n in range(14))
+_H_SERIES = tuple(1.0 / math.factorial(n + 2) for n in range(10))
 
 
 # The stand-ins below (the values a branch sees on the points it does not
@@ -319,22 +550,24 @@ def _gg_stirlerr(pt: Any, z: Any) -> Any:
     small = z <= 0.1
     zs = pt.switch(small, z, 0.05)
     z2 = zs * zs
-    series = _STIRLING[-1]
-    for c in reversed(_STIRLING[:-1]):
-        series = series * z2 + c
+    series = _polynomials(pt, z2, np.array(_STIRLING)[:, None])[..., 0]
     q = 1.0 / pt.switch(small, 1.0, z)
     direct = pt.gammaln(q) - (q - 0.5) * pt.log(q) + q - _HALF_LOG_2PI
     return pt.switch(small, series * zs, direct)
 
 
-def _gg_h(pt: Any, y: Any) -> Any:
-    """``(e^y - 1 - y) / y^2``, 1/2 at 0."""
+def _gg_h(pt: Any, y: Any, chain: bool = False) -> Any:
+    """``(e^y - 1 - y) / y^2``, 1/2 at 0. (Its series by a ``chain`` of
+    products is faster to run; for the density, whose graph is small.)"""
     small = pt.abs(y) < 0.1
     ys = pt.switch(small, y, 0.05)
     yl = pt.switch(small, 1.0, y)
-    series = _H_SERIES[-1]
-    for c in reversed(_H_SERIES[:-1]):
-        series = series * ys + c
+    if chain:
+        series: Any = _H_SERIES[-1]
+        for c in reversed(_H_SERIES[:-1]):
+            series = series * ys + c
+    else:
+        series = _polynomials(pt, ys, np.array(_H_SERIES)[:, None])[..., 0]
     return pt.switch(small, series, (pt.expm1(yl) - yl) / yl**2)
 
 
@@ -347,66 +580,81 @@ def _gg_log_df(pt: Any, x: Any, mu: Any, sigma: Any, Q: Any) -> Any:
     return (
         -_HALF_LOG_2PI
         - _gg_stirlerr(pt, Q * Q)
-        - (w * w) * _gg_h(pt, Q * w)
+        - (w * w) * _gg_h(pt, Q * w, chain=True)
         - pt.log(sigma)
         - pt.log(x)
     )
 
 
+def _polynomials(pt: Any, x: Any, table: np.ndarray) -> Any:
+    """The polynomials in ``x`` whose coefficients, from the constant on, are
+    the columns of ``table``, along a last axis. (The constant apart: the
+    slope of ``x^0`` at 0 is not a number.)"""
+    powers = pt.shape_padright(x) ** np.arange(1.0, len(table))
+    return table[0] + pt.dot(powers, table[1:])
+
+
 def _gg_temme_sum(pt: Any, eta: Any, Q: Any) -> Any:
     """``sum_k c_k(eta) Q^(2k)``, as two products with the table of
-    coefficients rather than nested Horner sums (a graph of a few nodes
-    instead of hundreds, which pytensor compiles in seconds)."""
+    coefficients rather than nested Horner sums or chains of powers (a graph
+    of a few nodes, and slopes of a few more, instead of thousands)."""
     from surpyval.univariate.parametric.distributions._temme import TEMME
 
-    rows, cols = TEMME.shape
-    powers = [pt.ones_like(eta)]
-    for _ in range(cols - 1):
-        powers.append(powers[-1] * eta)
-    q2 = Q * Q
-    q_powers = [pt.ones_like(q2)]
-    for _ in range(rows - 1):
-        q_powers.append(q_powers[-1] * q2)
-    ck = pt.dot(pt.stack(powers, axis=-1), pt.as_tensor(TEMME.T.copy()))
-    return pt.sum(ck * pt.stack(q_powers, axis=-1), axis=-1)
+    table = np.array(TEMME, dtype=float)
+    ck = _polynomials(pt, eta, table.T)
+    q2 = pt.shape_padright(Q * Q) ** np.arange(1.0, len(table))
+    return ck[..., 0] + pt.sum(ck[..., 1:] * q2, axis=-1)
+
+
+#: The log of the most that the GeneralizedGamma's gamma variable is
+_LOG_MOST = 680.0
 
 
 def _gg_tails(pt: Any, x: Any, mu: Any, sigma: Any, Q: Any) -> Any:
     """``(ln S, ln F)``."""
+    from importlib import import_module
+
     from surpyval.univariate.parametric.distributions._temme import (
         ETA_MAX,
         Q_MAX,
     )
 
+    still = _still()
     w = _gg_w(pt, x, mu, sigma)
-    y = Q * w
-    hy = _gg_h(pt, y)
-    root = pt.sqrt(hy)
-    eta = y * root * _SQRT2
-    temme = (pt.abs(Q) < Q_MAX) & (pt.abs(eta) <= ETA_MAX)
-    # Temme's expansion on its own points
-    w_t = pt.switch(temme, w, 1.0)
-    Q_t = pt.switch(temme, Q, 0.05)
+    held_Q = still(Q)
+    y = held_Q * still(w)
+    eta = y * pt.sqrt(_gg_h(pt, y, chain=True)) * _SQRT2
+    temme = (pt.abs(held_Q) < Q_MAX) & (pt.abs(eta) <= ETA_MAX)
+    # Temme's expansion, for the rows that it serves (under JAX for all of
+    # them, the others at (1, 0.05), and dropped)
+    where = temme.flatten()
+    at = import_module("surpyval.pymc._rows").rows_first(where)
+    w_t = pt.switch(where[at], (w + pt.zeros_like(y)).flatten()[at], 1.0)
+    Q_t = pt.switch(where[at], (Q + pt.zeros_like(y)).flatten()[at], 0.05)
     y_t = Q_t * w_t
     h_t = _gg_h(pt, y_t)
     r_t = pt.sqrt(h_t)
     zeta = w_t * r_t
     upper = zeta >= 0
     sign = pt.switch(upper, 1.0, -1.0)
-    bracket = 0.5 * pt.erfcx(pt.abs(zeta)) + sign * Q_t * _gg_temme_sum(
+    # (not ``abs``, whose slope is 0 at an age of exactly ``exp(mu)``)
+    bracket = 0.5 * pt.erfcx(sign * zeta) + sign * Q_t * _gg_temme_sum(
         pt, y_t * r_t * _SQRT2, Q_t
     ) / math.sqrt(2.0 * math.pi)
     small_t = -(w_t * w_t) * h_t + pt.log(bracket)
     big_t = log1mexp(pt, small_t)
-    s_t = pt.switch(upper, small_t, big_t)
-    f_t = pt.switch(upper, big_t, small_t)
+    s_t = _put_back(pt, temme, at, pt.switch(upper, small_t, big_t))
+    f_t = _put_back(pt, temme, at, pt.switch(upper, big_t, small_t))
     # the incomplete gamma at shape q elsewhere, as the Gamma family's
     Q_c = pt.switch(temme, 0.5, Q)
     w_c = pt.switch(temme, 1.0, w)
     q = 1.0 / (Q_c * Q_c)
-    u = q * pt.exp(Q_c * w_c)
-    log_p = pt.log(pt.gammainc(q, u))
-    log_q = pt.log(_gamma_q(pt, q, u))
+    # (past the largest double u goes on in a straight line: there S is 0 to
+    # any likelihood, but has a log that falls)
+    log_u = pt.log(q) + Q_c * w_c
+    beyond = pt.maximum(log_u - _LOG_MOST, 0.0)
+    u = pt.exp(pt.minimum(log_u, _LOG_MOST)) * (1.0 + beyond)
+    log_p, log_q = _log_gamma_tails(pt, q, u, log_u, Q)
     positive = Q_c > 0
     s_c = pt.switch(positive, log_q, log_p)
     f_c = pt.switch(positive, log_p, log_q)
@@ -418,6 +666,8 @@ GENERALIZED_GAMMA = Family(
     log_sf=lambda pt, x, mu, sigma, Q: _gg_tails(pt, x, mu, sigma, Q)[0],
     log_ff=lambda pt, x, mu, sigma, Q: _gg_tails(pt, x, mu, sigma, Q)[1],
     centre=lambda pt, mu, sigma, Q: pt.exp(mu),
+    large=True,
+    log_tails=_gg_tails,
 )
 
 # By SurPyval's distribution name (``dist.name``).

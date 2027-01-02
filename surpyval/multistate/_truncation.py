@@ -86,7 +86,11 @@ def check(data: SpellData, Z: npt.NDArray | None, clock: str) -> None:
                 f"Unit {u} is right truncated at {tau[0]:g} (seen only "
                 f"because it reached {name!r} by then), but its spells do "
                 "not reach that state by then: correct its cut-off or "
-                "its spells, or the state given in reached."
+                "its spells, or the state given in reached. (A unit "
+                "still in its state when last seen, at x, is read as a "
+                f"move into {name!r} in (x, tr], where that is the only "
+                "way there; a unit that may have been in another state on "
+                "the way is not taken: give its moves.)"
             )
 
 
@@ -487,8 +491,8 @@ def _conditional_cov(joint: Any, boundary: npt.NDArray, neg_ll: Any) -> Any:
     of the numerical Hessian of ``neg_ll`` in them alone (on the joint
     fit's unconstrained scale, mapped back), the ``boundary`` ones held
     at their estimates; ``nan`` for every entry that involves a boundary
-    parameter (all ``nan`` where the Hessian is not positive definite,
-    or without ``neg_ll``)."""
+    parameter (all ``nan`` where the Hessian is not positive definite or
+    cannot be taken, or without ``neg_ll``)."""
     from surpyval.multistate._joint import Packer
     from surpyval.utils.linalg import numerical_hessian
 
@@ -506,9 +510,16 @@ def _conditional_cov(joint: Any, boundary: npt.NDArray, neg_ll: Any) -> Any:
     def f(sub: npt.NDArray) -> float:
         t = theta.copy()
         t[keep] = sub
-        with np.errstate(all="ignore"):
-            value = float(neg_ll(pack.rebuild(pack.from_search(t))))
-        return value if np.isfinite(value) else 1e300
+        try:
+            with np.errstate(all="ignore"):
+                value = float(neg_ll(pack.rebuild(pack.from_search(t))))
+        except (ValueError, FloatingPointError, ZeroDivisionError):
+            # (a parameter that has run off: a step past the largest number)
+            return np.nan
+        # (nothing is known of the curvature there: a high value would have
+        # the parameter known exactly, its standard error next to 0 and the
+        # others' too small)
+        return value if np.isfinite(value) else np.nan
 
     sub = theta[keep]
     step = np.finfo(float).eps ** 0.25 * np.maximum(np.abs(sub), 1.0)

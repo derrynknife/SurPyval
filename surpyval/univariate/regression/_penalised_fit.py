@@ -8,13 +8,13 @@ from __future__ import annotations
 import copy
 from typing import Any
 
-import autograd.numpy as anp
 import numpy as np
 import numpy.typing as npt
 from autograd import grad as ag_grad
 from autograd import hessian as ag_hessian
 from scipy.optimize import OptimizeResult
 
+import surpyval.utils.boxed_numpy as anp
 from surpyval.univariate.parametric.fitters import bounds_convert
 from surpyval.univariate.regression._aliasing import dataframe_covariates
 from surpyval.univariate.regression._penalty_argument import penalised_entry

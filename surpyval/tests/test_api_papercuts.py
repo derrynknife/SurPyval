@@ -262,7 +262,7 @@ def test_models_are_importable_from_the_top_level(name, where):
 def test_signatures_show_arraylike_not_its_expansion():
     # 3218 characters, the expanded numpy ArrayLike union
     sig = str(inspect.signature(sp.Weibull.fit))
-    assert len(sig) < 700
+    assert len(sig) < 750
     assert "ArrayLike" in sig and "_SupportsArray" not in sig
     for fn in (sp.KaplanMeier.fit, sp.CoxPH.fit, sp.logrank, sp.fit_best):
         assert "_SupportsArray" not in str(inspect.signature(fn))

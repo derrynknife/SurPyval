@@ -23,6 +23,11 @@ covariate fit where its fitter has one, the property checks that
 - the fit has a proof (``maximum_gap``, the most its log-likelihood can
   be below the maximum: at most 1e-6) exactly when ``maximum`` is
   ``"verified"``, and a saved model keeps both;
+- what it says of whether there is a maximum at all agrees with it:
+  ``maximum_exists`` is ``True`` where the fit is ``"verified"``, no proof
+  says otherwise there, and a saved model says the same
+  (``utils.maximum_check``). ``"no finite maximum"`` says where a search
+  ended, and is not said where a maximum is shown to exist;
 - where ``maximum`` is ``"verified"``, ``"not proven"`` or
   ``"local maximum"``, an independent check at the
   reported parameters passes: the gradient of the model's own negative
@@ -55,6 +60,7 @@ not a likelihood maximisation are excluded with the reason
 ``exclude``).
 """
 
+import functools
 import warnings
 from collections.abc import Callable
 from typing import Any, NamedTuple
@@ -69,6 +75,7 @@ import surpyval as sp
 from surpyval.tests.conformance import leaks
 from surpyval.tests.conformance.far import check_far, reached
 from surpyval.tests.conformance.registry import (
+    CASE_BY_NAME,
     CASES,
     REGRESSION,
     reg_data,
@@ -82,6 +89,7 @@ from surpyval.univariate.parametric.fitters import (
     search_floor,
 )
 from surpyval.utils.covariates import coefficient_floor
+from surpyval.utils.maximum_check import asked
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
 from surpyval.utils.no_maximum import (
     AT_A_MAXIMUM,
@@ -118,6 +126,7 @@ NOT_DIFFERENTIABLE = {
         "the maximum is on the sample's extremes, the support's ends, "
         "where the likelihood is not differentiable"
     ),
+    "Uniform[censored]": "the first age is that of the first failure",
     "Binomial": "the number of trials is an integer parameter",
     "JelinskiMoranda": (
         "the number of faults is a whole number: the fit is the best of "
@@ -168,6 +177,21 @@ def _check_the_proof(model, state):
         assert gap is None or again == pytest.approx(gap, abs=1e-12)
 
 
+def _check_existence(model, state):
+    """Whether there is a maximum at all, which is known of more fits than
+    are proven to be at it."""
+    exists = model.maximum_exists
+    assert exists in (True, False, None)
+    if state == "verified":
+        assert exists is True, "verified, and no maximum known to exist"
+        assert asked(model).exists is not False, "a proof says there is none"
+    if state == "no finite maximum":
+        assert exists is not True, "it is said that there is none, and shown"
+    if hasattr(model, "to_dict"):
+        saved = sp.from_dict(model.to_dict())
+        assert saved.maximum_exists is exists
+
+
 def _check(case, model, said, data, short=np.inf):
     """The property for ``model``, fitted with the warnings ``said``;
     ``data`` is the case's fixture, or ``None`` for a starved fit, whose
@@ -197,6 +221,7 @@ def _check(case, model, said, data, short=np.inf):
         f"maximum': {said}"
     )
     _check_the_proof(model, state)
+    _check_existence(model, state)
     held = getattr(model, "held_at", None)
     if getattr(model, "_joint", None) is None:
         # (transitions fitted together do not know)
@@ -238,14 +263,37 @@ def _params(key, where=None, slow=False):
     return out
 
 
+@functools.cache
+def _own_fit(name):
+    """The fit of a case to its own data, and what it said: made once for the
+    tests that read it."""
+    case = CASE_BY_NAME[name]
+    return _said(lambda: case.fit(case.data()))
+
+
 @pytest.mark.parametrize("case", _params("maximum"))
 def test_a_fit_says_what_it_reached(case):
     data = case.data()
-    model, said = _said(lambda: case.fit(data))
+    model, said = _own_fit(case.name)
     _check(case, model, said, data)
     if reached(case):
         # (here, as the fit is made: #1993)
         check_far(case, model, SEARCHES[type(model).__name__](model, data))
+
+
+@pytest.mark.parametrize("max_iter", [1000, 1])
+def test_a_turnbull_of_the_kaplan_meier_kind_says_what_it_reached(max_iter):
+    """The option that is the most likely distribution (the registered case
+    is the default, Fleming-Harrington, which is not)."""
+    (case,) = (case for case in CASES if case.name == "Turnbull")
+    data = case.data()
+    model, said = _said(
+        lambda: sp.Turnbull.fit(
+            **data, turnbull_estimator="Kaplan-Meier", max_iter=max_iter
+        )
+    )
+    _check(case, model, said, data)
+    assert model.maximum == "verified"
 
 
 # The starved fits are the convergence property's, which the pull-request
@@ -345,7 +393,7 @@ def test_612_a_large_scale_covariate_fit_reaches_the_maximum(case):
     scaled = {**data, case.covariates: Z * LARGE_SCALE}
     model, said = _said(lambda: case.fit(scaled))
     _check(case, model, said, scaled)
-    reference, _ = _said(lambda: case.fit(data))
+    reference, _ = _own_fit(case.name)
     if reference.maximum not in AT_A_MAXIMUM:
         return
     assert model.maximum == reference.maximum, said
@@ -1728,6 +1776,8 @@ def _search_copula(model, data):
     copula, fitted = model.copula, model.data
     out = []
     for d, margin in enumerate(model.margins):
+        if isinstance(margin, sp.NonParametric):
+            continue  # (a step function, checked by its own case)
         if getattr(margin, "maximum", None) in AT_A_MAXIMUM:
             out += _search_parametric(margin, None, name=f"margin {d}")
     if not copula.parameter_names:
@@ -1990,7 +2040,129 @@ def _search_bivariate_turnbull(model, data):
     np.testing.assert_allclose(slope[model.mass > 0], 1, atol=1e-7)
 
 
+def _search_nonparametric(model, data):
+    """No search in parameters: the masses that the curve drops by, each
+    on the piece of time it is reported for (a failure time itself, for
+    Kaplan-Meier), and the slope of the likelihood of the rows given their
+    windows in the mass of every piece: 0 where there is mass, and nowhere
+    above it."""
+    times, drops = model.x, -np.diff(np.r_[1.0, model.R, 0.0])
+    if model.model == "Turnbull":
+        a, b = np.r_[-np.inf, times], np.r_[times, np.inf]
+    else:
+        a, b = np.r_[times, times[-1]], np.r_[times, np.inf]
+    x, c, n, t = (np.asarray(model.data[k]) for k in "xcnt")
+    left, right = (x, x) if x.ndim == 1 else x.T
+    left = np.where(c == -1, -np.inf, left)[:, None]
+    right = np.where(c == 1, np.inf, right)[:, None]
+    exact = (left == right) & (a == left) & (b == left)
+    left = np.where(left < right, np.maximum(left, t[:, :1]), left)
+    held = (left < right) & (left <= a) & (b <= right) & (b > left) | exact
+    seen = (t[:, :1] <= a) & (b <= t[:, 1:]) & (b > t[:, :1])
+    p = np.where(np.abs(drops) < 1e-14, 0.0, drops)
+    slope = (n / (held @ p)) @ held - (n / (seen @ p)) @ seen
+    assert slope.max() <= 1e-6 * n.sum()
+    np.testing.assert_allclose(slope[p > 1e-9] / n.sum(), 0, atol=1e-6)
+
+
+def _search_shares(model, data):
+    """No search: at each time the multinomial likelihood of what happened
+    to the units at risk is highest at their shares, which the estimate is
+    the product of."""
+    if type(model).__name__ == "MultiState":
+        for g in range(model.r.shape[0]):
+            at = model.r[g] > 0
+            np.testing.assert_allclose(
+                np.delete(model.dA[at, g], g, axis=1).T * model.r[g][at],
+                np.delete(model.d[g], g, axis=0)[:, at],
+                atol=1e-12,
+            )
+        return
+    alive = np.r_[1.0, 1.0 - model.CIF.sum(axis=0)][:-1]
+    np.testing.assert_allclose(
+        model.IIF * model.r, alive * model.d_e, atol=1e-9 * model.r.max()
+    )
+
+
+def _search_interval_causes(model, data):
+    """The Karush-Kuhn-Tucker conditions, from the rows and the masses: no
+    mass's derivative above ``N``, and ``N`` where there is mass."""
+    a = np.r_[model.atom_lower, np.inf]
+    b, cause = np.r_[model.atom_upper, np.inf], np.r_[model.atom_cause, -1]
+    p = np.r_[model.atom_mass, model.beyond]
+    left, right = model.data_xl[:, None], model.data_xr[:, None]
+    kind = model.data_cause[:, None]
+    inside = (left <= a) & (b <= right) & (b > left)
+    inside |= (left == a) & (b == right) & (a == b)
+    held = inside & ((kind == cause) | (kind == -1))
+    slope = (model.data_n / (held @ p)) @ held / model.data_n.sum()
+    assert slope.max() <= 1 + 1e-6
+    np.testing.assert_allclose(slope[p > 1e-9], 1, atol=1e-6)
+
+
+def _search_panel(model, data):
+    """The slope of the working likelihood in the values of the mean function
+    at the inspections, each step up or down that keeps it a mean function,
+    and in the coefficients: none gains, at the fit, written from the rows
+    of its panel."""
+    if type(model).__name__.startswith("CauseSpecific"):
+        for cause in model.event_types:
+            _search_panel(model.models[cause], None)
+        return
+    panel = model._panel
+    with_z = hasattr(model, "params")
+    beta = model.params[model._kept] if with_z else np.zeros(1)
+    Z = panel.Z if with_z else np.zeros((panel.n_units, 1))
+    base = model.baseline_hat if with_z else model.mcf_hat
+    w, unit = np.exp(Z @ beta), panel.unit
+
+    def neg_ll(lam, b=beta):
+        eta = (Z @ b)[unit]
+        at = lam[panel.hi]
+        count = panel.N
+        if model.how == "MLE":
+            first = np.r_[True, unit[1:] != unit[:-1]]
+            at = at - np.where(first, 0.0, np.r_[0.0, at[:-1]])
+            count = panel.n
+        mean = at * np.exp(eta)
+        logs = np.zeros(at.size)
+        some = count > 0
+        logs[some] = np.log(mean[some])
+        return float(np.sum(mean - count * logs))
+
+    here, size = neg_ll(base), 1e-4 * base[-1]
+    starts = np.flatnonzero(np.diff(np.r_[-1.0, base]) > 0)
+    for k in starts:
+        # A level of the estimate, or the times from within it on, up a
+        # little; the level, or the times up to within it, down
+        end = np.searchsorted(base, base[k], "right")
+        for j in range(k, end):
+            up, down = base.copy(), base.copy()
+            up[j:end] = np.minimum(
+                up[j:end] + size, base[end] if end < base.size else np.inf
+            )
+            down[k : j + 1] = np.maximum(
+                down[k : j + 1] - size, base[k - 1] if k else 0.0
+            )
+            assert min(neg_ll(up), neg_ll(down)) >= here - 1e-6
+    if with_z:
+        totals = panel.total if model.how == "MLE" else panel.N
+        rows = slice(None) if model.how == "MLE" else unit
+        last = panel.last if model.how == "MLE" else panel.hi
+        slope = Z[rows].T @ (totals - w[rows] * base[last])
+        size = totals @ np.abs(Z[rows]) + 1.0
+        assert np.all(np.abs(slope) <= 1e-6 * size)
+
+
 SEARCHES: dict[str, Callable] = {
+    "PanelCountMCF": _search_panel,
+    "PanelCountRegression": _search_panel,
+    "CauseSpecificPanelCountMCF": _search_panel,
+    "CauseSpecificPanelCountRegression": _search_panel,
+    "CompetingRisks": _search_shares,
+    "MultiState": _search_shares,
+    "_IntervalCompetingRisks": _search_interval_causes,
+    "NonParametric": _search_nonparametric,
     "BivariateTurnbullModel": _search_bivariate_turnbull,
     "EquivalenceModel": _search_equivalence,
     "ServiceAgeingModel": _search_service_ageing,

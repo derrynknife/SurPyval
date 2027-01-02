@@ -6,7 +6,6 @@ import warnings
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
-import autograd.numpy as np
 import numpy as onp
 import numpy.typing as npt
 from autograd import grad, hessian, jacobian, value_and_grad
@@ -16,6 +15,7 @@ from scipy.optimize import minimize
 from scipy.special import logsumexp
 from scipy.special import ndtri as z
 
+import surpyval.utils.boxed_numpy as np
 from surpyval import Distribution
 from surpyval._parameter_bounds import ParameterBoundsMixin
 from surpyval.serialisation import (
@@ -46,16 +46,21 @@ from surpyval.utils.linalg import (
 )
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
 from surpyval.utils.no_maximum import (
+    gap_entry,
     maximum_entry,
+    maximum_line,
     quiet_maximum_warnings,
     reached,
+    restored_gap,
     restored_maximum,
     warn_no_maximum,
     warn_unverified,
 )
 from surpyval.utils.removed_names import RemovedName
 from surpyval.utils.rng import as_generator
+from surpyval.utils.rows_as_read import rows_as_read
 from surpyval.utils.shapes import keeps_query_shape
+from surpyval.utils.silent_rows import silent_rows
 from surpyval.utils.surpyval_data import SurpyvalData, accepts_surpyval_data
 from surpyval.utils.units import axis_label, normalise_unit, takes_unit
 from surpyval.utils.validation import (
@@ -73,7 +78,16 @@ from surpyval.utils.wald_maximum import wald_needs_a_maximum
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
 from . import _mixture_bounds, _mixture_starts
+from ._mixture_proof import prove_mixture
 from ._residual_means import ResidualMeansMixin
+from ._since_entry import (
+    ALIVE,
+    FAILED,
+    Ages,
+    Life,
+    added_up,
+    parts_given_window,
+)
 from .probability_plotting import (
     adjust_heuristic,
     draw_probability_plot,
@@ -316,6 +330,9 @@ class MixtureModel(
         #: Hessian, but a component can shrink onto a failure whose time is
         #: known, where the likelihood grows without end), ``"not proven"``
         #: (the same, on data and of a family where none can),
+        #: ``"verified"`` (a mixture of Exponentials, Rayleighs, Geometrics or
+        #: Poissons that no other mixture, of any number of parts, is more
+        #: likely than: ``_mixture_proof``),
         #: ``"unverified"`` or ``"no finite maximum"`` (a component collapsed
         #: onto a point mass); ``"unknown"`` before a fit, or for a model
         #: restored from a dict saved without it.
@@ -323,6 +340,9 @@ class MixtureModel(
         #: Whether that is ``"local maximum"`` because the likelihood has no
         #: upper limit, whatever the data (``fitters.no_ceiling``)
         self._no_highest_point: bool = False
+        #: The most that the log-likelihood can be below its maximum, where
+        #: that is proven; else ``None``
+        self.maximum_gap: float | None = None
 
     # -- model comparison (#572) --------------------------------------------
 
@@ -345,7 +365,12 @@ class MixtureModel(
     def _ic_sample_size_from_data(self) -> float:
         if self.data is None:
             raise ValueError("Must have been fit with data")
-        return ic_sample_size(self.data.c, self.data.n)
+        return ic_sample_size(
+            self.data.c,
+            self.data.n,
+            t=self.data.t,
+            silent=silent_rows(self.data, self.dist),
+        )
 
     @property
     def log_likelihood(self) -> float:
@@ -403,6 +428,7 @@ class MixtureModel(
             "w": np.asarray(self.w, dtype=float).tolist(),
             **maximum_entry(self.maximum),
             **({"no_highest_point": True} if self._no_highest_point else {}),
+            **gap_entry(self.maximum_gap),
         }
         # What the information criteria need, as ``Parametric`` stores it
         if self._neg_ll is not None:
@@ -445,6 +471,7 @@ class MixtureModel(
         out.w = np.array(model_dict["w"], dtype=float)
         out.maximum = restored_maximum(model_dict)
         out._no_highest_point = bool(model_dict.get("no_highest_point"))
+        out.maximum_gap = restored_gap(model_dict)
         if "_neg_ll" in model_dict:
             out._neg_ll = float(model_dict["_neg_ll"])
         out._ic_n = cls._restored_ic_n(model_dict)
@@ -788,6 +815,7 @@ class MixtureModel(
                 f"\nSub-Distributions   : {self.m}"
                 f"\nFitted by           : {fitted_by}"
                 f"{_NO_HIGHEST_POINT if self._no_highest_point else ''}"
+                f"{maximum_line(self)}"
                 f"{self._data_repr()}"
                 f"\nWeights             : \n\t{weight_string}"
                 f"\nParameters          :\n{param_string}"
@@ -980,8 +1008,12 @@ class MixtureModel(
                 windows = ag_logsumexp(log_win, axis=0)
                 lost = self._windows_lost(getval(rows), getval(windows))
                 if lost.any():
-                    rows = np.where(lost, LOG_FLOOR, rows - windows)
-                    return -np.sum(self.data.n * rows)
+                    rows = np.where(lost, 0.0, rows - windows)
+                    given = self._given_windows(lost, w, params)
+                    return -(
+                        np.sum(self.data.n * rows)
+                        + np.sum(self.data.n[lost] * given)
+                    )
                 ll = ll - np.sum(self.data.n * windows)
         return -ll
 
@@ -998,11 +1030,100 @@ class MixtureModel(
         back with a log-likelihood of 0 to 7e23 at parameters like 1e17, one
         of them after eight minutes. The row counts as the floor alone.
 
+        (Unless a unit can do what it did given its window, by
+        :meth:`_given_windows`, which then has its likelihood.)
+
         Only from where a window is within a hundredth of the floor: short
         of it the difference is still a penalty (100 or more a unit), which
         no search takes for an answer."""
         unexplained = rows <= LOG_FLOOR * (1.0 - 1e-9)
         return unexplained & (windows < 0.99 * LOG_FLOOR)
+
+    def _given_windows(
+        self, lost: npt.NDArray, w: npt.NDArray, params: Any
+    ) -> Any:
+        """The log-likelihood of each row in ``lost`` given its window, where
+        both have next to no chance under every component: of a unit that
+        entered long after the others failed, say, and was found failed
+        (``_since_entry``). The log chance ``a_i`` of the window's edge under
+        a component is a huge number there. Only its distance to the largest
+        of them enters: with ``b_i`` the row's and ``e_i`` the window's log
+        chance given the edge, the row's is ``sum w_i exp(a_i + b_i)`` over
+        ``sum w_i exp(a_i + e_i)``. ``LOG_FLOOR`` where it has none so
+        either."""
+        data = self.data
+        at = onp.flatnonzero(lost)
+        x, c = data.x[at], data.c[at]
+        low, high = (x, x) if x.ndim == 1 else x.T
+        entry, end = data.t[at].T
+        exact = c == 0
+        ages = Ages(
+            onp.where(c == -1, entry, low),
+            onp.where(c == 1, end, high),
+            entry,
+            end,
+        )
+        dist, start = self.dist, float(self.dist.support[0])
+        start = start if onp.isfinite(start) else -onp.inf
+
+        def life(i: int) -> Life:
+            own = [params[i][j] for j in range(dist.k)]
+
+            def of(name: str) -> Callable[..., Any]:
+                return lambda x, _: getattr(dist, name)(x, *own)
+
+            return Life(of("log_df"), of("log_sf"), of("log_ff"), of("hf"))
+
+        def edges(name: str, by: npt.NDArray, some: npt.NDArray) -> Any:
+            """The log chance of the edge under each component, 0 where the
+            window has none."""
+            safe = onp.where(some, by, by[some][0]) if some.any() else None
+            if safe is None:
+                return onp.zeros((self.m, at.size))
+            return np.array(
+                [
+                    np.where(some, getattr(life(i), name)(safe, at), 0.0)
+                    for i in range(self.m)
+                ]
+            )
+
+        out: Any = onp.full(at.size, LOG_FLOOR)
+        taken = onp.zeros(at.size, dtype=bool)
+        for way, name, by, some in (
+            (ALIVE, "log_sf", entry, onp.isfinite(entry) & (entry > start)),
+            (FAILED, "log_ff", end, onp.isfinite(end)),
+        ):
+            chances = edges(name, by, some & ~taken)
+            top = onp.argmax(getval(chances), axis=0)
+            columns = onp.arange(at.size)
+            # (next to none under all of them, as the window is lost: with a
+            # weight as small as 1e-300 the largest is not above this)
+            here = onp.max(getval(chances), axis=0) < 0.5 * LOG_FLOOR
+            here = here & some & ~taken & onp.isfinite(getval(chances)).any(0)
+            if not here.any():
+                continue
+            taken = taken | here
+            k = onp.flatnonzero(here)
+            apart = chances - chances[top, columns]
+            rows, windows = [], []
+            for i in range(self.m):
+                row, window = parts_given_window(
+                    life(i),
+                    Ages(*(v[k] for v in ages)),
+                    k,
+                    exact[k],
+                    way,
+                    start,
+                )
+                weight = np.log(w[i]) + np.maximum(apart[i][k], LOG_FLOOR)
+                rows.append(weight + added_up(row, k.size, LOG_FLOOR))
+                windows.append(weight + added_up(window, k.size, LOG_FLOOR))
+            value = ag_logsumexp(np.array(rows), axis=0)
+            value = value - ag_logsumexp(np.array(windows), axis=0)
+            value = np.where(onp.isfinite(getval(value)), value, LOG_FLOOR)
+            value = np.maximum(value, LOG_FLOOR)
+            out = np.where(here, value[onp.cumsum(here) - 1], out)
+        return out
 
     def _Q(self, params: Any) -> Any:
         """EM M-step objective: the (negative) expected complete-data
@@ -1677,7 +1798,7 @@ class MixtureModel(
         # A refit in place: the criteria are recomputed from the new fit
         self._ic_n = None
         self._no_highest_point = False
-        self.maximum = "unknown"
+        self.maximum, self.maximum_gap = "unknown", None
         for name in (
             "_aic",
             "_aic_c",
@@ -1714,7 +1835,14 @@ class MixtureModel(
         # finite maximum, which is also why its search was not verified.
         # Nor is a fit verified where a component's parameter is not
         # determined by the data, however level the likelihood is there.
-        if self._warn_if_point_mass() or self._warn_if_lfp_limit():
+        # (one whose part has run off is next to a limit that is no mixture,
+        # however near the slopes are to 0)
+        if self._warn_if_lfp_limit():
+            self.maximum = "no finite maximum"
+        elif self._is_proven():
+            self.maximum = reached(True, proven=True)
+            self._warn_if_barely_determined()
+        elif self._warn_if_point_mass():
             self.maximum = "no finite maximum"
         elif (unverified := unverified or self._undetermined()) is not None:
             self.maximum = "unverified"
@@ -1729,6 +1857,23 @@ class MixtureModel(
             self._warn_if_barely_determined()
         self._warn_if_unexplained_rows()
         return self
+
+    def _is_proven(self) -> bool:
+        """Whether the fit is proven to be the most likely of all mixtures of
+        its family (``_mixture_proof``): it is then at that maximum, to the
+        last step of Newton's method."""
+        found = prove_mixture(self.dist, self.data, self.w, self.params)
+        if found is None:
+            return False
+        params = found.params.reshape(self.m, self.dist.k)
+        with np.errstate(all="ignore"):
+            neg_ll = float(self.neg_ll_of(found.w, params))
+        if not neg_ll <= self._neg_ll + 1e-9 * max(1.0, abs(neg_ll)):
+            # (it is not of this likelihood)
+            return False
+        self.w, self.params, self._neg_ll = found.w, params, neg_ll
+        self.maximum_gap = found.short_by
+        return True
 
     def _warn_if_unexplained_rows(self) -> None:
         """Warn, with the count, where the fitted mixture gives some rows
@@ -1749,6 +1894,11 @@ class MixtureModel(
                 ]
             )
         rows = floored.all(axis=0) & (data.n > 0)
+        if rows.any() and self._truncated:
+            # (nor one that is likely given its window)
+            with np.errstate(all="ignore"):
+                given = self._given_windows(rows, self.w, self.params)
+            rows[np.flatnonzero(rows)[np.asarray(given) > LOG_FLOOR]] = False
         if not rows.any():
             return
         count, units = int(rows.sum()), int(data.n[rows].sum())
@@ -2363,7 +2513,10 @@ class MixtureModel(
         return _mixture_bounds._bounds_of(self, *asked)
 
     def _times(self) -> Any:
-        return None if self.data is None else self.data.x
+        data = self.data
+        if data is None:
+            return None
+        return np.concatenate(rows_as_read(data.x, data.c, data.t)[:2])
 
     def _asked_bound(
         self, name: str, method: Any, alpha_ci: float, bound: str
@@ -3633,7 +3786,7 @@ class MixtureModel(
                 "stores only the parameters and weights)."
             )
 
-    def get_plot_data(self, heuristic: str = "Nelson-Aalen") -> Any:
+    def get_plot_data(self, heuristic: str = "Fleming-Harrington") -> Any:
         """The plotting positions and fitted curve that :meth:`plot`
         draws, computed from the fitted data with ``heuristic``.
 
@@ -3656,7 +3809,7 @@ class MixtureModel(
 
     def plot(
         self,
-        heuristic: str = "Nelson-Aalen",
+        heuristic: str = "Fleming-Harrington",
         ax: Any = None,
         show_censored: bool = False,
         color: Any = None,
@@ -3678,7 +3831,7 @@ class MixtureModel(
             'Tukey', 'DPW', 'Fleming-Harrington', 'Kaplan-Meier',\
             'Nelson-Aalen', 'Filliben', 'Larsen', 'Turnbull'}, optional
             The method that the plotting point on the probability plot will
-            be calculated.
+            be calculated. Default is "Fleming-Harrington".
 
         ax: matplotlib.axes.Axes, optional
             The axis onto which the plot will be created. Optional, if not

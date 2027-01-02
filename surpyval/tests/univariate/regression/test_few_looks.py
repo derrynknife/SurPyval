@@ -367,7 +367,7 @@ def test_a_group_without_a_failure_where_the_scale_is_held(cure):
         fitter.fit(x, u[:, None], **kw)
 
     # Measured from far away, both groups' lives grow together: there is a
-    # maximum, as one search over the three parameters finds
+    # maximum, as a search over the three parameters finds
     def neg_ll(v, Z):
         shape, share = np.exp(v[0]), v[1]
         H = (x / (10 * np.exp(v[2] * Z / Z.mean()))) ** shape
@@ -383,8 +383,19 @@ def test_a_group_without_a_failure_where_the_scale_is_held(cure):
         Z = u + offset
         m = fitter.fit(x, Z[:, None], **kw)
         assert m.maximum == "not proven"
-        mine = optimize.minimize(
-            neg_ll, [0.3, 0.0, 0.0], args=(Z,), method="Nelder-Mead"
+        # (from a larger share and longer lives too: at the offset 10 a second
+        # peak, at a share of 1, is the higher)
+        starts = [[0.3, 0.0, 0.0]]
+        if cure == "mixture":
+            starts.append([0.0, 2.0, 1.0])
+        mine = min(
+            (
+                optimize.minimize(
+                    neg_ll, start, args=(Z,), method="Nelder-Mead"
+                )
+                for start in starts
+            ),
+            key=lambda found: found.fun,
         )
         mine = optimize.minimize(
             neg_ll,

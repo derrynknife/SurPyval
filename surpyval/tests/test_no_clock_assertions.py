@@ -27,12 +27,6 @@ SEARCH_RECORD = re.compile(r"__dict__(\[|\.get\()[\"']_lr_")
 #: ``{file: reason}``: the files that may read a clock.
 CLOCKS = {
     "calibration": "the studies report their running times; not asserted",
-    "conformance/test_options.py": (
-        "every probe of a bound's method= runs under a time limit, a "
-        "mechanism of the sweep (most stop sooner, where they reach an "
-        "engine: routing.py), and a spelling still running where the kind "
-        "itself was quick ran something else"
-    ),
     "multistate/test_parametric_panel_cycles.py": (
         "prints a timing for the record (-s); asserts nothing on it"
     ),
@@ -60,6 +54,10 @@ SEARCH_RECORDS = {
     ),
     "univariate/parametric/test_likelihood_ratio_cost.py": (
         "sets the likelihood memo (writes it; reads nothing of a path)"
+    ),
+    "univariate/parametric/test_slopes_at_once.py": (
+        "sets how many looks a side has left and reads what the likelihood "
+        "at three fixed points leaves of them; no search is run"
     ),
     "univariate/joint/test_joint_bounds.py": (
         "drops the region a fit keeps, to ask for a new one (reads "

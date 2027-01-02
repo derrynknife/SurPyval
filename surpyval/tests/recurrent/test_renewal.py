@@ -587,27 +587,28 @@ def test_728_gradient_search_where_written_and_bounds_reached():
         warnings.simplefilter("error")
         kijima = GeneralizedRenewal.fit(x, i, c)
         ara = ARA.fit(x, i, c, m=2)
-    assert kijima.maximum == ara.maximum == "not proven"
+    assert kijima.maximum == ara.maximum == "verified"
     assert kijima.q < 1e-12 and ara.rho > 1 - 1e-12
     # The perfect-repair maximum: a Weibull renewal process
     assert kijima.log_likelihood == pytest.approx(-12.5054426749, abs=1e-8)
     assert ara.log_likelihood == pytest.approx(-12.5054426749, abs=1e-8)
 
 
-def test_728_kijima_finds_the_run_off():
-    # On these data the Kijima-I likelihood rises without bound as q -> inf
+def test_728_kijima_says_that_a_limit_is_above_its_peak():
+    # On these data the Kijima-I likelihood keeps rising as q -> inf
     # (-29.37 at q = 2.8, -29.04 at 1e6, -28.93 at 1e300). The Nelder-Mead
-    # search stopped at the local maximum q = 2.8 and called it verified;
-    # the gradient search follows the run-off, and says the fit is not a
-    # verified maximum.
+    # search stopped at the local maximum q = 2.8 and called it verified.
+    # It nears -28.92 and never reaches it, which is proven: the fit is kept
+    # at its ordinary peak, and says that the limit is above it.
     x = np.array([1, 3, 6, 9, 10, 1.4, 3, 6.7, 8.9, 11, 1, 2, 20, 20, 20])
     i = np.array([1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 3, 3, 1, 2, 3])
     c = np.r_[np.zeros(12), 1, 1, 1]
-    with pytest.warns(UserWarning, match="verified maximum"):
+    with pytest.warns(UserWarning, match="fits better, by 0.4"):
         model = GeneralizedRenewal.fit(x, i, c)
-    assert model.maximum == "unverified"
-    assert model.q > 1e6
-    assert model.log_likelihood > -29.1
+    assert model.maximum == "local maximum"
+    assert model.maximum_exists is False
+    assert 2.7 < model.q < 2.9
+    assert model.log_likelihood == pytest.approx(-29.37, abs=0.01)
 
 
 def _richardson_gradient(f, p, rel=1e-4):

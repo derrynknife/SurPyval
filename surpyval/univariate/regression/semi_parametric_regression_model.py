@@ -3,11 +3,11 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
-import autograd.numpy as np
 import numpy as onp
 import numpy.typing as npt
 from scipy.stats import norm
 
+import surpyval.utils.boxed_numpy as np
 from surpyval.diagnostics.mixin import DiagnoseMixin
 from surpyval.serialisation import (
     SerialisableMixin,
@@ -154,6 +154,8 @@ class SemiParametricRegressionModel(
     array([0.7963])
     """
 
+    _optimises = "partial likelihood"
+
     # Covariate metadata populated when the model is fit from a pandas
     # DataFrame via ``CoxPH.fit_from_df``.
     feature_names: list[str] | None = None
@@ -251,6 +253,9 @@ class SemiParametricRegressionModel(
     #: The cluster of each row of a weighted fit's likelihood (a weighted
     #: time-varying fit's subjects), the default of robust_covariance().
     _weighted_cluster: npt.NDArray | None = None
+    #: Each row's influence on the coefficients, for one unit of it and times
+    #: its weight; not saved.
+    _weighted_dfbeta: npt.NDArray | None = None
     tie_method: str
     baseline_method: str
     #: Per-observation training data (``x``/``c``/``n``/``Z``/``tl``) retained
@@ -1017,8 +1022,11 @@ class SemiParametricRegressionModel(
         event time, which read it as the value at ``t = inf``.
         """
         x = np.atleast_1d(np.asarray(x, dtype=float))
+        if not values.size:
+            # (a resample in which no unit failed: it stays at 0)
+            return np.where(np.isnan(x), np.nan, 0.0)
         idx = np.searchsorted(bx, x, side="right") - 1
-        before = 0.0 * values[0] if values.size else 0.0
+        before = 0.0 * values[0]
         out = np.where(idx >= 0, values[np.maximum(idx, 0)], before)
         return np.where(np.isnan(x), np.nan, out)
 
@@ -1442,6 +1450,17 @@ class SemiParametricRegressionModel(
         the baseline is. This is the ``std.err`` of R's ``survfit.coxph``,
         with which the bounds agree to rounding (at its ``conf.type``,
         ``bound_type`` here).
+
+        A fit with weights ``w`` departs from R here. The formula above takes
+        a weight for a count, so that R's bounds change with the scale of the
+        weights. Its variance is instead the sum of the squares of the units'
+        influences on the curve, on the baseline and the coefficients
+        together, as their robust covariance is; those of a time-varying
+        fit's rows are added within each subject first. Where one unit has
+        more than half of the risk of all at risk, as at the last ages, its
+        failure has the variance of its count. (Units of a great weight that
+        fail at one time, while a light one survives, still have bounds that
+        are too narrow. See :doc:`/Weighted Data`.)
 
         The bound is then a normal one on a scale set by ``bound_type``,
         R's ``conf.type``:
@@ -2119,9 +2138,18 @@ class SemiParametricRegressionModel(
     def _curve_parts(self, stratum: Any) -> dict:
         """The running sums of the variance of the predicted cumulative
         hazard in ``stratum`` (see
-        ``proportional_hazards._curve_variance``), computed from the
-        fitted data once and kept."""
+        ``proportional_hazards._curve_variance``, and ``_weighted_curve``
+        for a fit with weights), computed from the fitted data once and
+        kept."""
+        return self._curve_parts_by(stratum, None)
+
+    def _curve_parts_by(self, stratum: Any, cluster: Any) -> dict:
+        """:meth:`_curve_parts`, for a fit with weights by the ``cluster``
+        given (not kept), else by the fit's own."""
         from .proportional_hazards._curve_variance import curve_components
+        from .proportional_hazards._weighted_curve import (
+            weighted_curve_components,
+        )
 
         self._refuse_if_penalised()
         data = getattr(self, "_fit_data", None)
@@ -2139,7 +2167,7 @@ class SemiParametricRegressionModel(
         cache = self.__dict__.get("_curve_cache")
         if cache is None:
             cache = self._curve_cache = {}
-        if key in cache:
+        if key in cache and cluster is None:
             return cache[key]
         take = slice(None)
         if self.is_stratified:
@@ -2147,7 +2175,7 @@ class SemiParametricRegressionModel(
             take = onp.asarray(data["strata"]) == code
         tl = data.get("tl")
         w = data.get("w")
-        parts = curve_components(
+        rows = (
             onp.asarray(data["x"], float)[take],
             onp.asarray(data["c"])[take],
             onp.asarray(data["n"], float)[take],
@@ -2159,7 +2187,14 @@ class SemiParametricRegressionModel(
             self._center(),
             str(self.tie_method).lower(),
         )
-        cache[key] = parts
+        if w is None:
+            parts = curve_components(*rows)
+        else:
+            assert self._weighted_dfbeta is not None
+            by = self._weighted_cluster if cluster is None else cluster
+            parts = weighted_curve_components(*rows, self._weighted_dfbeta, by)
+        if cluster is None:
+            cache[key] = parts
         return parts
 
     def compute_residuals(self, kind: str = "martingale") -> npt.NDArray:

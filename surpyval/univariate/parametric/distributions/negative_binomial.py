@@ -3,10 +3,10 @@ from __future__ import annotations
 from math import comb
 from typing import Any
 
-import autograd.numpy as np
 import numpy.typing as npt
 from autograd.numpy.numpy_boxes import ArrayBox
 
+import surpyval.utils.boxed_numpy as np
 from surpyval.univariate.parametric.discrete_fitter import (
     DiscreteParametricFitter,
     stirling2_numbers,
@@ -36,6 +36,7 @@ from surpyval.utils.saddle_point import log_binomial_mass
 from surpyval.utils.surpyval_data import SurpyvalData
 from surpyval.utils.warnings import ignoring_warnings
 
+from .._weighted import searched_neg_ll
 from ._discrete_tails import refine_quantile
 from .gamma import _hazard_over_rate
 from .poisson import Poisson, Poisson_
@@ -89,6 +90,10 @@ class NegativeBinomial_(OptimisedFitMixin, DiscreteParametricFitter):
 
         from surpyval import NegativeBinomial
     """
+
+    #: A verified fit is taken the rest of the way to its maximum: the
+    #: search can stop 1e-6 short, too far for the proof of it
+    _can_be_level = True
 
     def __init__(self, name: str) -> None:
         super().__init__(
@@ -156,8 +161,10 @@ class NegativeBinomial_(OptimisedFitMixin, DiscreteParametricFitter):
 
         neg_ll = results.get("_neg_ll")
         params = np.asarray(results.get("params", []), dtype=float)
+        windows = np.any(surv_data.tl > 0) or np.any(np.isfinite(surv_data.tr))
         if (
             zi
+            or windows  # (held to every edge: ``_warn_if_limit_not_beaten``)
             or neg_ll is None
             or results.get("gamma", 0)
             or not np.all(np.isfinite(params))
@@ -165,14 +172,19 @@ class NegativeBinomial_(OptimisedFitMixin, DiscreteParametricFitter):
             return super()._warn_if_at_limit(surv_data, results, zi, lfp)
         try:
             shifted = SurpyvalData(
-                surv_data.x - 1.0, surv_data.c, surv_data.n, surv_data.t - 1.0
+                surv_data.x - 1.0,
+                surv_data.c,
+                surv_data.n,
+                surv_data.t - 1.0,
+                w=surv_data.w,
             )
             with ignoring_warnings():
                 limit = Poisson._fit_from_surpyval_data(shifted, lfp=lfp)
         except ValueError:
             return super()._warn_if_at_limit(surv_data, results, zi, lfp)
-        margin = 1e-9 * max(1.0, abs(limit._neg_ll))
-        if neg_ll < limit._neg_ll - margin:
+        limit_neg_ll = searched_neg_ll(limit)
+        margin = 1e-9 * max(1.0, abs(limit_neg_ll))
+        if neg_ll < limit_neg_ll - margin:
             return super()._warn_if_at_limit(surv_data, results, zi, lfp)
         r, p = params
         warn_no_maximum(
@@ -180,13 +192,58 @@ class NegativeBinomial_(OptimisedFitMixin, DiscreteParametricFitter):
             "Poisson limit (r growing without bound, the mean r (1 - p) / p "
             "fixed), which the Poisson fit to x - 1 reaches "
             f"(mu = {limit.params[0]:.4g}, log-likelihood "
-            f"{-limit._neg_ll:.6g} against {-neg_ll:.6g}): the data are "
+            f"{-limit_neg_ll:.6g} against {-neg_ll:.6g}): the data are "
             "no more dispersed than a Poisson",
             f"The reported r = {r:.4g} and p = {p:.4g}, their standard "
             "errors and their bounds are meaningless",
             "use Poisson on x - 1",
         )
         return True
+
+    def _start_above_fit(
+        self, surv_data: SurpyvalData, results: dict, options: tuple
+    ) -> npt.NDArray | None:
+        """A member more likely than the fit to counts in windows, found by a
+        look over the family: a search can run to an edge past a maximum that
+        is hardly above it."""
+        offset, zi, lfp, fixed = options
+        windows = np.any(surv_data.tl > 0) or np.any(np.isfinite(surv_data.tr))
+        if offset or zi or lfp or fixed or not windows:
+            return None
+        if float(results.get("hr", 1.0)) != 1.0:
+            return None
+        from .._negative_binomial_windows import member_above, to_the_top
+
+        above = member_above(surv_data, -float(results["_neg_ll"]))
+        return None if above is None else to_the_top(self, surv_data, above)
+
+    def _gap_where_it_ran(
+        self, surv_data: SurpyvalData, results: dict
+    ) -> float | None:
+        """For counts in windows, by ``_negative_binomial_windows``."""
+        from .._negative_binomial_windows import shortfall
+
+        if not (np.any(surv_data.tl > 0) or np.any(np.isfinite(surv_data.tr))):
+            return None
+        return shortfall(surv_data, results["params"])
+
+    def _ceiling_above_fit(
+        self, surv_data: SurpyvalData, params: npt.NDArray, memo: dict | None
+    ) -> float | None:
+        """How far below the highest likelihood the fit ``params`` is, where
+        that is proven to be within ``PROVEN_WITHIN``, for any censoring
+        without windows (``_negative_binomial_maximum``). With windows the
+        proof takes about as long as the fit, and is made for one next to an
+        edge of the family, and else when asked for:
+        ``model.maximum_check()`` (``_negative_binomial_windows``)."""
+        from .._negative_binomial_maximum import shortfall
+        from .._negative_binomial_windows import next_to_an_edge
+
+        if np.any(surv_data.tl > 0) or np.any(np.isfinite(surv_data.tr)):
+            if not next_to_an_edge(surv_data, params):
+                return None
+            return self._gap_where_it_ran(surv_data, {"params": params})
+        return shortfall(surv_data, params)
 
     def _lr_limit_fits(self, model: Any) -> list:
         """The likelihood-ratio searches' limit of the family

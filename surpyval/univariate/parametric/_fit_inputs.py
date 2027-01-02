@@ -13,47 +13,75 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-import autograd.numpy as np
 import numpy.typing as npt
 
 import surpyval
-from surpyval.utils.aliases import canonical_name
-from surpyval.utils.errors import NotAvailable
+import surpyval.utils.boxed_numpy as np
+from surpyval.utils.aliases import canonical_name, is_own, ours_behind
 from surpyval.utils.no_maximum import (
+    PASSED_CHECKS,
     NoFiniteMaximumError,
     fitted_anyway,
     maximum_warnings_quiet,
+    no_maximum_refusal,
     quiet_maximum_warnings,
+    reason_of,
+    warn_as_of_ours,
+    warn_local_maximum,
     warn_no_maximum,
     zeros_alone_refusal,
 )
 from surpyval.utils.numeric import unique_pairs
+from surpyval.utils.rows_as_read import rows_as_read
 from surpyval.utils.surpyval_data import SurpyvalData
 from surpyval.utils.validation import check_option
-from surpyval.utils.warnings import ignoring_warnings
+from surpyval.utils.warnings import (
+    collecting_warnings,
+    ignoring_warnings,
+)
 
 from ..nonparametric import plotting_positions as pp
 from ..nonparametric._heuristics import canonical_heuristic
 from ._maximum_exists import (
+    LimitLaw,
     covered,
+    failure_ranges,
     limit_to_beat,
     position_is_fixed,
     read_data,
 )
-from .fitters import offset_step
+from ._other_measures import data_have_one, offset_of_two_ages
+from .fitters import direct_uniform, offset_step
+from .fitters._truncated_maximum import (
+    best_limit,
+    best_with_spread_held,
+    likelihood_at,
+)
+from .fitters._truncated_maximum import limit_to_beat as truncated_limit
 from .fitters._truncated_maximum import (
     own_end_proves_none,
+    truncated_rows,
     windows_decide,
     windows_prove_none,
 )
+from .fitters.concave import family_of
+from .fitters.no_ceiling import offset_has_no_ceiling
+from .fitters.offset_formula import a_peak_is_in_sight
+from .fitters.offset_verdict import no_peak_refusal, offset_verdict
+from .fitters.ordinary_peak import is_ordinary_peak
 from .fitters.share_proof import split_zeros, zero_share, zeros_alone
+from .fitters.windowed_gompertz import (
+    gompertz_has_maximum,
+    level_with_a_limit,
+    on_its_way,
+)
 from .parametric import Parametric
 
 # The families whose likelihood grows without bound as they concentrate
 # on one point (a location or scale with a free shape; see
 # ``ParametricFitter._point_mass_region``), and those that do so only
 # with an offset: a scale family whose offset runs up to the point.
-_POINT_MASS_FAMILIES = frozenset(
+POINT_MASS_FAMILIES = frozenset(
     {
         "Weibull",
         "Gamma",
@@ -119,6 +147,47 @@ def _offset_start(x: npt.ArrayLike) -> float:
     return float(np.min(finite[np.isfinite(finite)])) - offset_step(x)
 
 
+#: How many times the largest age half a range is whose far end is taken for
+#: no end, where a search is to start
+_NO_END = 1e4
+
+
+def ranges_to_start_from(
+    x: npt.NDArray, c: npt.NDArray
+) -> tuple[npt.NDArray, npt.NDArray]:
+    """Rows of ranges ``x`` (two columns) for a search to start from: one
+    whose end is far beyond all the ages, as 1e15 written for "no end", is a
+    unit still running at its near end, or found failed by it. (Its midpoint
+    is an age of 5e14, and the search never came back from there.)
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> from surpyval.univariate.parametric._fit_inputs import (
+    ...     ranges_to_start_from,
+    ... )
+    >>> x = np.array([[0.0, 2.0], [2.0, 1e15], [3.0, 5.0]])
+    >>> at, flags = ranges_to_start_from(x, np.array([2, 2, 2]))
+    >>> at.tolist(), flags.tolist()
+    ([[0.0, 2.0], [2.0, 2.0], [3.0, 5.0]], [2, 1, 2])
+    """
+    low, high = np.asarray(x, dtype=float).T
+    both = (c == 2) & np.isfinite(low) & np.isfinite(high)
+    if not np.any(both):
+        return x, c
+    near = np.where(np.abs(low) <= np.abs(high), low, high)
+    # (halves of the width, as from -1e308 to 1e308 there is no number)
+    wide = np.where(both, high / 2.0 - low / 2.0, 0.0)
+    ages = np.abs(near[np.isfinite(near)])
+    size = float(np.max(ages)) or 2.0 * float(np.min(wide[both]))
+    far = wide > _NO_END * size
+    if not np.any(far):
+        return x, c
+    at = np.where(far, near, low), np.where(far, near, high)
+    c = np.where(far, np.where(near == low, 1, -1), c)
+    return np.column_stack(at), c
+
+
 def imputed_data(
     x: npt.NDArray, c: npt.NDArray, n: npt.NDArray
 ) -> SurpyvalData:
@@ -155,14 +224,7 @@ def _rows_as_read(
     decide whether the data leave a fit read the data this way, as the
     likelihood does (#559).
     """
-    x = np.asarray(surv_data.x, dtype=float)
-    lo, hi = (x[:, 0], x[:, 1]) if x.ndim == 2 else (x, x)
-    c = np.asarray(surv_data.c)
-    recast_r = surv_data.mask_i & (c == 1)
-    recast_l = surv_data.mask_i & (c == -1)
-    lo = np.where(recast_l, np.asarray(surv_data.tl, dtype=float), lo)
-    hi = np.where(recast_r, np.asarray(surv_data.tr, dtype=float), hi)
-    return lo, hi, np.where(recast_l | recast_r, 2, c)
+    return rows_as_read(surv_data.x, surv_data.c, surv_data.t)
 
 
 def _row_sets(
@@ -185,6 +247,101 @@ def _row_sets(
     lower = np.where((c != 0) & (lower == tl), -np.inf, lower)
     upper = np.where(upper == tr, np.inf, upper)
     return lower, upper, c
+
+
+def best_step(surv_data: SurpyvalData) -> float:
+    """The highest log-likelihood that a fit with a limited share tends to as
+    its law gathers at one age: a share ``w`` fails there, the others never.
+    No failure is at a known age here.
+
+    By an age the share failed is 0, or ``w`` from the step on, and 1 is
+    reached at infinity only. So each row's chance is ``w``, ``1 - w``, 1 or 0,
+    the same for every step between two of the ages in the data, and the best
+    ``w`` is the share of the rows of the first two kinds that failed. A
+    window that ends before the step, or that starts after it and ends, holds
+    next to nothing of the law, and that at its end next to the step: a row
+    that reaches this end is certain. Where rows meet at the age itself the law
+    can be split there (:func:`_split_step`).
+
+    (Not counted: a share that tends to 1 as the law gathers, so that those
+    that never fail are weighed against the law's tail beyond a late entry.
+    The value is then too low.)"""
+    xl, xr, c = _rows_as_read(surv_data)
+    tl = np.asarray(surv_data.tl, dtype=float)
+    tr = np.asarray(surv_data.tr, dtype=float)
+    n = np.asarray(surv_data._likelihood_counts(), dtype=float)
+    low = np.maximum(np.where(c == -1, -np.inf, xl), tl)
+    high = np.minimum(np.where(c == 1, np.inf, xr), tr)
+    ages = np.unique(np.concatenate([low, high, tl, tr]))
+    best = -np.inf
+    for age in ages[ages > -np.inf]:
+        # (0 before the step, 1 from it on, 2 at infinity)
+        by_low, by_high, by_tl, by_tr = (
+            (v >= age) * 1 + np.isposinf(v) for v in (low, high, tl, tr)
+        )
+        after = (by_tl == 1) & (by_tr == 1) & (low == tl)
+        before = (by_tr == 0) & (high == tr)
+        if np.any((by_low == by_high) & ~(after | before)):
+            continue
+        whole = (by_tl == 0) & (by_tr == 2)
+        fails = float(np.sum(n[whole & (by_low == 0) & (by_high == 1)]))
+        runs = float(np.sum(n[whole & (by_low == 1)]))
+        kinds = [v for v in (fails, runs) if v > 0]
+        best = max(best, sum(v * np.log(v / (fails + runs)) for v in kinds))
+    ends = np.array([low, high, tl, tr])
+    for age in ages[np.isfinite(ages)]:
+        # (a row alone at the age is best served by all or nothing there)
+        if np.sum(np.any(ends == age, axis=0)) > 1:
+            best = max(best, _split_step(ends, n, age))
+    return float(best)
+
+
+def _split_step(ends: npt.NDArray, n: npt.NDArray, age: float) -> float:
+    """The highest log-likelihood of the laws of :func:`best_step` that gather
+    at ``age`` with a part of the share just before it and the rest just after
+    it, as they can where their place tends to it as fast as their spread to
+    0.
+
+    A unit fails before, after, or never. A row, and its window, holds one of
+    the three, two that follow each other, all, or none. ``ends`` are the
+    lower and upper ends of the rows, and of their windows. (Without
+    windows ``_edge_laws.one_step`` has it in closed form.)"""
+    from scipy.optimize import minimize
+    from scipy.special import logsumexp
+
+    # (how many of the three are over by each end)
+    over = (ends >= age) * 1 + (ends > age) + np.isposinf(ends)
+    low, high, first, last = over
+    none = low == high
+    # (a window without any of them, and a row that reaches its nearer end)
+    sure = (first == last) & np.where(
+        last == 0, ends[1] == ends[3], ends[0] == ends[2]
+    )
+    if np.any(none & ~sure):
+        return -np.inf
+    if np.all(none):
+        return 0.0
+    kinds, of = np.unique(over[:, ~none], axis=1, return_inverse=True)
+    weight = np.bincount(np.ravel(of), n[~none], kinds.shape[1])
+    three = np.arange(3)[:, None]
+    held = (three >= kinds[0]) & (three < kinds[1])
+    seen = (three >= kinds[2]) & (three < kinds[3])
+
+    def fall(odds: npt.NDArray) -> tuple[float, npt.NDArray]:
+        logs = np.array([*odds, 0.0])[:, None]
+        value, slope = 0.0, np.zeros(3)
+        for cells, sign in ((held, -1.0), (seen, 1.0)):
+            among = np.where(cells, logs, -np.inf)
+            total = logsumexp(among, axis=0)
+            value += sign * float(weight @ total)
+            slope += sign * (np.exp(among - total) @ weight)
+        return value, slope[:2]
+
+    starts = [(0.0, 0.0), (3.0, 0.0), (-3.0, 0.0), (0.0, 3.0), (0.0, -3.0)]
+    ask: dict = dict(jac=True, method="L-BFGS-B", bounds=[(-60, 60)] * 2)
+    ask["options"] = {"ftol": 1e-15, "gtol": 1e-10}
+    found = [minimize(fall, start, **ask).fun for start in starts]
+    return -float(min(found))
 
 
 def too_few_distinct(
@@ -237,30 +394,77 @@ class OutsideSupportError(ValueError):
     ``fit_best`` pass over such a candidate quietly."""
 
 
-def _check_mps_data(surv_data: SurpyvalData) -> None:
-    """The data maximum product of spacings (MPS) can take."""
-    if (surv_data.c == 2).any():
-        # neg_mean_D has no interval-censored term; without this
-        # guard 2-D input dies deep in np.hstack with a cryptic
-        # dimensions error (#268).
-        raise ValueError(
-            "MPS does not support interval-censored observations; "
-            "use MLE (or MPP with the Turnbull heuristic) for "
-            "interval data."
+def _why_ours_has_none(
+    ours: Any,
+    surv_data: SurpyvalData,
+    offset: bool,
+    lfp: bool,
+    zi: bool,
+    fixed: dict[str, float] | None,
+    hr: float,
+) -> str | None:
+    """Why ``ours``, a distribution of SurPyval's, has no maximum on the
+    data, in the words of its refusal; ``None`` where it does not refuse
+    them."""
+    try:
+        ours._validate_fit_inputs(
+            surv_data,
+            "MLE",
+            offset,
+            lfp,
+            zi,
+            fixed,
+            "Nelson-Aalen",
+            "Fleming-Harrington",
+            hr,
         )
+    except NoFiniteMaximumError as refusal:
+        return reason_of(str(refusal))
+    except ValueError:
+        pass
+    return None
 
-    if (surv_data.tl[0] != surv_data.tl).any():
-        raise ValueError(
-            "Left truncated value can only be single number when using MPS: "
-            "one tl for every row. Use how='MLE', which takes one per row."
-        )
 
-    if (surv_data.tr[0] != surv_data.tr).any():
-        raise ValueError(
-            "Right truncated value can only be single number when using "
-            "MPS: one tr for every row. Use how='MLE', which takes one per "
-            "row."
-        )
+def _what_ours_says(
+    ours: Any,
+    surv_data: SurpyvalData,
+    results: dict,
+    offset: bool,
+    lfp: bool,
+    zi: bool,
+    fixed: dict[str, float] | None,
+    hr: float,
+) -> str:
+    """What else ``ours``, a distribution of SurPyval's, would say of a
+    maximum that is not found, of the fit in ``results``; ``""`` for nothing.
+    It is fitted only with a limited share seen through windows, whose limits
+    nothing but its own search knows."""
+    with collecting_warnings() as caught:
+        if not fixed:
+            asked = {**results, "hr": hr, "offset": offset, "fixed": {}}
+            if not ours._warn_if_at_limit(surv_data, asked, zi, lfp):
+                ours._warn_if_abutting(surv_data, asked, offset, zi, lfp)
+        if lfp and not caught and np.any(np.isfinite(surv_data.t)):
+            try:
+                ours._fit_from_surpyval_data(
+                    surv_data,
+                    how="MLE",
+                    offset=offset,
+                    lfp=lfp,
+                    zi=zi,
+                    fixed=fixed,
+                    hr=hr,
+                )
+            except (ValueError, ArithmeticError):
+                pass
+    said = [str(w.message) for w in caught]
+    for text in said:
+        if text.startswith("No finite maximum"):
+            return reason_of(text)
+        # (a peak that a limit is above, where the share is of one age)
+        if text.startswith("A local maximum: "):
+            return reason_of(text.partition(": ")[2])
+    return ""
 
 
 class FitInputsMixin:
@@ -287,6 +491,42 @@ class FitInputsMixin:
             self, data: SurpyvalData, offset: bool = False
         ) -> npt.NDArray: ...
 
+    #: The end of the range of a family's one parameter at which it still has
+    #: a law of its own, under which every unit has the first possible value;
+    #: ``None`` for a family with no such law (an Exponential's units never
+    #: fail as its rate falls to 0).
+    _law_at_end: float | None = None
+
+    def _mle_at_an_end(self, data: SurpyvalData) -> npt.NDArray | None:
+        """The parameter at that end, where every row allows the first
+        possible value; else ``None``. The data are then certain, and under
+        any other value they are not, so it is the maximum, and the only one:
+        no law of any kind gives data more than a probability of 1."""
+        if self._law_at_end is None:
+            return None
+        if np.any(np.isfinite(data.tr)) or np.any(data.tl > self.support[0]):
+            return None
+        rows = failure_ranges(self, data)
+        if not rows.start.size or np.any(np.isfinite(rows.start)):
+            return None
+        return np.array([self._law_at_end])
+
+    #: The fits that a count of the failures refuses only after a search that
+    #: ran to no peak (:meth:`_refuse_few_without_a_peak`): ``"all"``, or
+    #: those with ``"zi"``, as of every discrete family
+    _counted_after: str = ""
+
+    def _refuse_few_without_a_peak(
+        self, surv_data: SurpyvalData, how: str, maximum: str, options: tuple
+    ) -> None:
+        """Refuse data with too few failures of which nothing was known
+        before the fit, and whose search ran to no peak: such a fit has no
+        meaning, and says no more than the count."""
+        after = self._counted_after or ("zi" if self.discrete else "")
+        asked = after == "all" or (after == "zi" and options[2])
+        if asked and how == "MLE" and maximum == "no finite maximum":
+            self._check_identifiable(surv_data, *options)
+
     def _check_identifiable(
         self,
         surv_data: SurpyvalData,
@@ -294,6 +534,7 @@ class FitInputsMixin:
         lfp: bool,
         zi: bool,
         fixed: dict[str, float] | None,
+        how: str = "MLE",
     ) -> Any:
         """
         Reject data with too few distinct failures for the free
@@ -314,6 +555,11 @@ class FitInputsMixin:
         Weibull fit to a single observation with ``beta`` fixed is well
         posed and recovers ``alpha = (sum x^beta / n) ** (1 / beta)``.
         That is why this cannot be a per-distribution constant.
+
+        Data that are proven to have a best answer by the measure of
+        ``how="MPS"`` or ``"MSE"`` are fitted whatever the count says
+        (``_other_measures.data_have_one``): failures at 1 and 1 and a unit
+        still running at 2 have one best Weibull by spacings.
         """
         n_free = (
             self.k
@@ -328,15 +574,101 @@ class FitInputsMixin:
         distinct = too_few_distinct(
             surv_data, n_free, plain=not (offset or lfp or zi)
         )
-        if distinct is not None:
+        if distinct is not None and not (
+            how in ("MPS", "MSE")
+            and not (lfp or zi)
+            and data_have_one(self, surv_data, how, offset, fixed)
+        ):
+            few = ""
+            if how == "MPS" and offset and not fixed:
+                few = offset_of_two_ages(self, surv_data)
+            raise NoFiniteMaximumError(few or self._too_few(n_free, distinct))
+
+    def _too_few(self, n_free: int, distinct: int | None) -> str:
+        """Why the count of :meth:`_check_identifiable` refuses data."""
+        return (
+            f"{self.name} has {n_free} free parameter(s) but the data "
+            f"contains only {distinct} distinct non-right-censored "
+            f"value(s), too few to pin that many parameters down. "
+            f"Provide more distinct observations, fix a parameter "
+            f"with `fixed=`, or choose a distribution with fewer "
+            f"parameters."
+        )
+
+    def _leaves_a_peak(self, surv_data: SurpyvalData, hr: float) -> bool:
+        """Whether the likelihood with an offset is proven to have a peak
+        before the first failure (``fitters.offset_verdict``). Data proven to
+        leave none are refused. Asked of a Gamma, for which a peak is as a
+        rule seen in some milliseconds, and else only of data with fewer
+        distinct failures than parameters: the proof takes longer than most
+        fits, and data that leave no peak are told after the search
+        (``optimised_fit``)."""
+        if family_of(self) != "Gamma_" and (
+            too_few_distinct(surv_data, self.k + 1, plain=False) is None
+        ):
+            return False
+        if not offset_has_no_ceiling(self, surv_data, None, False):
+            return False
+        if hr == 1 and a_peak_is_in_sight(self, surv_data):
+            return True
+        known = offset_verdict(self, surv_data, hr)
+        if known is None:
+            return False
+        if known.peaks:
+            return True
+        if known.least_shape:
+            # (one with a shape below 1 is not ruled out)
+            return False
+        if not (maximum_warnings_quiet() or fitted_anyway()):
             raise NoFiniteMaximumError(
-                f"{self.name} has {n_free} free parameter(s) but the data "
-                f"contains only {distinct} distinct non-right-censored "
-                f"value(s), too few to pin that many parameters down. "
-                f"Provide more distinct observations, fix a parameter "
-                f"with `fixed=`, or choose a distribution with fewer "
-                f"parameters."
+                no_peak_refusal(self, surv_data, known.rises)
             )
+        return False
+
+    def _refuse_too_few_without_peak(
+        self, surv_data: SurpyvalData, results: dict, plain: bool, maximum: str
+    ) -> None:
+        """Refuse a plain Gompertz on truncated data where its search did not
+        end at a peak, and either no Gompertz is the best on them, proven
+        (``gompertz_has_maximum``), or nothing is proven and the distinct
+        failures are too few. (The count alone is no proof: with one distinct
+        failure some have a maximum, so the search is made first. Without a
+        peak what it reached is no estimate. A peak is kept, and told as a
+        local maximum where it is below a limit.)"""
+        if not plain or canonical_name(self) != "Gompertz":
+            return
+        if not is_own(self) or truncated_rows(self, surv_data) is None:
+            return
+        known, why = gompertz_has_maximum(surv_data)
+        # (a law that explains every row has a likelihood of 1: a fit as high
+        # as that is on its way there, not at a peak; and so is one from which
+        # the likelihood only rises to it)
+        there = known is False and (
+            results["_neg_ll"] <= 1e-6
+            or on_its_way(self, surv_data, results["params"])
+        )
+        few = known is None and too_few_distinct(surv_data, self.k) is not None
+        ran_off = maximum in ("no finite maximum", "unverified") or (
+            few
+            and results.get("hr", 1.0) == 1
+            and level_with_a_limit(
+                self, surv_data, results["params"], results["_neg_ll"]
+            )
+        )
+        if known is True or not (ran_off or there):
+            return
+        wanted = maximum_warnings_quiet() or fitted_anyway()
+        if known is False and results.get("hr", 1.0) == 1 and not wanted:
+            raise NoFiniteMaximumError(
+                no_maximum_refusal(
+                    self.name,
+                    why,
+                    "Provide a unit without a tr that failed at a known time, "
+                    "or between two known ones",
+                )
+            )
+        if ran_off:
+            self._check_identifiable(surv_data, False, False, False, None)
 
     def _refuse_without_maximum(
         self,
@@ -358,11 +690,166 @@ class FitInputsMixin:
         answer = read_data(self, surv_data, offset, lfp, zi, fixed, hr)
         if answer is None and not (offset or lfp or zi or fixed):
             answer = windows_prove_none(self, surv_data, hr)
-        if answer is None or answer.refusal is None:
+        if answer is None or answer.refusal is None or answer.peak_stays:
             return
         wanted = maximum_warnings_quiet() or fitted_anyway()
         if answer.limit is None or not wanted:
             raise NoFiniteMaximumError(answer.refusal)
+
+    def _refuse_unless_at_a_peak(
+        self, surv_data: SurpyvalData, results: dict, maximum: str, plain: bool
+    ) -> LimitLaw | None:
+        """After the search of a ``plain`` maximum-likelihood fit: refuse data
+        proven to have no maximum where it did not end at an ordinary peak
+        (``Answer.peak_stays``); where it did, the law that is above it. So
+        too data of few distinct failures of which nothing is proven
+        (``Answer.few``), but by the count, which claims nothing."""
+        answer = read_data(self, surv_data) if plain else None
+        if answer is None or not (answer.peak_stays or answer.few):
+            return None
+        ran_off = ("_runaway", "_falling_to_0", "_placed")
+        # (a fit as high as the law is next to it, not at a peak below it)
+        at_the_law = (
+            answer.limit is not None
+            and abs(answer.limit.log_likelihood + results["_neg_ll"]) <= 1e-6
+        )
+        at_a_peak = (
+            maximum in PASSED_CHECKS
+            and not at_the_law
+            and not any(results.get(name) for name in ran_off)
+        )
+        if answer.few:
+            if not at_a_peak:
+                distinct = too_few_distinct(surv_data, self.k)
+                raise NoFiniteMaximumError(self._too_few(self.k, distinct))
+            assert answer.limit is not None
+            beaten = answer.limit.beaten_by(-float(results["_neg_ll"]))
+            return None if beaten else answer.limit
+        wanted = maximum_warnings_quiet() or fitted_anyway()
+        if not (at_a_peak or wanted):
+            raise NoFiniteMaximumError(str(answer.refusal))
+        return answer.limit
+
+    def _warn_of_a_proven_limit(self, limit: LimitLaw | None) -> bool:
+        """Warn, and return ``True``, where the fit is proven to be below
+        ``limit`` (:meth:`_refuse_unless_at_a_peak`) and its family's own
+        comparison saw no difference."""
+        if limit is None:
+            return False
+        warn_local_maximum(
+            f"no {self.name} is the most likely on this data: the likelihood "
+            f"is higher towards {limit.what}",
+            "The standard errors and the bounds describe the likelihood "
+            "around the reported parameters only",
+            limit.advice,
+        )
+        return True
+
+    def _limit_above(
+        self, surv_data: SurpyvalData, results: dict, told: dict
+    ) -> tuple[Any, bool]:
+        """What the rows say of a fit with a limited share that ended below a
+        law the family can run to (``Answer.peak_stays``), and whether it is
+        at an ordinary peak; ``None`` where no such law is above it. ``told``
+        has the fit's options."""
+        options = (told["offset"], told["lfp"], told["zi"], None, told["hr"])
+        answer = read_data(self, surv_data, *options) if told["lfp"] else None
+        if answer is None or not answer.peak_stays or answer.limit is None:
+            return None, False
+        reached = -float(results["_neg_ll"])
+        if answer.refusal is None and answer.limit.beaten_by(reached):
+            return None, False
+        below = answer.limit.log_likelihood - reached
+        ran_off = ("_runaway", "_falling_to_0", "_placed")
+        # (a fit as high as the law is next to it, not at a peak below it)
+        at_a_peak = (
+            below > 1e-6
+            and bool(results.get("_verified"))
+            and not any(results.get(name) for name in ran_off)
+            and is_ordinary_peak(
+                self,
+                surv_data,
+                results["params"],
+                float(results.get("f0", 0.0)),
+                float(results["lfp_p"]),
+                below,
+            )
+        )
+        return answer, at_a_peak
+
+    def _refuse_share_without_a_peak(
+        self, surv_data: SurpyvalData, results: dict, told: dict
+    ) -> LimitLaw | None:
+        """After the search of a maximum-likelihood fit: the law above it,
+        where it ended at an ordinary peak, which is kept as a local maximum
+        (:meth:`_limit_above`). Where it did not, data proven to have no
+        maximum are refused. (And so is one below a step where nothing else
+        reads the data: :meth:`_refuse_below_a_step`.)"""
+        self._refuse_below_a_step(surv_data, results, told)
+        answer, at_a_peak = self._limit_above(surv_data, results, told)
+        if answer is None or at_a_peak:
+            return None if answer is None else answer.limit
+        wanted = maximum_warnings_quiet() or fitted_anyway()
+        if answer.refusal is not None and not wanted:
+            raise NoFiniteMaximumError(answer.refusal)
+        return None
+
+    def _warn_of_a_limit_above(
+        self, limit: LimitLaw | None, results: dict
+    ) -> bool:
+        """Warn, and return ``True``, where the fit is at a peak that
+        ``limit`` is above (:meth:`_refuse_share_without_a_peak`)."""
+        if limit is None:
+            return False
+        warn_local_maximum(
+            f"the {self.name} likelihood is higher in the limit where the "
+            f"distribution tends to {limit.what} (log-likelihood "
+            f"{limit.log_likelihood:.7g} against "
+            f"{-float(results['_neg_ll']):.7g}), which no {self.name} reaches",
+            "The standard errors and the bounds describe the likelihood "
+            "around the reported parameters only",
+            limit.advice or "compare the fit with another distribution's",
+        )
+        return True
+
+    def _warn_if_below_a_step(
+        self, surv_data: SurpyvalData, results: dict, told: dict
+    ) -> bool:
+        """Warn, and return ``True``, where a fit with a limited share, of
+        units only found failed or still running, is below a share that fails
+        at one age (:func:`best_step`)."""
+        c = np.asarray(surv_data.c)
+        if not told["lfp"] or told["zi"] or told["offset"] or np.any(c == 0):
+            return False
+        gathers = POINT_MASS_FAMILIES | {"InverseGaussian", "Gompertz"}
+        if canonical_name(self) not in gathers or not is_own(self):
+            return False
+        at = -float(results["_neg_ll"])
+        step = best_step(surv_data) if np.any(c == 1) else -np.inf
+        if not step > at + 1e-6:
+            return False
+        what = "one under which a share of the units fails at one age"
+        return self._warn_of_a_limit_above(LimitLaw(step, what), results)
+
+    def _warn_of_a_run_off_above(
+        self, ran_off: "tuple[float, list[str]] | None", results: dict
+    ) -> bool:
+        """Warn, and return ``True``, where the fit is at a peak below what a
+        search reached on which parameters ran off (``ran_off``: that
+        log-likelihood, and their names)."""
+        at = -float(results["_neg_ll"])
+        if ran_off is None or not ran_off[0] > at + 1e-6:
+            return False
+        warn_local_maximum(
+            f"the {self.name} likelihood is higher where "
+            f"{' and '.join(ran_off[1])} "
+            f"run{'s' if len(ran_off[1]) == 1 else ''} off (log-likelihood "
+            f"{ran_off[0]:.7g} against {at:.7g}), with no maximum found there",
+            "The standard errors and the bounds describe the likelihood "
+            "around the reported parameters only",
+            "compare the fit with another distribution's",
+        )
+        return True
 
     def _warn_if_limit_not_beaten(
         self, surv_data: SurpyvalData, results: dict, zi: bool, lfp: bool
@@ -398,6 +885,11 @@ class FitInputsMixin:
         ll = -float(results.get("_neg_ll", np.nan))
         if limit is None or not np.isfinite(ll) or limit.beaten_by(ll):
             return False
+        # (before anything is said of a fit that is not returned)
+        plain = not (held or zi or lfp or results.get("fixed"))
+        self._refuse_too_few_without_peak(
+            surv_data, results, plain, "no finite maximum"
+        )
         warn_no_maximum(
             f"the {self.name} likelihood is no higher anywhere the search "
             f"went (log-likelihood {ll:.7g}) than in the limit where the "
@@ -429,19 +921,87 @@ class FitInputsMixin:
         if fixed or zi:
             return
         region = self._point_mass_region(surv_data, offset, lfp)
+        if region is not None and self.name == "Uniform":
+            x = np.asarray(surv_data.x, dtype=float)
+            if x.ndim == 1 and np.min(x) < np.max(x):
+                # (no time explains these: the first is at its own limit)
+                raise NoFiniteMaximumError(
+                    "The Uniform likelihood has no maximum on this data: the "
+                    f"first failure ({np.min(x):g}) is at the end of its own "
+                    "window (x equal to its tr), and its density there grows "
+                    "without end as the lower end of the distribution comes "
+                    "up to it. Check that tr, or leave the row out."
+                )
         if region is not None:
-            raise NoFiniteMaximumError(
-                f"The {self.name} likelihood has no maximum on this data: "
-                f"a single failure time {region} is consistent with every "
-                f"observation, so a distribution ever more concentrated "
-                f"there explains the data ever better, and the fit would "
-                f"run off to a degenerate spike. Provide observations "
-                f"that disagree about when the failures happened, or fix "
-                f"a parameter with `fixed=`."
-            )
+            raise NoFiniteMaximumError(self._one_time_words(region))
+        # (a step whose every row is certain cannot be beaten)
+        region = self._share_at_one_time(surv_data, offset, lfp)
+        if region is not None and best_step(surv_data) >= -1e-9:
+            raise NoFiniteMaximumError(self._one_time_words(region))
+
+    def _one_time_words(self, region: str) -> str:
+        return (
+            f"The {self.name} likelihood has no maximum on this data: "
+            f"a single failure time {region} is consistent with every "
+            f"observation, so a distribution ever more concentrated "
+            f"there explains the data ever better, and the fit would "
+            f"run off to a degenerate spike. Provide observations "
+            f"that disagree about when the failures happened, or fix "
+            f"a parameter with `fixed=`."
+        )
+
+    def _share_at_one_time(
+        self, surv_data: SurpyvalData, offset: bool, lfp: bool
+    ) -> str | None:
+        """The time that explains every unit that failed, where a limited
+        share explains those still running and no failure is at a known age. A
+        member that tells the running units apart can be likelier than a share
+        that fails at that time (#2348), and only such a one is given
+        (:meth:`_refuse_below_a_step`)."""
+        if not lfp or self._point_mass_region(surv_data, offset, lfp):
+            return None
+        return self._point_mass_region(surv_data, offset, lfp, chances=True)
+
+    def _unread_share(
+        self, surv_data: SurpyvalData, offset: bool = False, hr: float = 1.0
+    ) -> str | None:
+        """:meth:`_share_at_one_time` of a fit with a limited share, on data
+        that nothing else reads."""
+        options = (offset, True, False, None)
+        if covered(self, surv_data, *options, hr):
+            return None
+        if windows_decide(self, surv_data, *options):
+            return None
+        return self._share_at_one_time(surv_data, offset, True)
+
+    def _refuse_below_a_step(
+        self, surv_data: SurpyvalData, results: dict, told: dict
+    ) -> None:
+        """Refuse a fit with a limited share, on data that one failure time
+        explains (:meth:`_share_at_one_time`) and that nothing else reads, but
+        an ordinary peak above every step (:func:`best_step`). A fit above
+        them that is no peak is on its way to another limit: an ExpoWeibull's
+        to a power law that stops at an age."""
+        if not told["lfp"] or told["zi"]:
+            return
+        region = self._unread_share(surv_data, told["offset"], told["hr"])
+        if region is None:
+            return
+        above = -float(results["_neg_ll"]) - best_step(surv_data)
+        params, share = results["params"], float(results["lfp_p"])
+        kept = above > 1e-6 and (
+            bool(told["offset"])
+            or is_ordinary_peak(self, surv_data, params, 0.0, share, 1.0)
+        )
+        if not kept:
+            raise NoFiniteMaximumError(self._one_time_words(region))
 
     def _point_mass_region(
-        self, surv_data: SurpyvalData, offset: bool, lfp: bool
+        self,
+        surv_data: SurpyvalData,
+        offset: bool,
+        lfp: bool,
+        chances: bool = False,
     ) -> str | None:
         """Where a single failure time consistent with every row of the
         data lies, if this family can concentrate its mass there; else
@@ -461,8 +1021,11 @@ class FitInputsMixin:
         interval ``(xl, xr]``. The time exists when their intersection
         meets the support. With a limited failure population the right
         censored rows are explained by the units that never fail, so they
-        are left out. Only the families that approach a point mass
-        anywhere in their support are checked (``_POINT_MASS_FAMILIES``,
+        are left out. An exact failure at that time leaves the likelihood
+        without a limit; with none, that time is only sure to be the best
+        where no unit is still running (``chances`` gives it all the same).
+        Only the families that approach a point mass anywhere in their support
+        are checked (``POINT_MASS_FAMILIES``,
         and any scale family given an offset); a one-parameter family such
         as the Exponential has a maximum on such data.
 
@@ -478,16 +1041,24 @@ class FitInputsMixin:
         Weibull ``beta`` of 455.6 (a Normal ``sigma`` of 0.037), in
         silence.
         """
-        if self.discrete or canonical_name(
-            self
-        ) not in _POINT_MASS_FAMILIES | (
-            _OFFSET_POINT_MASS_FAMILIES if offset else frozenset()
+        if (
+            self.discrete
+            or not is_own(self)
+            or canonical_name(self)
+            not in POINT_MASS_FAMILIES
+            | (_OFFSET_POINT_MASS_FAMILIES if offset else frozenset())
         ):
             return None
         lower, upper, c = _row_sets(surv_data)
         if lfp:
             kept = c != 1
+            running = not np.all(kept)
             lower, upper, c = lower[kept], upper[kept], c[kept]
+            if running and not np.any(c == 0) and not chances:
+                # (units found failed by an age, or within an interval, have
+                # chances: a law at the one time is likely, and a member that
+                # tells the running units apart can be likelier, #2348)
+                return None
         if c.size == 0 or np.all(c == 1):
             return None
         if self.name == "Uniform" and not np.any(c == 0):
@@ -563,6 +1134,8 @@ class FitInputsMixin:
             return True
         if zi or lfp or canonical_name(self) not in _ONE_SIDED_FAMILIES:
             return False
+        if not is_own(self):
+            return False
         lower, upper, _ = _row_sets(surv_data)
         # (with an offset the family starts at the offset, not at its
         # support's edge, and can start below any value)
@@ -598,7 +1171,7 @@ class FitInputsMixin:
         the rows that end and start at ``t``, and ``log_likelihood`` is
         that of a spike at ``t`` with ``below / (below + above)`` of its
         mass just below and the rest just above, the limit a family that
-        concentrates its mass anywhere (``_POINT_MASS_FAMILIES``, and the
+        concentrates its mass anywhere (``POINT_MASS_FAMILIES``, and the
         scale families given an offset) approaches. ``None`` otherwise,
         and for an exact value at ``t`` (which ``_point_mass_region``
         refuses: its density there is unbounded).
@@ -615,9 +1188,7 @@ class FitInputsMixin:
         maximum on (1, 3] and (3, 5], a log-likelihood within 1e-8 of the
         limit's log(1/4).
         """
-        if self.discrete or canonical_name(
-            self
-        ) not in _POINT_MASS_FAMILIES | (
+        if self.discrete or canonical_name(self) not in POINT_MASS_FAMILIES | (
             _OFFSET_POINT_MASS_FAMILIES if offset else frozenset()
         ):
             return None
@@ -658,7 +1229,9 @@ class FitInputsMixin:
         With truncation the limit need not be the supremum, so the fit is
         held to it: one that beat it has found a finite maximum, and says
         nothing. A limited-failure or zero-inflated fit, whose extra mass
-        changes the limit, is not checked."""
+        changes the limit, is not checked. A distribution of the user's own
+        need not come near the spike, whatever its name: it is told only
+        where its search did, and stopped level with it."""
         if zi or lfp:
             return False
         found = self._abutting_limit(surv_data, offset)
@@ -668,7 +1241,17 @@ class FitInputsMixin:
         ll = results.get("log_likelihood")
         if ll is None:
             ll = -float(results.get("_neg_ll", np.inf))
-        if np.isfinite(ll) and ll > limit + 1e-6 * max(1.0, abs(limit)):
+        level = 1e-6 * max(1.0, abs(limit))
+        if np.isfinite(ll) and ll > limit + level:
+            return False
+        if not (is_own(self) or ll >= limit - level):
+            return False
+        # (seen through windows, a location-scale family's fit has been held
+        # to every such limit, more finely)
+        windowed = best_limit(self, surv_data)
+        if windowed is not None and windowed.beaten_by(
+            likelihood_at(self, surv_data, results["params"])
+        ):
             return False
         reached = self._reached(results)
         share = below / (below + above)
@@ -686,6 +1269,74 @@ class FitInputsMixin:
             f"exact failure, or intervals that overlap)",
         )
         return True
+
+    def _warn_as_of_ours(
+        self,
+        surv_data: SurpyvalData,
+        results: dict,
+        offset: bool,
+        lfp: bool,
+        zi: bool,
+        fixed: dict[str, float] | None,
+        hr: float,
+        level_only: bool = False,
+    ) -> bool:
+        """Of a fit that says nothing itself, by a distribution of the user's
+        own: warn wherever the one of SurPyval's behind it
+        (``utils.aliases.ours_behind``) would refuse the data or warn of this
+        fit. The proofs are about ours, so nothing is claimed of the user's
+        by them: ``True``, for no finite maximum, only where the search
+        stopped level with a limit of ours, as in :meth:`_warn_if_abutting`;
+        elsewhere the warning says that it is not known, and none is given
+        with ``level_only`` (of a fit that has its own)."""
+        ours = None if is_own(self) else ours_behind(self)
+        if ours is None:
+            return False
+        ll = -float(results.get("_neg_ll", np.nan))
+        limit = limit_to_beat(ours, surv_data, offset, lfp, zi, fixed, hr)
+        if limit is None and hr == 1:
+            # (that of a truncated sample, which its search is held to)
+            limit = truncated_limit(ours, surv_data, offset, lfp, zi, fixed)
+        below = limit is not None and not limit.beaten_by(ll)
+        if limit is not None and below:
+            level = 1e-6 * max(1.0, abs(limit.log_likelihood))
+            if ll >= limit.log_likelihood - level:
+                warn_no_maximum(
+                    f"the {self.name} likelihood is no higher anywhere the "
+                    f"search went (log-likelihood {ll:.7g}) than in the "
+                    f"limit where SurPyval's {ours.name} tends to "
+                    f"{limit.what} (log-likelihood "
+                    f"{limit.log_likelihood:.7g}), and the search stopped "
+                    "level with it",
+                    f"The reported {self._reached(results)}{limit.reported}",
+                    # (the limit's own advice is about ours, whose search is
+                    # held to it: this one can have stalled there)
+                    f"whether {self.name} has a better answer elsewhere is "
+                    "not known: try another `init`, such as the parameters "
+                    f"of SurPyval's {ours.name} where it can be fitted to "
+                    "these data",
+                )
+                return True
+        if level_only or maximum_warnings_quiet():
+            return False
+        reason = _why_ours_has_none(
+            ours, surv_data, offset, lfp, zi, fixed, hr
+        )
+        if reason is not None:
+            known = f"the likelihood has no maximum on this data: {reason}"
+        elif limit is not None and below:
+            known = (
+                f"the limit where the distribution tends to {limit.what} is "
+                f"no less likely than this fit (log-likelihood "
+                f"{limit.log_likelihood:.7g}, and {ll:.7g} here)"
+            )
+        else:
+            known = _what_ours_says(
+                ours, surv_data, results, offset, lfp, zi, fixed, hr
+            )
+        if known:
+            warn_as_of_ours(ours.name, known, self.name)
+        return False
 
     def _validate_fit_inputs(
         self,
@@ -714,9 +1365,34 @@ class FitInputsMixin:
         # once they are known to lie in the support
         # (Truncated data are also read with ``lfp`` or ``zi`` where they
         # settle a maximum, and then prove nothing against a plain fit)
-        read = how == "MLE" and bool(
-            covered(self, surv_data, offset, lfp, zi, fixed, hr)
-            or windows_decide(self, surv_data, offset, lfp, zi, fixed)
+        # (a user's own law as ours behind it: a count is not the question
+        # there either)
+        law = ours_behind(self) or self
+        # (with no failure at a known age there is no gap between failures,
+        # and the product of spacings is the likelihood)
+        no_gaps = how == "MPS" and not np.any(surv_data.c == 0)
+        likelihood = how == "MLE" or no_gaps
+        read = likelihood and bool(
+            covered(law, surv_data, offset, lfp, zi, fixed, hr)
+            or windows_decide(law, surv_data, offset, lfp, zi, fixed)
+        )
+        if read and law is not self:
+            # (but the count is, where ours has no maximum)
+            none = _why_ours_has_none(
+                law, surv_data, offset, lfp, zi, fixed, hr
+            )
+            read = none is None
+        # With an offset it is asked whether they leave a peak, where that is
+        # quickly known, and where the count would refuse them
+        read = read or (
+            likelihood
+            and offset
+            and not (lfp or zi or fixed)
+            and self._leaves_a_peak(surv_data, hr)
+        )
+        # A Uniform is solved for, which says itself where there is no answer
+        read_or_solved = read or direct_uniform.is_solved(
+            self, surv_data, how, (offset, lfp, zi, fixed), hr
         )
         # Probability plotting is exempt. It is a regression through the
         # plotting positions, not a likelihood maximisation, and counts the
@@ -724,15 +1400,20 @@ class FitInputsMixin:
         # It is also how several distributions seed themselves, and that
         # internal call does not carry the caller's ``fixed``, so checking
         # it would reject well posed fits.
-        if how != "MPP" and not read:
-            self._check_identifiable(surv_data, offset, lfp, zi, fixed)
-        if how == "MLE" and not read:
+        if how != "MPP" and not read_or_solved:
+            self._check_identifiable(surv_data, offset, lfp, zi, fixed, how)
+        if likelihood and not read_or_solved:
             self._check_has_maximum(surv_data, offset, lfp, zi, fixed)
         self._check_method(surv_data, how, offset, lfp, zi, fixed)
         # (rows that are all left, or all right, censored are read too
         # where the position alone is fixed)
-        if not (read and position_is_fixed(self, fixed)):
-            self._check_censoring_for_method(surv_data, how, heuristic)
+        # (or their answer is known, at the end of a parameter's range)
+        plain = how == "MLE" and not (offset or lfp or zi or fixed)
+        known = plain and self._mle_at_an_end(surv_data) is not None
+        if not (known or (read and position_is_fixed(self, fixed))):
+            self._check_censoring_for_method(
+                surv_data, how, heuristic, self.support[0]
+            )
 
         if (
             (heuristic == "Turnbull")
@@ -761,11 +1442,9 @@ class FitInputsMixin:
             # fit without an offset refuses it
             self._check_inside_support(surv_data, offset=True)
 
-        if how == "MPS":
-            _check_mps_data(surv_data)
         if read:
             self._refuse_without_maximum(surv_data, offset, lfp, zi, fixed, hr)
-        elif how == "MLE" and not (zi or fixed):
+        elif likelihood and not (zi or fixed or read_or_solved):
             refusal = own_end_proves_none(self, surv_data, offset, lfp, hr)
             if refusal is not None:
                 raise NoFiniteMaximumError(refusal)
@@ -872,20 +1551,6 @@ class FitInputsMixin:
             )
             raise ValueError(detail)
 
-        if np.isfinite(surv_data.t).any() and how == "MSE":
-            detail = (
-                "Mean square error doesn't yet support truncation (t, tl, "
-                "tr). Use how='MLE', which does."
-            )
-            raise NotAvailable(detail)
-
-        if np.isfinite(surv_data.t).any() and how == "MOM":
-            detail = (
-                "Method of moments doesn't support truncation (t, tl, tr). "
-                "Use how='MLE', which does."
-            )
-            raise ValueError(detail)
-
         if (lfp or zi) and (how != "MLE"):
             detail = (
                 "Limited failure or zero-inflated models"
@@ -901,27 +1566,16 @@ class FitInputsMixin:
 
     @staticmethod
     def _check_censoring_for_method(
-        surv_data: SurpyvalData, how: str, heuristic: str
+        surv_data: SurpyvalData, how: str, heuristic: str, start: float
     ) -> None:
         """Censoring the data has (or lacks) that leaves no fit.
 
-        Maximum likelihood and probability plotting (whose Turnbull
-        heuristic is a likelihood) read a censored row with a finite
-        truncation bound on its censored side as an interval (#310), so
-        whether any row locates a failure is decided from the rows as they
-        read them (#559). Maximum product of spacings refuses data whose
-        every row is right (or left) censored as before, whatever their
-        truncation: with no exact value it has no spacing to score, and
-        its objective is the conditional likelihood of the censored rows,
-        which has no maximum on such data (it would run a Weibull to
-        ``beta = 23.9`` on suspensions at 1, ..., 5 truncated at 9).
+        Every method reads a censored row with a finite truncation bound on
+        its censored side as an interval (#310), so whether any row locates a
+        failure is decided from the rows as they read them (#559).
         """
-        if how == "MPS":
-            only_right = bool((surv_data.c == 1).all())
-            only_left = bool((surv_data.c == -1).all())
-        else:
-            only_right = bool(surv_data.mask_r.all())
-            only_left = bool(surv_data.mask_l.all())
+        only_right = bool(surv_data.mask_r.all())
+        only_left = bool(surv_data.mask_l.all())
         if only_right:
             # No failure: the likelihood keeps rising as the distribution
             # moves out past every suspension, with a shape fixed or not.
@@ -955,10 +1609,19 @@ class FitInputsMixin:
             and (how == "MPP")
             and (not heuristic == "Turnbull")
         ):
+            # (seen through windows, such data can settle no Turnbull curve)
+            windows = np.any(surv_data.tl > start) or np.any(
+                np.isfinite(surv_data.tr)
+            )
             detail = (
                 "Probability plotting estimation with left or "
                 "interval censoring (c = -1 or 2) only works with Turnbull "
-                "heuristic: heuristic='Turnbull', or use how='MLE'"
+                "heuristic"
+            ) + (
+                ", and truncated data (tl, tr) can leave its curve open: use "
+                "how='MLE'"
+                if windows
+                else ": heuristic='Turnbull', or use how='MLE'"
             )
             raise ValueError(detail)
 
@@ -1139,6 +1802,7 @@ class FitInputsMixin:
             lo, hi, c = _rows_as_read(data)
             x = np.column_stack([lo, np.where(c == 2, hi, lo)])
         if x.ndim == 2:
+            x, c = ranges_to_start_from(x, c)
             # If x has 2 dims, then there is intervally
             # censored data. Simply take the midpoint to
             # get the initial estimate.
@@ -1267,7 +1931,12 @@ class FitInputsMixin:
             # f0's bounds, which the optimiser's arctanh transform maps to
             # -inf: every evaluation then warned (35 RuntimeWarnings for a
             # small lfp + zi fit). Start just inside instead.
-            init = np.concatenate([init, [np.clip(f_0_init, 1e-3, 0.999)]])
+            f0 = np.clip(f_0_init, 1e-3, 0.999)
+            if lfp and init[-1] <= f0:
+                # (p is the share of all of the units that ever fail, the
+                # zeros among them: at or below f0 there is no likelihood)
+                init[-1] = 0.5 * (1.0 + f0)
+            init = np.concatenate([init, [f0]])
 
         return init
 
@@ -1328,7 +1997,46 @@ class FitInputsMixin:
         """A start for the distribution's own parameters that the family
         knows to be more likely than the maximum-likelihood fit
         ``results`` (``_neg_ll``), searched from once more; ``None`` by
-        default. ``options`` are the fit's ``(offset, zi, lfp, fixed)``."""
+        default. ``options`` are the fit's ``(offset, zi, lfp, fixed)``.
+
+        For a Logistic and a LogLogistic with the spread held, on units that
+        all entered at one age, the best place is known (the refusal of such
+        data names a spread to hold), and a search can stop on the level
+        ground beside it."""
+        offset, zi, lfp, fixed = options
+        others = offset or zi or lfp
+        if others or set(fixed or {}) != set(self.parameter_names[1:]):
+            return None
+        best = best_with_spread_held(self, surv_data, results["params"])
+        if best is None or not np.all(np.isfinite(best)):
+            return None
+        there = likelihood_at(self, surv_data, best)
+        level = 1e-9 * max(1.0, abs(there))
+        reached = -float(results["_neg_ll"])
+        return best if there > reached + level else None
+
+    def _start_on_a_ridge(self, surv_data: SurpyvalData) -> Any:
+        """The distribution's own parameters next to the maximum on
+        ``surv_data``, for a plain fit whose first searches stopped short of
+        a maximum, where the family has a quicker way there than Newton's
+        method along a ridge; ``None`` by default."""
+        return None
+
+    def _gap_where_it_ran(
+        self, surv_data: SurpyvalData, results: dict
+    ) -> float | None:
+        """How far a fit whose search looked like running off to a limit is
+        below the maximum, at most, where the family can prove that it is at
+        it all the same; ``None`` by default. A slower proof than that of
+        every fit (:meth:`_ceiling_above_fit`) can serve, for the few."""
+        return None
+
+    def _known_of_the_best(
+        self, surv_data: SurpyvalData
+    ) -> tuple[str, str] | None:
+        """What the family knows of the best answer to a plain fit that
+        stopped short of it, and what to do then, for the warning; nothing by
+        default."""
         return None
 
     def _ceiling_above_fit(
@@ -1342,6 +2050,14 @@ class FitInputsMixin:
         proven to be the maximum (``fitters.mle``). ``memo`` is a dict for
         the rest of this fit (``fitters.mle.one_fit``; ``None`` outside one),
         for what the proof learnt of the data, keyed by them."""
+        return None
+
+    def _ceiling_with_held(
+        self, surv_data: SurpyvalData, params: npt.NDArray, held: list[int]
+    ) -> float | None:
+        """:meth:`_ceiling_above_fit` for a fit with the parameters ``held``
+        (their positions) fixed, over every value of the others; ``None``
+        where there is no such proof (the default)."""
         return None
 
     def _warn_if_nearly_level(self, results: dict) -> None:
@@ -1409,8 +2125,9 @@ class FitInputsMixin:
         search can go that way from the other starts, past a maximum that
         is at ``p = 1``. ``None`` where that fit has no maximum.
         """
+        # (a start, and no claim: of a user's own law as of ours behind it)
         if np.any(np.asarray(surv_data.c) == 0) or not covered(
-            self, surv_data, lfp=True
+            ours_behind(self) or self, surv_data, lfp=True
         ):
             return None
         try:
@@ -1442,6 +2159,7 @@ class FitInputsMixin:
             # data had no start of this kind: a Weibull with ``lfp=True``
             # on monthly return counts had only the default, which ran
             # ``p`` to 1 (#579).
+            x, c = ranges_to_start_from(x, c)
             x = x.mean(axis=1)
             c = np.where(c == 2, 0, c)
         observed = c == 0

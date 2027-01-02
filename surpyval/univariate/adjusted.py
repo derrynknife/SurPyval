@@ -584,7 +584,11 @@ class _Cox(_Engine):
     def _variance_parts(self) -> tuple[dict, npt.NDArray]:
         if self._parts is None:
             robust, cluster = self._robust
-            self._parts = self.model._curve_parts(None)
+            # (the clusters of a fit with weights are the baseline's too)
+            if cluster is not None and getattr(self.model, "weighted", False):
+                self._parts = self.model._curve_parts_by(None, cluster)
+            else:
+                self._parts = self.model._curve_parts(None)
             cov = (
                 self.model.robust_covariance(cluster)
                 if robust
@@ -647,7 +651,12 @@ class _Cox(_Engine):
         parts, cov = self._variance_parts()
         at = np.searchsorted(parts["times"], t, side="right") - 1
         a, c, V = self._gradients(at, L, omega)
-        return a**2 * V + np.einsum("ki,ij,kj->k", c, cov, c)
+        out = a**2 * V + np.einsum("ki,ij,kj->k", c, cov, c)
+        if "C" in parts and parts["times"].size:
+            # (with weights the baseline is not independent of them)
+            C = np.where((at >= 0)[:, None], parts["C"][np.maximum(at, 0)], 0)
+            out = out + 2.0 * a * np.sum(c * C, axis=1)
+        return out
 
     def _steps(self, tau: float) -> tuple[npt.NDArray, npt.NDArray, float]:
         """The event times below ``tau`` (as positions), the width of the
@@ -678,6 +687,10 @@ class _Cox(_Engine):
         if at.size == 0:
             return 0.0
         a, c, _ = self._gradients(at, L, omega)
+        if "influence" in parts:
+            u = np.zeros(parts["times"].size)
+            u[at] = widths * a * parts["scale"]
+            return float(parts["influence"].variance_of(u, widths @ c))
         dV = np.diff(parts["V"][at], prepend=0.0)
         if at[0] > 0:
             dV[0] = parts["V"][at[0]]

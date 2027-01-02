@@ -404,19 +404,21 @@ Probability plotting needs an estimate of :math:`F` at each observation. The ``p
     from surpyval.univariate.nonparametric import plotting_positions
 
     x = [1, 2, 3, 4, 5, 6, 7, 8]
-    for heuristic in ['Blom', 'Filliben', 'Mean', 'Nelson-Aalen', 'Kaplan-Meier']:
+    for heuristic in ['Blom', 'Filliben', 'Mean', 'Nelson-Aalen',
+                      'Fleming-Harrington', 'Kaplan-Meier']:
         _, _, _, F = plotting_positions(x, heuristic=heuristic)
-        print(f'{heuristic:>12}:', F.round(3))
+        print(f'{heuristic:>18}:', F.round(3))
 
 .. jupyter-execute::
     :hide-code:
     :hide-output:
 
-    for _h in ['Blom', 'Filliben', 'Mean', 'Nelson-Aalen', 'Kaplan-Meier']:
+    for _h in ['Blom', 'Filliben', 'Mean', 'Nelson-Aalen',
+               'Fleming-Harrington', 'Kaplan-Meier']:
         _F = plotting_positions(x, heuristic=_h)[3]
         assert (_F[-1] == 1) == (_h == 'Kaplan-Meier'), (_h, _F)
 
-Note how the Kaplan-Meier reaches 1 at the largest value (which cannot be plotted on a Weibull axis), while the others stop short of it. ``plotting_positions`` also takes ``c``, ``n`` and ``t``: right censored data work with every heuristic (the rank based ones use adjusted ranks), left truncation needs one of the estimators, and left or interval censoring or right truncation need ``heuristic='Turnbull'`` (with ``turnbull_estimator`` to pick the estimator applied to the Turnbull ladder). Anything else raises an error. Here is the rank adjustment at work, with the items at 2 and 5 right censored:
+Note how the Kaplan-Meier reaches 1 at the largest value (which cannot be plotted on a Weibull axis), while the others stop short of it, and that the Nelson-Aalen and the Fleming-Harrington agree: no two of these failures are tied. ``plotting_positions`` also takes ``c``, ``n`` and ``t``: right censored data work with every heuristic (the rank based ones use adjusted ranks), left truncation needs one of the estimators, and left or interval censoring or right truncation need ``heuristic='Turnbull'`` (with ``turnbull_estimator`` to pick the estimator applied to the Turnbull ladder). Anything else raises an error. Here is the rank adjustment at work, with the items at 2 and 5 right censored:
 
 .. jupyter-execute::
 
@@ -427,7 +429,7 @@ The failure at 1 has rank 1. The censored item at 2 might have failed at any lat
 the failure at 3 gets rank :math:`1 + (5 + 1 - 1)/(1 + 3) = 2.25` rather than 3, and the one at 4 gets
 :math:`2.25 + (6 - 2.25)/(1 + 2) = 3.5`; Blom's formula then gives :math:`(2.25 - 0.375)/5.25 = 0.357`
 and :math:`(3.5 - 0.375)/5.25 = 0.595`. Censored values are returned too, carrying the previous
-failure's value, but only the failures are meant to be plotted. You rarely need to call it yourself: a parametric model's ``plot(heuristic=...)`` and ``fit(how='MPP', heuristic=...)`` use it, with ``'Nelson-Aalen'`` as the default (see :doc:`Parametric SurPyval Modelling`).
+failure's value, but only the failures are meant to be plotted. You rarely need to call it yourself: a parametric model's ``plot(heuristic=...)`` and ``fit(how='MPP', heuristic=...)`` use it, with ``'Fleming-Harrington'`` as the default (see :doc:`Parametric SurPyval Modelling`).
 
 .. jupyter-execute::
     :hide-code:
@@ -923,11 +925,12 @@ This is done even though we might not have a complete failure occur in an interv
 You can see that some values are 0 and that others are fractional: the EM has shared each
 censored item's failure out over the times it could have failed at, so ``d`` and ``r`` are
 *expected* counts: those of the non-parametric MLE, to which the default Fleming-Harrington
-option is then applied (see the theory page). The risk set starts at all 17 items and ``d`` adds
-up to 17. A few things to know when reading them:
+option is then applied (see the theory page). The risk set starts at 14 of the 17 items and ``d``
+adds up to 14: the three that were still running at 1 and 2 are left out, as the estimate has no
+failure that early, so that they say nothing about it. A few things to know when reading them:
 
 - ``x`` holds the endpoints of the Turnbull pieces. Exactly observed times appear twice, because the failure mass at such a time sits in the zero-width piece between the two copies.
-- ``d[k]`` is the expected number of failures in the piece that *ends* at ``x[k]``, i.e. in :math:`(x_{k-1}, x_k]`, and ``r[k]`` is the expected number at risk just before that piece, so that ``R[k]`` is the estimator applied to ``r`` and ``d`` up to ``k``, as for the other estimators. So the 1.58 failures at ``x = 6`` are in (5, 6], and the curve drops there. (The first piece starts at ``model.bounds[0]``, here :math:`-\infty`.)
+- ``d[k]`` is the expected number of failures in the piece that *ends* at ``x[k]``, i.e. in :math:`(x_{k-1}, x_k]`, and ``r[k]`` is the expected number at risk just before that piece, so that ``R[k]`` is the estimator applied to ``r`` and ``d`` up to ``k``, as for the other estimators. So the 1.3 failures at ``x = 6`` are in (5, 6], and the curve drops there. (The first piece starts at ``model.bounds[0]``, here :math:`-\infty`.)
 - Where the estimate falls across a piece, the data do not say *where* in the piece: the drawn step (holding the value until the right end) is a convention. The full set of piece boundaries is ``model.bounds``, and ``model.R_upper`` and ``model.R_lower`` hold the survival at the start and end of each piece, which is the range any curve through that piece could take:
 
 .. jupyter-execute::
@@ -941,11 +944,11 @@ up to 17. A few things to know when reading them:
     :hide-code:
     :hide-output:
 
-    # r[0] is a sum of the EM's fractional expected counts, so it is 17
+    # r[0] is a sum of the EM's fractional expected counts, so it is 14
     # only to rounding (the summation order depends on the CPU).
-    assert round(model.r[0], 9) == 17 and round(model.d.sum(), 2) == 17
+    assert round(model.r[0], 9) == 14 and round(model.d.sum(), 2) == 14
     _k = np.flatnonzero(model.x == 6)[0]
-    assert round(model.d[_k], 2) == 1.58, model.d
+    assert round(model.d[_k], 2) == 1.3, model.d
     assert model.x[6] == model.x[7] == 7          # the (7, 7] piece
 
 The second piece, (7, 7], is the zero-width piece holding the failures observed at exactly 7. The
@@ -1011,9 +1014,10 @@ Confidence bounds for a Turnbull estimate
 
 ``cb()`` and ``plot()`` work for Turnbull models. For exact and right censored data, with or
 without left truncation, the variance is computed from the observed counts and matches the
-Kaplan-Meier's. With interval or left censoring it treats the expected counts as if they had been
-observed, which ignores the uncertainty about where the censored failures really were, so the
-bounds are only approximate. The bootstrap does not have that problem, and is the recommended
+Kaplan-Meier's. With interval or left censoring, items still running are counted the same way, up
+to the time they were last seen, but the interval and left censored items are spread over the times
+they may have failed at as if that had been observed. That ignores the uncertainty about where those
+failures really were, so the bounds are only approximate. The bootstrap does not have that problem, and is the recommended
 way to put bounds on such an estimate:
 
 .. jupyter-execute::
@@ -1098,14 +1102,14 @@ is well behaved. Here is the mixed-censoring sample again, now with entry times:
     print('degenerate:', model.degenerate, ' npmle:', model.npmle)
     print('sf:', model.sf([5, 7, 9, 12]).round(4))
 
-This small, truncated, mixed-censoring sample needs about 3,300 iterations; with the default
+This small, truncated, mixed-censoring sample needs about 3,100 iterations; with the default
 ``max_iter`` it would stop early with a warning. Once converged, the diagnostics are clean.
 
 .. jupyter-execute::
     :hide-code:
     :hide-output:
 
-    assert round(model.iters, -2) == 3300, model.iters
+    assert round(model.iters, -2) == 3100, model.iters
     assert model.converged and not model.degenerate
     assert model.npmle == 'exists'
 
@@ -1141,10 +1145,10 @@ When the data cannot identify the curve
 
 Be aware, though, that the truncated NPMLE is a delicate object: on some data it does not exist
 (the likelihood only approaches its supremum on the boundary) or is not unique -- the data simply
-do not pin down a unique curve. Which applies is a property of the data, and SurPyval decides it
-before the EM runs and warns rather than silently returning a meaningless curve:
+do not pin down a unique curve. Which applies is a property of the data. Where there is no best
+curve, SurPyval refuses the data and says why. Otherwise the model says what is known:
 
-- ``npmle`` is ``'exists'``, ``'not unique'`` (with a warning: some probability is left free, so many curves fit equally well), ``'does not exist'`` (with a warning that the estimate is not identifiable) or ``'undetermined'`` (windows truncated on both sides together with censoring, where the structure alone does not decide);
+- ``npmle`` is ``'exists'`` (there is a best curve, and none near it is as likely), ``'not unique'`` (many curves fit equally well, and this is one of them: a warning says so, and where the curve is free) or ``'undetermined'`` (one of the two is not settled, and a warning says why: it happens mostly with units truncated on both sides, some of them censored);
 - ``degenerate`` is set, with a warning, if the survival estimate collapses (for example all probability mass escaping below every entry time);
 - ``exploitable_mass`` is the share of the fitted mass in pieces where mass never lowers the likelihood: some item could have failed there, and every item whose truncation window covers the piece could have too. It is a diagnostic; its size depends on how far the EM got, so the warnings follow ``npmle``;
 - ``converged`` is ``False`` if the EM ran out of iterations (with a warning saying so, unless one of the more specific warnings above was raised instead).
@@ -1159,13 +1163,11 @@ six items are left censored and every item has a different entry time:
     x_ni = [2, 3, 4, 5, 6, 7]
     c_ni = [-1, 0, 0, -1, 0, 0]
 
-    with warnings.catch_warnings(record=True) as caught:
-        warnings.simplefilter('always')
-        bad = TB.fit(x=x_ni, c=c_ni, tl=np.linspace(0.1, 1.0, 6),
-                     turnbull_estimator='Kaplan-Meier')
-    print(caught[0].message.args[0].split(' (')[0] + ' ...')
-    print('npmle:', bad.npmle, ' converged:', bad.converged)
-    print('sf:', bad.sf([2, 4, 6]).round(4))
+    try:
+        TB.fit(x=x_ni, c=c_ni, tl=np.linspace(0.1, 1.0, 6))
+    except ValueError as error:
+        refusal = str(error)
+        print(refusal)
 
     good = TB.fit(x=x_ni, c=c_ni, tl=0.5, turnbull_estimator='Kaplan-Meier')
     print('common entry time, sf:', good.sf([2, 4, 6]).round(4))
@@ -1173,20 +1175,46 @@ six items are left censored and every item has a different entry time:
 The first left censored item could have failed in (0.1, 0.28], before anyone else entered, and
 nobody who had entered by 0.28 is known to have survived it. Pushing the hazard there towards one
 raises that item's likelihood and costs the others nothing (their likelihoods are conditional on
-their own entry), so the likelihood has no maximum: nearly all of the mass has been pushed there and
-the survival curve has collapsed. Raising ``max_iter`` would not help. With a common entry time the
+their own entry), so the likelihood has no maximum: a search would push nearly all of the mass there,
+and the curve would collapse. With a common entry time the
 same data fit without complaint. Treat any Turnbull estimate that came with a warning with suspicion.
 Data that do identify the curve, such as exact failures with right truncation or with staggered
-entry (unless everyone at risk at some time fails before the next item enters), fit without the
-warning; the section *What the data cannot tell you* of :doc:`Non-Parametric Estimation` gives the
+entry (unless everyone at risk at some time fails before the next item enters), are not refused;
+the section *What the data cannot tell you* of :doc:`Non-Parametric Estimation` gives the
 conditions and where they come from.
+
+With late entry the data can also fix only how some parts of the curve compare. Below, 55 items were
+watched from the start, 82 from 4 and 68 from 7.5:
+
+.. jupyter-execute::
+
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter('always')
+        free = TB.fit(
+            x=[12.5, 12.5, [4, 6.5], 6.5, [7.5, 8.5], 8.5],
+            c=[-1, 1, 2, 1, 2, 1],
+            n=[50, 5, 12, 70, 12, 56],
+            tl=[0, 0, 4, 4, 7.5, 7.5],
+            turnbull_estimator='Kaplan-Meier',
+        )
+    print(free.npmle)
+    print(caught[0].message)
+
+They say that 5 of 55 outlive 12.5, that 70 of 82 of those alive at 4 outlive 6.5, and that 56 of 68 of
+those alive at 7.5 outlive 8.5. Nothing says how many are alive at 4 or at 7.5. So these three shares can
+be read off the curve, and its values at 4, 6.5, 7.5 and 8.5 cannot. A probability plot
+(``how='MPP', heuristic='Turnbull'``) uses every value, so it refuses such data. A maximum likelihood fit
+needs no such curve.
 
 .. jupyter-execute::
     :hide-code:
     :hide-output:
 
+    assert free.npmle == 'not unique' and '4, 6.5, 7.5 and 8.5' in str(caught[0].message)
+    _s = free.sf([4, 6.5, 7.5, 8.5, 12.5])
+    assert np.allclose([_s[4], _s[1] / _s[0], _s[3] / _s[2]], [5 / 55, 70 / 82, 56 / 68], atol=1e-3)
     assert np.isclose(np.linspace(0.1, 1.0, 6)[1], 0.28)
-    assert bad.npmle == 'does not exist' and bad.sf(2) < 0.01
+    assert 'has no maximum' in refusal
     with warnings.catch_warnings():
         warnings.simplefilter('error')
         TB.fit(x=x_ni, c=c_ni, tl=0.5, turnbull_estimator='Kaplan-Meier')

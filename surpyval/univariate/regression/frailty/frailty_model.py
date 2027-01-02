@@ -50,10 +50,17 @@ from surpyval.univariate.information_criteria import (
 from surpyval.utils import is_missing_event
 from surpyval.utils.covariance_state import says_its_state
 from surpyval.utils.covariates import loaded_coefficient_names
-from surpyval.utils.linalg import no_wald_at_an_end, standard_errors_of
+from surpyval.utils.linalg import (
+    no_wald_at_an_end,
+    param_name,
+    standard_errors_of,
+    warn_wald_undefined,
+)
 from surpyval.utils.no_maximum import (
     edge_line,
     maximum_entry,
+    maximum_line,
+    restored_gap,
     restored_maximum,
 )
 from surpyval.utils.shapes import (
@@ -93,6 +100,11 @@ from ..regression_data import (
 from . import _frailty_bounds
 from ._curve_bounds import CurveBoundsMixin
 from ._entry_interval import ENTRY_SELECTS
+from ._ordinary_peak import (
+    NO_INTERVAL,
+    local_line,
+    refuse_likelihood_ratio,
+)
 from .families import (
     LAPLACE_FAMILIES,
     frailty_cv2,
@@ -163,6 +175,9 @@ class _SharedFrailty(
         # (``surpyval.utils.no_maximum``), as its warnings say; "unknown"
         # for a model restored from a dict saved without it.
         self.maximum: str = "unknown"
+        # The most that the log-likelihood can be above the fit's anywhere,
+        # where that is proven
+        self.maximum_gap: float | None = None
         # The coefficients found running off, by name, where the fit found
         # those alone
         self._ran_off: frozenset = frozenset()
@@ -599,6 +614,13 @@ class _SharedFrailty(
         est = self._param_vector()[idx]
         if name == "theta" and self._at_edge:
             # (no detectable frailty)
+            if self.maximum == "local maximum":
+                warn_wald_undefined(
+                    param_name(name),
+                    "its estimate, 0, is the end of its range",
+                    advice=NO_INTERVAL,
+                )
+                return np.full(2 if bound == "two-sided" else 1, np.nan)
             return no_wald_at_an_end(name, bound)
         se = float(_standard_error(cov[idx, idx]))
         positive = name == "theta" or (
@@ -993,7 +1015,9 @@ class FrailtyModel(CurveBoundsMixin, _SharedFrailty):
 
     def _ways_without_wald(self, name: str, given: dict) -> str:
         """The likelihood-ratio bound (``utils.wald_maximum``), where the
-        model has its data."""
+        model has its data, and is not at a local maximum."""
+        if self.maximum == "local maximum":
+            return ""
         kept = getattr(self, "_fit_data", None) is not None
         return "method='lr'" if kept else ""
 
@@ -1027,6 +1051,8 @@ class FrailtyModel(CurveBoundsMixin, _SharedFrailty):
           detectable frailty), the bound is that edge. A side that cannot
           be found is ``nan``, with a warning. It needs the data the model
           was fitted to, which a model restored from a dict does not keep.
+          Refused of a fit at a local maximum (``model.maximum``): a
+          likelihood ratio is taken from the highest point.
         - ``"bootstrap"`` and ``"bca"`` -- the percentile and BCa intervals
           of the cluster bootstrap (``n_boot`` refits, seeded by
           ``random_state``): the groups drawn with replacement, each with
@@ -1161,6 +1187,7 @@ class FrailtyModel(CurveBoundsMixin, _SharedFrailty):
         from .._likelihood_ratio import LikelihoodRegion
         from .frailty_fitter import FrailtyFitter
 
+        refuse_likelihood_ratio(self)
         data = self._fit_data
         if data is None:
             raise ValueError(
@@ -1290,7 +1317,9 @@ class FrailtyModel(CurveBoundsMixin, _SharedFrailty):
             + "\n"
             + block("frailty")
         )
-        return out + self._edge_printout()
+        if self.maximum == "local maximum":
+            out += local_line(self)
+        return out + maximum_line(self) + self._edge_printout()
 
     # -- serialisation -----------------------------------------------------
 
@@ -1314,7 +1343,7 @@ class FrailtyModel(CurveBoundsMixin, _SharedFrailty):
             "n_events_weighted": float(self.n_events_weighted),
             "n_obs_weighted": float(self.n_obs_weighted),
             "_neg_ll": to_native(self._neg_ll),
-            **maximum_entry(self.maximum),
+            **maximum_entry(self.maximum, self.maximum_gap),
         }
         if self._covariance is not None:
             out["covariance"] = np.asarray(self._covariance, float).tolist()
@@ -1375,6 +1404,7 @@ class FrailtyModel(CurveBoundsMixin, _SharedFrailty):
         out.n_obs_weighted = float(model_dict.get("n_obs_weighted", out.n_obs))
         out._neg_ll = float(model_dict.get("_neg_ll", 0.0))
         out.maximum = restored_maximum(model_dict)
+        out.maximum_gap = restored_gap(model_dict)
         if "covariance" in model_dict:
             out._covariance = np.array(model_dict["covariance"], dtype=float)
         selects = model_dict.get("entry_selects")

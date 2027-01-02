@@ -10,19 +10,21 @@ family supplies only its optimiser strategy and covariate-link object
 separate: its life-model parameter juggling does not fit this shape.
 """
 
+import contextlib
 import copy
 import functools
 import warnings
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Sequence
 from typing import TYPE_CHECKING, Any, NamedTuple
 
-import autograd.numpy as np
 import numpy as onp
 import numpy.typing as npt
 from autograd import elementwise_grad, jacobian
 from autograd.differential_operators import make_vjp
+from autograd.tracer import isbox
 from scipy.optimize import OptimizeResult, minimize
 
+import surpyval.utils.boxed_numpy as np
 from surpyval.univariate.parametric.fitters import (
     Gradient,
     bounds_convert,
@@ -30,12 +32,23 @@ from surpyval.univariate.parametric.fitters import (
     minimize_with_gradient,
     preconditioned_bfgs,
 )
+from surpyval.univariate.parametric.fitters._truncated_maximum import (
+    best_limit,
+    runs_off,
+)
 from surpyval.univariate.parametric.fitters.concave import (
+    family_of,
     flat_of,
     in_the_set,
     prove_in,
     regression_coordinates,
     spline_coordinates,
+)
+from surpyval.univariate.parametric.fitters.direct_shape import DIRECT
+from surpyval.univariate.parametric.fitters.gamma_proof import (
+    AT_A_REGRESSION,
+    Lives,
+    regression_gap,
 )
 from surpyval.univariate.parametric.fitters.runaway import (  # noqa: F401
     LOG_MAX,
@@ -51,13 +64,15 @@ from surpyval.utils import (
     check_covariate_rows,
     finite_covariate_mask,
 )
-from surpyval.utils.aliases import canonical_name
+from surpyval.utils.aliases import is_own
 from surpyval.utils.covariates import (
     coefficient_floor,
     coefficient_names,
+    in_age_units,
 )
 from surpyval.utils.fitter_repr import FitterRepr, baseline_name
 from surpyval.utils.linalg import finite_pinv
+from surpyval.utils.maximum_check import existence
 from surpyval.utils.maximum_proof import PROVEN_WITHIN
 from surpyval.utils.no_maximum import (
     PASSED_CHECKS,
@@ -74,10 +89,13 @@ from surpyval.utils.no_maximum import (
 )
 from surpyval.utils.numeric import solve_bracketed
 from surpyval.utils.rng import as_generator
+from surpyval.utils.rows_as_read import known_to_have_failed
+from surpyval.utils.silent_rows import telling
 from surpyval.utils.surpyval_data import SurpyvalData
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 from surpyval.utils.weights import as_weighted
 
+from . import _direct_logistic, _direct_weibull
 from ._aliasing import (
     Rows,
     aliased_columns,
@@ -85,33 +103,77 @@ from ._aliasing import (
     fit_columns,
     warn_aliased,
 )
-from ._baseline_profile import filled_derivatives, to_log, walk_profile
+from ._baseline_profile import (
+    filled_derivatives,
+    profile_point,
+    to_log,
+    walk_profile,
+)
 from ._count_life import is_discrete
 from ._covariate_link import CovariateLink
+from ._covered import (
+    best_start,
+    closes_on_one_age,
+    nothing_bounded,
+    rises_without_limit,
+)
+from ._covering import shown_to_exist
+from ._every_peak import (
+    Peaks,
+    Top,
+    goes_on,
+    held_shape_coordinates,
+    higher_place,
+    keep_other_peaks,
+    knows_the_ends,
+    only_near,
+    peaks_of,
+    to_go_on_to,
+)
 from ._far_start import (
     STARTS_INSIDE,
     FarStart,
     can_begin_below,
+    constant_hazard,
     far_start,
     inside_starts,
     is_far,
     law_of,
     without_windows,
 )
+from ._grouped_ages import grouped_coordinates, lost_quietly
 from ._likelihood import tail_is_known
+from ._log_age import name_of_ours
 from ._no_maximum import (
     COVARIATES,
     LIFE,
+    SEARCHED_TWICE,
     Answer,
     baseline_start,
+    covariates_separate,
     one_look_start,
+    own_search,
     refusal_wanted,
     refuse_level,
     refuse_no_maximum,
 )
 from ._ran_off import names_of
+from ._rare_groups import (
+    Better,
+    RareGroups,
+    as_failures_become_rare,
+    better_answer,
+    log_likelihood_with_care,
+)
 from ._robust import note_source_rows
 from ._second_peak import HIGHER, higher_peak, in_logs, is_truncated
+from ._user_bounds import (
+    best_within,
+    near_a_limit,
+    off_the_limits,
+    run_off_still,
+    warn_on_its_bounds,
+)
 from .kinds import (
     ACCELERATED_FAILURE_TIME,
     PROPORTIONAL_HAZARD,
@@ -187,8 +249,9 @@ def split_log_linear(
     parameters (the first ``fitter.k_dist`` of ``params``) and the
     multiplier ``fitter._phi(Z, *coefficients)`` for ``Z`` read as rows.
     The parameters stay autograd values, so the likelihood built from
-    them can be differentiated."""
-    x = np.atleast_1d(np.asarray(x, dtype=float))
+    them can be differentiated; and so do ages that are one, for the slope
+    in them (``parametric._since_entry``)."""
+    x = np.atleast_1d(x if isbox(x) else np.asarray(x, dtype=float))
     Z = np.atleast_2d(np.asarray(Z, dtype=float))
     k = fitter.k_dist
     return x, params[:k], fitter._phi(Z, *params[k:])
@@ -203,9 +266,12 @@ def make_objective(
 
     A ``functools.partial`` of a module-level function rather than a
     closure, so the accelerated life model, which keeps it as ``fun``,
-    pickles (#573).
+    pickles (#573). The rows that say nothing about the life are left out
+    (``utils.silent_rows``).
     """
-    return functools.partial(_objective, fitter, data, inv_trans, const)
+    return functools.partial(
+        _objective, fitter, telling(data, fitter), inv_trans, const
+    )
 
 
 def _objective(
@@ -477,17 +543,11 @@ class HazardIdentitiesMixin:
 
 def origin_entry(kind: str | None, dist: Any) -> Any:
     """The :data:`ORIGIN_MAPS` entry of ``kind`` with the built-in
-    distribution ``dist``, or ``None``. A ``CustomDistribution`` has none,
-    whatever its name: the maps read the built-in's parameters in the
+    distribution ``dist``, or ``None``. A distribution of the user's own has
+    none, whatever its name: the maps read the built-in's parameters in the
     built-in's order, which a custom one named ``"Gompertz"`` (H = nu
     (e^{bx} - 1), parameters ``nu, b``) does not share."""
-    from surpyval.univariate.parametric.distributions.custom_distribution import (  # noqa: E501
-        CustomDistribution,
-    )
-
-    if isinstance(dist, CustomDistribution):
-        return None
-    return ORIGIN_MAPS.get((kind or "", canonical_name(dist) or ""))
+    return ORIGIN_MAPS.get((kind or "", name_of_ours(dist)))
 
 
 def _ph_weibull(p: Any, s: Any) -> list:
@@ -598,18 +658,22 @@ def _runaway_clause(
     baseline: "tuple[str, ...]",
     dist: str,
     at_means: "tuple[str, ...]" = (),
+    survivors: bool = True,
 ) -> "tuple[str, str]":
     """``(what, advice)`` for the refusal of :meth:`Centring.finish`: the
     coefficients (their numbers) and the baseline's parameters (their
     names, #714) the search found running off. Those of ``at_means``
     (parameters the move to Z = 0 shifts) are said to run on at the
     covariate means, where the search ran: the model reports them at
-    Z = 0, where they may not (#777)."""
+    Z = 0, where they may not (#777). ``survivors``:
+    :func:`has_survivors`."""
     parts, advice = [], []
     if runaway:
+        why = " (a covariate that separates the events from the survivors)"
         parts.append(
-            "coefficient(s) {} grow without bound (a covariate that "
-            "separates the events from the survivors)".format(runaway)
+            "coefficient(s) {} grow without bound{}".format(
+                runaway, why if survivors else ""
+            )
         )
         advice.append("remove or coarsen the covariate")
     dist = dist or "distribution"
@@ -748,6 +812,10 @@ class Centring:
     #: The data as given (uncentred covariates), which the fitted model
     #: keeps; set by :func:`prepare_regression_fit`.
     raw: "SurpyvalData | None" = None
+    #: The units, where ``raw`` holds stretches of their lives.
+    units: "SurpyvalData | None" = None
+    #: Whether ``e^(beta'Z)`` multiplies the odds (:meth:`_odds_are_lost`).
+    odds: bool = False
 
     def __init__(
         self,
@@ -793,7 +861,9 @@ class Centring:
         mean = covariate_center(Z, n)
         if not np.all(np.isfinite(mean)) or not np.any(mean):
             return None
-        return cls(mean, fitter.k_dist, move, moved)
+        planned = cls(mean, fitter.k_dist, move, moved)
+        planned.odds = kind == PROPORTIONAL_ODDS
+        return planned
 
     @property
     def maps_back(self) -> bool:
@@ -815,6 +885,18 @@ class Centring:
         """The parameters with the baseline at Z = 0 moved to the centre."""
         return self._shifted(params, -1.0)
 
+    def _odds_are_lost(self, params: npt.NDArray) -> bool:
+        """Whether ``e^(beta'Z)`` is outside the normal range of a double at
+        some row of the data as given, for a model that multiplies the odds
+        by it. Such a baseline is not reported at ``Z = 0``: its functions
+        take ``e^(beta'Z)`` from its log there, and not all that is made of
+        them does (the draws of some baselines, the bounds)."""
+        if not self.odds or self.raw is None:
+            return False
+        limits = np.finfo(float)
+        phi = np.exp(np.dot(self.raw.Z, params[self.k_dist :]))
+        return not np.all((phi >= limits.tiny) & (phi <= limits.max))
+
     def finish(
         self,
         params_c: npt.NDArray,
@@ -826,6 +908,8 @@ class Centring:
         baseline: "tuple[str, ...]" = (),
         names: "tuple[str, ...]" = (),
         verified: bool = True,
+        ours: bool = True,
+        told: bool = False,
     ) -> "tuple[npt.NDArray, npt.NDArray, npt.NDArray | None]":
         """``(params, center, jacobian)`` of the fitted model.
 
@@ -843,7 +927,13 @@ class Centring:
         where it found any: the refusal then says that there is no finite
         maximum (:class:`NoFiniteMaximumError`; #634, #714), not to move
         the covariates. ``verified`` says whether the search reached a
-        maximum at all: where it did not, the refusal says that first.
+        maximum at all: where it did not, the refusal says that first. Of a
+        model of the user's own (not ``ours``) nothing is proven, and that
+        its search ran off is a plain ``ValueError``. With ``told`` the
+        caller warns of what the search saw: a fit that ran off, whose moved
+        parameters are in their range and give a likelihood, is then given
+        and not refused, though they have not every digit of it (a scale of
+        1e-15 has none of its location's rounding).
 
         The refusal names the baseline's parameters by ``names`` (the
         family's, in order). It quotes them where the fit ran, at the
@@ -857,6 +947,7 @@ class Centring:
         k = self.k_dist
         names = tuple(names) or tuple(f"parameter {i}" for i in range(k))
         reason = ""
+        kept = told and ours and bool(runaway or baseline)
         with np.errstate(all="ignore"):
             params_0 = np.asarray(self.to_origin(params_c), dtype=float)
             out = [
@@ -864,9 +955,13 @@ class Centring:
                 for i, (value, (lower, upper)) in enumerate(
                     zip(params_0, bounds)
                 )
+                # (a coefficient can be at a limit that was given)
                 if not np.isfinite(value)
-                or (lower is not None and not value > lower)
-                or (upper is not None and not value < upper)
+                or (i < k or value not in (lower, upper))
+                and (
+                    (lower is not None and not value > lower)
+                    or (upper is not None and not value < upper)
+                )
             ]
             if out:
                 reason = (
@@ -878,9 +973,17 @@ class Centring:
                 )
             else:
                 ll_0 = float(raw_neg_ll(*params_0))
-                if not (
+                # (a fit that ran off is told as that, and has no values)
+                lost = not (runaway or baseline) and self._odds_are_lost(
+                    params_0
+                )
+                if lost or not (
                     np.isfinite(ll_0)
-                    and abs(ll_0 - neg_ll_c) <= 1e-8 * max(1.0, abs(neg_ll_c))
+                    and (
+                        kept
+                        or abs(ll_0 - neg_ll_c)
+                        <= 1e-8 * max(1.0, abs(neg_ll_c))
+                    )
                 ):
                     reason = (
                         "its parameters, {}, do not reproduce the fit's "
@@ -927,9 +1030,13 @@ class Centring:
             # What the fit says where the point that its search stopped at
             # can be moved there: how far it runs hangs on the processor
             what, advice = _runaway_clause(
-                runaway, baseline, dist_name, at_means
+                runaway,
+                baseline,
+                dist_name,
+                at_means,
+                has_survivors(self.raw if self.units is None else self.units),
             )
-            raise NoFiniteMaximumError(
+            raise (NoFiniteMaximumError if ours else ValueError)(
                 f"No finite maximum: the search found the likelihood "
                 f"increasing as {what}. {where} Fit with center=True to have "
                 "the model at the covariate means, with a warning saying so, "
@@ -1122,6 +1229,35 @@ def check_baseline_support(fitter: Any, data: SurpyvalData) -> None:
         check(data, every_row=True)
 
 
+def regression_rows(
+    fitter: Any,
+    x: npt.ArrayLike,
+    Z: npt.ArrayLike,
+    c: "npt.ArrayLike | None",
+    n: "npt.ArrayLike | None",
+    t: "npt.ArrayLike | None",
+    w: "npt.ArrayLike | float | None",
+) -> SurpyvalData:
+    """The rows of a fit with their covariates, in their one order, those
+    with a missing covariate left out (with a warning)."""
+    data = SurpyvalData(x, c, n, t, group_and_sort=False, w=w)
+    # A one-dimensional Z is a single covariate (one value per row), as
+    # the Cox, accelerated-life and other fitters already read it.
+    Z_in = Z if hasattr(Z, "ndim") else np.asarray(Z)
+    if getattr(Z_in, "ndim", 2) == 1:
+        Z = np.asarray(Z_in).reshape(-1, 1)
+    rows_given, Z_given = len(data), Z
+    data, Z = drop_nonfinite_covariates(data, Z)
+    order = canonical_order(data, Z)
+    if np.any(order != np.arange(order.size)):
+        data, Z = data[order], Z[order]
+    data.add_covariates(Z)
+    note_source_rows(data, rows_given, Z_given, order)
+    # After the rows with a missing covariate are dropped (principle 3)
+    check_baseline_support(fitter, data)
+    return data
+
+
 def prepare_regression_fit(
     fitter: Any,
     x: npt.ArrayLike,
@@ -1138,6 +1274,7 @@ def prepare_regression_fit(
     center: bool = False,
     w: "npt.ArrayLike | float | None" = None,
     absorbs: "Callable[[SurpyvalData, dict], bool] | None" = None,
+    solved: bool = False,
 ) -> tuple[SurpyvalData, tuple]:
     """Common head of every parametric-regression ``fit``.
 
@@ -1157,23 +1294,11 @@ def prepare_regression_fit(
 
     ``absorbs(data, fixed)`` says, for a family that needs it, whether the
     baseline takes in a constant among the covariates
-    (:func:`alias_coefficients`).
+    (:func:`alias_coefficients`). With ``solved`` the fit is that of the
+    likelihood alone, and is worked out here where it needs no search
+    (:func:`_without_a_search`): ``data._direct``, which is then the start.
     """
-    data = SurpyvalData(x, c, n, t, group_and_sort=False, w=w)
-    # A one-dimensional Z is a single covariate (one value per row), as
-    # the Cox, accelerated-life and other fitters already read it.
-    Z_in = Z if hasattr(Z, "ndim") else np.asarray(Z)
-    if getattr(Z_in, "ndim", 2) == 1:
-        Z = np.asarray(Z_in).reshape(-1, 1)
-    rows_given, Z_given = len(data), Z
-    data, Z = drop_nonfinite_covariates(data, Z)
-    order = canonical_order(data, Z)
-    if np.any(order != np.arange(order.size)):
-        data, Z = data[order], Z[order]
-    data.add_covariates(Z)
-    note_source_rows(data, rows_given, Z_given, order)
-    # After the rows with a missing covariate are dropped (principle 3)
-    check_baseline_support(fitter, data)
+    data = regression_rows(fitter, x, Z, c, n, t, w)
 
     fixed = {} if fixed is None else fixed
     Z_data = np.asarray(data.Z)
@@ -1220,7 +1345,7 @@ def prepare_regression_fit(
             names = sorted(pmap, key=pmap.__getitem__)
             found = one_look_start(
                 kind,
-                canonical_name(fitter.dist) or "",
+                name_of_ours(fitter.dist),
                 data,
                 np.asarray(data.Z, dtype=float),
                 [j for j, name in enumerate(names) if name not in fixed],
@@ -1230,7 +1355,7 @@ def prepare_regression_fit(
         if (
             kind is not None
             and not fixed
-            and canonical_name(fitter.dist) in STARTS_INSIDE
+            and name_of_ours(fitter.dist) in STARTS_INSIDE
         ):
             inside = inside_starts(kind, fitter.dist, data)
             if inside:
@@ -1245,7 +1370,9 @@ def prepare_regression_fit(
             # (a family that is not checked starts as its baseline fits,
             # but for a baseline held where its own fit has it free)
             wanted = refuse and not (kind is None and free)
-            ps = baseline_start(fitter.dist, data, wanted, fixed).params
+            base = baseline_start(fitter.dist, data, wanted, fixed)
+        ps = base.params
+        data._guessed = getattr(base, "_guessed", False)
         if callable(phi_init):
             init_phi = phi_init(Z_data)
         else:
@@ -1268,7 +1395,8 @@ def prepare_regression_fit(
     check_fixed_and_init(fixed, init, param_map)
     answer, refuse = Answer(), refusal_wanted()
     if refuse:
-        answer = refuse_no_maximum(
+        asked = functools.partial(
+            refuse_no_maximum,
             fitter,
             kind,
             raw,
@@ -1278,11 +1406,39 @@ def prepare_regression_fit(
             per_column,
             covariate_center(Z_data, raw.n) if center else None,
         )
+        if nothing_bounded(phi_bounds, Z_data):
+            answer = asked()
+        else:
+            # (what runs off along a coefficient has no limit to stop at, so
+            # no refusal. That there is a maximum without limits does not
+            # prove one between them, but then a search that seems to run off
+            # is not believed, and the fit is "unverified")
+            with contextlib.suppress(NoFiniteMaximumError):
+                answer = Answer(exists=asked().exists)
     data._answer = answer
 
+    transform, inv_trans, const, fixed_idx, not_fixed = bounds_convert(
+        data.x, bounds, fixed, param_map
+    )
+    data._direct = direct = (
+        _without_a_search(
+            kind or "",
+            fitter,
+            data,
+            fixed,
+            (transform, inv_trans, const),
+            free_parameters(fitter, fixed, pmap),
+        )
+        if solved and nothing_bounded(phi_bounds, Z_data)
+        else None
+    )
     user_init = init is not None and len(np.atleast_1d(init)) > 0
     if not user_init:
-        init = default_init()
+        init = (
+            default_init()
+            if direct is None
+            else inv_trans(const(direct.res.x))
+        )
     elif centring is None or not centring.maps_back:
         init = np.array(init)
     else:
@@ -1291,9 +1447,10 @@ def prepare_regression_fit(
         with np.errstate(all="ignore"):
             init = centring.from_origin(np.asarray(init, dtype=float))
 
-    transform, inv_trans, const, fixed_idx, not_fixed = bounds_convert(
-        data.x, bounds, fixed, param_map
-    )
+    # (a start on a limit, as a bootstrap's refits have, is where the search
+    # cannot move)
+    start = np.asarray(init, dtype=float)
+    init = off_the_limits(start, bounds, fitter.k_dist, Z_data)
     with np.errstate(all="ignore"):
         init_t = transform(init)[not_fixed]
     init_t = finite_start(
@@ -1519,6 +1676,7 @@ def assemble_regression_model(
             baseline,
             tuple(getattr(fitter, "parameter_names", ())[: centring.k_dist]),
             verified,
+            is_own(fitter),
         )
         if J is not None:
             fit_centring = (params_c, centring.center, J)
@@ -1557,6 +1715,7 @@ def assemble_regression_model(
     model.dist_params = np.array(params_arr[: fitter.k_dist])
     model.phi_params = np.array(params_arr[fitter.k_dist :])
     model.res = res
+    model.optimizer = getattr(res, "optimizer", None)
     model._neg_ll = float(res.fun) if neg_ll is None else neg_ll
     model.fixed = {k: v for k, v in fixed.items() if k not in aliased}
     model.k_dist = fitter.k_dist
@@ -1642,9 +1801,7 @@ def optimise_ph(
                 fun, x0, (), jac, method="TNC", options={"maxfun": 1000}
             )
         else:
-            res = minimize(
-                fun, init_t, method="Nelder-Mead", options={"maxiter": 1000}
-            )
+            res = without_slopes(fun, init_t)
 
         if not np.isfinite(res.fun) or np.isnan(res.x).any():
             continue
@@ -1667,6 +1824,38 @@ def optimise_ph(
         if not quiet:
             warn_if_not_converged(best)
     return best
+
+
+class _Endless(Exception):
+    """A search met a likelihood without end."""
+
+
+def without_slopes(fun: Callable, x0: npt.NDArray) -> Any:
+    """Nelder-Mead on ``fun`` from ``x0``, ended where ``fun`` is -inf.
+
+    Far out in a likelihood that only rises its numbers can be infinite,
+    where a truncated law has no chance left in its window. No other point is
+    then lower, and the search used to go on around that one to its last step,
+    4,000 looks at the dearest of points, for an answer that is not finite and
+    is not taken."""
+
+    def look(x: npt.NDArray) -> Any:
+        value = fun(x)
+        if np.isneginf(value):
+            raise _Endless(np.array(x, dtype=float))
+        return value
+
+    try:
+        return minimize(
+            look, x0, method="Nelder-Mead", options={"maxiter": 1000}
+        )
+    except _Endless as found:
+        return OptimizeResult(
+            x=found.args[0],
+            fun=-np.inf,
+            success=False,
+            message="The likelihood is infinite where the search went",
+        )
 
 
 def warn_if_not_converged(res: Any) -> None:
@@ -1692,9 +1881,11 @@ def warn_if_not_converged(res: Any) -> None:
 
 #: What the warning says (through :func:`warn_no_maximum`), with the
 #: coefficients' numbers.
-NO_MAXIMUM_WHAT = (
-    "the likelihood keeps increasing as coefficient(s) {} grow without "
-    "bound, so the estimate is infinite (a covariate separates the events "
+NO_MAXIMUM_RISES = (
+    "the likelihood keeps increasing as coefficient(s) {} grow without bound"
+)
+NO_MAXIMUM_WHAT = NO_MAXIMUM_RISES + (
+    ", so the estimate is infinite (a covariate separates the events "
     "from the survivors, as one level with no events does)"
 )
 NO_MAXIMUM_CONSEQUENCE = (
@@ -1715,38 +1906,104 @@ NO_MAXIMUM_BASELINE_ADVICE = (
     "data: compare the fits with other baselines (a WeibullPO whose alpha "
     "runs off tends to PO(LogLogistic), say)"
 )
+#: What it advises in place of that where a covariate is far from 0 and the
+#: data are shown to be separated: the baseline is not at fault.
+NO_MAXIMUM_SEPARATED_ADVICE = (
+    "a covariate separates the events from the survivors, as one level with "
+    "no events does, so nothing holds the baseline, which is the life at "
+    "Z = 0: " + NO_MAXIMUM_ADVICE
+)
+#: What it advises before that where a covariate is far from 0.
+NO_MAXIMUM_FAR_ADVICE = (
+    "a covariate is far from 0, and so are the data from the baseline, which "
+    "is the life at Z = 0: use fit(..., center=True), which has the baseline "
+    "at the covariate means"
+)
+
+
+def has_survivors(data: Any) -> bool:
+    """Whether any unit of ``data`` was still running at the end of its
+    watch: with none, no covariate separates the failures from the rest.
+    (``True`` where the data are not at hand.)"""
+    if data is None:
+        return True
+    # (the rows of a frailty fit have no right truncation, and so no ``t``)
+    t = getattr(data, "t", None)
+    return not np.all(known_to_have_failed(data.c, t))
+
+
+#: What it says where units that are in the data only because they failed by
+#: some age fit the best as failures become rare, with what runs off.
+_RARE = (
+    "the likelihood comes near its highest value only as failures become rare "
+    "in a group of units that are in the data because they failed by some "
+    "age; such units say nothing of the scale then, and there is no best "
+    "value of {}"
+)
+_RARE_ADVICE = (
+    "the shape is all that these data tell of that group: add units that "
+    "were watched whether they failed or not, or hold its scale (`fixed`)"
+)
 
 
 def _no_maximum_message(
-    verdict: "SearchVerdict", dist: str = "", values: "dict | None" = None
+    verdict: "SearchVerdict",
+    dist: str = "",
+    values: "dict | None" = None,
+    survivors: bool = True,
+    far: bool = False,
 ) -> "tuple[str, str]":
     """``(what, advice)`` of the "No finite maximum" warning for
     ``verdict``: its coefficients, its baseline's parameters (with their
-    ``values`` by name, where given), or both."""
+    ``values`` by name, where given), or both. ``survivors``:
+    :func:`has_survivors`; ``far``: as for :func:`say_verdict`."""
+    if verdict.reason in (_RARE, _STILL_ROSE):
+        told = (values or {}) if verdict.reason == _STILL_ROSE else {}
+        off = [
+            f"{name} ({float(told[name]):.4g})" if name in told else name
+            for name in verdict.baseline
+        ]
+        if verdict.runaway:
+            off.append(f"coefficient(s) {verdict.runaway}")
+        what = verdict.reason.format(" and ".join(off))
+        return what, (
+            _RARE_ADVICE if verdict.reason == _RARE else _LOOK_ELSEWHERE
+        )
     if not verdict.runaway and not verdict.baseline:
         # (proven from the data, and not seen by the search)
         what = "these data are proven to have none"
         return what, NO_MAXIMUM_ADVICE
-    what = NO_MAXIMUM_WHAT.format(verdict.runaway)
-    if not verdict.baseline:
+    # (The joint fits of competing risks give no data, and keep the reason: a
+    # unit that failed of another cause did survive this one.)
+    says = NO_MAXIMUM_WHAT if survivors else NO_MAXIMUM_RISES
+    what = says.format(verdict.runaway)
+    ran_off = verdict.reason == _RAN_OFF
+    if not verdict.baseline and not ran_off:
         return what, NO_MAXIMUM_ADVICE
     values = values or {}
     named = ", ".join(
         f"{name} ({float(values[name]):.4g})" if name in values else name
         for name in verdict.baseline
     )
+    if ran_off:
+        named = f"the {dist or 'distribution'} baseline's {named}"
+        if verdict.runaway:
+            coefs = f"coefficient(s) {verdict.runaway}"
+            named = f"{coefs} and {named}" if verdict.baseline else coefs
+        return _RAN_OFF.format(named), _BELOW_A_LAW_ADVICE
     one = len(verdict.baseline) == 1
     clause = NO_MAXIMUM_BASELINE_WHAT.format(
         dist or "distribution", named, "s" if one else ""
     )
+    first = f"{NO_MAXIMUM_FAR_ADVICE}; " if far else ""
     if not verdict.runaway:
         return (
             "the likelihood keeps increasing as " + clause,
-            NO_MAXIMUM_BASELINE_ADVICE,
+            first + NO_MAXIMUM_BASELINE_ADVICE,
         )
     return (
         f"{what}, and as {clause}",
-        f"{NO_MAXIMUM_ADVICE}; {NO_MAXIMUM_BASELINE_ADVICE}",
+        f"{first}{NO_MAXIMUM_ADVICE}; {NO_MAXIMUM_BASELINE_ADVICE}",
     )
 
 
@@ -1819,6 +2076,9 @@ class SearchVerdict(NamedTuple):
     #: Why an ``"unverified"`` answer is, where it is not the optimiser's
     #: own report that says so.
     reason: "str | None" = None
+    #: Whether the data prove that there is a maximum: a search that is
+    #: ``"unverified"`` is then all that fell short.
+    exists: bool = False
 
     @property
     def no_maximum(self) -> bool:
@@ -2045,6 +2305,7 @@ def judge_search(
     one_sided: "tuple[int, ...]" = (),
     baseline: "list[tuple[int, str]] | tuple" = (),
     walk: bool = True,
+    known: "dict | None" = None,
 ) -> SearchVerdict:
     """What the optimiser's answer ``res`` for the objective ``fun``, from
     ``start``, is (principles 12 and 13), without a word: a likelihood with
@@ -2078,13 +2339,149 @@ def judge_search(
     what is left to gain, with the derivatives that overflow there taken by
     differences. An answer verified here is taken the rest of the way to the
     maximum, to 1e-9 nats (1e-11 an observation), by Newton's method
-    (:func:`newton_finish`, #746)."""
+    (:func:`newton_finish`, #746). ``known`` keeps what was found to run off at
+    each point, for a caller that asks of the same one again.
+
+    Where the baseline runs off, a coefficient is named with it only if the
+    likelihood needs it to (:func:`_only_needed`)."""
+    verdict = _judged(
+        fun,
+        res,
+        coefs,
+        start,
+        n_obs,
+        verified,
+        held,
+        floor,
+        one_sided,
+        baseline,
+        walk,
+        known,
+    )
+    return _only_needed(fun, verdict, coefs, start, n_obs, floor)
+
+
+#: How far apart, in nats, the likelihood may end with a coefficient held and
+#: without, and still be said to come to the same. (A search stops up to 1e-3
+#: short of a limit that it nears as one over the square of a scale.)
+_AS_HIGH = 1e-2
+#: The most steps of a search for that.
+_HELD_STEPS = 50
+
+
+def _only_needed(
+    fun: Callable,
+    verdict: SearchVerdict,
+    coefs: "list[tuple[int, int]]",
+    start: "npt.ArrayLike | None",
+    n_obs: float,
+    floor: "float | npt.ArrayLike",
+) -> SearchVerdict:
+    """``verdict`` without the coefficients that need not run off. As a
+    baseline runs off the likelihood can go to its limit whatever a coefficient
+    is (units that all entered late, under a scale that goes to 0): its profile
+    is then level, and whether it seems to run off as well is of rounding. So
+    each, held at no effect (0: a search can begin far out on the run-off), has
+    the others searched again, and is named unless the likelihood comes to the
+    same. (Where it goes higher than the search did, it has no limit that the
+    search had reached, and where that stopped says nothing of the
+    coefficient.)
+
+    Where that is so of several, they are held together as well: one can run
+    off in the place of another (two covariates, neither of which is 0 for any
+    unit that survived), and then which of them did is of the search. If the
+    likelihood does not come to the same without them all, each that takes it
+    there without the rest of them is named; or all are, if none does."""
+    if not (verdict.no_maximum and verdict.runaway and verdict.baseline):
+        return verdict
+    at = np.asarray(verdict.res.x, dtype=float)
+    begun = np.zeros(at.size) if start is None else np.asarray(start, float)
+    unit = np.broadcast_to(np.asarray(floor, dtype=float), at.shape)
+    ended = float(verdict.res.fun)
+
+    def level(held: "list[int]") -> bool:
+        """Whether the likelihood comes to the same with ``held`` at 0."""
+        return _comes_to(fun, ended, held, begun, at, n_obs, unit)
+
+    ran = [(pos, k) for pos, k in coefs if k in verdict.runaway]
+    spare = [pos for pos, _ in ran if level([pos])]
+    if len(spare) > 1 and not level(spare):
+        carry = [pos for pos in spare if level([q for q in spare if q != pos])]
+        spare = [pos for pos in spare if carry and pos not in carry]
+    return verdict._replace(runaway=[k for pos, k in ran if pos not in spare])
+
+
+def _comes_to(
+    fun: Callable,
+    ended: float,
+    still: "list[int]",
+    begun: npt.NDArray,
+    at: npt.NDArray,
+    n_obs: float,
+    unit: npt.NDArray,
+) -> bool:
+    """Whether the least of ``fun`` with the positions ``still`` held at 0 is
+    ``ended``, to ``_AS_HIGH``: as a search from ``at`` finds, where it ended,
+    or, if that comes to no such place, one from ``begun``. Each has
+    ``_HELD_STEPS``: where a coefficient need not run off, the likelihood is
+    level in it, and the search has next to nowhere to go; one that has not
+    got there by then is taken not to."""
+    free = np.setdiff1d(np.arange(at.size), still)
+
+    def of_the_rest(v: Any) -> Any:
+        whole: list = [0.0] * at.size
+        for k, j in enumerate(free):
+            whole[j] = v[k]
+        return fun(np.array(whole))
+
+    for place in (at, begun):
+        with (
+            np.errstate(all="ignore"),
+            ignoring_warnings(message="Output seems independent"),
+        ):
+            try:
+                found = preconditioned_bfgs(
+                    of_the_rest,
+                    place[free],
+                    (),
+                    Gradient(of_the_rest),
+                    options={"maxiter": _HELD_STEPS},
+                    floor=unit[free],
+                    obj_scale=n_obs,
+                )
+            except (TypeError, ValueError, ArithmeticError):
+                continue
+        if not np.isfinite(found.fun):
+            continue
+        if float(found.fun) <= ended + _AS_HIGH:
+            # (there, or higher than the likelihood was: then it had not
+            # reached its limit)
+            return bool(float(found.fun) >= ended - _AS_HIGH)
+    return False
+
+
+def _judged(
+    fun: Callable,
+    res: Any,
+    coefs: "list[tuple[int, int]]",
+    start: "npt.ArrayLike | None" = None,
+    n_obs: float = 1.0,
+    verified: "bool | None" = None,
+    held: "tuple[int, ...]" = (),
+    floor: "float | npt.ArrayLike" = 1.0,
+    one_sided: "tuple[int, ...]" = (),
+    baseline: "list[tuple[int, str]] | tuple" = (),
+    walk: bool = True,
+    known: "dict | None" = None,
+) -> SearchVerdict:
+    """:func:`judge_search`, with all that seems to run off."""
     if not (np.isfinite(res.fun) and np.all(np.isfinite(res.x))):
         # No answer to judge (``require_finite_fit`` refuses it)
         return SearchVerdict(res, "unverified", None, [])
     positions = [pos for pos, _ in coefs] + [pos for pos, _ in baseline]
     unit = np.broadcast_to(np.asarray(floor, dtype=float), np.shape(res.x))
 
+    known = {} if known is None else known
     # What seemed to run off from where a search stopped on its way up,
     # which says nothing of what is ahead (``at_rest``): the point, the
     # positions, and the names
@@ -2097,9 +2494,15 @@ def judge_search(
         )
 
     def running_off(res: Any, derivatives: Any) -> "SearchVerdict | None":
-        runaway = runaways_in_units(
-            fun, res.x, positions, start, derivatives, floor, one_sided
+        asked = [res.x, start, *(derivatives or ())]
+        point = tuple(
+            None if v is None else np.asarray(v).tobytes() for v in asked
         )
+        if point not in known:
+            known[point] = runaways_in_units(
+                fun, res.x, positions, start, derivatives, floor, one_sided
+            )
+        runaway = known[point]
         if not runaway:
             return None
         numbers = [coefs[k][1] for k in runaway if k < len(coefs)]
@@ -2174,7 +2577,18 @@ def judge_search(
                         one_sided,
                     )
                     if not verified:
+                        on_the_way.clear()
                         off = running_off(res, derivatives)
+                        if off is None and on_the_way:
+                            # (and what seems to only where it ended: which
+                            # of a shape and the coefficient on one ridge with
+                            # it shows at a point is of rounding)
+                            js, numbers, names = (
+                                type(one)(dict.fromkeys([*one, *other]))
+                                for one, other in zip(
+                                    (js, numbers, names), on_the_way[1:]
+                                )
+                            )
                     out = out_by(js, np.asarray(res.x), begun)
                     if (
                         off is None
@@ -2255,6 +2669,33 @@ def inside_and_known(
     return inside
 
 
+def _gamma_lives(
+    kind: str, fitter: Any, data: SurpyvalData
+) -> "Callable[[npt.NDArray, dict], Lives | None] | None":
+    """The lives of a Gamma accelerated failure time regression at its
+    parameters, for :func:`prove_verdict`; ``None`` for any other."""
+    if (kind, family_of(fitter.dist)) != (
+        "Accelerated Failure Time",
+        "Gamma_",
+    ):
+        return None
+    Z = np.asarray(data.Z, dtype=float)
+
+    def lives(params: npt.NDArray, held: dict) -> "Lives | None":
+        if min(held, default=2) < 2:
+            return None
+        shape, rate = params[:2]
+        # (a coefficient held adds what is known to each row)
+        kept = [j for j in range(Z.shape[1]) if 2 + j not in held]
+        known = [i - 2 for i in held]
+        design = np.column_stack([np.ones(len(Z)), Z[:, kept]])
+        c = np.concatenate([[np.log(rate / shape)], params[2:][kept]])
+        shift = Z[:, known] @ params[2:][known] if held else None
+        return Lives(float(shape), design, c, shift)
+
+    return lives
+
+
 def _log_linear_coordinates(
     kind: str,
     fitter: Any,
@@ -2269,9 +2710,13 @@ def _log_linear_coordinates(
     dist = fitter.dist
     if type(dist) is SplineBaseline:
         return spline_coordinates(dist.knots, dist.scale, data, params, held)
-    return regression_coordinates(
-        kind, dist, data, params.size - fitter.k_dist, held
-    )
+    k_coef = params.size - fitter.k_dist
+    known = regression_coordinates(kind, dist, data, k_coef, held)
+    if known is None:
+        known = grouped_coordinates(kind, dist, data, k_coef, held)
+    if known is None:
+        known = held_shape_coordinates(kind, fitter, data, k_coef, held)
+    return known
 
 
 #: What is said of an answer at which a row's probability is not known.
@@ -2324,6 +2769,8 @@ def prove_verdict(
     data: SurpyvalData,
     maps: "tuple[Callable, Callable]",
     free: "list[int]",
+    quiet: bool = False,
+    lives_of: "Callable[[npt.NDArray, dict], Lives | None] | None" = None,
 ) -> SearchVerdict:
     """``verdict``, with its answer proven to be the maximum of the
     likelihood, over every parameter value there is, where the likelihood of
@@ -2338,12 +2785,18 @@ def prove_verdict(
     more than 1e-6 short is taken there by Newton's method, whatever the
     search said of it, and one without a proof is ``"unverified"`` where it
     passed the checks. A bootstrap's refit that passes them is left at
-    that: only its estimates are used. Where a row is so far down the lower
-    tail that its probability is not known, nothing is proven, and the
-    answer has passed no check worth the name: ``"unverified"``."""
+    that: only its estimates are used. With ``quiet`` one that passed the
+    checks stays what they say where the proof is lost. ``lives_of`` gives a
+    Gamma regression's lives at its parameters and those held, for the proof
+    of a fit with too few failures for a concave likelihood
+    (``parametric.fitters.gamma_proof``), which leaves the answer where it
+    is. Where a row is so far down the lower tail that its probability is not
+    known, nothing is proven, and the answer has passed no check worth the
+    name: ``"unverified"``."""
     if verdict.reason == _LEVEL:
         # (one of many with the highest likelihood there is)
         return verdict
+    data = telling(data, fitter)
     if verdict.maximum in PASSED_CHECKS and estimates_only_active():
         return verdict
     transform, natural = maps
@@ -2356,7 +2809,19 @@ def prove_verdict(
     held = {i: params[i] for i in range(params.size) if i not in free}
     known = coordinates_of(params, held)
     if known is None or not free:
-        return verdict
+        if lives_of is None or verdict.maximum not in PASSED_CHECKS:
+            return verdict
+        lives = lives_of(params, held)
+        gap = (
+            None
+            if lives is None
+            else regression_gap(
+                data, lives, -float(verdict.res.fun), AT_A_REGRESSION
+            )
+        )
+        if gap is None:
+            return verdict
+        return verdict._replace(maximum="verified", gap=gap)
     covariance = None
     if verdict.derivatives is not None:
         with np.errstate(all="ignore"):
@@ -2374,7 +2839,7 @@ def prove_verdict(
         covariance,
     )
     if proven is None or not proven[0].holds:
-        if verdict.maximum not in PASSED_CHECKS:
+        if verdict.maximum not in PASSED_CHECKS or quiet or known.quiet:
             return verdict
         return verdict._replace(maximum="unverified", reason=UNPROVEN)
     proof, values = proven
@@ -2862,6 +3327,26 @@ def unless_level(
     )
 
 
+def _with_what_is_known(
+    assembled: "Callable[[SearchVerdict], ParametricRegressionModel]",
+    verdict: SearchVerdict,
+) -> "tuple[ParametricRegressionModel, SearchVerdict]":
+    """The model that ``assembled`` makes of ``verdict``, and the verdict,
+    put right as :func:`with_the_answer` does by what every quick proof says
+    of the data once there is a model to ask it of: a fit is never told to
+    have no finite maximum where ``model.maximum_exists`` is true (#2532)."""
+    model = assembled(verdict)
+    if not verdict.no_maximum:
+        return model, verdict
+    model.maximum = verdict.maximum
+    if not existence(model).exists:
+        return model, verdict
+    verdict = verdict._replace(
+        maximum="unverified", runaway=[], baseline=(), exists=True
+    )
+    return assembled(verdict), verdict
+
+
 def with_the_answer(
     fun: Callable,
     verdict: SearchVerdict,
@@ -2877,13 +3362,20 @@ def with_the_answer(
     family is, and the data do not settle whether one of the family is
     better (``answer.to_beat``), a fit no higher than that limit is not a
     maximum."""
+    if verdict.gap is not None:
+        # (a fit solved without a search, proven to be the maximum)
+        return verdict
     words = LIFE if hasattr(fitter, "life_model") else COVARIATES
     verdict = unless_level(fun, verdict, data, fitter.dist, words)
     answer = getattr(data, "_answer", None)
     if answer is None or verdict.reason == _LEVEL:
         return verdict
-    if answer.exists and verdict.no_maximum:
-        return verdict._replace(maximum="unverified", runaway=[], baseline=())
+    if answer.exists:
+        verdict = verdict._replace(exists=True)
+        if verdict.no_maximum:
+            return verdict._replace(
+                maximum="unverified", runaway=[], baseline=()
+            )
     limit = answer.to_beat
     if (
         limit is None
@@ -2897,20 +3389,262 @@ def with_the_answer(
     )
 
 
+#: Why a fit that is level with a limit of its baseline is not the maximum,
+#: where some parameters are better.
+_PAST_THE_BEST = (
+    "it stopped level with a law that no {} is, on the way to ever rarer "
+    "failures or an ever wider spread, and other parameters are better: the "
+    "baseline without covariates is, by {:.3g} in log-likelihood"
+)
+
+
+#: What is told of a fit that is on its way to such a law, with what runs off:
+#: it is not the best, and no more is known.
+_RAN_OFF = (
+    "the search ran off with {}, towards a limit of the family that none of "
+    "its members reaches, and the fit is no better than that limit; whether "
+    "other parameters are better is not known"
+)
+_LOOK_ELSEWHERE = (
+    "fit it again from another start (`init`), consider removing or "
+    "coarsening the covariate, or add units seen through wider windows"
+)
+#: What is told of a truncated fit whose search alone says that it ran off,
+#: with what did.
+_STILL_ROSE = (
+    "the search ran off with {}, and the likelihood of these truncated data "
+    "still rose where it stopped; whether other parameters are better is not "
+    "known"
+)
+#: What is told of a fit at a peak that such a law is above, and what to do.
+_BELOW_A_LAW = (
+    "a law that the {} baseline only tends to, and none of the family is, is "
+    "{:.3g} higher in log-likelihood"
+)
+#: The same, where the law is one of a regression, with failures that are rare
+#: without limit at some covariates and not at others.
+_BELOW_A_LAW_OF_GROUPS = (
+    "a law that the regression with the {} baseline only tends to, as "
+    "failures become rare without limit at some covariates and not at others, "
+    "is {:.3g} higher in log-likelihood"
+)
+_BELOW_A_LAW_CONSEQUENCE = (
+    "The estimates, their standard errors and their bounds are of the fit's "
+    "own peak, and these data tell hardly anything of the baseline's scale"
+)
+_BELOW_A_LAW_ADVICE = (
+    "add units that were watched whether they failed or not, or compare the "
+    "fits with other baselines"
+)
+#: How far below such a law, as a share of the size of the log-likelihood, a
+#: fit still is on its way there.
+_ON_THE_WAY = 1e-6
+
+
+def _no_bounds(bounds: "Sequence[tuple[Any, Any]]") -> bool:
+    """Whether no coefficient is kept on one side of a number."""
+    return all(low is None and high is None for low, high in bounds)
+
+
+def held_to_a_limit(
+    verdict: SearchVerdict,
+    data: SurpyvalData,
+    fitter: Any,
+    fixed: dict,
+    coefficient_bounds: "Sequence[tuple[Any, Any]]" = (),
+    groups: "Callable[[], RareGroups | None] | None" = None,
+    unverified_too: bool = False,
+) -> SearchVerdict:
+    """``verdict`` on a fit of truncated data that passed the checks, held to
+    the laws that its baseline tends to as its parameters run off (#2400). The
+    regression tends to them as well, with its coefficients at 0, and no
+    member is one, so a fit no higher than the best of them is not the maximum
+    (``_truncated_maximum.best_limit``). Units that are in the data only
+    because they failed by some age say nothing of the scale once failures are
+    rare, and the likelihood is so level on the way there that a search passes
+    every check. A fit well below such a law is at a peak of its own, a
+    ``"local maximum"``.
+
+    Nothing is said where the law may be out of reach: with a parameter of the
+    baseline held, a coefficient held at another value than 0, or
+    ``coefficient_bounds`` that leave out 0.
+
+    With coefficients other than 0 the scale can run off at some covariates
+    alone, and some baselines run off to laws of their own: ``groups`` gives
+    the best such law (:mod:`~surpyval.univariate.regression._rare_groups`),
+    and the fit is held to it where it is the higher. It is asked for only
+    where nothing is held and no coefficient has bounds.
+
+    A fit that passed the checks but for a proof of one peak
+    (:func:`prove_verdict`) is held to the laws too, as level ground on the
+    way to one is where such a proof fails; well below them it is at no peak,
+    and stays ``"unverified"``. With ``unverified_too`` that goes for any fit
+    that is: ground so level that the slope left is rounding passes the checks
+    on one processor and not on another."""
+    unproven = verdict.maximum == "unverified" and (
+        unverified_too or verdict.reason == UNPROVEN
+    )
+    if not (verdict.maximum in PASSED_CHECKS or unproven):
+        return verdict
+    if verdict.gap is not None:
+        return verdict
+    if any(value != 0 for value in fixed.values()) or any(
+        name in fixed for name in fitter.param_map
+    ):
+        return verdict
+    if any(
+        (low is not None and low > 0) or (high is not None and high < 0)
+        for low, high in coefficient_bounds
+    ):
+        return verdict
+    limit = best_limit(fitter.dist, data)
+    if limit is not None and (
+        limit.passed
+        or limit.kind not in ("flat", "power")
+        or not np.isfinite(limit.log_likelihood)
+    ):
+        limit = None
+    some = None
+    if groups is not None and not fixed and _no_bounds(coefficient_bounds):
+        some = groups()
+        if some is not None and (
+            limit is None or limit.beaten_by(some.limit.log_likelihood)
+        ):
+            limit = some.limit
+        else:
+            some = None
+    value = -float(verdict.res.fun)
+    if limit is None or limit.beaten_by(value):
+        return verdict
+    name = getattr(fitter.dist, "name", "")
+    below = limit.log_likelihood - value
+    if below > _ON_THE_WAY * max(1.0, abs(value)):
+        if unproven:
+            return verdict
+        in_groups = some is not None and bool(some.coefficients)
+        words = _BELOW_A_LAW_OF_GROUPS if in_groups else _BELOW_A_LAW
+        reason = words.format(name, as_weighted(below, data.n, data.w))
+        return verdict._replace(maximum="local maximum", reason=reason)
+    with ignoring_warnings():
+        try:
+            alone = fitter.dist._fit_from_surpyval_data(data)
+            better = -float(alone.neg_ll()) / as_weighted(1.0, data.n, data.w)
+        except ValueError:
+            better = -np.inf
+    if limit.beaten_by(better):
+        return verdict._replace(
+            maximum="unverified",
+            reason=_PAST_THE_BEST.format(name, better - value),
+        )
+    if verdict.exists:
+        return verdict._replace(maximum="unverified")
+    names = [name for _, name in free_baseline(fitter, fixed)]
+    if some is not None:
+        return verdict._replace(
+            maximum="no finite maximum",
+            runaway=list(some.coefficients),
+            baseline=tuple(names[i] for i in some.baseline),
+            reason=_RAN_OFF,
+        )
+    return verdict._replace(
+        maximum="no finite maximum",
+        baseline=tuple(names[i] for i in runs_off(fitter.dist, limit)),
+        reason=_RAN_OFF,
+    )
+
+
+#: How much higher than a fit that ran off, or is below a limit, an answer has
+#: to be to be taken for it: a search that creeps on over level ground gains
+#: up to 2.5e-5, and comes to no other answer.
+_WORTH_A_MOVE = 1e-4
+
+
+#: How far, as a share of its size, a log-likelihood of the package's may be
+#: from the same worked out with care: far out its rows' chances can be lost
+#: to rounding, and it reads as higher than it is.
+_READS_THE_SAME = 1e-6
+
+
+def _back_from_a_limit(
+    verdict: SearchVerdict,
+    better: "Callable[[], Better | None]",
+    judged_whole: "Callable[[npt.NDArray], SearchVerdict | None]",
+    with_care: "Callable[[SearchVerdict], float]",
+) -> SearchVerdict:
+    """The ``better`` answer for a fit that ran off or came to a peak below a
+    limit (:func:`~surpyval.univariate.regression._rare_groups.better_answer`),
+    or ``verdict`` where there is none (#2400).
+
+    ``judged_whole`` is the whole judgement of it, the limits included, and
+    only an answer that passes is taken: a fit does not move from one way off
+    to another. It takes seconds, so it is asked once at most, and not for
+    what is no higher. Nothing is taken where the package's own likelihood
+    does not read as it does ``with_care``, in the fit or in the answer."""
+    if not (verdict.no_maximum or verdict.maximum == "local maximum"):
+        return verdict
+    found = better()
+    ours = -float(verdict.res.fun)
+    if (
+        found is None
+        or not found.log_likelihood > ours + _WORTH_A_MOVE
+        or not _reads_the_same(ours, found.before)
+    ):
+        return verdict
+    higher = judged_whole(found.params)
+    if (
+        higher is None
+        or higher.maximum not in PASSED_CHECKS
+        or not -float(higher.res.fun) > ours + _WORTH_A_MOVE
+        or not _reads_the_same(-float(higher.res.fun), with_care(higher))
+    ):
+        return verdict
+    return higher
+
+
+def _reads_the_same(ours: float, careful: float) -> bool:
+    """Whether two readings of one log-likelihood agree
+    (``_READS_THE_SAME``)."""
+    return abs(ours - careful) <= _READS_THE_SAME * max(1.0, abs(careful))
+
+
 def say_verdict(
     verdict: SearchVerdict,
     what: str = "The maximum-likelihood search",
     dist: str = "",
     values: "dict | None" = None,
+    data: Any = None,
+    seen: bool = False,
+    far: bool = False,
+    separated: "Callable[[], bool] | None" = None,
 ) -> None:
     """The one warning for a :class:`SearchVerdict` that is not a verified
     maximum: "No finite maximum", naming the coefficients and the
     parameters of the ``dist`` baseline (with their ``values``, by name,
     where given), or that ``what`` (the search, as the subject of a
     sentence) did not reach a verified maximum, with what the optimiser
-    reported if it stopped short of one (:func:`optimise_ph`)."""
+    reported if it stopped short of one (:func:`optimise_ph`). Where
+    the ``data`` fitted, if given, have no survivors (:func:`has_survivors`)
+    it says what runs off and not why: late entry does it too. With
+    ``seen`` it says that this is what the search saw, and not proven. With
+    ``far`` (a covariate far from 0, and a baseline at Z = 0 that is another
+    model at the covariate means) it names ``center=True`` where the baseline
+    ran off, alone or with a coefficient. ``separated``, where given, says
+    whether the covariates are shown to separate the units: the reason of a
+    coefficient that ran off is given only if they do, and with ``far`` it is
+    given of a baseline that ran off alone too."""
     if verdict.no_maximum:
-        message, advice = _no_maximum_message(verdict, dist, values)
+        survivors = has_survivors(data)
+        if verdict.runaway and survivors and separated is not None:
+            survivors = separated()
+        message, advice = _no_maximum_message(
+            verdict, dist, values, survivors, far
+        )
+        # (the coefficient may come to rest where the baseline runs off)
+        if far and verdict.baseline and not verdict.runaway and survivors:
+            if separated is not None and separated():
+                advice = NO_MAXIMUM_SEPARATED_ADVICE
+        if seen:
+            message += ". That is what the search saw, and it is not proven"
         warn_no_maximum(message, NO_MAXIMUM_CONSEQUENCE, advice)
     elif verdict.maximum == "unverified":
         res = verdict.res
@@ -2919,7 +3653,16 @@ def say_verdict(
             reason = "the optimiser reported: {}".format(
                 str(getattr(res, "message", "")).rstrip(".")
             )
-        warn_unverified(what, reason)
+        known = None
+        if verdict.exists:
+            known = "The data have a best answer, but it is not shown that "
+            known += "this is it"
+            known += f" ({reason})" if reason else ""
+        warn_unverified(what, reason, known=known)
+    elif verdict.maximum == "local maximum" and verdict.reason:
+        warn_local_maximum(
+            verdict.reason, _BELOW_A_LAW_CONSEQUENCE, _BELOW_A_LAW_ADVICE
+        )
 
 
 def finish_search(
@@ -2936,11 +3679,12 @@ def finish_search(
     baseline: "list[tuple[int, str]] | tuple" = (),
     dist: str = "",
     values: "dict | None" = None,
+    data: Any = None,
 ) -> SearchVerdict:
     """:func:`judge_search`, then its one warning (:func:`say_verdict`),
     for a fit whose model does not depend on the polish (or is built after
     it), with ``floor``, ``one_sided`` and ``baseline`` as there, and
-    ``dist`` and ``values`` as for :func:`say_verdict`. Returns the
+    ``dist``, ``values`` and ``data`` as for :func:`say_verdict`. Returns the
     verdict: its ``res``, its ``maximum`` for the model, and the Hessian
     and gradient of ``fun`` at ``res.x`` (``None`` where autograd cannot
     take them), for :func:`keep_information`."""
@@ -2956,7 +3700,7 @@ def finish_search(
         one_sided,
         baseline,
     )
-    say_verdict(verdict, what, dist, values)
+    say_verdict(verdict, what, dist, values, data)
     return verdict
 
 
@@ -3191,6 +3935,8 @@ def keep_information(
     const: Callable,
     t: npt.ArrayLike,
     centring: "Centring | None",
+    on_bounds: bool = False,
+    solved: "tuple[npt.NDArray, npt.NDArray] | None" = None,
 ) -> None:
     """Give ``model`` the exact observed information of its fit: the
     natural-space Hessian of the free parameters (:func:`natural_information`)
@@ -3202,8 +3948,11 @@ def keep_information(
     of the fit. Not for a fit whose likelihood has no maximum
     (``no_maximum``), whose covariance stays as it was, nor where those
     parameters are not exactly the ones the model computes its covariance
-    at."""
-    if no_maximum or derivatives is None:
+    at. A fit that ends ``on_bounds`` of its coefficients has none that says
+    anything of a spread: ``nan``. A fit ``solved`` without a search has the
+    information itself, and its inverse."""
+    unknown = derivatives is None and solved is None
+    if (no_maximum or unknown) and not on_bounds:
         return
     names = model.parameter_names
     held = model._held()
@@ -3212,16 +3961,27 @@ def keep_information(
         p_hat = model._fit_centring[0]
     else:
         p_hat = model._eval_params()
+    center = None if centring is None else centring.center
+    if on_bounds:
+        none = np.full((free.size, free.size), np.nan)
+        model._information = (model._covariance_point(p_hat, center), none)
+        return
     with np.errstate(all="ignore"):
         at = np.asarray(inv_trans(const(t)), dtype=float)
     if not np.array_equal(at, np.asarray(p_hat, dtype=float)):
+        return
+    if solved is not None:
+        model._information = (
+            model._covariance_point(p_hat, center),
+            solved[0],
+        )
+        model._solved_covariance = solved[1]
         return
     H_p = natural_information(
         derivatives, lambda u: inv_trans(const(u))[free], t
     )
     if H_p is None:
         return
-    center = None if centring is None else centring.center
     model._information = (model._covariance_point(p_hat, center), H_p)
 
 
@@ -3255,9 +4015,7 @@ def optimise_nm_tnc(
         stopped_short = getattr(fast, "stopped_short", False)
         if np.isfinite(fast.fun) and not stopped_short:
             return fast
-    res = minimize(
-        fun, init_t, method="Nelder-Mead", options={"maxiter": 1000}
-    )
+    res = without_slopes(fun, init_t)
     res2 = minimize(fun, res.x, method="TNC")
     best = res2 if res2.success else res
     g = _gradient(fun, best.x)
@@ -3299,34 +4057,22 @@ def _is_stationary(g: "npt.NDArray | None", f: float) -> bool:
     return bool(np.max(np.abs(g), initial=0.0) <= 1e-2 * max(1.0, abs(f)))
 
 
-def _say_higher_peak(
-    model: ParametricRegressionModel,
+def _look_for_higher(
     fitter: Any,
     data: SurpyvalData,
     verdict: SearchVerdict,
     coefs: "list[tuple[int, int]]",
     logs: "tuple[int, ...]",
     natural: Callable[[npt.NDArray], Any],
-    centring: "Centring | None",
     elsewhere: "Callable[[], SearchVerdict | None]",
-) -> None:
-    """Look for a higher peak of the likelihood than a verified fit to
-    truncated data stopped at (``higher_peak``), and where there is one say
-    so and call the fit's ``maximum`` ``"local maximum"`` (#2101). The
-    estimates stay: the other peak can describe the data only inside the
-    window they were seen in. ``elsewhere`` is one more search, from another
-    start. Not looked for where no one is told (``quiet_maximum_warnings``,
-    ``estimates_only``: a bootstrap's refits)."""
-    if (
-        verdict.maximum not in PASSED_CHECKS
-        or verdict.gap is not None
-        or verdict.derivatives is None
-        or maximum_warnings_quiet()
-        or estimates_only_active()
-        or not is_truncated(model.data, model.distribution.support)
-    ):
-        return
-    spread = np.std(np.asarray(model.data.Z, dtype=float), axis=0)
+) -> "tuple[npt.NDArray, float] | None":
+    """A point of the search on truncated data with a higher likelihood than
+    the peak that ``verdict`` stopped at, and by how much
+    (``_second_peak.higher_peak``); ``elsewhere`` is one more search, from
+    another start."""
+    if verdict.derivatives is None:
+        return None
+    spread = np.std(np.asarray(data.Z, dtype=float), axis=0)
     # (a custom ``phi``'s parameters need not be one per column)
     units = {
         k: float(spread[j]) if j < len(spread) and spread[j] > 0 else 1.0
@@ -3344,16 +4090,79 @@ def _say_higher_peak(
         gain = float(verdict.res.fun - other.res.fun)
         if gain > (HIGHER if found is None else found[1]):
             found = np.asarray(other.res.x, dtype=float), gain
+    return found
+
+
+def _say_higher_peak(
+    model: ParametricRegressionModel,
+    data: SurpyvalData,
+    verdict: SearchVerdict,
+    look: "Callable[[], tuple[npt.NDArray, float] | None]",
+    natural: Callable[[npt.NDArray], Any],
+    centring: "Centring | None",
+    peaks: "Peaks | None" = None,
+) -> bool:
+    """``look`` for a higher peak of the likelihood than a verified fit to
+    truncated data stopped at (:func:`_look_for_higher`), and where there is
+    one say so, call the fit's ``maximum`` ``"local maximum"`` (#2101) and
+    return ``True``. The estimates stay: the other peak can describe the data
+    only inside the window they were seen in. Not looked for where no one is
+    told (``quiet_maximum_warnings``, ``estimates_only``: a bootstrap's
+    refits), nor where the ``peaks`` are known, the fit is at the highest and
+    another search has nothing to add (``Peaks.look_too``). A fit that a law
+    its baseline tends to is above is at a peak too
+    (:func:`held_to_a_limit`)."""
+    below_a_law = verdict.maximum == "local maximum"
+    if (
+        not (verdict.maximum in PASSED_CHECKS or below_a_law)
+        or verdict.gap is not None
+        or maximum_warnings_quiet()
+        or estimates_only_active()
+        or not is_truncated(model.data, model.distribution.support)
+    ):
+        return False
+    neg_ll = float(verdict.res.fun)
+    place = higher_place(peaks, neg_ll, HIGHER)
+    if below_a_law and peaks and place is peaks.beyond:
+        # (on the way to that law, or as good as)
+        return False
+    if place is not None:
+        # (one that the search from it did not arrive at)
+        gain = neg_ll + place.log_likelihood
+        return say_local(model, place.params, gain, data, centring)
+    if peaks and not peaks.look_too:
+        return False
+    found = look()
     if found is None:
-        return
-    at, gain = found
+        return False
+    values, gain = found
+    with np.errstate(all="ignore"):
+        values = np.asarray(natural(values), dtype=float)
+        if peaks and peaks.value_at is not None:
+            # (far out the search's own can be of chances lost to rounding)
+            gain = neg_ll + peaks.value_at(values)
+    if not gain > HIGHER:
+        return False
+    return say_local(model, values, gain, data, centring)
+
+
+def say_local(
+    model: ParametricRegressionModel,
+    values: npt.NDArray,
+    gain: float,
+    data: SurpyvalData,
+    centring: "Centring | None",
+) -> bool:
+    """Say of a fit to truncated data that its likelihood is higher, by
+    ``gain``, at the parameters ``values`` (in the coordinates of the search),
+    and call its ``maximum`` ``"local maximum"``; ``False`` where those cannot
+    be given."""
     gain = as_weighted(gain, data.n, data.w)
     with np.errstate(all="ignore"):
-        values = np.asarray(natural(at), dtype=float)
         if centring is not None and centring.maps_back:
             values = np.asarray(centring.to_origin(values), dtype=float)
     if not np.all(np.isfinite(values)):
-        return
+        return False
     init = ", ".join(f"{v:.6g}" for v in values)
     model.maximum = "local maximum"
     warn_local_maximum(
@@ -3365,6 +4174,7 @@ def _say_higher_peak(
         f"fit it again with init=[{init}] and compare the two (that fit may "
         "not settle), or fit a model with fewer parameters",
     )
+    return True
 
 
 #: How much higher than the law that a second start is made from an answer in
@@ -3400,6 +4210,24 @@ _MAY_RUN_OFF = (
 )
 
 
+def _can_be_moved(
+    centring: "Centring | None",
+    fitter: Any,
+    params: npt.ArrayLike,
+    verdict: SearchVerdict,
+) -> bool:
+    """Whether the model at ``params``, on centred covariates, has the same
+    likelihood with its baseline moved to ``Z = 0``: one far out may not, and a
+    fit that is there already is not left for it."""
+    if centring is None or not centring.maps_back:
+        return True
+    with np.errstate(all="ignore"):
+        at = np.asarray(centring.to_origin(np.asarray(params)), dtype=float)
+        there = float(fitter.neg_ll(centring.raw, *at))
+    here = float(verdict.res.fun)
+    return bool(abs(there - here) <= 1e-9 * max(1.0, abs(here)))
+
+
 def _from_another(
     searched: Callable,
     transform: Callable,
@@ -3431,6 +4259,159 @@ def _from_another(
             baseline=other.baseline,
         )
     return verdict, start
+
+
+def _from_a_level_hazard(
+    fitter: Any,
+    kind: str,
+    data: SurpyvalData,
+    fixed: "dict[str, float]",
+    phi_bounds: Any,
+    maps: "tuple[Callable, Callable]",
+    searched_for: "list[int]",
+    searches: "tuple[Callable, Callable]",
+    verdict: SearchVerdict,
+    start: npt.NDArray,
+    moved: list,
+) -> "tuple[SearchVerdict, npt.NDArray]":
+    """``(verdict, start)`` of a Gompertz whose search settled nowhere,
+    searched again from next to the exponential law that it contains
+    (:func:`constant_hazard`), or, with the baseline held, from where the
+    search ended, its steps in the units of that place: the answer from there
+    where it is an ordinary peak, and higher, and else those given. Whatever
+    else the second search comes to, or fails in, is left. ``searches`` are
+    the optimiser, and what is said of its answer. That takes ten times as long
+    on the way to a limit, for the walk of the profiles, and so is asked in
+    full only of an answer that is higher and seems a peak without.
+    ``maps`` go to the search's scale and back, and ``moved`` gets an entry
+    where the answer is the second's (:func:`fit_log_linear`)."""
+    if name_of_ours(fitter.dist) != "Gompertz" or not nothing_bounded(
+        phi_bounds, data.Z
+    ):
+        return verdict, start
+    transform, natural = maps
+    try:
+        level = constant_hazard(kind, fitter.dist, data, fixed)
+        if level is None:
+            level = np.asarray(natural(verdict.res.x), dtype=float)
+        second = np.asarray(transform(level), dtype=float)[searched_for]
+        optimised, judged = searches
+        least = float(verdict.res.fun) - GAIN_TOL
+        res = optimised(second)
+        if not float(res.fun) < least:
+            return verdict, start
+        if judged(res, second, walk=False).maximum not in PASSED_CHECKS:
+            return verdict, start
+        other = judged(res, second)
+    except (TypeError, ValueError, ArithmeticError):
+        return verdict, start
+    if other.maximum not in PASSED_CHECKS or not (
+        float(other.res.fun) < least
+    ):
+        return verdict, start
+    moved.append(other)
+    return other, second
+
+
+#: How far a baseline has run off, in the logs of its parameters (the log of
+#: the odds of one below 1), where a search from a guess and one from its
+#: limit are told apart: three decades.
+_THREE_DECADES = 7.0
+#: How near two run-offs end to be taken for one, in the log-likelihood.
+_SAME_HEIGHT = 1e-4
+
+
+def _from_its_own(
+    searched: Callable,
+    second: npt.NDArray,
+    logs: Callable[[npt.NDArray], npt.NDArray],
+    verdict: SearchVerdict,
+    start: npt.NDArray,
+) -> "tuple[SearchVerdict, npt.NDArray]":
+    """``(verdict, start)`` of a fit searched from ``second`` too, where the
+    search of its baseline alone stopped (``logs`` gives the baseline's
+    parameters so): the more likely of the two, with what was said of it.
+    Where that had run off, or the first search did, and the baseline is
+    still about as far off, nothing on the way tells a peak from the limit.
+    Of an answer from there no peak is said then: it runs off if either
+    search saw that, else it is unverified. The first is said to run off only
+    where the second did so, at the same height (``_SAME_HEIGHT``)."""
+    other = searched(second)
+    guess = logs(start)
+
+    def off(found: SearchVerdict, to: npt.NDArray) -> bool:
+        # whether it is at least about as far from the guess as ``to``
+        way = logs(to) - guess
+        gone = logs(np.asarray(found.res.x)) - guess
+        far = gone * np.sign(way) > 0.5 * np.abs(way)
+        return bool(np.any((np.abs(way) > _THREE_DECADES) & far))
+
+    def as_seen(best: SearchVerdict, by: SearchVerdict) -> SearchVerdict:
+        return best._replace(
+            maximum=by.maximum, runaway=by.runaway, baseline=by.baseline
+        )
+
+    if other.res.fun < verdict.res.fun - GAIN_TOL:
+        ran = verdict.no_maximum and bool(verdict.baseline)
+        if other.maximum in PASSED_CHECKS and (
+            off(other, second) or (ran and off(other, verdict.res.x))
+        ):
+            if verdict.no_maximum:
+                other = as_seen(other, verdict)
+            else:
+                other = other._replace(maximum="unverified")
+        return other, second
+    if (
+        verdict.maximum in PASSED_CHECKS
+        and off(verdict, second)
+        and other.no_maximum
+        and other.baseline
+        and other.res.fun < verdict.res.fun + _SAME_HEIGHT
+    ):
+        verdict = as_seen(verdict, other)
+    return verdict, start
+
+
+def _searched_twice(
+    fitter: Any,
+    data: Any,
+    searched: Callable,
+    maps: "tuple[Callable, Callable]",
+    free: Any,
+    fixed: dict,
+    so_far: "tuple[npt.NDArray, SearchVerdict, npt.NDArray]",
+) -> "tuple[SearchVerdict, npt.NDArray]":
+    """``(verdict, start)`` of a fit of a family of ``SEARCHED_TWICE`` whose
+    start was guessed, or whose search failed, searched from where the search
+    of its baseline alone stops too (:func:`_from_its_own`); of any other as
+    it is. ``so_far`` holds the parameters begun from, the verdict and its
+    start; ``maps`` go to the scale of the search and back."""
+    began, verdict, start = so_far
+    guessed = getattr(data, "_guessed", None)
+    if (
+        guessed is None
+        or name_of_ours(fitter.dist) not in SEARCHED_TWICE
+        or any(name in fixed for name in fitter.param_map)
+        or not (guessed or verdict.maximum not in PASSED_CHECKS)
+    ):
+        return verdict, start
+    # (the more likely of the two ways off is reported)
+    own = own_search(fitter.dist, data)
+    if own is None or not np.any(own != began[: own.size]):
+        return verdict, start
+    transform, natural = maps
+    begin = np.append(own, began[own.size :])
+
+    def logs(u: npt.NDArray) -> npt.NDArray:
+        params = np.asarray(natural(u), dtype=float)
+        out = np.log(params[: own.size])
+        for i, (_, top) in enumerate(fitter.dist.bounds):
+            if top is not None:
+                out[i] -= np.log(top - params[i])
+        return out
+
+    second = np.asarray(transform(begin), dtype=float)[free]
+    return _from_its_own(searched, second, logs, verdict, start)
 
 
 #: The most steps of :func:`_by_newton`, in all its rounds: a search that came
@@ -3509,6 +4490,42 @@ def _by_newton(
 
 #: How far a fit may be below one of a family that it contains, as a limit.
 _NO_WORSE = 1e-6
+
+
+def _along_the_ridge(
+    fun: Callable,
+    verdict: SearchVerdict,
+    on: "OptimizeResult | None",
+    judged: Callable[[Any], SearchVerdict],
+    law: "Callable[[], FarStart | None]",
+    coefs: "list[tuple[int, int]]",
+    floor: "float | npt.ArrayLike",
+) -> SearchVerdict:
+    """What Newton's method comes to, on the ridge that a covariate far from
+    0 makes of the likelihood, from where the search with ``verdict`` stopped
+    (``on``, :func:`_by_newton`): that where it is higher and stands, else
+    ``verdict``."""
+    if on is None or not on.fun < verdict.res.fun:
+        return verdict
+    further = judged(on)
+    if verdict.maximum == "no finite maximum":
+        # Along a ridge a search can stop so. Where a coefficient does run
+        # off, Newton's method follows it until nothing is left to gain, as at
+        # a peak; but the data do not determine it there, the law close by
+        # has no peak either, and the likelihood does not fall further out
+        there = filled_derivatives(fun, further.res.x, floor)
+        close = None if _determined(there, coefs, floor) else law()
+        if (
+            close is not None
+            and not close.peak
+            and not _falls_either_way(fun, further.res, coefs, floor)
+        ):
+            return verdict
+    if verdict.maximum in PASSED_CHECKS and (
+        further.maximum not in PASSED_CHECKS
+    ):
+        return verdict
+    return further
 
 
 def _from_inside(
@@ -3641,6 +4658,28 @@ def _determined(
     return bool(np.all((each > 0.0) & (each < 25.0)))
 
 
+def _falls_either_way(
+    fun: Callable,
+    res: Any,
+    coefs: "list[tuple[int, int]]",
+    floor: "float | npt.ArrayLike",
+) -> bool:
+    """Whether the likelihood is lower, by more than rounding, with each
+    coefficient (``coefs``) one unit of ``floor`` to either side of its value
+    at ``res`` and the other parameters at their best for it: there is a peak
+    between, however flat. Along a run-off it is no lower further out."""
+    x = np.asarray(res.x, dtype=float)
+    units = np.broadcast_to(np.asarray(floor, dtype=float), x.shape)
+    least = gain_tol(float(res.fun))
+    for pos, _ in coefs:
+        for side in (-1.0, 1.0):
+            at = to_log(float(x[pos] + side * units[pos]))
+            found = profile_point(fun, x, pos, at)
+            if found is None or not found[0] > float(res.fun) + least:
+                return False
+    return True
+
+
 def _said_of_far(
     verdict: SearchVerdict,
     better: "float | None",
@@ -3701,6 +4740,562 @@ def _said_of_far(
     )
 
 
+def _from_the_best(
+    searched: Callable,
+    transform: Callable,
+    params: "npt.ArrayLike | None",
+    verdict: SearchVerdict,
+    start: npt.NDArray,
+    closes: "Callable[[npt.NDArray], bool]",
+) -> "tuple[SearchVerdict, npt.NDArray, tuple[float, npt.NDArray] | None]":
+    """:func:`_from_another`, from the best that a look over every baseline
+    met; and, where the likelihood is higher with a baseline that ``closes``
+    on one age, by how much and where. An ordinary peak is not left for one
+    that does, or for one that ran off: the first is there only as a covariate
+    is far from 0."""
+    if params is None:
+        return verdict, start, None
+    second = np.asarray(transform(np.asarray(params)), dtype=float)
+    other = searched(second)
+    gain = float(verdict.res.fun - other.res.fun)
+    settled = verdict.maximum in PASSED_CHECKS
+    if other.maximum in PASSED_CHECKS:
+        if not gain > GAIN_TOL:
+            return verdict, start, None
+        if not closes(np.asarray(other.res.x, dtype=float)):
+            return other, second, None
+        beside = (gain, np.asarray(other.res.x, dtype=float))
+        return verdict, start, beside if settled and gain > HIGHER else None
+    if settled:
+        return verdict, start, None
+    verdict, start = _from_another(
+        lambda _: other, transform, params, verdict, start
+    )
+    return verdict, start, None
+
+
+def _no_more_than_local(
+    model: ParametricRegressionModel,
+    beside: "tuple[float, npt.NDArray] | None",
+    natural: "Callable[[npt.NDArray], Any]",
+    data: SurpyvalData,
+) -> None:
+    """Call the fitted ``model`` a local maximum where its likelihood has no
+    upper limit, or is higher with a baseline that closes on one age
+    (``beside``, of :func:`_from_the_best`). Of that it warns, and keeps those
+    parameters for ``maximum_check``."""
+    # (a search that settled nowhere stays "unverified": it found no peak)
+    if model.maximum in PASSED_CHECKS and (
+        not estimates_only_active() and rises_without_limit(model)
+    ):
+        model.maximum, model._no_highest_point = "local maximum", True
+    if beside is None or (
+        model.maximum not in (*PASSED_CHECKS, "local maximum")
+    ):
+        return
+    gain, at = beside
+    model.maximum = "local maximum"
+    model._higher_point = np.asarray(natural(at), dtype=float)
+    warn_local_maximum(
+        "the log-likelihood is {:.3g} higher with a baseline that closes on "
+        "one age (its failures all but at once), which is there only as a "
+        "covariate is far from 0: the baseline is the life at Z = 0".format(
+            as_weighted(gain, data.n, data.w)
+        ),
+        "The estimates reported are those of the ordinary peak",
+        "use fit(..., center=True), which has the baseline at the covariate "
+        "means; maximum_check() gives the higher point",
+    )
+
+
+def _between_the_limits(
+    fitter: Any,
+    data: SurpyvalData,
+    verdict: SearchVerdict,
+    bounds: Any,
+    pmap: "dict[str, int]",
+    maps: "tuple[Callable, Callable, Callable]",
+    searched_for: "list[int]",
+    searched: Callable,
+) -> "tuple[SearchVerdict, list[str], npt.NDArray | None, float | None]":
+    """The search's ``verdict`` between limits that the user gave to the
+    coefficients, taken to the best of the values allowed (:func:`best_within`)
+    where it is in doubt or near one; what it says of a fit that ends on some,
+    ``["b >= 0"]``, and its parameters and ``neg_ll`` then. ``maps`` go to the
+    search's scale, and back from that of the parameters ``searched_for`` and
+    of all."""
+    transform, natural, inv_trans = maps
+    k = fitter.k_dist
+    found = np.asarray(natural(verdict.res.x), dtype=float)
+    settled = verdict.maximum in PASSED_CHECKS and not near_a_limit(
+        found, bounds, k, data.Z
+    )
+    tail: dict[int, bool] = {}
+    within = best_within(
+        functools.partial(fitter.neg_ll, data),
+        found,
+        bounds,
+        k,
+        (transform, inv_trans),
+        tuple(set(range(k + len(pmap))) - set(searched_for)),
+        data.Z,
+        tail,
+    )
+    if settled and (within is not None or not tail):
+        return verdict, [], None, None
+    if settled:
+        # Level from there to the limit, which is far off: the search takes
+        # that for a peak (#2380). (Unless the data are known to have one)
+        known = getattr(data, "_answer", None)
+        rising = [j for j, rises in tail.items() if rises]
+        if known is not None and known.exists:
+            rising = []
+        verdict = verdict._replace(
+            maximum="no finite maximum" if rising else "unverified",
+            runaway=rising,
+            baseline=(),
+            gap=None,
+        )
+        return verdict, [], None, None
+    level = 1e-9 * max(1.0, abs(float(verdict.res.fun)))
+    if within is None or within.neg_ll > verdict.res.fun + level:
+        return verdict, [], None, None
+    if within.on:
+        names = {k + number: name for name, number in pmap.items()}
+        said = [
+            f"{names[i]} {'<=' if side > 0 else '>='} {within.params[i]:.6g}"
+            for i, side in sorted(within.on.items())
+        ]
+        verdict = verdict._replace(
+            maximum=reached(True), runaway=[], baseline=(), gap=None
+        )
+        return verdict, said, within.params, within.neg_ll
+    if verdict.maximum not in PASSED_CHECKS:
+        # A peak inside the limits, that the search did not come to
+        start = np.asarray(transform(within.params), dtype=float)
+        other = searched(start[searched_for])
+        if other.maximum == "unverified" and (
+            abs(other.res.fun - within.neg_ll) <= level
+        ):
+            # (it is there, and the steps in the coefficients themselves found
+            # nothing left to gain and a curve down every way; by the log of
+            # the distance from a limit a slope of rounding can look steep)
+            other = other._replace(maximum=reached(True))
+        if other.maximum in PASSED_CHECKS and (
+            other.res.fun <= verdict.res.fun + level
+        ):
+            verdict = other
+    return verdict, [], None, None
+
+
+def say_and_keep_peaks(
+    model: ParametricRegressionModel,
+    peaks: "Peaks | None",
+    params: npt.NDArray,
+    verdict: SearchVerdict,
+    data: SurpyvalData,
+) -> None:
+    """Of a model whose covariates are not centred: say that one of its
+    ``peaks`` is higher than the fit (one that the search from it did not
+    arrive at), and keep the others with the model."""
+    fun = float(verdict.res.fun)
+    higher = higher_place(peaks, fun, HIGHER)
+    if verdict.maximum in PASSED_CHECKS and higher is not None:
+        gain = fun + higher.log_likelihood
+        say_local(model, higher.params, gain, data, None)
+    keep_other_peaks(
+        model, peaks, params, fun, np.asarray, as_weighted(1.0, data.n, data.w)
+    )
+
+
+def peaks_at(
+    kind: str,
+    fitter: Any,
+    data: SurpyvalData,
+    fixed: dict,
+    pmap: dict,
+    verdict: SearchVerdict,
+    params: npt.NDArray,
+) -> "Peaks | None":
+    """Every peak, where they can be found (``_every_peak.peaks_of``), with
+    the fit of ``verdict`` at ``params``; ``None`` for a likelihood that the
+    data give no best value."""
+    if verdict.gap is not None:
+        return None
+    arrived = verdict.maximum in PASSED_CHECKS
+    return peaks_of(
+        kind, fitter, data, np.asarray(params, float), fixed, pmap, arrived
+    )
+
+
+def to_the_highest(
+    verdict: SearchVerdict,
+    peaks: "Peaks | None",
+    start: Callable[[npt.NDArray], npt.NDArray],
+    arrived_from: "Callable[[npt.NDArray], SearchVerdict | None]",
+) -> "tuple[npt.NDArray | None, SearchVerdict]":
+    """The answer of a search from the highest of the ``peaks`` that one
+    arrives at, with the start of that search (``start`` of the peak's
+    parameters). ``arrived_from(start)`` is the answer, ``None`` where it
+    cannot be reported. ``None`` and ``verdict`` where no other is higher."""
+    for top in to_go_on_to(
+        peaks,
+        float(verdict.res.fun),
+        verdict.maximum in PASSED_CHECKS,
+        GAIN_TOL,
+    ):
+        there = start(np.asarray(top.params))
+        higher = arrived_from(there)
+        if (
+            higher is not None
+            and higher.maximum in PASSED_CHECKS
+            and goes_on(peaks, higher.res.fun, verdict.res.fun)
+        ):
+            return there, higher
+    return None, verdict
+
+
+class _Seen(NamedTuple):
+    """What a fit of a log-linear family looks for higher peaks with."""
+
+    fitter: Any
+    kind: str
+    data: SurpyvalData
+    fixed: dict
+    pmap: dict
+    coefs: "list[tuple[int, int]]"
+    logs: "tuple[int, ...]"
+    centring: "Centring | None"
+    transform: Callable[[npt.ArrayLike], npt.ArrayLike]
+    natural: Callable[[npt.NDArray], Any]
+    searched: Callable[[npt.NDArray], SearchVerdict]
+    #: The judgement of what a search came to, and where it began
+    arrived_at: Callable[[Any, npt.NDArray], SearchVerdict]
+    #: The objective of the search
+    fun: Callable[[npt.NDArray], Any]
+    #: One more start (all the parameters), or ``None``
+    beside: "Callable[[], npt.NDArray | None]"
+
+    def highest(
+        self,
+        verdict: SearchVerdict,
+        init_t: npt.NDArray,
+        proven: Callable[[SearchVerdict], SearchVerdict],
+    ) -> "tuple[SearchVerdict, npt.NDArray, Peaks | None]":
+        """The fit at the highest peak that is known, where its search began,
+        and the peaks. They are those of a fit with no limits on its
+        coefficients."""
+        peaks = peaks_at(
+            self.kind,
+            self.fitter,
+            self.data,
+            self.fixed,
+            self.pmap,
+            verdict,
+            self.natural(verdict.res.x),
+        )
+        there, higher = to_the_highest(
+            verdict, peaks, self.start, self.arrived_from
+        )
+        if there is not None:
+            verdict, init_t = proven(higher), there
+        if peaks is None:
+            verdict, peaks = self.again(verdict)
+        verdict = _said_of_peaks(
+            verdict, peaks, self.fitter, self.data, self.fixed
+        )
+        return verdict, init_t, peaks
+
+    def rare_groups(
+        self, verdict: SearchVerdict, peaks: "Peaks | None"
+    ) -> "Callable[[], RareGroups | None] | None":
+        """What gives the limits near ``verdict`` as failures become rare at
+        some covariates; ``None`` where the ``peaks`` are those of a curve
+        that has its ends too."""
+        if knows_the_ends(peaks):
+            return None
+        there = np.asarray(self.natural(verdict.res.x), dtype=float)
+        return lambda: as_failures_become_rare(
+            self.kind, self.fitter.dist, self.data, there
+        )
+
+    def start(self, params: npt.NDArray) -> npt.NDArray:
+        """The point of the search at the fit's ``params``."""
+        free = free_parameters(self.fitter, self.fixed, self.pmap)
+        return np.asarray(self.transform(params), dtype=float)[free]
+
+    def arrived_from(self, there: npt.NDArray) -> "SearchVerdict | None":
+        """The answer of a search from ``there``, where it passes the checks
+        and can be reported."""
+        return self.reportable(self.searched(there))
+
+    def reportable(self, higher: SearchVerdict) -> "SearchVerdict | None":
+        """``higher`` where it passes the checks and can be reported."""
+        if higher.maximum not in PASSED_CHECKS or not _can_be_moved(
+            self.centring, self.fitter, self.natural(higher.res.x), higher
+        ):
+            return None
+        return higher
+
+    def elsewhere(self) -> "SearchVerdict | None":
+        """The answer of a search from ``beside``."""
+        start = self.beside()
+        if start is None:
+            return None
+        with np.errstate(all="ignore"):
+            return self.searched(
+                np.asarray(self.transform(start), dtype=float)
+            )
+
+    def look(
+        self, verdict: SearchVerdict
+    ) -> "tuple[npt.NDArray, float] | None":
+        """A point higher than the peak of ``verdict``
+        (:func:`_look_for_higher`)."""
+        return _look_for_higher(
+            self.fitter,
+            self.data,
+            verdict,
+            self.coefs,
+            self.logs,
+            self.natural,
+            self.elsewhere,
+        )
+
+    def again(
+        self, verdict: SearchVerdict
+    ) -> "tuple[SearchVerdict, Peaks | None]":
+        """The higher peak that a second look finds on truncated data shown
+        to have a best answer, with the two peaks; ``verdict`` itself and
+        ``None`` where the data are not such, or it finds none."""
+        given = self.data if self.centring is None else self.centring.raw
+        if (
+            verdict.gap is not None
+            or verdict.maximum not in PASSED_CHECKS
+            or not is_truncated(self.data, self.fitter.dist.support)
+            or not (
+                verdict.exists
+                or shown_to_exist(
+                    self.kind,
+                    self.fitter,
+                    given,
+                    self.natural(verdict.res.x),
+                    self.fixed,
+                )
+            )
+        ):
+            return verdict, None
+        # The data have a best answer: a higher peak is nearer to it
+        other = self.look(verdict)
+        higher = None if other is None else self.arrived_from(other[0])
+        if higher is None or not goes_on(
+            None, higher.res.fun, verdict.res.fun
+        ):
+            return verdict, None
+        return higher._replace(exists=True), self.peaks_of(higher, verdict)
+
+    def peaks_of(self, *verdicts: SearchVerdict) -> Peaks:
+        """The places of these ``verdicts``, the highest first. (They are of
+        no curve, and tell nothing of the ends.)"""
+        peaks = Peaks(
+            Top(
+                np.asarray(self.natural(one.res.x), float),
+                -float(one.res.fun),
+            )
+            for one in verdicts
+        )
+        peaks.ends = False
+        return peaks
+
+    def held(
+        self,
+        verdict: SearchVerdict,
+        init_t: npt.NDArray,
+        peaks: "Peaks | None",
+        proven: Callable[[SearchVerdict], SearchVerdict],
+        bounds: "Sequence[tuple[Any, Any]]",
+        unlimited: bool,
+    ) -> "tuple[SearchVerdict, npt.NDArray, Peaks | None]":
+        """``verdict`` held to the limits of the likelihood
+        (:func:`held_to_a_limit`), or the better answer of a fit that they
+        show to be none (:meth:`back_from_a_limit`; not where the
+        coefficients are not ``unlimited``), with where its search began and
+        the two peaks if one is left for the other."""
+
+        def whole(one: SearchVerdict) -> SearchVerdict:
+            return held_to_a_limit(
+                one,
+                self.data,
+                self.fitter,
+                self.fixed,
+                bounds[self.fitter.k_dist :],
+                self.rare_groups(one, peaks),
+            )
+
+        verdict = whole(verdict)
+        if not unlimited:
+            return verdict, init_t, None
+        moved, left = self.back_from_a_limit(
+            verdict, peaks, lambda higher: whole(proven(higher))
+        )
+        if moved is not verdict:
+            init_t = np.asarray(moved.res.x, dtype=float)
+        return moved, init_t, left
+
+    def back_from_a_limit(
+        self,
+        verdict: SearchVerdict,
+        peaks: "Peaks | None",
+        whole: Callable[[SearchVerdict], SearchVerdict],
+    ) -> "tuple[SearchVerdict, Peaks | None]":
+        """:func:`_back_from_a_limit` of a fit with nothing held and no limits
+        on its coefficients, and the two peaks where one is left for a higher
+        one. ``whole`` is all that is asked of an answer that passed the
+        checks, the limits included. Not where the ``peaks`` are those of a
+        curve that has its ends too."""
+        if self.fixed or knows_the_ends(peaks):
+            return verdict, None
+
+        def asked(ask: Callable, one: SearchVerdict) -> Any:
+            at = np.asarray(self.natural(one.res.x), dtype=float)
+            return ask(self.kind, self.fitter.dist, self.data, at)
+
+        def judged(params: npt.NDArray) -> "SearchVerdict | None":
+            start = self.start(params)
+            value = float(self.fun(start))
+            if not value < verdict.res.fun:
+                return None
+            found = OptimizeResult(x=start, fun=value, success=True)
+            higher = self.reportable(self.arrived_at(found, start))
+            return None if higher is None else whole(higher)
+
+        moved = _back_from_a_limit(
+            verdict,
+            lambda: asked(better_answer, verdict),
+            judged,
+            lambda one: asked(log_likelihood_with_care, one),
+        )
+        if moved is verdict or verdict.no_maximum:
+            return moved, None
+        # (a peak of its own, if not the highest)
+        return moved, self.peaks_of(moved, verdict)
+
+
+def _said_of_peaks(
+    verdict: SearchVerdict,
+    peaks: "Peaks | None",
+    fitter: Any,
+    data: SurpyvalData,
+    fixed: dict,
+) -> SearchVerdict:
+    """``verdict`` with what the ``peaks`` tell of a fit that none of them
+    is: laws of every spread fit as well, or failures became rare. Where they
+    do not tell of the ends (``None``, or those along coefficients), that only
+    the search says that a fit to truncated data ran off."""
+    if peaks is None or not peaks.ends:
+        answer = getattr(data, "_answer", None)
+        if (
+            verdict.no_maximum
+            and verdict.reason is None
+            and (verdict.runaway or verdict.baseline)
+            and (answer is None or answer.to_beat is None)
+            and is_truncated(data, fitter.dist.support)
+        ):
+            return verdict._replace(reason=_STILL_ROSE)
+        return verdict
+    if verdict.exists:
+        return verdict
+    free = tuple(name for _, name in free_baseline(fitter, fixed))
+    if peaks.level:
+        return verdict._replace(maximum="no finite maximum", baseline=free)
+    if only_near(peaks, float(verdict.res.fun)):
+        place, columns = peaks.runs_off
+        return verdict._replace(
+            maximum="no finite maximum",
+            runaway=columns,
+            baseline=free[:1] if place else (),
+            reason=_RARE,
+        )
+    return verdict
+
+
+def _say_on_bounds(on_bounds: "list[str]", fitter: Any) -> None:
+    """The warning of a fit that ended on limits of its own, if it did."""
+    if on_bounds:
+        warn_on_its_bounds(
+            on_bounds,
+            "The proportional hazards fit",
+            f"{getattr(fitter, 'phi_name', 'covariate')} link",
+            "link",
+        )
+
+
+def _search_units(
+    fitter: Any, data: Any, coefs: list, free: list, log_linear: bool
+) -> npt.NDArray:
+    """The floor of each of the ``free`` parameters' units in the search."""
+    # Each coefficient searched and judged in its own covariate's units
+    # (#577); a custom ``phi``'s parameters need not be one per column.
+    floor = (
+        coefficient_floor(len(free), coefs, data.Z)
+        if log_linear
+        else np.ones(len(free))
+    )
+    # And a Gompertz's shape in the ages' (#2373), but for right-truncated
+    # data, whose likelihood can have two peaks (#2385): there the unit can
+    # decide which of them the search comes to.
+    if not np.any(np.isfinite(np.asarray(data.t, dtype=float)[:, 1])):
+        floor = in_age_units(floor, fitter.dist, free, data.x)
+    return floor
+
+
+def _without_a_search(
+    kind: str,
+    fitter: Any,
+    data: SurpyvalData,
+    fixed: dict,
+    maps: "tuple[Callable, Callable, Callable]",
+    free: "list[int]",
+) -> "SearchVerdict | None":
+    """The answer of a fit whose likelihood is solved by Newton's steps
+    (``_direct_weibull``, ``_direct_logistic``), proven to be the maximum;
+    ``None`` for any other fit, and where the likelihood there is not what
+    the solution says: some function of the family was replaced. ``maps`` are
+    the ``transform``, ``inv_trans`` and ``const`` of the search, and ``free``
+    the positions of the parameters searched: a coefficient that is not is of
+    a covariate that the others say already, and 0."""
+    if not set(fixed) <= set(getattr(fixed, "aliased", ())):
+        return None
+    transform, inv_trans, const = maps
+    k = fitter.k_dist
+    kept = [i - k for i in free if i >= k]
+    found = _direct_weibull.solve(kind, fitter.dist, data, kept)
+    if found is None:
+        found = _direct_logistic.solve(kind, fitter.dist, data, kept)
+    if found is None:
+        return None
+    with np.errstate(all="ignore"):
+        x = np.asarray(transform(found.params), dtype=float)[free]
+        if not np.all(np.isfinite(x)):
+            return None
+        value = float(make_objective(fitter, data, inv_trans, const)(x))
+    size = max(abs(value), float(np.sum(data.n)), 1.0)
+    if not (np.isfinite(value) and abs(value - found.neg_ll) <= 1e-8 * size):
+        return None
+    res = OptimizeResult(
+        x=x,
+        fun=value,
+        success=True,
+        status=0,
+        message="Newton's steps ended at the one peak of the likelihood.",
+        nit=found.evaluations - 1,
+        nfev=found.evaluations,
+        optimizer=DIRECT,
+        solved=(found.information, found.covariance),
+    )
+    return SearchVerdict(res, "verified", None, [], (), found.gap)
+
+
 def fit_log_linear(
     fitter: Any,
     x: npt.ArrayLike,
@@ -3724,6 +5319,7 @@ def fit_log_linear(
     phi_init: "Callable[[npt.NDArray], npt.NDArray] | None" = None,
     log_linear: bool = True,
     w: "npt.ArrayLike | float | None" = None,
+    moved: "list | None" = None,
 ) -> ParametricRegressionModel:
     """The whole ``fit`` of the PH, AFT and PO families (#238, #302).
 
@@ -3735,7 +5331,10 @@ def fit_log_linear(
     and keeps the exact information (#392). ``log_linear=False`` (a custom
     PH ``phi``) fits without the move of the baseline to ``Z = 0``, which
     only the log-linear link has (#463; :class:`Centring`). Each family
-    keeps its own ``fit`` signature and docstring and calls this.
+    keeps its own ``fit`` signature and docstring and calls this. With a list
+    ``moved`` a second search is made where one is known to help
+    (:func:`_from_a_level_hazard`), and the list has an entry where its answer
+    was taken.
     """
     data, prep = prepare_regression_fit(
         fitter,
@@ -3752,6 +5351,7 @@ def fit_log_linear(
         kind=kind if log_linear else None,
         center=center,
         w=w,
+        solved=log_linear,
     )
     (
         init_t,
@@ -3765,11 +5365,8 @@ def fit_log_linear(
     ) = prep
 
     coefs = free_coefficients(fitter, fixed, pmap)
-    # Each coefficient searched and judged in its own covariate's units
-    # (#577); a custom ``phi``'s parameters need not be one per column.
-    floor = (
-        coefficient_floor(len(init_t), coefs, data.Z) if log_linear else 1.0
-    )
+    searched_for = free_parameters(fitter, fixed, pmap)
+    floor = _search_units(fitter, data, coefs, searched_for, log_linear)
     with np.errstate(all="ignore"):
 
         fun = make_objective(fitter, data, inv_trans, const)
@@ -3783,29 +5380,27 @@ def fit_log_linear(
         )
 
         def searched(start: npt.NDArray) -> SearchVerdict:
+            return arrived_at(
+                optimiser(fun, start, quiet=True, floor=floor), start
+            )
+
+        def arrived_at(res: Any, start: npt.NDArray) -> SearchVerdict:
             # What the search reached (#392), its answer polished where it
             # was not a verified maximum; said once the model is built.
-            res = optimiser(fun, start, quiet=True, floor=floor)
             verdict = judged(res, start)
-            on = _by_newton(fun, res.x, floor) if ridge else None
-            if on is None or not on.fun < verdict.res.fun:
+            if not ridge:
                 return verdict
-            further = judged(on, start)
-            if verdict.maximum == "no finite maximum":
-                # Along a ridge a search can stop so. Where a coefficient does
-                # run off, Newton's method follows it until nothing is left to
-                # gain, as at a peak; but the data do not determine it there,
-                # and the law close by has no peak either
-                there = filled_derivatives(fun, further.res.x, floor)
-                known = _determined(there, coefs, floor)
-                close = None if known else law()
-                if close is not None and not close.peak:
-                    return verdict
-            if verdict.maximum in PASSED_CHECKS and (
-                further.maximum not in PASSED_CHECKS
-            ):
-                return verdict
-            return further
+            return _along_the_ridge(
+                fun,
+                verdict,
+                _by_newton(fun, res.x, floor),
+                lambda on: judged(on, start),
+                law,
+                coefs,
+                floor,
+            )
+
+        ran_off: dict = {}
 
         def judged(
             res: Any, start: npt.NDArray, walk: bool = not ridge
@@ -3823,6 +5418,7 @@ def fit_log_linear(
                 baseline=free_baseline(fitter, fixed),
                 # (it takes seconds so far from the data: once, at the end)
                 walk=walk,
+                known=ran_off,
             )
 
         began = np.asarray(inv_trans(const(init_t)), dtype=float)
@@ -3832,11 +5428,22 @@ def fit_log_linear(
             return far_start(kind, fitter.dist, data, began[: fitter.k_dist])
 
         inside = getattr(data, "_inside", None)
-        if inside is None:
-            verdict = searched(init_t)
-        else:
-            verdict, init_t = _from_inside(fun, searched, transform, inside)
-        better = None
+        direct = getattr(data, "_direct", None)
+        verdict, init_t = (
+            (direct or searched(init_t), init_t)
+            if direct is not None or inside is None
+            else _from_inside(fun, searched, transform, inside)
+        )
+        verdict, init_t = _searched_twice(
+            fitter,
+            data,
+            searched,
+            (transform, lambda u: inv_trans(const(u))),
+            free_parameters(fitter, fixed, pmap),
+            fixed,
+            (began, verdict, init_t),
+        )
+        better = beside = None
         odds = kind == PROPORTIONAL_ODDS
         below = log_linear and not fixed and can_begin_below(fitter.dist, data)
 
@@ -3861,7 +5468,29 @@ def fit_log_linear(
                     verdict,
                     init_t,
                 )
-        if ridge and init is None and inside is None:
+        if (
+            log_linear
+            and moved is not None
+            and direct is None
+            and verdict.maximum not in PASSED_CHECKS
+        ):
+            verdict, init_t = _from_a_level_hazard(
+                fitter,
+                kind,
+                data,
+                fixed,
+                phi_bounds,
+                (transform, lambda u: inv_trans(const(u))),
+                searched_for,
+                (
+                    lambda u: optimise_ph(fun, u, quiet=True, floor=floor),
+                    judged,
+                ),
+                verdict,
+                init_t,
+                moved,
+            )
+        if direct is None and ridge and init is None and inside is None:
             far = law()
             if far is not None:
                 verdict, init_t, better = _searched_again(
@@ -3873,23 +5502,100 @@ def fit_log_linear(
                     init_t,
                     law_of(kind, fitter.dist)[1],
                 )
+            before = float(verdict.res.fun)
+            if nothing_bounded(phi_bounds, data.Z):
+                verdict, init_t, beside = _from_the_best(
+                    searched,
+                    transform,
+                    best_start(kind, fitter.dist, data),
+                    verdict,
+                    init_t,
+                    lambda u: closes_on_one_age(
+                        fitter.dist, inv_trans(const(u)), data.x
+                    ),
+                )
+            if better is not None:
+                # (what is left of it)
+                better -= before - float(verdict.res.fun)
+                better = better if better > _MISSED else None
         # What the check before the search knows of the data, then the
         # proof, which can still take the answer to a maximum
         verdict = with_the_answer(fun, verdict, data, fitter, fixed)
-        if log_linear:
-            verdict = prove_verdict(
+        # A coefficient at a limit that the user gave has not run off (#2352)
+        unlimited = nothing_bounded(phi_bounds, data.Z)
+        on_bounds: list[str] = []
+        params = neg_ll = None
+        if not unlimited:
+            verdict, on_bounds, params, neg_ll = _between_the_limits(
+                fitter,
+                data,
+                verdict,
+                bounds,
+                pmap,
+                (transform, lambda u: inv_trans(const(u)), inv_trans),
+                free_parameters(fitter, fixed, pmap),
+                searched,
+            )
+        # (its steps know of no limits on the coefficients: with some, only
+        # from a peak inside them, which is then the only one)
+        inside_them = verdict.maximum in PASSED_CHECKS and not on_bounds
+
+        read = telling(data, fitter)
+
+        def proven(verdict: SearchVerdict) -> SearchVerdict:
+            return prove_verdict(
                 fun,
                 verdict,
                 fitter,
                 lambda params, held: _log_linear_coordinates(
-                    kind, fitter, data, params, held
+                    kind, fitter, read, params, held
                 ),
                 data,
                 (transform, lambda u: inv_trans(const(u))),
                 free_parameters(fitter, fixed, pmap),
+                quiet=lost_quietly(kind, fitter.dist),
+                lives_of=_gamma_lives(kind, fitter, data),
+            )
+
+        def answered(higher: SearchVerdict) -> SearchVerdict:
+            return proven(with_the_answer(fun, higher, data, fitter, fixed))
+
+        seen = _Seen(
+            fitter,
+            kind,
+            data,
+            fixed,
+            pmap,
+            coefs,
+            tuple(
+                one_sided_positions(
+                    bounds, free_parameters(fitter, fixed, pmap)
+                )
+            ),
+            centring,
+            transform,
+            lambda u: inv_trans(const(u)),
+            searched,
+            arrived_at,
+            fun,
+            # (only of proportional odds has such a fit been seen to end at a
+            # peak below its data)
+            among_the_data if odds else lambda: None,
+        )
+        peaks = left = None
+        if log_linear and direct is None and (unlimited or inside_them):
+            verdict = proven(verdict)
+            if unlimited:
+                verdict, init_t, peaks = seen.highest(
+                    verdict, init_t, answered
+                )
+            # (of the answer that is kept)
+            verdict, init_t, left = seen.held(
+                verdict, init_t, peaks, answered, bounds, unlimited
             )
         if (
             ridge
+            and not on_bounds
             and verdict.gap is None
             and not (verdict.no_maximum and _law_runs_off(law()))
         ):
@@ -3904,23 +5610,35 @@ def fit_log_linear(
             )
         res = verdict.res
 
-    params = inv_trans(const(res.x))
+    if params is None:
+        params = inv_trans(const(res.x))
+    if not nothing_bounded(phi_bounds, data.Z) and verdict.runaway:
+        # (a coefficient at its limit goes nowhere: the rest runs off)
+        verdict = verdict._replace(
+            runaway=run_off_still(
+                verdict, params, bounds, fitter.k_dist, data.Z
+            )
+        )
 
-    model = assemble_regression_model(
-        fitter,
-        kind,
-        reg_model(pmap),
-        data,
-        res,
-        params,
-        bounds,
-        pmap,
-        fixed,
-        centring=centring,
-        runaway=verdict.runaway,
-        baseline=verdict.baseline,
-        verified=verdict.maximum != "unverified",
-    )
+    def assembled(verdict: SearchVerdict) -> ParametricRegressionModel:
+        return assemble_regression_model(
+            fitter,
+            kind,
+            reg_model(pmap),
+            data,
+            res,
+            params,
+            bounds,
+            pmap,
+            fixed,
+            neg_ll=neg_ll,
+            centring=centring,
+            runaway=verdict.runaway,
+            baseline=verdict.baseline,
+            verified=verdict.maximum != "unverified",
+        )
+
+    model, verdict = _with_what_is_known(assembled, verdict)
     # The baseline's run-offs as the model has it, at Z = 0 (#760)
     verdict = baseline_at_origin(
         verdict,
@@ -3938,37 +5656,50 @@ def fit_log_linear(
     # After the model is built (which may refuse the data), one
     # warning for what the search found (#392).
     forget_no_maximum()
-    say_verdict(
-        verdict,
-        dist=getattr(fitter.dist, "name", ""),
-        values=dict(zip(fitter.param_map, model.params)),
-    )
+    _say_on_bounds(on_bounds, fitter)
     model.maximum = verdict.maximum
+    told = _say_higher_peak(
+        model,
+        data,
+        verdict,
+        lambda: seen.look(verdict),
+        lambda u: inv_trans(const(u)),
+        centring,
+        peaks,
+    )
+    if not told:
+        say_verdict(
+            verdict,
+            dist=getattr(fitter.dist, "name", ""),
+            values=dict(zip(fitter.param_map, model.params)),
+            data=data,
+            far=(
+                not center
+                and not (centring is not None and centring.maps_back)
+                and is_far(kind, np.asarray(data.Z, dtype=float))
+            ),
+            separated=lambda: covariates_separate(
+                data, [i for _, i in coefs], fitter.dist.support
+            ),
+        )
     model._no_maximum_said = no_maximum_said()
     model.maximum_gap = as_weighted(verdict.gap, data.n, data.w)
 
-    def elsewhere() -> "SearchVerdict | None":
-        # (only of proportional odds has such a fit been seen to end at a
-        # peak below its data)
-        start = among_the_data() if odds else None
-        if start is None:
-            return None
-        with np.errstate(all="ignore"):
-            return searched(np.asarray(transform(start), dtype=float))
-
-    _say_higher_peak(
+    keep_other_peaks(
         model,
-        fitter,
-        data,
-        verdict,
-        coefs,
-        one_sided_positions(bounds, free_parameters(fitter, fixed, pmap)),
-        lambda u: inv_trans(const(u)),
-        centring,
-        elsewhere,
+        peaks if left is None else left,
+        np.asarray(params, dtype=float),
+        float(verdict.res.fun),
+        (
+            centring.to_origin
+            if centring is not None and centring.maps_back
+            else np.asarray
+        ),
+        as_weighted(1.0, data.n, data.w),
     )
+    _no_more_than_local(model, beside, lambda u: inv_trans(const(u)), data)
     # What ran off, at its limit, for a bootstrap's refits (#1684)
-    origin = ORIGIN_MAPS.get((kind, getattr(fitter.dist, "name", "")))
+    origin = origin_entry(kind, fitter.dist)
     model._runaway = verdict_limits(
         verdict,
         model.params,
@@ -3985,5 +5716,7 @@ def fit_log_linear(
         const,
         res.x,
         centring,
+        bool(on_bounds),
+        getattr(res, "solved", None),
     )
     return model

@@ -38,6 +38,7 @@ from surpyval.utils.validation import check_option
 
 from ._rectangle import MAX_AXES, rectangle
 from ._scores import _log_diff_ndtr
+from ._small_windows import with_shares, without_windows
 from .copula import (
     _LOG_FLOOR,
     _U_CLIP,
@@ -723,7 +724,7 @@ class EllipticalCopulaND(Copula):
                 if thin.any():
                     out[thin], lost[thin] = self._thin_intervals_loglik(
                         params,
-                        [{**d, "has_trunc": False} for d in dims],
+                        [without_windows(d) for d in dims],
                         rows[thin],
                         C,
                         narrow[thin],
@@ -735,7 +736,7 @@ class EllipticalCopulaND(Copula):
             ll[rows] = out
         if any(d["has_trunc"] for d in dims):
             ll = ll - self._truncation_logmass(R, nu, dims, known)
-        return ll
+        return with_shares(ll, dims, known)
 
     def _thin_intervals_loglik(
         self,
@@ -1043,6 +1044,11 @@ class EllipticalCopulaND(Copula):
         self._warn_of_a_perfect_pair(data, i, j, sign)
         return True
 
+    def _perfect_pairs(self) -> list:
+        if self.structure == "exchangeable":
+            return super()._perfect_pairs()
+        return [[(i, j, sign)] for i, j in self.pairs for sign in (1, -1)]
+
     def _warn_if_in_one_order(
         self,
         margin_models: list,
@@ -1089,19 +1095,19 @@ class EllipticalCopulaND(Copula):
     def _proven(
         self, margin_models: list, data: Any, theta: npt.NDArray
     ) -> tuple[npt.NDArray, float | None]:
-        """For the Gaussian copula and rows observed in every series
-        without truncation (``_proof.prove_correlation``)."""
+        """For the Gaussian copula and rows without truncation, observed in
+        every series (``_proof.prove_correlation``) or all but a few of them
+        (``_proof_gaussian.prove``)."""
+        from . import _proof_gaussian
         from ._proof import prove_correlation
 
-        if (
-            self.student
-            or (data.c != 0).any()
-            or not onp.isfinite(theta).all()
-        ):
+        if self.student or not onp.isfinite(theta).all():
             return theta, None
         dims = self._prepared(margin_models, data)
         if any(d["has_trunc"] for d in dims):
             return theta, None
+        if (data.c != 0).any():
+            return _proof_gaussian.prove(self, dims, data.n, theta)
         z = ndtri(onp.column_stack([d["u"] for d in dims]))
         exchangeable = self.structure == "exchangeable"
         R, gap = prove_correlation(

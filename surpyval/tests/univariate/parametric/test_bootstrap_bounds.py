@@ -711,6 +711,10 @@ def test_1630_no_usable_refit_gives_nan_with_a_warning(monkeypatch):
     # (a reshape error when every refit failed)
     import functools
 
+    from surpyval.univariate.parametric import _bootstrap
+
+    # (one by one: a Weibull's are worked out together, and none can fail)
+    monkeypatch.setattr(_bootstrap, "_solved_together", lambda *_: None)
     m = W.fit(W.random(30, 10, 3, random_state=5))
     fit = m.dist.fit
 

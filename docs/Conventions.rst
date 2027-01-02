@@ -231,7 +231,7 @@ Truncation conventions
 - An observed value must lie strictly above its left truncation bound, :math:`t_{l,j} < x_j`, and at or below its right truncation bound. A value equal to its own left truncation bound would have a zero-length observation window, and is rejected.
 - A value equal to its own right truncation bound can leave the likelihood without a maximum. Given a failure by then, a distribution that starts ever closer to that time makes that failure ever more certain, and units that failed later rule none of it out. ``GeneralizedGamma``, ``GeneralizedF``, ``ExpoWeibull``, ``GumbelLEV`` and ``Uniform`` (and ``Exponential`` and ``Rayleigh`` with an offset) refuse data that prove it. Give a failure recorded on the last day of its window as that day's interval instead.
 - Non-parametric risk sets use the (entry, exit] convention: an item with window starting at :math:`t_l` and value :math:`x` is at risk at time :math:`s` when :math:`t_l < s \le x`. An item entering at exactly an event time is not at risk for that event.
-- A censored value is only known to lie inside its own truncation window, so a left censored row with a finite :math:`t_l` is used as the interval :math:`(t_l, x]`, and a right censored row with a finite :math:`t_r` as :math:`(x, t_r]`. This happens automatically.
+- A censored value is only known to lie inside its own truncation window, so a left censored row with a finite :math:`t_l` is used as the interval :math:`(t_l, x]`, and a right censored row with a finite :math:`t_r` as :math:`(x, t_r]`. This happens automatically. Such a unit is known to have failed, and is counted as a failure wherever failures are counted (in ``aic_c()`` and ``bic()``, say). Printouts of the data, plots and ``concordance()`` go by the flags as you gave them: there it is a unit still running at :math:`x`.
 
 What a row is in a multi-state model
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -487,14 +487,14 @@ The combined model shows the other conventions. Its mean lifetime is infinite, s
 Units
 ~~~~~
 
-Every ``fit``, ``fit_from_df`` and ``from_params`` takes an optional
-``unit=``: the unit the data were measured in, of any kind -- ``"hours"``,
-``"km"``, ``"cycles"``, ``"pump starts"``. It is a label. The model keeps it
-as ``model.unit``, shows it in its printout and on its plots, and saves it
-with ``to_dict``, exactly as it was typed (``"hrs"`` stays ``"hrs"`` and
-``"mm/s"`` stays ``"mm/s"``; only spaces at its ends are dropped); nothing is
-converted. Where two labels are compared -- the data's and the fit's, the
-records of one dataset, two models -- they are read with `pint
+Every ``fit``, ``fit_from_df``, ``from_params`` and ``from_moments`` takes an
+optional ``unit=``: the unit the data were measured in, of any kind --
+``"hours"``, ``"km"``, ``"cycles"``, ``"pump starts"``. It is a label. The
+model keeps it as ``model.unit``, shows it in its printout and on its plots,
+and saves it with ``to_dict``, exactly as it was typed (``"hrs"`` stays
+``"hrs"`` and ``"mm/s"`` stays ``"mm/s"``; only spaces at its ends are
+dropped); nothing is converted. Where two labels are compared -- the data's and
+the fit's, the records of one dataset, two models -- they are read with `pint
 <https://pint.readthedocs.io>`_, so ``"h"``, ``"hrs"`` and ``"hours"`` agree
 (and ``"cycles"`` is a count, not pint's angle), and the label kept is the one
 typed for the result. Left out, it is ``None``: unknown, as before.

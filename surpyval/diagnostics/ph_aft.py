@@ -153,8 +153,10 @@ from surpyval.utils.errors import NotAvailable
 from surpyval.utils.no_maximum import (
     AT_A_MAXIMUM,
     PASSED_CHECKS,
+    fit_anyway,
     quiet_maximum_warnings,
 )
+from surpyval.utils.rows_as_read import known_to_have_failed, rows_as_read
 from surpyval.utils.warnings import ignoring_warnings
 
 from ._shared import (
@@ -299,6 +301,12 @@ def _view(b: SimpleNamespace, Z: Any, weights: Any = None) -> SimpleNamespace:
         n_l=n[data.mask_l],
         n_i=n[data.mask_i],
         n_t=n[truncated],
+        # (whose each of them is)
+        mask_o=data.mask_o,
+        mask_r=data.mask_r,
+        mask_l=data.mask_l,
+        mask_i=data.mask_i,
+        truncated_mask=truncated,
     )
 
 
@@ -775,15 +783,20 @@ def _kind(b: SimpleNamespace, j: int) -> str:
 
 
 def _failed(b: SimpleNamespace) -> np.ndarray:
-    """The rows that failed (exact, left or interval censored)."""
-    return b.c != 1
+    """The rows known to have failed: exact, left or interval censored,
+    or still running but known to fail by a right truncation."""
+    return known_to_have_failed(b.c, np.column_stack([b.tl, b.tr]))
 
 
 def _failure_times(b: SimpleNamespace) -> np.ndarray:
     """Each failed row's time: an exact one's time, an interval-censored
-    one's midpoint, a left-censored one's time."""
-    mid = np.where(b.c == 2, 0.5 * (b.lo + b.hi), b.lo)
-    return mid[_failed(b)]
+    one's midpoint, a left-censored one's time. A censored row whose
+    window bounds it on the other side is an interval, whichever flag it
+    was given with."""
+    lo, hi, c = rows_as_read(
+        np.column_stack([b.lo, b.hi]), b.c, np.column_stack([b.tl, b.tr])
+    )
+    return (0.5 * (lo + hi))[c != 1]
 
 
 def _weighted_quantile(t: np.ndarray, w: np.ndarray, q: float) -> float:
@@ -1804,21 +1817,23 @@ def _plotting_points(res: dict, rows: Any = None) -> tuple:
         res["n"][keep],
     )
     tl, tr = res["tl"][keep], res["tr"][keep]
-    if not np.any(c != 1):
+    if not np.any(known_to_have_failed(c, np.column_stack([tl, tr]))):
         return np.array([]), np.array([])
     with np.errstate(all="ignore"), ignoring_warnings():
         entry = tl if np.any(np.isfinite(tl)) else None
         if np.all(np.isin(c, (0, 1))) and not np.any(np.isfinite(tr)):
             fit = surpyval.KaplanMeier.fit(lo, c=c, n=n, tl=entry)
         else:
-            fit = surpyval.Turnbull.fit(
-                x=np.column_stack([lo, hi]),
-                c=c,
-                n=n,
-                tl=tl,
-                tr=tr,
-                turnbull_estimator="Kaplan-Meier",
-            )
+            # (drawn beside the model's line, also where no curve is the best)
+            with fit_anyway():
+                fit = surpyval.Turnbull.fit(
+                    x=np.column_stack([lo, hi]),
+                    c=c,
+                    n=n,
+                    tl=tl,
+                    tr=tr,
+                    turnbull_estimator="Kaplan-Meier",
+                )
     x, F = np.asarray(fit.x, dtype=float), np.asarray(fit.F, dtype=float)
     previous = np.concatenate([[0.0], F[:-1]])
     jumps = F > previous + 1e-12
@@ -2190,6 +2205,14 @@ def _validate(model: Any) -> None:
             "separates the failures from the survivors). Drop or merge the "
             "separating covariate, or choose a baseline that the data "
             "determine, and refit."
+        )
+    how = getattr(model, "how", "MLE")
+    if how != "MLE":
+        raise ValueError(
+            "diagnose() compares the model's likelihood with those of "
+            f"larger models, and this one was fitted by how={how!r}, which "
+            "maximises no likelihood. Diagnose the fit by how='MLE' to the "
+            "same data."
         )
     if model.maximum not in AT_A_MAXIMUM:
         raise ValueError(

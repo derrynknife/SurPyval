@@ -12,6 +12,7 @@ from scipy.optimize import minimize
 from scipy.special import gammaln
 
 import surpyval as surv
+import surpyval.univariate.regression._fit_skeleton as skeleton
 from surpyval.univariate.regression import _likelihood
 from surpyval.univariate.regression._likelihood import tail_is_known
 from surpyval.univariate.regression.proportional_hazards.cox_separation import (  # noqa: E501
@@ -157,7 +158,7 @@ def test_a_fit_with_a_fixed_parameter_is_proven_in_the_others(name, fixed):
     "fit",
     [
         lambda x, Z, c: surv.WeibullPO.fit(x, Z, c=c),
-        lambda x, Z, c: surv.GammaAFT.fit(x, Z, c=c),
+        lambda x, Z, c: surv.GammaAFT.fit(x, Z, c=c, tl=0.1 * x),
         lambda x, Z, c: surv.LogNormalPH.fit(x, Z, c=c),
         lambda x, Z, c: surv.LogNormalAFT.fit(x, Z, c=c, tl=0.1 * x),
         lambda x, Z, c: surv.WeibullPH.fit(x, Z, c=c, tr=500.0),
@@ -398,15 +399,20 @@ def test_a_row_too_unlikely_for_floating_point_is_still_known(name):
 
 @pytest.mark.usefixtures("no_far_tail")
 @pytest.mark.parametrize("name", sorted(CLOSE))
-def test_a_row_too_unlikely_for_floating_point_proves_nothing(name):
+def test_a_row_too_unlikely_for_floating_point_proves_nothing(
+    name, monkeypatch
+):
     """An interval row far down the lower tail stands at the log of the
     smallest float, -708, with a slope of 0. A search started at a law
     that narrow stops there, and the fit was "verified" hundreds below
-    the maximum."""
+    the maximum. (A Weibull is solved without a search, from any start.)"""
+    monkeypatch.setattr(skeleton, "_without_a_search", lambda *_: None)
     data = close_lives_and_an_early_one()
     fitter = getattr(surv, name)
     best = quiet_fit(fitter, **data)
-    assert best.maximum == ("verified" if name in PROVEN else "not proven")
+    # (GumbelAFT: the covariate names two groups)
+    proven = name in PROVEN or name == "GumbelAFT"
+    assert best.maximum == ("verified" if proven else "not proven")
     with pytest.warns(UserWarning, match="too small for floating point"):
         short = fitter.fit(**data, init=CLOSE[name])
     assert short.maximum == "unverified"

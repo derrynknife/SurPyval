@@ -39,6 +39,20 @@ from surpyval.univariate.parametric.distributions.weibull import Weibull_
 from surpyval.univariate.regression.kinds import ACCELERATED_LIFE
 
 
+@pytest.fixture
+def in_steps(monkeypatch):
+    """The adaptive rule alone, as where the fixed rule that is made before
+    it (``test_cif_in_one_look.py``) settles no point."""
+    monkeypatch.setattr(
+        _assembly,
+        "_in_one_look",
+        lambda upper, *args: (
+            np.full(upper.shape, np.nan),
+            np.zeros(upper.shape, dtype=bool),
+        ),
+    )
+
+
 def _reference(model, t, event):
     """The incidence over the causes' own ``qf`` and ``sf``, as before
     #1695."""
@@ -298,6 +312,7 @@ def test_issue_1898_a_vector_call_shares_the_evaluations():
     assert len(calls) < 200
 
 
+@pytest.mark.usefixtures("in_steps")
 def test_issue_1898_an_integral_stopped_at_its_limit_warns(monkeypatch):
     # Starved: no subinterval may be split. Each point's value is then the
     # rule's first estimate, which must not be returned silently.
@@ -343,6 +358,7 @@ def _warned(call):
     return found[0] if found else None
 
 
+@pytest.mark.usefixtures("in_steps")
 def test_issue_1898_the_warning_counts_the_points_that_stopped(monkeypatch):
     # A limit that some points' integrals reach and others do not: the
     # warning counts exactly the points whose single call warns.
@@ -772,6 +788,7 @@ def test_issue_1898_the_shared_integrator_is_scipys_quad_vec(
     assert statuses == want
 
 
+@pytest.mark.usefixtures("in_steps")
 @pytest.mark.parametrize("name", sorted(PAIRS) + sorted(SOLVED_1898))
 def test_issue_1898_the_incidence_is_the_one_point_rule_bit_for_bit(name):
     # The incidence of a vector call against the integral as it was before
@@ -808,6 +825,7 @@ def test_issue_1898_the_incidence_is_the_one_point_rule_bit_for_bit(name):
         np.testing.assert_array_equal(got, want, err_msg=event)
 
 
+@pytest.mark.usefixtures("in_steps")
 @pytest.mark.parametrize("name", ["WeibullPH", "LogNormalAFT", "WeibullPO"])
 def test_a_regressions_incidence_is_the_one_point_rule_bit_for_bit(name):
     # As above, at one row of five covariates, whose product with the
@@ -855,6 +873,7 @@ def _all_warned(call):
     ]
 
 
+@pytest.mark.usefixtures("in_steps")
 def test_issue_1898_chunks_carry_the_count_into_one_warning(monkeypatch):
     # Failures spread over several chunks: one warning, with the count of
     # every chunk's, naming the first time that stopped.
@@ -880,6 +899,7 @@ def test_issue_1898_chunks_carry_the_count_into_one_warning(monkeypatch):
     assert f"the first at {t[stopped[0]]:.6g}:" in message
 
 
+@pytest.mark.usefixtures("in_steps")
 def test_issue_1898_a_regression_warns_once_a_call(monkeypatch):
     # Pairs over several covariate rows, each row integrated apart: one
     # warning for the call, with the count over every row.

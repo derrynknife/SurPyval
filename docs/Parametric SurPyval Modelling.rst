@@ -469,7 +469,7 @@ a two-stage chain are followed until time 12:
     :hide-code:
     :hide-output:
 
-    assert two.maximum == "not proven"
+    assert two.maximum == "verified"
     assert two.aic() < surv.Exponential.fit(observed, censored).aic()
     assert np.all(np.diff(two.params) >= 0)
 
@@ -885,54 +885,74 @@ Which, obviously, gives the same result. This shows the flexibility of the surpy
     assert np.allclose(model.params, _tl_tr.params)
 
 Truncation needs a method that models it. Maximum likelihood handles any
-truncation; MPS handles a single window shared by every observation (scalar
-``tl`` and ``tr``); probability plotting handles it only through the
+truncation, and so do MPS, MSE and MOM; probability plotting handles it only through the
 non-parametric estimate, with the limitation shown at the end of the section
-on alternate estimation methods below; and MSE and MOM do not accept
-truncated data at all.
+on alternate estimation methods below.
 
 Offsets
 -------
 
 Another common feature in survival analysis is a requirement to fit a distribution with an offset. These distributions are sometimes referred to as the two-parameter (e.g. two parameter exponential) three parameter, (e.g., the three parameter Weibull), or four parameter (e.g four parameter Exponentiated Weibull distribution). SurPyval however just uses an ``offset`` to increase the numbers of parameters and allow the distribution to be shifted.
 
-Using data from Weibull's original paper for the strength of Bofors steel shows when this might be necessary.
+Using data from Weibull's original paper for the strength of Bofors steel shows when this might be necessary. Weibull tested 389 specimens and counted how many had yielded by each strength. So each specimen is known to have yielded in a range: above one strength in the table, and by the next. Those ranges are what to fit (see `Intervally Censored`_), with ``-np.inf`` as the start of the first one:
 
 .. jupyter-execute::
 
+    import numpy as np
     import surpyval as surv
     from surpyval.datasets import load_bofors_steel
 
     df = load_bofors_steel()
-    x = df['x']
+    xr = df['x']
+    xl = df['x'].shift(fill_value=-np.inf)
     n = df['n']
 
-    model = surv.Weibull.fit(x=x, n=n)
+    model = surv.Weibull.fit(xl=xl, xr=xr, n=n)
     print(model.params)
 
 .. jupyter-execute::
 
-    model.plot()
+    model.plot(heuristic="Turnbull")
 
 The above plot does not look to be a good fit. However, if we use an offset we can use the three parameter Weibull distribution to attempt to get a better fit. Using offset values with surpyval is very easy:
 
 .. jupyter-execute::
 
-    import surpyval as surv
-    from surpyval.datasets import load_bofors_steel
-
-    df = load_bofors_steel()
-    x = df['x']
-    n = df['n']
-
-    model = surv.Weibull.fit(x=x, n=n, offset=True)
+    model = surv.Weibull.fit(xl=xl, xr=xr, n=n, offset=True, solve=True)
     print(model)
 
 .. jupyter-execute::
 
-    model.plot()
+    model.plot(heuristic="Turnbull")
 
-This is evidently a much better fit! The offset value for an offset distribution is saved as :code:`gamma` in the model object, and every method of the model -- ``sf``, ``qf``, ``mean`` and the rest -- includes the shift. Offsets can be used for any continuous distribution whose support is the half real line :math:`(0, \infty)`: those marked in the table at the top of this page, and a custom distribution declared on that support. For example:
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    assert np.allclose([model.gamma, *model.params], [38.640, 7.645, 2.923], atol=1e-3)
+    assert model.maximum == "verified"
+
+This is evidently a much better fit! It is also close to Weibull's own: an offset of 38.57, a scale of 7.74 and a shape of 2.934. With ``solve=True`` SurPyval counts the peaks of the likelihood as well, and here proves that no other Weibull with an offset fits these data better (``model.maximum`` is ``"verified"``).
+
+If each specimen is taken to have yielded at exactly the strength in the table, the answer is another one, and so is what can be proven of it:
+
+.. jupyter-execute::
+
+    exact = surv.Weibull.fit(x=df['x'], n=n, offset=True, solve=True)
+    print(round(exact.gamma, 2), exact.params.round(2))
+    print(exact.maximum_check().status, 'for', exact.maximum_check().region)
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    assert np.allclose([exact.gamma, *exact.params], [39.766, 7.142, 2.620], atol=1e-3)
+    assert exact.maximum == "local maximum"
+    assert exact.maximum_check().region.endswith("(beta) of 1 or more")
+
+With a failure at an exactly known value there is always a second way for the likelihood to grow. Move the offset up against the lowest value and let the shape be below 1: the density at that value goes to infinity, and the likelihood with it, however badly the rest of the data are described. That is no use as a fit. Here the offset would have to be within 10\ :sup:`-30` of 40.8 before it did better than the peak, closer than a computer's numbers can be. So the fit is the peak, and what is proven is that it is the best with a shape of 1 or more. Data given as ranges do not have this trouble, as a range has no density to go to infinity.
+
+The offset value for an offset distribution is saved as :code:`gamma` in the model object, and every method of the model -- ``sf``, ``qf``, ``mean`` and the rest -- includes the shift. Offsets can be used for any continuous distribution whose support is the half real line :math:`(0, \infty)`: those marked in the table at the top of this page, and a custom distribution declared on that support. For example:
 
 .. jupyter-execute::
 
@@ -976,15 +996,17 @@ Offsets only make sense for distributions supported on the half real line ``[0, 
     model = surv.Beta4.fit(x)
     print(model)
 
-With both shapes above 1, as here, maximum likelihood is fine. The
-Beta4's likelihood is unbounded when a shape is below 1, though: the
-density is infinite at that end of the support, so the fit can run the end
-onto the smallest or largest observation and stop wherever its search
-gave up. Such a fit warns "No finite maximum", and records it in
-``model.maximum``; every bound of it is refused, Wald, likelihood-ratio
-and bootstrap alike, as the fit is where the search stopped and no
-interval about it has a meaning (#1862). Fit with ``how="MPS"``
-instead: maximum product of spacings has no such limit, and its estimates
+With both shapes above 1, as here, maximum likelihood is fine: the fit is at
+an ordinary peak of the likelihood. The print calls it a local one because
+the likelihood has no highest point, here and on nearly any data with a
+failure at a known age, once the ends are estimated. Where a shape is below 1
+the density is infinite at that end of the support, and with the end moved
+onto the smallest or largest observation the likelihood has no limit. On some
+data a fit does run there, and stops wherever its search gave up. Such a fit
+warns "No finite maximum", and records it in ``model.maximum``; every bound of
+it is refused, Wald, likelihood-ratio and bootstrap alike, as the fit is where
+the search stopped and no interval about it has a meaning (#1862). Fit with
+``how="MPS"`` instead: maximum product of spacings has no such limit, and its estimates
 are the same whatever the units of the data.
 
 It can also have no maximum because the data have no use for an end: as
@@ -1052,7 +1074,7 @@ The underlying caution still stands, though, and it is worth keeping in mind for
 
 - **Judge an offset fit by what it predicts, not only by the printed parameters.** Plot it against the non-parametric estimate, or compare the survival function, quantiles, mean and variance. Two parameter tuples that look very different can imply nearly the same distribution.
 - **If you need ``gamma`` itself to be meaningful** - you are interpreting it as a guaranteed minimum life, say - prefer ``MLE``, which remains the most accurate on the parameters, and treat a single point estimate of a threshold with care regardless of method. ``param_cb('gamma', method='lr')`` gives an interval for it.
-- **If the MLE struggles** - a small sample, or a shape that puts an infinite density at the threshold - try ``how='MPS'``, which was designed for exactly this case (see the section on alternate estimation methods below). The likelihood of an offset fit has no finite maximum when ``gamma`` can run onto the first failure: with a Weibull, Gamma or LogLogistic shape below 1 the density there is infinite (for the LogNormal, the scale grows without bound on the way). Such a fit warns "No finite maximum", returns where its search stopped, with ``gamma`` on the smallest observation, and recommends ``how='MPS'``, whose spacings have no such limit. On the seven failures ``[55, 60, 70, 80, 95, 120, 140]`` the three-parameter Weibull does this (with its shape at 0.82, below 1), while its MPS fit puts ``gamma`` at 49.8, with a shape of 0.95. The two-parameter Exponential is the exception: its density is finite at the threshold, so its maximum at ``gamma`` equal to the first failure is a genuine one.
+- **If the MLE struggles** - a small sample, or a shape that puts an infinite density at the threshold - try ``how='MPS'``, which was designed for exactly this case (see the section on alternate estimation methods below). The likelihood of an offset fit has no finite maximum when ``gamma`` can run onto the first failure: with a Weibull, Gamma or LogLogistic shape below 1 the density there is infinite (for the LogNormal, the scale grows without bound on the way). What a fit reports is the peak on the way there, where there is one. Data proven to leave no peak at any offset are refused, with ``how='MPS'`` recommended, whose spacings have no such limit; where that is not proven, a fit whose ``gamma`` ran onto the smallest observation warns "No finite maximum". The seven failures ``[55, 60, 70, 80, 95, 120, 140]`` leave the three-parameter Weibull no peak, and are refused, while its MPS fit puts ``gamma`` at 49.8, with a shape of 0.95. The two-parameter Exponential is the exception: its density is finite at the threshold, so its maximum at ``gamma`` equal to the first failure is a genuine one.
 
 .. jupyter-execute::
     :hide-code:
@@ -1060,15 +1082,16 @@ The underlying caution still stands, though, and it is worth keeping in mind for
 
     import warnings
     _x = [55, 60, 70, 80, 95, 120, 140]
-    with warnings.catch_warnings(record=True) as _caught:
-        warnings.simplefilter("always")
-        _m = surv.Weibull.fit(_x, offset=True)
-    assert [str(w.message)[:18] for w in _caught] == ["No finite maximum:"]
-    assert abs(_m.gamma - 55) < 1e-5 and _m.params[1] < 1
+    try:
+        surv.Weibull.fit(_x, offset=True)
+        _said = ""
+    except ValueError as _error:
+        _said = str(_error)
+    assert "proven to have no peak" in _said and "how='MPS'" in _said, _said
     _m = surv.Weibull.fit(_x, offset=True, how="MPS")
     assert round(_m.gamma, 1) == 49.8 and round(_m.params[1], 2) == 0.95
 
-- **An offset can also run the other way**, down towards :math:`-\infty`, when the data are skewed more to the left than any member of the family can be: the shifted family then approaches its limit -- the Normal for the LogNormal and the Gamma, the smallest extreme value distribution (``Gumbel``) for the Weibull, the ``Logistic`` for the LogLogistic, the law of the log of a GeneralizedGamma for the GeneralizedGamma itself -- and the likelihood rises towards the limit's without reaching it. Such a fit warns "No finite maximum" and recommends the limit itself. The fit returned is where the search stopped, not a maximum, so its standard errors mean nothing and its Wald bounds are ``nan``, with a warning; its likelihood-ratio bounds are measured from the limit's fit, the best the family can approach, which is what a likelihood-ratio region asks for. On data that are close to Normal this happens even without an outlier: there the data simply do not support an offset, and the limit is the model to fit. With one failure at -1 well below the rest (9 to 22), the offset LogNormal's ``gamma`` runs down past -100 before the search stops, and the Normal (log-likelihood -42.27) fits better than any LogNormal it reached. Maximum product of spacings is no way out here: its product of spacings rises towards the Normal's in the same way, and an ``how="MPS"`` fit warns "No finite maximum" too.
+- **An offset can also run the other way**, down towards :math:`-\infty`, when the data are skewed more to the left than any member of the family can be: the shifted family then approaches its limit -- the Normal for the LogNormal and the Gamma, the smallest extreme value distribution (``Gumbel``) for the Weibull, the ``Logistic`` for the LogLogistic, the law of the log of a GeneralizedGamma for the GeneralizedGamma itself -- and the likelihood rises towards the limit's without reaching it. Data proven to leave no peak at any offset are refused, and the limit itself is recommended (for the LogNormal, Gamma, Weibull and LogLogistic). Where that is not proven the fit warns "No finite maximum" and recommends the limit. The fit returned then is where the search stopped, not a maximum, so its standard errors mean nothing and its Wald bounds are ``nan``, with a warning; its likelihood-ratio bounds are measured from the limit's fit, the best the family can approach, which is what a likelihood-ratio region asks for. On data that are close to Normal this happens even without an outlier: there the data simply do not support an offset, and the limit is the model to fit. With one failure at -1 well below the rest (9 to 22), no offset gives a LogNormal a peak, and its fit is refused: the Normal (log-likelihood -42.27) is the one to fit. Maximum product of spacings is no way out here: its product of spacings rises towards the Normal's in the same way, and an ``how="MPS"`` fit warns "No finite maximum" too.
 
 .. jupyter-execute::
     :hide-code:
@@ -1078,14 +1101,14 @@ The underlying caution still stands, though, and it is worth keeping in mind for
           17.347, 19.096, 21.954]
     _c = [0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0]
     _n = [1, 1, 2, 1, 1, 1, 1, 3, 1, 1, 1, 1]
-    with warnings.catch_warnings(record=True) as _caught:
-        warnings.simplefilter("always")
-        _m = surv.LogNormal.fit(_x, _c, _n, offset=True)
-    assert [str(w.message)[:18] for w in _caught] == ["No finite maximum:"]
-    assert "surpyval.Normal" in str(_caught[0].message)
-    assert _m.gamma < -100
+    try:
+        surv.LogNormal.fit(_x, _c, _n, offset=True)
+        _said = ""
+    except ValueError as _error:
+        _said = str(_error)
+    assert "Fit a Normal" in _said, _said
     _normal = surv.Normal.fit(_x, _c, _n).neg_ll()
-    assert round(-_normal, 2) == -42.27 and _m.neg_ll() > _normal
+    assert round(-_normal, 2) == -42.27
     with warnings.catch_warnings(record=True) as _caught:
         warnings.simplefilter("always")
         _m = surv.LogNormal.fit(_x, _c, _n, offset=True, how="MPS")
@@ -1156,7 +1179,7 @@ parameters are conditional on it, and it does not count in the parameter number
 
 Fixing a parameter also reduces how much data a fit needs. A Weibull cannot be
 fitted to a single value: a distribution ever more concentrated on it explains
-it ever better, so there is no best answer and SurPyval refuses. With the shape
+it ever better, so there is no best answer and SurPyval refuses. (:doc:`Proof Record` has what the data need, model by model.) With the shape
 fixed -- a common practice in reliability, where a "Weibayes" analysis assumes
 a shape from experience -- one value is enough:
 
@@ -1333,24 +1356,23 @@ The other important use case is when, for some reason, an alternate estimation m
 
     import surpyval as surv
     import numpy as np
-    import warnings
 
     np.random.seed(30)
     x = surv.LogLogistic.random(10, 4., 2) + 10
 
-    with warnings.catch_warnings(record=True) as caught:
-        warnings.simplefilter("always")
-        model = surv.LogLogistic.fit(x, how='MLE', offset=True)
-        model.plot(plot_bounds=False)
-    print(str(caught[0].message).splitlines()[0])
+    try:
+        surv.LogLogistic.fit(x, how='MLE', offset=True)
+    except ValueError as error:
+        refusal = str(error)
+        print(refusal)
 
-This shows that the Maximum Likelihood Estimation has failed for this data, and why: the fitted shape is below one, where the LogLogistic density is infinite at its origin, so the likelihood grows without bound as the offset approaches the first failure. There is no maximum to find, and SurPyval warns rather than presenting the point where the search stopped as an estimate. The warning is captured and printed above; in your own code it simply appears as a ``UserWarning``. Such a fit has no Wald bounds either (they are ``nan``, with a warning), so the plot is drawn without them. However, because we have access to other methods, we can use an alternate estimation method:
+This shows that Maximum Likelihood Estimation has no answer for this data, and why: with a shape below one the LogLogistic density is infinite at its origin, so the likelihood grows without bound as the offset approaches the first failure, and it is proven to have no peak on the way. There is nothing to find, and SurPyval refuses the fit rather than presenting the point where a search stopped as an estimate. The error is caught and printed above. However, because we have access to other methods, we can use an alternate estimation method:
 
 .. jupyter-execute::
     :hide-code:
     :hide-output:
 
-    assert str(caught[0].message).startswith("No finite maximum")
+    assert "proven to have no peak" in refusal
 
 .. jupyter-execute::
 
@@ -1375,12 +1397,11 @@ Every method on the same data
 
 Each method has its own options and its own limits. Probability plotting
 takes the plotting-position ``heuristic`` (any of those listed in
-:doc:`Parametric Estimation`, or ``'Nelson-Aalen'``, ``'Kaplan-Meier'``,
-``'Fleming-Harrington'``, ``'Turnbull'`` and ``'Filliben'``) and the
+:doc:`Parametric Estimation`, or ``'Fleming-Harrington'``, the default,
+``'Kaplan-Meier'``, ``'Nelson-Aalen'``, ``'Turnbull'`` and ``'Filliben'``) and the
 regression direction ``rr``. MSE, MPP and MLE accept censored data (MPP
-needs ``heuristic='Turnbull'`` for left- or interval-censored data); MPS
-accepts right- and left-censored but not interval-censored data; MOM needs
-exact observations. Here the four that accept censoring fit the same
+needs ``heuristic='Turnbull'`` for left- or interval-censored data), and so
+does MPS; MOM needs exact observations. Here the four that accept censoring fit the same
 right-censored sample (the data were simulated with ``alpha = 10`` and
 ``beta = 2``), and MOM declines:
 
@@ -2467,7 +2488,8 @@ widen the bounds. A model fitted with ``how='MPS'``, ``'MSE'``, ``'MPP'`` or
 ``'MOM'`` refuses them, and has the case bootstrap instead
 (``method='bootstrap'`` or ``'bca'``), which refits by the same method. A
 Uniform, whose MLE sits on the edge of its support, refuses them too: use
-``method='lr'`` or, on complete data, ``method='exact'``. A probability-plotting
+``method='lr'`` or, on complete data, ``method='exact'``. (With censored rows a
+Uniform has its estimates alone, and no bound of any kind.) A probability-plotting
 (``how='MPP'``) fit also has bounds of its own, ``method='pivotal'`` (see
 `Bounds for a probability-plotting fit`_ below).
 
@@ -2695,10 +2717,17 @@ What to know before using them:
   every later bound with the same ``n_sim`` and seed, so the bounds on ``sf``,
   on the quantiles and on the parameters come from one simulation and agree
   with each other (the band on ``ff`` at a quantile's bound is ``p``).
-- **Other right censoring.** With suspensions among the failures the
-  simulation keeps them in the same rank positions, as the handbook and R's
-  ``WeibullR`` do; the bounds are then approximate (the rank pattern itself
-  would vary in another sample). Tied times are simulated as untied.
+- **Other right censoring.** The bounds are exact for complete samples and for
+  samples that end at a set number of failures (with ``on_d_is_0=True``: if
+  the suspensions carry the age of the last failure). For a test that ends at a set
+  age they are approximate, as the number of failures then depends on the
+  truth. With suspensions among the failures the simulation keeps them in the
+  same rank positions, as the handbook and R's ``WeibullR`` do; the bounds are
+  then approximate too (the rank pattern itself would vary in another sample),
+  and can hold less than their level where many units are taken away between
+  failures. Tied failures are simulated as untied. With ``on_d_is_0=True`` the
+  suspensions are on the plot, and the simulation plots those that share an age
+  at one age.
 - **What is refused**, each with what to use instead: a fit by any other
   method (an MLE fit has the Wald, likelihood-ratio and bootstrap bounds), any
   other family (the pivotal argument needs a location and a scale), an offset
@@ -2736,11 +2765,11 @@ than it is too small, and a LogNormal or Normal ``sigma`` too small.
 ``model.rba()`` gives the fit with Abernethy's **reduced bias adjustment**: the
 shape (or ``sigma``) multiplied by a factor that depends only on the number of
 failures ``r`` and tends to 1 as ``r`` grows; the scale (or ``mu``) is kept.
-For the Weibull the default, ``basis='median'``, makes the shape as often above
-the truth as below it (a median-unbiased estimate); ``basis='mean'`` makes it
-right on average instead. It is opt-in, never the default: it moves the point
-estimate of a small sample, and does nothing about its spread, so it is not a
-substitute for a bound.
+For the Weibull the default, ``basis='median'``, makes the shape of a complete
+sample about as often above the truth as below it (a median-unbiased estimate);
+``basis='mean'`` makes it about right on average instead. It is opt-in, never
+the default: it moves the point estimate of a small sample, and does nothing
+about its spread, so it is not a substitute for a bound.
 
 .. jupyter-execute::
 
@@ -2749,6 +2778,92 @@ substitute for a bound.
     print("RBA shape (median):", adjusted.params[1].round(3))
     print("RBA shape (mean)  :", mle.rba('mean').params[1].round(3))
     print(adjusted.bias_adjustment)
+
+The factors are derived for complete samples: every unit failed, at a known age.
+
+- **Units still running.** Where there are many, the adjustment removes most of
+  the bias, not all.
+- **Units found failed** (``c=-1``) **or failed in an interval** (``c=2``). Their
+  ages are not known, and ``rba()`` refuses data that have any. Use the fit as it
+  is, and its bounds for the uncertainty.
+- **Lives.** It adjusts the shape. An early life read from the adjusted model,
+  such as the B10, is not nearer the truth. Read lives, and their bounds, from
+  the fit itself.
+
+The table shows the bias that is left, and the error of the B10, for 20,000 simulated tests a row from a Weibull with a
+shape of 1, each stopped at its last failure. The first two columns of results
+are the median of the estimated shape over the true one, where 1 is no bias. The
+last two are the typical (root mean square) error of the log of the B10 life.
+
+.. list-table::
+   :header-rows: 1
+
+   * - Units
+     - Failed
+     - Shape, MLE
+     - Shape, ``rba()``
+     - B10, MLE
+     - B10, ``rba()``
+   * - 10
+     - 10
+     - 1.11
+     - 1.00
+     - 0.74
+     - 0.78
+   * - 20
+     - 10
+     - 1.13
+     - 1.03
+     - 0.58
+     - 0.64
+   * - 100
+     - 10
+     - 1.15
+     - 1.04
+     - 0.33
+     - 0.42
+   * - 100
+     - 5
+     - 1.37
+     - 1.10
+     - 0.62
+     - 0.84
+
+.. jupyter-execute::
+    :hide-code:
+    :hide-output:
+
+    from surpyval.univariate.parametric._rba import rba_factor as _rba_factor
+
+    def _rba_row(units, failed, reps=20_000):
+        # The Weibull MLE of each sample: the root in the shape, by bisection
+        _rng = np.random.default_rng([20270101, units, failed])
+        _t = np.sort(_rng.weibull(1, (reps, units)), axis=1)[:, :failed]
+        _n = np.ones(failed)
+        _n[-1] += units - failed
+        _d = np.log(_t / _t[:, -1:])
+        _lo, _hi = np.full(reps, 1e-3), np.full(reps, 1e4)
+        for _ in range(60):
+            _k = np.sqrt(_lo * _hi)
+            _e = _n * np.exp(_k[:, None] * _d)
+            _low = (_e * _d).sum(1) / _e.sum(1) - 1 / _k < _d.mean(1)
+            _lo, _hi = np.where(_low, _k, _lo), np.where(_low, _hi, _k)
+        _log_a = np.log(_t[:, -1]) + np.log(_e.sum(1) / failed) / _k
+        _q = np.log(-np.log(0.9))
+        _shapes = [_k, _k * _rba_factor(failed, "Weibull")]
+        return [round(float(np.median(_s)), 2) for _s in _shapes] + [
+            round(float(np.sqrt(np.mean((_log_a + _q / _s - _q) ** 2))), 2)
+            for _s in _shapes
+        ]
+
+    _row = _rba_row(10, 10)
+    assert _row == [1.11, 1.0, 0.74, 0.78], _row
+    _row = _rba_row(20, 10)
+    assert _row == [1.13, 1.03, 0.58, 0.64], _row
+    _row = _rba_row(100, 10)
+    assert _row == [1.15, 1.04, 0.33, 0.42], _row
+    _row = _rba_row(100, 5)
+    assert _row == [1.37, 1.1, 0.62, 0.84], _row
 
 With :math:`C_4(r) = \sqrt{2 / (r - 1)}\,\Gamma(r / 2) / \Gamma((r - 1) / 2)`,
 the Weibull shape is multiplied by :math:`C_4^{3.5}` (median) or

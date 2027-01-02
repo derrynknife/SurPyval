@@ -1150,7 +1150,7 @@ def _refuse_model(model: Any, regression: bool, on: str = "param") -> None:
             "param_cb(method='exact') where it is offered, needs no "
             "likelihood approximation to check."
         )
-    how = "MLE" if regression else model.method
+    how = getattr(model, "how", "MLE") if regression else model.method
     if how != "MLE" and getattr(model, "data", None) is not None:
         raise ValueError(
             "bound_check measures how far the likelihood falls from its "

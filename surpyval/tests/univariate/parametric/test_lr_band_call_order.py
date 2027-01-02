@@ -33,6 +33,19 @@ CASES = [
     pytest.param("ExpoWeibull", 1e-10, marks=pytest.mark.slow),
 ]
 
+#: The cases that are here for the searches (``surpyval._likelihood_ratio``),
+#: and so are kept in them where their bounds are solved directly
+#: (``surpyval.univariate._direct_lr``), by the fixture ``searched_for``. The
+#: other cases are as a user has them: solved directly, whatever was asked.
+SEARCHED = ("ExpoWeibull", "LogNormal[offset]")
+
+
+@pytest.fixture(autouse=True)
+def _in_the_searches(request):
+    asked = getattr(request.node, "callspec", None)
+    if asked is not None and asked.params.get("name") in SEARCHED:
+        request.getfixturevalue("searched_for")
+
 
 def _fit(case):
     with warnings.catch_warnings():
@@ -133,6 +146,53 @@ def test_a_band_is_the_same_after_other_calls(name, alpha):
     )
 
 
+def _each_alone(fresh, x, Z, alpha, first):
+    for i in range(x.size):
+        one = slice(i, i + 1)
+        alone = _band(fresh(), x[one], Z[one], alpha)
+        np.testing.assert_array_equal(alone[0], first[i])
+
+
+def _in_reverse(fresh, x, Z, alpha, first):
+    back = _band(fresh(), x[::-1], Z[::-1], alpha)
+    np.testing.assert_array_equal(back[::-1], first)
+
+
+def _after_one_side(fresh, x, Z, alpha, first):
+    for k, side in enumerate(("lower", "upper")):
+        model = fresh()
+        alone = _band(model, x, Z, alpha / 2, bound=side)
+        np.testing.assert_array_equal(alone, first[:, k])
+        np.testing.assert_array_equal(_band(model, x, Z, alpha), first)
+
+
+def _after_other_calls(fresh, x, Z, alpha, first):
+    model = fresh()
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model.param_cb("beta", method="lr", alpha_ci=alpha)
+    _band(model, x[:1], Z[:1], alpha)
+    _band(model, x * 1.01, Z, alpha)
+    _band(model, x, Z, 0.2)
+    # (and these times with each other's covariates)
+    _band(model, x, Z[::-1], alpha)
+    np.testing.assert_array_equal(_band(model, x, Z, alpha), first)
+
+
+@pytest.mark.parametrize(
+    "question", [_each_alone, _in_reverse, _after_one_side, _after_other_calls]
+)
+def test_a_searched_regressions_band_does_not_depend_on_the_calls(
+    question, searched_for
+):
+    """The four questions above of a regression whose band is searched for
+    (the WeibullPH cases are solved directly), at two of its times."""
+    case, x, _ = _asked("WeibullPH")
+    x, Z = x[[1, 3]], case.data()["Z"][:2]
+    first = _band(_fit(case), x, Z, 0.05)
+    question(lambda: _fit(case), x, Z, 0.05, first)
+
+
 #: A LogNormalAH's 1e-10 upper bound on hf (and df) at x = 13.8103 (the
 #: 0.9 quantile of the data), Z = [0, 2]. Searched with the lower side, it
 #: was 2.1602 (a point of the region the lower side's search evaluated);
@@ -157,10 +217,10 @@ def test_a_side_is_the_same_whether_the_other_was_searched(on, monkeypatch):
     x, Z = np.array([AH_X]), np.array(AH_Z)
     two = _band(_fit(case), x, Z, 1e-10, on=on)
     for k, side in enumerate(("lower", "upper")):
-        alone = _band(_fit(case), x, Z, 5e-11, bound=side, on=on)
-        np.testing.assert_array_equal(alone, two[:, k])
+        # (the side alone on a fresh fit, and the band after it on that fit)
         model = _fit(case)
-        _band(model, x, Z, 5e-11, bound=side, on=on)
+        alone = _band(model, x, Z, 5e-11, bound=side, on=on)
+        np.testing.assert_array_equal(alone, two[:, k])
         np.testing.assert_array_equal(_band(model, x, Z, 1e-10, on=on), two)
     if on == "hf":
         assert two[0, 1] == pytest.approx(AH_HF_UPPER, rel=1e-8)

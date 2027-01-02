@@ -26,7 +26,12 @@ from typing import Any
 import numpy as np
 import numpy.typing as npt
 
+from surpyval.univariate.parametric import ExpoWeibull
 from surpyval.univariate.regression._closed_form_qf import baseline_inverse
+from surpyval.univariate.regression._log_age import name_of_ours
+from surpyval.univariate.regression.frailty._entry_interval import (
+    log_hazard,
+)
 from surpyval.univariate.regression.frailty.frailty_fitter import (
     NUMPY_OPS,
     group_frailty_ll,
@@ -38,10 +43,16 @@ from .._assembly import (
     incidence_with_failures,
     narrow_falls,
 )
+from .._early_ages import Early, EarlyAges
 
 #: Below this variance the frailty is taken as the constant 1 (as the
 #: single-event model's predictions take it)
 NO_FRAILTY = 1e-12
+
+
+#: Of the baselines that a parameter scales: its position, and the direction
+#: in which the hazard grows without bound
+_SCALES = {"Weibull": (0, -1.0), "Exponential": (0, 1.0)}
 
 
 @dataclass
@@ -54,6 +65,13 @@ class CausePart:
     start: int
     kept: npt.NDArray
     failed: npt.NDArray
+
+    @property
+    def scale(self) -> tuple[int, float] | None:
+        """The baseline parameter that scales the hazard, its position and
+        the direction in which the hazard grows without bound; ``None`` for a
+        baseline of which a multiple is no baseline of the family."""
+        return _SCALES.get(name_of_ours(self.dist))
 
     @property
     def base(self) -> slice:
@@ -125,35 +143,44 @@ class Likelihood:
         return out
 
     def _cumulative(
-        self, v: Any, ops: Any, raised: float = 0.0
+        self,
+        v: Any,
+        ops: Any,
+        counted: npt.NDArray | None = None,
+        raised: float = 0.0,
     ) -> tuple[Any, Any, Any]:
         """``(ll, H, A)``: the failures' log hazards, summed (without the
         frailty), and each group's summed all-cause cumulative hazard
         given ``u = 1``, to its rows' times and to their entries (with
         ``by_unit``, ``H`` counts only what is after them and ``A`` is
-        0). ``raised`` is added to every log hazard."""
+        0). ``counted`` says of each cause and row whether its hazard is
+        in the sums, if not all are, and ``raised`` is added to every log
+        hazard."""
         xp = ops.np
         ll: Any = 0.0
         at_x: Any = np.zeros(self.late.size)
         at_tl: Any = np.zeros(self.entry.size)
-        for part in self.parts:
+        every = np.ones((len(self.parts), self.x.size))
+        for part, share in zip(
+            self.parts, every if counted is None else counted
+        ):
             params = v[part.base]
             log_eta: Any = np.full(self.x.size, raised)
             if part.kept.size:
                 log_eta = raised + xp.dot(self.Z[:, part.kept], v[part.coef])
             f = part.failed
-            h0 = part.dist.hf(self.x[f], *params)
-            ll = ll + xp.sum(self.n[f] * (xp.log(h0) + log_eta[f]))
+            log_h0 = log_hazard(part.dist, self.x[f], params, xp)
+            ll = ll + xp.sum(self.n[f] * (log_h0 + log_eta[f]))
             rows = self.late
-            at_x = at_x + xp.exp(log_eta[rows]) * part.dist.Hf(
+            at_x = at_x + share[rows] * xp.exp(log_eta[rows]) * part.dist.Hf(
                 self.x[rows], *params
             )
             if self.entry.size:
                 rows, tl = self.entry, self.tl
                 assert tl is not None
-                at_tl = at_tl + xp.exp(log_eta[rows]) * part.dist.Hf(
-                    tl[rows], *params
-                )
+                at_tl = at_tl + share[rows] * xp.exp(
+                    log_eta[rows]
+                ) * part.dist.Hf(tl[rows], *params)
         rows, groups = self.late, self.n_groups
         H = ops.group_sum(self.n[rows] * at_x, self.inv[rows], groups)
         A: Any = np.zeros(groups)
@@ -167,17 +194,29 @@ class Likelihood:
     @property
     def levels_off(self) -> bool:
         """Whether the likelihood tends to a limit, not to 0, as every
-        hazard grows without bound: where each group is divided by its
-        survival to entry and every group has a row that entered late,
-        ``(1 + theta A)^{1/theta}`` grows as fast as the rest falls."""
+        hazard grows without bound, each a multiple of what it was: where
+        each group is divided by its survival to entry and every group has a
+        row that entered late, ``(1 + theta A)^{1/theta}`` grows as fast as
+        the rest falls."""
         late = np.unique(self.inv[self.entry]).size
         return not self.by_unit and late == self.n_groups
+
+    @property
+    def scaled(self) -> bool:
+        """Whether every cause's baseline has a parameter that scales it
+        (``CausePart.scale``): the multiples of the model's hazards are then
+        the model's own, and so is the limit of :attr:`levels_off`. Else
+        they are a larger family's, whose limit is at least as likely as any
+        that the model has (a Gamma's hazard grows without bound in the shape
+        ``1 - c / t``, a LogNormal's in ``log(t / c) / t`` and a
+        LogLogistic's in ``1 / t``, after an age ``c``)."""
+        return all(part.scale is not None for part in self.parts)
 
     def neg_ll(self, v: Any, ops: Any = NUMPY_OPS, raised: float = 0.0) -> Any:
         """The marginal negative log-likelihood at ``v``; ``ops`` the
         functions it is written in (numpy's, or autograd's), ``raised``
         an amount added to every log hazard."""
-        ll, H, A = self._cumulative(v, ops, raised)
+        ll, H, A = self._cumulative(v, ops, raised=raised)
         theta = v[-1]
         ll = ll + ops.np.sum(group_frailty_ll(self.D, H, theta, ops))
         if self.entry.size and not self.by_unit:
@@ -187,6 +226,39 @@ class Likelihood:
                 group_frailty_ll(none, A[entered], theta, ops)
             )
         return -ll
+
+    def neg_ll_grown(
+        self,
+        v: Any,
+        ops: Any,
+        rate: npt.NDArray,
+        left_out: npt.NDArray,
+    ) -> Any:
+        """The limit of :meth:`neg_ll` as the log hazard of each cause and
+        row grows from what it is at ``v`` by ``rate`` times an amount
+        without bound: in a group whose fastest growth is above 0 the
+        hazards that grow so are all that counts, and
+        ``-(D + 1/theta) log(1 + theta H) + log(1 + theta A) / theta`` is
+        ``-D log(theta H) - log(H / A) / theta``, their common factor gone;
+        in the others those that fall are gone. Every failure has its
+        group's fastest growth, and so has a late entry of each group with a
+        failure that grows (``_growing_groups``). The groups ``left_out``,
+        with no failure, are not in it: a bound on it with any growth of
+        theirs, as their likelihood is at most 1."""
+        xp, theta = ops.np, v[-1]
+        G = np.zeros(self.n_groups)
+        np.maximum.at(G, self.inv[self.late], rate[:, self.late].max(axis=0))
+        same = np.abs(rate - G[self.inv]) < 1e-7
+        ll, H, A = self._cumulative(v, ops, same.astype(float))
+        grown = (G > 0) & ~left_out
+        still = np.where((G > 0) | left_out, 0.0, 1.0)
+        ll = ll + xp.sum(group_frailty_ll(self.D, still * H, theta, ops))
+        ll = ll - xp.sum(
+            group_frailty_ll(np.zeros(self.n_groups), still * A, theta, ops)
+        )
+        log_H, log_A = xp.log(H[grown]), xp.log(A[grown])
+        ll = ll - xp.sum(self.D[grown] * (xp.log(theta) + log_H))
+        return -(ll - xp.sum(log_H - log_A) / theta)
 
     def posterior_means(self, v: npt.NDArray) -> npt.NDArray:
         """Each group's mean frailty given its rows, ``(D + 1/theta) / (H +
@@ -336,6 +408,28 @@ class Curves:
 
         return quantile
 
+    def _from_start(self, k: int, log_eta: float) -> Early:
+        """Cause ``k`` at ``u = 1``, for its failures next to an age of 0
+        (:class:`~.._early_ages.EarlyAges`)."""
+
+        def failure(t: npt.NDArray) -> npt.NDArray:
+            return -np.expm1(-self.cumulative(k, t, log_eta))
+
+        dist = self.dists[k]
+        power = 1.0
+        if type(dist) is type(ExpoWeibull):
+            power = float(self.base[k][2])
+        return Early(
+            0.0,
+            failure,
+            lambda t: np.exp(-self.cumulative(k, t, log_eta)),
+            lambda p: p,  # (not asked: the integrand is given)
+            1.0,
+            float(np.exp(log_eta)),
+            power,
+            lambda t: self.cumulative(k, t, log_eta),
+        )
+
     def incidence(
         self, k: int, t: npt.NDArray, rows: npt.NDArray, mix: Any
     ) -> tuple[npt.NDArray, npt.NDArray]:
@@ -389,12 +483,22 @@ class Curves:
                     self._quantile(j, log_eta[j], mix)(FALL_BETWEEN)
                     for j in others
                 ]
+                quantile = self._quantile(k, log_eta[k], mix)
                 out[some], failed[some] = incidence_with_failures(
                     upper,
-                    self._quantile(k, log_eta[k], mix),
+                    quantile,
                     [held],
                     kinks=narrow_falls(
                         failure, [(f[0], f[1]) for f in falls], upper
+                    ),
+                    early=EarlyAges.of(
+                        self._from_start(k, log_eta[k]),
+                        lambda: [
+                            self._from_start(j, log_eta[j]) for j in others
+                        ],
+                        upper,
+                        mix,
+                        lambda p: held(quantile(p)),
                     ),
                 )
                 failed[some] |= mix.out_of_reach(upper)

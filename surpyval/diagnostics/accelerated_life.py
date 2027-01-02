@@ -86,6 +86,7 @@ from scipy.stats import chi2
 
 from surpyval.utils.aliases import canonical_life_model_name, canonical_name
 from surpyval.utils.no_maximum import AT_A_MAXIMUM
+from surpyval.utils.rows_as_read import known_to_have_failed
 from surpyval.utils.warnings import ignoring_warnings
 
 from ._shared import _fmt
@@ -207,7 +208,9 @@ def _levels(ctx: Context) -> dict:
         Z = np.asarray(data.Z, dtype=float)
         levels, index = np.unique(Z, axis=0, return_inverse=True)
         index = np.asarray(index).ravel()
-        failed = (np.asarray(data.c) != 1) * np.asarray(data.n, dtype=float)
+        failed = known_to_have_failed(data.c, data.t) * np.asarray(
+            data.n, dtype=float
+        )
         failures = np.bincount(index, weights=failed, minlength=len(levels))
         tested = np.flatnonzero(failures >= MIN_FAILURES)
         return {

@@ -56,16 +56,17 @@ def test_from_params_support_matches_params():
     assert np.array_equal(model.support, [3.0, 9.0])
 
 
-def test_impermitted_censoring():
-    # MLE takes exactly observed values only (#460): censored or not at the
-    # extremes, and with or without any exact value.
+def test_a_censored_unit_anywhere_is_fitted():
+    # (refused before #2524: at the extremes or not)
     x = np.sort(Uniform.random(100, 0, 10))
     for idx, flag in ((-1, 1), (-2, 1), (0, -1), (50, 1)):
         c = np.zeros_like(x)
         c[idx] = flag
-        with pytest.raises(ValueError, match="does not support censored"):
-            Uniform.fit(x, c=c)
-    with pytest.raises(ValueError, match="does not support censored"):
+        model = Uniform.fit(x, c=c)
+        assert model.maximum == "verified"
+        assert model.a <= x[c == 0].min() and x[c == 0].max() <= model.b
+    # every law between 2 and 5 is certain of these rows
+    with pytest.raises(ValueError, match="no single best answer"):
         Uniform.fit([2.0, 5.0, 6.0], c=[1, -1, -1])
 
 
@@ -75,20 +76,27 @@ def test_impermitted_censoring():
 
 
 @pytest.mark.parametrize(
-    "x, c",
+    "x, c, ends",
     [
-        ([0, 9.9, 9.9, 9.9, 10], [0, 1, 1, 1, 0]),  # right, below the max
-        ([0, 10, 10, 5], [0, 0, 1, 0]),  # right, tied with the max
-        ([-10, -10, -5, 0], [0, -1, 0, 0]),  # left
-        ([1.0, 2, 3, 5], [0, 0, 0, 1]),  # right, at the max
+        # 3 log(b - 9.9) - 5 log(b): right, below the max
+        ([0, 9.9, 9.9, 9.9, 10], [0, 1, 1, 1, 0], [0, 24.75]),
+        # log(b - 10) - 4 log(b): right, tied with the max
+        ([0, 10, 10, 5], [0, 0, 1, 0], [0, 40 / 3]),
+        # left
+        ([-10, -10, -5, 0], [0, -1, 0, 0], [-40 / 3, 0]),
+        # log(b - 5) - 4 log(b - 1): right, at the max
+        ([1.0, 2, 3, 5], [0, 0, 0, 1], [1, 19 / 3]),
     ],
 )
-def test_uniform_mle_refuses_censored_data(x, c):
-    # The censored MLE exists but sits on a wall of the likelihood, where
-    # its covariance was not positive definite and the Wald bounds were
-    # nan or several times too wide (#460).
-    with pytest.raises(ValueError, match="does not support censored"):
-        surv.Uniform.fit(x, c=c)
+def test_uniform_mle_of_censored_data(x, c, ends):
+    # Refused before #2524. The estimates sit on a wall of the likelihood,
+    # where the covariance was not positive definite and the Wald bounds were
+    # nan or several times too wide (#460): there is none.
+    model = surv.Uniform.fit(x, c=c)
+    np.testing.assert_allclose(model.params, ends, rtol=1e-12)
+    assert model.maximum == "verified"
+    with pytest.raises(ValueError, match="only the estimates are known"):
+        model.cb([5.0])
 
 
 def test_uniform_other_methods_take_censored_data():
@@ -117,11 +125,10 @@ def test_uniform_accepts_truncation_beyond_the_data():
     assert np.allclose(model.params, [1, 4])
 
 
-def test_uniform_refuses_censored_data_even_when_truncated():
-    # (#460: no censored Uniform MLE; the truncated window used to add its
-    # own "no unique MLE" refusal.)
-    with pytest.raises(ValueError, match="does not support censored"):
-        surv.Uniform.fit([1.0, 2, 3, 5], [0, 0, 0, 1], tr=100)
+def test_uniform_takes_censored_data_in_a_window():
+    # (refused before #2524; a window that ends beyond b changes nothing)
+    model = surv.Uniform.fit([1.0, 2, 3, 5], [0, 0, 0, 1], tr=100)
+    np.testing.assert_allclose(model.params, [1, 19 / 3], rtol=1e-12)
 
 
 @pytest.mark.parametrize("name", ["Uniform", "Beta4"])

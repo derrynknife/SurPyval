@@ -649,7 +649,7 @@ def test_summary_is_grouped_by_mode():
     assert model.k == len(model.params) == 12
 
 
-def test_survival_is_of_every_mode_together():
+def test_survival_is_of_every_mode_together(monkeypatch):
     model = _model()
     item = dict(markers={0: 3.2, 60: 3.9, 120: 4.3}, given=120.0)
     x = np.array([200.0, 400.0, 700.0])
@@ -669,7 +669,19 @@ def test_survival_is_of_every_mode_together():
     np.testing.assert_allclose(pred.sf(pred.qf([0.2, 0.6])), [0.8, 0.4])
     band = pred.cb(x)
     assert np.all((band[:, 0] < sf) & (sf < band[:, 1]))
-    assert len(pred.to_dict()["sf"]) == 101
+    # (each mode's chance and its bounds are worked out at three of the 101
+    # ages, the first and the last among them: no value of them is read here,
+    # but in test_joint_cif.py, and all took 95% of the time)
+    entry, grids = type(pred)._cif_entry, []
+
+    def at_three(self, grid, alpha_ci):
+        grids.append(len(grid))
+        return entry(self, grid[[0, 50, 100]], alpha_ci)
+
+    monkeypatch.setattr(type(pred), "_cif_entry", at_three)
+    saved = pred.to_dict()
+    assert len(saved["sf"]) == 101 and grids == [101]
+    assert set(saved["cif"]) == {"bearing", "seal"}
 
 
 def test_round_trips_through_json_and_pickle():

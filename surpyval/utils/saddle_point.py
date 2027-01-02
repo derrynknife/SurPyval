@@ -90,6 +90,23 @@ def stirlerr(n: npt.ArrayLike) -> npt.NDArray:
     return np.where(big, series, direct - _HALF_LOG_2PI)
 
 
+#: ``bd0`` sums its series value by value, in Python's own floats, for this
+#: many values or fewer: the same operations without what each costs in numpy.
+_BD0_BY_VALUE = 16
+
+
+def _bd0_series(s: float, ej: float, v2: float) -> float:
+    """The series of ``bd0`` at one value. (It stops at its own last term, not
+    at the last of them all: a further one is below half a digit of it.)"""
+    for j in range(1, _BD0_TERMS):
+        ej = ej * v2
+        term = ej / (2 * j + 1)
+        s = s + term
+        if abs(term) <= 1e-17 * abs(s):
+            break
+    return s
+
+
 def bd0(x: npt.ArrayLike, m: npt.ArrayLike) -> npt.NDArray:
     r"""The deviance :math:`D(x, m) = x \ln(x / m) + m - x \geq 0`, for
     :math:`x \geq 0` and :math:`m > 0`, to a few ulps of itself: from its
@@ -106,12 +123,16 @@ def bd0(x: npt.ArrayLike, m: npt.ArrayLike) -> npt.NDArray:
         s = diff * vn
         ej = 2.0 * xn * vn
         v2 = vn * vn
-        for j in range(1, _BD0_TERMS):
-            ej = ej * v2
-            term = ej / (2 * j + 1)
-            s = s + term
-            if np.all(np.abs(term) <= 1e-17 * np.abs(s)):
-                break
+        if 0 < s.size <= _BD0_BY_VALUE:
+            rows = zip(*(np.ravel(a).tolist() for a in (s, ej, v2)))
+            s = np.array([_bd0_series(*row) for row in rows]).reshape(s.shape)
+        else:
+            for j in range(1, _BD0_TERMS):
+                ej = ej * v2
+                term = ej / (2 * j + 1)
+                s = s + term
+                if np.all(np.abs(term) <= 1e-17 * np.abs(s)):
+                    break
         ratio = x / m
         log_ratio = np.where(
             (ratio > 0) & np.isfinite(ratio),

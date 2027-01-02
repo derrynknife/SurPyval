@@ -13,14 +13,18 @@ import pytest
 from surpyval.tests.calibration import _covers
 
 ROOT = Path(__file__).resolve().parents[2]
+SCRIPT = ROOT / "scripts" / "coverage_map.py"
 CALIBRATION = ROOT / "surpyval" / "tests" / "calibration"
 STUDIES = sorted(CALIBRATION.glob("test_*.py"))
+
+pytestmark = pytest.mark.skipif(
+    not SCRIPT.exists(), reason="the script ships with the repository only"
+)
 
 
 @pytest.fixture(scope="module")
 def tables():
-    path = ROOT / "scripts" / "coverage_map.py"
-    spec = importlib.util.spec_from_file_location("coverage_map", path)
+    spec = importlib.util.spec_from_file_location("coverage_map", SCRIPT)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     yield module

@@ -11,6 +11,10 @@ as R's ``survreg(..., weights = w, robust = TRUE)`` computes it. It is
 covariance is. ``hess_inv`` stays what its name says, the inverse Hessian
 of the weighted log-likelihood (R's ``naive.var``), which is not a
 variance of the estimate.
+
+The scores add up to 0 at the estimates, so where the units are too few for
+the parameters the sandwich is singular, and the model has no covariance
+(``weights.units_too_few``, #2500).
 """
 
 from __future__ import annotations
@@ -26,11 +30,15 @@ from surpyval.utils.weights import (
     refuse_weighted,
     row_scores,
     sandwich,
+    units_too_few,
     warn_if_few_effective,
+    what_rows_are,
 )
 
 
-def check_weighted_fit(surv_data: Any, how: str) -> None:
+def check_weighted_fit(
+    surv_data: Any, how: str, has_a_variance: bool = True
+) -> None:
     """Refuse a weighted fit by a method other than maximum likelihood,
     and warn where the weights leave few effective units."""
     if not surv_data.weighted:
@@ -42,7 +50,34 @@ def check_weighted_fit(surv_data: Any, how: str) -> None:
             "spacings have no robust variance for weighted data",
             "Fit with how='MLE' (the default), which takes w.",
         )
-    warn_if_few_effective(surv_data.n, surv_data.w)
+    if has_a_variance:
+        # (a Uniform has none that few units could make poor)
+        warn_if_few_effective(surv_data.n, surv_data.w)
+
+
+def searched_neg_ll(model: Any) -> float:
+    """The negative log-likelihood of a fitted ``model`` on the scale that a
+    search has it on, with the weights scaled to a mean of 1
+    (:func:`make_robust` states it with the weights as given). A family's
+    limit, or a fit from another start, is a finished model that is compared
+    with a search's own value: how large the weights are must not decide
+    which is higher.
+
+    Examples
+    --------
+    >>> import surpyval as sp
+    >>> from surpyval.univariate.parametric._weighted import searched_neg_ll
+    >>> x = list(range(3, 23))
+    >>> alike = sp.Exponential.fit(x, w=[5.0] * 20)
+    >>> plain = sp.Exponential.fit(x)
+    >>> round(searched_neg_ll(alike) - plain.neg_ll(), 9)
+    0.0
+    """
+    value = float(model._neg_ll)
+    if not model.weighted:
+        return value
+    data = model.surv_data
+    return value / mean_weight(data.n, data.w)
 
 
 def make_robust(model: Any) -> None:
@@ -84,8 +119,14 @@ def make_robust(model: Any) -> None:
 
     scores = row_scores(loglik, data, np.asarray(theta, dtype=float))
     weights = data.likelihood_weights
-    robust = sandwich(np.asarray(cov, dtype=float), scores, data.n, weights)
-    model._covariance = robust
+    bread = np.asarray(cov, dtype=float)
+    robust = sandwich(bread, scores, data.n, weights)
+    if model._event_counts is None:
+        # (a probability's is nan on purpose where every outcome is one)
+        model._too_few_units = units_too_few(
+            bread, scores, data.n, weights, what_rows_are(data)
+        )
+    model._covariance = None if model._too_few_units else robust
     # The fit's Hessian is of the weights scaled to sum to the units; with
     # the weights as given it is ``scale`` times that.
     classical = np.asarray(cov, dtype=float)[:n_core, :n_core] / scale

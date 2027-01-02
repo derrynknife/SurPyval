@@ -123,8 +123,9 @@ class ResidualMeansMixin:
         Parameters
         ----------
         tau : scalar, optional
-            The horizon. Defaults to the largest observed time; a model
-            with no data needs it. Past the data the model extrapolates.
+            The horizon. Defaults to the largest observed time (or
+            the last by which a unit is known to have failed); a model with
+            no data needs it. Past the data the model extrapolates.
         alpha_ci : scalar, optional
             Significance level of the interval. Defaults to 0.05.
 
@@ -202,7 +203,7 @@ class ResidualMeansMixin:
         Parameters
         ----------
         tau : array like or scalar, optional
-            The horizons. Defaults to the largest observed time.
+            The horizons. Defaults to that of :meth:`rmst`.
         alpha_ci, bound, method, n_boot, random_state :
             As :meth:`mean_cb`.
 

@@ -56,6 +56,7 @@ from surpyval.utils.ways_out import names_its_missing_bounds
 from . import _bootstrap
 from ._inference import (
     ParameterLayout,
+    PreparedMargins,
     jacobian,
     joint_covariance,
     pseudo_likelihood_covariance,
@@ -356,7 +357,9 @@ class CopulaModel(
             self._neg_ll = self.copula.neg_ll(self.params, dims, self.data.n)
             # The shared rule of every SurPyval BIC; a joint row counts
             # when any of its series failed. It was every row here.
-            self._n_obs = ic_sample_size(self.data.c, self.data.n)
+            self._n_obs = ic_sample_size(
+                self.data.c, self.data.n, t=self.data.t
+            )
         return float(self._neg_ll), float(self._n_obs)
 
     @property
@@ -635,25 +638,20 @@ class CopulaModel(
         kept = self.__dict__.get("_lr_region_kept")
         if kept is not None:
             return kept
-        from surpyval.univariate.regression._likelihood_ratio import (
-            LikelihoodRegion,
-        )
+        from ._region import CopulaRegion
 
         layout = self._parameter_layout()
         data = self.data
         weights = onp.asarray(data.n, dtype=float)
+        prepared = PreparedMargins(layout, data)
 
         def neg_ll(vector: npt.NDArray) -> float:
             # The family's own likelihood, as the fit's: inf outside its
             # space (a correlation matrix that is not positive definite)
-            parts = layout.build(vector)
+            parts = prepared.at(vector)
             if parts is None:
                 return onp.inf
-            theta, margins = parts
-            dims = [
-                layout.copula._prepare_dim(margins[d], *data.dimension(d))
-                for d in range(data.D)
-            ]
+            theta, dims = parts
             try:
                 with onp.errstate(all="ignore"):
                     value = layout.copula.neg_ll(theta, dims, weights)
@@ -671,7 +669,7 @@ class CopulaModel(
             off = layout.run_off
             cov = onp.where(off[:, None] | off, 0.0, cov)
             cov[off, off] = layout.values[off] ** 2
-        region = LikelihoodRegion(
+        region = CopulaRegion(
             neg_ll,
             layout.values,
             layout.names,

@@ -12,11 +12,11 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-import autograd.numpy as np
 import numpy.typing as npt
 from autograd import hessian, jacobian
 from scipy.special import ndtri
 
+import surpyval.utils.boxed_numpy as np
 from surpyval.univariate._quantile_at_share import (
     Share,
     warn_quantile_at_share,
@@ -37,6 +37,13 @@ from surpyval.utils.shapes import (
     covariate_rows,
     keeps_query_shape,
 )
+from surpyval.utils.untold import (
+    Untold,
+    carried,
+    known_part,
+    untold_of,
+    with_untold,
+)
 from surpyval.utils.validation import (
     BOUNDS,
     CB_ON,
@@ -47,10 +54,12 @@ from surpyval.utils.validation import (
 )
 from surpyval.utils.wald_maximum import wald_at_the_limit, wald_needs_a_maximum
 from surpyval.utils.warnings import warn_no_covariance
+from surpyval.utils.weights import ENOUGH_UNITS
 
 from ._aliasing import aliased_bound
 from ._bounds import logit_sf_bound, logit_transformed_cb
 from ._count_life import count_quantile_cb, is_discrete
+from ._every_peak import warn_if_left_out
 from ._ran_off import failures_at
 
 if TYPE_CHECKING:
@@ -85,6 +94,22 @@ class InferenceMixin:
     attributes and helpers ``ParametricRegressionModel`` defines.
     """
 
+    #: Of a fit with weights whose units are too few for a covariance, once
+    #: that was asked for: what is too few (``weights.units_too_few``).
+    _too_few_units: Any = None
+    #: Of a fit with weights whose units are enough, what none of them tells
+    #: of (``utils.untold``), in the parameters its bounds are computed in,
+    #: with their centre.
+    _untold: tuple | None = None
+    #: The two of the robust covariance last asked for, over its clusters or
+    #: units.
+    _too_few_for_robust: Any = None
+    _untold_for_robust: tuple | None = None
+    #: What no unit tells of in a model restored from a dict: in the reported
+    #: parameters,
+    #: and in those.
+    _restored_untold: tuple | None = None
+
     if TYPE_CHECKING:
         # Supplied by ParametricRegressionModel, the one class that
         # inherits this mixin. Declared rather than defined so the methods
@@ -101,6 +126,7 @@ class InferenceMixin:
         center: npt.NDArray | None
         _fit_centring: tuple | None
         _information: tuple | None
+        _solved_covariance: npt.NDArray | None
         _covariance_cache: tuple | None
         _restored_covariance: npt.NDArray | None
         _restored_inference: tuple | None
@@ -109,6 +135,9 @@ class InferenceMixin:
         _bootstrap_refits: dict | None
         is_tvc: bool
         _ran_off: frozenset
+
+        @property
+        def _by_moments(self) -> bool: ...
 
         def _columns_of(self, coefficients: list[int]) -> set[int]: ...
 
@@ -163,8 +192,11 @@ class InferenceMixin:
 
     # -- confidence bounds -------------------------------------------------
 
-    def _check_inference(self) -> None:
-        # A penalised fit has no covariance or bounds (_penalised).
+    def _check_inference(self, method: str = "wald") -> None:
+        if method in ("bootstrap", "bca") and self._by_moments:
+            return
+        # A penalised fit has no covariance or bounds (_penalised), and one
+        # by moments or spacings only the bootstrap's (_moment_fit).
         from ._penalised import refuse_if_penalised
 
         refuse_if_penalised(self)
@@ -219,29 +251,45 @@ class InferenceMixin:
         parameters stay as they are.
 
         A parameter driven to a boundary breaks the Wald approximation; the
-        covariance is then returned filled with ``nan`` (with a warning).
+        covariance is then returned filled with ``nan`` (with a warning). So
+        it is for a fit with weights ``w`` whose units are too few: it needs
+        at least one more that differs than there are free parameters. Where
+        one unit alone tells of a coefficient, as the only one of its group,
+        its row and column are ``nan``, and a warning names it.
 
         For a fit on centred covariates (#463) the information is that of
         the centred fit, carried to the reported parameters (the baseline
         at ``Z = 0``) by the jacobian of the map between them.
         """
+        return known_part(self._whole_covariance())
+
+    def _whole_covariance(self) -> npt.NDArray:
+        """:meth:`covariance` with no ``nan`` for what no unit tells of: it
+        is carried with it (``utils.untold``)."""
         restored = self._restored_covariance
         if restored is not None:
-            return restored
+            return self._saved_with_untold(restored, 0)
         self._check_inference()
         limit = self._limit_state()
         if limit is not None:
             return limit[3]
         _, _, cov = self._inference_state()
         if self._fit_centring is not None:
-            J = self._fit_centring[2]
-            cov = J @ cov @ J.T
+            cov = carried(cov, self._fit_centring[2])
         if self.aliased.size:
             # No variance for a coefficient that was not estimated (#476).
-            cov = np.array(cov, dtype=float)
+            cov = with_untold(np.array(cov, dtype=float), untold_of(cov))
             cov[self.k_dist + self.aliased, :] = np.nan
             cov[:, self.k_dist + self.aliased] = np.nan
         return cov
+
+    def _saved_with_untold(self, cov: npt.NDArray, inner: int) -> npt.NDArray:
+        """The covariance ``cov`` of a model restored from a dict with what
+        no unit tells of, of the reported parameters or the ``inner``."""
+        if self._restored_untold is None:
+            return cov
+        self._say_untold()
+        return with_untold(cov, self._restored_untold[inner])
 
     def _inference_state(
         self,
@@ -260,11 +308,15 @@ class InferenceMixin:
             if state is not None:
                 # The centred fit's, as the original model computes its
                 # bounds (#664).
-                return state[0], state[1], state[2].copy()
+                return (
+                    state[0],
+                    state[1],
+                    self._saved_with_untold(state[2].copy(), 1),
+                )
             return (
                 np.asarray(self._eval_params(), dtype=float),
                 self.center,
-                restored,
+                self._saved_with_untold(restored, 0),
             )
         if self._fit_centring is not None:
             params, center = self._fit_centring[:2]
@@ -320,7 +372,7 @@ class InferenceMixin:
         cov = self._observed_covariance(
             params, to, tuple(names[i] for i in off if i >= k)
         )
-        return params, to, cov, back @ cov @ back.T
+        return params, to, cov, carried(cov, back)
 
     def _observed_covariance(
         self,
@@ -338,9 +390,11 @@ class InferenceMixin:
         cached = self._covariance_cache
         same = cached is not None and _same_point(cached[0], point)
         if cached is not None and same and not known:
-            return cached[1].copy()
+            self._say_untold()
+            untold = None if self._untold is None else self._untold[0]
+            return with_untold(cached[1].copy(), untold)
         names = self.parameter_names
-        held = self._held() | set(known)
+        held = self._held() | self._on_an_end() | set(known)
         free = [i for i, nm in enumerate(names) if nm not in held]
         n = len(names)
         cov = np.zeros((n, n))
@@ -353,9 +407,14 @@ class InferenceMixin:
         cov[np.ix_(free, free)] = cov_free
         data = getattr(self, "data", None)
         if getattr(data, "w", None) is not None:
+            self._untold = None
             cov = self._robust_covariance(p_hat, center, free, cov)
+            if np.any(np.isnan(cov)):
+                # (and said again wherever it is asked for)
+                return cov
+            self._say_untold()
         if not known:
-            self._covariance_cache = (point, cov.copy())
+            self._covariance_cache = (point, np.array(cov, subok=False))
         return cov
 
     def _inverse_information(
@@ -378,6 +437,13 @@ class InferenceMixin:
         if exact:
             H = self._exact_information(p_hat, center, free)
         elif info is not None and _same_point(info[0], point):
+            known = self._solved_covariance
+            if known is not None:
+                least = np.finfo(float).tiny
+                fits = np.all(np.isfinite(known)) and np.all(
+                    np.diag(known) >= least
+                )
+                return known.copy() if fits else None
             H = info[1]
         if H is None:
             H = self._numerical_information(p_hat, center, free, step)
@@ -408,7 +474,13 @@ class InferenceMixin:
         cluster (an integer from 0, one per row of the data), the meat is
         ``sum_g u_g u_g'`` instead, ``u_g`` the sum of ``n w s`` over
         cluster ``g``'s rows."""
-        from surpyval.utils.weights import row_scores, sandwich
+        from surpyval.utils.weights import (
+            row_scores,
+            sandwich,
+            units_too_few,
+            untold,
+            what_rows_are,
+        )
 
         data = self.data
         if center is not None and np.any(center):
@@ -430,16 +502,141 @@ class InferenceMixin:
         weights = data.likelihood_weights
         assert weights is not None
         if group is None:
+            few = units_too_few(
+                bread,
+                scores,
+                data.n,
+                weights,
+                what_rows_are(data, np.asarray(data.Z)),
+            )
+            self._too_few_units = None
+            if few is not None and few.different <= few.parameters:
+                self._too_few_units = few
+                self._say_too_few()
+                return np.full(cov.shape, np.nan)
             out[np.ix_(free, free)] = sandwich(bread, scores, data.n, weights)
-            return out
+            if few is None:
+                return out
+            # (a group of one unit, say: the others' are good)
+            whole = np.zeros((len(scores), len(cov)))
+            whole[:, free] = scores
+            found = untold(cov, whole, data.n, weights)
+            self._untold = None if found is None else (found, center)
+            return with_untold(out, found)
         import numpy as onp
 
         omega = onp.asarray(data.n, dtype=float) * weights
         sums = onp.zeros((int(group.max()) + 1, scores.shape[1]))
         onp.add.at(sums, group, omega[:, None] * scores)
+        from ._robust import one_cluster_for_robust
+
+        whole = onp.zeros((len(sums), len(cov)))
+        whole[:, free] = sums
+        if one_cluster_for_robust(
+            self,  # type: ignore[arg-type]
+            cov,
+            whole,
+            center,
+        ):
+            return np.full(cov.shape, np.nan)
         clustered = bread @ (sums.T @ sums) @ bread
         out[np.ix_(free, free)] = 0.5 * (clustered + clustered.T)
         return out
+
+    def _names_untold(self, robust: bool = False) -> tuple:
+        """The names of the reported parameters that rest on what no unit
+        tells of; with ``robust``, no cluster (or unit) of the robust
+        covariance last asked for."""
+        found = self._untold_for_robust if robust else self._untold
+        if self._restored_untold is not None:
+            untold = self._restored_untold[0]
+        elif found is None:
+            return ()
+        else:
+            untold, center = found
+            if self._fit_centring is not None and np.array_equal(
+                np.asarray(center), self._fit_centring[1]
+            ):
+                untold = untold.through(self._fit_centring[2])
+        at = untold.touched(np.eye(len(untold.bread)))
+        return tuple(np.array(self.parameter_names)[at].tolist())
+
+    def _say_too_few(self) -> None:
+        """Warn that a fit with weights has too few units for a covariance,
+        or for some of it, if so."""
+        few = self._too_few_units
+        if few is None:
+            self._say_untold()
+            return
+        warn_no_covariance(
+            f"The model has no covariance: {few.why()}. Its standard errors "
+            f"and Wald bounds are nan. {ENOUGH_UNITS}"
+        )
+
+    def _say_untold(self, robust: str | None = None) -> None:
+        """Warn of the parameters that rest on what no unit tells of, if
+        any; or of the robust covariance, over its ``robust`` (``"unit"`` or
+        ``"cluster"``)."""
+        names = self._names_untold(robust is not None)
+        unit = robust or "unit"
+        if not names:
+            return
+        many = len(names) > 1
+        warn_no_covariance(
+            f"{', '.join(names)} {'have' if many else 'has'} no "
+            f"{'robust ' if robust else ''}standard error (nan). "
+            f"{'It' if robust else 'With weights (w) it'} comes from how the "
+            f"{unit}s differ from each other, and too few {unit}s tell of "
+            f"{'these parameters' if many else 'this parameter'}: "
+            + (
+                "a group that lies in one cluster only, say. "
+                if unit == "cluster"
+                else "one unit alone in its group, say, whatever its age. "
+            )
+            + f"Wald bounds that rest on {'them' if many else 'it'} are nan "
+            f"too, and all others {'stay' if robust else 'are good'}. Give "
+            f"the group more {unit}s, or "
+            "join it to another."
+        )
+
+    def _untold_entry(self, cov: npt.NDArray) -> dict:
+        """What is saved of it for the reported covariance ``cov``, with
+        :meth:`_restore_untold`: the directions and the inverse information
+        of the reported parameters, and of those that the bounds are
+        computed in, where they are others."""
+        untold = untold_of(cov)
+        if untold is None:
+            return {}
+        out: dict[str, Any] = {
+            "ways": untold.ways.tolist(),
+            "bread": untold.bread.tolist(),
+        }
+        if self._restored_untold is not None:
+            inner = self._restored_untold[1]
+        else:
+            inner = None if self._untold is None else self._untold[0]
+        if inner is not None:
+            out["inner_ways"] = inner.ways.tolist()
+            out["inner_bread"] = inner.bread.tolist()
+        return {"untold": out}
+
+    def _restore_untold(self, model_dict: dict) -> None:
+        """Take up :meth:`_untold_entry`."""
+        saved = model_dict.get("untold")
+        if saved is None:
+            return
+        n = len(self.parameter_names)
+        both = [
+            Untold(
+                np.array(saved[ways], dtype=float).reshape(n, -1),
+                np.array(saved[bread], dtype=float).reshape(n, n),
+            )
+            for ways, bread in (
+                ("ways", "bread"),
+                ("inner_ways", "inner_bread"),
+            )
+        ]
+        self._restored_untold = (both[0], both[1])
 
     def _covariance_point(
         self, p_hat: npt.ArrayLike, center: npt.ArrayLike | None
@@ -508,12 +705,14 @@ class InferenceMixin:
     def _parameter_bounds(self) -> list:
         """``(lower, upper)`` for every entry of ``params``: the
         distribution's support bounds, then the life model's parameter
-        bounds for an accelerated-life model (the other families'
-        coefficients are unbounded)."""
+        bounds for an accelerated-life model and the limits of a proportional
+        hazards fitter of the user's own (the other families' coefficients
+        are unbounded)."""
         n_phi = len(self.params) - self.k_dist
         phi_bounds: Any = ((None, None),) * n_phi
-        if self._is_accelerated_life():
-            declared = getattr(self.reg_model, "phi_bounds", phi_bounds)
+        whose = self.reg_model if self._is_accelerated_life() else self.model
+        declared = getattr(whose, "phi_bounds", None)
+        if declared is not None:
             if callable(declared):
                 Z = getattr(getattr(self, "data", None), "Z", None)
                 # A model restored without its data: unbounded.
@@ -572,6 +771,12 @@ class InferenceMixin:
         near = plain < h * np.maximum(np.abs(p_hat), 1e-2)
         return np.where(near, np.minimum(step, plain), step)
 
+    def _on_an_end(self) -> set:
+        """The estimated parameters at an end of their range, which have no
+        standard error and are taken as known by the others' (none, but for a
+        model that says so)."""
+        return set()
+
     @says_its_state
     def standard_errors(self) -> npt.NDArray:
         """
@@ -581,10 +786,14 @@ class InferenceMixin:
         life parameter, whose slot in ``params`` holds a placeholder 1
         (the life model gives the life at each stress): index the
         life-model parameters by name, or use :meth:`summary`, which
-        leaves the placeholder out.
+        leaves the placeholder out. That of a mixture-cure model's ``lfp_p``
+        whose estimate is 1, the end of its range, is ``nan``.
         """
         with np.errstate(invalid="ignore"):
-            return np.sqrt(np.diag(self.covariance()))
+            errors = np.sqrt(np.diag(self.covariance()))
+        ends = [name in self._on_an_end() for name in self.parameter_names]
+        errors[ends] = np.nan
+        return errors
 
     def robust_covariance(
         self, cluster: npt.ArrayLike | None = None
@@ -636,7 +845,11 @@ class InferenceMixin:
         Returns
         -------
         numpy.ndarray
-            The ``(k, k)`` covariance, ``k = len(params)``.
+            The ``(k, k)`` covariance, ``k = len(params)``. Filled with
+            ``nan``, with a warning, where there is one cluster only or,
+            without ``cluster``, no more different units than free
+            parameters. It is no better than the number of clusters: with a
+            few it is a guess, and often too small.
 
         Examples
         --------
@@ -795,7 +1008,7 @@ class InferenceMixin:
         check_robust_request(robust, cluster, method)
         self._refuse_weighted_method(method)
         lr = method == "lr"
-        self._check_inference()
+        self._check_inference(method)
         names = self.parameter_names
         if name not in names:
             raise ValueError(
@@ -830,7 +1043,12 @@ class InferenceMixin:
             instead = advice(self, name, alpha_ci, bound)
             warn_past_tested(alpha_ci, method, lambda: instead)
             with bound_as_asked(instead=instead):
-                return param_cb_lr(self, name, alpha_ci, bound)
+                found = param_cb_lr(self, name, alpha_ci, bound)
+            here = names.index(name)
+            warn_if_left_out(
+                self, found, lambda m: m.params[here], name, alpha_ci, bound
+            )
+            return found
         idx = names.index(name)
         if method in ("bootstrap", "bca"):
             return param_cb_bootstrap(
@@ -841,6 +1059,16 @@ class InferenceMixin:
             var = float(self.robust_covariance(cluster)[idx, idx])
         else:
             var = float(self.covariance()[idx, idx])
+        few = self._too_few_units
+        if robust and few is None:
+            few = self._too_few_for_robust
+        if np.isnan(var) and (
+            few is not None
+            or name in self._names_untold()
+            or name in self._names_untold(robust=True)
+        ):
+            # (the covariance has said why)
+            return np.full(bound_signs(alpha_ci, bound)[1].shape, np.nan)
 
         # Distribution parameters carry the distribution's support bounds,
         # and an accelerated life model's parameters its life model's (a
@@ -1021,7 +1249,7 @@ class InferenceMixin:
         check_robust_request(robust, cluster, method)
         self._refuse_weighted_method(method)
         lr = method == "lr"
-        self._check_inference()
+        self._check_inference(method)
         check_option("on", on, CB_ON)
         check_option("bound", bound, BOUNDS)
         x = np.atleast_1d(np.asarray(x, dtype=float))
@@ -1047,6 +1275,14 @@ class InferenceMixin:
                 warn_past_tested(alpha_ci, method, lambda: instead)
                 with bound_as_asked(instead=instead):
                     out = cb_lr(self, x, Z, on, alpha_ci, bound, outside)
+                warn_if_left_out(
+                    self,
+                    out,
+                    lambda m: getattr(m, on)(x, Z),
+                    on,
+                    alpha_ci,
+                    bound,
+                )
             else:
                 out = cb_bootstrap(
                     self,
@@ -1236,7 +1472,7 @@ class InferenceMixin:
         method = bound_method(self, "quantile_cb", method, bca=True)
         check_robust_request(robust, cluster, method)
         self._refuse_weighted_method(method)
-        self._check_inference()
+        self._check_inference(method)
         check_option("bound", bound, BOUNDS)
         probs = np.atleast_1d(np.asarray(p, dtype=float)).reshape(-1)
         rows = covariate_rows(self._prepare_Z(Z), self._n_covariates())
@@ -1329,9 +1565,18 @@ class InferenceMixin:
                 self, "quantile", probs, alpha_ci, bound, rows
             )
             with bound_as_asked(instead=instead):
-                return quantile_cb_lr(
+                found = quantile_cb_lr(
                     self, probs, rows, t_hat, alpha_ci, bound
                 )
+            warn_if_left_out(
+                self,
+                found,
+                lambda m: m.qf(probs, rows),
+                "the quantile",
+                alpha_ci,
+                bound,
+            )
+            return found
         if method in ("bootstrap", "bca"):
             return quantile_cb_bootstrap(
                 self,
@@ -1600,6 +1845,10 @@ def offered_without_data(
     cannot: those of :func:`_offered_by_data`, less a likelihood-ratio
     bound the model refuses as a documented gap (its ``_lr_gap``, a
     ``(why, use)`` pair, or ``None`` where it has the bound)."""
+    if getattr(owner, "_by_moments", False):
+        from ._moment_fit import offered_bounds
+
+        return offered_bounds(owner, name, offered)
     offered, reasons = _offered_by_data(owner, name, offered)
     lr_gap = getattr(owner, "_lr_gap", None)
     gap = lr_gap(name) if callable(lr_gap) and "lr" in offered else None

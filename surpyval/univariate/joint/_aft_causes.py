@@ -28,10 +28,11 @@ from __future__ import annotations
 
 from typing import Any
 
-import autograd.numpy as anp
 import numpy as np
 import numpy.typing as npt
 from autograd.scipy.special import logsumexp
+
+import surpyval.utils.boxed_numpy as anp
 
 from ._aft import (
     _log_h0,

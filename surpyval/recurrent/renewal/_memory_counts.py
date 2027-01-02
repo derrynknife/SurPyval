@@ -32,6 +32,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from functools import cached_property, lru_cache
 from itertools import combinations
+from typing import cast
 
 import numpy as np
 from scipy.interpolate import BPoly
@@ -399,7 +400,7 @@ class MemoryCount:
             both = np.flatnonzero((lo < edge) & (edge < hi))
             lo, hi = np.r_[lo, edge[both]], np.r_[hi, hi[both]]
             hi[both] = edge[both]
-            source = tuple(np.r_[z, z[both]] for z in source)
+            source = cast(Sources, tuple(np.r_[z, z[both]] for z in source))
             s, reduction, G, w = source
         chance = w * (self._alive(source, lo) - self._alive(source, hi))
         some = chance > 1e-17 * w.sum()
@@ -1044,7 +1045,7 @@ class MemoryCount:
         # The chance of any failure in the cell, and the number expected if
         # they come at an even rate.
         some = min(sum(float(w.sum()) for _, _, w in nexts), 0.99)
-        expected = -np.log1p(-some)
+        expected: float = -np.log1p(-some)
         # (what the corner of a falling baseline costs falls with the cube)
         groups = round(0.8 / least ** (1 / 3))
         found: list = []

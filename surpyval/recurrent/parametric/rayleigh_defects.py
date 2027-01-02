@@ -1,8 +1,8 @@
 from typing import Any
 
-import autograd.numpy as np
 import numpy.typing as npt
 
+import surpyval.utils.boxed_numpy as np
 from surpyval.recurrent.parametric.counting_process import Boxable
 from surpyval.utils.fitter import singleton_fitter
 
@@ -77,6 +77,12 @@ class RayleighDefects(GrowthNHPPFitter):
         self.has_scale = True
         self.bounds = ((0, None), (0, None))
         self.support = (0.0, np.inf)
+
+    def _near_limits(
+        self, params: npt.NDArray, start: float, end: float
+    ) -> list[tuple[str, npt.NDArray]]:
+        near = self._level_with(params, np.array([1.0, 3e4 * end]), end)
+        return [(self._limit_name, near)]
 
     def cif(self, x: Boxable, *params: Boxable) -> Boxable:
         K, c = params

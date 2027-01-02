@@ -132,6 +132,26 @@ namespace promises (its ``__all__``). It also holds the input validators the fit
 behaviour is covered by the fitters' own documentation, and they may
 change without notice.
 
+What a Fit Reached
+------------------
+
+``model.maximum_check()``, on every fitted model, returns a ``MaximumCheck``:
+whether the fit is shown to be the best there is, whether there is a best
+one, and by which written theorem (see "Proof of the maximum" in :doc:`Parametric Estimation`).
+
+.. autoclass:: surpyval.utils.maximum_check.MaximumCheck
+   :members:
+
+``model.solution``, on every fitted model, holds what is known of the fit's
+answer as one object.
+
+.. autoclass:: surpyval.utils.solution.Solution
+   :exclude-members: status, gap, exists, best_of, measure, optima, n_optima
+
+.. autoclass:: surpyval.utils.solution.Optimum
+
+.. autoclass:: surpyval.utils.solution.OptimaCount
+
 Abstract Base Classes
 ---------------------
 

@@ -139,14 +139,20 @@ Extra `fit` options on parametric distributions: `how` (`"MLE"` default, or
 location/threshold `gamma`, e.g. 3-parameter Weibull), `zi=True`
 (zero-inflation), `lfp=True` (limited failure population / cure fraction),
 `fixed={"beta": 2}` (hold parameters), `init=[...]`. For `how="MPP"`,
-`heuristic` picks the plotting positions (`"Nelson-Aalen"` default), with
+`heuristic` picks the plotting positions (`"Fleming-Harrington"` default;
+`"Nelson-Aalen"` before v0.37, the same without ties), with
 `rr`, `on_d_is_0` and `turnbull_estimator`; only MPP reads these four, and
-another `how` refuses them. An
+another `how` refuses them. MLE, MPS (**0.37** for intervals and a `tl`/`tr`
+per unit) and MSE (**0.37** for `tl`/`tr`) take any censoring and truncation;
+MOM takes exact failures alone, with any truncation (**0.37** for `tl`/`tr`;
+it refuses ages spread wider in their windows than any Weibull's). An
 MPP fit's bounds are `method="pivotal"` on `cb`/`quantile_cb`/`param_cb`
 (exact for complete or type II samples; Weibull, LogNormal, LogLogistic,
 Normal, Logistic, Gumbel, GumbelLEV, Exponential). `model.rba()` gives an
 MLE fit's small-sample (reduced bias) adjusted Weibull shape or (log)normal
-`sigma`, opt-in.
+`sigma`, opt-in; exact failures and running units only (**0.37** refuses
+`c=-1` and `c=2`), and an early life (B10) read from it is typically no nearer
+the truth.
 **Note:** `offset`/`zi`/`lfp` are univariate-distribution features only — the
 **regression** fitters do not accept them (they raise `TypeError`).
 
@@ -158,8 +164,10 @@ names the covariate and what to do (`CoxPH.fit(..., firth=True)`,
 `penalizer=0.1`, `fit_bayes`). Mixture, degradation and most copula fits, and
 any fit that cannot tell beforehand, instead warn "No finite maximum: ..." and
 return what they reached; treat the reported values as meaningless and follow
-the advice in the warning (the Beta4 recommends `how="MPS"`). **0.22:** the Uniform's MLE refuses censored
-data; use `how="MPS"`, `"MPP"` or `"MSE"` for it.
+the advice in the warning (the Beta4 recommends `how="MPS"`). A Uniform with censored
+rows is solved for exactly (`optimizer` is `"direct"`), but has its estimates
+alone: every bound and standard error is refused (before 0.37 such data were
+refused).
 
 ### DataFrame entry
 Most fitters also offer `fit_from_df(df, ...)`. Every DataFrame entry point

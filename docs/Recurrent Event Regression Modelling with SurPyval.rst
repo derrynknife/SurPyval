@@ -1521,7 +1521,7 @@ pumps. The full description is in :doc:`counting/cause_specific_frailty`.
     :hide-code:
     :hide-output:
 
-    assert shared_fit.maximum == "not proven"
+    assert shared_fit.maximum == "verified"
     _lo, _hi = shared_fit.param_cb("theta")
     assert _lo < 0.7 < _hi
     assert shared_fit.frailty_test()["p"].iloc[0] < 0.001

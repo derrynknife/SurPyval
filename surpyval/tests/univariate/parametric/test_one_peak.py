@@ -7,14 +7,31 @@ finds nothing above the claimed ceiling, and there is no claim on data
 without a maximum.
 """
 
+import contextlib
+
 import numpy as np
 import pytest
 
 from surpyval import LogNormal, Normal, SurpyvalData
 from surpyval.univariate.parametric.fitters import one_peak
+from surpyval.univariate.parametric.fitters.direct_shape import by_a_search
 from surpyval.univariate.parametric.fitters.one_peak import prove_one_peak
 
 mp = pytest.importorskip("mpmath")
+
+#: Such a fit is solved directly, or by a search, and each has the proof
+WAYS = {"direct": contextlib.nullcontext, "searched": by_a_search}
+
+
+@pytest.fixture(params=WAYS)
+def way(request):
+    with WAYS[request.param]():
+        yield request.param
+
+
+def _made(model, way):
+    assert (model.optimizer == "direct") == (way == "direct")
+    return model
 
 
 def _watched(seed, n, offset=0.0, scale=1.0):
@@ -111,26 +128,28 @@ def _is_the_maximum(model, rows, scale=1.0):
 
 @pytest.mark.parametrize("seed", range(8))
 @pytest.mark.parametrize("dist", [Normal, LogNormal], ids=lambda d: d.name)
-def test_a_fit_with_late_starts_is_proven(dist, seed):
+def test_a_fit_with_late_starts_is_proven(dist, seed, way):
     logs = dist is LogNormal
     y, c, start = _watched(
         seed, 12, offset=(0.0, 40.0)[seed % 2], scale=(1.0, 0.03)[seed % 2]
     )
     if logs:
         y, start = np.exp(y), np.exp(start)
-    model = dist.fit(y, c, tl=start)
+    model = _made(dist.fit(y, c, tl=start), way)
     with mp.workdps(50):
         _is_the_maximum(model, _in_full(y, c, start, logs))
 
 
 @pytest.mark.filterwarnings("ignore:.*effective sample size")
 @pytest.mark.parametrize("given", ["n", "w"])
-def test_counts_and_weights_are_the_likelihoods(given):
+def test_counts_and_weights_are_the_likelihoods(given, way):
     """The proof read the counts and not the weights, and took a weighted
     fit to the maximum of the unweighted likelihood."""
     y, c, start = _watched(1, 12)
     times = np.random.default_rng(1).integers(1, 5, y.size)
     model = Normal.fit(y, c, tl=start, **{given: times})
+    # (weights that differ are searched for)
+    _made(model, way if given == "n" else "searched")
     rows = np.repeat(np.arange(y.size), times)
     scale = times.mean() if given == "w" else 1.0
     with mp.workdps(50):
@@ -140,9 +159,22 @@ def test_counts_and_weights_are_the_likelihoods(given):
 
 def test_without_the_proof_the_fit_is_only_checked(monkeypatch):
     y, c, start = _watched(0, 12)
+    # (a fit solved directly has the proof in it)
+    monkeypatch.setattr(
+        "surpyval.univariate.parametric.fitters.mle._without_a_search",
+        lambda *_: None,
+    )
     proven = Normal.fit(y, c, tl=start)
+    assert proven.maximum == "verified" and proven.optimizer != "direct"
     monkeypatch.setattr(
         "surpyval.univariate.parametric.fitters.mle.prove_one_peak",
+        lambda *_: None,
+    )
+    # (the ceiling over every mean and spread proves it on its own)
+    again = Normal.fit(y, c, tl=start)
+    assert again.maximum == "verified" and again.maximum_gap <= 1e-6
+    monkeypatch.setattr(
+        "surpyval.univariate.parametric.fitters.mle._ceiling_on_the_curve",
         lambda *_: None,
     )
     checked = Normal.fit(y, c, tl=start)

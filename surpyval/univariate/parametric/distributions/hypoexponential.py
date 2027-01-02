@@ -39,13 +39,13 @@ from __future__ import annotations
 
 from typing import Any
 
-import autograd.numpy as np
 import numpy.typing as npt
 from autograd.extend import defvjp, primitive
 from autograd.numpy.numpy_boxes import ArrayBox
 from autograd.tracer import getval
 from scipy.special import factorial, gammaln, xlogy
 
+import surpyval.utils.boxed_numpy as np
 from surpyval.univariate.parametric.parametric import draw_state
 from surpyval.univariate.parametric.parametric_fitter import (
     Boxable,
@@ -618,6 +618,12 @@ class Hypoexponential_(OptimisedFitMixin, ParametricFitter):
             The stage rates ``lambda_1, ..., lambda_m``
         """
 
+    #: A verified fit is taken the rest of the way to its maximum by Newton's
+    #: method: a search can stop up to 1e-6 short of it, which a proof allows.
+    _can_be_level = True
+
+    _counted_after = "zi"
+
     def __init__(self, name: str, m: int = 0) -> None:
         # ``m == 0`` is the exported singleton, whose arity is only fixed
         # when ``from_params`` or ``fit`` is called; that call (and
@@ -731,7 +737,7 @@ class Hypoexponential_(OptimisedFitMixin, ParametricFitter):
         xl: npt.ArrayLike | None = None,
         xr: npt.ArrayLike | None = None,
         fixed: dict[str, float] | None = None,
-        heuristic: str = "Nelson-Aalen",
+        heuristic: str = "Fleming-Harrington",
         init: npt.ArrayLike = [],
         rr: str = "y",
         on_d_is_0: bool = False,
@@ -740,6 +746,7 @@ class Hypoexponential_(OptimisedFitMixin, ParametricFitter):
         hr: float | None = None,
         *,
         stages: int | None = None,
+        solve: bool = False,
     ) -> Parametric:
         """
 
@@ -771,6 +778,9 @@ heuristic, init, rr, on_d_is_0, turnbull_estimator, w, hr
             The number of exponential stages in series, ``m``: one rate
             each. Required on ``Hypoexponential`` itself; a fitted model's
             ``dist`` refits with its own number by default.
+        solve : bool, optional
+            As for ``Weibull.fit``: whether to refuse an answer that only a
+            search finds. No fit of this one is worked out otherwise.
 
         Returns
         -------
@@ -813,6 +823,7 @@ heuristic, init, rr, on_d_is_0, turnbull_estimator, w, hr
             on_d_is_0=on_d_is_0,
             turnbull_estimator=turnbull_estimator,
             hr=hr,
+            solve=solve,
             stages=stages,
         )
 
@@ -828,12 +839,13 @@ heuristic, init, rr, on_d_is_0, turnbull_estimator, w, hr
         zi: bool = False,
         lfp: bool = False,
         fixed: dict[str, float] | None = None,
-        heuristic: str = "Nelson-Aalen",
+        heuristic: str = "Fleming-Harrington",
         init: npt.ArrayLike = [],
         rr: str = "y",
         on_d_is_0: bool = False,
         turnbull_estimator: str = "Fleming-Harrington",
         hr: float | None = None,
+        solve: bool = False,
         *,
         stages: int | None = None,
     ) -> Parametric:
@@ -849,7 +861,7 @@ heuristic, init, rr, on_d_is_0, turnbull_estimator, w, hr
         surv_data : SurpyvalData
             Survival data in the SurpyvalData class.
         how, offset, zi, lfp, fixed, heuristic, init, rr, on_d_is_0, \
-turnbull_estimator, hr, stages
+turnbull_estimator, hr, solve, stages
             As for :meth:`fit`.
 
         Returns
@@ -895,10 +907,23 @@ turnbull_estimator, hr, stages
             on_d_is_0=on_d_is_0,
             turnbull_estimator=turnbull_estimator,
             hr=hr,
+            solve=solve,
         )
         if not fixed:
             _slowest_first(model)
+            # (what was proven is of the same law)
+            model._keep_proven(anew=True)
         return model
+
+    def _ceiling_above_fit(
+        self, surv_data: SurpyvalData, params: npt.NDArray, memo: dict | None
+    ) -> float | None:
+        """How far below the highest likelihood the fit ``params`` of two
+        stages is, where that is proven to be within ``PROVEN_WITHIN``, for
+        any censoring without windows (``_hypoexponential_maximum``)."""
+        from .._hypoexponential_maximum import shortfall
+
+        return shortfall(surv_data, params)
 
     def _runaway_advice(
         self, runaway: list[str], values: dict, offset: bool = False

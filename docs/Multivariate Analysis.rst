@@ -422,7 +422,11 @@ the status of the other series, using the same codes as the univariate models
 :math:`I_2`, and its likelihood is the probability of that. For a censored
 series the set is an interval: :math:`(x, \infty)` if right censored,
 :math:`(-\infty, x]` if left censored, :math:`(x_l, x_r]` if interval
-censored. On the copula scale an interval :math:`(a_j, b_j]` of :math:`X_j`
+censored. (That is for a series that is not truncated on that side. A censored
+value lies inside its own truncation window, so a left censored series that
+entered at :math:`t_l` is the interval :math:`(t_l, x]`, and a right censored
+one whose window ends at :math:`t_r` is :math:`(x, t_r]`, as in the fits of a
+single life; see `Truncation: conditioning on being seen`_.) On the copula scale an interval :math:`(a_j, b_j]` of :math:`X_j`
 becomes :math:`(F_j(a_j), F_j(b_j)]` of :math:`U_j`, with
 :math:`F_j(-\infty) = 0` and :math:`F_j(\infty) = 1`. The probability of a
 rectangle then follows from the joint CDF by inclusion-exclusion, as it does
@@ -525,6 +529,14 @@ copula mass of the truncation rectangle, by the same inclusion-exclusion:
 In SurPyval the window is given per row and per series (``t`` of shape
 ``(N, 2, 2)``), with :math:`\pm\infty` for "no limit"
 (:math:`l_j = 0`, :math:`r_j = 1`).
+
+What a row says lies inside its window. A series found failed at :math:`x_j`
+(``c = -1``) that came under observation at :math:`t_{l,j}` failed in
+:math:`(t_{l,j}, x_j]`, and one still running at :math:`x_j` (``c = 1``) that
+is in the data only because it failed by :math:`t_{r,j}` fails in
+:math:`(x_j, t_{r,j}]`. Both are taken as those intervals, the last line of the
+table above: there is nothing to do by hand. A series that entered late and is
+right censored, the usual case, keeps the operation of ``c = 1``.
 
 A common special case is truncation of one series only, say a burn-in of length :math:`b`: rows
 are seen only if :math:`X_1 > b`. The divisor is then

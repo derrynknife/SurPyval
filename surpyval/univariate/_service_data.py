@@ -8,10 +8,10 @@ from __future__ import annotations
 from collections.abc import Iterable
 from typing import Any
 
-import autograd.numpy as anp
 import numpy as np
 import numpy.typing as npt
 
+import surpyval.utils.boxed_numpy as anp
 from surpyval.univariate._service_rate import aged, log_rate, per_point
 from surpyval.utils.linalg import finite_svd
 
@@ -209,10 +209,22 @@ class ServiceData:
                 "times, or check x. (An item that was replaced starts again "
                 "as an item of its own, at age 0.)"
             )
+        # An item found failed was alive when it came under observation: it
+        # failed between then and x
+        found = (c == -1) & (tl > 0)
+        if (found & (tl == hi)).any():
+            raise ValueError(
+                f"Rows {_listed(found & (tl == hi))} were found failed "
+                "(c = -1) at the age they came under observation (tl): that "
+                "leaves no time to fail in. Give the age at which each came "
+                "under observation, or drop those rows."
+            )
+        c, lo = np.where(found, 2, c), np.where(found, tl, lo)
         # (An item last seen at age 0 says nothing.)
         keep = hi > 0
         self.x, self.x_lo, self.tl = hi[keep], lo[keep], tl[keep]
         self.c, self.n = c[keep], n[keep]
+        self.found_late = found[keep]
         # A service at the end itself came after it.
         self.services = [t[t < e] for t, e, k in zip(times, hi, keep) if k]
         if not (self.c != 1).any():
@@ -263,7 +275,7 @@ class ServiceData:
         counts = np.asarray(counts, dtype=float)
         keep = counts > 0
         out = object.__new__(ServiceData)
-        for name in ("x", "x_lo", "tl", "c"):
+        for name in ("x", "x_lo", "tl", "c", "found_late"):
             setattr(out, name, getattr(self, name)[keep])
         out.n = counts[keep]
         out.services = [t for t, k in zip(self.services, keep) if k]
@@ -280,6 +292,19 @@ class ServiceData:
         out.i_tl = np.flatnonzero(out.tl > 0)
         out._index()
         return out
+
+    def to_arrays(self) -> dict:
+        """The rows as they were given."""
+        late, x = self.found_late, self.x
+        if self.i_int.size > late.sum():
+            x = np.column_stack([np.where(late, x, self.x_lo), x])
+        return {
+            "x": x,
+            "c": np.where(late, -1, self.c),
+            "n": self.n,
+            "tl": self.tl,
+            "services": self.services,
+        }
 
     @property
     def size(self) -> float:
@@ -447,7 +472,7 @@ def rate_share(
     # when each gap starts, and the part of it that the item was watched
     begin = np.cumsum(gap) - gap
     begin -= begin[np.searchsorted(row, np.arange(size))][row]
-    low = np.where(d.c == -1, d.tl, d.x_lo)
+    low = np.where(d.c == -1, 0.0, d.x_lo)
     end = (0.5 * (low + d.x))[row]
     start = np.clip(d.tl[row] - begin, 0.0, gap)
     stop = np.clip(end - begin, 0.0, gap)

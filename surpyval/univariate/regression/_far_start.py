@@ -58,15 +58,18 @@ import numpy as np
 import numpy.typing as npt
 from scipy.optimize import root
 
+from surpyval.univariate.parametric.fitters.direct_shape import by_a_search
 from surpyval.utils.no_maximum import (
     PASSED_CHECKS,
     NoFiniteMaximumError,
     fit_anyway,
 )
+from surpyval.utils.rows_as_read import rows_as_read
 from surpyval.utils.surpyval_data import SurpyvalData
 from surpyval.utils.warnings import ignoring_warnings
 from surpyval.utils.weights import as_weighted
 
+from ._log_age import name_of_ours
 from .kinds import (
     ACCELERATED_FAILURE_TIME,
     PROPORTIONAL_HAZARD,
@@ -93,6 +96,9 @@ _ALIKE = 0.2
 #: (the exponential of the rest must be a double), and the least that does.
 _DEEPEST = 600.0
 _DEEP_ENOUGH = 20.0
+#: By how many e-folds a Gompertz's hazard rises over the ages, where its
+#: search starts next to a constant one (:func:`constant_hazard`).
+_NEXT_TO_LEVEL = 0.1
 #: The slope in the upper tail of a PH baseline, times how long before the time
 #: in the middle of the data the first failure was.
 _BEGINS = 1.3
@@ -181,6 +187,7 @@ def can_begin_below(dist: Any, data: SurpyvalData) -> bool:
     )
 
 
+@by_a_search()
 def without_windows(dist: Any, data: SurpyvalData) -> npt.NDArray | None:
     """The parameters of ``dist`` fitted to ``data`` as if no row had been
     seen in a window; ``None`` where that has no maximum."""
@@ -264,9 +271,9 @@ def far_start(
     logs = low == 0.0
     close, _ = law_of(kind, dist)
     up = 1.0 if kind == PROPORTIONAL_ODDS else -1.0
-    x = np.asarray(data.x, dtype=float)
-    middle = x.mean(axis=1) if x.ndim == 2 else x
-    ended = data.c != 1
+    low_end, high_end, codes = rows_as_read(data.x, data.c, data.t)
+    middle = 0.5 * (low_end + high_end)
+    ended = codes != 1
     t = float(np.median(middle[ended] if np.any(ended) else middle))
     held = None
     if len(params) == 1:
@@ -296,7 +303,8 @@ def far_start(
             if before > 0.0:
                 wanted[1] = np.log(_BEGINS / before)
         found, last = _member(kind, dist, params, wanted, t, logs)
-        bend = _bend(kind, dist, last, t, logs, x[np.isfinite(x)])
+        seen = np.concatenate([low_end, high_end])
+        bend = _bend(kind, dist, last, t, logs, seen[np.isfinite(seen)])
         deep, off, tip = _deep(
             kind,
             dist,
@@ -341,7 +349,7 @@ def contained_fits(
     or made all the same with ``anyway`` (:func:`_fitted`)."""
     import surpyval as sp
 
-    known = _CONTAINED.get(getattr(dist, "name", ""), {}).get(kind)
+    known = _CONTAINED.get(name_of_ours(dist), {}).get(kind)
     if known is None:
         return None
     family = {
@@ -417,6 +425,40 @@ def _fitted(fit: Callable, data: SurpyvalData, anyway: bool = True) -> Any:
             return None
     except ValueError:
         return None
+
+
+@by_a_search()
+def constant_hazard(
+    kind: str, dist: Any, data: SurpyvalData, held: dict[str, float]
+) -> npt.NDArray | None:
+    """The parameters of a Gompertz ``dist`` that is next to the exponential
+    law it contains, and coefficients, from the regression of ``kind`` with
+    that law as its baseline and the coefficients of ``held`` at their values;
+    ``None`` for another family, or where that has no fit.
+
+    A Gompertz's search can take its rate to 0 under a hazard that falls. In a
+    window that comes no higher than the exponential law does, inside the
+    family, and the peak can be on the other side of that."""
+    import surpyval as sp
+
+    if name_of_ours(dist) != "Gompertz" or set(held) & set(dist.param_map):
+        return None
+    family = {
+        PROPORTIONAL_ODDS: sp.PO,
+        PROPORTIONAL_HAZARD: sp.PH,
+        ACCELERATED_FAILURE_TIME: sp.AFT,
+    }[kind]
+    fit = functools.partial(family(sp.Exponential).fit, fixed=held or None)
+    with ignoring_warnings(), np.errstate(all="ignore"):
+        found = _fitted(fit, data)
+        if found is None:
+            return None
+        rate, *coefs = np.nan_to_num(found.params, nan=0.0)
+        ages = np.nanmax(np.where(np.isfinite(data.x), data.x, np.nan))
+        if kind == ACCELERATED_FAILURE_TIME:
+            ages = ages * np.exp(np.max(np.asarray(data.Z) @ coefs))
+        start = np.array([_NEXT_TO_LEVEL / ages, rate, *coefs])
+    return start if np.all(np.isfinite(start)) and rate > 0 else None
 
 
 def _runs(model: Any, k_dist: int) -> tuple[int, ...]:

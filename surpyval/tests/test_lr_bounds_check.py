@@ -22,6 +22,10 @@ from scipy.stats import chi2, gumbel_r
 SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "lr_bounds_check.py"
 C95 = float(chi2.ppf(0.95, 1))
 
+pytestmark = pytest.mark.skipif(
+    not SCRIPT.exists(), reason="the script ships with the repository only"
+)
+
 
 @pytest.fixture(scope="module")
 def lr():

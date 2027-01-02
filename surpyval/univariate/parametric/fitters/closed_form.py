@@ -26,11 +26,11 @@ closed-form fit carries the same information as an optimised one --
 ``aic_c`` and ``cb`` break on the fitted model.
 """
 
-import autograd.numpy as np
 import numpy as onp
 from autograd import hessian
 from numpy.linalg import LinAlgError, inv
 
+import surpyval.utils.boxed_numpy as np
 from surpyval.utils.linalg import finite_pinv
 
 
@@ -142,6 +142,64 @@ def closed_form_results(
     }
 
 
+def at_an_end_results(
+    dist: Any, data: SurpyvalData, params: npt.NDArray
+) -> Any:
+    """The results of a fit whose answer ``params`` is an end of the range
+    of a parameter, under which the data are certain: the highest any
+    likelihood of counts can be, a log-likelihood of 0. A likelihood that
+    rises to an end has no curvature there to give a variance, so that is
+    ``nan``, as is every Wald bound."""
+    params = onp.atleast_1d(onp.asarray(params, dtype=float))
+    none = onp.full((params.size, params.size), onp.nan)
+    neg_ll = float(_neg_ll_at(dist, data, params))
+    return {
+        "params": params,
+        "gamma": 0.0,
+        "f0": 0.0,
+        "lfp_p": 1.0,
+        "_neg_ll": neg_ll,
+        "log_likelihood": -neg_ll,
+        "_covariance": none,
+        "hess_inv": none,
+        "res": None,
+        "optimizer": "closed-form",
+        "maximum_gap": 0.0,
+        # (no law, of the family or not, is above it)
+        "_proven": True,
+    }
+
+
+def exact_results(
+    dist: Any,
+    data: SurpyvalData,
+    params: npt.NDArray,
+    share: float,
+    proven: bool,
+) -> Any:
+    """The results of a fit whose ends of the support ``params`` are read off
+    the data, with a limited ``share`` of units that fail
+    (``Uniform_._exact_mle``). There is no covariance: at an end the
+    likelihood has a slope and no curvature to give one."""
+    params = onp.atleast_1d(onp.asarray(params, dtype=float))
+    with onp.errstate(all="ignore"):
+        neg_ll = float(dist._neg_ll_func(data, *params, 0.0, 0.0, share))
+    return {
+        "params": params,
+        "gamma": 0.0,
+        "f0": 0.0,
+        "lfp_p": float(share),
+        "_neg_ll": neg_ll,
+        "log_likelihood": -neg_ll,
+        "_covariance": None,
+        "hess_inv": None,
+        "res": None,
+        "optimizer": "closed-form",
+        "maximum_gap": 0.0 if proven else None,
+        "_proven": proven,
+    }
+
+
 def entry_times(data: SurpyvalData) -> npt.NDArray:
     """Left-truncation times with non-finite entries replaced by 0.
 
@@ -182,8 +240,10 @@ def weighted_mean_and_std(
 
 
 __all__ = [
+    "at_an_end_results",
     "closed_form_results",
     "entry_times",
+    "exact_results",
     "is_uncensored_and_untruncated",
     "parameter_covariance",
     "weighted_mean_and_std",

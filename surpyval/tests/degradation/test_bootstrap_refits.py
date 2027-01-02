@@ -98,6 +98,8 @@ def test_a_warm_start_is_searched_once(monkeypatch):
     proven = sp.Weibull.fit(x[1:], init=full.params)
     assert len(searches) == 1 and proven.maximum_gap is not None
     searches.clear()
+    # (and a Weibull is solved without a search otherwise)
+    monkeypatch.setattr(mle_module, "_without_a_search", lambda model: None)
     monkeypatch.setattr(mle_module, "_concave_in", lambda model: None)
     cold = sp.Weibull.fit(x[1:], init=full.params)
     assert len(searches) == 2

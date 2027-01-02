@@ -243,7 +243,7 @@ def test_goel_okumoto_fit_solves_its_likelihood_equations():
     b = brentq(score, 1e-6, 10.0, xtol=1e-15, rtol=1e-15)
     a = n / -np.expm1(-b * T)
     _same_fit(model, [a, b])
-    assert model.maximum == "not proven"
+    assert model.maximum == "verified"
 
 
 def test_musa_okumoto_fit_solves_its_likelihood_equations():
@@ -306,7 +306,8 @@ def test_recovery_from_simulated_data(name, systems):
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         model = fitter.fit(d.x, d.i, d.c, d.n)
-    assert model.maximum == "not proven"
+    proven = name != "InflectionS"
+    assert model.maximum == ("verified" if proven else "not proven")
     se = model.standard_errors()
     z = (model.params - np.array(params)) / se
     print(name, systems, model.params, se, z)
@@ -469,7 +470,7 @@ def test_yamada_refuses_a_rate_still_rising():
     flat = HPP.from_params([0.5]).time_terminated_simulation_data(
         100.0, random_state=1
     )
-    assert YamadaDelayedS.fit(flat.x, c=flat.c).maximum == "not proven"
+    assert YamadaDelayedS.fit(flat.x, c=flat.c).maximum == "verified"
     rising = CrowAMSAA.from_params(
         [10.0, 3.0]
     ).time_terminated_simulation_data(40.0, random_state=1)
@@ -504,3 +505,109 @@ def test_no_events_is_said_before_no_growth():
 def test_one_period_of_counts_cannot_show_growth():
     with pytest.raises(ValueError, match="no reliability growth"):
         GoelOkumoto.fit(np.array([[0.0, 10.0]]), c=[2], n=[7])
+
+
+# -- Musa-Okumoto where theta is near 0, which derivatives step across ------
+#: Two systems whose failures hardly thin out: theta is 1/75 of its
+#: standard error. (Times, system, whether the time is the end of the watch.)
+_LITTLE_GROWTH = (
+    [900, 20210, 36120, 38760, 76080, 76090, 79200, 108330, 116520, 125870]
+    + [129030, 161990, 179270, 187400, 189870, 195169.59493497838]
+    + [1720, 3970, 22830, 31910, 49900, 77000, 95170, 104110, 133910]
+    + [135632.37130005442],
+    [0] * 16 + [1] * 10,
+    [0] * 15 + [1] + [0] * 9 + [1],
+)
+#: Four systems, two of them of the other design (Z = 1)
+_LITTLE_GROWTH_Z = (
+    [1.1, 4.4, 6.2, 10, 1.9, 3.8, 4.0, 8.1, 10, 1.2, 7.3, 10]
+    + [6.8, 7.2, 7.9, 10],
+    [0] * 4 + [1] * 5 + [2] * 3 + [3] * 4,
+    [0] * 3 + [1] + [0] * 4 + [1] + [0] * 2 + [1] + [0] * 3 + [1],
+)
+
+
+def _musa_okumoto_covariance(x, c, params, z=None, beta=0.0):
+    """The inverse of the second derivatives of the negative log-likelihood
+    of ``lambda0``, ``theta`` (and the coefficient), written out: a failure
+    gives ``log(1 + a b x) - log a - beta z``, and the end of a watch
+    ``exp(beta z) log(1 + a b T) / b``. In 50-digit decimals, since the
+    terms in ``1 / b**3`` cancel."""
+    a, b, beta = (Decimal(float(v)) for v in (*params, beta))
+    H = [[Decimal(0)] * 3 for _ in range(3)]
+    marks = [0] * len(x) if z is None else z
+    for t, end, mark in zip(x, c, marks):
+        t, mark = Decimal(float(t)), Decimal(float(mark))
+        v = 1 + a * b * t
+        if not end:
+            H[0][0] += 1 / a**2 - (b * t / v) ** 2
+            H[0][1] += t / v**2
+            H[1][1] -= (a * t / v) ** 2
+            continue
+        many = (beta * mark).exp()
+        slope_a = t / v
+        slope_b = a * t / (b * v) - v.ln() / b**2
+        H[0][0] -= many * b * t**2 / v**2
+        H[0][1] -= many * a * t**2 / v**2
+        H[1][1] += many * (
+            2 * v.ln() / b**3 - 2 * a * t / (b**2 * v) - (a * t / v) ** 2 / b
+        )
+        H[0][2] += many * mark * slope_a
+        H[1][2] += many * mark * slope_b
+        H[2][2] += many * mark**2 * v.ln() / b
+    size = 2 if z is None else 3
+    H = np.array([[float(H[min(i, j)][max(i, j)]) for j in range(size)]
+                  for i in range(size)])  # fmt: skip
+    scale = np.sqrt(abs(np.diag(H)))
+    return np.linalg.inv(H / np.outer(scale, scale)) / np.outer(scale, scale)
+
+
+def test_musa_okumoto_bends_the_other_way_below_0():
+    # ``log(1 + lambda0 theta t) / theta`` goes on smoothly through theta = 0,
+    # and the steps of a numerical derivative go there. A bend below 0 was
+    # taken as none, which gave the curve a kink at 0.
+    for theta in (-1e-3, -1e-9, 1e-9, 1e-3):
+        for t in (0.5, 10.0, 200.0):
+            exact = (1 + 2 * Decimal(theta) * Decimal(t)).ln() / Decimal(theta)
+            assert MusaOkumoto.cif(t, 2.0, theta) == pytest.approx(
+                float(exact), rel=1e-13
+            )
+    assert MusaOkumoto.cif(3.0, 2.0, 0.0) == 6.0
+    assert MusaOkumoto.cif(3.0, 2.0, 1e-320) == 6.0
+
+
+def test_musa_okumoto_standard_errors_where_theta_is_near_0():
+    x, i, c = _LITTLE_GROWTH
+    model = MusaOkumoto.fit(x, i=i, c=c)
+    assert model.params == pytest.approx([7.292826e-05, 8.3679e-04], rel=1e-4)
+    exact = _musa_okumoto_covariance(x, c, model.params)
+    np.testing.assert_allclose(model.covariance(), exact, rtol=1e-3)
+    assert model.standard_errors() == pytest.approx(
+        [3.20073e-05, 6.26407e-02], rel=1e-3
+    )
+    # The bounds of the cumulative intensity by the delta method on its log
+    t = 78000.0
+    a, b = model.params
+    level = np.log1p(a * b * t) / b
+    slope = np.array(
+        [
+            t / (1 + a * b * t),
+            a * t / (b * (1 + a * b * t)) - np.log1p(a * b * t) / b**2,
+        ]
+    )
+    error = np.sqrt(slope @ exact @ slope) / level
+    bounds = level * np.exp(np.array([-1, 1]) * 1.959963984540054 * error)
+    np.testing.assert_allclose(model.cif_cb([t])[0], bounds, rtol=1e-3)
+
+
+def test_musa_okumoto_standard_errors_with_covariates_near_0():
+    from surpyval.recurrent import ProportionalIntensityNHPP
+
+    x, i, c = _LITTLE_GROWTH_Z
+    z = np.array(i) % 2
+    model = ProportionalIntensityNHPP.fit(
+        x, z[:, None], i=i, c=c, baseline=MusaOkumoto
+    )
+    exact = _musa_okumoto_covariance(x, c, model.params, z, model.coeffs[0])
+    np.testing.assert_allclose(model.covariance(), exact, rtol=2e-3)
+    assert model.params[1] < 0.02 * model.standard_errors()[1]

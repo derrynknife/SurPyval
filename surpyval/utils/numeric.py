@@ -70,7 +70,7 @@ def _round_vals(x: npt.NDArray) -> npt.NDArray:
     i = 1
     while not_different:
         x_ticks = np.array(round_sig(x, i))
-        not_different = (np.diff(x_ticks) == 0).any() and i < 17
+        not_different = bool((np.diff(x_ticks) == 0).any()) and i < 17
         i += 1
     return x_ticks
 

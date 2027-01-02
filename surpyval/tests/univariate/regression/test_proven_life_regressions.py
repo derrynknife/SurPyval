@@ -118,10 +118,12 @@ def test_no_proof_is_claimed_where_the_hazard_falls():
     assert m.maximum_gap is None
 
 
-def test_a_gamma_with_units_still_running_is_not_proven():
+def test_a_gamma_with_units_first_seen_late_is_not_proven():
     x, Z, c = _sample("Gamma", (0, 0, 1))
     for fitter in _fitters("Gamma"):
         m = fitter.fit(x, Z, c=c)
+        assert m.maximum == "verified"
+        m = fitter.fit(x, Z, c=c, tl=0.1 * np.min(x))
         assert m.maximum == "not proven"
         assert m.maximum_gap is None
 

@@ -32,6 +32,7 @@ from surpyval.multistate import (
     TransitionMatrix,
 )
 from surpyval.multistate.parametric_panel import observed_moves
+from surpyval.tests.multistate._refits import assert_made_of, refits
 from surpyval.utils.no_maximum import PASSED_CHECKS
 from surpyval.utils.rng import as_generator
 
@@ -213,23 +214,27 @@ def test_a_transition_with_no_move_seen_is_refitted_not_left_out():
     (counted where it does not reach a verified maximum)."""
     d, _ = _illness_death(25, 13, q=(0.04, 0.08, 0.5))
     fit = ParametricPanelMultiState.fit
-    model = _quiet(lambda: fit(**d, transitions=ID, dist=Exponential))
+
+    def fitted(rows):
+        return _quiet(lambda: fit(**rows, transitions=ID, dist=Exponential))
+
+    model = fitted(d)
     n_boot, seed = 12, 2
-    shown = []
-    draws = []
-    for drawn in _draws(25, n_boot, seed):
-        rows = _rows_of(d, drawn)
-        m = _quiet(lambda: fit(**rows, transitions=ID, dist=Exponential))
-        shown.append(observed_moves(m._panel))
-        assert m.transitions.transitions == ID.transitions
-        draws.append(m.occupancy([3.0], "dead", 0.0, "healthy"))
-    assert any(np.any(c == 0) for c in shown)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        band = model.cb(
-            [3.0], "dead", s=0.0, from_state="healthy",
-            method="bootstrap", n_boot=n_boot, random_state=seed,
-        )  # fmt: skip
+        with refits(ParametricPanelMultiState) as made:
+            band = model.cb(
+                [3.0], "dead", s=0.0, from_state="healthy",
+                method="bootstrap", n_boot=n_boot, random_state=seed,
+            )  # fmt: skip
+    assert_made_of(
+        made, lambda k: _rows_of(d, k), _draws(25, n_boot, seed), fitted
+    )
+    draws = []
+    for _, m in made:
+        assert m.transitions.transitions == ID.transitions
+        draws.append(m.occupancy([3.0], "dead", 0.0, "healthy"))
+    assert any(np.any(observed_moves(m._panel) == 0) for _, m in made)
     found = model._boot_refits[(n_boot, seed)]
     assert found.no_estimate == 0 and found.failed == 0
     assert len(found.fits) == n_boot
@@ -349,9 +354,9 @@ def test_coarsened_covariates_are_coarsened_again_in_each_resample():
 
 # -- the BCa interval ---------------------------------------------------------
 def test_illness_death_bca_is_the_textbook_interval_of_subject_refits():
-    # Efron's BCa interval (_helpers.textbook_bca), from models fitted
-    # here to the drawn subjects' visits and to the subjects with each
-    # left out, is method="bca"'s. (The regression reads its refits by the
+    # Efron's BCa interval (_helpers.textbook_bca), from the models fitted
+    # to the drawn subjects' visits and to the subjects with each left out,
+    # is method="bca"'s. (The regression reads its refits by the
     # same code, ParametricMultiState's, which
     # test_parametric_multistate_bounds.py checks on a regression.)
     from surpyval.tests._helpers import textbook_bca
@@ -366,20 +371,26 @@ def test_illness_death_bca_is_the_textbook_interval_of_subject_refits():
         return float(np.ravel(m.occupancy([3.0], "ill", 0.0, "healthy"))[0])
 
     model = fitted(d)
-    draws = [value(fitted(_rows_of(d, drawn))) for drawn in _draws(40, 20, 7)]
-    jack = [
-        value(fitted(_rows_of(d, np.setdiff1d(np.arange(40), [j]))))
-        for j in range(40)
-    ]
+    with refits(ParametricPanelMultiState) as made:
+        bands = {
+            alpha_ci: model.cb(
+                [3.0], "ill", s=0.0, from_state="healthy", method="bca",
+                n_boot=20, random_state=7, alpha_ci=alpha_ci,
+            )
+            for alpha_ci in (0.05, 0.2)
+        }  # fmt: skip
+    # the resamples, and then the subjects with each left out
+    left_out = [np.setdiff1d(np.arange(40), [j]) for j in range(40)]
+    assert_made_of(
+        made, lambda k: _rows_of(d, k), _draws(40, 20, 7) + left_out, fitted
+    )
+    values = [value(m) for _, m in made]
+    draws, jack = values[:20], values[20:]
     # At 95% both ends read the smallest and the largest of the 20 refits
     # whatever the bias correction is. At 80% both fall strictly between
     # refits: without the bias correction they move by 7.3% and 3.1%, and
     # without the acceleration by 4.0% and 0.56%.
-    for alpha_ci in (0.05, 0.2):
-        band = model.cb(
-            [3.0], "ill", s=0.0, from_state="healthy", method="bca",
-            n_boot=20, random_state=7, alpha_ci=alpha_ci,
-        )  # fmt: skip
+    for alpha_ci, band in bands.items():
         np.testing.assert_allclose(
             np.ravel(band),
             textbook_bca(draws, value(model), jack, alpha_ci),

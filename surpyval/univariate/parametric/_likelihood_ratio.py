@@ -22,11 +22,11 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from typing import TYPE_CHECKING, Any, cast
 
-import autograd.numpy as np
 import numpy.typing as npt
 from autograd import grad
 from scipy.optimize import minimize, minimize_scalar
 
+import surpyval.utils.boxed_numpy as np
 from surpyval._likelihood_ratio.check import (
     bound_as_asked,
     instead_text,
@@ -41,11 +41,17 @@ from surpyval._likelihood_ratio.search import (
 from surpyval.univariate._lr_one_half import EstimateAtOneHalf
 from surpyval.univariate._lr_outline import subtraction_lost
 from surpyval.univariate._search_budget import ON_STEP
+from surpyval.univariate.parametric._at_many import (
+    at_many,
+    gives_many_at_once,
+)
+from surpyval.univariate.parametric._at_many import unguarded as _unguarded
 from surpyval.utils.no_maximum import PASSED_CHECKS, state_of_checks
 from surpyval.utils.validation import BOUNDS, CB_ON
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
 from ._lr_split_start import SplitStartSearch
+from ._since_entry import is_huge
 
 if TYPE_CHECKING:
     from surpyval.utils.surpyval_data import SurpyvalData
@@ -122,16 +128,6 @@ def _well_inside(kind: str, near: float, far: float) -> str | None:
     return text if low + room < float(text) < high - room else None
 
 
-def _unguarded(dist: Any, name: str) -> Callable[..., Any]:
-    """The distribution's function ``name`` without the wrappers of
-    ``parametric_fitter`` (``_array_inputs`` and ``_support_guarded``),
-    unbound: called as ``f(dist, x, *params)``."""
-    fn = getattr(type(dist), name)
-    while hasattr(fn, "__wrapped__"):
-        fn = fn.__wrapped__
-    return fn
-
-
 def _lean_neg_ll(dist: Any, lean: tuple, theta: npt.NDArray) -> float:
     """The negative log-likelihood of ``Parametric._lr_lean_data``'s data
     ``lean`` at core parameters ``theta``: the terms of
@@ -145,7 +141,7 @@ def _lean_neg_ll(dist: Any, lean: tuple, theta: npt.NDArray) -> float:
 def _lean_log_likelihood(dist: Any, lean: tuple, theta: Any) -> Any:
     """The log-likelihood of ``_lean_neg_ll``, in a form autograd can
     follow (``_lean_ll_gradient``)."""
-    observed, right, left, interval, truncated, extra = lean
+    observed, right, left, interval, truncated, extra, data = lean
     params = tuple(theta)
     ll: Any = 0
     if observed is not None:
@@ -167,12 +163,30 @@ def _lean_log_likelihood(dist: Any, lean: tuple, theta: Any) -> Any:
         ll = ll + dist._window_log_likelihood(windows, n, params, extra, fns)
     if truncated is not None:
         windows, n = truncated
-        ll = ll - dist._window_log_likelihood(windows, n, params, extra, fns)
+        inside = dist._window_log_likelihood(windows, n, params, extra, fns)
+        if is_huge(inside):
+            at = (*params, *extra)
+            ways = dist._steep_windows(data, at, 1.0)
+            if ways is not None:
+                return dist._ll_given_windows(data, ways, at, 1.0)
+        ll = ll - inside
     return ll
 
 
 #: The gradient of ``_lean_log_likelihood`` in ``theta`` (autograd's).
 _lean_ll_gradient = grad(_lean_log_likelihood, 2)
+
+
+def neg_ll_at_50_digits(dist: Any, data: Any) -> Callable[..., Any] | None:
+    """``precision.parametric_neg_ll``, or ``None`` for a family that has its
+    functions at 50 digits used on other data than these
+    (``family._lr_at_50_digits``)."""
+    from surpyval._likelihood_ratio.precision import parametric_neg_ll
+
+    asks = getattr(dist, "_lr_at_50_digits", None)
+    if asks is not None and not asks(data):
+        return None
+    return parametric_neg_ll(dist, data)
 
 
 class ParametricProblem(LikelihoodProblem):
@@ -203,6 +217,49 @@ class ParametricProblem(LikelihoodProblem):
             return self.full_neg_ll(theta)
         return _lean_neg_ll(self.model.dist, lean, theta)
 
+    def gives_many(self) -> bool:
+        lean = self.lean_data()
+        return (
+            lean is not None
+            and lean[3] is None
+            and lean[4] is None
+            and gives_many_at_once(self.model.dist)
+        )
+
+    def neg_ll_many(self, thetas: npt.NDArray) -> list[float | None]:
+        lean = self.lean_data()
+        assert lean is not None
+        params = tuple(thetas[:, [j]] for j in range(thetas.shape[1]))
+        ll: Any = 0
+        known = np.ones(len(thetas), dtype=bool)
+        for term, name in zip(lean, ("log_df", "log_sf", "log_ff")):
+            if term is not None:
+                # (a row of times for each of thetas, summed along it as
+                # ``_lean_log_likelihood`` sums the one)
+                x, n = term
+                dist = self.model.dist
+                (value,), ordinary = at_many(dist, (name,), x, params)
+                ll = ll + (n * value).sum(axis=-1)
+                known &= ordinary
+        return [float(-v) if ok else None for v, ok in zip(ll, known)]
+
+    def functions_many(
+        self, names: tuple[str, ...]
+    ) -> Callable[[npt.NDArray, npt.NDArray], tuple | None] | None:
+        dist = self.model.dist
+        if not self.plain() or not gives_many_at_once(dist):
+            return None
+        lo, hi = (float(v) for v in dist.support)
+
+        def f(x: npt.NDArray, thetas: npt.NDArray) -> tuple | None:
+            if not ((x >= lo).all() and (x <= hi).all()):
+                return None
+            params = tuple(thetas[:, [j]] for j in range(thetas.shape[1]))
+            values, known = at_many(dist, names, x, params)
+            return [v[:, 0] for v in values], ~known
+
+        return f
+
     def _lr_at_an_edge(self, theta: npt.NDArray) -> bool:
         """Whether ``theta`` is where the distribution's own likelihood
         takes a limit its functions refuse to give (a Hypoexponential's
@@ -223,12 +280,10 @@ class ParametricProblem(LikelihoodProblem):
 
     def mp_neg_ll(self) -> Callable[[list], Any] | None:
         """The distribution's likelihood of the model's data at 50 digits
-        (``precision.parametric_neg_ll``), at the model's offset, where
+        (``neg_ll_at_50_digits``), at the model's offset, where
         the family gives its functions at 50 digits and the model has no
         zero inflation, limited failure proportion or hazard ratio (whose
         fitted parameters' own searches are ``ExtendedProblem``'s)."""
-        from surpyval._likelihood_ratio.precision import parametric_neg_ll
-
         m = self.model
         if (
             np.any(np.asarray(getattr(m, "hr", 1.0)) != 1.0)
@@ -236,7 +291,7 @@ class ParametricProblem(LikelihoodProblem):
             or float(m.lfp_p) != 1.0
         ):
             return None
-        base = parametric_neg_ll(m.dist, m.surv_data)
+        base = neg_ll_at_50_digits(m.dist, m.surv_data)
         if base is None:
             return None
         shift = float(m.gamma)
@@ -485,7 +540,7 @@ class ParametricProblem(LikelihoodProblem):
                 )
                 windows.append((inputs, n))
             if plain:
-                lean = (*terms, *windows, (m.gamma, m.f0, m.lfp_p))
+                lean = (*terms, *windows, (m.gamma, m.f0, m.lfp_p), data)
         self._lean = (data, lean)
         return lean
 
@@ -504,6 +559,55 @@ class ParametricProblem(LikelihoodProblem):
         for i, (lo, hi) in self.support_limits().items():
             limits[i] = (max(limits[i][0], lo), min(limits[i][1], hi))
         return limits
+
+
+#: Where the searches keep values of a parameter for their warnings: at the
+#: side's key, one value, a value and more, or a parameter's name and value
+_SAID_OF_A_SIDE = (
+    "_lr_above",
+    "_lr_open",
+    "_lr_rejected",
+    "_lr_unresolved",
+    "_lr_far_stop",
+)
+
+
+@contextmanager
+def said_in_the_callers_unit(
+    searches: Any, name: str, key: tuple, value: float
+) -> Iterator[float]:
+    """Within it, what ``searches`` kept of the side ``key`` of parameter
+    ``name`` for the engine's warnings is in the unit of the model that was
+    asked, where these are of that model in a larger unit
+    (``LikelihoodRatioMixin._lr_in_a_larger_unit``). It gives the side's
+    ``value``, in that unit too where the warning says it: at an open side,
+    or one whose profile rose above the fit. Elsewhere the engine checks the
+    side at it."""
+    model = searches.model
+    if model._lr_unit() == 1.0:
+        yield value
+        return
+    kept = {
+        at: searches.__dict__[at]
+        for at in _SAID_OF_A_SIDE
+        if key in searches.__dict__.get(at, {})
+    }
+    own = model._lr_in_the_callers_unit
+    for at, sides in kept.items():
+        said = sides[key]
+        if at == "_lr_far_stop":
+            other, reached, *rest = said
+            said = (other, own(other, reached), *rest)
+        elif isinstance(said, tuple):
+            said = (own(name, said[0]), *said[1:])
+        else:
+            said = own(name, said)
+        searches.__dict__[at] = {**sides, key: said}
+    try:
+        told = "_lr_above" in kept or "_lr_open" in kept
+        yield own(name, value) if told else value
+    finally:
+        searches.__dict__.update(kept)
 
 
 #: The most that the negative log-likelihood may rise from the fit to where
@@ -532,6 +636,11 @@ class ParametricSearches(EstimateAtOneHalf):
     def _lr_extended(self) -> Any:
         return self.model._lr_extended()
 
+    def _lr_said_times(self, t: npt.NDArray) -> list[float]:
+        """``LikelihoodRatioSearches._lr_said_times``, in the unit of the
+        model that was asked (``LikelihoodRatioMixin._lr_unit``)."""
+        return super()._lr_said_times(t * self.model._lr_unit())
+
     def _lr_limits(self) -> list[tuple[float, float]]:
         """The engine's, but an end of the support whose likelihood is
         unbounded at its extreme observation is held on the estimate's side
@@ -545,6 +654,11 @@ class ParametricSearches(EstimateAtOneHalf):
             lo, hi = limits[idx]
             limits[idx] = (lo, ridge) if np.isfinite(hi) else (ridge, hi)
         return limits
+
+    def _lr_one_by_one(self) -> bool:
+        """Where the family has a least value of a parameter
+        (``_lr_raw_neg_ll``)."""
+        return hasattr(self.dist, "_LR_LEAST") or super()._lr_one_by_one()
 
     def _lr_raw_neg_ll(self, theta: npt.NDArray) -> float:
         """The engine's, ``nan`` where a parameter is below the least that
@@ -883,13 +997,17 @@ class ParametricSearches(EstimateAtOneHalf):
             which = "smallest" if direction > 0 else "largest"
             warnings.warn(
                 f"The likelihood-ratio {side} bound on '{name}' is the "
-                f"{which} observation, {value:.6g}: the data do not exclude "
+                f"{which} observation, "
+                f"{self.model._lr_in_the_callers_unit(name, value):.6g}: "
+                "the data do not exclude "
                 f"any value up to it at this level. {why}",
                 RuntimeWarning,
                 stacklevel=caller_stacklevel(),
             )
             return
-        super()._lr_side_warnings(name, idx, crit, direction, value)
+        key = self._lr_key(idx, crit, direction)
+        with said_in_the_callers_unit(self, name, key, value) as said:
+            super()._lr_side_warnings(name, idx, crit, direction, said)
         if why is not None and np.isfinite(value) and value != 0:
             self._warn_side_unbounded(name, idx, crit, direction, value)
 
@@ -1014,6 +1132,7 @@ class ParametricSearches(EstimateAtOneHalf):
         ends, able = self._lr_reached_ends(crit), self._lr_able_ends()
         if not ends:
             return
+        said = self.model._lr_in_the_callers_unit(name, value)
         if len(able) == 1:
             shape = 0 if able[0] == self.dist.support_param_index[0] else 1
             if idx == able[0] or (
@@ -1028,7 +1147,7 @@ class ParametricSearches(EstimateAtOneHalf):
             "Smith 1985). The data cannot rule out that degenerate fit at "
             f"this level, and it goes with values of '{name}' past the "
             f"{'upper' if direction > 0 else 'lower'} bound returned, "
-            f"{value:.6g}, which is where the profile followed from the "
+            f"{said:.6g}, which is where the profile followed from the "
             "estimate crosses the critical value. Use method='wald' instead, "
             "a larger alpha_ci, or a fit with how='MPS' and its bootstrap "
             "bounds.",
@@ -1418,6 +1537,10 @@ class InsideSearches(ParametricSearches):
             spend()
         return super()._lr_neg_ll(theta)
 
+    def _lr_one_by_one(self) -> bool:
+        """Where each likelihood is counted (``_within_budget``)."""
+        return ON_STEP.get() is not None or super()._lr_one_by_one()
+
     def _lr_gives_gradient(self) -> bool:
         """Whether ``_lr_neg_ll_gradient`` gives the gradient."""
         return self._problem.gives_gradient()
@@ -1585,6 +1708,18 @@ def _short_of_its_edge(
     return lower if bound == "lower" else upper
 
 
+#: A bound that is a time is searched for in a larger unit where every age
+#: is below this (``_lr_in_a_larger_unit``)
+_SMALL_AGES = 1.0
+
+
+def kind_is_solved(kind: str) -> bool:
+    """Whether bounds of ``kind`` can be solved directly
+    (``LikelihoodRatioMixin._lr_solved``): on a parameter, a quantile, and
+    what rises or falls with the standard value alone."""
+    return kind in ("param", "qf", "sf", "R", "ff", "F", "Hf")
+
+
 class LikelihoodRatioMixin:
     """The likelihood-ratio bounds of a :class:`Parametric` model, which
     inherits this: each asks the model's searches (``_lr_searches``, or
@@ -1596,6 +1731,8 @@ class LikelihoodRatioMixin:
         _is_fixed_param: Callable[[str], bool]
         _user_fixed_idx: Callable[[], Any]
         _resolve_param_name: Callable[[str], tuple[bool, int]]
+        param_map: dict[str, int]
+        rescale_time: Callable[..., Any]
         gamma: float
         lfp_p: float
         f0: float
@@ -1618,6 +1755,103 @@ class LikelihoodRatioMixin:
         return {
             k: v for k, v in self.__dict__.items() if not k.startswith("_lr_")
         }
+
+    def _lr_in_a_larger_unit(self, kind: str) -> tuple[Any, float] | None:
+        """This model with its times divided by a power of two (so that the
+        ages keep their digits), and that number, for the bounds of ``kind``
+        that depend on the unit of time where every age is below
+        ``_SMALL_AGES``; ``None`` elsewhere, and where nothing depends on it.
+
+        The searches hold a bound that they look for on its own scale to
+        parts of itself, and to parts of 1 where it is below 1. So on ages
+        about 1e-6 they took places far from the end for the end (#2535).
+        That is a quantile, the mean and a parameter that is a time, on the
+        whole line, with an offset, or with ends of the support that are
+        parameters: above a known start they are searched for in logs, which
+        have no unit. So is all that depends on such a parameter: a survival
+        with sigma held is walked along mu. And it is a density or a hazard of
+        any family where a single parameter is searched along.
+
+        Only for the package's own distributions, by their class: a
+        distribution of the user's own that is made from one of them has its
+        roles, but not its functions, and the model on another clock is
+        rebuilt by its name."""
+        from .fitters.concave import family_of
+
+        if self.method != "MLE" or getattr(self.dist, "discrete", False):
+            return None
+        # (a PromotionTime is ours if the law in it is)
+        laws = (self.dist, getattr(self.dist, "latency", self.dist))
+        if not all(family_of(law) for law in laws):
+            return None
+        rate = kind in ("hf", "df")
+        start = float(self.dist.support[0])
+        if not (rate or self.offset or not np.isfinite(start)):
+            return None
+        if getattr(self.dist, "_time_roles", None) is None:
+            return None
+        self._ensure_surv_data()
+        ages = np.abs(np.asarray(self.surv_data.x, dtype=float))
+        largest = float(np.max(ages, where=np.isfinite(ages), initial=0.0))
+        if not 0.0 < largest < _SMALL_AGES:
+            return None
+        params = np.asarray(self.params, dtype=float)
+        key = (
+            params.tobytes(),
+            float(self.gamma),
+            float(self.lfp_p),
+            float(self.f0),
+            self._lr_hr(),
+            id(self.surv_data),
+        )
+        kept = self.__dict__.get("_lr_larger_unit")
+        if kept is None or kept[0] != key:
+            unit = float(2.0 ** np.floor(np.log2(largest)))
+            model = self.rescale_time(unit)
+            # (what its warnings say is in the unit of this one)
+            model.__dict__["_lr_said_in"] = unit
+            found = model, unit
+            kept = self.__dict__["_lr_larger_unit"] = key, found
+        return kept[1]
+
+    def _lr_unit(self) -> float:
+        """The unit of this model's times in those of the model that was
+        asked: 1, but for one that ``_lr_in_a_larger_unit`` made."""
+        return float(self.__dict__.get("_lr_said_in", 1.0))
+
+    def _lr_in_the_callers_unit(self, name: str, value: float) -> float:
+        """``value`` of the parameter ``name`` as the warnings say it: in
+        the unit of the model that was asked (``_lr_unit``)."""
+        unit = self._lr_unit()
+        if unit == 1.0:
+            return value
+        roles = dict(zip(self.dist.param_map, self.dist._time_roles))
+        role = "time" if name == "gamma" else roles.get(name, "shape")
+        if role == "log_time":
+            return value + float(np.log(unit))
+        return value * {"time": unit, "rate": 1.0 / unit}.get(role, 1.0)
+
+    def _lr_summary_in_a_larger_unit(
+        self,
+        kind: str,
+        args: Any,
+        alpha_ci: float,
+        bound: str,
+        scale: tuple | None,
+    ) -> npt.NDArray | None:
+        """``_lr_summary`` of the model in a larger unit
+        (``_lr_in_a_larger_unit``), or ``None``."""
+        larger = self._lr_in_a_larger_unit(kind)
+        if larger is None:
+            return None
+        model, unit = larger
+        if kind in ("mrl", "rmst"):
+            args = np.asarray(args, dtype=float) / unit
+        if kind == "rmst":
+            # (the one time that it is asked at is the end of the scale)
+            scale = model._rmst_scale(float(args[0]))
+        found = model._lr_summary(kind, args, alpha_ci, bound, scale)
+        return np.asarray(found) * unit
 
     def _lr_searches(self) -> ParametricSearches:
         """The model's likelihood-ratio searches (``ParametricSearches``),
@@ -1693,10 +1927,88 @@ class LikelihoodRatioMixin:
             return np.column_stack([lower, upper])
         return lower if bound == "lower" else upper
 
+    def _lr_solved(
+        self, kind: str, at: Any, alpha_ci: float, bound: str
+    ) -> tuple[npt.NDArray, npt.NDArray]:
+        """The likelihood-ratio bounds that are solved directly
+        (``surpyval.univariate._direct_lr``), asked for as
+        ``_lr_closed_form``'s are, and which of them are left to the
+        searches (all of them where the fit is not one of those)."""
+        from surpyval.univariate._direct_lr import filled, for_model
+        from surpyval.univariate._direct_zeros import zeros_of_model
+
+        from ._shape_bounds import for_model as by_shape
+
+        at = np.atleast_1d(np.asarray(at, dtype=object)).reshape(-1)
+        n = len(at)
+        solvable = self.method == "MLE" and kind_is_solved(kind)
+        if bound not in BOUNDS or not solvable:
+            return np.zeros(0), np.ones(n, dtype=bool)
+        self._ensure_surv_data()
+        if getattr(self, "surv_data", None) is None:
+            return np.zeros(0), np.ones(n, dtype=bool)
+        # (a covariance of another shape is refused, as the searches do)
+        self._lr_searches()._lr_wald_cov()
+        params = np.append(np.asarray(self.params, dtype=float), self.f0)
+        key = (params.tobytes(), id(self.surv_data))
+
+        def make() -> Any:
+            kept = self.__dict__.get("_lr_direct")
+            if kept is None or kept[0] != key:
+                found: Any = None
+                extended = self._lr_extended() if self.zi else None
+                if extended is not None:
+                    full = extended._lr_full_neg_ll
+                    found = zeros_of_model(self, extended.params, full)
+                else:
+                    full = self._lr_searches()._lr_full_neg_ll
+                    found = for_model(self, full) or by_shape(self, full)
+                kept = self.__dict__["_lr_direct"] = key, found
+            return kept[1]
+
+        alpha_ci, side = signed_side(alpha_ci, bound)
+        want = (side in ("two-sided", "lower"), side in ("two-sided", "upper"))
+        crit = critical_value(alpha_ci, side)
+
+        def solved(direct: Any) -> Any:
+            if kind == "param":
+                found = direct.parameter(at[0], crit, want)
+                return found and tuple(np.array([end]) for end in found)
+            asked, none = at.astype(float), np.zeros((n, 0))
+            if kind == "qf":
+                return direct.quantiles(asked, none, crit, want)
+            on = {"R": "sf", "F": "ff"}.get(kind, kind)
+            return direct.band(asked, none, on, crit, want)
+
+        lower, upper, left = filled(make, crit, want, n, solved)
+        if side == "two-sided":
+            return np.column_stack([lower, upper]), left
+        return (lower if want[0] else upper), left
+
+    def _lr_solved_and(
+        self,
+        kind: str,
+        at: Any,
+        alpha_ci: float,
+        bound: str,
+        search: Callable[[npt.NDArray], Any],
+    ) -> npt.NDArray | None:
+        """The bounds of ``_lr_solved``, and those of ``search`` for the sides
+        that are not solved; ``None`` where none is."""
+        at = np.atleast_1d(np.asarray(at)).reshape(-1)
+        out, left = self._lr_solved(kind, at, alpha_ci, bound)
+        if not out.size or np.isnan(out).all():
+            return None
+        if left.any():
+            rest = np.asarray(search(at[left]), dtype=float)
+            out[left] = np.where(np.isnan(out[left]), rest, out[left])
+        return out
+
     def _param_cb_lr(
         self, name: str, alpha_ci: float, bound: str
     ) -> npt.NDArray:
-        """The family's own bound (``_lr_closed_form``), or
+        """The family's own bound (``_lr_closed_form``), or the one solved
+        directly (``_lr_solved``), or
         ``LikelihoodRatioSearches._param_cb_lr``, whose warnings say to
         check the bound with ``bound_check``."""
         from ._bound_check import advice
@@ -1704,9 +2016,19 @@ class LikelihoodRatioMixin:
         own = self._lr_closed_form("param", [name], alpha_ci, bound)
         if own is not None:
             return np.ravel(own)
+        out, left = self._lr_solved("param", [name], alpha_ci, bound)
+        if not left.any():
+            return np.ravel(out)
         rest = self._lr_rest_with_a_gap(name, alpha_ci, bound)
         if rest is not None:
             return rest._param_cb_lr(name, alpha_ci, bound)
+        larger = self._lr_in_a_larger_unit("param")
+        idx = self.param_map.get(name, len(self.params))
+        roles = getattr(self.dist, "_time_roles", None) or ()
+        is_time = name == "gamma" or roles[idx : idx + 1] == ("time",)
+        if larger is not None and is_time:
+            model, unit = larger
+            return model._param_cb_lr(name, alpha_ci, bound) * unit
         with bound_as_asked(instead=advice(self, name, alpha_ci, bound)):
             out = self._lr_searches()._param_cb_lr(name, alpha_ci, bound)
             out = self._lr_up_to_a_gap(out, name, alpha_ci, bound)
@@ -1715,8 +2037,16 @@ class LikelihoodRatioMixin:
             )
         return out
 
-    def _cb_lr(self, t: Any, on: str, alpha_ci: float, bound: str) -> Any:
-        """The family's own bounds (``_lr_closed_form``), or
+    def _cb_lr(
+        self,
+        t: Any,
+        on: str,
+        alpha_ci: float,
+        bound: str,
+        solve: bool = True,
+    ) -> Any:
+        """The family's own bounds (``_lr_closed_form``), or those solved
+        directly (``_lr_solved``, but not without ``solve``), or
         ``LikelihoodRatioSearches._cb_lr``, whose warnings say to check
         the bound with ``bound_check``."""
         from ._bound_check import function_advice
@@ -1725,6 +2055,25 @@ class LikelihoodRatioMixin:
             own = self._lr_closed_form(on, t, alpha_ci, bound)
             if own is not None:
                 return own
+        if on in CB_ON and solve:
+            out = self._lr_solved_and(
+                on,
+                np.asarray(t, dtype=float),
+                alpha_ci,
+                bound,
+                lambda rest: self._cb_lr(rest, on, alpha_ci, bound, False),
+            )
+            if out is not None:
+                return out
+        larger = self._lr_in_a_larger_unit(on)
+        if larger is not None:
+            model, unit = larger
+            ages = np.asarray(t, dtype=float) / unit
+            # (the check to make is of this model, at its own times)
+            instead = function_advice(self, on, t, alpha_ci, bound)
+            with bound_as_asked(instead=instead):
+                found = model._cb_lr(ages, on, alpha_ci, bound)
+            return found / unit if on in ("hf", "df") else found
         instead = function_advice(self, on, t, alpha_ci, bound)
         with bound_as_asked(instead=instead):
             searches = self._lr_searches()._lr_of_functions()
@@ -1877,7 +2226,8 @@ class LikelihoodRatioMixin:
         except (ValueError, ArithmeticError):
             return None
         same = np.allclose(rest.params, self.params, rtol=1e-3)
-        return rest if rest.maximum in PASSED_CHECKS and same else None
+        passed = state_of_checks(rest) in PASSED_CHECKS
+        return rest if passed and same else None
 
     def _warn_apart(
         self, name: str, within: float, alpha_ci: float, bound: str
@@ -1885,6 +2235,7 @@ class LikelihoodRatioMixin:
         """Warn that the level allows values of parameter ``name`` past its
         bound that are not joined to its range, ``within`` one of them."""
         side = "" if bound == "two-sided" else f", bound={bound!r}"
+        within = self._lr_in_the_callers_unit(name, within)
         warnings.warn(
             f"The likelihood-ratio bound on '{name}'"
             f"{side_text(alpha_ci, bound)} is the end of the range of values "
@@ -1972,6 +2323,13 @@ class LikelihoodRatioMixin:
         whatever ``cs_cb`` was asked for. The check it names holds a value
         well inside the range (``_well_inside``), where there is one."""
         kind, at = what
+        unit = self._lr_unit()
+        if at is not None and kind != "qf":
+            at = np.asarray(at, dtype=float) * unit
+        times = {"hf": 1.0 / unit, "df": 1.0 / unit}
+        times |= dict.fromkeys(("qf", "mean", "mrl", "rmst"), unit)
+        size = times.get(kind, 1.0)
+        apart = [(i, near * size, far * size) for i, near, far in apart]
         edges = {0.0, np.inf, -np.inf}
         if kind in ("sf", "ff", "R", "F"):
             edges.add(1.0)

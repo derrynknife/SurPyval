@@ -93,13 +93,13 @@ from collections.abc import Callable
 from dataclasses import dataclass, replace
 from typing import Any
 
-import autograd.numpy as anp
 import numpy as np
 import numpy.typing as npt
 from autograd.extend import defjvp, defvjp, primitive
 from autograd.scipy.special import logsumexp
 from autograd.tracer import getval, isbox
 
+import surpyval.utils.boxed_numpy as anp
 from surpyval.utils.linalg import finite_lstsq, finite_pinv
 
 #: Gauss-Hermite points a dimension: in the fit (adaptive; 2-3 fail on
@@ -471,6 +471,51 @@ def check_weight(weight: Any) -> tuple | None:
     return (kind, value)
 
 
+#: The rules of a weighted area kept (:func:`_rule_kept`), for up to so many
+#: ages each: a likelihood asks for those of the same few arrays of ages at
+#: every value of its parameters. (At most 58 MB in all.)
+RULES, RULE_AGES = 16, 5_000
+
+
+def _weighted_rule(
+    kind: str, scale: float, x: npt.NDArray
+) -> tuple[npt.NDArray, npt.NDArray]:
+    """:meth:`WeightedArea.rule` at the ages ``x``."""
+    x = x[..., None]
+    if kind == "window":
+        lo = np.maximum(x - scale, 0.0)
+        width = x - lo
+        return lo + width * AREA_NODES, width * AREA_W
+    reach = EXP_SPAN * scale
+    span = np.minimum(x, reach)
+    from_zero = x <= reach
+    ages, weights = [], []
+    for k in range(len(EXP_EDGES) - 1):
+        a = x - span * EXP_EDGES[k]
+        width = span * (EXP_EDGES[k] - EXP_EDGES[k + 1])
+        if k == 0:
+            nodes = np.where(from_zero, AREA_NODES, PLAIN_NODES)
+            w = np.where(from_zero, AREA_W, PLAIN_W)
+        else:
+            nodes, w = PLAIN_NODES, PLAIN_W
+        s = a + width * nodes
+        ages.append(s)
+        weights.append(width * w * np.exp(-(x - s) / scale))
+    return np.concatenate(ages, axis=-1), np.concatenate(weights, axis=-1)
+
+
+@functools.lru_cache(maxsize=RULES)
+def _rule_kept(
+    kind: str, scale: float, shape: tuple, ages: bytes
+) -> tuple[npt.NDArray, npt.NDArray]:
+    """:func:`_weighted_rule` at the ages of these ``shape`` and bytes. What
+    it gives is shared, so it cannot be written to."""
+    out = _weighted_rule(kind, scale, np.frombuffer(ages).reshape(shape))
+    for part in out:
+        part.flags.writeable = False
+    return out
+
+
 class WeightedArea(LinkPath):
     """The area under a marker's path with older exposure counting for
     less, as a path of its own: at age ``x``
@@ -508,27 +553,18 @@ class WeightedArea(LinkPath):
         singularity there), and by plain Gauss-Legendre where it does
         not (there the path is smooth, and what lies at its older end
         has a weight of 1e-13)."""
-        x = np.asarray(x, dtype=float)[..., None]
-        if self.kind == "window":
-            lo = np.maximum(x - self.scale, 0.0)
-            width = x - lo
-            return lo + width * AREA_NODES, width * AREA_W
-        reach = EXP_SPAN * self.scale
-        span = np.minimum(x, reach)
-        from_zero = x <= reach
-        ages, weights = [], []
-        for k in range(len(EXP_EDGES) - 1):
-            a = x - span * EXP_EDGES[k]
-            width = span * (EXP_EDGES[k] - EXP_EDGES[k + 1])
-            if k == 0:
-                nodes = np.where(from_zero, AREA_NODES, PLAIN_NODES)
-                w = np.where(from_zero, AREA_W, PLAIN_W)
-            else:
-                nodes, w = PLAIN_NODES, PLAIN_W
-            s = a + width * nodes
-            ages.append(s)
-            weights.append(width * w * np.exp(-(x - s) / self.scale))
-        return np.concatenate(ages, axis=-1), np.concatenate(weights, axis=-1)
+        x = np.asarray(x, dtype=float)
+        # ages repeated along an axis (one item's, for each of its nodes) are
+        # worked out once
+        once = x[tuple(slice(None, 1 if s == 0 else None) for s in x.strides)]
+        if once.size > RULE_AGES:
+            ages, weights = _weighted_rule(self.kind, self.scale, once)
+        else:
+            ages, weights = _rule_kept(
+                self.kind, self.scale, once.shape, once.tobytes()
+            )
+        full = x.shape + ages.shape[-1:]
+        return np.broadcast_to(ages, full), np.broadcast_to(weights, full)
 
     def path(self, x: Any, *params: Any) -> Any:
         ages, weights = self.rule(x)

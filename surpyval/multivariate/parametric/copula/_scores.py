@@ -81,6 +81,10 @@ Z_CAP = 1e6
 _LOG_ROOT_2PI = 0.5 * float(onp.log(2.0 * onp.pi))
 
 
+#: The scores past which scipy's own are not good to all digits
+_FAR_SCORE = 30.0
+
+
 def _score(log_p: Any, log_q: Any) -> Any:
     """The normal score of a probability given its log ``log_p`` and the
     log of its complement ``log_q``, each used where it is the smaller
@@ -94,6 +98,16 @@ def _score(log_p: Any, log_q: Any) -> Any:
             ndtri_exp(onp.where(low, log_p, -1.0)),
             -ndtri_exp(onp.where(low, -1.0, log_q)),
         )
+        far = onp.abs(out) > _FAR_SCORE
+        if onp.any(far):
+            # (there it is 1e-12 off, and the chance read back from it 1e-7
+            # for one of e^-300,000: a step of Newton's, by the hazard of
+            # the normal, which is the score itself but for a share)
+            size = onp.where(far, onp.abs(out), _FAR_SCORE)
+            gap = log_ndtr(-size) - onp.where(low, log_p, log_q)
+            step = gap / (size + 1.0 / size)
+            step = onp.where(far & (onp.abs(step) < 1e-6 * size), step, 0.0)
+            out = out + onp.sign(out) * step
     return onp.clip(out, -Z_CAP, Z_CAP)
 
 
@@ -254,57 +268,49 @@ def _log_t_tail_constant(nu: float) -> float:
 # C |t|^-nu to a relative 1e-34 (the next is of order nu^2 / t^2)
 _T_LOG_FAR = 40.0
 # Below this ``stdtr`` and ``stdtrit`` lose the tail (the smallest normal
-# double is about exp(-708)); the tail is then the continued fraction's
+# double is about exp(-708)); the tail is then :func:`_log_t_tail_far`
 _T_LOG_SMALL = -700.0
 
 
-def _log_t_tail_cf(nu: float, log_t: Any) -> Any:
-    """``log T_nu(-t)`` from ``log t``, by the incomplete beta function's
-    continued fraction (Lentz), its prefactor in logs: ``T_nu(-t) = I_x
-    (nu / 2, 1 / 2) / 2``, ``x = nu / (nu + t^2)``. It converges for ``x
-    < (a + 1) / (a + b + 2)``, which holds wherever the tail is below
-    ``exp(-700)``, for any ``nu``."""
+def _log_t_tail_far(nu: float, log_t: Any) -> Any:
+    """``log T_nu(-t)`` from ``log t``, where the tail is below
+    ``exp(-700)`` (so that ``t > 37``, for any ``nu``): the incomplete beta
+    function ``I_x(nu / 2, 1 / 2) / 2``, ``x = nu / (nu + t^2)``, as ``x^a
+    (1 - x)^(-1/2) / (2 a B(a, 1/2))``, ``a = nu / 2``, times the series
+    ``2F1(1, 1/2; a + 1; -nu / t^2)``. Its terms change sign and each is
+    under ``(2 k + 1) / t^2`` of the one before, so what is left out is
+    less than the first term left out: under 1e-17 after 8 terms at most.
+    (The continued fraction of the same function took 5,000 terms at a
+    large ``nu`` and was 1e-8 off there.)"""
     log_t = onp.asarray(log_t, dtype=float)
-    a, b = nu / 2.0, 0.5
+    a = nu / 2.0
     # (log x = -log(1 + t^2 / nu) and log(1 - x) from w = log(t^2 / nu),
     # so that x near 1 at large nu keeps its accuracy: a log x is a sum
     # of order nu)
     w = 2.0 * log_t - onp.log(nu)
     log_x = -_softplus(w)
     log_1mx = w - _softplus(w)
-    x = onp.exp(log_x)
-    tiny = 1e-300
-    c = onp.ones_like(x)
-    d = 1.0 - (a + b) * x / (a + 1.0)
-    d = 1.0 / onp.where(onp.abs(d) < tiny, tiny, d)
-    h = d.copy()
-    for m in range(1, 5001):
-        m2 = 2.0 * m
-        for aa in (
-            m * (b - m) * x / ((a - 1.0 + m2) * (a + m2)),
-            -(a + m) * (a + b + m) * x / ((a + m2) * (a + 1.0 + m2)),
-        ):
-            d = 1.0 + aa * d
-            d = 1.0 / onp.where(onp.abs(d) < tiny, tiny, d)
-            c = 1.0 + aa / c
-            c = onp.where(onp.abs(c) < tiny, tiny, c)
-            step = d * c
-            h = h * step
-        if onp.all(onp.abs(step - 1.0) < 1e-16):
+    ratio = onp.exp(-w)
+    term = onp.ones_like(log_t)
+    total = onp.ones_like(log_t)
+    for k in range(20):
+        term = -term * (k + 0.5) * ratio / (a + 1.0 + k)
+        total = total + term
+        if onp.all(onp.abs(term) < 1e-17):
             break
     return (
         a * log_x
-        + b * log_1mx
+        - 0.5 * log_1mx
         - onp.log(a)
-        - (gammaln(b) - _log_half_ratio(a))
-        + onp.log(h)
+        - (gammaln(0.5) - _log_half_ratio(a))
+        + onp.log(total)
         - onp.log(2.0)
     )
 
 
 def _log_t_tail(nu: float, log_t: Any) -> Any:
     """``log T_nu(-|t|)`` from ``log |t|``, for any ``|t|``: by ``stdtr``
-    where it is above ``exp(-700)``, by the continued fraction below it
+    where it is above ``exp(-700)``, by :func:`_log_t_tail_far` below it
     and by the leading term ``C |t|^-nu`` beyond ``|t| = exp(40)``."""
     log_t = onp.asarray(log_t, dtype=float)
     shape = log_t.shape
@@ -314,7 +320,7 @@ def _log_t_tail(nu: float, log_t: Any) -> Any:
         near = onp.log(stdtr(nu, -onp.exp(onp.where(far, 0.0, log_t))))
         small = ~far & (near < _T_LOG_SMALL)
         if small.any():
-            near[small] = _log_t_tail_cf(nu, log_t[small])
+            near[small] = _log_t_tail_far(nu, log_t[small])
     out = onp.where(far, _log_t_tail_constant(nu) - nu * log_t, near)
     return out.reshape(shape)
 

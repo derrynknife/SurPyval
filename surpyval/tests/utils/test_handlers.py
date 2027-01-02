@@ -453,7 +453,7 @@ def test_552_numeric_counts_are_checked_as_numbers(monkeypatch):
 def test_fractional_counts_say_they_are_estimates_not_observations():
     # to_xrd gives Turnbull's expected counts for interval censored data,
     # which from_xrd refuses: the message says why and what to do.
-    data = surv.SurpyvalData(x=[[1, 2], [2, 4], 3, [1, 5]], c=[2, 2, 0, 2])
+    data = surv.SurpyvalData(x=[[1, 3], [2, 5], 4, [3, 6]], c=[2, 2, 0, 2])
     x, r, d = data.to_xrd()
     with pytest.raises(ValueError) as err:
         surv.SurpyvalData.from_xrd(x, r, d)

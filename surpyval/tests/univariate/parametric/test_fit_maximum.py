@@ -27,6 +27,8 @@ from surpyval.univariate.parametric.parametric import (
 )
 from surpyval.utils.no_maximum import (
     BootstrapRefitWarning,
+    NoFiniteMaximumError,
+    fit_anyway,
     quiet_maximum_warnings,
 )
 
@@ -77,7 +79,9 @@ def test_a_beta4_with_no_finite_maximum_says_so():
 
 
 def test_an_offset_run_onto_the_first_failure_has_no_finite_maximum():
-    model, messages = _fit(sp.Weibull.fit, OFFSET_X, offset=True)
+    # (refused, as it is proven to have no peak)
+    with fit_anyway():
+        model, messages = _fit(sp.Weibull.fit, OFFSET_X, offset=True)
     assert model.maximum == "no finite maximum"
     assert len(messages) == 1
     assert messages[0].startswith("No finite maximum: the offset gamma")
@@ -126,8 +130,10 @@ def test_584_a_runaway_ends_the_search_with_one_warning():
     # power law ending at the largest observation (-248.4433). The search
     # ran every rung of the ladder and ended "unverified" (4.0 s); it now
     # stops at the first, at a point where Newton's method cannot
-    # converge along the profile of beta.
-    model, rec = _caught(sp.ExpoWeibull.fit, WEIBULL_50)
+    # converge along the profile of beta. (The sample is proven to have no
+    # maximum, and refused: this is the fit made all the same.)
+    with fit_anyway():
+        model, rec = _caught(sp.ExpoWeibull.fit, WEIBULL_50)
     assert model.maximum == "no finite maximum"
     assert len(rec) == 1 and rec[0].filename == __file__
     message = str(rec[0].message)
@@ -208,7 +214,7 @@ def test_584_a_maximum_on_a_finite_bound_is_not_a_runaway():
     # finite bound.
     case = CASE_BY_NAME["Exponential[offset]"]
     model, rec = _caught(case.fit, case.data())
-    assert model.maximum == "not proven"
+    assert model.maximum == "verified"
     assert not rec
 
 
@@ -409,13 +415,25 @@ def test_a_parameter_falling_to_0_has_no_finite_maximum(
     # The likelihood rises all the way to the simpler model that the family
     # tends to there. The search stopped next to it, where the likelihood is
     # flat, and the fit said "verified" with no warning.
-    model, messages = _fit(dist.fit, **data)
+    if dist is sp.LogLogistic:
+        # (told before the search, for units that all entered at one age)
+        with pytest.raises(NoFiniteMaximumError, match="alpha falls to 0"):
+            dist.fit(**data)
+    with fit_anyway():
+        model, messages = _fit(dist.fit, **data)
     assert model.maximum == "no finite maximum"
     assert len(messages) == 1
-    assert messages[0].startswith(
-        f"No finite maximum: the {dist.name} likelihood keeps increasing as "
-        f"{name} ("
-    )
+    begins = f"No finite maximum: the {dist.name} likelihood "
+    # (of counts in windows the law at the edge is known, and named)
+    named = {
+        "BetaGeometric": "where the distribution tends to one with a = 0",
+        "NegativeBinomial": "tends to a log-series law of x - 1",
+    }.get(dist.name)
+    if named is None:
+        assert messages[0].startswith(f"{begins}keeps increasing as {name} (")
+    else:
+        assert messages[0].startswith(begins) and named in messages[0]
+        assert f"The reported {name} = " in messages[0]
     assert limit - 1e-4 < -model.neg_ll() < limit
 
 
@@ -505,10 +523,13 @@ def test_a_starved_search_is_unverified(monkeypatch, dist, x):
     # silent: the exemption meant for the Uniform (whose parameters are
     # its support's ends) matched every family with k = 2. (Data on
     # which each has a maximum: on WEIBULL_50 the ExpoWeibull has none,
-    # and its search finds that, #584.) The Weibull and the Gamma have a
-    # proof of their maximum that needs no search: it is withheld here.
+    # and its search finds that, #584.) The Weibull and the Gamma have
+    # proofs of their maximum that need no search, and the Weibull is solved
+    # without one: both are withheld here.
+    monkeypatch.setattr(mle_module, "_without_a_search", lambda model: None)
     monkeypatch.setattr(mle_module, "is_local_minimum", lambda *a, **k: False)
     monkeypatch.setattr(mle_module, "_concave_in", lambda model: None)
+    monkeypatch.setattr(mle_module, "_family_ceiling", lambda *a: None)
     model, messages = _fit(dist.fit, x)
     assert model.maximum == "unverified"
     assert len(messages) == 1
@@ -519,7 +540,9 @@ def test_a_starved_search_is_unverified(monkeypatch, dist, x):
 def test_the_proof_does_not_need_the_search(monkeypatch, dist):
     # The same search, starved: the proof starts from where it stopped and
     # ends at the maximum, which the unhindered fit finds as well.
+    # (A Weibull is solved without a search otherwise.)
     known, _ = _fit(dist.fit, WEIBULL_50)
+    monkeypatch.setattr(mle_module, "_without_a_search", lambda model: None)
     monkeypatch.setattr(mle_module, "is_local_minimum", lambda *a, **k: False)
     model, messages = _fit(dist.fit, WEIBULL_50)
     assert model.maximum == "verified" and messages == []
@@ -542,8 +565,15 @@ def test_the_flag_agrees_with_the_warnings_when_they_are_held_back():
 
 @pytest.mark.parametrize("how", ["MPS", "MSE", "MPP", "MOM"])
 def test_other_estimators_do_not_maximise_the_likelihood(how):
-    model, _ = _fit(sp.Weibull.fit, WEIBULL_50, how=how)
-    assert model.maximum == "not applicable"
+    # (a product of spacings that is proven the highest says that of itself,
+    # searched for, as an Exponential's is, or not)
+    for law in (sp.Exponential, sp.Weibull):
+        model, _ = _fit(law.fit, WEIBULL_50, how=how)
+        says = "verified" if how == "MPS" else "not applicable"
+        assert model.maximum == says
+    if how == "MPS":  # (nothing is proven of a Gamma's)
+        gamma = sp.Gamma.fit(WEIBULL_50, how=how)
+        assert gamma.maximum == "not applicable"
 
 
 def test_models_not_fitted_by_maximum_likelihood():
@@ -569,7 +599,8 @@ def test_models_not_fitted_by_maximum_likelihood():
     ],
 )
 def test_the_flag_round_trips(fit):
-    model, _ = _fit(fit)
+    with fit_anyway():
+        model, _ = _fit(fit)
     stored = json.loads(json.dumps(model.to_dict()))
     assert stored["maximum"] == model.maximum
     assert stored["schema"] == 1  # an older reader ignores it

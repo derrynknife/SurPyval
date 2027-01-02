@@ -40,6 +40,7 @@ from surpyval._bootstrap import (
     one_end_warning,
     warn_end_refits,
 )
+from surpyval.recurrent._panel_proof import mean_proof, regression_proof
 from surpyval.recurrent.inference import check_alpha_ci
 from surpyval.serialisation import (
     SerialisableMixin,
@@ -66,7 +67,14 @@ from surpyval.utils.no_bayes import (
     STEP_FUNCTION,
     refuses_fit_bayes,
 )
-from surpyval.utils.no_maximum import quiet_maximum_warnings, warn_no_maximum
+from surpyval.utils.no_maximum import (
+    maximum_entry,
+    quiet_maximum_warnings,
+    reached,
+    restored_gap,
+    restored_maximum,
+    warn_no_maximum,
+)
 from surpyval.utils.recurrent_utils import item_label
 from surpyval.utils.removed_names import removed_value
 from surpyval.utils.shapes import keeps_query_shape, numeric_array
@@ -764,7 +772,8 @@ def _full_mean(
 def warn_unconverged(what: str) -> None:
     warnings.warn(
         "{} did not converge in {} iterations of the self-consistency "
-        "algorithm; the estimate returned is the last iterate. Use "
+        "algorithm, and did not reach a verified maximum; the estimate "
+        "returned is the last iterate. Use "
         "how='pseudo', whose estimate is exact, or check the data for "
         "units with very many inspections.".format(what, _EM_MAXITER),
         PanelCountConvergenceWarning,
@@ -1228,6 +1237,14 @@ def check_boot_args(n_boot: Any) -> None:
         )
 
 
+def restore_what_it_reached(model: Any, saved: dict) -> None:
+    """Give a ``model`` fitted again from its data the ``maximum`` and its
+    gap that were ``saved`` with it, if they were."""
+    if "maximum" in saved:
+        model.maximum = restored_maximum(saved)
+        model.maximum_gap = restored_gap(saved)
+
+
 def _data_dict(panel: Panel, x: Any, i: Any, n: Any) -> dict:
     return {
         "x": np.asarray(x, dtype=float).tolist(),
@@ -1308,6 +1325,15 @@ class PanelCountMCF(SerialisableMixin):
     mcf_hat: npt.NDArray
     #: Whether the likelihood estimator's iteration converged.
     converged: bool
+    #: What the estimate is among all mean functions, one of
+    #: ``utils.no_maximum.MAXIMUM_STATES``: ``"verified"`` where it is proven
+    #: that none has a working log-likelihood (that of ``how``) more than
+    #: ``maximum_gap`` above it. There is always a maximum, and it is the only
+    #: one at the times that the likelihood reads.
+    maximum: str = "unknown"
+    #: The most that any mean function's working log-likelihood can be above
+    #: the estimate's, at most 1e-6, where that is proven; else ``None``.
+    maximum_gap: float | None = None
     _panel: Panel
     _raw: dict
     _boot: dict
@@ -1374,7 +1400,11 @@ class PanelCountMCF(SerialisableMixin):
         out.how = how
         out._panel = panel
         out.x = panel.grid
-        out.mcf_hat, out.converged = _nonparametric_mean(panel, how)
+        lam, converged = _nonparametric_mean(panel, how)
+        out.mcf_hat, out.maximum_gap = mean_proof(panel, how, lam)
+        proven = out.maximum_gap is not None
+        out.converged = converged or proven
+        out.maximum = reached(converged, proven)
         out._boot = {}
         return out
 
@@ -1542,18 +1572,21 @@ class PanelCountMCF(SerialisableMixin):
         """
         out: dict[str, Any] = {"model": "PanelCountMCF", "how": self.how}
         out.update(_data_dict(self._panel, **self._raw))
+        out.update(maximum_entry(self.maximum, self.maximum_gap))
         return stamp_schema(out)
 
     @classmethod
     def from_dict(cls, model_dict: dict) -> PanelCountMCF:
         """Rebuild the estimate from :meth:`to_dict`."""
         require_model_tag(model_dict, "PanelCountMCF", "a panel-count MCF")
-        return cls.fit(
+        out = cls.fit(
             model_dict["x"],
             model_dict["n"],
             i=model_dict.get("i"),
             how=model_dict["how"],
         )
+        restore_what_it_reached(out, model_dict)
+        return out
 
     def __repr__(self) -> str:
         panel = self._panel
@@ -1651,6 +1684,14 @@ class PanelCountRegression(SerialisableMixin):
     #: covariate separates the units that counted events from those that
     #: did not), which the fit warns of.
     converged: bool
+    #: What the fit is among all coefficients and mean functions, one of
+    #: ``utils.no_maximum.MAXIMUM_STATES``: ``"verified"`` where it is proven
+    #: that none has a working log-likelihood (that of ``how``) more than
+    #: ``maximum_gap`` above it.
+    maximum: str = "unknown"
+    #: The most that any others' working log-likelihood can be above the
+    #: fit's, at most 1e-6, where that is proven; else ``None``.
+    maximum_gap: float | None = None
     #: The columns of ``Z`` that cannot be estimated (their coefficient is
     #: ``nan``; see the regression models' aliasing).
     aliased: npt.NDArray
@@ -1777,10 +1818,12 @@ class PanelCountRegression(SerialisableMixin):
             # pseudo-likelihood's gradient vanishes along the run-off, so
             # it would report convergence), the fit has not converged
             out.converged = False
+            out.maximum, out.maximum_gap = "no finite maximum", None
             _warn_runoff(runoff, kept, how, of)
         elif not out.converged:
             warnings.warn(
-                "The proportional means fit{} did not reach a point where "
+                "The proportional means fit{} did not reach a verified "
+                "maximum, a point where "
                 "the gradient of the profile {} is zero; the coefficients "
                 "returned are the best point found. Check for a covariate "
                 "that separates units with and without events, or try "
@@ -1801,9 +1844,13 @@ class PanelCountRegression(SerialisableMixin):
         out.how = how
         out._panel = panel
         out.x = panel.grid
-        out.params, out.baseline_hat, out.converged = _regression_fit(
-            panel, how, init
+        beta, lam, converged = _regression_fit(panel, how, init)
+        out.params, out.baseline_hat, out.maximum_gap = regression_proof(
+            panel, how, beta, lam
         )
+        proven = out.maximum_gap is not None
+        out.converged = converged or proven
+        out.maximum = reached(converged, proven)
         out._boot = {}
         return out
 
@@ -2132,6 +2179,7 @@ class PanelCountRegression(SerialisableMixin):
         ]
         if self.feature_names is not None:
             out["feature_names"] = [str(v) for v in self.feature_names]
+        out.update(maximum_entry(self.maximum, self.maximum_gap))
         return stamp_schema(out)
 
     @classmethod
@@ -2158,6 +2206,7 @@ class PanelCountRegression(SerialisableMixin):
                 how=model_dict["how"],
                 init=init,
             )
+        restore_what_it_reached(out, model_dict)
         return out
 
     def __repr__(self) -> str:

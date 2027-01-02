@@ -190,7 +190,7 @@ def test_the_derivative_is_the_scores():
     n = np.ones(x.size)
     times = ca._event_times(x, c, n, tl, X)
     beta = np.array([0.5, -0.2])
-    I_ = ca._pieces(x, c, n, tl, X, Zm, beta, times)["I"]
+    I_ = ca.score_pieces(x, c, n, tl, X, Zm, beta, times)["I"]
     h = 1e-6
     numeric = np.column_stack(
         [

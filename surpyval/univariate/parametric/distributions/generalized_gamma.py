@@ -4,7 +4,6 @@ import warnings
 from math import comb, factorial
 from typing import Any
 
-import autograd.numpy as np
 import numpy as onp
 import numpy.typing as npt
 from autograd.scipy.special import gammaln as agammaln
@@ -12,6 +11,7 @@ from autograd.scipy.special import polygamma
 from autograd.tracer import getval
 from scipy.special import gammainccinv, gammaincinv, gammaln
 
+import surpyval.utils.boxed_numpy as np
 from surpyval.univariate.parametric.parametric_fitter import (
     Boxable,
     Numeric,
@@ -26,10 +26,17 @@ from surpyval.utils.no_maximum import (
     maximum_warnings_quiet,
     quiet_maximum_warnings,
     warn_local_maximum,
+    warn_no_maximum,
 )
 from surpyval.utils.surpyval_data import SurpyvalData
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
+from .._weighted import searched_neg_ll
+from ..fitters.windowed_generalized_gamma import (
+    ADVICE,
+    best_law,
+    start_above,
+)
 from . import _temme
 from ._cut_off_laws import best_cut_off_law
 from ._quantile import broadcast_values
@@ -191,6 +198,10 @@ def _log_tails(w: Boxable, Q: Boxable) -> tuple[Boxable, Boxable]:
         np.where(temme, out_s, log_s_c),
         np.where(temme, out_f, log_f_c),
     )
+
+
+#: The same, for the modules outside this package
+log_tails = _log_tails
 
 
 #: The series of the reverse hazard ``gamma(q, u) e^u / u^q`` (below)
@@ -445,6 +456,10 @@ class GeneralizedGamma_(OptimisedFitMixin, ParametricFitter):
     #: (``fitters.mle._to_the_top``).
     _can_be_level = True
 
+    #: The parameters without ends that have no unit: a place on the log age,
+    #: and a shape (``fitters.search_floor``).
+    _WITHOUT_A_UNIT: tuple[str, ...] = ("mu", "Q")
+
     #: How many times its own size (or 1) the standard error of Q is before
     #: a fit says that the data do not determine the parameters.
     _MOST_OF_Q = 10.0
@@ -563,9 +578,11 @@ class GeneralizedGamma_(OptimisedFitMixin, ParametricFitter):
         seven failures near 1.7e9 ended at -13.1236, against -12.9015 at
         the member (the second reading)."""
         offset, zi, lfp, fixed = options
-        rows = None if offset or zi or lfp or fixed else self._ages(surv_data)
-        if rows is None:
+        if offset or zi or lfp or fixed:
             return None
+        rows = self._ages(surv_data)
+        if rows is None:
+            return self._start_in_windows(surv_data, results)
         from surpyval.univariate.parametric._generalized_gamma_maximum import (
             decide,
         )
@@ -583,18 +600,60 @@ class GeneralizedGamma_(OptimisedFitMixin, ParametricFitter):
             return None
         return member
 
+    def _start_in_windows(
+        self, surv_data: SurpyvalData, results: dict
+    ) -> npt.NDArray | None:
+        """On units seen through windows, where a search that reached no peak
+        goes on from (``fitters.windowed_generalized_gamma``)."""
+        neg_ll = float(results.get("_neg_ll", onp.inf))
+        if results.get("_verified") or results.get("hr", 1.0) != 1:
+            return None
+        from surpyval.univariate.parametric.fitters.mle import (
+            kept_in_this_fit,
+        )
+
+        return start_above(self, surv_data, neg_ll, kept_in_this_fit())
+
+    def _warn_if_at_limit(
+        self, surv_data: SurpyvalData, results: dict, zi: bool, lfp: bool
+    ) -> bool:
+        """On units seen through windows, warn that the likelihood has no
+        maximum where the search ran off towards a law that the family tends
+        to there and that is at least as likely, or ended level with it
+        (``fitters.windowed_generalized_gamma``)."""
+        if super()._warn_if_at_limit(surv_data, results, zi, lfp):
+            return True
+        held = results.get("offset") or results.get("fixed")
+        if zi or lfp or held or results.get("hr", 1.0) != 1:
+            return False
+        law = best_law(self, surv_data)
+        value = -float(results.get("_neg_ll", onp.nan))
+        if law is None or not onp.isfinite(value) or law.above(value):
+            return False
+        if value < law.log_likelihood - 1e-6 and not results.get("_runaway"):
+            # (a peak below it: ``_warn_if_below_a_limit``)
+            return False
+        warn_no_maximum(
+            f"the {self.name} likelihood is no higher anywhere the search "
+            f"went (log-likelihood {value:.7g}) than in the limit where the "
+            f"distribution tends to {law.in_words()} (log-likelihood "
+            f"{law.log_likelihood:.7g}), which no {self.name} reaches",
+            f"The reported {self._reached(results)}, the standard errors and "
+            "the bounds are where the search stopped and are meaningless",
+            ADVICE,
+        )
+        return True
+
     def _ages(self, surv_data: SurpyvalData) -> Any:
         """The rows as ``Ranges`` where they are failures at known ages (at
-        two ages or more), unweighted and without windows; else ``None``:
-        what ``_generalized_gamma_maximum`` reads."""
+        two ages or more) without windows, with their counts and weights
+        (these scaled to a mean of 1); else ``None``: what
+        ``_generalized_gamma_maximum`` reads."""
         from surpyval.univariate.parametric._maximum_exists import (
             failure_ranges,
         )
 
-        if (
-            surv_data.weighted
-            or onp.isfinite(onp.asarray(surv_data.t, dtype=float)).any()
-        ):
+        if onp.isfinite(onp.asarray(surv_data.t, dtype=float)).any():
             return None
         rows = failure_ranges(self, surv_data)
         if (
@@ -1091,6 +1150,9 @@ class _LogGamma_(GeneralizedGamma_):
         "surpyval.Normal, Gumbel and GumbelLEV"
     )
 
+    #: (its ``mu`` is an age)
+    _WITHOUT_A_UNIT = ()
+
     def __init__(self, name: str) -> None:
         super().__init__(name)
         self.support = (-np.inf, np.inf)
@@ -1261,17 +1323,20 @@ def warn_if_below_a_limit(
         "around the reported parameters only, and a likelihood-ratio bound "
         "can leave out values that the limit allows"
     )
+    if not offset and _below_a_law_in_windows(dist, surv_data, neg_ll):
+        return True
     law = best_cut_off_law(surv_data, logs=not offset)
     limit = _log_gamma_fit(surv_data) if offset else None
-    if limit is not None and above(-float(limit._neg_ll)):
+    reached = -onp.inf if limit is None else -searched_neg_ll(limit)
+    if limit is not None and above(reached):
         # (whatever its own search made of it: any member of it will do)
-        if law is None or -float(limit._neg_ll) >= law.log_likelihood:
+        if law is None or reached >= law.log_likelihood:
             mu, sigma, Q = (float(v) for v in limit.params)
             warn_local_maximum(
                 f"the {dist.name} likelihood is higher in its limit as gamma "
                 "runs to -inf, the log-gamma distribution of the times "
                 f"themselves (mu = {mu:.6g}, sigma = {sigma:.4g}, Q = "
-                f"{Q:.4g}; log-likelihood {-limit._neg_ll:.7g} against "
+                f"{Q:.4g}; log-likelihood {reached:.7g} against "
                 f"{-neg_ll:.7g}), which no {dist.name} reaches",
                 consequence,
                 "the data do not support an offset, and that law fits them "
@@ -1305,6 +1370,27 @@ def warn_if_below_a_limit(
         consequence,
         f"the data look bounded {'below' if law.side > 0 else 'above'}: "
         f"{advice}, or one with fewer parameters, such as surpyval.Weibull",
+    )
+    return True
+
+
+def _below_a_law_in_windows(
+    dist: Any, surv_data: SurpyvalData, neg_ll: float
+) -> bool:
+    """:func:`warn_if_below_a_limit` for a GeneralizedGamma on units seen
+    through windows."""
+    law = best_law(dist, surv_data)
+    if law is None or not law.log_likelihood > -neg_ll + 1e-6:
+        return False
+    warn_local_maximum(
+        f"the {dist.name} likelihood is higher in the limit where the "
+        f"distribution tends to {law.in_words()} (log-likelihood "
+        f"{law.log_likelihood:.7g} against {-neg_ll:.7g}), which no "
+        f"{dist.name} reaches",
+        "The standard errors and the Wald bounds describe the likelihood "
+        "around the reported parameters only, and a likelihood-ratio bound "
+        "can leave out values that the limit allows",
+        ADVICE,
     )
     return True
 

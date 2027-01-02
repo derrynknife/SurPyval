@@ -396,25 +396,24 @@ them; the families reach that copula only as their parameter runs off to its
 limit. The likelihood then keeps increasing, and the parameter the search
 returns means nothing. The fit says so with a ``UserWarning``, or refuses the
 data where the probabilities are equal to the last digit, as with
-``KaplanMeier`` margins (and Frank and
+``KaplanMeier`` margins, or as here, where one series is half the other and
+its Weibull margin gives each row the same probability (and Frank and
 Gaussian do the same for perfectly discordant data):
 
 .. jupyter-execute::
 
-    import warnings
-
     same = np.column_stack([data[:, 0], data[:, 0] / 2])
-    with warnings.catch_warnings(record=True) as caught:
-        warnings.simplefilter("always")
-        m = Clayton.fit(same, margins=[surv.Weibull, surv.Weibull])
-    print(caught[0].message)
+    try:
+        Clayton.fit(same, margins=[surv.Weibull, surv.Weibull])
+    except ValueError as error:
+        refused = str(error)
+        print(refused)
 
 .. jupyter-execute::
     :hide-code:
     :hide-output:
 
-    assert len(caught) == 1
-    assert str(caught[0].message).startswith("No finite maximum")
+    assert "no maximum" in refused
 
 Rows in one order are not enough for that: any two are, in that order or in the
 other, and a few of them among censored rows say little. The likelihood then

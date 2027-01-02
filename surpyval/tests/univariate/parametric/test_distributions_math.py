@@ -532,6 +532,10 @@ class TestDistributionEdges:
         params = Rayleigh.fit(x, how="MPP", heuristic="ECDF").params
         assert np.all(np.isfinite(params))
 
-    def test_uniform_interval_clear_error(self):
-        with pytest.raises(ValueError, match="does not support censored"):
-            Uniform.fit(x=[1.0, 2.0, [2, 4], 3.5, [3, 5]], c=[0, 0, 2, 0, 2])
+    def test_uniform_takes_intervals(self):
+        # (refused before #2524) b is best where log(b - 2) + log(b - 3)
+        # - 5 log(b - 1) is, on 3.5 to 4: 3 b^2 - 18 b + 25 = 0
+        x = [1.0, 2.0, [2, 4], 3.5, [3, 5]]
+        model = Uniform.fit(x=x, c=[0, 0, 2, 0, 2])
+        ends = [1, 3 + np.sqrt(2 / 3)]
+        assert np.allclose(model.params, ends, rtol=1e-12)

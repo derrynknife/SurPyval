@@ -45,6 +45,7 @@ from surpyval.multistate import (
     PanelMultiStateRegression,
     TransitionMatrix,
 )
+from surpyval.tests.multistate._refits import assert_made_of, refits
 from surpyval.tests.reference._data import fixture, values
 from surpyval.utils.rng import as_generator
 
@@ -396,27 +397,29 @@ def test_sojourn_lr_bound_is_where_the_deviance_is_crit(three):
 
 def test_regression_bca_is_the_textbook_interval_of_subject_refits():
     # Efron's BCa interval (_helpers.textbook_bca), from the regression
-    # refitted here to the drawn subjects' visits and to the subjects with
-    # each left out, is method="bca"'s, on a coefficient. On 30 subjects,
+    # refitted to the drawn subjects' visits and to the subjects with each
+    # left out, is method="bca"'s, on a coefficient. On 30 subjects,
     # not ``three``'s 80: the reference is the same, at a fraction of the
     # refits (#1907).
     from surpyval.tests._helpers import textbook_bca
 
     d = _simulate(30, 31)
-    model = _quiet(lambda: PanelMultiStateRegression.fit(**d, transitions=ID))
 
-    def coef(drawn):
-        m = _quiet(
-            lambda: PanelMultiStateRegression.fit(
-                **_rows_of(d, drawn), transitions=ID
-            )
+    def fitted(rows):
+        return _quiet(
+            lambda: PanelMultiStateRegression.fit(**rows, transitions=ID)
         )
-        return m.params[3]
 
-    draws = [coef(drawn) for drawn in _draws(30, 20, 4)]
-    jack = [coef(np.setdiff1d(np.arange(30), [j])) for j in range(30)]
+    model = fitted(d)
     name = model.parameter_names[3]
-    band = model.param_cb(name, method="bca", n_boot=20, random_state=4)
+    with refits(PanelMultiStateRegression) as made:
+        band = model.param_cb(name, method="bca", n_boot=20, random_state=4)
+    left_out = [np.setdiff1d(np.arange(30), [j]) for j in range(30)]
+    assert_made_of(
+        made, lambda k: _rows_of(d, k), _draws(30, 20, 4) + left_out, fitted
+    )
+    coefs = [m.params[3] for _, m in made]
+    draws, jack = coefs[:20], coefs[20:]
     np.testing.assert_allclose(
         band, textbook_bca(draws, model.params[3], jack), rtol=1e-6
     )

@@ -57,11 +57,17 @@ from surpyval._bootstrap import (
     warn_jackknife,
     warn_past_half,
 )
+from surpyval.univariate.parametric.fitters.direct_shape import (
+    DIRECT,
+    rows_for,
+    solve_many,
+)
 from surpyval.utils.no_maximum import (
     estimates_only,
+    fit_anyway,
     quiet_maximum_warnings,
 )
-from surpyval.utils.warnings import caller_stacklevel
+from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
 #: What a refusal of ``Parametric.bootstrap`` says to use instead: the
 #: draws from the covariance, which need no refits.
@@ -215,6 +221,10 @@ def _fixed(model: Any) -> dict:
     }
 
 
+#: The same under a name that the proofs import
+held_parameters = _fixed
+
+
 def _method_options(model: Any) -> dict:
     """The estimation method a refit uses: the model's own, with its
     probability-plotting options for an MPP fit, and its known hazard
@@ -226,11 +236,18 @@ def _method_options(model: Any) -> dict:
     if how not in REFIT_METHODS:
         return out
     out["how"] = how
-    info = getattr(model, "fitting_info", None) or {}
     if how == "MPP":
+        info = getattr(model, "fitting_info", None) or {}
+        # (a model that does not say, saved by an old version, was fitted to
+        # the default of its time)
+        out["heuristic"] = "Nelson-Aalen"
         for key in ("heuristic", "rr", "on_d_is_0", "turnbull_estimator"):
             if key in info:
                 out[key] = info[key]
+        # (Turnbull's, where the fit read it as the formula it comes to: a
+        # resample that settles no such curve is then refused, as the data
+        # would be)
+        out["heuristic"] = info.get("heuristic_asked", out["heuristic"])
     return out
 
 
@@ -296,6 +313,109 @@ class _Fit:
     def maximum(self) -> Any:
         return self.model.maximum
 
+    @property
+    def law(self) -> Any:
+        """A model with the refit's parameters, for a function of them."""
+        return self.model
+
+
+class _Solved:
+    """A refit whose parameters are known without a fit
+    (:func:`_solved_together`): the best there are. The whole model, with
+    its data and its standard errors, is fitted when it is asked for."""
+
+    maximum = "verified"
+
+    def __init__(self, parent: Any, resample: Resample, params: Any) -> None:
+        self._parent, self._resample = parent, resample
+        self.point = (0.0, *(float(p) for p in params))
+        self._model: Any = None
+
+    @property
+    def law(self) -> Any:
+        return self._parent.with_params(self.point[1:])
+
+    @property
+    def model(self) -> Any:
+        if self._model is None:
+            with (
+                ignoring_warnings(),
+                np.errstate(all="ignore"),
+                fit_anyway(),
+            ):
+                fit = resampling(self._parent).refit(self._resample).model
+            # (the same but for the last digit, by the order of the sums)
+            fit.params = np.array(self.point[1:])
+            self._model = fit
+        return self._model
+
+
+#: The most rows of which the refits are worked out together, without a late
+#: entry and with one: with more, one after another takes no longer
+_MOST_ROWS = (100_000, 5_000)
+
+
+def _solved_together(
+    model: Any, rows: dict, refit: Callable[[Resample], Any]
+) -> Callable[[list], list] | None:
+    """The refits of a list of resamples of ``model``'s ``rows``, worked out
+    at once (``fitters.direct_shape``), ``None`` for each that has to be
+    fitted; or ``None`` where ``model`` itself was not solved that way, or
+    its rows are not what that takes.
+
+    Resamples with the same counts get the same numbers, and one that is the
+    data themselves those of ``refit``, the fit's own: the BCa bounds count
+    the refits that are exactly level with the fit, of which a small sample
+    has many, and one that is a last digit off would count as above or below
+    it."""
+    if (
+        getattr(model, "optimizer", None) != DIRECT
+        # (it is the likelihood that is solved)
+        or model.method != "MLE"
+        or getattr(model, "weighted", False)
+        # (some of these are solved for too, and not by ``solve_many``)
+        or model.offset
+        or model.lfp
+        or model.zi
+        or model.hr != 1
+        or model._user_fixed_idx()
+        or not np.array_equal(rows["x"][:, 0], rows["x"][:, 1])
+    ):
+        return None
+    x, c, t = rows["x"][:, 0], rows["c"], rows["t"]
+    read = rows_for(model.dist, x, c, t)
+    if read is None:
+        return None
+    # (with a late entry each row has two ages, and there are more looks)
+    late = bool(np.any(np.isfinite(read.long)))
+    if len(x) > _MOST_ROWS[late]:
+        return None
+    own: list = []
+
+    def solved(resamples: list) -> list:
+        first: dict[bytes, int] = {}
+        where = np.array(
+            [
+                first.setdefault(r.counts.tobytes(), len(first))
+                for r in resamples
+            ]
+        )
+        each = np.unique(where, return_index=True)[1]
+        counts = np.array([resamples[int(i)].counts for i in each])
+        found = solve_many(model.dist, x, c, counts, t)
+        itself = np.all(counts == rows["n"], axis=1)
+        for i in np.flatnonzero(itself & np.isfinite(found[:, 0])):
+            if not own:
+                own.append(refit(resamples[int(np.argmax(where == i))]).point)
+            found[i] = own[0][1:]
+        found = found[where]
+        return [
+            None if np.isnan(params[0]) else _Solved(model, each, params)
+            for each, params in zip(resamples, found)
+        ]
+
+    return solved
+
 
 def resampling(model: Any, public: bool = False) -> Resampling:
     """The case bootstrap of ``model``: its rows' units drawn with
@@ -305,6 +425,9 @@ def resampling(model: Any, public: bool = False) -> Resampling:
     weighted = getattr(model, "weighted", False)
     truncated = bool(np.isfinite(rows["t"]).any())
     fixed, init = _refit_options(model)
+    if getattr(model, "_at_an_end", ""):
+        # (no place to start a search from)
+        init = None
     options = _method_options(model)
 
     def refit(resample: Resample) -> _Fit:
@@ -332,7 +455,9 @@ def resampling(model: Any, public: bool = False) -> Resampling:
             )
         return _Fit(fit, _at_limits(fit, _at_edges(fit, sample)))
 
-    return Resampling(rows["n"], refit)
+    return Resampling(
+        rows["n"], refit, refit_many=_solved_together(model, rows, refit)
+    )
 
 
 def refits(
@@ -354,7 +479,10 @@ def refits(
         if kept is not None and key in kept and kept[key][0] == point:
             return kept[key][1]
     rs = resampling(model, public)
-    out = bootstrap_draws(rs, lambda f: f.point, n_boot, random_state)
+    # (at an end of the parameter's range ``_warn`` says that the bounds are
+    # the estimate itself)
+    end = bool(getattr(model, "_at_an_end", ""))
+    out = bootstrap_draws(rs, lambda f: f.point, n_boot, random_state, end)
     if key is not None:
         if getattr(model, "_bootstrap_refits", None) is None:
             model._bootstrap_refits = {}
@@ -427,7 +555,7 @@ def _uniform_warning(
         return UNIFORM_WARNING + f"Use {named}."
     out = UNIFORM_WARNING + "This fit has no bound that needs no refits"
     if model.method != "MLE" and offered_alternative(complete, ("lr",)):
-        # (a Uniform's maximum likelihood takes no censored row)
+        # (a Uniform's maximum likelihood has no bound with a censored row)
         out += ": refit by maximum likelihood (how='MLE') for one"
     return out + "."
 
@@ -583,8 +711,11 @@ def _warn(
     if offset is not None:
         warnings.warn(offset, UserWarning, stacklevel=caller_stacklevel())
     if model.maximum == "no finite maximum":
+        measure = (
+            "product of spacings" if model.method == "MPS" else "likelihood"
+        )
         warnings.warn(
-            "This model's likelihood has no finite maximum (as its fit "
+            f"This model's {measure} has no finite maximum (as its fit "
             "warned), so the bootstrap "
             + (
                 "refits are of a fit with no estimate: their spread is not "
@@ -593,6 +724,30 @@ def _warn(
                 else "bounds are about a meaningless estimate. They are not "
                 "a confidence bound" + note + "."
             ),
+            UserWarning,
+            stacklevel=caller_stacklevel(),
+        )
+        return
+    end = getattr(model, "_at_an_end", "")
+    if end:
+        # (every row allows the first value, so every resample does)
+        use = (
+            f": use {alternative}, which needs no refits"
+            if alternative
+            else ""
+        )
+        warnings.warn(
+            f"The maximum of this model's likelihood is at {end}, the end of "
+            "its range, and so is that of every resample: the bootstrap "
+            + (
+                "refits do not spread, which says nothing of the uncertainty "
+                "of the fit"
+                if public
+                else "bounds are the estimate itself, and not a confidence "
+                "bound" + note
+            )
+            + use
+            + ".",
             UserWarning,
             stacklevel=caller_stacklevel(),
         )
@@ -636,21 +791,19 @@ def _bounds(
     draws = np.empty((len(fits.fits),) + est.shape)
     with np.errstate(all="ignore"):
         for i, fit in enumerate(fits.fits):
-            draws[i] = np.reshape(
-                np.asarray(value(fit.model), float), est.shape
-            )
+            draws[i] = np.reshape(np.asarray(value(fit.law), float), est.shape)
     if kind == "bootstrap":
         return percentile_interval(
             draws, alpha_ci, bound, est, alternative=alternative
         )
     jack, weights = jackknife_draws(
         resampling(model),
-        lambda f: np.ravel(value(f.model)),
+        lambda f: np.ravel(value(f.law)),
         _jackknife(model),
     )
     a = jackknife_acceleration(jack, weights)
     return bca_interval(
-        draws, est, a.reshape(est.shape), alpha_ci, bound, alternative
+        draws, est, a.reshape(-1), alpha_ci, bound, alternative
     )
 
 
@@ -914,6 +1067,10 @@ class ParametricBootstrap:
     models : list of Parametric
         The refitted models, one per kept refit, each fitted with the
         model's own options (offset, ``lfp``, ``zi``, fixed parameters).
+        Where ``params`` could be worked out without them (a Weibull, a
+        Gumbel or a Gompertz on failures and running units, watched from the
+        start or from a later age on) the list is made when it is first
+        asked for.
     params : numpy array
         ``(n_kept, len(names))``: each kept refit's parameters in the
         order of ``names``, the model's ``covariance_names``, so
@@ -929,7 +1086,8 @@ class ParametricBootstrap:
         The number of refits asked for.
     failed : int
         The refits whose fit raised; they are left out, so
-        ``len(models) == n_boot - failed``.
+        ``len(models) == n_boot - failed``; but refits that are all of one
+        and the same resample are one model, with a warning.
     no_estimate : int
         Of the ``failed``, the resamples whose likelihood has no maximum
         at all (no failures, or one failure time that explains every
@@ -963,13 +1121,30 @@ class ParametricBootstrap:
     unverified: int
     no_estimate: int = 0
 
+    def __getattr__(self, name: str) -> Any:
+        # (asked only for what is not there: the ``models`` of refits that
+        # :func:`bootstrap` has left to be fitted in full)
+        if name == "models":
+            held = self.__dict__
+            fits = held.get("_fits")
+            if fits is not None:
+                # (the refits are let go of only when the list is there: a
+                # look can be interrupted, and threads can look at once)
+                held.setdefault("models", [fit.model for fit in fits])
+                held.pop("_fits", None)
+            if name in held:
+                return held[name]
+        raise AttributeError(
+            f"{type(self).__name__!r} object has no attribute {name!r}"
+        )
+
     def __len__(self) -> int:
-        return len(self.models)
+        return len(self.params)
 
     def __repr__(self) -> str:
         return (
             f"ParametricBootstrap(n_boot={self.n_boot}, "
-            f"kept={len(self.models)}, failed={self.failed}, "
+            f"kept={len(self)}, failed={self.failed}, "
             f"names={self.names!r})"
         )
 
@@ -1018,26 +1193,34 @@ def bootstrap(model: Any, n_boot: Any, random_state: Any) -> Any:
     of ``covariance_names`` -- not moved onto an edge, as the bounds'
     values are, so that ``with_params`` of a row is that refit. Refused
     where the data are not independent draws (a sensitivity test's
-    sequential design, ``_bootstrap_refusal``)."""
+    sequential design, ``_bootstrap_refusal``), and of a Uniform fitted to
+    censored rows, which has no bound of any kind."""
     why = getattr(model, "_bootstrap_refusal", None)
     if why is not None:
         raise ValueError(
             f"bootstrap() is refused on this fit: {why}. {REFITS_INSTEAD}"
         )
+    if model._is_solved_uniform():
+        from .fitters.direct_uniform import NO_BOUND
+
+        raise ValueError(f"bootstrap() is refused on this fit: {NO_BOUND}.")
     fits = refits(model, n_boot, random_state, public=True)
     _warn(model, fits, _alternative(model, "cb"), public=True)
-    models = [f.model for f in fits.fits]
     names = list(model.covariance_names)
-    params = np.array([m._estimates() for m in models], dtype=float).reshape(
-        len(models), len(names)
-    )
+    params = np.array(
+        [
+            (f.point[1:] if isinstance(f, _Solved) else f.model._estimates())
+            for f in fits.fits
+        ],
+        dtype=float,
+    ).reshape(len(fits.fits), len(names))
     gamma = (
-        np.array([float(m.gamma) for m in models], dtype=float)
+        np.array([float(f.model.gamma) for f in fits.fits], dtype=float)
         if model.offset
         else None
     )
-    return ParametricBootstrap(
-        models=models,
+    out = ParametricBootstrap(
+        models=[],
         params=params,
         gamma=gamma,
         names=names,
@@ -1047,3 +1230,9 @@ def bootstrap(model: Any, n_boot: Any, random_state: Any) -> Any:
         unverified=fits.unverified,
         no_estimate=fits.no_estimate,
     )
+    if any(isinstance(fit, _Solved) for fit in fits.fits):
+        del out.models
+        out.__dict__["_fits"] = fits.fits
+    else:
+        out.models = [fit.model for fit in fits.fits]
+    return out

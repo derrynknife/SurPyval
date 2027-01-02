@@ -9,6 +9,7 @@ from scipy.optimize import OptimizeResult, minimize
 
 from surpyval.recurrent._bounded import unconstraining_maps
 from surpyval.recurrent._convergence import better_result
+from surpyval.recurrent._frailty_proof import prove_spline
 from surpyval.recurrent.inference import bic_sample_size
 from surpyval.recurrent.parametric import Duane
 from surpyval.recurrent.parametric.counting_process import CountingProcess
@@ -20,6 +21,7 @@ from surpyval.recurrent.parametric.spline_nhpp import (
     event_times,
     event_times_of_rows,
 )
+from surpyval.recurrent.regression._growth_limit import stopped_at_a_limit
 from surpyval.recurrent.regression._separation import (
     Watched,
     coefficient_names,
@@ -325,8 +327,9 @@ class ProportionalIntensityNHPP(
             lambda: self._baseline_start(data, dist),
             init,
             watched_of(data),
-            lambda params, held: prove_intensity(
-                dist, data, params, data.Z, held
+            lambda params, held: (
+                prove_spline(dist, data, params, np.asarray(data.Z), held)
+                or prove_intensity(dist, data, params, data.Z, held)
             ),
         )
 
@@ -462,6 +465,13 @@ class ProportionalIntensityNHPP(
         if not ran_off:
             ran_off = dist._ran_to_its_limit(
                 full(to_natural(res.x))[:n_dist], verified
+            ) or stopped_at_a_limit(
+                dist,
+                neg_ll,
+                full(to_natural(res.x)),
+                args[0],
+                "proportional intensity fit",
+                watched,
             )
         out.maximum, beyond = reached(verified), False
         if not ran_off and not (verified and estimates_only_active()):

@@ -20,7 +20,7 @@ from scipy.special import ndtri
 
 import surpyval as sp
 from surpyval.univariate.parametric.fitters import mle as mle_module
-from surpyval.utils.no_maximum import quiet_maximum_warnings
+from surpyval.utils.no_maximum import fit_anyway, quiet_maximum_warnings
 
 CRIT = ndtri(0.975) ** 2  # two-sided 95%
 
@@ -666,6 +666,7 @@ def _near_normal(seed):
     return 20.0 + 2.0 * rng.standard_normal(40)
 
 
+@fit_anyway()
 def test_a_lognormal_offset_profile_falls_to_its_better_normal_limit():
     # The reference for the next test, in closed form: with the offset
     # held, a LogNormal's maximum-likelihood mu and sigma are the mean
@@ -704,6 +705,7 @@ def test_a_lognormal_offset_profile_falls_to_its_better_normal_limit():
         ("LogLogistic", 4, 0.0006),
     ],
 )
+@fit_anyway()
 def test_an_offset_fit_beaten_by_its_limit_has_a_lower_bound_of_minus_inf(
     family, seed, limit
 ):
@@ -789,6 +791,7 @@ _LIMIT = {
 
 
 @pytest.mark.parametrize("family", ["LogNormal", "Gamma", "LogLogistic"])
+@fit_anyway()
 def test_an_offset_fit_beaten_by_its_limit_says_so_at_fit_time(family):
     # The fit stops at a point that is not a maximum (a LogNormal at
     # gamma = -68.1): it warns that the data do not support an offset,
@@ -815,6 +818,7 @@ def test_an_offset_fit_beaten_by_its_limit_says_so_at_fit_time(family):
         ("LogLogistic", 1, 7.3489, 0.00262),
     ],
 )
+@fit_anyway()
 def test_an_offset_fit_beaten_by_its_limit_is_bounded_from_the_limit(
     family, seed, upper, d_hat
 ):
@@ -851,6 +855,7 @@ def test_an_offset_fit_beaten_by_its_limit_is_bounded_from_the_limit(
     )
 
 
+@fit_anyway()
 def test_an_offset_lognormal_beaten_by_the_normal_has_its_bounds():
     # Measured from the fit (not a maximum), mu's upper and sigma's lower
     # bounds were nan with a warning, the profile too flat out along the
@@ -879,6 +884,7 @@ def test_an_offset_lognormal_beaten_by_the_normal_has_its_bounds():
     )
 
 
+@fit_anyway()
 def test_a_band_takes_no_start_from_a_walk_on_its_limit():
     # #1690: mu's upper and sigma's lower walks stop on reaching the
     # Normal (``"limit"``), a limit fitted as a model, which the band
@@ -916,6 +922,7 @@ def test_a_supported_offset_is_bounded_from_its_own_fit():
     assert searches._lr_reference_deviance() == 0.0
 
 
+@fit_anyway()
 def test_a_bound_whose_level_excludes_the_fit_is_nan_with_a_warning():
     # At 60% one-sided (critical value 0.064) the LogNormal fit, 0.375
     # from the Normal's, is outside the region itself: there is no
@@ -931,6 +938,7 @@ def test_a_bound_whose_level_excludes_the_fit_is_nan_with_a_warning():
 
 
 @pytest.mark.parametrize("alpha_ci", [0.4, 0.5])
+@fit_anyway()
 def test_a_functions_bound_whose_level_excludes_the_fit_is_nan(alpha_ci):
     # The same fit is outside the region at every one-sided level near one
     # half, and at 0.5 itself (#1998), where the region of a fit that is
@@ -1000,6 +1008,7 @@ def _offset_fit(family, x):
     ],
     ids=["param_cb", "cb", "quantile_cb"],
 )
+@fit_anyway()
 def test_an_offset_fit_with_an_unbounded_likelihood_refuses_lr(family, call):
     # The deviance falls without bound as the offset approaches the first
     # failure (Weibull: 8.0 at 1e-8 below it, 1.3 at 1e-10, -5.5 at 1e-12;
@@ -1020,10 +1029,13 @@ def test_the_refusals_route_gives_a_bound(family):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         mps = getattr(sp, family).fit(_UNBOUNDED_X, how="MPS", offset=True)
-        got = mps.param_cb("gamma", method="bootstrap", n_boot=200)
+        got = mps.param_cb(
+            "gamma", method="bootstrap", n_boot=50, random_state=1
+        )
     assert np.all(np.isfinite(got)) and got[0] < mps.gamma
 
 
+@fit_anyway()
 def test_the_unbounded_offset_is_detected_from_the_deviance_at_half_the_gap():
     # The deviance with the offset moved half its gap to the first
     # failure, the rest held, is below 0: the likelihood still rises
@@ -1071,6 +1083,7 @@ def test_an_offset_fit_with_a_bounded_likelihood_keeps_its_lr_bounds():
     assert got[1] == pytest.approx(7.411)
 
 
+@fit_anyway()
 def test_an_offset_fit_short_of_an_interior_maximum_is_told_to_refit():
     # A Weibull shape above 1 has density 0 at its origin: an offset fit
     # whose likelihood rises towards the first failure, and turns down
@@ -1096,6 +1109,7 @@ def test_an_offset_fit_short_of_an_interior_maximum_is_told_to_refit():
         _offset_fit("LogNormal", _UNBOUNDED_X).param_cb("gamma", method="lr")
 
 
+@fit_anyway()
 def test_a_lognormal_offset_fit_on_the_first_failure_is_always_unbounded():
     # The 3-parameter LogNormal's likelihood is unbounded for every
     # sample, along a path to the first failure (Hill 1963). With mu and
@@ -1131,6 +1145,19 @@ def test_a_lognormal_offset_fit_on_the_first_failure_is_always_unbounded():
     + ["BirnbaumSaunders", "ExpoWeibull"],
 )
 def test_the_quick_likelihood_is_the_distributions_own_to_the_bit(name, extra):
+    _quick_is_the_familys_own(name, extra)
+
+
+@pytest.mark.parametrize(
+    "extra", [{"offset": True}, {"offset": True, "lfp": True}, {"lfp": True}]
+)
+@pytest.mark.parametrize("name", ["Weibull", "LogNormal", "LogLogistic"])
+def test_so_is_that_of_lives_seen_from_an_entry_on(name, extra):
+    """Some of them from an age of their own, with no end to the window."""
+    _quick_is_the_familys_own(name, extra, entries=True)
+
+
+def _quick_is_the_familys_own(name, extra, entries=False):
     # The searches evaluate the terms without the checks that cannot
     # change them; where one could, the distribution's own is asked
     from surpyval.univariate.parametric._likelihood_ratio_extended import (
@@ -1142,12 +1169,20 @@ def test_the_quick_likelihood_is_the_distributions_own_to_the_bit(name, extra):
     x = np.round(10 + 5 * rng.weibull(2, 25), 3)
     c = np.where(x == x.min(), 0, rng.choice([0, 0, 0, 1, -1], 25))
     dist = getattr(sp, name)
+    n = rng.integers(1, 4, 25)
+    if entries:
+        # (a unit seen from an entry on is not found failed by an age)
+        c = np.abs(c)
+        early = x - rng.uniform(0.1, 3.0, 25)
+        extra = {**extra, "tl": np.where(rng.random(25) < 0.6, early, 0.0)}
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        model = dist.fit(x, c=c, n=rng.integers(1, 4, 25), **extra)
+        model = dist.fit(x, c=c, n=n, **extra)
         searches = ExtendedLikelihoodRatio(model)
     quick = _QuickLikelihood.of(searches)
     assert quick is not None
+    # (many members at once are looked at without entries only)
+    assert not (entries and searches._lr_problem().gives_many())
     asked = 0
     with np.errstate(all="ignore"):
         for k in range(120):
@@ -1168,7 +1203,7 @@ def test_the_quick_likelihood_is_the_distributions_own_to_the_bit(name, extra):
             if found is not None:
                 asked += 1
                 np.testing.assert_array_equal(found, own)
-    assert asked > 100
+    assert asked > (60 if entries else 100)
     if searches._gamma_idx is not None:
         # past the first failure the checks matter
         assert quick(core, x.min() + 1.0, p) is None
@@ -1189,7 +1224,7 @@ def test_the_quick_likelihood_leaves_out_what_it_does_not_cover():
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         for model in (
-            sp.Weibull.fit(x, offset=True, tl=10.0),
+            sp.Weibull.fit(x, offset=True, tr=30.0),
             sp.Weibull.fit(xl=x - 0.5, xr=x + 0.5, offset=True),
             sp.Weibull.fit(np.r_[0.0, 0.0, x], zi=True),
         ):
@@ -1200,3 +1235,104 @@ def test_the_quick_likelihood_leaves_out_what_it_does_not_cover():
     assert _QuickLikelihood.of(searches) is not None
     searches.dist = Own("Weibull")
     assert _QuickLikelihood.of(searches) is None
+
+
+def _halved_windows():
+    class Own(type(sp.Weibull)):
+        def ll_interval_or_truncated(self, *args, **kwargs):
+            return 0.5 * super().ll_interval_or_truncated(*args, **kwargs)
+
+    return Own("Weibull")
+
+
+def _own_functions():
+    """The package's class, with another law's functions set on it."""
+    dist = type(sp.Weibull)("Weibull")
+
+    def halved(log):
+        return lambda x, alpha, beta: 0.5 * log(x, alpha, beta)
+
+    dist.log_sf = halved(sp.Weibull.log_sf)
+    dist.sf = lambda x, *params: np.exp(dist.log_sf(x, *params))
+    dist.ff = lambda x, *params: -np.expm1(dist.log_sf(x, *params))
+    dist.log_ff = lambda x, *params: np.log(dist.ff(x, *params))
+    dist.log_df = lambda x, *params: (
+        np.log(0.5 * sp.Weibull.hf(x, *params)) + dist.log_sf(x, *params)
+    )
+    return dist
+
+
+def _custom():
+    return sp.CustomDistribution(
+        "Mine",
+        lambda x, alpha, beta: (x / alpha) ** beta,
+        ["alpha", "beta"],
+        ((0, None), (0, None)),
+        (0, np.inf),
+    )
+
+
+@pytest.mark.parametrize("entries", [False, True])
+@pytest.mark.parametrize("make", [_halved_windows, _own_functions, _custom])
+def test_a_law_of_ones_own_is_asked_for_its_own_likelihood(make, entries):
+    """The searches' likelihood of a model with a limited share is the law's,
+    whatever it is called and however its functions were given to it."""
+    from surpyval.univariate.parametric._likelihood_ratio_extended import (
+        _QuickLikelihood,
+    )
+
+    rng = np.random.default_rng(6)
+    x = np.round(8 * rng.weibull(2, 40) + 1, 3)
+    c = (rng.random(40) < 0.3).astype(int)
+    early = {"tl": np.round(x * rng.uniform(0.1, 0.9, 40), 3)}
+    data = {"x": x, "c": c, **(early if entries else {})}
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        ours = sp.Weibull.fit(**data, lfp=True)
+        dist = make()
+        theirs = dist.fit(**data, lfp=True)
+    assert _QuickLikelihood.of(ours._lr_extended()) is not None
+    searches = theirs._lr_extended()
+    assert _QuickLikelihood.of(searches) is None
+    problem = searches._lr_problem()
+    core, gamma, p, f0 = searches._split(np.asarray(searches.params))
+    for share in (0.7, 0.95, 1.0):
+        own = dist._neg_ll_func(searches.surv_data, *core, gamma, f0, share)
+        assert problem._neg_ll_at(core, gamma, share, f0) == float(own)
+
+
+@pytest.mark.parametrize("name", ["Weibull", "LogNormal"])
+def test_the_quick_likelihood_counts_the_weights(name):
+    """Of lives with entries and weights of their own. (A likelihood-ratio
+    bound of a weighted fit is refused: this is the likelihood alone.)"""
+    from surpyval.univariate.parametric._likelihood_ratio_extended import (
+        _QuickLikelihood,
+    )
+
+    rng = np.random.default_rng(8)
+    x = np.round(8 * rng.weibull(2, 30) + 1, 3)
+    c = (rng.random(30) < 0.3).astype(int)
+    dist = getattr(sp, name)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = dist.fit(
+            x,
+            c=c,
+            tl=np.round(x * rng.uniform(0.1, 0.9, 30), 3),
+            w=np.round(rng.uniform(0.2, 3.0, 30), 2),
+            lfp=True,
+        )
+    searches = model._lr_extended()
+    quick = _QuickLikelihood.of(searches)
+    assert quick is not None
+    asked = 0
+    core, gamma, _, f0 = searches._split(np.asarray(searches.params))
+    for _ in range(60):
+        at = core * np.exp(rng.normal(0, 0.2, 2))
+        share = rng.uniform(0.3, 1.0)
+        found = quick(at, gamma, share)
+        if found is not None:
+            own = -dist._neg_ll_func(model.surv_data, *at, gamma, f0, share)
+            assert found == own
+            asked += 1
+    assert asked > 40

@@ -104,6 +104,7 @@ import numpy as np
 
 from surpyval.utils.aliases import canonical_name
 from surpyval.utils.errors import NotAvailable
+from surpyval.utils.rows_as_read import known_to_have_failed
 from surpyval.utils.warnings import ignoring_warnings
 
 from ._shared import _fmt
@@ -702,7 +703,8 @@ def _alternatives(ctx: Context) -> list[dict]:
     plain = not (model.offset or model.lfp or model.zi or _fixed(model))
     # Not with failures at 0: a component collapses onto them, a
     # likelihood with no finite maximum (and a slow search for it)
-    failures = float(np.asarray(data["n"])[c != 1].sum())
+    failed = known_to_have_failed(c, data.get("t"))
+    failures = float(np.asarray(data["n"])[failed].sum())
     if plain and not np.any(zeros) and failures >= MIXTURE_MIN_FAILURES:
         mix = _quiet(lambda: MixtureModel.fit(**data, dist=model.dist, m=2))
         if mix is not None:
@@ -733,7 +735,7 @@ def _alternatives(ctx: Context) -> list[dict]:
                     "aic": float(alt.aic()),
                 }
             )
-    if not model.lfp and np.any(c == 1):
+    if not model.lfp and not np.all(failed):
         alt = variant(lfp=True)
         if alt is not None:
             out.append(

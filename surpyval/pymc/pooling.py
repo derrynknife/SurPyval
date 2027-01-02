@@ -37,6 +37,7 @@ from typing import Any
 import numpy as np
 
 from surpyval.pymc._optional import pymc, pytensor_tensor
+from surpyval.utils.rows_as_read import known_to_have_failed
 
 
 @dataclass
@@ -285,11 +286,11 @@ def pooled_likelihood(
         )
     if not (np.isfinite(tau_scale) and tau_scale > 0):
         raise ValueError(f"{what}: tau_scale must be positive.")
-    c_arr = np.asarray(data.c)
+    failed = known_to_have_failed(data.c, data.t)
     quiet = [
         str(g)
         for k, g in enumerate(groups)
-        if not np.any((index == k) & (c_arr != 1))
+        if not np.any((index == k) & failed)
     ]
     if quiet:
         import warnings

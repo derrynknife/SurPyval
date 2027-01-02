@@ -369,7 +369,10 @@ def test_dfbeta_of_a_unit_is_the_sum_of_its_rows_scores():
     T, c, X, _ = _constant_data(seed=9, n=50)
     ordinary = _quiet(sp.WeibullPH.fit, T, X, c=c)
     i, xl, xr, cc, Z = _split(T, c, X, np.zeros(T.size), 3)
-    tvc = _quiet(sp.WeibullPH.fit_tvc, i, xl, xr, cc, Z)
+    # (both at one place: the ordinary fit is the maximum to all its digits,
+    # and the search for the other stopped within 1e-4 of it)
+    init = list(ordinary.params)
+    tvc = _quiet(sp.WeibullPH.fit_tvc, i, xl, xr, cc, Z, init=init)
     dfb_o, se_o = ph_aft._dfbeta(_ctx(ordinary, ["z", "g"]))
     dfb_t, se_t = ph_aft._dfbeta(_ctx(tvc, ["z", "g"]))
     by_unit = np.empty_like(dfb_o)

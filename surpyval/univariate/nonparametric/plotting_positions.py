@@ -49,6 +49,23 @@ HEURISTIC_AB = {
     "DPW": (1.0, 0.0),
 }
 
+#: An age at which Turnbull's estimate has fewer failures than this is not one
+#: of failure. On truncated data its steps leave some 1e-9 of a failure at ages
+#: where nobody can have failed: at the age of a unit still running, say
+_LEFT_OVER = 1e-6
+
+
+def _without_leftovers(
+    x: npt.NDArray, r: npt.NDArray, d: npt.NDArray, R: npt.NDArray
+) -> tuple[npt.NDArray, npt.NDArray, npt.NDArray, npt.NDArray]:
+    """The positions of Turnbull's estimate without the failures that its
+    steps left where there are none (:data:`_LEFT_OVER`). Plotted, one of them
+    before the first failure has the log of a chance of 1e-10, which can turn
+    the whole line."""
+    d = np.where(d < _LEFT_OVER, 0.0, d)
+    before = np.cumsum(d) == 0
+    return x, r, d, np.where(before, 0.0, 1 - R)
+
 
 def plotting_positions(
     x: npt.ArrayLike,
@@ -204,6 +221,7 @@ def plotting_positions(
         return x_e, r, d, 1 - R
     elif heuristic == "Turnbull":
         out = nonp._turnbull(x, c, n, t, estimator=turnbull_estimator)
+        return _without_leftovers(out["x"], out["r"], out["d"], out["R"])
     else:
         # Reformat for plotting point style
         x_ = np.repeat(x, n)

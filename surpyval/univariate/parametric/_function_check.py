@@ -35,6 +35,7 @@ import numpy as np
 import numpy.typing as npt
 from scipy.optimize import brentq
 
+from surpyval.utils.rows_as_read import rows_as_read
 from surpyval.utils.warnings import ignoring_warnings
 
 #: The steps from the estimate to the value held.
@@ -1190,9 +1191,7 @@ def plain_problem(model: Any, on: str, x: Any) -> FunctionProblem:
     first = np.inf
     if model.offset and 0 not in fixed:
         # The offset is before every observation that is a failure
-        c = np.asarray(data.c)
-        failed = np.asarray(data.x, dtype=float)
-        ends = failed[:, 1] if failed.ndim == 2 else failed
+        _, ends, c = rows_as_read(data.x, data.c, data.t)
         failures = ends[(c != 1) & np.isfinite(ends)]
         first = float(failures.min()) if failures.size else np.inf
         if np.isfinite(first):

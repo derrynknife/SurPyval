@@ -26,16 +26,24 @@ import inspect
 import warnings
 from collections.abc import Callable, Collection, Iterator
 from contextlib import contextmanager
-from typing import Any, overload
+from typing import Any, NamedTuple, overload
 
 import numpy as np
 import numpy.typing as npt
 
+from surpyval.utils.linalg import finite_svd
+from surpyval.utils.untold import Untold
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
 #: Below this effective sample size a weighted fit warns that its robust
 #: variance may be poor.
 SMALL_EFFECTIVE_SIZE = 20
+
+#: The leverage above which a unit's failure is given the variance of its
+#: count, and not that of its residual, in the robust variance of a hazard:
+#: beyond a half the unit has more of a say in its own fitted hazard than all
+#: others at risk have together (``docs/proofs/aalen_weights.rst``).
+OWN_SAY = 0.5
 
 
 def check_weights(w: Any, k: int) -> npt.NDArray:
@@ -416,3 +424,187 @@ def sandwich(
     meat = (scores * factor[:, None]).T @ scores
     out = bread @ meat @ bread
     return 0.5 * (out + out.T)
+
+
+class TooFew(NamedTuple):
+    """That the units of a weighted fit are too few for its robust
+    covariance: how many different ones there are, how many parameters were
+    estimated, and how many of these the units' scores tell apart."""
+
+    different: int
+    parameters: int
+    told: int
+
+    def why(self, errors: str = "with weights (w) the standard errors") -> str:
+        """The reason, for the refusal of a standard error (#2500): of which
+        ``errors``."""
+        k, n = self.parameters, self.different
+        units = f"{n} different unit{'' if n == 1 else 's'}"
+        of = f"{k} parameter{'' if k == 1 else 's'}"
+        come = f"{errors} come from how the units differ from each other, and "
+        if n > k:
+            return (
+                f"{come}the {units} here tell of only {self.told} of the {of}"
+            )
+        return (
+            f"{come}there are too few: {units} for {of}, where at least "
+            f"{k + 1} are needed (a unit that tells next to nothing of them "
+            "is not counted)"
+        )
+
+
+#: What to do about it. (The bootstrap is no way out: it draws the same few
+#: units again, and gives bounds that are far too narrow, or of no width.)
+ENOUGH_UNITS = (
+    "Fit more units that differ, or if every weight is the same, fit without "
+    "w: the weights then change no estimate. The bootstrap is no way out, as "
+    "it only draws the same few units again."
+)
+
+#: How small, in standard errors, what the units tell of a parameter is
+#: rounding: at the least and at the most. Between them it is this many times
+#: how far the fit is from where the scores add up to 0.
+_NOTHING_TOLD, _MOST_NOTHING, _TIMES_THE_FIT = 1e-6, 1e-3, 20.0
+
+
+def units_too_few(
+    bread: npt.NDArray,
+    scores: npt.NDArray,
+    n: npt.ArrayLike,
+    w: npt.ArrayLike,
+    rows: npt.NDArray,
+) -> "TooFew | None":
+    """Whether the units of a weighted fit are too few for the
+    :func:`sandwich` of the same ``bread``, ``scores``, ``n`` and ``w`` to be
+    a covariance; ``None`` where they are enough. ``rows`` says what each row
+    is, a line of numbers for each: two of the same line are one unit seen
+    twice.
+
+    At the estimates the weighted scores add up to 0. So the scores of ``G``
+    different units have a rank of ``G - 1`` at most, and with no more than
+    as many units as parameters the sandwich is singular: it has standard
+    errors of 0, or by rounding a negative variance, as chance has it
+    (#2500). That is decided by the count. The rank can be less than that
+    too, as where one unit alone tells of a coefficient, and is then found
+    from the scores, each in units of the standard errors of the weighted
+    information. A row with a score of 0, a unit that says nothing, does not
+    count.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> from surpyval.utils.weights import units_too_few
+    >>> scores = np.array([[1.0, 0.5], [-1.0, -0.5], [1.0, 0.5]])
+    >>> ages, one = np.array([[3.0], [5.0], [3.0]]), np.ones(3)
+    >>> units_too_few(np.eye(2), scores, one, one * [0.5, 1, 0.5], ages)
+    TooFew(different=2, parameters=2, told=1)
+    """
+    free = np.any(bread != 0, axis=0)
+    k = int(free.sum())
+    if k == 0:
+        return None
+    rows = np.asarray(rows, dtype=float)
+    different = _how_many(rows, k)
+    if different <= k:
+        # (what they say can lower the count, and changes no answer)
+        rank = max(different - 1, 0)
+    else:
+        rank = k
+    n, w = np.asarray(n, dtype=float), np.asarray(w, dtype=float)
+    turned = _in_standard_errors(np.asarray(bread, dtype=float), scores, free)
+    if turned is not None:
+        in_se = turned[0]
+        each = in_se * (np.sqrt(n) * w)[:, None]
+        length = np.sqrt(np.sum(each**2, axis=1))
+        says = length > 1e-9 * np.max(length, initial=0.0)
+        # (where none says anything, as units of one age and one parameter)
+        different = max(_how_many(rows[says], k), 1)
+        nothing = _nothing((n * w) @ in_se)
+        told = np.linalg.svd(each, compute_uv=False)
+        rank = min(rank, int(np.sum(told > nothing)), different - 1)
+    return None if rank >= k else TooFew(different, k, rank)
+
+
+def _in_standard_errors(
+    bread: npt.NDArray, scores: npt.NDArray, free: npt.NDArray
+) -> "tuple[npt.NDArray, npt.NDArray] | None":
+    """The scores in the ``free`` parameters, turned to have the weighted
+    information as their unit, and what turned them; None where it is not
+    positive definite, or by rounding not usable."""
+    own = bread[np.ix_(free, free)]
+    if not (np.all(np.isfinite(own)) and np.all(np.diag(own) > 0)):
+        return None
+    try:
+        # (its scale first: the parameters' units differ by powers of ten)
+        size = np.sqrt(np.diag(own))
+        root = size[:, None] * np.linalg.cholesky(own / size[:, None] / size)
+    except np.linalg.LinAlgError:
+        return None
+    with np.errstate(over="ignore", invalid="ignore"):
+        out = np.asarray(scores, dtype=float)[:, free] @ root
+    return (out, root) if np.all(np.abs(out) < 1e100) else None
+
+
+def _nothing(total: npt.NDArray) -> float:
+    """How little of a standard error is nothing told, for scores that add
+    up to ``total`` at the estimates."""
+    off = float(np.max(np.abs(total), initial=0.0))
+    return min(max(_NOTHING_TOLD, _TIMES_THE_FIT * off), _MOST_NOTHING)
+
+
+def untold(
+    bread: npt.NDArray, scores: npt.NDArray, n: npt.ArrayLike, w: npt.ArrayLike
+) -> "Untold | None":
+    """The directions of the parameters that no unit tells of although the
+    units are enough (:func:`units_too_few`), with
+    ``surpyval.utils.untold``; None where there are none.
+
+    Examples
+    --------
+    One unit alone in a group: its score in the group's coefficient is 0 at
+    the estimates.
+
+    >>> import numpy as np
+    >>> from surpyval.utils.weights import untold
+    >>> scores = np.array([[1.0, 0.0], [-2.0, 0.0], [1.0, 0.0]])
+    >>> found = untold(np.eye(2), scores, np.ones(3), np.ones(3))
+    >>> found.touched(np.eye(2))
+    array([False,  True])
+    """
+    bread = np.asarray(bread, dtype=float)
+    free = np.any(bread != 0, axis=0)
+    turned = _in_standard_errors(bread, scores, free)
+    if turned is None or not free.any():
+        return None
+    in_se, root = turned
+    n, w = np.asarray(n, dtype=float), np.asarray(w, dtype=float)
+    each = in_se * (np.sqrt(n) * w)[:, None]
+    _, told, ways = finite_svd(each, full_matrices=len(each) < len(root))
+    told = np.append(told, np.zeros(len(ways) - len(told)))
+    ways = ways[told <= _nothing((n * w) @ in_se)]
+    if not len(ways):
+        return None
+    out = np.zeros((len(bread), len(ways)))
+    out[free] = root @ ways.T
+    return Untold(out, bread)
+
+
+def _how_many(rows: npt.NDArray, k: int) -> int:
+    """How many of ``rows`` are different: of many only the first are looked
+    at, if they are enough for ``k`` parameters."""
+    first = 50 * (k + 1)
+    seen = len(np.unique(rows[:first], axis=0)) if len(rows) else 0
+    if seen > k or len(rows) <= first:
+        return seen
+    return len(np.unique(rows, axis=0))
+
+
+def what_rows_are(data: Any, *more: npt.ArrayLike) -> npt.NDArray:
+    """What each row of a ``SurpyvalData`` is, for :func:`units_too_few`: its
+    age or range, what was seen there, its window, and ``more`` (its
+    covariates)."""
+    size = len(data.n)
+    parts = (data.x, data.c, data.t, *more)
+    return np.hstack(
+        [np.asarray(v, dtype=float).reshape(size, -1) for v in parts]
+    )

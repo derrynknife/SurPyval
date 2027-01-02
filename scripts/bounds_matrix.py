@@ -1584,6 +1584,13 @@ CLOSED_BY_DECISION: dict[tuple[str, str, str], tuple[str, str]] = {
         )
         for kind in ("wald", "bootstrap", "bca")
     },
+    **{
+        ("Uniform[censored]", "*", kind): (
+            "A Uniform on censored rows (28 Dec 2026, #2524)",
+            r"no bound on this fit, of any kind",
+        )
+        for kind in ("wald", "lr", "bootstrap", "bca")
+    },
     ("CopulaModel", "*", "lr"): (
         _1636,
         r"two-stage \(IFM\)|pseudo-likelihood of the ranks",

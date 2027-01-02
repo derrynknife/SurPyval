@@ -51,8 +51,10 @@ import numpy.typing as npt
 from surpyval._bootstrap import Resample, Resampling
 from surpyval._likelihood_ratio.check import bound_as_asked
 from surpyval._likelihood_ratio.profile import profile_bounds
+from surpyval._likelihood_ratio.search import critical_value, signed_side
 from surpyval.univariate._lr_one_half import EstimateAtOneHalf
 from surpyval.univariate._refit_bounds import RefitBounds
+from surpyval.utils.validation import BOUNDS, check_option
 from surpyval.utils.warnings import caller_stacklevel
 
 if TYPE_CHECKING:
@@ -142,6 +144,56 @@ _BEYOND = 1e4
 _NEAR = 0.01
 
 
+#: How many likelihoods a region keeps, by their points, before the older half
+#: is let go: twice this at most, some 5 MB.
+_KEPT = 10_000
+
+
+class _Kept:
+    """The likelihood given at each point asked of one region, so that a
+    point asked again has the same number, to the last bit, whatever was asked
+    in between.
+
+    A point next to the last one has its items' modes searched for from that
+    one's (:func:`_placer`), which leaves its likelihood the same to 1e-12 and
+    not to the last bit. What this does not give is one number for a point in
+    two regions, or before and after it was let go: the first time that a
+    point is asked for its last digits still come from its neighbours. The
+    points asked for are as they were."""
+
+    def __init__(self, likelihood: Callable[[npt.NDArray], float]) -> None:
+        self.likelihood = likelihood
+        # (each replaced whole: a region can be asked in several threads)
+        self.halves: tuple[dict[bytes, float], dict[bytes, float]] = ({}, {})
+
+    def __call__(self, theta: npt.NDArray) -> float:
+        from ._likelihood import unsettled_searches
+
+        theta = np.asarray(theta, dtype=float)
+        key = theta.tobytes()
+        value = self.get(key)
+        if value is None:
+            before = unsettled_searches()
+            value = self.likelihood(theta)
+            if unsettled_searches() == before:
+                # (one whose modes were not all found is to be counted as
+                # such each time that it is asked for)
+                self.put(key, value)
+        return value
+
+    def get(self, key: bytes) -> float | None:
+        new, old = self.halves
+        value = new.get(key)
+        return old.get(key) if value is None else value
+
+    def put(self, key: bytes, value: float) -> None:
+        new, _ = self.halves
+        if len(new) >= _KEPT:
+            self.halves = ({}, new)
+            new = self.halves[0]
+        new[key] = value
+
+
 class _Enough(BaseException):
     """A side's search has taken ``_MOST_LIKELIHOODS`` likelihoods. (Not an
     ``Exception``: the searches take one of those for a likelihood that
@@ -152,16 +204,69 @@ class _Enough(BaseException):
 _Search: Any = EstimateAtOneHalf._psi_search_class
 
 
+#: How far from a point, in standard errors, a function's value is read from
+#: its value and its exact slope there: the points of a difference, whose steps
+#: are of 1e-6 of one. (What that leaves out is of the order of the square.)
+_STEP = 1e-5
+
+
 class _LimitedSearch(_Search):
     """The search for a bound on a function, each side stopped at
     ``_MOST_LIKELIHOODS`` likelihoods. The bound is then the furthest point
     of the region that the search has evaluated, and the side is unsettled:
     the call warns that it is not confirmed as the region's extreme
-    (``warn_unsettled``)."""
+    (``warn_unsettled``).
+
+    The search takes the function's slopes by differences, two values a
+    parameter. Where the function gives its slope exactly (``gradient``, an
+    attribute of it: :func:`lr_cb`), the values beside a point come from it."""
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         self.stopped: set[float] = set()
+        #: The last point whose value was worked out, and its slope once asked
+        self._beside: tuple | None = None
+
+    def psi_u(self, u: npt.NDArray) -> float:
+        slope_of = getattr(self.psi_of, "gradient", None)
+        if slope_of is None or self.scale is None:
+            return super().psi_u(u)
+        u = np.array(u, dtype=float)
+        if u.tobytes() in self.psi_kept or not np.all(np.isfinite(u)):
+            value = super().psi_u(u)
+            if u.tobytes() in self.psi_kept:
+                self._at(u, value)
+            return value
+        if self._beside is not None:
+            at, value, slope = self._beside
+            step = u - at
+            if np.all(np.abs(step) <= _STEP * self.scale):
+                if slope is None:
+                    slope = self._slope(slope_of, at)
+                    self._beside = at, value, slope
+                if slope is not False:
+                    return value + float(slope @ step)
+                return super().psi_u(u)
+        value = super().psi_u(u)
+        self._at(u, value)
+        return value
+
+    def _at(self, u: npt.NDArray, value: float) -> None:
+        """``u`` as the point whose neighbours are read from it."""
+        low, high = self.ends
+        if self._beside is not None and np.array_equal(self._beside[0], u):
+            return
+        inside = low < value < high
+        self._beside = (u, value, None) if inside else None
+
+    def _slope(self, slope_of: Callable, u: npt.NDArray) -> Any:
+        """The function's slope at ``u`` in the search's coordinates, or
+        ``False`` where it gives none."""
+        theta = self.theta_of(u)
+        slope = np.asarray(slope_of(theta), dtype=float)
+        ways = [c.slope(theta[j]) for c, j in zip(self.free_coords, self.free)]
+        out = slope[self.free] * np.array(ways)
+        return out if np.all(np.isfinite(out)) else False
 
     def solve_side(self, direction: float) -> float:
         # (kept by thread: a call on the same fit in another has no limit
@@ -369,8 +474,7 @@ def region(model: JointModel) -> Any:
     # next (one tuple, replaced whole: another thread's is another point's)
     last: list[tuple] = [(b"", None, 0)]
 
-    def at(theta: npt.NDArray) -> float:
-        theta = np.asarray(theta, dtype=float)
+    def worked_out(theta: npt.NDArray) -> float:
         if not model._valid_spread(theta):
             # outside the valid spreads (a correlation matrix that is not
             # positive semi-definite)
@@ -387,6 +491,7 @@ def region(model: JointModel) -> Any:
                 return np.inf
         return value if np.isfinite(value) else np.inf
 
+    at = _Kept(worked_out)
     best = at(estimate)
 
     left: dict[int, int] = {}
@@ -494,8 +599,31 @@ def lr_param_cb(
 ) -> npt.NDArray:
     """``param_cb(name, method='lr')``: the parameter's profile interval,
     ``nan`` for an aliased coefficient."""
+    found = _by_newton(model, name, alpha_ci, bound)
+    if found is not None:
+        return found
     with bound_as_asked(instead=_LR_CHECK):
         return profile_bounds(region(model), name, alpha_ci, bound)
+
+
+def _by_newton(
+    model: JointModel, of: Any, alpha_ci: float, bound: str
+) -> npt.NDArray | None:
+    """The likelihood-ratio bounds on the parameter named ``of``, or a
+    function of the parameters, by :mod:`._newton`; ``None`` where they are
+    left to the region's search."""
+    from . import _newton
+
+    check_option("bound", bound, BOUNDS)
+    alpha, side = signed_side(alpha_ci, bound)
+    ways = {"two-sided": (-1.0, 1.0), "lower": (-1.0,), "upper": (1.0,)}[side]
+    try:
+        best = float(model.neg_ll())
+        return np.array(
+            _newton.bounds(model, of, critical_value(alpha, side), ways, best)
+        )
+    except _newton.NotFound:
+        return None
 
 
 def lr_cb(
@@ -505,28 +633,51 @@ def lr_cb(
     on: str,
     alpha_ci: float,
     bound: str,
+    slope: Any = None,
 ) -> npt.NDArray:
     """``cb(method='lr')`` at the ``j``-th age after ``given``: the
     extremes over the region of ``psi(theta)``, the log cumulative
     hazard of what ``on`` asks for (``f(theta)``, of all the reported
     parameters, is its log survival, or its log cumulative incidence for
-    ``on="cif"``), mapped back."""
+    ``on="cif"``), mapped back. ``slope(theta, j)`` is the exact slope of
+    ``f(theta)[j]``, with its value, ``None`` where it has none."""
     if on == "cif":
 
-        def psi(theta: Any) -> float:
-            return float(np.log(-np.log1p(-np.exp(f(theta)[j]))))
+        def of(value: float) -> float:
+            return float(np.log(-np.log1p(-np.exp(value))))
+
+        def rise(value: float) -> float:
+            return float(
+                np.exp(value) / (-np.log1p(-np.exp(value)) * -np.expm1(value))
+            )
 
     else:
 
-        def psi(theta: Any) -> float:
-            return float(np.log(-f(theta)[j]))
+        def of(value: float) -> float:
+            return float(np.log(-value))
+
+        def rise(value: float) -> float:
+            return 1.0 / value
+
+    def psi(theta: Any) -> float:
+        return of(f(theta)[j])
+
+    def gradient(theta: Any) -> npt.NDArray:
+        found = None if slope is None else slope(theta, j)
+        if found is None:
+            return np.full(np.size(theta), np.nan)
+        return rise(found[0]) * found[1]
+
+    vars(psi)["gradient"] = gradient
 
     # psi rises with ff and the cif, and falls with sf
     side = bound
     if on in ("sf", "R") and bound != "two-sided":
         side = {"lower": "upper", "upper": "lower"}[bound]
-    with bound_as_asked(bound, instead=_LR_CHECK):
-        ends = profile_bounds(region(model), psi, alpha_ci, side)
+    ends = _by_newton(model, psi, alpha_ci, side)
+    if ends is None:
+        with bound_as_asked(bound, instead=_LR_CHECK):
+            ends = profile_bounds(region(model), psi, alpha_ci, side)
     H = np.exp(ends)
     if on == "cif" or on in ("ff", "F"):
         return -np.expm1(-H)

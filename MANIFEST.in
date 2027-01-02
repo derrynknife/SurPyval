@@ -1,0 +1,8 @@
+# What the source distribution holds beside the package, its tests and their
+# data: the Python files of the documentation, of the maintenance scripts and
+# of the research notes, and the type stubs. The wheel holds surpyval alone
+# ([tool.setuptools.packages.find] in pyproject.toml).
+recursive-include docs *.py
+recursive-include research *.py
+recursive-include scripts *.py
+recursive-include stubs *.pyi

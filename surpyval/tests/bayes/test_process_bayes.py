@@ -427,6 +427,59 @@ def stressed(request):
     return fitter.fit_bayes(t, y, i, threshold=100, Z=Z)
 
 
+class LivesKept:
+    """What ``ProcessLife`` works out at every posterior point, kept from one
+    question to the next, as the tests below ask for the same many times: a
+    function of the process, the points, the stress, the level it starts at
+    and the times alone, all of them in the key. Every median, quantile and
+    search over the points is made in full."""
+
+    def __init__(self):
+        self.kept, self.held = {}, {}
+
+    def use(self, monkeypatch):
+        begin = ProcessLife.__init__
+
+        def init(life, target, theta, Z, start):
+            begin(life, target, theta, Z, start)
+            if isinstance(Z, sp.StepSchedule):
+                Z = self._name(Z)
+            elif Z is not None:
+                Z = np.asarray(Z, dtype=float).tobytes()
+            points = life.theta.tobytes()
+            life.asked = (self._name(target), points, Z, start)
+
+        monkeypatch.setattr(ProcessLife, "__init__", init)
+        for name in ("sf", "ff", "quantile", "mean"):
+            monkeypatch.setattr(ProcessLife, name, self._keeping(name))
+
+    def _name(self, thing):
+        """The id of ``thing``, which is held so that no other gets it."""
+        self.held[id(thing)] = thing
+        return id(thing)
+
+    def _keeping(self, name):
+        work = getattr(ProcessLife, name)
+
+        def ask(life, *at):
+            kept = self.kept.setdefault((name, *life.asked), {})
+            arrays = [np.asarray(v, dtype=float) for v in at]
+            key = tuple((v.shape, v.tobytes()) for v in arrays)
+            if key not in kept:
+                kept[key] = work(life, *at)
+                kept[key].flags.writeable = False
+            return kept[key]
+
+        return ask
+
+
+@pytest.fixture(scope="module", autouse=True)
+def lives_kept():
+    with pytest.MonkeyPatch.context() as patched:
+        LivesKept().use(patched)
+        yield
+
+
 PROFILE = sp.StepSchedule.from_changepoints([0, 60, 120], [1.0, 2.0, 1.5])
 X = np.array([0.0, 30.0, 60.0, 90.0, 150.0, 250.0, np.inf])
 
@@ -857,3 +910,153 @@ def test_rounded_readings_whose_likelihood_has_no_maximum_fit():
         ref = np.exp(np.interp([0.025, 0.5, 0.975], cum, phi[order, j]))
         got = model.posterior.quantile(name, [0.025, 0.5, 0.975])
         assert np.max(np.abs(got - ref)) < 0.005 * (ref[2] - ref[0])
+
+
+#: Increments (units by steps) without a maximum of the likelihood, their time
+#: steps and their stresses: a gauge's 0 or 2 at steps of 10; 0 or the length
+#: of the step; and units that did not move at one of two stresses.
+NO_MAXIMUM = {
+    "one step": (
+        [[2, 0, 2, 2, 0, 2], [2, 2, 0, 2, 0, 2], [2, 2, 2, 2, 0, 2]],
+        [10] * 6,
+        None,
+    ),
+    "two steps": (
+        [[1, 2, 0, 2, 1, 2], [1, 2, 1, 2, 0, 2], [0, 2, 1, 2, 1, 2]],
+        [1, 2, 1, 2, 1, 2],
+        None,
+    ),
+    "still": (
+        [[0, 0, 0, 0], [0, 0, 0, 0], [0.4, 1.1, 0.6, 0.3], [0.9, 0.2, 1, 0.7]],
+        [1, 1, 1, 1],
+        [0.0, 0.0, 1.0, 1.0],
+    ),
+}
+
+
+def _no_maximum_case(name):
+    dy, dt, stress = NO_MAXIMUM[name]
+    dy = np.asarray(dy, dtype=float)
+    n, m = dy.shape
+    y = np.column_stack([np.zeros(n), np.cumsum(dy, axis=1)])
+    x = np.tile(np.r_[0.0, np.cumsum(dt)], n)
+    priors = {
+        "alpha": sp.LogNormal.from_params([np.log(2.0), 0.5]),
+        "beta": sp.LogNormal.from_params([np.log(4.0), 0.5]),
+    }
+    if stress is not None:
+        stress = np.repeat(stress, m + 1)
+        priors["gamma_0"] = sp.Normal.from_params([0.5, 0.7])
+    return x, y.ravel(), np.repeat(np.arange(n), m + 1), stress, priors
+
+
+#: The 95% intervals of their posteriors, as they were in 0.36, by grids
+#: with an error below 0.07%.
+NO_MAXIMUM_INTERVALS = {
+    "one step": [[1.313866, 5.3000515], [6.8434304, 27.237099]],
+    "two steps": [[3.367848, 13.498723], [3.4306589, 13.732543]],
+    "still": [
+        [0.75911443, 2.5694177],
+        [2.6967163, 9.5390828],
+        [0.83790746, 2.4563419],
+    ],
+}
+
+
+@pytest.mark.parametrize("name", list(NO_MAXIMUM))
+def test_readings_without_a_maximum_have_a_posterior(name):
+    """``fit`` refuses them; proper priors give them a posterior."""
+    import pickle
+    import warnings
+
+    from surpyval.utils.no_maximum import NoFiniteMaximumError
+
+    x, y, i, Z, priors = _no_maximum_case(name)
+    with pytest.raises(NoFiniteMaximumError):
+        GammaProcess.fit(x, y, i, 100.0, Z=Z, y0=0.0)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")  # (the data and the priors disagree)
+        model = GammaProcess.fit_bayes(
+            x, y, i, 100.0, Z=Z, y0=0.0, priors=priors
+        )
+    for p, right in zip(model.parameter_names, NO_MAXIMUM_INTERVALS[name]):
+        width = right[1] - right[0]
+        np.testing.assert_allclose(
+            np.ravel(model.param_cri(p)), right, atol=1e-3 * width
+        )
+    # and the fit it began from still has its likelihood once restored
+    mle = pickle.loads(pickle.dumps(model.mle))
+    v = np.zeros(len(model.parameter_names))
+    assert np.isfinite(mle._fit_likelihood()[0](v))
+
+
+def test_the_likelihood_far_from_the_readings_does_not_cancel():
+    """At a shape of 1e60, where a fit without a maximum can end, the
+    target's likelihood was e^(1e50). It is the fit's own."""
+    from surpyval.degradation.bayes import ProcessTarget
+    from surpyval.degradation.process_models import _gamma_neg_ll
+
+    x, y, i, _, _ = _no_maximum_case("one step")
+    target = ProcessTarget.from_readings(GammaProcess, x, y, i, 100.0, y0=0.0)
+    zero = target.dy == 0
+    own = _gamma_neg_ll(target.dt, target.dy, zero, target.resolution, None)
+    for alpha in (1e-3, 2.0, 1e6, 1e12, 1e60):
+        for rate in (0.2, 0.1):
+            theta = np.array([alpha, alpha / rate])
+            found = target.neg_ll(theta)
+            assert found == pytest.approx(own(np.log(theta)), rel=1e-12)
+            # (rounding out there can only take a point for a worse one)
+            assert found > -2000
+
+
+#: Readings off a gauge of step 2 without a maximum: the increments, their
+#: steps, and the centre of a prior on beta.
+COARSE = {
+    "three units": (
+        [[0, 0, 2, 0, 2], [0, 2, 0, 2, 0], [0, 2, 0, 2, 0]],
+        [3] * 5,
+        5.443385,
+    ),
+    "one unit": ([[0, 2, 0]], [2, 2, 1], 5.813994),
+    "two units": (
+        [[0, 2, 2, 2, 0, 2], [2, 2, 2, 0, 2, 0]],
+        [1] * 6,
+        1.301124,
+    ),
+}
+
+
+def _coarse(name):
+    dy, dt, beta = COARSE[name]
+    y = np.column_stack([np.zeros(len(dy)), np.cumsum(dy, axis=1)])
+    x = np.tile(np.r_[0.0, np.cumsum(dt)], len(dy))
+    i = np.repeat(np.arange(len(dy)), len(dt) + 1)
+    return (x, y.ravel(), i, 100.0), beta
+
+
+@pytest.mark.parametrize(
+    "name, right",
+    [
+        # (0.36's, by grids with an error below 0.07%)
+        ("three units", [[2.620836, 46.638689], [4.796366, 73.682452]]),
+        ("one unit", [[0.636847, 21.417470], [1.497014, 22.782166]]),
+    ],
+)
+def test_a_prior_on_beta_alone_gives_a_posterior(name, right):
+    """The likelihood has no maximum, and rises to one for each beta. The
+    search began where the fit had run to, at 1e305, and found no mass."""
+    readings, beta = _coarse(name)
+    priors = {"beta": sp.LogNormal.from_params([np.log(beta), 0.7])}
+    model = GammaProcess.fit_bayes(*readings, y0=0.0, priors=priors)
+    for p, ends in zip(model.parameter_names, right):
+        np.testing.assert_allclose(
+            np.ravel(model.param_cri(p)), ends, atol=1e-3 * np.ptp(ends)
+        )
+
+
+@pytest.mark.parametrize("name", list(COARSE))
+def test_no_prior_and_no_maximum_is_refused(name):
+    """Not a posterior with alpha between 6e262 and infinity."""
+    readings, _ = _coarse(name)
+    with pytest.raises(ValueError, match="no finite mass|did not reach its"):
+        GammaProcess.fit_bayes(*readings, y0=0.0)

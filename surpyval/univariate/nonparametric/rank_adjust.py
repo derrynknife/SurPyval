@@ -36,7 +36,7 @@ def rank_adjust(
     # Rank adjustment for [right] censored data
     # PMON - "Previous Mean Order Number"
     # NIPBSS - "Number of Items Before Present Suspended Set"
-    PMON = 0
+    PMON: float = 0
     for i in range(0, N):
         if c[i] == 0:
             NIBPSS = N - i

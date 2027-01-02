@@ -4,7 +4,7 @@
 Each part of the release run's test suite records its tests' times
 (``--store-durations``) and uploads them; the ``coverage`` job merges the
 parts with this script and uploads the result as the ``test-durations``
-artifact. Commit that file as ``.github/test_durations.json`` and the next
+artifact. Commit that file as ``ci/test_durations.json`` and the next
 run balances its parts by these times (``--shard-durations``, in the
 root conftest.py) instead of splitting them by a hash of the test id.
 

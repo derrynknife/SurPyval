@@ -140,6 +140,8 @@ def test_a_spread_with_no_upper_end_is_left_open():
     tr[[0, 8, 12, 14, 25, 28, 34, 44, 51, 54, 55]] = 13.31
     c = (ENTERED == 14.449).astype(int)
     model = _fit("LogNormal", ENTERED, c=c, tl=6.97, tr=tr, lfp=True)
+    # (the offset runs off, towards a Normal)
+    assert model.maximum == "no finite maximum"
 
     def deviance(sigma):
         """The least at ``sigma``, with every unit failing in the end: over

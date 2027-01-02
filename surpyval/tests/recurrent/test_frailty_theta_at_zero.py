@@ -51,7 +51,9 @@ def test_its_wald_bound_is_nan_and_says_why(name):
         warnings.simplefilter("ignore")
         model = FITS[name]()
     assert model.theta == 0
-    assert model.maximum == "not proven"
+    # (a Cox model's proof is made on request, and the joint model has none)
+    proven = name not in ("Cox", "joint")
+    assert model.maximum == ("verified" if proven else "not proven")
     for bound, size in (("two-sided", 2), ("lower", 1), ("upper", 1)):
         with pytest.warns(RuntimeWarning, match="method='lr'") as said:
             out = model.param_cb("theta", bound=bound)

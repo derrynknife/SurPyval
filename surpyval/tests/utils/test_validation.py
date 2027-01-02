@@ -10,12 +10,15 @@ without the value given or the values accepted.
 """
 
 import re
+import warnings
 
 import numpy as np
 import pytest
 
 import surpyval as sp
+from surpyval.recurrent import CrowAMSAA, GeneralizedRenewal
 from surpyval.tests.conformance.registry import CASE_BY_NAME, fitted
+from surpyval.utils.no_maximum import maximum_line
 from surpyval.utils.validation import (
     BOUND_METHODS,
     BOUNDS,
@@ -397,8 +400,85 @@ def test_printout_says_when_the_fit_is_not_a_verified_maximum():
     assert "Maximum" not in repr(model)
     model.maximum = "unverified"
     assert "Maximum             : unverified" in repr(model)
+    # (these data have a best answer, by a theorem)
     model.maximum = "no finite maximum"
-    assert "Maximum             : none finite" in repr(model)
+    assert model.maximum_exists is True
+    assert "Maximum             : none found" in repr(model)
+    assert "there is a best answer elsewhere" in repr(model)
+
+
+def _printed_models():
+    x = [2.1, 3.4, 1.7, 6.0, 4.4, 8.3, 5.1, 2.9, 7.2, 3.8, 9.4, 1.2]
+    Z = [[0.1], [1.2], [0.5], [0.3], [1.9], [0.7]] * 2
+    groups, times = [0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5], np.cumsum(x)
+    yield sp.WeibullPH.fit(x, Z=Z)
+    yield sp.WeibullFrailty.fit(x, Z=Z, groups=groups)
+    yield sp.CompetingRisksFrailty.fit(x, Z=Z, e=["a", "b"] * 6, groups=groups)
+    yield sp.MixtureModel.fit([*x, *(np.array(x) + 40)], dist=sp.Weibull, m=2)
+    yield CrowAMSAA.fit(times)
+    yield GeneralizedRenewal.fit(times)
+
+
+@pytest.mark.parametrize("state", ["unverified", "no finite maximum"])
+def test_every_printout_with_a_local_maximum_says_the_others_too(state):
+    # Regressions, frailties, mixtures and recurrence models said of a local
+    # maximum that it is one, and nothing of a fit that is unverified or has
+    # no finite maximum. The words are those of a univariate model.
+    alone = sp.Weibull.fit([1.0, 2, 3, 4, 5, 6, 7, 8, 9, 10])
+    alone.maximum = state
+    assert maximum_line(alone).strip() in repr(alone).splitlines()
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        models = list(_printed_models())
+    for model in models:
+        # (a mixture's is local, whatever its data)
+        model._no_highest_point = False
+        model.maximum = "not proven"
+        before = repr(model).splitlines()
+        assert not [row for row in before if row.startswith("Maximum")]
+        model.maximum = state
+        after = repr(model).splitlines()
+        said = [row for row in after if row.startswith("Maximum")]
+        line = maximum_line(model).strip()
+        assert line and said == [line]
+        if state == "unverified":
+            # nothing else is changed (a regression that runs off also
+            # prints no Wald limits of its baseline)
+            after.remove(line)
+            assert after == before
+
+
+@pytest.mark.parametrize(
+    "exists, said, not_said",
+    [
+        (False, "none finite -- ", "not known"),
+        (None, "whether other parameters are better is not known", "finite"),
+        (True, "there is a best answer elsewhere", "not known"),
+    ],
+)
+def test_a_fit_that_ran_off_prints_what_is_known(exists, said, not_said):
+    # It said "none finite" of them all.
+    x, z = [2.1, 3.4, 1.7, 6.0, 4.4, 8.3], [0, 1, 0, 1, 0, 1]
+    for model in (sp.Weibull.fit(x), sp.WeibullPH.fit(x, Z=z)):
+        model.maximum = "no finite maximum"
+        model._saved_existence = (exists, "")
+        assert model.maximum_exists is exists
+        (line,) = [
+            row for row in repr(model).splitlines() if "Maximum  " in row
+        ]
+        assert said in line and not_said not in line
+
+
+def test_a_fit_that_runs_off_by_itself_prints_what_is_known():
+    # (a fit like this one can have a better answer that is no run-off)
+    x, tr = [2.4, 9.8, 8.3, 4.2, 3.8, 2.0, 2.9], [3, 10, 9, 5, 4, 3, 6]
+    z, n = [0, 1, 1, 1, 0, 0, 1], [1, 3, 1, 1, 1, 3, 3]
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = sp.WeibullAH.fit(x, Z=z, tr=tr, n=n)
+    assert model.maximum == "no finite maximum"
+    assert model.maximum_exists is None
+    assert "Maximum             : none found -- " in repr(model)
 
 
 def test_censoring_flag_refusal_names_interval_censoring():

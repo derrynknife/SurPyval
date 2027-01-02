@@ -76,6 +76,13 @@ def _log_expm1(H: npt.NDArray) -> npt.NDArray:
         )
 
 
+def _log_odds_at(log_H: npt.NDArray) -> npt.NDArray:
+    """``log(e^H - 1)`` from ``log H``, which it is where ``H`` is below the
+    normal range of a double."""
+    H = np.exp(log_H)
+    return np.where(H < np.finfo(float).tiny, log_H, _log_expm1(H))
+
+
 def _probit_at(H: npt.NDArray) -> npt.NDArray:
     """The standard normal quantile of ``F = 1 - e^-H``, from the side
     where the probability is below one half."""
@@ -97,11 +104,11 @@ def _gumbel(log_H: npt.NDArray, mu: float, sigma: float) -> npt.NDArray:
 
 
 def _loglogistic(log_H: npt.NDArray, alpha: float, beta: float) -> npt.NDArray:
-    return alpha * np.exp(_log_expm1(np.exp(log_H)) / beta)
+    return alpha * np.exp(_log_odds_at(log_H) / beta)
 
 
 def _logistic(log_H: npt.NDArray, mu: float, sigma: float) -> npt.NDArray:
-    return mu + sigma * _log_expm1(np.exp(log_H))
+    return mu + sigma * _log_odds_at(log_H)
 
 
 def _normal(log_H: npt.NDArray, mu: float, sigma: float) -> npt.NDArray:

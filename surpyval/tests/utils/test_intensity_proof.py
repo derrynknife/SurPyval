@@ -339,8 +339,9 @@ def test_covariates_that_change_with_time_are_proven(name):
 
 @pytest.mark.parametrize("name", PROCESSES)
 def test_the_fits_say_so_and_warn_of_nothing(name):
-    """Late starts too; events counted over intervals, and items that are in
-    the data because they failed, have no proof."""
+    """Late starts too, and events counted over intervals (by the ceiling
+    over every shape, ``_growth_proof``); items that are in the data because
+    they failed have no proof."""
     rng = np.random.default_rng([20261225, 94, list(PROCESSES).index(name)])
     dist = PROCESSES[name]
     for late in (False, True):
@@ -356,7 +357,8 @@ def test_the_fits_say_so_and_warn_of_nothing(name):
     counted = dist.fit(
         windows, i=[1] * 3 + [2] * 2, c=[2] * 5, n=[2, 3, 5, 1, 4]
     )
-    assert (counted.maximum, counted.maximum_gap) == ("not proven", None)
+    assert counted.maximum == "verified"
+    assert 0 <= counted.maximum_gap <= PROVEN_WITHIN
     x, i = rows["x"], rows["i"]
     chosen = dist.fit(x, i=i, c=rows["c"], tr=np.full(len(x), 80.0))
     assert (chosen.maximum, chosen.maximum_gap) == ("not proven", None)

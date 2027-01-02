@@ -37,9 +37,10 @@ def _fit(dist, x, c=None, **options):
 
 
 def _first_valley(dist, x, c=None, **options):
-    """The fit without the look for a lower valley."""
+    """The fit without the looks for a lower valley."""
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(mse, "deeper_start", lambda *args: None)
+        patch.setattr(mse, "least_squares_ceiling", lambda *args: None)
         return _fit(dist, x, c, **options)
 
 
@@ -138,13 +139,13 @@ def test_no_law_of_a_dense_grid_is_below_the_fit(family):
         ),
         # An offset
         (
-            "Weibull",
+            "LogNormal",
             [3, 4, 5, 19],
             None,
             dict(offset=True),
             0.01550,
-            0.00732,
-            [2.585, 0.4472],
+            0.00597,
+            [0.2996, 1.968],
         ),
     ],
 )
@@ -158,6 +159,17 @@ def test_a_lower_valley_is_found(
     assert model.res.fun == pytest.approx(squares, abs=2e-5)
     if params is not None:
         assert model.params == pytest.approx(params, rel=2e-3)
+
+
+def test_a_weibull_with_an_offset_has_no_poor_valley_to_leave():
+    """Every offset, scale and shape is looked at: the search for a lower
+    valley is not needed for the lower one."""
+    first = _first_valley(sp.Weibull, [3, 4, 5, 19], None, offset=True)
+    model = _fit(sp.Weibull, [3, 4, 5, 19], None, offset=True)
+    assert model.maximum_check().status == "proven"
+    for one in (first, model):
+        assert one.res.fun == pytest.approx(0.00732, abs=2e-5)
+        assert one.params == pytest.approx([2.585, 0.4472], rel=2e-3)
 
 
 def test_an_ordinary_fit_is_not_touched():

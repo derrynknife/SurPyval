@@ -2,11 +2,11 @@ from __future__ import annotations
 
 from typing import Any
 
-import autograd.numpy as np
 import numpy.typing as npt
 from autograd.scipy.special import beta as abeta
 from autograd.scipy.special import expit
 
+import surpyval.utils.boxed_numpy as np
 from surpyval.univariate.parametric.fitters.mpp import starting_point
 from surpyval.univariate.parametric.parametric_fitter import (
     Boxable,
@@ -79,7 +79,10 @@ class Logistic_(OptimisedFitMixin, ParametricFitter):
         self, data: SurpyvalData, offset: bool = False
     ) -> npt.NDArray:
         with starting_point():
-            start = self._fit_from_surpyval_data(data, how="MPP").params
+            # (named: the start of the search, whatever the plots' default)
+            start = self._fit_from_surpyval_data(
+                data, how="MPP", heuristic="Nelson-Aalen"
+            ).params
         return np.asarray(start, dtype=float)
 
     def sf(self, x: Numeric, mu: Boxable, sigma: Boxable) -> Boxable:

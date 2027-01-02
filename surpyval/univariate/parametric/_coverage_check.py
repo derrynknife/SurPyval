@@ -904,9 +904,12 @@ def _replicate(
                 try:
                     out = bound_of(refit, **call)
                     lower, upper = _ends(out, kwargs["bound"], size)
+                    fitted_by = getattr(refit, "method", None) or getattr(
+                        refit, "how", "MLE"
+                    )
                     status = (
                         "unverified"
-                        if getattr(refit, "method", "MLE") == "MLE"
+                        if fitted_by == "MLE"
                         and getattr(refit, "maximum", "verified")
                         not in AT_A_MAXIMUM
                         else "ok"

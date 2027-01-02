@@ -14,17 +14,17 @@ of a function evaluated at the covariates asked for (#583). ``cb_lr`` and
 from __future__ import annotations
 
 import warnings
-from collections.abc import Callable
+from collections.abc import Callable, Generator
 from functools import partial, wraps
 from itertools import product
 from typing import TYPE_CHECKING, Any, cast
 
-import autograd.numpy as np
 import numpy as onp
 import numpy.typing as npt
 from scipy.optimize import brentq
 from scipy.special import expit
 
+import surpyval.utils.boxed_numpy as np
 from surpyval._likelihood_ratio.check import (
     found_so_far,
     note,
@@ -40,6 +40,7 @@ from surpyval._likelihood_ratio.search import (
     critical_value,
     signed_side,
 )
+from surpyval.univariate._direct_lr import Direct, filled, for_regression
 from surpyval.univariate._lr_one_half import EstimateAtOneHalf
 from surpyval.univariate._lr_outline import (
     SHORT,
@@ -476,6 +477,22 @@ def _power_of_2(size: float) -> float:
     return float(np.ldexp(1.0, int(np.frexp(size)[1]) - 1))
 
 
+class FamilyLimits:
+    """A family's limits at the edges of its parameters' space, as the
+    searches read them (``LikelihoodProblem.limit_nlls``, set as a region's
+    family, ``dist``): the negative
+    log-likelihood at each, by the side ``(idx, direction)`` of a
+    parameter's interval that runs to it."""
+
+    def __init__(self, nlls: dict[tuple[int, float], float]) -> None:
+        self.nlls = nlls
+
+    def _lr_limit_nlls(
+        self, neg_ll: Any, params: Any, data: Any = None
+    ) -> dict:
+        return dict(self.nlls)
+
+
 class StableHalfLimit:
     """The limit of an inverse Gaussian frailty's likelihood as its
     variance ``theta`` grows, for the likelihood-ratio searches
@@ -589,6 +606,35 @@ class RegressionProblem(RegionProblem):
 
     region: RegressionLikelihoodRatio
 
+    def gives_many(self) -> bool:
+        return self._many() is not None
+
+    def neg_ll_many(self, thetas: npt.NDArray) -> list[float | None]:
+        many = self._many()
+        return super().neg_ll_many(thetas) if many is None else many(thetas)
+
+    def _many(self) -> Callable[..., Any] | None:
+        """The fitter's likelihood at many parameter vectors together
+        (``_many_at_once.neg_ll_many``), kept for the region's data."""
+        data = self.region.surv_data
+        if self._many_kept is None or self._many_kept[0] is not data:
+            from ._many_at_once import neg_ll_many
+
+            self._many_kept = (
+                data,
+                neg_ll_many(self.region.fitted.model, data),
+            )
+        return self._many_kept[1]
+
+    #: ``(data, what _many gives for them)``
+    _many_kept: tuple[Any, Callable[..., Any] | None] | None = None
+
+    def mp_neg_ll(self) -> Callable[[list], Any] | None:
+        """The fitter's likelihood at 50 digits of the region's data, where it
+        gives one (``fitter._lr_mp_neg_ll``)."""
+        find = getattr(self.region.fitted.model, "_lr_mp_neg_ll", None)
+        return None if find is None else find(self.region.surv_data)
+
     def support(self) -> Callable[[npt.NDArray], npt.NDArray] | None:
         """An additive hazards model's support at the observed points
         (#828): ``H`` at every one, and ``h`` at the times and bounds,
@@ -650,6 +696,11 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
 
         names = list(model.parameter_names)
         held = model._held()
+        ends = [i for i, nm in enumerate(names) if nm in model._on_an_end()]
+        if ends:
+            # A share of 1 is at infinity on the search's scale: from beside it
+            params = np.array(params, dtype=float)
+            params[ends] = 1.0 - 1e-9
         super().__init__(
             self._regression_neg_ll,
             params,
@@ -668,6 +719,14 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
         self.dist = model.distribution
         # The calls of ``path_band`` so far (each keeps its bounds apart)
         self._path_calls = 0
+
+    def solved(self) -> Direct | None:
+        """What solves this model's bounds directly
+        (``surpyval.univariate._direct_lr``), kept; ``None`` where they are
+        left to the searches."""
+        if "_solved_kept" not in self.__dict__:
+            self.__dict__["_solved_kept"] = for_regression(self)
+        return self.__dict__["_solved_kept"]
 
     def _lr_truncated(self) -> bool:
         """Whether an observation could only be seen in a window that cuts
@@ -1666,6 +1725,16 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
                 return float(np.log(t - lower_edge))
             return t
 
+        climb = _climb_of(model) if rising and closed is None else None
+
+        def psi_many(i: int, thetas: npt.NDArray) -> list[float | None]:
+            if climb is None or patience < np.inf:
+                # (each look is counted against ``patience``)
+                return [None] * len(thetas)
+            return climb(rows[i : i + 1], thetas, target[i], t_hat[i])
+
+        psi_of.many = psi_many  # type: ignore[attr-defined]
+
         if logged:
             ends = (_LN_TINY, _LN_MAX)
 
@@ -2163,6 +2232,10 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
                 return shown
         return self._walked_side(idx, crit, direction)
 
+    #: The critical value that the walk under way goes to, for a family's own
+    #: starts (``_lr_profile_starts``)
+    _lr_walked_to: float = np.inf
+
     def _walked_side(self, idx: int, crit: float, direction: Any) -> float:
         """``_lr_param_side`` by the walk alone."""
         key = self._lr_key(idx, crit, direction)
@@ -2190,6 +2263,7 @@ class RegressionLikelihoodRatio(LikelihoodRegion):
                 return end
         value = None
         far = self._far_from_the_means(crit)
+        self._lr_walked_to = crit
         if not far:
             value = super()._lr_param_side(idx, crit, direction)
             if key not in self.__dict__.get("_lr_open", {}):
@@ -2579,6 +2653,79 @@ def _invert_H(
     return crossing.solve(s0, H0, h0, *bracket)
 
 
+def _climb_together(
+    hazards: Callable[[npt.NDArray, npt.NDArray], tuple],
+    size: int,
+    target: float,
+    start: float,
+    lower_edge: float,
+) -> list[float | None]:
+    """``_invert_H`` of ``size`` models whose ``H`` never falls, each taken
+    through the steps it takes alone (``_HCrossing.climbing``) with their
+    ``H`` and ``h`` asked for together: ``hazards(t, which)`` gives those of
+    the models ``which`` at a time each. ``None`` for a model whose climb
+    gives way to a search of another kind, which is taken alone."""
+
+    def elsewhere(t: npt.NDArray) -> Any:
+        raise AssertionError("the hazards are asked for together")
+
+    crossing = _HCrossing(elsewhere, elsewhere, target, lower_edge)
+    found: list[float | None] = [None] * size
+    at = dict.fromkeys(range(size), crossing.s_of(start))
+    climbs: dict[int, Generator[float, tuple[float, float], float]] = {}
+    while at:
+        t = np.array([crossing.t_of(s) for s in at.values()])
+        H, h = hazards(t, np.array(list(at)))
+        for i, H_i, h_i in zip(list(at), H.tolist(), h.tolist()):
+            s = at.pop(i)
+            try:
+                if i not in climbs:
+                    if np.isnan(H_i) or np.isnan(h_i):
+                        found[i] = np.nan
+                        continue
+                    climbs[i] = crossing.climbing(s, H_i, h_i)
+                    at[i] = next(climbs[i])
+                else:
+                    at[i] = climbs[i].send((H_i, h_i))
+            except StopIteration as end:
+                if not np.isnan(end.value):
+                    # (past the doubles there is no quantile)
+                    here = np.isfinite(end.value)
+                    found[i] = end.value if here else np.nan
+    return found
+
+
+def _climb_of(model: Any) -> Callable[..., list[float | None]] | None:
+    """The quantile of ``model`` on the scale of its searches (the log above
+    the start of the support, or the time itself) at many parameter vectors
+    together, ``f(Z, thetas, target, start)`` (``_climb_together``); ``None``
+    where its hazards are not to be had so (``_many_at_once``)."""
+    from ._many_at_once import hazards_many
+
+    together = hazards_many(model)
+    if together is None:
+        return None
+    lower_edge = float(model.support[0])
+
+    def climb(
+        Z: npt.NDArray, thetas: npt.NDArray, target: Any, start: Any
+    ) -> list[float | None]:
+        times = _climb_together(
+            together(Z, thetas),
+            len(thetas),
+            float(target),
+            float(start),
+            lower_edge,
+        )
+        if not np.isfinite(lower_edge):
+            return times
+        return [
+            None if t is None else float(np.log(t - lower_edge)) for t in times
+        ]
+
+    return climb
+
+
 class _HCrossing:
     """Where a cumulative hazard ``H`` (hazard ``h``) rises through
     ``target``, in ``s = log(t - lower_edge)``, or ``t`` itself for a
@@ -2656,6 +2803,18 @@ class _HCrossing:
         side gives way to the midpoint of the two, or, with none known
         there, to a step out twice the one before; so does every second
         step after the 20th."""
+        steps = self.climbing(s, H_s, h_s)
+        try:
+            s = next(steps)
+            while True:
+                s = steps.send(self.at(s))
+        except StopIteration as end:
+            return end.value
+
+    def climbing(
+        self, s: float, H_s: float, h_s: float
+    ) -> Generator[float, tuple[float, float], float]:
+        """``climb``, as the points it asks for ``H`` and ``h`` at."""
         a, b = -np.inf, np.inf
         out = 1.0 if self.logged else (abs(s) if s != 0.0 else 1.0)
         for i in range(200):
@@ -2682,7 +2841,7 @@ class _HCrossing:
                     nxt = s + (out if np.isinf(b) else -out)
                     out *= 2.0
             s = nxt
-            H_s, h_s = self.at(s)
+            H_s, h_s = yield s
         return np.nan
 
     def seek(
@@ -2944,6 +3103,18 @@ def param_cb_lr(
     coefficient = name in list(model.parameter_names)[model.k_dist :]
     centred = model._is_additive() and coefficient
     search = lr_search(model, reported=not centred)
+    level, side = signed_side(alpha_ci, bound)
+    want = (side in ("two-sided", "lower"), side in ("two-sided", "upper"))
+    crit = critical_value(level, side)
+
+    def solved(direct: Direct) -> tuple[npt.NDArray, npt.NDArray] | None:
+        ends = direct.parameter(name, crit, want)
+        return ends and (np.array([ends[0]]), np.array([ends[1]]))
+
+    lower, upper, left = filled(search.solved, crit, want, 1, solved)
+    if not left.any():
+        ends = np.concatenate([lower, upper])
+        return ends[list(want)]
     with search._lr_reporting():
         found = profile_bounds(search, name, alpha_ci, bound, model.fixed)
     if coefficient:
@@ -2996,6 +3167,17 @@ def cb_lr(
     inside = np.flatnonzero(searched)
     failed: list[float] = []
     unsettled: list[float] = []
+    if inside.size and on in ("sf", "ff", "Hf"):
+        lower[inside], upper[inside], left = filled(
+            search.solved,
+            crit,
+            want,
+            inside.size,
+            lambda direct: direct.band(
+                t[inside], rows[inside], on, crit, want
+            ),
+        )
+        inside = inside[left]
     if inside.size:
         with search._lr_asked_for(f" on {on}", asked_alpha, asked):
             lo, hi, bad, unsure = search.band(
@@ -3130,6 +3312,17 @@ def quantile_cb_lr(
     unsettled: list[int] = []
     shown: list[int] = []
     inside = np.flatnonzero(~flat)
+    if inside.size:
+        lower[inside], upper[inside], left = filled(
+            search.solved,
+            crit,
+            want,
+            inside.size,
+            lambda direct: direct.quantiles(
+                p[inside], rows_c[inside], crit, want
+            ),
+        )
+        inside = inside[left]
     if inside.size:
         where = f" on qf at p = {sorted(set(p[inside].tolist()))}"
         with search._lr_asked_for(where, asked_alpha, asked):

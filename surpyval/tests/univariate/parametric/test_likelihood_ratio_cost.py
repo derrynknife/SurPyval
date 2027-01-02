@@ -148,6 +148,7 @@ def test_a_band_takes_fewer_evaluations(monkeypatch):
     assert len(calls) < 8000
 
 
+@pytest.mark.usefixtures("searched_for")
 def test_a_likelihood_is_evaluated_once_per_point(monkeypatch):
     # The searches ask for the same point again (SLSQP's function and
     # gradient calls, a search's result checked after it): a quarter of
@@ -265,6 +266,7 @@ def test_587_a_band_time_takes_a_quarter_of_the_evaluations(monkeypatch):
     assert per_time < 400
 
 
+@pytest.mark.usefixtures("searched_for")
 def test_587_the_region_is_found_once_per_level(monkeypatch):
     # Every band, quantile and mean bound at a level searches the same
     # likelihood region; it was traced again for each call.
@@ -475,6 +477,7 @@ def _profile_calls(model, call, monkeypatch):
     return len(calls), out
 
 
+@pytest.mark.usefixtures("searched_for")
 def test_walks_at_two_levels_share_their_steps(monkeypatch):
     # A walk out to a parameter's bound takes the same steps at every
     # level, from the same path, until it brackets its crossing: the 99%
@@ -896,6 +899,7 @@ def _counted_call(make, alpha, bound, monkeypatch):
     return out, asked
 
 
+@pytest.mark.usefixtures("searched_for")
 @pytest.mark.parametrize("fixture", sorted(_FIXTURES))
 def test_each_level_searches_within_its_budget(fixture, monkeypatch):
     kinds = ("nll", "grad", "full", "rows")

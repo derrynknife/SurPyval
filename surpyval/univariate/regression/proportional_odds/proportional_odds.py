@@ -69,12 +69,13 @@ Journal of the American Statistical Association 95, 449-465.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from copy import copy
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import numpy.typing as npt
-from scipy.linalg import LinAlgError, solveh_banded
+from scipy.linalg import LinAlgError
 from scipy.special import expit
 from scipy.stats import norm
 
@@ -104,6 +105,7 @@ from surpyval.utils.no_bayes import NO_FINITE_BASELINE, refuses_fit_bayes
 from surpyval.utils.no_maximum import (
     maximum_entry,
     reached,
+    restored_gap,
     restored_maximum,
     warn_no_maximum,
     warn_unverified,
@@ -133,6 +135,7 @@ from .._aliasing import (
     expand,
     warn_aliased,
 )
+from .._baseline_exists import odds_exist
 from .._baseline_runoff import curve_rows
 from .._concordance import ConcordanceMixin
 from .._fit_skeleton import (
@@ -141,7 +144,7 @@ from .._fit_skeleton import (
     covariate_center,
 )
 from .._no_maximum import PENALISE_IT
-from .._penalised import PenalisedModelMixin
+from .._penalised import PenalisedModelMixin, curves_at_a_peak
 from .._prediction import (
     ConditionalSurvivalMixin,
     paired_probabilities,
@@ -175,6 +178,7 @@ from ..semi_parametric_regression_model import (
     SemiParametricRegressionModel,
     hazard_steps,
 )
+from ._proof import shortfall, solve_tridiagonal
 
 if TYPE_CHECKING:
     import pandas as pd
@@ -224,6 +228,7 @@ class _POLikelihood:
         K_x = np.searchsorted(self.t, x, side="right")
         K_tl = np.searchsorted(self.t, tl, side="right")
         entered = K_tl > 0
+        self.entered = entered
         # A row with no event time in its window (tl, x] has terms that
         # cancel: the likelihood does not depend on it.
         self.informative = K_x > K_tl
@@ -306,7 +311,7 @@ class _POLikelihood:
         y = rhs / (g[:, None] if rhs.ndim == 2 else g)
         # U^-1 y: y[k] - y[k + 1].
         y = y - np.concatenate([y[1:], np.zeros_like(y[:1])])
-        z = solveh_banded(ab, y, check_finite=False)
+        z = solve_tridiagonal(ab, y)
         # U^-T z: z[k] - z[k - 1].
         z = z - np.concatenate([np.zeros_like(z[:1]), z[:-1]])
         return z / (g[:, None] if rhs.ndim == 2 else g)
@@ -392,6 +397,40 @@ def _inner(
         der = lik.derivatives(u, gamma)
         lam_prev = lam if (newton and t == 1.0) else np.inf
     return u, der
+
+
+#: The furthest that a unit's log odds move in a step of :func:`_walked`, and
+#: the most steps that it takes.
+_STRIDE, _MOST_STEPS = 2.0, 60
+
+#: How far the likelihood of a penalised search may be below that of the best
+#: baseline at its answer (relative, or absolute below 1), and the most
+#: searches that go on from the better baseline.
+_SHORT, _MOST_SEARCHES = 1e-6, 3
+
+
+def _walked(
+    lik: _POLikelihood,
+    before: npt.NDArray,
+    gamma: npt.NDArray,
+    u: npt.NDArray,
+    tol: float,
+) -> tuple[npt.NDArray, dict]:
+    """:func:`_inner` at ``gamma``, from the baseline ``u`` that is the best
+    at ``before``. From coefficients that are far away Newton's method can
+    end at a baseline that is not the best: it is led there by the best ones
+    of the points between."""
+    moved = float(np.max(np.abs(lik.Zt @ (gamma - before)), initial=0.0))
+    steps = 1
+    if np.isfinite(moved) and moved > _STRIDE:
+        steps = min(int(np.ceil(moved / _STRIDE)), _MOST_STEPS)
+    for k in range(1, steps):
+        between = before + (k / steps) * (gamma - before)
+        on_the_way, _ = _inner(lik, between, u, tol)
+        if not np.all(np.isfinite(on_the_way)):
+            break
+        u = on_the_way
+    return _inner(lik, gamma, u, tol)
 
 
 def _profile_fit(
@@ -632,6 +671,9 @@ class ProportionalOddsModel(
     #: (``surpyval.utils.no_maximum``), as its warnings say; ``"unknown"``
     #: for a model restored from a dict saved without it.
     maximum: str = "unknown"
+    #: The most that the log-likelihood can be below its maximum, where that
+    #: is proven (``maximum`` is ``"verified"``); ``None`` otherwise.
+    maximum_gap: float | None = None
     #: The rows fitted, ``{"x", "c", "n", "Z", "tl"}``, for
     #: ``concordance`` and the printout; not saved.
     _fit_data: dict | None = None
@@ -1039,6 +1081,7 @@ class ProportionalOddsModel(
         "_data_summary",
         "n_iter",
         "maximum",
+        "maximum_gap",
     )
 
     def with_params(self, params: npt.ArrayLike) -> ProportionalOddsModel:
@@ -1599,7 +1642,7 @@ class ProportionalOddsModel(
             "_neg_ll": float(getattr(self, "_neg_ll", np.nan)),
             "ic_n": float(self._ic_sample_size()),
             "n_iter": int(self.n_iter),
-            **maximum_entry(self.maximum),
+            **maximum_entry(self.maximum, self.maximum_gap),
         }
         if np.any(self._center()):
             out["center"] = self._center().tolist()
@@ -1648,6 +1691,7 @@ class ProportionalOddsModel(
         out._ic_n = cls._restored_ic_n(model_dict)
         out.n_iter = int(model_dict.get("n_iter", 0))
         out.maximum = restored_maximum(model_dict)
+        out.maximum_gap = restored_gap(model_dict)
         out._data_summary = model_dict.get("data_summary")
         out._restore_penalty(model_dict)
         restore_covariate_meta(out, model_dict)
@@ -1807,9 +1851,33 @@ class ProportionalOdds_(FitterRepr):
                 gamma, u, der, S, converged, n_iter = _profile_fit(
                     lik, u, gamma, tol, _OUTER_MAX_ITER
                 )
-        maximum = reached(True)
-        if kept.size:
-            maximum = _check_maximum(S, scale[kept], kept, converged, n_iter)
+        gap = shortfall(lik, u, gamma)
+        maximum = reached(True, proven=gap is not None)
+        if kept.size and gap is None:
+            unit = np.sqrt(scale[kept] * float(n.sum() / lik.d.sum()))
+            deviation = unit / np.sqrt(n.sum())
+
+            def rise(step: npt.NDArray) -> float:
+                # (of minus the profile likelihood per row)
+                with np.errstate(all="ignore"):
+                    there = _inner(lik, gamma + step / deviation, u, inner_tol)
+                value = float(der["value"]) - float(there[1]["value"])
+                return value / float(n.sum())
+
+            maximum = _check_maximum(
+                S,
+                scale[kept],
+                kept,
+                converged,
+                n_iter,
+                curves_at_a_peak(
+                    S / np.outer(unit, unit),
+                    der["grad_gamma"] / (unit * np.sqrt(n.sum())),
+                    np.ones(kept.size, dtype=bool),
+                    rise=rise,
+                ),
+                lambda: odds_exist(x, c, n, tl, Z[:, kept]) is True,
+            )
 
         cov_k = _inverse_information(S)
         with np.errstate(invalid="ignore", divide="ignore"):
@@ -1839,6 +1907,7 @@ class ProportionalOdds_(FitterRepr):
         model.log_likelihood = float(der["value"])
         model.n_iter = int(n_iter)
         model.maximum = maximum
+        model.maximum_gap = gap
         if maximum == "no finite maximum":
             off = kept[_collapsed(S, scale[kept])]
             model._ran_off = frozenset(int(j) for j in off)
@@ -1950,6 +2019,7 @@ class ProportionalOdds_(FitterRepr):
         array([ 0.209,  0.038, -0.06 ,  0.215,  0.219,  0.   , -0.079])
         """
         from .._penalised import (
+            PenalisedFit,
             PenalisedObjective,
             penalised_fit,
             refuse_weights,
@@ -1966,22 +2036,36 @@ class ProportionalOdds_(FitterRepr):
         Zc = Z - mean
         inner_tol = min(tol, 1e-10) * 1e-2
 
-        baseline: list[dict[str, Any]] = []
+        baseline: list[Callable] = []
+        # where the search starts, and the baseline there
+        begin = [(np.zeros(p), _POLikelihood(x, c, n, tl, Zc).start(x, n, tl))]
 
         def build(scale: npt.NDArray, N: float) -> PenalisedObjective:
             # The profile likelihood of the covariates divided by their
             # scale, over N; each baseline solved from the last one.
             lik = _POLikelihood(x, c, n, tl, Zc / scale)
-            last: dict[str, Any] = {"u": lik.start(x, n, tl), "b": None}
-            baseline.append(last)
+            last: dict[str, Any] = {"b": None}
+            # The baselines at the points whose curvature was asked for, the
+            # answer among them, and at the last point: after a look far away
+            # the search goes on from the nearest, not from where it looked
+            marks = list(begin)
+            recent = list(marks)
+
+            def nearest(b: npt.NDArray) -> npt.NDArray:
+                away = [np.max(np.abs(b - at)) for at, _ in marks]
+                if np.max(np.abs(b - recent[0][0])) <= max(1.0, min(away)):
+                    return recent[0][1]
+                return marks[int(np.argmin(away))][1]
+
+            baseline.append(nearest)
 
             def solved(b: npt.NDArray) -> dict:
                 b = np.asarray(b, dtype=float)
                 if last["b"] is None or not np.array_equal(b, last["b"]):
                     with np.errstate(all="ignore"):
-                        u, der = _inner(lik, -b, last["u"], inner_tol)
+                        u, der = _inner(lik, -b, nearest(b), inner_tol)
                     if np.all(np.isfinite(u)):
-                        last["u"] = u
+                        recent[0] = (b.copy(), u)
                     last.update(b=b.copy(), der=der, S=None)
                 return last
 
@@ -1989,6 +2073,8 @@ class ProportionalOdds_(FitterRepr):
                 state = solved(b)
                 if state["S"] is None:
                     state["S"] = _safe_schur(lik, state["der"])
+                    if np.array_equal(recent[0][0], state["b"]):
+                        marks.append(recent[0])
                 return state["S"] / N
 
             # The coefficients are beta = -gamma: the gradient of -pl/N in
@@ -1999,25 +2085,64 @@ class ProportionalOdds_(FitterRepr):
                 lambda b: -float(solved(b)["der"]["value"]) / N,
                 lambda b: np.asarray(solved(b)["der"]["grad_gamma"]) / N,
                 hessian,
-                np.zeros(p),
+                begin[0][0],
             )
 
-        fit = penalised_fit(
-            build, Z, n, np.arange(p), penalizer, l1_ratio, standardise, tol
-        )
+        lik = _POLikelihood(x, c, n, tl, Zc)
+        usual = begin[0][1]
+
+        def search() -> tuple[PenalisedFit, npt.NDArray, dict, float]:
+            # The fit, the best baseline at its coefficients with its
+            # derivatives, and how much higher it is than the search's own
+            fit = penalised_fit(
+                build,
+                Z,
+                n,
+                np.arange(p),
+                penalizer,
+                l1_ratio,
+                standardise,
+                tol,
+            )
+            at = -fit.coefficients
+            beside = baseline[-1](np.asarray(fit.result.x, dtype=float))
+            with np.errstate(all="ignore"):
+                # Far out the usual start can end short of the best one:
+                # that of the search, or one led there from coefficients of 0
+                near = _inner(lik, at, beside, inner_tol)
+                u, der = _inner(lik, at, usual, inner_tol)
+                for found in (
+                    near,
+                    _walked(lik, np.zeros(p), at, usual, inner_tol),
+                ):
+                    value = float(np.nan_to_num(der["value"], nan=-np.inf))
+                    slack = 1e-9 * max(1.0, abs(value))
+                    if found[1]["value"] > value + slack:
+                        u, der = found
+            return fit, u, der, float(der["value"] - near[1]["value"])
+
+        def agree(short: float, der: dict) -> bool:
+            # (false where either is not a number)
+            return short <= _SHORT * max(1.0, abs(float(der["value"])))
+
+        fit, u, der, short = search()
+        for _ in range(_MOST_SEARCHES):
+            if agree(short, der) or not np.all(np.isfinite(u)):
+                break
+            # The search ran on a baseline that is not the best, and what it
+            # found is no peak of the profile: it goes on from the best one
+            begin[0] = (np.array(fit.result.x, dtype=float), u)
+            true = fit.result.fun - short / fit.N
+            again = search()
+            if not again[0].result.fun - max(again[3], 0.0) / fit.N <= true:
+                break
+            fit, u, der, short = again
         res = fit.result
+        if not agree(short, der):
+            res = res._replace(verified=False)
         if not res.verified:
             warn_unverified("The penalised ProportionalOdds fit")
         beta = fit.coefficients
-        lik = _POLikelihood(x, c, n, tl, Zc)
-        with np.errstate(all="ignore"):
-            u, der = _inner(lik, -beta, lik.start(x, n, tl), inner_tol)
-            # Far out the usual start can end short of the baseline that the
-            # search had, one coefficient step at a time
-            near = _inner(lik, -beta, baseline[-1]["u"], inner_tol)
-            value = float(np.nan_to_num(der["value"], nan=-np.inf))
-            if near[1]["value"] > value + 1e-9 * max(1.0, abs(value)):
-                u, der = near
         times, g0, d, model_center = _placed_baseline(
             x, lik, u, -beta, mean, Z, center
         )
@@ -2203,6 +2328,8 @@ def _check_maximum(
     kept: npt.NDArray,
     converged: bool,
     n_iter: int,
+    curved: bool,
+    exists: Callable[[], bool] = lambda: False,
 ) -> str:
     """One warning when the profile likelihood has no finite maximum or
     the iteration did not converge, and the model's ``maximum``: ``"no
@@ -2219,9 +2346,13 @@ def _check_maximum(
     coefficient whose profile information ``S`` has fallen below ``1e-8``
     of ``scale``, the number of events times the covariate's variance (of
     the order of the information about it, which on an ordinary fit is a
-    fraction of that), is taken to have run away."""
+    fraction of that), is taken to have run away, unless ``exists``, asked
+    then, proves from the data that there is a maximum. Coefficients that run
+    away together can each keep their information: the iteration then ends
+    where the likelihood is level to rounding, which is no maximum either
+    (``curved`` false, :func:`~.._penalised.curves_at_a_peak`)."""
     collapsed = _collapsed(S, scale)
-    if collapsed.size:
+    if collapsed.size and not exists():
         warn_no_maximum(
             "the profile likelihood keeps increasing as coefficient(s) {} "
             "of Z grow without bound, so the estimate is infinite (the "
@@ -2238,6 +2369,17 @@ def _check_maximum(
             "the profile likelihood's Newton-Raphson iteration stopped after "
             "{} step(s) without reaching its tolerance".format(n_iter),
             "check the covariates for extreme values, or rescale them",
+        )
+        return "unverified"
+    if not curved:
+        warn_unverified(
+            "The ProportionalOdds fit",
+            "the profile likelihood is level where the search stopped, as "
+            "where coefficients run away together, or two covariates are "
+            "nearly the same",
+            "check whether a combination of the covariates separates the "
+            "events from the survivors, or hardly varies, or fit with a "
+            "penalty (penalizer=0.1)",
         )
         return "unverified"
     return reached(True)

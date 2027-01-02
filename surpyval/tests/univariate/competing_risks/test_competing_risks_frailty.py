@@ -8,6 +8,7 @@ simulated from a known truth. Every seed, size and tolerance was fixed
 before the result was seen.
 """
 
+import itertools
 import warnings
 
 import numpy as np
@@ -142,7 +143,7 @@ def test_the_likelihood_is_the_integral_over_the_frailty(
 ):
     rows = data if selects is None else entered
     model = CompetingRisksFrailty.fit(**rows, entry_selects=selects)
-    assert model.maximum == "not proven"
+    assert model.maximum == ("not proven" if selects else "verified")
     np.testing.assert_allclose(
         model.neg_ll(), _by_integration(model.params, rows, selects), rtol=1e-9
     )
@@ -371,7 +372,8 @@ def test_every_baseline(data, dist):
     model = CompetingRisksFrailty.fit(
         **data, distribution={"wear": Weibull, "damage": dist}
     )
-    assert model.maximum == "not proven"
+    proven = dist in (Weibull, Exponential)
+    assert model.maximum == ("verified" if proven else "not proven")
     for of in ({}, {"frailty": 0.6}):
         for k in model.causes:
             area = sum(
@@ -812,6 +814,505 @@ def test_a_likelihood_region_with_no_end():
     with pytest.warns(UserWarning, match="has no end"):
         least = model.cb(late, [0], on="ff", **of)[0]
     np.testing.assert_allclose(least, 0.5, rtol=1e-3)
+
+
+def test_a_scale_stops_at_the_limit_of_hazards_without_bound(monkeypatch):
+    """At 99% (99.5% one-sided) the likelihood's limit is inside the region,
+    and the lower end of a baseline's scale is 0: the walk to it ends once it
+    is level with the limit. It was followed on to scales whose hazards no
+    double holds, in 111,000 likelihoods. At 95% the profile crosses before
+    the limit, at the same place whether the searches know it or not."""
+    rows = _all_late()
+    model = CompetingRisksFrailty.fit(**rows)
+    name = model.parameter_names[0]
+    assert name == "a: alpha"
+    crossing = model.param_cb(name, method="lr")
+    asked = []
+    plain = type(model._lik).neg_ll
+
+    def counted(self, *args):
+        asked.append(1)
+        return plain(self, *args)
+
+    monkeypatch.setattr(type(model._lik), "neg_ll", counted)
+    lower = model.param_cb(name, method="lr", alpha_ci=0.005, bound="lower")
+    assert lower == 0
+    assert len(asked) < 2000
+    monkeypatch.setattr(
+        CompetingRisksFrailty, "_limits_of_the_sides", lambda self: {}
+    )
+    alone = CompetingRisksFrailty.fit(**rows).param_cb(name, method="lr")
+    np.testing.assert_allclose(crossing, alone, rtol=1e-9)
+    assert (crossing > 0).all()
+
+
+@pytest.mark.parametrize("twice", [False, True])
+def test_an_open_end_is_warned_of_where_the_limit_does_not_show_it(twice):
+    """Of exponential baselines the likelihood's limit is inside the 99.8%
+    region (one-sided), and a rate has no upper end: shown by the limit,
+    where the searches know it. With a covariate given twice, one of its
+    coefficients held, they do not, and say that the walk only stopped."""
+    rows = _all_late()
+    if twice:
+        rows["Z"] = np.column_stack([rows["Z"], rows["Z"]])
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = CompetingRisksFrailty.fit(**rows, distribution=Exponential)
+    assert bool(model._limits_of_the_sides()) is not twice
+    with warnings.catch_warnings(record=True) as told:
+        warnings.simplefilter("always")
+        upper = model.param_cb(
+            "a: failure_rate", method="lr", alpha_ci=0.002, bound="upper"
+        )
+    assert upper == np.inf
+    said = [w for w in told if "end short of the edge" in str(w.message)]
+    assert len(said) == twice
+
+
+#: Twelve units of four groups, every one entered late (#2537)
+_LATE_TWELVE = {
+    "x": [22.7, 16.8, 35.7, 8.6, 10.6, 2.4, 2.8, 3.6, 7.1, 4.0, 2.9, 2.4],
+    "Z": [[0], [1], [1], [1], [0], [1], [1], [1], [0], [1], [0], [0]],
+    "e": list("aabababaaaba"),
+    "groups": np.repeat([1, 2, 3, 4], 3),
+    "tl": [9.3, 4.9, 9.6, 4.0, 3.2, 1.2, 0.5, 0.9, 4.4, 1.8, 0.7, 0.5],
+    "entry_selects": "groups",
+}
+
+
+@pytest.mark.parametrize("dist", [Gamma, LogNormal, LogLogistic])
+def test_an_end_not_shown_of_a_baseline_that_nothing_scales(dist):
+    """The limit that is known is that of multiples of the fit's hazards, a
+    larger family's: where it is in the region the bound is open, with a
+    warning, and the walks are not told of it."""
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = CompetingRisksFrailty.fit(**_LATE_TWELVE, distribution=dist)
+    assert not model._lik.scaled and not model._limits_of_the_sides()
+    with pytest.warns(UserWarning, match="is not shown to have an end"):
+        lower, upper = model.cb(10.0, [0], on="Hf", method="lr")
+    assert 0.5 < lower < 5.0 and upper == np.inf
+
+
+@pytest.mark.parametrize(
+    "seed, uppers",
+    [
+        # (of these two the limit of some of the groups alone is, too)
+        (0, [2.770, 3.464]),
+        (4, [4.201, 2.729]),
+        (1, None),
+        (5, None),
+    ],
+)
+def test_an_end_of_a_baseline_that_nothing_scales_is_kept(seed, uppers):
+    """The multiples of a LogLogistic's hazards, a larger family, have one in
+    the region that is found only from a large theta, and that is none of the
+    model's: it opens no end."""
+    r = np.random.default_rng(seed)
+    g = np.repeat(np.arange(8), 4)
+    Z = (g % 2).astype(float)
+    u = r.gamma(2, 0.5, 8)[g]
+    wear = r.exponential(size=32) / (u * np.exp(0.5 * Z))
+    shock = r.exponential(size=32) / (u * np.exp(-0.3 * Z))
+    x, y = 10 * wear ** (1 / 1.5), 14 * shock ** (1 / 1.2)
+    e = np.where(x < y, "a", "b").astype(object)
+    x = np.minimum(x, y)
+    late = r.uniform(size=32) < 0.5
+    late[::4] = True
+    tl = np.where(late, x * r.uniform(0.2, 0.9, 32), 0)
+    e[x > 15] = None
+    x = np.where(x > 15, np.maximum(15, tl * 1.1), x)
+    model = CompetingRisksFrailty.fit(
+        x,
+        Z[:, None],
+        e=e,
+        groups=g,
+        tl=tl,
+        entry_selects="groups",
+        distribution=LogLogistic,
+    )
+    with warnings.catch_warnings(record=True) as told:
+        warnings.simplefilter("always")
+        ends = model.cb([5.0, 5.0], [[0], [1]], on="Hf", method="lr")
+    if uppers is None:
+        # (where the search stops differs with the platform: 2.08, 1.94
+        # or 1.98 for seed 1, 2.79 to 2.87, 2.30 or 2.57 for seed 5)
+        assert ((ends[:, 1] > 1.5) & (ends[:, 1] < 4)).all()
+    else:
+        np.testing.assert_allclose(ends[:, 1], uppers, atol=2e-3)
+    assert not [w for w in told if "region at this level" in str(w.message)]
+
+
+def test_gammas_whose_hazards_grow_without_bound():
+    """A Gamma's hazard grows without bound in the shape ``1 - c / t`` past
+    an age ``c``, as beta and ``alpha = beta c`` do: with a beta of 2000 in
+    both causes such a pair has a deviance of 1.78, so that at 95% the
+    cumulative hazard has no upper end."""
+    from scipy.optimize import minimize
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = CompetingRisksFrailty.fit(**_LATE_TWELVE, distribution=Gamma)
+
+    def params(u):
+        a, b, theta = np.exp(np.clip(u[:3], -300, 300))
+        return np.array([a, 2000.0, u[3], b, 2000.0, u[4], theta])
+
+    def deviance(u):
+        with np.errstate(all="ignore"):
+            nll = model._lik.neg_ll(params(u))
+        return 2 * (nll - model.neg_ll()) if np.isfinite(nll) else 1e9
+
+    start = np.r_[np.log(600.0), np.log(600.0), 0.0, 0.0, 0.0]
+    for _ in range(3):
+        best = minimize(deviance, start, method="Nelder-Mead", tol=1e-6)
+        start = best.x
+    assert model._limit_deviance() < best.fun < 1.8
+    far = model.with_params(params(best.x))
+    assert far.Hf(10.0, [0]) > 5.0
+
+
+def _groups_apart(seed=4, late=(0, 1)):
+    """Eight groups of four, a covariate the same for all of a group, and a
+    row that entered late in each group whose covariate is in ``late``."""
+    r = np.random.default_rng(seed)
+    g = np.repeat(np.arange(8), 4)
+    Z = (g % 2).astype(float)
+    u = r.gamma(2, 0.5, 8)[g]
+    wear = r.exponential(size=32) / (u * np.exp(0.5 * Z))
+    shock = r.exponential(size=32) / (u * np.exp(-0.3 * Z))
+    x, y = 10 * wear ** (1 / 1.5), 14 * shock ** (1 / 1.2)
+    e = np.where(x < y, "a", "b").astype(object)
+    x = np.minimum(x, y)
+    entered = r.uniform(size=32) < 0.5
+    entered[::4] = True
+    tl = np.where(entered & np.isin(Z, late), x * r.uniform(0.2, 0.9, 32), 0)
+    e[x > 15] = None
+    x = np.where(x > 15, np.maximum(15, tl * 1.1), x)
+    return {
+        "x": x,
+        "Z": Z[:, None],
+        "e": e,
+        "groups": g,
+        "tl": tl,
+        "entry_selects": "groups",
+        "distribution": Exponential,
+    }
+
+
+def test_the_hazards_of_some_groups_alone_can_have_no_end():
+    """With a covariate that is the same for all of a group the hazards at 0
+    of it can grow without bound and those at 1 stay, the coefficients
+    falling as the rates grow: the cumulative hazard at 0 has no upper end,
+    and was given one of 5,849 without a word. At 1 it has one."""
+    from scipy.optimize import minimize
+
+    model = CompetingRisksFrailty.fit(**_groups_apart())
+    assert model._limit_deviance() > chi2.ppf(0.95, 1)
+    with pytest.warns(UserWarning, match="size in those groups") as said:
+        (low, up), (low_1, up_1) = model.cb(
+            [5.0, 5.0], [[0], [1]], on="Hf", method="lr"
+        )
+    assert len(said) == 1
+    assert 0 < low < 2 and up == np.inf
+    assert 0 < low_1 < model.Hf(5.0, [1]) < up_1 < 10
+
+    # A member with a hazard so large, inside the region
+    def params(u):
+        a, b, theta = np.exp(np.clip(u[:3], -300, 300))
+        return np.array(
+            [1e5, np.log(a / 1e5), 1e5 * b, np.log(a / 1e5) + u[3], theta]
+        )
+
+    def deviance(u):
+        return 2 * (model._lik.neg_ll(params(u)) - model.neg_ll())
+
+    start = np.array([np.log(0.1), 0.0, 0.0, 0.0])
+    for _ in range(3):
+        best = minimize(deviance, start, method="Nelder-Mead", tol=1e-8)
+        start = best.x
+    ways, _ = model._ways()
+    (limit,) = [
+        model._limit_on(j)
+        for j, way in enumerate(ways)
+        if (way.at(np.zeros((1, 1))) > 0).any()
+    ]
+    np.testing.assert_allclose(best.fun, limit, atol=1e-3)
+    assert limit < chi2.ppf(0.95, 1)
+    # (the population's grows as the log of the hazard)
+    assert model.with_params(params(best.x)).Hf(5.0, [0]) > 50
+
+    # The same region, of a quantile and of a rate
+    with pytest.warns(UserWarning, match="no lower bound above 0"):
+        soon = model.quantile_cb([0.5, 0.5], [[1], [0]], method="lr")
+    assert soon[0, 0] > 0 and soon[1, 0] == 0 and (soon[:, 1] > 1).all()
+    with pytest.warns(UserWarning, match="rate has no lower bound above 0"):
+        rate = model.iif_cb(
+            [5.0, 5.0], [[1], [0]], "a", method="lr", bound="lower"
+        )
+    assert 0 < rate[0] < model.iif(5.0, [1], "a") and rate[1] == 0
+
+
+def _twelve_units():
+    """#2541's: of its groups those at 0 alone have hazards without end."""
+    return CompetingRisksFrailty.fit(
+        [1.6, 6.0, 2.2, 15.0, 20.3, 7.7, 2.1, 15.0, 10.0, 7.0, 15.0, 14.4],
+        np.repeat([0, 1, 0, 1], 3)[:, None],
+        e=["b", "a", "b", None, None, "a", "a", None, "a", "a", None, "b"],
+        groups=np.repeat([1, 2, 3, 4], 3),
+        tl=[0.7, 1.9, 1.9, 6.7, 18.5, 5.8, 1.8, 12.0, 0.0, 3.6, 0.0, 0.0],
+        entry_selects="groups",
+        distribution=Exponential,
+    )
+
+
+def test_twelve_units_of_which_two_groups_have_no_end():
+    """The limit of the groups at 0 alone is 0.6627, by a likelihood
+    written for it, and that of all of them 4.739. The upper bound was
+    4,695, without a word."""
+    model = _twelve_units()
+    np.testing.assert_allclose(model._limit_deviance(), 4.739, atol=1e-3)
+    least = min(model._limit_on(j) for j in range(len(model._ways()[0])))
+    np.testing.assert_allclose(least, 0.6627, atol=1e-4)
+    with pytest.warns(UserWarning, match="every group of some covariates"):
+        lower, upper = model.cb(5.0, [0], on="Hf", method="lr")
+    assert 0.4 < lower < 0.6 and upper == np.inf
+
+
+def test_an_incidence_beside_hazards_of_some_groups_without_end():
+    """It is a share of the failures however large the hazards are: its
+    bounds at 80% are the extremes over the region (by a search written for
+    it: 0.24006 and 0.81291), with the limit in it, where the share of cause
+    a goes from 0.205 less than 1 down to 0.381. They were nan."""
+    from scipy.optimize import minimize
+
+    model = _twelve_units()
+    crit = chi2.ppf(0.8, 1)
+    with pytest.warns(UserWarning, match="on the incidence take that in"):
+        ends = model.cb(5.0, [0], "a", method="lr", alpha_ci=0.2)
+    np.testing.assert_allclose(ends, [0.24006, 0.81291], atol=2e-4)
+    zero = np.zeros(1)
+    low, high = model._share_ends(zero, 0, crit)
+    assert ends[0] < low < high < ends[1]
+    other = model._share_ends(zero, 1, crit)
+    np.testing.assert_allclose(other, [1 - high, 1 - low], atol=1e-5)
+
+    # At either share the likeliest member with hazards so large at 0 has
+    # the level's deviance
+    for share in (low, high):
+
+        def params(u):
+            rate, theta = np.exp(u[:2])
+            return np.array(
+                [
+                    1e6 * share,
+                    np.log(rate / 1e6),
+                    1e6 * (1 - share),
+                    np.log(rate / 1e6) + u[2],
+                    theta,
+                ]
+            )
+
+        def deviance(u):
+            return 2 * (model._lik.neg_ll(params(u)) - model.neg_ll())
+
+        start = np.array([np.log(0.1), 0.0, 0.0])
+        for _ in range(3):
+            best = minimize(deviance, start, method="Nelder-Mead", tol=1e-8)
+            start = best.x
+        np.testing.assert_allclose(best.fun, crit, atol=2e-3)
+
+
+def test_the_share_of_the_cause_that_comes_first():
+    """Of Weibulls whose hazards grow alike the one with the smaller shape
+    has every failure in the end, and which that is the data can leave
+    open."""
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        rows = {**_groups_apart(), "distribution": Weibull}
+        model = CompetingRisksFrailty.fit(**rows)
+    zero = np.zeros(1)
+    for crit, expected in ((0.0, None), (50.0, (0.0, 1.0))):
+        assert model._share_ends(zero, 0, crit) == expected
+    at = min(model._limit_on(j) for j in range(2))
+    a, b = (model._share_ends(zero, k, at + 1e-6) for k in range(2))
+    assert sorted([a, b]) == [(0.0, 0.0), (1.0, 1.0)]
+
+
+@pytest.mark.parametrize("late", [(0, 1), (1,), ()])
+def test_the_ways_for_the_hazards_of_some_groups_to_grow(late):
+    """Of the groups at 0, of those at 1, and only of ones entered late."""
+    from surpyval.univariate.competing_risks.regression._growing_groups import (  # noqa: E501
+        ways_to_grow,
+    )
+
+    rows = _groups_apart(late=late)
+    ways, every = ways_to_grow(CompetingRisksFrailty.fit(**rows)._lik)
+    assert every
+    grown = {
+        tuple(bool(rate > 0) for rate in way.at(np.array([[0.0], [1.0]]))[0])
+        for way in ways
+    }
+    assert grown == {(z == 0, z == 1) for z in late}
+
+    # None where the covariate varies within the groups, nor with no
+    # selection of groups
+    rows["Z"] = np.random.default_rng(1).normal(size=(32, 1))
+    assert ways_to_grow(CompetingRisksFrailty.fit(**rows)._lik) == ([], True)
+    rows = {**_groups_apart(late=late), "entry_selects": "units"}
+    assert ways_to_grow(CompetingRisksFrailty.fit(**rows)._lik) == ([], True)
+
+
+def _two_covariates(seed):
+    """Twelve groups of three, all entered late, and two covariates that are
+    the same for all of a group: three groups of each pattern."""
+    r = np.random.default_rng([77, seed])
+    g = np.repeat(np.arange(12), 3)
+    patterns = np.array([[0, 0], [0, 1], [1, 0], [1, 1]] * 3)
+    Z = r.permutation(patterns)[g].astype(float)
+    u = r.gamma(2, 0.5, 12)[g]
+    x = 10 * r.exponential(size=36) / (u * np.exp(Z @ [0.5, -0.4]))
+    y = 14 * r.exponential(size=36) / (u * np.exp(Z @ [-0.3, 0.5]))
+    e = np.where(x < y, "a", "b").astype(object)
+    x = np.minimum(x, y)
+    late = r.uniform(size=36) < 0.5
+    late[::3] = True
+    tl = np.where(late, x * r.uniform(0.2, 0.9, 36), 0)
+    e[x > 25] = None
+    x = np.where(x > 25, np.maximum(25, tl * 1.1), x)
+    return CompetingRisksFrailty.fit(
+        x,
+        Z,
+        e=e,
+        groups=g,
+        tl=tl,
+        entry_selects="groups",
+        distribution=Exponential,
+    )
+
+
+@pytest.mark.parametrize(
+    "seed, limits",
+    [
+        (0, {"00 01": 7.883, "10 11": 2.672, "00 10": 8.916, "01 11": 0.0}),
+        # (of the last the least is on the way of the first as well)
+        (13, {"00 01": 1.477, "10 11": 0.729, "00 10": 0.17, "01 11": 1.848}),
+    ],
+)
+def test_every_set_of_groups_that_can_grow_by_itself(seed, limits):
+    """Each value of each of two covariates is such a set; the limits by
+    a likelihood written for them, each group's hazards raised by hand."""
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = _two_covariates(seed)
+    patterns = np.array([[0, 0], [0, 1], [1, 0], [1, 1]])
+    ways, every = model._ways()
+    alone = [model._limit_on(j) for j in range(4)]
+    found = {}
+    for j, way in enumerate(ways):
+        grow = patterns[(way.at(patterns) > 0).any(axis=0)]
+        beside = [
+            model._limit_on(k, j) for k in range(4) if alone[k] < alone[j]
+        ]
+        found[" ".join(f"{a}{b}" for a, b in grow)] = min([alone[j], *beside])
+    assert every and found.keys() == limits.keys()
+    for some, limit in limits.items():
+        np.testing.assert_allclose(found[some], limit, atol=1e-3)
+    if seed == 0:
+        with pytest.warns(UserWarning, match="size in those groups"):
+            upper = model.cb([5.0] * 4, patterns, on="Hf", method="lr")[:, 1]
+        assert np.isinf(upper).tolist() == [False, True, True, True]
+
+
+def test_a_covariate_of_many_values_that_is_the_same_for_a_group():
+    """Of its two ways one grows from its least value on and the other from
+    its greatest down: ten to two hundred times as fast in one group as in
+    another."""
+    r = np.random.default_rng([88, 3, 1, 1, 12])
+    g = np.repeat(np.arange(12), 3)
+    Z = r.normal(size=(12, 1)).round(2)[g]
+    slopes = 0.4 * r.normal(size=(2, 1))
+    u = r.gamma(2, 0.5, 12)[g]
+    x = 10 * r.exponential(size=36) / (u * np.exp(Z @ slopes[0]))
+    y = 12 * r.exponential(size=36) / (u * np.exp(Z @ slopes[1]))
+    e = np.where(x < y, "a", "b").astype(object)
+    x = np.minimum(x, y)
+    late = r.uniform(size=36) < 0.5
+    late[::3] = True
+    tl = np.where(late, x * r.uniform(0.2, 0.9, 36), 0)
+    e[x > 25] = None
+    x = np.where(x > 25, np.maximum(25, tl * 1.1), x)
+    model = CompetingRisksFrailty.fit(
+        x,
+        Z,
+        e=e,
+        groups=g,
+        tl=tl,
+        entry_selects="groups",
+        distribution=Exponential,
+    )
+    ways, every = model._ways()
+    assert every and len(ways) == 2
+    at_ends = np.array([[Z.min()], [Z.max()]])
+    for way in ways:
+        rates = way.at(at_ends)[0]
+        assert sorted(rates) == pytest.approx([0.0, 1.0], abs=1e-12)
+    # (by a likelihood written for them)
+    limits = sorted(model._limit_on(j) for j in range(2))
+    np.testing.assert_allclose(limits, [2.798, 4.342], atol=1e-3)
+    with pytest.warns(UserWarning, match="has no end"):
+        upper = model.cb(5.0, [Z.min()], on="Hf", method="lr")[1]
+    assert upper == np.inf
+
+
+def test_extreme_rays_against_every_choice_of_equalities():
+    from surpyval.univariate.competing_risks.regression._growing_groups import (  # noqa: E501
+        extreme_rays,
+    )
+
+    rng = np.random.default_rng(20261229)
+    for q, m in ((2, 9), (3, 12), (4, 14), (5, 12)):
+        for whole in (False, True):
+            # (whole numbers: many equalities at one ray)
+            M = rng.normal(size=(m, q))
+            if whole:
+                M = rng.integers(0, 2, (m, q)).astype(float)
+            M[:, 0] = 1.0
+            M = np.vstack([M, np.eye(q)[:1], np.eye(q)])
+            rays, every = extreme_rays(M)
+            by_choice = set()
+            for some in itertools.combinations(range(len(M)), q - 1):
+                _, sizes, V = np.linalg.svd(M[list(some)])
+                if sizes[-1] > 1e-9:
+                    for y in (V[-1], -V[-1]):
+                        if (M @ y > -1e-9).all():
+                            by_choice.add(tuple(np.round(y, 6) + 0.0))
+            assert every
+            assert {tuple(np.round(y, 6) + 0.0) for y in rays} == by_choice
+
+
+@pytest.mark.parametrize("cap", ["rays", "limits"])
+def test_more_ways_than_are_looked_at_are_warned_of(monkeypatch, cap):
+    """The end is the one that the search finds, as without a look at some
+    of the groups alone."""
+    from surpyval.univariate.competing_risks.regression import (
+        _growing_groups,
+        shared_frailty,
+    )
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model, again = _two_covariates(2), _two_covariates(2)
+    asked = ([5.0, 5.0], [[0, 0], [1, 1]])
+    closed = model.cb(*asked, on="Hf", method="lr")
+    assert np.isfinite(closed).all()
+    if cap == "rays":
+        monkeypatch.setattr(_growing_groups, "_MOST", 2)
+    else:
+        monkeypatch.setattr(shared_frailty, "_MOST_LIMITS", 1)
+    with pytest.warns(UserWarning, match="more ways than were looked at"):
+        found = again.cb(*asked, on="Hf", method="lr")
+    np.testing.assert_array_equal(found, closed)
 
 
 def test_the_region_ends_where_a_group_has_no_late_entry(data):

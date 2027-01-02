@@ -68,6 +68,7 @@ from surpyval.tests.conformance.registry import (
     fitted,
     predictions,
     query,
+    reference,
     refit,
 )
 
@@ -159,9 +160,14 @@ def test_float32_inputs(case):
     keys = _float_keys(case, data)
     single = {**data, **{k: data[k].astype(np.float32) for k in keys}}
     same = {k: single[k].astype(np.float64) for k in keys}
-    ref = _fit_or_skip(case, {**data, **same}, "in float32 precision")
+    if all(np.array_equal(same[k], data[k], equal_nan=True) for k in keys):
+        # float32 holds the fixture's numbers as they are: its own fit
+        ref = reference(case)
+    else:
+        model = _fit_or_skip(case, {**data, **same}, "in float32 precision")
+        ref = predictions(case, model)
     got = refit(case, single)
-    _compare(case, predictions(case, got), predictions(case, ref), "float32")
+    _compare(case, predictions(case, got), ref, "float32")
 
 
 @pytest.mark.parametrize("case", _params("integer", _takes_integers))
@@ -197,9 +203,7 @@ def test_pandas_inputs_with_unrelated_indexes(case):
         index = rng.permutation(size) + 1000 * (len(frames) + 1)
         frames[key] = _pandas(case, key, data[key], index)
     got = refit(case, {**data, **frames})
-    _compare(
-        case, predictions(case, got), predictions(case, fitted(case)), "pd"
-    )
+    _compare(case, predictions(case, got), reference(case), "pd")
 
 
 @pytest.mark.parametrize("case", _params("lists"))
@@ -213,12 +217,7 @@ def test_list_inputs(case):
             if np.ndim(data.get(key)) == 2:
                 lists[key] = data[key].T.tolist()
     got = refit(case, {**data, **lists})
-    _compare(
-        case,
-        predictions(case, got),
-        predictions(case, fitted(case)),
-        "list",
-    )
+    _compare(case, predictions(case, got), reference(case), "list")
 
 
 # ---------------------------------------------------------------------------
@@ -244,8 +243,11 @@ def _query_params():
 @pytest.mark.parametrize("case", _query_params())
 def test_query_containers(case):
     """A float32 query gives exactly what the same numbers in float64
-    give, and a list query what the array gives."""
-    model = fitted(case)
+    give, and a list query what the array gives.
+
+    (It is the only one of these tests that sees a model answer otherwise
+    the second time that it is asked.)"""
+    model, by_array = fitted(case), reference(case)
     for fname, event in calls(case):
         x = np.asarray(query(case, fname))
         Z = None if case.Z is None or fname == "qf" else case.Z
@@ -260,10 +262,9 @@ def test_query_containers(case):
         )
         with quiet():
             got = call(case, model, fname, x.tolist(), Z, event)
-            ref = call(case, model, fname, x, Z, event)
         np.testing.assert_array_equal(
             np.asarray(got, float),
-            np.asarray(ref, float),
+            by_array[fname if event is None else f"{fname}[{event}]"],
             err_msg=f"{case.name}.{fname}[{event}], list query",
         )
 

@@ -18,12 +18,12 @@ univariate fit adds its own conditions (``_Judge.keep`` in ``mle.py``).
 from collections.abc import Callable
 from typing import Any
 
-import autograd.numpy as np
 import numpy.typing as npt
 from autograd import grad, hessian, value_and_grad
 from autograd.differential_operators import make_hvp
 from scipy.optimize import minimize
 
+import surpyval.utils.boxed_numpy as np
 from surpyval.utils.linalg import finite_pinv
 from surpyval.utils.warnings import ignoring_warnings
 
@@ -693,7 +693,18 @@ def _flat_outwards(
     others = [i for i in range(x.size) if i != j]
     outwards = 1.0 if x[j] >= 0.0 else -1.0
 
-    def profile(t: float) -> float:
+    with np.errstate(all="ignore"), ignoring_warnings():
+        try:
+            f0 = float(neg_ll(x))
+        except (TypeError, ValueError, ArithmeticError):
+            return False
+    if not np.isfinite(f0):
+        return False
+    no_higher = f0 + 64.0 * float(np.finfo(float).eps) * max(1.0, abs(f0))
+
+    def comes_down(t: float) -> "bool | None":
+        """Whether the profile ``t`` units along is ``no_higher``: the search
+        ends at the first point that is. (``None``: it has no value.)"""
         start = x + t * v
         held = start[j]
 
@@ -704,27 +715,39 @@ def _flat_outwards(
             return neg_ll(np.array(full))
 
         if not others:
-            return float(holding(np.zeros(0)))
-        res = minimize(
-            holding,
-            start[others],
-            jac=grad(holding),
-            method="BFGS",
-            options={"gtol": 1e-12, "maxiter": 50},
-        )
-        return float(min(res.fun, holding(start[others])))
+            found = float(holding(np.zeros(0)))
+            return found <= no_higher if np.isfinite(found) else None
+        both = value_and_grad(holding)
+
+        def look(y: npt.NDArray) -> tuple:
+            value, slope = both(y)
+            if np.isfinite(value) and value <= no_higher:
+                raise _Reached
+            return value, slope
+
+        try:
+            res = minimize(
+                look,
+                start[others],
+                jac=True,
+                method="BFGS",
+                options={"gtol": 1e-12, "maxiter": 50},
+            )
+        except _Reached:
+            return True
+        return False if np.isfinite(res.fun) else None
 
     with np.errstate(all="ignore"), ignoring_warnings():
         try:
-            f0 = float(neg_ll(x))
-            ahead = profile(outwards)
-            behind = profile(-outwards)
+            return comes_down(outwards) is True and (
+                comes_down(-outwards) is False
+            )
         except (TypeError, ValueError, ArithmeticError):
             return False
-    if not np.all(np.isfinite([f0, ahead, behind])):
-        return False
-    rounding = 64.0 * float(np.finfo(float).eps) * max(1.0, abs(f0))
-    return ahead <= f0 + rounding and behind > f0 + rounding
+
+
+class _Reached(Exception):
+    """A search has come as low as was asked."""
 
 
 def _cleared(

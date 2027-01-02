@@ -38,6 +38,7 @@ from surpyval.tests.conformance.registry import (
     cases_for,
     fitted,
     predictions,
+    reference,
     refit,
     tvc_path,
 )
@@ -48,7 +49,7 @@ K = 7.3  # an awkward unit change, so it cannot hide in rounding
 
 @pytest.mark.parametrize("case", cases_for("units"))
 def test_change_of_units(case):
-    ref = predictions(case, fitted(case))
+    ref = reference(case)
     model = refit(case, rescaled(case, case.data(), K))
     got = predictions(rescaled_case(case, K), model, x=case.x * K)
     compare(case, got, ref, scale=K)
@@ -56,7 +57,7 @@ def test_change_of_units(case):
 
 @pytest.mark.parametrize("case", cases_for("row_order"))
 def test_data_row_order(case):
-    ref = predictions(case, fitted(case))
+    ref = reference(case)
     got = predictions(case, refit(case, permuted(case, case.data())))
     compare(case, got, ref)
 
@@ -65,7 +66,7 @@ def test_data_row_order(case):
 def test_counts_equal_repeated_rows(case):
     data = case.data()
     assert np.any(np.asarray(data["n"]) > 1), "the fixture needs counts"
-    ref = predictions(case, fitted(case))
+    ref = reference(case)
     got = predictions(case, refit(case, expanded(case, data)))
     compare(case, got, ref)
 
@@ -143,7 +144,7 @@ def test_covariate_origin_by_default(case):
     # model wherever the origin is and the shift keeps it representable.
     data = case.data()
     moved, Z = _moved(case, data, _MODERATE_SHIFTS)
-    ref = predictions(case, fitted(case))
+    ref = reference(case)
     got = predictions(case, refit(case, moved), Z=Z)
     compare(case, got, ref)
 

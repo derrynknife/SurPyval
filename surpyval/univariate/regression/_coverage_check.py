@@ -311,6 +311,8 @@ def refit(model: Any, sample: tuple[npt.NDArray, ...]) -> Any:
         "fixed": fixed or None,
         "center": model._has_center(),
     }
+    if getattr(model, "_by_moments", False):
+        kwargs = {**kwargs, "how": model.how}
     rule = _knots_rule(model)
     if rule is not None:
         from .royston_parmar_regression import RoystonParmarRegression

@@ -4,7 +4,7 @@
 Bounds Matrix
 =============
 
-Written by ``scripts/bounds_matrix.py`` from ``docs/_data/bounds_matrix.json``, the data as of ``dev`` at commit ``065fb90e5d12``, 2026-12-24. The calls were made on the code of commit ``06cab2b40262``, ``06cab2b40262`` with uncommitted changes, ``0771f69c80c0``, ``0f6747ae4ead``, ``0f6747ae4ead`` with uncommitted changes, ``16f3af39fff9``, ``21bc761763d5``, ``253f29ee5fa3`` with uncommitted changes, ``2ac57eafaef0``, ``480f537f014f``, ``56a11f1bca0e``, ``666ddd9bcaac`` with uncommitted changes, ``860b46b9538f``, ``8e3fa80ffc53``, ``bb55c5b49886``, ``bce1560e9c8e``, ``c05c5db4751d``, ``c4adc448793d``, ``dc4307403a49`` with uncommitted changes, ``f169d7146b57``.
+Written by ``scripts/bounds_matrix.py`` from ``docs/_data/bounds_matrix.json``, the data as of ``dev`` at commit ``065fb90e5d12``, 2026-12-24. The calls were made on the code of commit ``06cab2b40262``, ``06cab2b40262`` with uncommitted changes, ``0771f69c80c0``, ``0f6747ae4ead``, ``0f6747ae4ead`` with uncommitted changes, ``16f3af39fff9``, ``21bc761763d5``, ``253f29ee5fa3`` with uncommitted changes, ``2ac57eafaef0``, ``480f537f014f``, ``56a11f1bca0e``, ``666ddd9bcaac`` with uncommitted changes, ``860b46b9538f``, ``8e3fa80ffc53``, ``aecb347a8eb0`` with uncommitted changes, ``bb55c5b49886``, ``bce1560e9c8e``, ``c05c5db4751d``, ``c4adc448793d``, ``dc4307403a49`` with uncommitted changes, ``f169d7146b57``.
 
 Every model of the conformance registry, every bound method its fit has (those the registry declares, and the others found on the fitted model by name) and every kind of bound, as the code answered when each was called on the registry's own fit of the model: the default level, two-sided, a function at the middle time of the case's query (every time of it where the middle gives no finite number); param_cb of every parameter; a summary with the first argument tuple; an undeclared method with arguments made from its signature, the bootstraps at 5 replicates (seeded), and a limit of 60 s a call. The design rule is the one in :doc:`Design Principles` and ``CLAUDE.md`` (every bound): a model aims to offer every kind of bound, and a kind it lacks is refused with a ``ValueError`` that says why and what to use instead. Where the registry's declarations (``registry_bound_methods.py`` and each case's swept bounds) and the calls disagree, the calls are what is shown, and the disagreement is listed. A bootstrap that gave no finite number at 5 replicates was called again at the registry's n_boot for that bound, or 200 where it sets none, and a call still running at the limit was timed again alone, up to 300 s (not every one: see below).
 
@@ -78,15 +78,15 @@ Cells, one per case, bound function and target, and kind:
      - 0
      - 3
    * - not feasible
-     - 17
-     - 133
+     - 24
+     - 140
      - 0
-     - 19
-     - 7
+     - 26
+     - 14
      - 0
      - 0
      - 0
-     - 176
+     - 204
    * - offered (coverage study recorded)
      - 562
      - 297
@@ -120,13 +120,13 @@ Cells, one per case, bound function and target, and kind:
    * - refused (by design)
      - 153
      - 221
-     - 134
-     - 126
+     - 141
+     - 133
      - 84
      - 0
      - 0
-     - 71
-     - 789
+     - 72
+     - 804
    * - refused (not built)
      - 23
      - 78
@@ -148,7 +148,7 @@ Cells, one per case, bound function and target, and kind:
      - 0
      - 60
 
-Gaps: 107 (by class and kind); refusals that do not name the argument, the reason or an alternative: 72 (by class, function and kind); refusals whose named alternative gives no finite bound on the same fit: 77 (by case, function, kind and alternative, of 740 distinct alternatives checked); offered with no reference recorded: 1138 (by class, function and kind); unexplained: 0 cells, and 0 row whose method= is not checked; undefined on this fit, documented: 45 cells (counted with the refusals by design), and 10 offered cells with a documented parameter (counted as offered); still running at the limit: 60 cells; disagreements with the registry: 47 cells; bound methods the registry does not declare: 310; not called: 1627 (case and method); for the maintainer's ruling: 6.
+Gaps: 107 (by class and kind); refusals that do not name the argument, the reason or an alternative: 72 (by class, function and kind); refusals whose named alternative gives no finite bound on the same fit: 77 (by case, function, kind and alternative, of 740 distinct alternatives checked); offered with no reference recorded: 1138 (by class, function and kind); unexplained: 0 cells, and 0 row whose method= is not checked; undefined on this fit, documented: 45 cells (counted with the refusals by design), and 10 offered cells with a documented parameter (counted as offered); still running at the limit: 60 cells; disagreements with the registry: 47 cells; bound methods the registry does not declare: 318; not called: 1633 (case and method); for the maintainer's ruling: 6.
 
 The matrix
 ----------
@@ -604,7 +604,7 @@ Parametric univariate
      - ⊘
      - ·
      - ·
-     - Beta4
+     - Beta4, Uniform[censored]
    * - Parametric
      - cs_cb
      - ●c
@@ -712,7 +712,7 @@ Parametric univariate
      - ⊘
      - ·
      - ·
-     - Beta4
+     - Beta4, Uniform[censored]
    * - Parametric
      - cs_cb (undeclared)
      - ○
@@ -832,7 +832,7 @@ Parametric univariate
      - ⊘
      - ·
      - ·
-     - Beta4
+     - Beta4, Uniform[censored]
    * - Parametric
      - mean_cb (undeclared)
      - ○
@@ -1024,7 +1024,7 @@ Parametric univariate
      - ⊘
      - ·
      - ·
-     - Beta4
+     - Beta4, Uniform[censored]
    * - Parametric
      - mrl_cb (undeclared)
      - ○
@@ -1324,7 +1324,7 @@ Parametric univariate
      - ⊘
      - ·
      - ·
-     - Beta4
+     - Beta4, Uniform[censored]
    * - Parametric
      - param_cb (undeclared)
      - ○
@@ -1576,7 +1576,7 @@ Parametric univariate
      - ⊘
      - ·
      - ·
-     - Beta4
+     - Beta4, Uniform[censored]
    * - Parametric
      - rmst (undeclared)
      - ·
@@ -1588,7 +1588,7 @@ Parametric univariate
      - ·
      - ·
      - ○
-     - Bernoulli, Beta4, BetaGeometric, Binomial, DiscreteWeibull (+9 more)
+     - Bernoulli, Beta4, BetaGeometric, Binomial, DiscreteWeibull (+10 more)
    * - Parametric
      - rmst (undeclared)
      - ·
@@ -1804,7 +1804,7 @@ Parametric univariate
      - ⊘
      - ·
      - ·
-     - Beta4
+     - Beta4, Uniform[censored]
    * - Parametric
      - rmst_cb (undeclared)
      - ○
@@ -7511,6 +7511,14 @@ Found on the fitted model by name (``*_cb``, ``*_cri``, ``cb``, ``band``, ``rmst
 - StudentTCopula[D=3]: ``spearman_rho_cb`` (not feasible 1, refused 5)
 - Turnbull: ``band`` (refused 6)
 - Uniform: ``rmst`` (refused 1)
+- Uniform[censored]: ``cb`` (not feasible 4, refused 2)
+- Uniform[censored]: ``cs_cb`` (not feasible 4, refused 2)
+- Uniform[censored]: ``mean_cb`` (not feasible 4, refused 2)
+- Uniform[censored]: ``mrl_cb`` (not feasible 4, refused 2)
+- Uniform[censored]: ``param_cb`` (not feasible 4, refused 2)
+- Uniform[censored]: ``quantile_cb`` (not feasible 4, refused 2)
+- Uniform[censored]: ``rmst`` (refused 1)
+- Uniform[censored]: ``rmst_cb`` (not feasible 4, refused 2)
 - VineCopula[D=3]: ``cb`` (refused 6)
 - VineCopula[D=3]: ``kendall_tau_cb`` (not feasible 1, refused 5)
 - VineCopula[D=3]: ``spearman_rho_cb`` (not feasible 1, refused 5)
@@ -7597,24 +7605,24 @@ Public methods of a fit that take a level or are named like a bound, that the ma
 - ``activation_energy`` (67 cases: ExponentialAFT, ExponentialAH, ExponentialDistributional, ExponentialMixtureCure (+63 more)): left out of the conformance sweep (NOT_SWEPT): the life model's parameter's param_cb (swept) scaled by Boltzmann's constant, refused for a life model that is not thermally activated; checked in regression/test_accelerated_life.py
 - ``baseline`` (10 cases: CauseSpecificProportionalIntensity, CoxPH[bayes], DiscreteTimeCompetingRisks, DiscreteTimeCompetingRisks[logit,constant] (+6 more)): left out of the conformance sweep (NOT_SWEPT): a Bayesian Cox fit's posterior of the baseline's cumulative hazard at its own cuts (a table, not a function of the case's times): checked against the exact posterior by numerical integration in tests/bayes/test_cox_bayes.py
 - ``bootstrap_cb`` (4 cases: FlemingHarrington, KaplanMeier, NelsonAalen, Turnbull): reading it raised AttributeError
-- ``bound_check`` (120 cases: Bernoulli, Beta, Beta4, Beta4[interior] (+116 more)): left out of the conformance sweep (NOT_SWEPT): a check of one of the model's bounds (param_cb, cb, quantile_cb, mean_cb, each swept) by a refit with it held there: alpha_ci and bound are passed on to that bound, not an interval of its own; checked in conformance/test_bound_check.py, univariate/parametric/test_bound_check.py and univariate/parametric/test_function_bound_check.py
+- ``bound_check`` (121 cases: Bernoulli, Beta, Beta4, Beta4[interior] (+117 more)): left out of the conformance sweep (NOT_SWEPT): a check of one of the model's bounds (param_cb, cb, quantile_cb, mean_cb, each swept) by a refit with it held there: alpha_ci and bound are passed on to that bound, not an interval of its own; checked in conformance/test_bound_check.py, univariate/parametric/test_bound_check.py and univariate/parametric/test_function_bound_check.py
 - ``cb_tvc`` (72 cases: CauseSpecificProportionalIntensity, DiscreteTimeCompetingRisks, DiscreteTimeCompetingRisks[logit,constant], ExponentialAFT (+68 more)): left out of the conformance sweep (NOT_SWEPT): needs a covariate path; checked against cb along a constant path, for every bound and on=, in conformance/test_tvc.py (#172)
 - ``coefficients`` (11 cases: CauseSpecificAndersenGill, CauseSpecificFrailty, CauseSpecificPanelCountRegression, CauseSpecificProportionalIntensity (+7 more)): left out of the conformance sweep (NOT_SWEPT): a table of each cause's coefficients with their Wald intervals (param_cb's, of each cause's own model); checked against them in recurrent/test_cause_specific_proportional_intensity.py
 - ``compare`` (25 cases: ARA[bayes], ARI[bayes], CoxPH[bayes], CrowAMSAA[bayes] (+21 more)): left out of the conformance sweep (NOT_SWEPT): a table of a Bayesian fit's prior, posterior (param_cri, swept) and maximum-likelihood (param_cb, swept) intervals
 - ``concordance`` (91 cases: AalenAdditive, AdditiveHazards, BuckleyJames, CoxAalen (+87 more)): left out of the conformance sweep (NOT_SWEPT): a validation metric of the model's risk scores on data, with its own standard error and interval, not a bound on a function of the model; checked against R's survival and lifelines in reference/test_concordance_references.py and in metrics/test_concordance_estimate.py
-- ``coverage_check`` (120 cases: Bernoulli, Beta, Beta4, Beta4[interior] (+116 more)): left out of the conformance sweep (NOT_SWEPT): a simulation of the coverage of one of the model's bounds (cb, param_cb, quantile_cb, mean_cb, each swept): alpha_ci and bound are passed on to that bound, not an interval of its own; checked in univariate/parametric/test_coverage_check.py and, for the parametric regressions, univariate/regression/test_coverage_check.py
-- ``diagnose`` (212 cases: ARA, ARA[bayes], ARI, ARI[bayes] (+208 more)): left out of the conformance sweep (NOT_SWEPT): checks of the model's assumptions: alpha_ci is the level each check's test is judged at, not an interval's; checked in tests/diagnostics
+- ``coverage_check`` (121 cases: Bernoulli, Beta, Beta4, Beta4[interior] (+117 more)): left out of the conformance sweep (NOT_SWEPT): a simulation of the coverage of one of the model's bounds (cb, param_cb, quantile_cb, mean_cb, each swept): alpha_ci and bound are passed on to that bound, not an interval of its own; checked in univariate/parametric/test_coverage_check.py and, for the parametric regressions, univariate/regression/test_coverage_check.py
+- ``diagnose`` (213 cases: ARA, ARA[bayes], ARI, ARI[bayes] (+209 more)): left out of the conformance sweep (NOT_SWEPT): checks of the model's assumptions: alpha_ci is the level each check's test is judged at, not an interval's; checked in tests/diagnostics
 - ``forecast`` (12 cases: CauseSpecificFrailty, CauseSpecificNHPP, CauseSpecificNHPP[HPP], CauseSpecificProportionalIntensity (+8 more)): left out of the conformance sweep (NOT_SWEPT): a prediction interval of a count (surpyval.forecast), where alpha_ci is its level, not a confidence bound's; checked in recurrent/test_event_marks.py
 - ``frailties`` (26 cases: CauseSpecificFrailty, CompetingRisksFrailty, CompetingRisksFrailty[entry], CoxFrailty (+22 more)): left out of the conformance sweep (NOT_SWEPT): a table of each cluster's predicted frailty with the interval of its distribution given the cluster's history (not a confidence bound on a function; checked against the gamma posterior and by quadrature in recurrent/test_shared_frailty.py)
-- ``get_plot_data`` (58 cases: Bernoulli, Beta, Beta4, Beta4[interior] (+54 more)): left out of the conformance sweep (NOT_SWEPT): collects the bounds of a swept method for plot
+- ``get_plot_data`` (59 cases: Bernoulli, Beta, Beta4, Beta4[interior] (+55 more)): left out of the conformance sweep (NOT_SWEPT): collects the bounds of a swept method for plot
 - ``growth`` (3 cases: CauseSpecificNHPP, CauseSpecificNHPP[HPP], CauseSpecificProportionalIntensity): left out of the conformance sweep (NOT_SWEPT): a table of each cause's trend parameter (param_cb's interval), its test and the cause's iif_cb / mtbf_cb (swept) at one time; checked against them in recurrent/test_event_marks.py
 - ``hazard_ratios`` (1 cases: CoxPH[bayes]): left out of the conformance sweep (NOT_SWEPT): a Bayesian Cox fit's hazard ratios: exp of each coefficient's posterior median and of its param_cri (swept), checked against them in tests/bayes/test_cox_bayes.py
 - ``infinite_count_test`` (10 cases: ARA, ARI, GeneralizedOneRenewal, GeneralizedRenewal (+6 more)): left out of the conformance sweep (NOT_SWEPT): a hypothesis test: alpha_ci is the level its verdict rejects at, and of the parameter's interval printed beside it, which is param_cb's (swept)
 - ``life_parameter_covariance`` (3 cases: DegradationAnalysis[linear], DegradationAnalysis[power], DegradationAnalysis[spline]): left out of the conformance sweep (NOT_SWEPT): a covariance, not an interval
-- ``likelihood_contour`` (53 cases: Bernoulli, Beta, Beta4, Beta4[interior] (+49 more)): left out of the conformance sweep (NOT_SWEPT): a joint confidence region of two parameters, not an interval; checked against WeibullR's MLEcontour in parametric/test_likelihood_contour.py
+- ``likelihood_contour`` (54 cases: Bernoulli, Beta, Beta4, Beta4[interior] (+50 more)): left out of the conformance sweep (NOT_SWEPT): a joint confidence region of two parameters, not an interval; checked against WeibullR's MLEcontour in parametric/test_likelihood_contour.py
 - ``next_failure`` (13 cases: ChangePoint, CoxLewis, CrowAMSAA, Duane (+9 more)): left out of the conformance sweep (NOT_SWEPT): the next failure's answers in one call, as plain data (a dictionary for each unit), whose bounds are those of next_failure_qf_cb, next_failure_mean_cb and next_failure_sf_cb (or Jelinski-Moranda's mtbf_cb), checked against them in recurrent/test_next_failure_bounds.py
 - ``parameter_cb`` (23 cases: ExponentialDistributional, ExponentialMixtureCure, ExponentialPromotionTimeCure, ExponentialZeroInflated (+19 more)): reading it raised AttributeError
-- ``plot`` (178 cases: ARA, ARI, AalenAdditive, AndersenGill (+174 more)): left out of the conformance sweep (NOT_SWEPT): draws the bounds of a swept method
+- ``plot`` (179 cases: ARA, ARI, AalenAdditive, AndersenGill (+175 more)): left out of the conformance sweep (NOT_SWEPT): draws the bounds of a swept method
 - ``plot_life_stress`` (67 cases: ExponentialAFT, ExponentialAH, ExponentialDistributional, ExponentialMixtureCure (+63 more)): left out of the conformance sweep (NOT_SWEPT): draws the bounds of the life at each stress, mean_cb and quantile_cb's (swept)
 - ``plot_parameter`` (23 cases: ExponentialDistributional, ExponentialMixtureCure, ExponentialPromotionTimeCure, ExponentialZeroInflated (+19 more)): left out of the conformance sweep (NOT_SWEPT): draws the bounds of param_cb(name, Z=...), a swept method
 - ``plot_partial_effects`` (77 cases: CompetingRisksProportionalHazards[Cox], CompetingRisksProportionalHazards[Fine-Gray], CoxPH, CoxPH[case-cohort] (+73 more)): left out of the conformance sweep (NOT_SWEPT): draws the bounds of cb, a swept method (#876)

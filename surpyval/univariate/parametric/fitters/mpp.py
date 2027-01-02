@@ -1,23 +1,32 @@
+import warnings
 from collections.abc import Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from copy import copy
+from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
-from surpyval.utils.warnings import ignoring_warnings
+from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
 if TYPE_CHECKING:
     from ..parametric import Parametric
 
-import autograd.numpy as np
 import numpy.typing as npt
 from scipy.optimize import minimize, minimize_scalar
 
+import surpyval.utils.boxed_numpy as np
 from surpyval.univariate.nonparametric.plotting_positions import (
     plotting_positions,
 )
 from surpyval.univariate.parametric.fitters import offset_step
-from surpyval.utils.no_maximum import NoFiniteMaximumError
+from surpyval.univariate.parametric.fitters.plot_proof import straightest
+from surpyval.utils.maximum_check import MaximumCheck
+from surpyval.utils.no_maximum import (
+    NoFiniteMaximumError,
+    maximum_warnings_quiet,
+)
+from surpyval.utils.rows_as_read import rows_as_read
+from surpyval.utils.silent_rows import rows_that_tell
 from surpyval.utils.validation import check_option
 
 #: Set while another fit reads its starting point off a probability plot.
@@ -39,7 +48,10 @@ def starting_point() -> Iterator[None]:
     >>> from surpyval import Weibull
     >>> from surpyval.univariate.parametric.fitters.mpp import starting_point
     >>> with starting_point():
-    ...     Weibull.fit([10, 10, 10], how="MPP").params
+    ...     start = Weibull.fit(
+    ...         [10, 10, 10], how="MPP", heuristic="Nelson-Aalen"
+    ...     )
+    >>> start.params
     array([10.,  1.])
     """
     token = _STARTING_POINT.set(True)
@@ -84,7 +96,7 @@ def _refuse_too_few_points(
             f"The data have {failures} distinct failure times, but "
             f"heuristic={heuristic!r} puts the others at a probability of "
             "0 or 1, which the plot cannot show: use another, such as the "
-            "default 'Nelson-Aalen'."
+            "default 'Fleming-Harrington'."
         )
     else:
         message += "Provide failures at more distinct times, " + (
@@ -134,17 +146,16 @@ def _rr_fit(a: npt.NDArray, b: npt.NDArray) -> Any:
     return np.array([1.0, intercept])
 
 
-def _offset_cap(x: npt.NDArray, c: npt.NDArray) -> float:
+def _offset_cap(x: npt.NDArray, c: npt.NDArray, t: Any = None) -> float:
     """The value an MPP offset must stay below.
 
     Every row whose failure has been seen -- exact, left censored, or an
     interval -- must lie above the offset, or the fitted model gives it no
     probability (a density or window probability of zero, an infinite
-    negative log-likelihood). A right-censored row may sit below it.
+    negative log-likelihood). A right-censored row may sit below it, unless
+    it is known to fail by its right truncation.
     """
-    x = np.asarray(x, dtype=float)
-    c = np.asarray(c)
-    upper = x[:, 1] if x.ndim == 2 else x
+    _, upper, c = rows_as_read(x, c, t)
     seen = upper[(c != 1) & np.isfinite(upper)]
     return float(np.min(seen)) if seen.size else np.inf
 
@@ -173,6 +184,153 @@ def mpp_from_ecfd(
     return results
 
 
+#: What is known of a line by least squares through points at two ages or more
+_EXACT = replace(
+    MaximumCheck.proven(0.0, "a line by least squares is exact"),
+    theorem="proofs/other_measures: Theorem 1",
+)
+_WITH_OFFSET = "proofs/other_measures: Theorem 2"
+_AT_THE_FIT = "proofs/other_measures: Theorem 3"
+
+
+def _best_offset(
+    dist: Any, x: npt.NDArray, y: npt.NDArray, gamma: float, cap: float
+) -> "tuple[float, MaximumCheck | None]":
+    """The offset with the straightest plot, and what is proven of it:
+    ``gamma``, or the better one that a look over every offset meets
+    (``plot_proof``). Where no plot is as straight as that of the ages
+    themselves there is none, which is said."""
+    found = straightest(dist, x, y, gamma, cap)
+    if found is not None and found.exists and found.better is not None:
+        gamma = found.better
+        found = straightest(dist, x, y, gamma, cap)
+    if found is None or found.exists is None:
+        return gamma, None
+    if found.exists is False:
+        _warn_no_best_offset(dist, gamma)
+        none = MaximumCheck.none(found.reason)
+        return gamma, replace(none, theorem=_AT_THE_FIT)
+    if found.short_by is None or found.better is not None:
+        # (a second look that still meets a better one settles nothing)
+        said = MaximumCheck.exists(found.reason)
+        return gamma, replace(said, theorem=_WITH_OFFSET)
+    why = (
+        "no offset gives a plot whose correlation is higher than the fit's by "
+        "more than the gap, by a ceiling on it over every offset"
+    )
+    return gamma, replace(
+        MaximumCheck.proven(found.short_by, why),
+        theorem=_AT_THE_FIT,
+        exists_theorem=_WITH_OFFSET,
+    )
+
+
+def _warn_no_best_offset(dist: Any, gamma: float) -> None:
+    if _STARTING_POINT.get() or maximum_warnings_quiet():
+        return
+    limit = dist._offset_limit_family()
+    advice = getattr(
+        limit, "offset_advice", f"fit surpyval.{limit.name} instead"
+    )
+    warnings.warn(
+        f"No best probability plot was found: the {dist.name}'s plot is "
+        f"never as straight as that of a {limit.name}, which it only comes "
+        "nearer to as gamma falls further below the data. The reported gamma "
+        f"({gamma:.4g}) and the other parameters are where the search "
+        f"stopped; {advice}, or fit without the offset.",
+        UserWarning,
+        stacklevel=caller_stacklevel(),
+    )
+
+
+def _ranked(model: "Parametric") -> tuple:
+    """The rows ``(x, c, n, t)`` of a fit's probability plot. Each unit counts
+    in the ranks, so one that says nothing is left out."""
+    data = model.data
+    return rows_that_tell(
+        model.dist,
+        (data["x"], data["c"], data["n"], data["t"]),
+        model.offset,
+        model.zi,
+    )
+
+
+def _positions(model: "Parametric") -> tuple:
+    """The ages, units at risk, failures and chances of the plot."""
+    x, c, n, t = _ranked(model)
+    return plotting_positions(
+        x=x,
+        c=c,
+        n=n,
+        t=t,
+        heuristic=model.fitting_info["heuristic"],
+        turnbull_estimator=model.fitting_info["turnbull_estimator"],
+    )
+
+
+def plotted_points(
+    model: "Parametric",
+) -> "tuple[npt.NDArray, npt.NDArray, npt.NDArray]":
+    """The ages of the failures of a fit's probability plot, and of those
+    that the paper can show (at a chance other than 0 and 1) the ages and the
+    chances on the family's scale."""
+    info = model.fitting_info
+    x_, _, d, F = _positions(model)
+    keep = np.isfinite(x_)
+    if not info["on_d_is_0"]:
+        keep = keep & (d > 0)
+    x_, F = x_[keep], F[keep]
+    mask = (F != 0) & (F != 1)
+    return x_, x_[mask], model.dist.mpp_y_transform(F[mask])
+
+
+def _refuse_a_level_plot(model: "Parametric") -> None:
+    """Refuse a plot with ``on_d_is_0`` whose failures are at one age, for a
+    family with two numbers to find. The ages of the units still running are
+    plotted too, all at the chance of failure of the one failure. The line
+    through them is level, which is no member (a Normal came back with a sigma
+    of -5e15), or, for ``rr="x"``, any line is as good."""
+    info = model.fitting_info
+    if not info["on_d_is_0"] or model.dist.k + int(bool(model.offset)) < 2:
+        return
+    x, _, d, F = _positions(model)
+    failed = np.isfinite(x) & (d > 0)
+    shown = np.unique(x[failed & (F > 0) & (F < 1)])
+    if shown.size < 2:
+        _refuse_too_few_points(
+            model.dist,
+            shown,
+            bool(model.offset),
+            np.unique(x[failed]).size,
+            info["heuristic"],
+        )
+
+
+def _refuse_an_unsettled_curve(model: "Parametric") -> None:
+    """Refuse a plot through Turnbull's estimate (``heuristic="Turnbull"``) of
+    data that settle no such curve: there is none that is the best, or many
+    are, and the line would be drawn through the one at which a search
+    stopped. (Asked of the curve that maximises the likelihood, which the
+    ``turnbull_estimator`` starts from.)"""
+    from surpyval.univariate.nonparametric.turnbull import curve_fault
+
+    info = model.fitting_info
+    asked = info.get("heuristic_asked", info["heuristic"])
+    if asked != "Turnbull" or _STARTING_POINT.get():
+        return
+    fault = curve_fault(*_ranked(model))
+    if fault is None:
+        return
+    exists, why = fault
+    what = "no best curve" if not exists else "many best curves"
+    raise (ValueError if exists else NoFiniteMaximumError)(
+        "Probability plotting with heuristic='Turnbull' draws its line "
+        f"through Turnbull's estimate, and there "
+        f"{'are' if exists else 'is'} {what} for these data: {why}. Use "
+        "how='MLE', which needs no such curve."
+    )
+
+
 def mpp(model: "Parametric") -> dict[str, Any]:
     """
     MPP: Method of Probability Plotting
@@ -182,20 +340,16 @@ def mpp(model: "Parametric") -> dict[str, Any]:
     the line of best fit.
     """
     dist = model.dist
-    x, c, n, t = (
-        model.data["x"],
-        model.data["c"],
-        model.data["n"],
-        model.data["t"],
-    )
+    x, c, n, t = _ranked(model)
 
     heuristic = model.fitting_info["heuristic"]
     on_d_is_0 = model.fitting_info["on_d_is_0"]
     offset = model.offset
     rr = model.fitting_info["rr"]
-    turnbull_estimator = model.fitting_info["turnbull_estimator"]
 
     check_option("rr", rr, ("x", "y"))
+    _refuse_an_unsettled_curve(model)
+    _refuse_a_level_plot(model)
 
     if hasattr(dist, "mpp"):
         if offset:
@@ -216,7 +370,8 @@ def mpp(model: "Parametric") -> dict[str, Any]:
         )
         results["params"] = np.atleast_1d(results["params"])
         results.setdefault("gamma", 0.0)
-        cap = _offset_cap(x, c)
+        results["_proof"] = _EXACT
+        cap = _offset_cap(x, c, t)
         if offset and not results["gamma"] < cap:
             # The regression intercept alone places the offset, and it
             # can land past the first failure (an Exponential fit to data
@@ -239,37 +394,15 @@ def mpp(model: "Parametric") -> dict[str, Any]:
                 on_d_is_0=on_d_is_0,
                 offset=False,
             )
+            # (the best is at the edge itself, which no offset reaches)
             results = {
                 "params": np.atleast_1d(refit["params"]),
                 "gamma": gamma,
             }
         return results
 
-    x_, r, d, F = plotting_positions(
-        x=x,
-        c=c,
-        n=n,
-        t=t,
-        heuristic=heuristic,
-        turnbull_estimator=turnbull_estimator,
-    )
-
-    x_mask = np.isfinite(x_)
-    x_ = x_[x_mask]
-    F = F[x_mask]
-    d = d[x_mask]
-    r = r[x_mask]
-
-    if not on_d_is_0:
-        x_ = x_[d > 0]
-        y_ = F[d > 0]
-    else:
-        y_ = F
-
-    mask = (y_ != 0) & (y_ != 1)
-    y_pp = y_[mask]
-    x_pp = x_[mask]
-    y_pp = dist.mpp_y_transform(y_pp)
+    x_, x_pp, y_pp = plotted_points(model)
+    proof: MaximumCheck | None = _EXACT
 
     with np.errstate(all="ignore"):
         shown = bool(offset) | np.isfinite(dist.mpp_x_transform(x_pp))
@@ -280,7 +413,7 @@ def mpp(model: "Parametric") -> dict[str, Any]:
     if offset:
         # Below the first plotted failure, and below every other seen
         # failure too (see ``_offset_cap``).
-        x_min = min(np.min(x_pp), _offset_cap(x, c))
+        x_min = min(np.min(x_pp), _offset_cap(x, c, t))
         # The offset is searched as ``u``, the log of its distance below
         # ``x_min`` in the data's own unit (see ``offset_step``). It was
         # the log of the distance in absolute units, so the search always
@@ -308,7 +441,9 @@ def mpp(model: "Parametric") -> dict[str, Any]:
                 out = -pearsonr(dist.mpp_x_transform(x_pp - g), y_pp)[0]
             return out
 
-        res = minimize(fun, np.zeros(1))
+        with np.errstate(over="ignore", invalid="ignore"):
+            # (a search that runs off is spoken of once, below)
+            res = minimize(fun, np.zeros(1))
         u = float(res.x[0])
         # The correlation is very flat near its peak, and BFGS's stopping
         # test -- an absolute gradient of 1e-5 -- is met while ``u`` is
@@ -329,6 +464,7 @@ def mpp(model: "Parametric") -> dict[str, Any]:
             if np.isfinite(polish.fun) and polish.fun < res.fun:
                 u = float(polish.x)
         gamma = x_min - step * np.exp(-u)
+        gamma, proof = _best_offset(dist, x_pp, y_pp, float(gamma), x_min)
         x_pp = x_pp - gamma
 
     x_pp = dist.mpp_x_transform(x_pp)
@@ -348,5 +484,7 @@ def mpp(model: "Parametric") -> dict[str, Any]:
         results["gamma"] = 0.0
 
     results["params"] = params
+    if proof is not None:
+        results["_proof"] = proof
 
     return results

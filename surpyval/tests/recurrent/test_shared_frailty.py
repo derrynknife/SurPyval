@@ -28,6 +28,7 @@ from surpyval.recurrent.shared_frailty import (
     frailty_moments,
     mixed_poisson_log_moment,
 )
+from surpyval.utils.no_maximum import PASSED_CHECKS
 from surpyval.utils.recurrent_utils import handle_xicn
 
 SEED = 468_113
@@ -180,7 +181,7 @@ def test_log_likelihood_against_quadrature(fleet, fitter, family):
         warnings.simplefilter("error")
         model = fitter.fit(**rows, frailty=family)
     assert isinstance(model, SharedFrailtyModel)
-    assert model.maximum == "not proven"
+    assert model.maximum in PASSED_CHECKS
     assert model.log_likelihood == pytest.approx(
         _independent_log_likelihood(model, rows, Z), abs=1e-8
     )
@@ -261,7 +262,7 @@ def test_theta_on_its_boundary_is_the_plain_fit(fitter, family):
     with pytest.warns(UserWarning, match="theta is estimated at its boundary"):
         model = fitter.fit(x, i, c, frailty=family)
     assert model.theta == 0.0
-    assert model.maximum == "not proven"
+    assert model.maximum == "verified"
     # The same maximum: the log-likelihoods agree to 1e-8. The plain
     # fit's simplex search stops within about 1e-5 of it in the
     # parameters (its gradient there is 2e-2 for Cox-Lewis, against 2e-9
@@ -315,7 +316,7 @@ def test_recovery_over_simulated_fleets(family, fleets):
                 baseline=CrowAMSAA,
                 frailty=family,
             )
-        assert model.maximum == "not proven"
+        assert model.maximum in PASSED_CHECKS
         estimates.append(model.params)
     mean = np.mean(estimates, axis=0)
     assert mean[0] == pytest.approx(20.0, rel=0.10)
@@ -645,7 +646,7 @@ def test_refusals_say_what_to_do(fleet):
     with pytest.raises(ValueError, match="'init' must have 3 values"):
         CrowAMSAA.fit(x, i, c, frailty="gamma", init=[20.0, 1.3])
     model = CrowAMSAA.fit(x, i, c, frailty="gamma", init=[15.0, 1.0, 1.0])
-    assert model.maximum == "not proven"
+    assert model.maximum == "verified"
     with pytest.raises(ValueError, match="'Z' is not taken"):
         model.cif(10.0, Z=[1.0])
     with pytest.raises(ValueError, match="n is not taken"):

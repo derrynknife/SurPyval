@@ -42,21 +42,23 @@ The fits are reached through ``nested=True`` on the fitters:
 from __future__ import annotations
 
 import warnings
-from typing import Any
+from typing import Any, cast
 
-import autograd.numpy as anp
 import numpy as np
 import numpy.typing as npt
 from autograd.extend import defvjp, primitive
 from autograd.scipy.special import gammaln
 from autograd.tracer import getval
 from numpy.typing import ArrayLike
+from scipy.special import digamma
 
+import surpyval.utils.boxed_numpy as anp
 from surpyval.forecasting import FIT_BY_DEFAULT
 from surpyval.recurrent._bounded import unconstraining_maps
 from surpyval.recurrent.inference import check_alpha_ci
 from surpyval.recurrent.joint_frailty import _is_maximum, minimise
 from surpyval.recurrent.parametric.spline_nhpp import event_times
+from surpyval.recurrent.regression._growth_limit import stopped_at_a_limit
 from surpyval.recurrent.serialisation import (
     intensity_dist_by_name,
     saved_dist,
@@ -71,6 +73,7 @@ from surpyval.recurrent.shared_frailty import (
     cluster_of_items,
     fit_shared_frailty,
     frailty_quantiles,
+    warn_no_highest,
 )
 from surpyval.serialisation import (
     dict_numbers,
@@ -522,6 +525,99 @@ class _NestedLikelihood(_Likelihood):
         return -ll
 
 
+def _tail_slope(theta: Any, B: npt.NDArray) -> npt.NDArray:
+    """The slope of ``log(1 + theta B) / theta`` in ``theta``, with its digits
+    where ``theta B`` is small."""
+    y = theta * B
+    near = y < 0.02
+    far = np.where(near, 1.0, y)
+    out = (far / (1.0 + far) - np.log1p(far)) / far**2
+    if near.any():
+        z = np.where(near, y, 0.0)
+        series = np.zeros_like(z)
+        for j in range(9, -1, -1):
+            series = series * -z - (j + 1) / (j + 2)
+        out = np.where(near, series, out)
+    return B * B * out
+
+
+def _stirling_slope(k: float) -> float:
+    """The slope of :func:`_stirling`."""
+    if k > 50.0:
+        z = 1.0 / (k * k)
+        return -z * (1 / 12 - z * (1 / 120 - z * (1 / 252 - z / 240)))
+    return float(digamma(k) - np.log(k) + 0.5 / k)
+
+
+def _moment_slopes(
+    n: npt.NDArray,
+    A: npt.NDArray,
+    group: npt.NDArray,
+    size: int,
+    theta_c: float,
+    theta_i: float,
+) -> tuple[npt.NDArray, float, float]:
+    """The slopes of the sum of :func:`_log_moments`, less the sign, in each
+    item's ``A`` (the mean of its frailty given the cluster's events), and
+    those of the sum in the two variances, with its nodes held as they are: the
+    means of the integrand's own slopes. At a variance of 0, from above."""
+    N = np.bincount(group, weights=n, minlength=size)
+    if theta_c < THETA_ZERO:
+        share = 1.0 / (1.0 + theta_i * A)
+        mean = (1.0 + theta_i * n) * share
+        by_item = -np.sum(n * A * share) - np.sum(_tail_slope(theta_i, A))
+        # (that of log E[g(v)] at no variance is g''(1) / 2 g(1))
+        pull = np.bincount(group, mean * A, size)
+        bend = np.bincount(group, theta_i * mean * share * A * A, size)
+        by_cluster = 0.5 * np.sum(bend - N + (N - pull) ** 2)
+        return mean, float(by_cluster), float(by_item)
+    w, log_weight = _nodes(n, A, group, size, theta_c, theta_i)
+    rows = _integrand(n, A, group, size, theta_c, theta_i, w) + log_weight
+    chance = np.exp(rows - rows.max(axis=1, keepdims=True))
+    chance = chance / chance.sum(axis=1, keepdims=True)
+    of_item = chance[group]
+    v = np.exp(w)[group]
+    B = A[:, None] * v
+    share = 1.0 / (1.0 + theta_i * B)
+    mean = (1.0 + theta_i * n) * np.sum(of_item * v * share, axis=1)
+    slope = n[:, None] * B * share + _tail_slope(theta_i, B)
+    by_item = -float(np.sum(of_item * slope))
+    k = 1.0 / theta_c
+    by_k = np.sum(chance * _less_exp(w)) + size * (
+        0.5 / k - _stirling_slope(k)
+    )
+    return mean, float(-by_k * k * k), by_item
+
+
+class _NestedGradient:
+    """The slope of the negative log-likelihood at a plain array, for the
+    likelihood-ratio searches: by differences it is most of a bound's time.
+    There is none where a variance is 0: the searches hold the likelihood
+    level past that edge, and with its slope into the range they stopped
+    short of the ends. They take differences there."""
+
+    def __init__(self, lik: _NestedLikelihood) -> None:
+        self.lik = lik
+
+    def __call__(self, params: Any) -> npt.NDArray:
+        lik, at = self.lik, np.asarray(params, dtype=float)
+        d, k = lik.layout, lik.k
+        theta_c, theta_i = float(at[k]), float(at[k + 1])
+        with np.errstate(all="ignore"):
+            A = lik.exposure(at)
+            known = np.all(np.isfinite(A)) and np.all(np.isfinite(at))
+            if not (known and theta_c > 0.0 and theta_i > 0.0):
+                return np.full(at.size, np.nan)
+            mean, by_cluster, by_item = _moment_slopes(
+                d.n_events, A, lik.of_cluster, lik.n_clusters, theta_c, theta_i
+            )
+            out = lik.slopes(at, mean)
+            out[k] = -by_cluster
+            steps = np.sum(d.steps / (1.0 + theta_i * d.steps))
+            out[k + 1] = -by_item - steps
+        return out
+
+
 class _NestedSearch:
     """The negative log-likelihood on the search scale: the baseline's
     parameters unconstrained and in their own units, the logs of the two
@@ -692,16 +788,25 @@ def fit_nested_frailty(
     with (
         ignoring_warnings(message="The frailty variance theta is"),
         ignoring_warnings(message="The shared-frailty fit"),
+        ignoring_warnings(message="A local maximum: "),
     ):
         by_item = fit_shared_frailty(
-            dist, data, "gamma", regression=regression
+            dist, data, "gamma", regression=regression, _part=True
         )
         with ignoring_warnings():
             by_cluster = fit_shared_frailty(
-                dist, data, "gamma", of_item, regression=regression
+                dist,
+                data,
+                "gamma",
+                of_item,
+                regression=regression,
+                _part=True,
             )
     edges = [(by_cluster, _edge(by_cluster, 0)), (by_item, _edge(by_item, 1))]
     ran_off = by_item.maximum == "no finite maximum"
+    # (at one end, or at both, the likelihood has no bound, and so it has none:
+    # what is looked for is a peak near those of the two ends)
+    local = "local maximum" in (by_item.maximum, by_cluster.maximum)
     kept = np.flatnonzero(~np.isnan(by_item.coeffs))
     Zk = layout.Z[:, kept]
     sd = Zk.std(axis=0) if kept.size else np.ones(0)
@@ -752,13 +857,22 @@ def fit_nested_frailty(
         inside = -float(best.fun) > ll_edge + 1e-8 and bool(
             np.all(std[k : k + 2] >= 1e-6)
         )
+        if inside and local:
+            near = 10.0 * (1.0 + float(by_item.theta + by_cluster.theta))
+            inside = bool(np.all(std[k : k + 2] < near)) and bool(
+                _is_maximum(search, best.x, n_obs)
+            )
     if inside:
         assert best is not None
         verified = _is_maximum(search, best.x, n_obs)
         params[: k + 2] = std[: k + 2]
         params[k + 2 + kept] = std[k + 2 :] / sd
         if not ran_off:
-            ran_off = dist._ran_to_its_limit(params[:k], verified)
+            ran_off = dist._ran_to_its_limit(
+                params[:k], verified
+            ) or stopped_at_a_limit(
+                dist, _FloatLikelihood(lik_s), std, data, "nested-frailty fit"
+            )
     else:
         # A variance at its boundary 0: the shared-frailty model
         model, params = edges[at]
@@ -776,6 +890,12 @@ def fit_nested_frailty(
     out.maximum = "no finite maximum" if ran_off else reached(verified)
     if not verified and not ran_off:
         warn_unverified("The nested-frailty fit")
+    elif local and not ran_off:
+        out.maximum = "local maximum"
+        warn_no_highest(
+            str(by_item._peak_only or by_cluster._peak_only),
+            "The nested-frailty fit",
+        )
     lik = _NestedLikelihood(dist, layout, layout.Z, of_cluster)
     out.data = data
     out._lik = lik
@@ -908,6 +1028,9 @@ class NestedFrailtyModel(SharedFrailtyModel):
     _null_exposure: npt.NDArray
 
     # -- names and parts ----------------------------------------------------
+    def _neg_ll_gradient(self) -> Any:
+        return _NestedGradient(cast(_NestedLikelihood, self._lik))
+
     @property
     def theta_cluster(self) -> float:
         """The variance of the clusters' frailties; 0 where the clusters

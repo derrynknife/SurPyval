@@ -1,21 +1,28 @@
 from __future__ import annotations
 
 import copy
+import functools
 import warnings
 from collections.abc import Callable
 from typing import Any
 
-import autograd.numpy as np
 import numpy.typing as npt
 from scipy.optimize import OptimizeResult, minimize
 
+import surpyval.utils.boxed_numpy as np
 from surpyval.univariate.parametric.fitters import (
     EachParameter,
     bounds_convert,
     identity,
     verify_or_polish,
 )
-from surpyval.univariate.parametric.fitters.concave import life_coordinates
+from surpyval.univariate.parametric.fitters.concave import (
+    family_of,
+    life_coordinates,
+    life_terms,
+)
+from surpyval.univariate.parametric.fitters.direct_shape import by_a_search
+from surpyval.univariate.parametric.fitters.gamma_proof import Lives
 from surpyval.univariate.parametric.fitters.runaway import (
     search_derivatives,
 )
@@ -41,6 +48,7 @@ from surpyval.utils.units import takes_unit
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 from surpyval.utils.weights import (
     SMALL_EFFECTIVE_SIZE,
+    as_weighted,
     effective_sample_size,
     few_effective_said_later,
 )
@@ -73,9 +81,12 @@ from .._fit_skeleton import (
     make_objective,
     newton_finish,
     one_sided_positions,
+    peaks_at,
     prove_verdict,
     require_finite_fit,
+    say_and_keep_peaks,
     say_verdict,
+    to_the_highest,
     uniform_draws,
     verdict_limits,
     with_the_answer,
@@ -92,6 +103,7 @@ from .._regression_fitter import RegressionFitter
 from .._robust import note_source_rows
 from ..parametric_regression_model import ParametricRegressionModel
 from ..regression_data import truncation_window
+from . import _linear_life
 from .lifemodel import LifeModel
 
 
@@ -377,7 +389,7 @@ def _level_params(
     raising = {
         k: "raise" if v == "warn" else v for k, v in np.geterr().items()
     }
-    with np.errstate(**raising), quiet_maximum_warnings():
+    with np.errstate(**raising), quiet_maximum_warnings(), by_a_search():
         model = dist._fit_from_surpyval_data(level_data)
     params = np.asarray(model.params, dtype=float)
     if getattr(model, "maximum", "verified") not in (
@@ -849,6 +861,35 @@ class ParameterSubstitutionFitter(HazardIdentitiesMixin, RegressionFitter):
             self.dist, place, form, names, rows, data, held
         )
 
+    def _gamma_lives(self, data: SurpyvalData) -> "Callable | None":
+        """What :func:`prove_verdict` asks for beside the coordinates: the
+        lives of a Gamma whose log life is a sum, at the parameters of the
+        search (its placeholder, and a factor of the life as its log);
+        ``None`` for any other."""
+        life = self.life_model
+        form = life._linear_form()
+        if (
+            family_of(self.dist) != "Gamma_"
+            or form is None
+            or not form.of_log
+            or not type(life).__module__.startswith(LIFE_MODELS_HERE)
+        ):
+            return None
+        names = sorted(life.phi_param_map, key=life.phi_param_map.__getitem__)
+        sums = life_terms(form, names, np.asarray(data.Z, dtype=float))
+        constant = names.index(form.constant)
+        at_shape = 1 - self.param_map[self.life_parameter]
+
+        def lives(params: np.ndarray, held: dict) -> "Lives | None":
+            if set(held) != {1 - at_shape}:
+                return None
+            shape = float(params[at_shape])
+            c = -np.asarray(params[2:], dtype=float)
+            c[constant] -= np.log(shape) / sums.design[0, constant]
+            return Lives(shape, sums.design, c, -sums.known)
+
+        return lives
+
     def _judge(
         self,
         fun: Callable,
@@ -889,9 +930,13 @@ class ParameterSubstitutionFitter(HazardIdentitiesMixin, RegressionFitter):
             data,
             maps,
             free,
+            lives_of=self._gamma_lives(data),
         )
         if verdict.gap is None:
-            return verdict._replace(res=res)
+            verdict = verdict._replace(res=res)
+            return self._judge_line(
+                fun, verdict, data, fixed, (*maps, free), scales
+            )
         if not verified and verdict.derivatives is not None:
             # An answer that the search did not verify, and so did not
             # take on to the rounding as it does one that it verified
@@ -914,6 +959,59 @@ class ParameterSubstitutionFitter(HazardIdentitiesMixin, RegressionFitter):
                 fun, res, derivatives, one_sided
             )
             return verdict._replace(res=res, derivatives=derivatives)
+        return verdict
+
+    def _judge_line(
+        self,
+        fun: Callable,
+        verdict: SearchVerdict,
+        data: SurpyvalData,
+        fixed: dict,
+        maps: tuple[Callable, Callable, list[int]],
+        scales: tuple,
+    ) -> SearchVerdict:
+        """``verdict`` on a life that is a line in one stress, with the proof
+        that the answer is the maximum where there is one (``_linear_life``).
+        An answer at the lower of two peaks is searched again from a higher
+        point that the proof met with. So is that of a bootstrap's refit
+        (``estimates_only``): it is to be the same estimate."""
+        if verdict.maximum not in PASSED_CHECKS:
+            return verdict
+        found = _linear_life.line_of(
+            self.dist,
+            self.life_model,
+            data,
+            any(name != self.life_parameter for name in fixed),
+        )
+        if found is None:
+            return verdict
+        line, own = found
+        to_search, natural, free = maps
+        life = self.param_map[self.life_parameter]
+        k = len(self.param_map)
+        for _ in range(3):
+            seen = _linear_life.look(line, -float(verdict.res.fun))
+            if seen.gap is not None:
+                return verdict._replace(maximum="verified", gap=seen.gap)
+            if seen.better is None:
+                break
+            b, *lives = seen.better
+            low, high = line.stresses
+            slope = (lives[1] - lives[0]) / (high - low)
+            params = np.array(natural(verdict.res.x), dtype=float)
+            if k == 2:
+                params[1 - life] = b if own else 1.0 / b
+            params[k:] = lives[0] - slope * low, slope
+            start = np.asarray(to_search(params), dtype=float)[free]
+            if not float(fun(start)) < float(verdict.res.fun):
+                break
+            with np.errstate(all="ignore"), ignoring_warnings():
+                res, verified = _search(fun, start, *scales)
+            if not (verified and res.fun < verdict.res.fun):
+                break
+            verdict = verdict._replace(
+                res=res, derivatives=search_derivatives(fun, res.x)
+            )
         return verdict
 
     def _one_level_message(self, Z: Any, free_phi: list) -> str:
@@ -1179,7 +1277,8 @@ class ParameterSubstitutionFitter(HazardIdentitiesMixin, RegressionFitter):
         check_fixed_and_init(fixed, init, param_map, self.fixed)
 
         if self.baseline != []:
-            baseline_model = self.dist._fit_from_surpyval_data(data)
+            with by_a_search():
+                baseline_model = self.dist._fit_from_surpyval_data(data)
             baseline_fixed = {
                 k: baseline_model.params[baseline_model.param_map[k]]
                 for k in self.baseline
@@ -1293,16 +1392,34 @@ class ParameterSubstitutionFitter(HazardIdentitiesMixin, RegressionFitter):
         require_finite_fit(float(res.fun))
         verdict = None
         if n_levels >= len(free_phi):
-            verdict = self._judge(
+            judged = functools.partial(
+                self._judge,
                 fun,
-                (res, verified, start),
-                searcher,
+                searcher=searcher,
+                data=data,
+                fixed=fixed,
+                pmap=phi_param_map,
+                maps=(to_search, lambda u: natural(const(u))),
+                free=not_fixed.tolist(),
+                scales=(n_obs, floor, one_sided),
+            )
+            verdict = judged((res, verified, start))
+            peaks = peaks_at(
+                self.kind,
+                self,
                 data,
                 fixed,
                 phi_param_map,
-                (to_search, lambda u: natural(const(u))),
-                not_fixed.tolist(),
-                (n_obs, floor, one_sided),
+                verdict,
+                inv_trans(const(verdict.res.x)),
+            )
+            _, verdict = to_the_highest(
+                verdict,
+                peaks,
+                lambda params: transform(params)[not_fixed],
+                lambda there: judged(
+                    (*_search(fun, there, n_obs, floor, one_sided), there)
+                ),
             )
             res = verdict.res
         else:
@@ -1365,9 +1482,17 @@ class ParameterSubstitutionFitter(HazardIdentitiesMixin, RegressionFitter):
                 "The accelerated life fit",
                 self.dist.name,
                 dict(zip(self.param_map, model.params)),
+                data=data,
             )
             model.maximum = verdict.maximum
-            model.maximum_gap = verdict.gap
+            model.maximum_gap = as_weighted(verdict.gap, data.n, data.w)
+            say_and_keep_peaks(
+                model,
+                peaks,
+                np.asarray(inv_trans(const(res.x)), dtype=float),
+                verdict,
+                data,
+            )
             # What ran off, for a bootstrap (#1684): a life model's
             # parameters are not covariate coefficients, so missing
             model._runaway = verdict_limits(

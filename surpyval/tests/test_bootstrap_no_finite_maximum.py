@@ -150,9 +150,18 @@ def test_parametric_bounds_report_resamples_with_no_maximum():
     assert np.all(np.isfinite(cb))
 
 
+def _one_by_one(monkeypatch):
+    """Every refit is a fit of its own, which a test can put another for:
+    not those of a Weibull worked out together."""
+    from surpyval.univariate.parametric import _bootstrap
+
+    monkeypatch.setattr(_bootstrap, "_solved_together", lambda *_: None)
+
+
 def test_parametric_refits_refused_for_no_maximum_are_counted_apart(
     monkeypatch,
 ):
+    _one_by_one(monkeypatch)
     model = sp.Weibull.fit([3.1, 4.7, 5.2, 6.9, 8.4, 9.0, 11.3, 12.8])
     fit = sp.Weibull.fit
     calls = {"n": 0}
@@ -181,6 +190,7 @@ def test_parametric_kept_refit_with_no_maximum_is_reported_and_kept(
 ):
     # One refit labelled "no finite maximum" (1 of 50, under 2%): the
     # bounds are those of the same refits unlabelled, and it is reported.
+    _one_by_one(monkeypatch)
     x = [3.1, 4.7, 5.2, 6.9, 8.4, 9.0, 11.3, 12.8]
     plain = sp.Weibull.fit(x)
     before, msgs = _caught(
@@ -306,9 +316,11 @@ def test_a_distribution_parameter_running_off_has_no_value():
             )
         assert np.isnan(mu).all()
         # The ExpoWeibull whose profile rises with beta without end
-        # (#584): mu, which moves with it, is missing too
+        # (#584): mu, which moves with it, is missing too. (These lives are
+        # proven to have no maximum, and refused: the fit made all the same)
         x = np.random.default_rng(5).weibull(2, 50) * 100
-        expo = sp.ExpoWeibull.fit(x)
+        with fit_anyway():
+            expo = sp.ExpoWeibull.fit(x)
         assert set(expo._runaway) == {"alpha", "beta", "mu"}
         assert all(np.isnan(v) for v in expo._runaway.values())
         # A fit with a maximum records none
@@ -559,7 +571,9 @@ def test_a_shape_coefficient_that_separates_enters_at_its_limit():
     t[Z == 1] = 5.0
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        model = sp.WeibullDistributional.fit(t, Z[:, None])
+        # (a fit asked for refuses such data)
+        with fit_anyway():
+            model = sp.WeibullDistributional.fit(t, Z[:, None])
     assert model.maximum == "no finite maximum"
     k = model.k_dist
     names = model.parameter_names
@@ -578,6 +592,8 @@ def test_a_bound_with_most_refits_missing_a_parameter_is_refused(monkeypatch):
     # what to use. Under half, they are
     # left out of its bound alone, and counted in the one warning.
     from surpyval.univariate.parametric import _bootstrap as pb
+
+    _one_by_one(monkeypatch)
 
     x = [3.1, 4.7, 5.2, 6.9, 8.4, 9.0, 11.3, 12.8]
     real = pb._at_limits
@@ -843,6 +859,7 @@ def test_a_weighted_fit_is_told_to_use_its_wald_bound():
     assert np.isnan(alpha).all()
 
 
+@fit_anyway()
 def test_an_offset_run_down_is_missing_and_one_on_the_first_failure_kept():
     # An offset LogNormal on symmetric data runs its offset down without
     # end: every parameter missing. A Weibull offset whose profile rises

@@ -7,6 +7,8 @@ import pytest
 from surpyval import Weibull
 from surpyval.utils.maximum_proof import (
     PROVEN_WITHIN,
+    SIZES,
+    SLOPES_OFF,
     ceiling,
     concave_state,
     log_sum_exp_shortfall,
@@ -47,8 +49,43 @@ def test_the_ceiling_is_above_the_top_and_close_to_it(d):
         below = fun(top)[0] - fun(at)[0]
         assert short is not None
         assert below <= short + 1e-12
-        # (the square of the points' distance, 1e-8, above twice that)
-        assert short < 2.1 * below + 1.1e-8
+        # (a parabola's: ``far`` standard errors to the top, the points 1e-4
+        # around it, and a quarter of that allowed for in each slope)
+        far = np.sqrt(2 * max(below, 0.0))
+        assert short < 1.01 * (far + 1e-4) * (far + 1.5e-4)
+
+
+@pytest.mark.parametrize("d", [1, 2, 3, 6])
+@pytest.mark.parametrize("same", [True, False])
+def test_the_ceiling_stands_where_the_slopes_are_off(d, same):
+    """Each slope off by as much as is allowed for, all by the same or each
+    by its own: the function is still nowhere above the ceiling."""
+    rng = np.random.default_rng([20261226, d, same])
+    proven = 0
+    for _ in range(20):
+        fun, information, top = poisson_like(d, rng)
+        root = np.linalg.cholesky(information(top))
+        S = np.linalg.inv(root).T
+
+        def error():
+            way = rng.normal(size=d)
+            return (
+                root
+                @ way
+                * (SLOPES_OFF / d * min(SIZES) / np.linalg.norm(way))
+            )
+
+        one = error()
+
+        def slope(t):
+            return fun(t)[1] + (one if same else error())
+
+        at = top + S @ rng.normal(size=d) * 1e-4
+        short = ceiling(slope, at, S, everywhere)
+        if short is not None:
+            proven += 1
+            assert fun(top)[0] - fun(at)[0] <= short + 1e-12
+    assert proven == 20
 
 
 @pytest.mark.parametrize("d", [1, 2, 4])

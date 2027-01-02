@@ -38,8 +38,9 @@ the likelihood as ``q`` grows.
 + q)**-j`` of the density included). So the model *is* the proportional
 hazards regression of the gaps with ``j`` as one more covariate, of
 coefficient ``-k log(1 + q)``, and all that is proven of that regression is
-proven of it: which data have no maximum, and, with a Weibull or Exponential
-baseline, that a fit is the maximum. With another life only this is used: if
+proven of it: which data have no maximum, and that a fit is the maximum
+(:mod:`~surpyval.recurrent.renewal._g1_proof`). With another life
+only this is used: if
 no item failed twice, and some ran on after a failure, their likelihood rises
 as ``q`` grows, and nothing else moves.
 
@@ -65,7 +66,6 @@ from surpyval.utils.no_maximum_proof import (
     raising_direction,
     rows_of,
 )
-from surpyval.utils.warnings import ignoring_warnings
 
 #: The shape of the baselines with which G1 is a proportional hazards
 #: regression with the gap's place as a covariate; ``None`` for a free one.
@@ -97,6 +97,17 @@ _GATHERS = (
 )
 
 
+def life_of(dist: Any) -> str:
+    """The canonical name of a life of the package, which the theorems go by;
+    ``""`` for any other, whatever it is called (a ``CustomDistribution`` can
+    be named "Weibull")."""
+    from surpyval.univariate import parametric
+
+    name = str(canonical_name(dist))
+    own = getattr(parametric, name, None)
+    return name if own is not None and type(dist) is type(own) else ""
+
+
 class RunOff(NamedTuple):
     """Why data have no maximum."""
 
@@ -107,12 +118,44 @@ class RunOff(NamedTuple):
     moved: list[str]
 
 
+#: Times between failures that differ by less than this share of the ages they
+#: are differences of, a few units in the last place, are the same: 3 * 12.3 is
+#: 36.900000000000006, and a third gap of 12.3 comes out longer than the first.
+ROUNDING = 2.0**-50
+
+
+def ages_of(gap: npt.NDArray, position: npt.ArrayLike) -> npt.NDArray:
+    """The age that each row ends at, of the gaps of items in order."""
+    first = np.asarray(position) == 0
+    start = np.maximum.accumulate(np.where(first, np.arange(gap.size), 0))
+    total = np.cumsum(gap)
+    return total - total[start] + gap[start]
+
+
+def level_gaps(gap: npt.ArrayLike, position: npt.ArrayLike) -> npt.NDArray:
+    """``gap`` with those that are equal but for the rounding of the ages made
+    equal, for a proof that turns on it; ``position`` is each row's place in
+    its item, 0 for the first."""
+    gap = np.asarray(gap, dtype=float)
+    if not gap.size:
+        return gap
+    ages = ages_of(gap, position)
+    order = np.argsort(gap, kind="stable")
+    known, close = gap[order], (ROUNDING * ages)[order]
+    new = np.r_[True, np.diff(known) > np.maximum(close[1:], close[:-1])]
+    out = np.empty_like(gap)
+    out[order] = known[np.flatnonzero(new)[np.cumsum(new) - 1]]
+    # (a gap of 0 is two failures at one instant, and no other is one)
+    return np.where(gap == 0, 0.0, np.where(out == 0, gap, out))
+
+
 def _gaps(data: Any) -> tuple[npt.NDArray, npt.NDArray, npt.NDArray]:
     """Each row's time since the last failure, which rows are failures, and
     how many failures its item had before."""
     gap = np.asarray(data.get_interarrival_times(), dtype=float)
     failed = np.asarray(data.c) == 0
-    return gap, failed, event_positions(data.i)
+    position = event_positions(data.i)
+    return level_gaps(gap, position), failed, position
 
 
 def refuse_no_repair(data: Any, name: str, label: str) -> None:
@@ -174,7 +217,7 @@ def run_off(
     until = np.where(failed, gap, np.inf)
     age = np.ones(gap.size)
     still = np.where(failed, 1.0, np.inf)
-    life = canonical_name(dist) or ""
+    life = life_of(dist)
 
     if Z.shape[1]:
         # (at one age, whatever it is: no direction here depends on it)
@@ -324,39 +367,3 @@ def _tightens(moved: list[str]) -> RunOff:
         "or Rayleigh)",
         moved,
     )
-
-
-def g1_shortfall(
-    data: Any, dist: Any, Z: npt.NDArray, log_likelihood: float
-) -> tuple[npt.NDArray, float] | None:
-    """The parameters ``[q, *life, *coefficients]`` proven to maximise the
-    G1 likelihood with the baseline ``dist`` and the covariates ``Z``, and
-    the most that ``log_likelihood`` can be below its maximum; ``None``
-    where there is no proof. They are those of the proportional hazards
-    regression of the gaps with each gap's place as one more covariate (this
-    module's docstring), whose fit comes with a proof."""
-    from surpyval.univariate.regression import PH
-
-    life = canonical_name(dist) or ""
-    if life not in POWER_LIVES:
-        return None
-    gap, _, position = _gaps(data)
-    try:
-        with ignoring_warnings(), np.errstate(all="ignore"):
-            fit = PH(dist).fit(
-                gap,
-                np.column_stack([Z, position]),
-                np.asarray(data.c),
-                np.asarray(data.n),
-            )
-    except (ValueError, ArithmeticError, np.linalg.LinAlgError):
-        return None
-    if fit.maximum != "verified" or fit.maximum_gap is None:
-        return None
-    k = len(dist.parameter_names)
-    params = np.asarray(fit.params, dtype=float)
-    power = POWER_LIVES[life]
-    shape = params[1] if power is None else power
-    q = np.expm1(-params[-1] / shape)
-    short = float(fit.log_likelihood) - log_likelihood + fit.maximum_gap
-    return np.r_[q, params[:k], params[k:-1]], max(short, 0.0)
