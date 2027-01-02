@@ -39,6 +39,24 @@ v0.38 (unreleased)
   with truncated data, an offset or a fixed parameter yet. Not for a test that is stopped at a
   failure, for which there is ``method="exact"``. The proof is in :doc:`/proofs/guaranteed_bounds`,
   and how to use it in :doc:`Parametric SurPyval Modelling`.
+- **How far the best Turnbull curves lie apart: Turnbull.fit(..., solve=True).** Truncated
+  data can have many curves that are all the most likely; the fit then warns, and gives one.
+  With ``solve=True`` the model also holds the lowest and the highest survival at each age
+  among all of them: ``model.sf_range(x)``, and ``model.solution.range()`` as a table with what
+  is known of each end. It is saved with the model. Where there is one best curve the range has
+  no width, and the model says so. It is refused, with the reason, where the range is not known:
+  for units with late entry and right truncation together of which some are censored, mostly. The
+  argument is in Theorems 44 to 46 of :doc:`proofs/nonparametric`, which Lean has not checked.
+  Without the option nothing changes.
+- **How far the lines of a probability plot reach: how="MPP", heuristic="Turnbull", solve=True.**
+  Where many curves are the most likely the plot refuses, as before, and the refusal now names
+  this option. With it ``model.solution.range()`` gives the lowest and the highest of each
+  parameter over the lines through all of these curves, for a Weibull, Normal, LogNormal,
+  Logistic, LogLogistic, Gumbel and GumbelLEV. An end can be infinite, and a warning says which
+  age is behind that. The model's own parameters are of one of these lines, chosen by a rule that
+  depends on the data alone. Such a model has no confidence bounds. The argument is in Theorems
+  47 to 49 of :doc:`proofs/nonparametric`, which Lean has not checked. On other data
+  ``solve=True`` gives the same line as before, and a range without width.
 
 v0.37 (2 January 2027)
 ----------------------

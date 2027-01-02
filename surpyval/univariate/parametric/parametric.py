@@ -113,6 +113,7 @@ if TYPE_CHECKING:
 
     from ._bound_check import BoundCheck
     from ._coverage_check import CoverageCheck
+    from .fitters.line_range import LineRange
 
 # Shared inputs for the confidence-bound computations: the fitted parameter
 # vector ``phi_hat`` (core params plus any LFP/ZI parameters), its covariance
@@ -984,6 +985,11 @@ class Parametric(
     #: Whether ``maximum`` is ``"local maximum"`` because the likelihood has
     #: no upper limit, whatever the data (``fitters.no_ceiling``)
     _no_highest_point: bool = False
+    #: How far the lines of a probability plot reach over all the most likely
+    #: Turnbull curves, of a fit with ``solve=True``
+    _line_range: "LineRange | None" = None
+    # Whether the fit was asked for with ``solve=True``
+    _solve: bool = False
     #: What :attr:`other_peaks` lists
     _other_peaks: tuple[_peaks.OtherPeak, ...] = ()
     gamma: float
@@ -1280,6 +1286,10 @@ class Parametric(
         out.maximum_gap = restored_gap(model_dict)
         out._other_peaks = _peaks.from_entry(model_dict)
         out._restore_optima(model_dict)
+        if model_dict.get("line_range") is not None:
+            from .fitters.line_range import LineRange
+
+            out._line_range = LineRange.from_dict(model_dict["line_range"])
         out._no_highest_point = bool(model_dict.get("no_highest_point"))
         # Whether the fit had no maximum, so that the bounds of a model
         # restored without its data refuse (#1862); a dict written before
@@ -1429,6 +1439,7 @@ class Parametric(
         out["maximum"] = self.maximum
         out.update(gap_entry(self.maximum_gap))
         out.update(self._optima_to_save(with_data and self.data is not None))
+        out.update(self._range_to_save())
         out.update(
             {"no_highest_point": True} if self._no_highest_point else {}
         )
@@ -2640,6 +2651,8 @@ class Parametric(
                 out += maximum_line(self)
             if self._no_highest_point and not (self.lfp or self.zi):
                 out += _MPS_HAS_ONE
+            if self._line_range is not None:
+                out += f"\nRange               : {self._range_in_words()}"
             data_line = self._data_repr()
             if data_line:
                 out += f"\nData                : {data_line}"
@@ -2676,6 +2689,20 @@ class Parametric(
             return out
         else:
             return "Unable to fit values"
+
+    def _range_table(self, at: "npt.ArrayLike | None" = None) -> Any:
+        """The table of ``solution.range()``; ``None`` without one."""
+        found = self._line_range
+        return None if found is None else found.table(at)
+
+    def _range_to_save(self) -> dict:
+        """The entry of a saved model (informational)."""
+        found = self._line_range
+        return {} if found is None else {"line_range": found.to_dict()}
+
+    def _range_in_words(self) -> str:
+        found = self._line_range
+        return "" if found is None else found.in_words()
 
     def _lfp_at_bound(self) -> bool:
         """Whether a fitted limited-failure proportion is at its upper
@@ -6665,7 +6692,9 @@ class Parametric(
     def _mpp_offered(self, name: str) -> tuple[str, ...]:
         """The bounds ``name`` gives a probability-plotting fit: the
         bootstrap's, and the pivotal bound where :meth:`_offers_pivotal`
-        (#1657)."""
+        (#1657). Refused for a line that the data do not settle."""
+        if self._line_range is not None and self._line_range.many:
+            raise self._unsettled_line_error(name)
         offered: tuple[str, ...] = ("bootstrap", "bca")
         if name in _PIVOTAL_BOUNDS and self._offers_pivotal():
             offered += ("pivotal",)
@@ -6883,6 +6912,13 @@ class Parametric(
             return
         raise self._no_bounds_error()
 
+    def _unsettled_line_error(self, name: str) -> ValueError:
+        return ValueError(
+            f"{self.dist.name}.{name} has no bound here: "
+            f"{self._bootstrap_refusal}. model.solution.range() says how far "
+            "the line is open. For bounds fit with how='MLE'."
+        )
+
     def _no_bounds_error(self) -> ValueError:
         """The refusal of a bound on a model that was not fitted by MLE.
 
@@ -6891,6 +6927,8 @@ class Parametric(
         bare "Only MLE" message does not clear up."""
         from ._bootstrap import REFIT_METHODS
 
+        if self._line_range is not None and self._line_range.many:
+            return self._unsettled_line_error("cb")
         message = "Only MLE has confidence bounds"
         if self.data is None and self._weibayes_alpha_ci is None:
             # (every bound it could have needs the data: say so, #1693)
