@@ -16,6 +16,8 @@ from scipy.optimize import minimize
 from scipy.stats import chi2
 
 import surpyval as sp
+from surpyval._likelihood_ratio import precision
+from surpyval._likelihood_ratio.search import _LRPath
 from surpyval.univariate.regression._likelihood_ratio import lr_search
 
 X = [1.0, 2, 2.5, 3, 3.5, 4, 4.5, 5, 6, 7, 8, 9]
@@ -140,6 +142,48 @@ def test_a_crossing_far_along_the_level_is_seen_from_nearer(fitted):
     # (one that is not far is for the doubles, and theta has none nearer)
     assert not searches._lr_same_nearer(near, idx, crit)
     assert not searches._lr_same_nearer(far, k, crit)
+
+
+def test_a_walk_goes_on_past_a_point_far_along_the_level(fitted):
+    """Where the walk to an end is at a step, far along that level, it
+    stopped, and left the side open, as often as rounding had taken it there:
+    a lower bound of 0 on the release run's Python 3.11, and for one in five
+    of data that differ in their twelfth digit."""
+    searches = lr_search(fitted, False)
+    names = list(fitted.parameter_names)
+    idx, k = names.index("theta_coef_0"), names.index("theta")
+    theta = np.array(fitted.params, dtype=float)
+    theta[k] *= 1e10
+    if "alpha" in names:
+        theta[0] *= 1e10 ** (1 / theta[1])
+    else:
+        theta[0] /= 1e10
+    theta[idx] += 0.5
+    coords, _ = searches._lr_coords()
+    path = _LRPath()
+    free = [j for j in range(len(theta)) if j != idx]
+
+    def stops(at):
+        u = np.array([coords[j].to_u(at[j]) for j in free])
+        path.w, path.u, path.f = [], [], []
+        w = coords[idx].to_u(at[idx])
+        path.add(w, u, searches._lr_neg_ll(at))
+        return searches._lr_far_test(idx, coords[idx], path)(w)
+
+    assert precision.is_far(theta, np.asarray(fitted.params, dtype=float))
+    # (the best there, as the walk's own points are)
+    near = searches._lr_problem().nearer()(searches, theta, idx)
+    unit = near[k] / theta[k]
+    theta[0] = near[0] * (
+        unit if "alpha" not in names else unit ** (-1 / near[1])
+    )
+    for j in set(free) - {0, k}:
+        theta[j] = near[j]
+    assert precision.is_far(theta, np.asarray(fitted.params, dtype=float))
+    assert not stops(theta)
+    # One that is far for the coefficient's sake has none nearer
+    theta[idx] = 1e10
+    assert stops(theta)
 
 
 def test_the_short_bound_of_twelve_rows():
