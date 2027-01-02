@@ -724,6 +724,10 @@ def _best_uniform(model: "Parametric") -> "dict | _Highest | None":
         return None
     if spaced.seen_whole and np.all(spaced.c == 0):
         return None
+    ends = np.reshape(spaced.x, (len(spaced.c), -1))
+    if np.isinf(ends).all(axis=1).any():
+        # (a unit that runs for ever, which no Uniform has)
+        return None
     rows = spaced.rows
     with np.errstate(all="ignore"):
         found = best_uniform(rows)
