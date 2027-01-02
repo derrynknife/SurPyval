@@ -339,7 +339,7 @@ def test_past_the_last_cells_it_only_falls(kind):
                 slopes = line.slope(x)
                 assert np.all(slopes.lo < 0)
     line = shown.Line(of, 0.0, 2.0, 0.0, 0.0, 1.0)
-    at = own._Likelihood(of)
+    at = own.Likelihood(of)
     with np.errstate(all="ignore"):
         best = max(np.linspace(-20, 5, 300), key=lambda v: at.at(2.0, v).value)
         top = at.at(2.0, best).value

@@ -490,7 +490,9 @@ def _between(line: Line, B: Iv, H: Iv, a: Array, c: Array) -> Iv:
     share = (j_slope(H_c * rest) + 1.0).clip(0.0, 1.0)
     late = (u_c + _above_0(-u_a) * fall) / rest * share
     top = np.where(u_c.hi <= 0, early.hi, late.hi)
-    top = np.where((u_c.lo <= 0) & (u_c.hi > 0), np.inf, top)
+    # (the age that is held, whose u is 0 to rounding: one of the two holds)
+    both = np.maximum(early.hi, late.hi)
+    top = np.where((u_c.lo <= 0) & (u_c.hi > 0), both, top)
     return Iv(np.where(some, top, 0.0))
 
 
@@ -622,12 +624,53 @@ def floor_to_pareto(data: Data, nu: float, b: float) -> float:
         """``(e^v - 1) / v``"""
         return monotone(exp_ratio_at(0), -v, False)
 
-    of_y = (data.of_z * data.y).sum()
-    out = near * data.of_log + x[:, 0] * of_y + data.rest
+    # (the pairs that start at an age of 0 are H without end at their other)
+    shut = data.p < 0
+    of_z = data.of_z.copy()
+    np.subtract.at(of_z, data.q[shut], data.of_pair[shut])
+    out = near * data.of_log + x[:, 0] * (of_z * data.y).sum() + data.rest
     each = data.of_H * (data.y * over(x * data.y))
     out = out + rate * each.sum()
-    if len(data.p):
-        v = (x * data.apart).clip(0.0)
-        D = rate * data.apart * iv_exp(x * data.y[data.p]) * over(v)
-        out = out + (data.of_pair * (j(v) + j(D))).sum()
+    if np.any(~shut):
+        v = (x * data.apart[~shut]).clip(0.0)
+        D = rate * data.apart[~shut] * iv_exp(x * data.y[data.p[~shut]])
+        out = out + (data.of_pair[~shut] * (j(v) + j(D * over(v)))).sum()
+    if np.any(shut):
+        # (H there is nu e^(b y) / b, and b is no more than the one given)
+        least = (rate / Iv([b])) * iv_exp(Iv([b]) * data.y[data.q[shut]])
+        flat = rate / Iv([b])
+        H = Iv(np.minimum(least.lo, flat.lo))
+        some = np.maximum(data.of_pair[shut], 0.0)
+        out = out + (some * iv_log((-iv_expm1(-H)).clip(0.0, 1.0))).sum()
     return float(out.lo[0])
+
+
+def floor_to_one_age(data: Data, k: int, b: float, phi: float) -> float:
+    """A number below the log-likelihood at every member with ``b`` or a
+    higher one and the same ``H`` at the age ``k``, for data that allow this
+    one age of failure (the fourth part)."""
+    a, c, l, r, _, n = data.rows  # noqa: E741
+    line = Line(data, data.y[k], 0.0, 1.0, _one(phi) + _one(b) * data.y[k], 0)
+    H = iv_exp(line.start + _one(b) * line.way)
+
+    def at(v: Array, none: float) -> Iv:
+        out = H[np.maximum(v, 0)]
+        gone = v < 0
+        return Iv(np.where(gone, none, out.lo), np.where(gone, none, out.hi))
+
+    with np.errstate(all="ignore"):
+        H_a, H_c = at(a, 0.0), at(c, np.inf)
+        # Gone by an age before k, as all in its window are: what is lost is
+        # the share that failed before a
+        early = (c == r) & (c >= 0) & (c < k)
+        back = (H_c - H_a).clip(0.0)
+        lost = iv_exp(H_c) * H_a / back
+        some = iv_log((1.0 - lost).clip(0.0))
+        # Else of those alive at the entry, or at a
+        alive = (H_c - H_a).clip(0.0)
+        part = iv_log((-iv_expm1(-alive)).clip(0.0, 1.0))
+        part = Iv(np.where(c < 0, 0.0, part.lo), np.where(c < 0, 0.0, part.hi))
+        most = part - choose(a == l, 0.0 * H_a, H_a)
+        each = np.where(early, some.lo, most.lo)
+        total = (n * Iv(np.where(np.isnan(each), -np.inf, each))).sum()
+    return float(total.lo)
