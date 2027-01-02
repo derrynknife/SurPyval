@@ -732,6 +732,34 @@ So the extremes of the incidence over a likelihood region that holds
 hazards on :math:`w` include those of this share over the :math:`\phi` and :math:`\theta`
 with :math:`\ell_w(\phi, \theta) > c`.
 
+**Baselines that no parameter scales** (an argument, not one of the numbered theorems). A
+multiple of the hazard of a LogNormal, a LogLogistic or a Gamma is not one of its family.
+Let every group have a late entry and let the covariates not be able to multiply the
+hazards of a group by themselves (no combination of them is the same in all of a group).
+Then hazards without bound come from the baselines alone, and the number that the
+log-likelihood tends to is that of Theorem 23 with every rate 1, at the shapes that the
+cumulative hazards :math:`H` tend to, one divided by another:
+
+- LogNormal: :math:`H = -\log \bar\Phi(z)`, :math:`z = (\log t - \mu) / \sigma`. It is large
+  only where :math:`z` is, and then :math:`H \sim z^2 / 2`. So the shape is
+  :math:`\log(t / c)_+^2`, :math:`c = e^\mu` as :math:`\sigma \to 0`; with :math:`\mu \to
+  -\infty` it is a constant, which is the same with :math:`c \to 0`.
+- LogLogistic: :math:`H = \log(1 + e^w)`, :math:`w = \beta \log(t / \alpha)`, is large only
+  where :math:`w` is, and then :math:`H \sim w`. So the shape is :math:`\log(t / c)_+`,
+  :math:`c = \alpha`.
+- Gamma: :math:`H = -\log Q(\alpha, \beta t)`. It is large with :math:`\beta t / \alpha > 1` and
+  :math:`\alpha \to \infty`, where :math:`H \sim \alpha (t / c - 1 - \log(t / c))` with :math:`c =
+  \alpha / \beta`; with :math:`\beta \to \infty` and :math:`\alpha` bounded, where :math:`H \sim
+  \beta t` if :math:`\alpha` stays above 0; and with :math:`\alpha \to 0`, where
+  :math:`Q(\alpha, y) \sim \alpha E_1(y)` and :math:`H \sim -\log \alpha + \beta t`. So the
+  shape is :math:`(t - c - c \log(t / c))_+` for a :math:`c \ge 0`, or :math:`t + d` for a
+  :math:`d \ge 0`.
+
+The last of these has no greater likelihood only where the data do not ask for a hazard that
+is level from the start: in the twelve units of the tests (``_LATE_TWELVE``) two Gamma causes
+have a deviance of 0.615 with it for one of the causes, and of 1.777 without it. Members of the
+family come to it: with a :math:`\beta` of 250 the deviance is 0.640.
+
 **What this says of each model.**
 
 .. list-table::

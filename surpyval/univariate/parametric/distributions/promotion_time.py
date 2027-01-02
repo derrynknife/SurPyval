@@ -7,6 +7,7 @@ from typing import Any
 
 import numpy as onp
 import numpy.typing as npt
+from scipy.optimize import minimize
 
 import surpyval.utils.boxed_numpy as np
 from surpyval.univariate.parametric.parametric_fitter import (
@@ -48,6 +49,12 @@ _AT_50_DIGITS = ("Weibull", "Gamma")
 #: ends it finds took up to 6,832 and 400 on some 40 data sets; those of an
 #: end that is infinite either way went past 160,000.
 LR_FAR_LOOKS = (15_000, 1_500)
+
+#: The ``theta`` past which the ceiling is too high for the data to show, the
+#: one that a likelihood-ratio profile is searched from there besides, and the
+#: ones from which on it has run off, and where it has
+#: (``_lr_profile_starts``)
+_NO_CEILING, _FEW, _RUN_OFF, _FAR_OFF = 30.0, 10.0, 1e3, 1e8
 
 #: The shares that fail that a search may start from.
 _START = (0.02, 0.98)
@@ -261,6 +268,94 @@ class PromotionTimeFitter(OptimisedFitMixin, ParametricFitter):
         return np.where(
             small, np.log(theta) + self.latency.log_ff(x, *law), inside
         )
+
+    # -- the starts of its likelihood-ratio searches ------------------------
+    def _lr_profile_starts(
+        self, searches: Any, params: npt.NDArray, idx: int
+    ) -> list:
+        """A start for the profile of the parameter ``idx`` at its value in
+        ``params``, besides those from the fit, where the data show no
+        ceiling. The fit's ``theta`` has then run off, and a search from it
+        stays there, where the likelihood is level in ``theta``, though away
+        from the estimate a ``theta`` of a few units can have the higher one.
+        A Weibull F0's shape ended at 1.62 on seven ages, where it goes on to
+        1.82, and the bounds on the survival stopped with it (#2507).
+
+        It is where a search held to ``theta`` below ``_RUN_OFF`` comes to
+        from ``_FEW``, where the likelihood is higher there than with
+        ``theta`` at ``_FAR_OFF``. None elsewhere: a search that is started
+        twice on the level goes further along it, to where doubles cannot
+        confirm a crossing. (A regression's is
+        ``PromotionTimeDistribution._lr_profile_starts``.)"""
+        k = self.k - 1
+        held = searches._user_fixed_idx()
+        fitted = onp.asarray(searches.params, dtype=float)
+        if idx == k or k in held or not fitted[k] > _NO_CEILING:
+            return []
+        if self.latency._time_roles is None:
+            return []
+        ages = onp.ravel(searches.surv_data.x).astype(float)
+        t = float(onp.median(ages[onp.isfinite(ages) & (ages > 0)]))
+        coords = searches._lr_coords()[0]
+        free = [j for j in range(k) if j != idx and j not in held]
+
+        def best(theta: float, most: float) -> tuple[npt.NDArray, float]:
+            """The best member from ``theta``, which is held at it or, below
+            ``most``, free."""
+            start = self._with_theta(fitted, params, idx, held, theta, t)
+            moved = free + ([k] if theta < most else [])
+            at = onp.array([coords[j].to_u(start[j]) for j in moved])
+
+            def member(u: npt.NDArray) -> npt.NDArray:
+                out = start.copy()
+                out[moved] = [coords[j].from_u(v) for j, v in zip(moved, u)]
+                return out
+
+            def nll(u: npt.NDArray) -> float:
+                value = float(searches._lr_neg_ll(member(u)))
+                return value if onp.isfinite(value) else 1e300
+
+            if not onp.all(onp.isfinite(at)) or not nll(at) < 1e300:
+                return start, onp.nan
+            if not moved:
+                return start, nll(at)
+            ends = [(None, None)] * len(free) + [(None, onp.log(most))]
+            found = minimize(
+                nll, at, method="L-BFGS-B", bounds=ends[: len(moved)]
+            )
+            return member(found.x), float(found.fun)
+
+        with onp.errstate(all="ignore"):
+            few, value = best(_FEW, _RUN_OFF)
+            if not few[k] < 0.99 * _RUN_OFF:
+                return []
+            _, off = best(_FAR_OFF, _FAR_OFF)
+        return [few] if value < off - 1e-6 else []
+
+    def _with_theta(
+        self,
+        fitted: npt.NDArray,
+        params: npt.NDArray,
+        idx: int,
+        held: Any,
+        theta: float,
+        t: float,
+    ) -> npt.NDArray:
+        """``params`` with ``theta`` and, where F0's time scale is free, the
+        one that leaves the cumulative hazard at ``t`` as it is for the
+        ``fitted``."""
+        out, k = onp.array(params, dtype=float), self.k - 1
+        H = float(onp.ravel(self.Hf(t, *fitted))[0])
+        out[k] = theta
+        longer = t / onp.ravel(self.latency.qf(H / theta, *out[:k]))[0]
+        for i, role in enumerate(self.latency._time_roles):
+            if i == idx or i in held:
+                continue
+            if role == "log_time":
+                out[i] += onp.log(longer)
+            elif role != "shape":
+                out[i] *= longer if role == "time" else 1 / longer
+        return out
 
     # -- its likelihood at 50 digits ----------------------------------------
     # With late entry a search over the other parameters runs far out along

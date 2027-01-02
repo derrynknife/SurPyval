@@ -6,7 +6,9 @@ these are the minimal reproductions of its issues, with values from
 (lists and missing values).
 """
 
+import math
 import warnings
+from fractions import Fraction
 
 import autograd.numpy as anp
 import numpy as np
@@ -72,6 +74,19 @@ def test_beta_geometric_at_a_large_k():
     assert sp.BetaGeometric.sf(1e11, 1, 1000) == pytest.approx(
         1000 / (1000 + 1e11), rel=1e-13
     )
+
+
+@pytest.mark.parametrize("k", [64, 65, 96, 300])
+@pytest.mark.parametrize("size", [1e3, 1e6, 1e10, 1e13, 1e17])
+def test_beta_geometric_survival_along_its_geometric_limit(k, size):
+    # a and b far above k: R(k) is the product of (b + j) / (a + b + j) over
+    # j < k, here in fractions. At size = 1e17 and k = 96 it was 1.
+    a, b = 0.29 * size, 0.71 * size
+    product = Fraction(1)
+    for j in range(k):
+        product *= (Fraction(b) + j) / (Fraction(a) + Fraction(b) + j)
+    want = math.log(product.numerator / product.denominator)
+    assert sp.BetaGeometric.log_sf(k, a, b) == pytest.approx(want, rel=1e-13)
 
 
 def test_beta_geometric_hazard_is_closed_form():

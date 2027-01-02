@@ -102,6 +102,33 @@ v0.38 (unreleased)
   chance to fail came to almost 0 and the likelihood had no upper limit: the log-likelihood of
   one fit to eight ages was 114. The hazard is now kept at 0 or more as each window ends, and
   the fit says where that decided the answer.
+- Likelihood-ratio bounds that stopped short of their end, or gave none:
+
+  - A count of a ``MusaOkumoto`` or another growth model, where two searches that agreed had
+    both stopped early: one upper bound was 9.02 and is 9.63.
+  - A parameter of a repair or renewal model where the best repair effect jumps from one end
+    of its range to the other on the way: one lower bound on ``alpha`` was 8.43 and is 6.26.
+  - A ``PromotionTime`` whose fit has no ceiling, where members with one reach further: one
+    upper bound on the survival was 0.9535 and is 0.9541. These bounds take longer.
+  - ``CompetingRisksFrailty`` with late entry and a ``LogNormal``, ``LogLogistic`` or ``Gamma``
+    baseline: an end was given as infinite, with a warning that it was not shown, as multiples
+    of the hazards fit nearly as well. Those multiples are not of the family. The family's own
+    hazards without bound are now worked out: the bound is given where they are ruled out, and
+    where they are not the warning says that it has no end. Where covariates can multiply the
+    hazards of a group by themselves it is as before.
+  - A model of three or more parameters whose region has two ends on one side, one of them at
+    the edge of a parameter's range. Which was found could depend on the unit of time: one lower
+    bound on the median of a ``GeneralizedGamma`` with late entry was 3.38 with the ages in
+    thousandths, and is 2.56 in every unit.
+  - ``GeneralizedF``, where a parameter's end is a limit that no member reaches: one upper bound
+    on ``mu`` was infinite in 0.37, for 1.90, and takes a minute, where it took four.
+
+  A bound whose check after the search found a point further out came back as it was, with a
+  warning that it is not confirmed. The search now goes on from that point, and warns only where
+  the check does not confirm what it comes to.
+- ``BetaGeometric`` above 64 cycles lost the digits of its survival where ``a`` and ``b`` are very
+  large, as they are along its Geometric limit: ``sf(96, 2.9e16, 7.1e16)`` was 1, and is 5.3e-15.
+  The far end of a likelihood-ratio band could be off in its fourth digit.
 - ``ParametricCompetingRisks`` and ``ParametricCompetingRisksRegression`` with a failure found
   in a window could give it no chance, or a far too small one, where another cause strikes most
   units soon after the window starts, or where the failure's own cause is one that seldom comes

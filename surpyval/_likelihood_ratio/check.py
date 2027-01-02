@@ -9,10 +9,11 @@ open, take each step back into the region, and chain the steps that move
 the function further out. A probe that ends at a point of the region
 where the function is beyond the bound by more than the searches' own
 tolerance (``_lr_hair``, the hair ``checks_out`` tests) is a witness that
-the bound falls short: the side is unsettled, and its bound warns
-(``warn_unsettled``). Nothing the check finds changes the bound it
-returns (the maintainer, 19 Dec 2026: no change to what the search
-returns; a bound not confirmed warns).
+the bound falls short: a function's search goes on from it
+(``_PsiBoundSearch._gone_on``, #2470) and what it comes to is checked
+again. Where the last answer is not confirmed the side is unsettled, and
+its bound warns (``warn_unsettled``). (Up to 0.37 a witness changed
+nothing but the warning: the maintainer, 19 Dec 2026, for 0.34.)
 
 A bound is confirmed only where the check ran and found no witness
 (``side_confirmed``). Where it cannot run -- no point of the region is
@@ -41,7 +42,7 @@ where a point that beats it is shown, or where the check cannot run.
 
 The check runs on a copy of the search's state (``_side_state``), so that
 the points it evaluates are not taken up by the other side's search, and
-the bounds are as they were without it, bit for bit.
+a bound that it confirms is as it was without it, bit for bit.
 
 The warning names the bound as the caller asked for it and what to use
 instead on the fit in hand. A bound method that asks for another
@@ -274,6 +275,15 @@ def note(reason: str) -> None:
         found.append(reason)
 
 
+def note_only(reasons: list[str]) -> None:
+    """Keep ``reasons`` alone for the current call's warning: what was
+    found of an answer that a further one has taken the place of is not
+    said of that one."""
+    found = _FOUND.get()
+    if found is not None:
+        found[:] = reasons
+
+
 def warn_unsettled(
     where: str,
     alpha_ci: float | None = None,
@@ -334,9 +344,11 @@ def side_confirmed(search: Any, direction: float, bound: float) -> bool:
 def side_reason(search: Any, direction: float, bound: float) -> str | None:
     """``None`` where the check confirms ``bound`` (``check_side`` found
     no witness), else what it found: ``"witness"`` or ``"unchecked"``
-    (``FOUND``). Never raises."""
+    (``FOUND``). The witness, a point of the region past ``bound``, is
+    kept as the search's ``witness``. Never raises."""
     try:
         witness = check_side(search, direction, bound)
+        search.witness = witness
     except Exception:
         return "unchecked"
     return None if witness is None else "witness"

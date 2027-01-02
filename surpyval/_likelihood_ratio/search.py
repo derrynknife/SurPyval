@@ -74,6 +74,10 @@ _LR_CONFIRM_STARTS = 8
 _LR_CONFIRM_GAP = 1e-3
 _LR_CONFIRM_SPREAD = 1e-3
 _LR_BRANCH_RESTARTS = 4
+# How near an end of its range a parameter that has two is taken to start a
+# crossing's check from there, on the logit (``_lr_share_starts``): 0.018 of
+# its range from the end, where the likelihood still has a slope.
+_LR_SHARE_END = 4.0
 # The scale of the deviance constraint in the scaled search for a
 # function's extreme (``_PsiBoundSearch.extreme``): SLSQP holds it to its
 # ftol of 1e-10, which is 1e-8 of deviance.
@@ -863,6 +867,8 @@ class _PsiBoundSearch:
         self.fd_step = _LR_FD_STEP
         self.unsettled: set[float] = set()
         self.unsettled_sides: set[float] = set()
+        # the point past a side's answer that the check after it found
+        self.witness: npt.NDArray | None = None
         # The point ``settle`` last ended at (``None`` where it kept the
         # answer as it was)
         self.settled_at: npt.NDArray | None = None
@@ -1098,14 +1104,73 @@ class _PsiBoundSearch:
         return lower, upper
 
     def _checked(self, direction: float, bound: float) -> float:
-        """``bound``, a side's answer, as it is; where the check after
-        the search (``check.side_confirmed``) does not confirm it, the
-        side is unsettled (``warn_unsettled``)."""
-        from surpyval._likelihood_ratio.check import side_confirmed
+        """``bound``, a side's answer, or the further one that the search
+        comes to from a point of the region that the check after it finds
+        beyond (``_gone_on``); where the check (``check.side_confirmed``)
+        does not confirm the last, the side is unsettled
+        (``warn_unsettled``)."""
+        from surpyval._likelihood_ratio.check import (
+            found_so_far,
+            note_only,
+            side_confirmed,
+        )
 
-        if not side_confirmed(self, direction, bound):
+        said = found_so_far()
+        self.witness = None
+        confirmed = side_confirmed(self, direction, bound)
+        for _ in range(_LR_CONTINUE):
+            if confirmed or self.witness is None:
+                break
+            further = self._gone_on(direction, bound, self.witness)
+            if further is None:
+                break
+            bound = further
+            note_only(said)
+            self.witness = None
+            confirmed = side_confirmed(self, direction, bound)
+        if not confirmed:
             self.unsettled_sides.add(direction)
         return bound
+
+    def _gone_on(
+        self, direction: float, bound: float, beyond: npt.NDArray
+    ) -> float | None:
+        """A further answer than ``bound``, by more than the checks' hair:
+        the search again, from ``beyond``, a point of the region past it, in
+        the search coordinates as they are and then over their Wald standard
+        errors; ``None`` where neither goes further.
+
+        The errors are no scale where an estimate is small beside its own: a
+        MusaOkumoto's ``theta`` of 8e-4 with one of 0.06, in which a step of
+        1 is 75 times ``theta``. Every search stopped at the same point of
+        the boundary, 20% short of the extreme (#2470)."""
+        scale, best, before = self.scale, None, self._side_state()
+        try:
+            for own in (None, scale) if scale is not None else (None,):
+                self.scale = own
+                x = self.extreme_far(direction, beyond, self.crit)
+                if x is None or not self.dev_u(x) <= self.crit + _LR_NOISE:
+                    x = beyond
+                psi = self.psi_u(x)
+                self.known.append((psi, x))
+                psi = self.settle(direction, psi)
+                at = x if self.settled_at is None else self.settled_at
+                if best is None or direction * (psi - best[0]) > 0:
+                    best = psi, at, self.converged
+        finally:
+            self.scale = scale
+        assert best is not None
+        psi, at, converged = best
+        if not direction * (psi - bound) > _lr_hair(bound):
+            self._restore_side_state(before)
+            return None
+        self.known.append((psi, at))
+        self.settled_at = at
+        if converged:
+            self.unsettled_sides.discard(direction)
+        else:
+            self.unsettled_sides.add(direction)
+        return psi
 
     def _side_state(self) -> dict[str, Any]:
         """What one side's search changes: the points known and
@@ -2268,9 +2333,17 @@ class _PsiBoundSearch:
 
         if on_face is not None and far_enough(on_face):
             # The probes' answer checked out, as far out as every point
-            # known: the direct searches from the estimate and the tips
-            # found the same extreme (to 1e-11, before it is settled).
-            return on_face
+            # known: the direct searches from the tips found the same
+            # extreme (to 1e-11, before it is settled). The one from the
+            # estimate can find another further out, where the region has
+            # two: a GeneralizedGamma's lower bound on the median was 3.379,
+            # at a sigma next to 0, for 2.560 (#2547).
+            assert self.u_start is not None
+            other = self.direct(direction, self.u_start, persist=False)
+            if (
+                other is None or direction * (other - on_face) <= 0
+            ) and far_enough(on_face):
+                return on_face
         best = self._best_direct(direction, tips)
         if on_face is not None and (
             best is None or direction * on_face > direction * best

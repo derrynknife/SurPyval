@@ -880,18 +880,109 @@ _LATE_TWELVE = {
 }
 
 
-@pytest.mark.parametrize("dist", [Gamma, LogNormal, LogLogistic])
-def test_an_end_not_shown_of_a_baseline_that_nothing_scales(dist):
-    """The limit that is known is that of multiples of the fit's hazards, a
-    larger family's: where it is in the region the bound is open, with a
-    warning, and the walks are not told of it."""
+def _late_twelve(dist):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        model = CompetingRisksFrailty.fit(**_LATE_TWELVE, distribution=dist)
-    assert not model._lik.scaled and not model._limits_of_the_sides()
-    with pytest.warns(UserWarning, match="is not shown to have an end"):
+        return CompetingRisksFrailty.fit(**_LATE_TWELVE, distribution=dist)
+
+
+def _deviance_held(model, hazard, at):
+    """The least deviance, from the parameters ``at``, of the members whose
+    cumulative hazard at 10 (and covariate 0) is ``hazard``, for which theta
+    is the one left: ``log(1 + theta S) / theta`` at a hazard of ``S``."""
+    from scipy.optimize import brentq, minimize
+
+    a, b = model.distributions
+    positive = np.array([low == 0 for low, _ in a.bounds] + [False])
+    positive = np.r_[positive, positive]
+
+    def natural(u):
+        return np.where(positive, np.exp(np.where(positive, u, 0)), u)
+
+    def deviance(u):
+        v = natural(u)
+        S = a.Hf(10.0, *v[:2]) + b.Hf(10.0, *v[3:5])
+        if not hazard < S < 1e300:
+            return 1e6
+
+        def short(log_theta):
+            grown = np.log1p(np.exp(log_theta) * S)
+            return np.log(grown) - log_theta - np.log(hazard)
+
+        theta = np.exp(brentq(short, -30, 50))
+        out = 2 * (model._lik.neg_ll(np.r_[v, theta]) - model.neg_ll())
+        return out if np.isfinite(out) else 1e6
+
+    u = np.where(positive, np.log(np.where(positive, at, 1)), at)
+    with np.errstate(all="ignore"):
+        for _ in range(4):
+            u = minimize(
+                deviance,
+                u,
+                method="Nelder-Mead",
+                options={"fatol": 1e-9, "xatol": 1e-7, "maxfev": 4000},
+            ).x
+        return deviance(u)
+
+
+def test_an_end_that_the_familys_own_limit_leaves():
+    """Multiples of a LogNormal's hazards are in the region at any size, and
+    are no LogNormal's: the cumulative hazard was said to have no upper end,
+    at any level. The family's own hazards without bound have a deviance of
+    3.935: there is an end at 95%, and none at 99% (#2537)."""
+    model = _late_twelve(LogNormal)
+    assert model._limit_is_its_own()
+    limit = model._limit_deviance()
+    np.testing.assert_allclose(limit, 3.9346, atol=1e-3)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        lower, upper = model.cb(10.0, [0], on="Hf", method="lr")
+        half = model.cb(10.0, [0], on="Hf", method="lr", alpha_ci=0.5)
+        soon, _ = model.quantile_cb(0.5, [0], method="lr")
+    crit = chi2.ppf(0.95, 1)
+    beside = [0.803, 0.2163, 0.036, 0.907, 0.2506, -0.476]
+    held = _deviance_held(model, upper, beside)
+    np.testing.assert_allclose(held, crit, atol=1e-3)
+    np.testing.assert_allclose([lower, upper], [1.10206, 7.51204], rtol=1e-4)
+    assert lower < half[0] < half[1] < upper
+    assert 0 < soon < model.qf(0.5, [0])
+    with pytest.warns(UserWarning, match="has no end"):
+        assert model.cb(10.0, [0], on="Hf", method="lr", alpha_ci=0.01)[1] == (
+            np.inf
+        )
+    # (and a member near the limit: sigma a small share of the fit's)
+    far = [0.1974, 0.004, 0.5104, 0.6789, 0.0035, -0.1602]
+    np.testing.assert_allclose(
+        _deviance_held(model, 14.0, far), limit, atol=2e-3
+    )
+
+
+@pytest.mark.parametrize(
+    "dist, limit", [(Gamma, 0.6151), (LogLogistic, -1.1748)]
+)
+def test_hazards_of_the_family_without_bound_open_the_end(dist, limit):
+    """Where the family's own limit is in the region the end is open, and the
+    warning says that it is so, not that it is not shown."""
+    model = _late_twelve(dist)
+    np.testing.assert_allclose(model._limit_deviance(), limit, atol=1e-3)
+    with pytest.warns(UserWarning, match="has no end"):
         lower, upper = model.cb(10.0, [0], on="Hf", method="lr")
     assert 0.5 < lower < 5.0 and upper == np.inf
+
+
+def test_an_end_not_shown_where_the_covariates_multiply_the_hazards():
+    """With a covariate that is the same for all of a group the groups' hazards
+    can be multiplied, and the limit that is known is a larger family's: where
+    it is in the region the bound is open, with a warning that says so."""
+    rows = dict(_LATE_TWELVE, Z=np.repeat([[0.0], [0.0], [1.0], [1.0]], 3, 0))
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = CompetingRisksFrailty.fit(**rows, distribution=LogNormal)
+    assert not model._limit_is_its_own() and not model._limits_of_the_sides()
+    assert model._limit_deviance() < chi2.ppf(0.95, 1)
+    with pytest.warns(UserWarning, match="is not shown to have an end"):
+        lower, upper = model.cb(10.0, [0], on="Hf", method="lr")
+    assert 0 < lower < np.inf and upper == np.inf
 
 
 @pytest.mark.parametrize(
@@ -947,7 +1038,8 @@ def test_gammas_whose_hazards_grow_without_bound():
     """A Gamma's hazard grows without bound in the shape ``1 - c / t`` past
     an age ``c``, as beta and ``alpha = beta c`` do: with a beta of 2000 in
     both causes such a pair has a deviance of 1.78, so that at 95% the
-    cumulative hazard has no upper end."""
+    cumulative hazard has no upper end. And with an alpha next to 0 in one of
+    them it is level, which is likelier: 0.65 at a beta of 190."""
     from scipy.optimize import minimize
 
     with warnings.catch_warnings():
@@ -970,6 +1062,10 @@ def test_gammas_whose_hazards_grow_without_bound():
     assert model._limit_deviance() < best.fun < 1.8
     far = model.with_params(params(best.x))
     assert far.Hf(10.0, [0]) > 5.0
+
+    level = [812.25, 567.28, 0.3824, 2.79395e-213, 190.0, 0.01556, 0.4549]
+    near = 2 * (model._lik.neg_ll(np.array(level)) - model.neg_ll())
+    assert model._limit_deviance() < near < 0.65
 
 
 def _groups_apart(seed=4, late=(0, 1)):

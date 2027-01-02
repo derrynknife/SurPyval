@@ -71,7 +71,8 @@ class CausePart:
         """The baseline parameter that scales the hazard, its position and
         the direction in which the hazard grows without bound; ``None`` for a
         baseline of which a multiple is no baseline of the family."""
-        return _SCALES.get(name_of_ours(self.dist))
+        grown = getattr(self.dist, "grows_by", None)
+        return grown or _SCALES.get(name_of_ours(self.dist))
 
     @property
     def base(self) -> slice:
@@ -209,7 +210,8 @@ class Likelihood:
         they are a larger family's, whose limit is at least as likely as any
         that the model has (a Gamma's hazard grows without bound in the shape
         ``1 - c / t``, a LogNormal's in ``log(t / c) / t`` and a
-        LogLogistic's in ``1 / t``, after an age ``c``)."""
+        LogLogistic's in ``1 / t``, after an age ``c``; those are the shapes
+        of ``_grown_baselines``)."""
         return all(part.scale is not None for part in self.parts)
 
     def neg_ll(self, v: Any, ops: Any = NUMPY_OPS, raised: float = 0.0) -> Any:
