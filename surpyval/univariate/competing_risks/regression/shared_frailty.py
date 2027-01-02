@@ -208,6 +208,7 @@ from .._assembly import (
 from ..labels import label_from_native, label_mask, ordered_labels
 from ..parametric._bounds import lr_curve
 from ._growing_groups import Growth, ways_to_grow
+from ._grown_baselines import least_grown
 from ._no_maximum import WORDS, refuse_separated_cause
 from ._shared_frailty_bounds import SharedFrailtyLifeBoundsMixin
 from ._shared_frailty_engine import Curves, Given, Likelihood, Population
@@ -1319,20 +1320,42 @@ class CompetingRisksFrailty(
         without bound by one factor: ``inf`` except with
         ``entry_selects="groups"`` and a late entry in every group
         (``Likelihood.levels_off``). Of baselines that no parameter scales it
-        is that of a larger family (``Likelihood.scaled``), at most the
-        model's own: a region that it shows closed is closed to such hazards,
-        and one that it leaves open need not be open. Hazards that grow in
-        some of the groups alone, with a covariate that is the same in all of
-        a group, are :meth:`_limit_on`'s."""
+        is that of the shapes that they come to (``least_grown``), or,
+        where those are not all there is, of a larger family
+        (:meth:`_limit_is_its_own`), at most the model's own: a region that it
+        shows closed is closed to such hazards, and one that it leaves open
+        need not be open. Hazards that grow in some of the groups alone, with
+        a covariate that is the same in all of a group, are
+        :meth:`_limit_on`'s."""
         lik = self._data("Likelihood-ratio")
         if not lik.levels_off:
             return np.inf
         kept = self.__dict__.get("_limit")
         if kept is None:
-            every = np.ones((len(lik.parts), lik.x.size))
-            kept = self._least_grown(every) if lik.scaled else self._raised()
+            if lik.scaled:
+                kept = self._least_grown(np.ones((len(lik.parts), lik.x.size)))
+            else:
+                fit = self.params[~np.isnan(self.params)]
+                own = least_grown(
+                    lik,
+                    [fit[part.coef] for part in lik.parts],
+                    [max(float(fit[-1]), 1e-3), *_THETAS],
+                )
+                self.__dict__["_limit_own"] = own is not None
+                if own is None:
+                    kept = self._raised()
+                else:
+                    assert self._neg_ll is not None
+                    kept = 2 * (own - self._neg_ll)
             self.__dict__["_limit"] = kept
         return kept
+
+    def _limit_is_its_own(self) -> bool:
+        """Whether :meth:`_limit_deviance` is the limit of the model's own
+        hazards, and not of a larger family's."""
+        self._limit_deviance()
+        own = self._data("Likelihood-ratio").scaled
+        return own or self.__dict__.get("_limit_own", False)
 
     def _on_search_scale(self) -> tuple[npt.NDArray, npt.NDArray]:
         """Which of the fit's parameters are positive, and the fit with the

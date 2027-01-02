@@ -71,7 +71,8 @@ class CausePart:
         """The baseline parameter that scales the hazard, its position and
         the direction in which the hazard grows without bound; ``None`` for a
         baseline of which a multiple is no baseline of the family."""
-        return _SCALES.get(name_of_ours(self.dist))
+        grown = getattr(self.dist, "grows_by", None)
+        return grown or _SCALES.get(name_of_ours(self.dist))
 
     @property
     def base(self) -> slice:
