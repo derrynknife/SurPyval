@@ -116,6 +116,10 @@ v0.38 (unreleased)
     hazards without bound are now worked out: the bound is given where they are ruled out, and
     where they are not the warning says that it has no end. Where covariates can multiply the
     hazards of a group by themselves it is as before.
+  - A model of three or more parameters whose region has two ends on one side, one of them at
+    the edge of a parameter's range. Which was found could depend on the unit of time: one lower
+    bound on the median of a ``GeneralizedGamma`` with late entry was 3.38 with the ages in
+    thousandths, and is 2.56 in every unit.
   - ``GeneralizedF``, where a parameter's end is a limit that no member reaches: one upper bound
     on ``mu`` was infinite in 0.37, for 1.90, and takes a minute, where it took four.
 - Likelihood-ratio bounds at levels very near 1 lost digits, as the level was rounded, and were

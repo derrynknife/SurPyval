@@ -1558,3 +1558,39 @@ def test_a_generalised_f_end_on_a_level_ridge_stands():
     )
     assert kept
     assert deviance == pytest.approx(3.8414125, abs=1e-5)
+
+
+def test_an_end_on_a_face_is_not_taken_before_the_search_from_the_estimate():
+    """A GeneralizedGamma's region, with late entry, has two lower ends of the
+    median: 3.38 at a ``sigma`` next to 0, and 2.560 at a ``Q`` of 2.46. In
+    some units of time the search took the first, found from a walk towards
+    ``sigma`` of 0, without one from the estimate (#2547). (Two points of that
+    walk are the seeds here; the walks themselves take minutes.)"""
+    x = [2.1, 3.4, 4.0, 4.6, 5.2, 5.9, 6.3, 7.7, 8.8, 11.0]
+    model = sp.GeneralizedGamma.fit(x, c=[0] * 8 + [1] * 2, tl=1)
+    crit = 3.841458820694124
+
+    def log_median_of(theta):
+        return float(np.log(np.ravel(model.dist.qf(0.5, *theta))[0]))
+
+    walk = [
+        np.array([0.747, -3.006, -23.946]),
+        np.array([0.742, -4.725, -131.679]),
+    ]
+    region = search._PsiBoundSearch(
+        model._lr_searches(),
+        log_median_of,
+        [0, 1, 2],
+        crit,
+        (-np.inf, np.inf),
+        [(0.569, 2.677), (np.log(np.finfo(float).tiny), 0.1357), (-1e5, None)],
+    )
+    with np.errstate(all="ignore"):
+        lower, _ = region.run(True, False, [[], [], walk, [], [], []], None)
+    assert np.exp(lower) == pytest.approx(2.56018, abs=1e-4)
+
+    # A member with that median, by its own likelihood
+    Q, sigma = 2.46253, 0.88539
+    mu = np.log(2.56018) - log_median_of([0.0, sigma, Q])
+    at = model._lr_searches()._lr_neg_ll(np.array([mu, sigma, Q]))
+    assert 2 * (at - model.neg_ll()) == pytest.approx(crit, abs=1e-3)

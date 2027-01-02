@@ -2324,9 +2324,17 @@ class _PsiBoundSearch:
 
         if on_face is not None and far_enough(on_face):
             # The probes' answer checked out, as far out as every point
-            # known: the direct searches from the estimate and the tips
-            # found the same extreme (to 1e-11, before it is settled).
-            return on_face
+            # known: the direct searches from the tips found the same
+            # extreme (to 1e-11, before it is settled). The one from the
+            # estimate can find another further out, where the region has
+            # two: a GeneralizedGamma's lower bound on the median was 3.379,
+            # at a sigma next to 0, for 2.560 (#2547).
+            assert self.u_start is not None
+            other = self.direct(direction, self.u_start, persist=False)
+            if (
+                other is None or direction * (other - on_face) <= 0
+            ) and far_enough(on_face):
+                return on_face
         best = self._best_direct(direction, tips)
         if on_face is not None and (
             best is None or direction * on_face > direction * best
