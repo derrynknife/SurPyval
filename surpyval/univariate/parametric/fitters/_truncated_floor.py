@@ -233,6 +233,9 @@ class Line:
         self.rises = (data.of_z * self.way).sum()
         self.after = data.p >= 0
         self.turns = bool(self.db.size.max() > 0)
+        some = np.flatnonzero(data.of_H)
+        even = len(some) > 0 and np.sum(data.of_H) == 0
+        self.level = int(some[0]) if even else None
 
     def _b(self, x: Iv) -> Iv:
         return self.b0 + x * self.db
@@ -248,11 +251,23 @@ class Line:
             D = D * Iv(np.maximum(share.lo, none), np.maximum(share.hi, none))
         return b, H, D
 
+    def _hazards(self, b: Iv, H: Iv) -> Iv:
+        """The sum of ``C H``. Where the ``C`` add to 0 it is also that of
+        ``C (H - H_0)``, one ``H_0`` for all, which keeps its digits where
+        the ``H`` are large and nearly equal: what is in both ranges."""
+        d = self.data
+        out = (d.of_H * H).sum()
+        if self.level is None:
+            return out
+        over = iv_expm1(b * (d.y - d.y[self.level]))
+        other = H[:, self.level] * (d.of_H * over).sum()
+        return Iv(np.fmax(out.lo, other.lo), np.fmin(out.hi, other.hi))
+
     def value(self, x: Iv, log: bool = True) -> Iv:
         """The log-likelihood at ranges ``x`` (a column), without the log of
         ``b`` where not ``log``."""
         d, (b, H, D) = self.data, self._parts(x)
-        out = self.flat + x[:, 0] * self.rises + (d.of_H * H).sum()
+        out = self.flat + x[:, 0] * self.rises + self._hazards(b, H)
         if log and d.of_log:
             out = out + d.of_log * iv_log(b)[:, 0]
         if len(d.p):
@@ -415,13 +430,18 @@ def _edges(
     return np.array(sides[0][::-1] + sides[1])
 
 
+#: Halvings of b after 59: where H is large at every age, M log b falls by
+#: less than is lost to it down to there
+_LOW = (62, 66, 71, 78, 87, 100, 120, 150, 200, 280, 400, 600, 900)
+
+
 def _by_b(
     line: Line, best: float, spread: float, level: float
 ) -> tuple[float, float] | None:
     """Two ``b`` past which, towards 0 and towards infinity, the
     log-likelihood was shown to be below the level (Theorem 2)."""
     first = None
-    for k in range(1, 60):
+    for k in (*range(1, 60), *_LOW):
         b = best * 0.5**k
         value = line.value(_column(np.zeros(1), np.array([b])), log=False)
         top = value + line.data.of_log * iv_log(Iv(np.array([b])))
