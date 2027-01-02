@@ -88,6 +88,20 @@ v0.38 (unreleased)
   whose own shape is huge, such as one failure at 1784.7 and 19 units still running at 1785.7.
   The fit starts from the mean of the levels' shapes, and one of 1819 carried it off. It now
   starts from the shape of another level, or of all the data, where that mean is no start.
+- ``Uniform.fit(..., how="MPS")`` on truncated data could stop at ends that are not the best:
+  for one sample at (1, 7) with a log product of spacings of -26.34, where (1.083, 6.917)
+  has -24.98. The ends are now found directly, from every peak of the product. Where many
+  Uniforms have the same highest product the fit gives the narrowest and a warning says so,
+  and where the product keeps rising towards a limit the warning names the limit.
+- ``PH``, ``AFT``, ``PO`` and ``AH`` with a ``Gompertz`` baseline on right-truncated data
+  could stop at the lower of two peaks, one with a hazard that falls with age and one with a
+  hazard that rises. The fit now follows the likelihood along the shape, or for ``AH`` starts
+  again from the edges of the model, and gives the higher of the peaks it finds. An example
+  had a log-likelihood of -23.84 and now has -23.13. These fits take about twice as long.
+- ``AH`` on right-truncated data could give a hazard below 0 before a window ended, so that a
+  chance to fail came to almost 0 and the likelihood had no upper limit: the log-likelihood of
+  one fit to eight ages was 114. The hazard is now kept at 0 or more as each window ends, and
+  the fit says where that decided the answer.
 - Likelihood-ratio bounds at levels very near 1 lost digits, as the level was rounded, and were
   infinite where it rounded to 1. The lower bound on ``a`` of a ``Uniform`` fitted to 12
   failures was -77.34 at ``alpha_ci=1e-15`` and ``-inf`` at 1e-17; they are -78.08 and -117.75.

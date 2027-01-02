@@ -7,9 +7,10 @@ interval can also start or stop where nothing was seen: where the life's own
 window opens (its entry, or the start of the baseline's support) or closes.
 "Failed before x" is the interval ``(0, x]``, and says that the cumulative
 hazard at ``x`` is above 0, not that the hazard at 0 is: a protective row's
-hazard is negative there on every baseline whose own starts from 0. A window's
-end asks what a truncation time does, that the cumulative hazard is not below
-0 there, however the life is written.
+hazard is negative there on every baseline whose own starts from 0. Such an
+end asks what a truncation time does, however the life is written: that the
+cumulative hazard is not below 0 there, and, where the window closes, that the
+hazard is not either.
 """
 
 from __future__ import annotations

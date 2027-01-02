@@ -132,3 +132,30 @@ def test_proportional_hazards_never_warns():
         warnings.simplefilter("error")
         for name in ("sf", "ff", "df", "hf", "Hf"):
             getattr(ph, name)(TIMES, [-5.0, 0.0])
+
+
+def test_the_hazard_is_not_below_0_as_a_window_ends():
+    # The log-likelihood was 16.41, of chances alone (#2409): the second
+    # unit's cumulative hazard fell from 0.059 to 0.009 before its window
+    # ended, and its chance to fail in the window with it
+    x, c = np.array([19.4, 18.6, 8.7]), [1, -1, -1]
+    Z, tr = np.array([[-0.2], [-2.0], [2.5]]), np.array([53.0, 47, 18])
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = sp.AH(sp.Gompertz).fit(x, Z, c=c, tl=[1.8, 1.7, 0.7], tr=tr)
+    assert -model.neg_ll() < 0
+    over = np.linspace(0, 1, 21)[:, None]
+    for at, row in zip(x + over * (tr - x), np.tile(Z.T, (21, 1))):
+        assert np.all(model.hf(at, row[:, None]) >= 0)
+
+
+@pytest.mark.parametrize("dist", [sp.Gompertz, sp.Weibull, sp.LogNormal])
+def test_right_truncated_lives_do_not_look_ever_likelier(dist):
+    # With a hazard of less than 0 near 100 the chance to fail by then comes
+    # to 0, and the Gompertz's log-likelihood was 114.0
+    x, z = np.array([4.0, 3, 7, 25, 1, 25, 2, 3]), np.tile([0.0, 1], 4)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        model = sp.AH(dist).fit(x, z[:, None], tr=100)
+    assert -model.neg_ll() < -20
+    assert np.all(model.hf([100.0, 100], [[0.0], [1]]) >= 0)

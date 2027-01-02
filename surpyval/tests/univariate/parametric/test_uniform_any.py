@@ -469,3 +469,60 @@ def test_large_counts_take_no_digits_of_the_root():
     for count in (1, 10**6, 10**9):
         model = sp.Uniform.fit(x, c=c, n=[count] * 4)
         np.testing.assert_allclose(model.params, [3, 15], rtol=1e-14)
+
+
+# -- by spacings in windows --------------------------------------------------
+
+
+def _spaced(model, x, **kw):
+    """The log of the product of spacings of ``model``, from its own chances
+    of failure, for failures in one window."""
+    low, high = model.ff([kw["tl"], kw["tr"]])
+    ages, n = np.asarray(x, dtype=float), np.asarray(kw["n"])
+    gaps = np.diff(np.concatenate([[low], model.ff(ages), [high]]))
+    tied = np.sum((n - 1) * np.log(model.df(ages)))
+    return np.sum(np.log(gaps)) + tied - (n.sum() + 1) * np.log(high - low)
+
+
+def test_spacings_in_a_window_have_the_best_ends():
+    # Wherever both ends are beyond the window the product is level, and the
+    # search began there, 1.36 below the best (#2356). Inside it the best ends
+    # are where they are without one: the range over the number of failures
+    # less 1 beyond the first and the last
+    x = [1.5, 3.3, 5.3, 6.5]
+    data = dict(n=[4, 1, 4, 4], tl=0.5, tr=8)
+    model = sp.Uniform.fit(x, how="MPS", **data)
+    np.testing.assert_allclose(model.params, [1.5 - 5 / 12, 6.5 + 5 / 12])
+    assert _spaced(model, x, **data) == pytest.approx(-24.977922, abs=1e-6)
+
+
+def test_spacings_with_an_end_beyond_the_window_say_so():
+    # The room that the ages ask for, 5 / 3, is more than the window has
+    x, data = [1.5, 3.3, 5.3, 6.5], dict(n=[1] * 4, tl=0.5, tr=8)
+    with pytest.warns(UserWarning, match="Many Uniforms have the same") as got:
+        model = sp.Uniform.fit(x, how="MPS", **data)
+    assert len(got) == 1
+    np.testing.assert_allclose(model.params, [0.5, 8])
+    for ends in ([0.5, 7.9], [0.6, 8], [0.6, 7.9]):
+        other = sp.Uniform.from_params(ends)
+        assert _spaced(other, x, **data) < _spaced(model, x, **data)
+
+
+@pytest.mark.parametrize("held, ends", [("a", [1, 7]), ("b", [1, 7])])
+def test_spacings_with_one_end_held_look_inside_the_window(held, ends):
+    # log(b - 6.5) - 14 log(b - 1) is highest at b = 6.5 + 5.5 / 13, and the
+    # other way round
+    x, data = [1.5, 3.3, 5.3, 6.5], dict(n=[4, 1, 4, 4], tl=0.5, tr=8)
+    value = dict(zip("ab", ends))[held]
+    model = sp.Uniform.fit(x, how="MPS", fixed={held: value}, **data)
+    want = [1, 6.5 + 5.5 / 13] if held == "a" else [1.5 - 5.5 / 13, 7]
+    np.testing.assert_allclose(model.params, want, rtol=1e-6)
+
+
+def test_spacings_in_windows_of_their_own():
+    x, tl = [1.5, 3.3, 5.3, 6.5], [0.5, 1, 0.5, 0.5]
+    with pytest.warns(UserWarning, match="Many Uniforms have the same"):
+        model = sp.Uniform.fit(x, n=[1, 1, 2, 1], tl=tl, how="MPS")
+    # Every start before 0.5 is as good
+    assert model.params[0] == 0.5
+    assert model.params[1] == pytest.approx(7.682307, abs=1e-6)
