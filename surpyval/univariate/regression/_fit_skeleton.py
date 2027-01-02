@@ -1565,7 +1565,7 @@ def check_fixed_and_init(
 #: A negative log-likelihood above this has too few digits left for a search
 #: to see which way it falls (a unit's share of it changes in the sixth
 #: decimal place and later ones)
-_NO_WAY_DOWN = 1e10
+NO_WAY_DOWN = 1e10
 
 
 def finite_start(
@@ -1584,14 +1584,14 @@ def finite_start(
     coefficients of the opposite sign) falls back to the default start,
     with a warning; if that is non-finite too the fit cannot begin, and
     says so instead of returning a model that was never fitted. A start where
-    it is finite but past ``_NO_WAY_DOWN`` falls back the same way, if the
+    it is finite but past ``NO_WAY_DOWN`` falls back the same way, if the
     likelihood of the default start is higher.
     """
     start: npt.NDArray = np.asarray(init_t)
     with np.errstate(all="ignore"):
         here = float(fun(start))
         finite = np.isfinite(here)
-        if finite and (default_init_t is None or here < _NO_WAY_DOWN):
+        if finite and (default_init_t is None or here < NO_WAY_DOWN):
             return start
         if default_init_t is not None:
             alt = default_init_t()

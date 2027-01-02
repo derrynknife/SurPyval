@@ -61,6 +61,7 @@ from .._aliasing import (
     warn_aliased,
 )
 from .._fit_skeleton import (
+    NO_WAY_DOWN,
     FixedWithAliased,
     HazardIdentitiesMixin,
     SearchVerdict,
@@ -408,6 +409,33 @@ def _level_params(
     if not np.isfinite(life) or life == 0:
         raise _LevelFitUnusable("the level's life overflows")
     return params
+
+
+def _start_of_the_levels(
+    fun: Callable[[npt.NDArray], float],
+    transform: Callable[[npt.NDArray], npt.NDArray],
+    not_fixed: Any,
+    inits: "npt.NDArray | Callable[[], npt.NDArray]",
+) -> npt.NDArray:
+    """The first row of ``inits`` (an array, or a function that gives it), or
+    the row that fits best where a search cannot begin at the first, in the
+    numbers that the search runs on.
+
+    The first has the mean of the shapes fitted at each stress level, and
+    one level can carry that mean off: of a level with one failure at 1784.7
+    and 19 units still running at 1785.7 the best Weibull has a shape of
+    1819, and at the mean of that and three shapes near 2 the likelihood of
+    the other levels is 0 in numbers. The shape of one of them, or of all
+    the data together, then gives a start.
+    """
+    rows = inits() if callable(inits) else inits
+    with np.errstate(all="ignore"):
+        starts = [transform(row)[not_fixed] for row in rows]
+        if len(starts) == 1 or fun(starts[0]) < NO_WAY_DOWN:
+            return starts[0]
+        heights = np.array([float(fun(start)) for start in starts])
+    heights[np.isnan(heights)] = np.inf
+    return starts[int(np.argmin(heights))]
 
 
 class _LifeOfLogScale:
@@ -1188,9 +1216,13 @@ class ParameterSubstitutionFitter(HazardIdentitiesMixin, RegressionFitter):
         if fixed is None:
             fixed = {}
 
-        def default_init() -> npt.NDArray:
+        def default_inits() -> npt.NDArray:
             # The distribution fitted at each distinct stress, with the life
-            # model fitted through the per-stress life parameters.
+            # model fitted through the per-stress life parameters. The first
+            # row, the usual start, has the mean of the levels' other
+            # parameters, and the rest (``_start_of_the_levels`` says when
+            # they are needed) those of one level each, and of all the data
+            # at one life.
             stress_data = []
             params_at_Z = []
 
@@ -1250,7 +1282,8 @@ class ParameterSubstitutionFitter(HazardIdentitiesMixin, RegressionFitter):
             # for a non-callable phi_init. Neither could run: all ten
             # life models are callable with the two-argument signature.
             phi_init = self.life_model.phi_init(parameter_data, stress_data)
-            return np.array([*dist_init, *phi_init])
+            shapes = np.array([dist_init, *params_at_Z, base_line_dist_init])
+            return np.hstack([shapes, np.tile(phi_init, (len(shapes), 1))])
 
         if callable(self.life_model.phi_param_map):
             phi_param_map = self.life_model.phi_param_map(data.Z)
@@ -1302,7 +1335,7 @@ class ParameterSubstitutionFitter(HazardIdentitiesMixin, RegressionFitter):
         )
         held = {k: v for k, v in fixed.items() if k != self.life_parameter}
         user_init = init is not None and len(np.atleast_1d(init)) > 0
-        init = np.array(init) if user_init else default_init()
+        inits = np.array([init]) if user_init else default_inits()
 
         # Dynamic or static bounds determination
         if callable(self.life_model.phi_bounds):
@@ -1322,8 +1355,6 @@ class ParameterSubstitutionFitter(HazardIdentitiesMixin, RegressionFitter):
         transform, inv_trans, const, fixed_idx, not_fixed = bounds_convert(
             data.x, bounds, fixed, param_map, units
         )
-
-        init = transform(init)[not_fixed]
 
         with np.errstate(all="ignore"):
 
@@ -1345,14 +1376,12 @@ class ParameterSubstitutionFitter(HazardIdentitiesMixin, RegressionFitter):
             else:
                 searcher, natural, to_search = self, inv_trans, transform
             fun = make_objective(searcher, data, natural, const)
+            start_of = functools.partial(
+                _start_of_the_levels, fun, transform, not_fixed
+            )
+            usual_start = functools.partial(start_of, default_inits)
             init = finite_start(
-                fun,
-                init,
-                (
-                    (lambda: transform(default_init())[not_fixed])
-                    if user_init
-                    else None
-                ),
+                fun, start_of(inits), usual_start if user_init else None
             )
 
             n_obs = float(np.sum(data.n))
@@ -1375,9 +1404,7 @@ class ParameterSubstitutionFitter(HazardIdentitiesMixin, RegressionFitter):
             # default start is then tried too, and the better kept.
             if user_init and not verified:
                 try:
-                    default = finite_start(
-                        fun, transform(default_init())[not_fixed], None
-                    )
+                    default = finite_start(fun, usual_start(), None)
                 except ValueError:
                     # No default start (a single stress level, say)
                     default = None

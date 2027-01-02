@@ -83,6 +83,11 @@ v0.38 (unreleased)
   ``alpha`` is ruled out. The bound now has their values too.
 - ``model.solution.count_optima()`` listed the same optimum once more each time it was asked,
   for the few data on which the count cannot be settled.
+- ``AcceleratedLife`` with a ``Weibull`` or a ``Gamma`` refused some tests that 0.35 fitted, with
+  "The log-likelihood is not finite at the initial parameter values": those with a stress level
+  whose own shape is huge, such as one failure at 1784.7 and 19 units still running at 1785.7.
+  The fit starts from the mean of the levels' shapes, and one of 1819 carried it off. It now
+  starts from the shape of another level, or of all the data, where that mean is no start.
 - Likelihood-ratio bounds at levels very near 1 lost digits, as the level was rounded, and were
   infinite where it rounded to 1. The lower bound on ``a`` of a ``Uniform`` fitted to 12
   failures was -77.34 at ``alpha_ci=1e-15`` and ``-inf`` at 1e-17; they are -78.08 and -117.75.
