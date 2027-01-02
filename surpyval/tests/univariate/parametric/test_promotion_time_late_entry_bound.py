@@ -16,6 +16,7 @@ from scipy.stats import chi2
 import surpyval as sp
 from surpyval._likelihood_ratio import precision
 from surpyval._likelihood_ratio.engine import LikelihoodRatioSearches
+from surpyval.tests._helpers import no_warnings, quietly
 from surpyval.univariate.parametric.fitters.promotion_time_profile import (
     shape_profile,
 )
@@ -345,3 +346,20 @@ def test_a_survival_goes_on_to_the_members_with_a_ceiling():
     assert least(lower) == pytest.approx(crit, abs=1e-3)
     assert least(upper + 2e-3) > crit
     assert upper == pytest.approx(0.9541, abs=2e-4)
+
+
+@pytest.mark.parametrize("seed", [1, 2])
+def test_a_survivals_bounds_do_not_turn_on_the_last_digits(seed):
+    """Where the fit's theta has run off the likelihood is level about it, and
+    the bounds of ages a few roundings away were nan (the search at the
+    estimate, whose answer is known, ended at its limit of steps) or short,
+    0.9521 (the probes of the edges found the extreme next to a Weibull, and
+    the walks' own points, at a theta of 2.5, were not searched from)."""
+    x, tl = (np.array(v, dtype=float) for v in SAMPLES["seven"])
+    rng = np.random.default_rng(seed)
+    size = 10.0 ** rng.integers(-16, -11)
+    x = x * (1 + size * rng.normal(size=x.size))
+    tl = tl * (1 + size * rng.normal(size=x.size))
+    model = quietly(sp.PromotionTime(sp.Weibull).fit, x, tl=tl)
+    got = no_warnings(model.cb, 1.0, on="sf", alpha_ci=0.1, method="lr")
+    np.testing.assert_allclose(got, [0.50629257, 0.95411080], rtol=1e-7)

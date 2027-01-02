@@ -110,6 +110,8 @@ v0.38 (unreleased)
     of its range to the other on the way: one lower bound on ``alpha`` was 8.43 and is 6.26.
   - A ``PromotionTime`` whose fit has no ceiling, where members with one reach further: one
     upper bound on the survival was 0.9535 and is 0.9541. These bounds take longer.
+    Ages a rounding away from those could give 0.9521, or ``nan`` with a warning that no bound
+    was found.
   - ``CompetingRisksFrailty`` with late entry and a ``LogNormal``, ``LogLogistic`` or ``Gamma``
     baseline: an end was given as infinite, with a warning that it was not shown, as multiples
     of the hazards fit nearly as well. Those multiples are not of the family. The family's own
@@ -120,6 +122,8 @@ v0.38 (unreleased)
     the edge of a parameter's range. Which was found could depend on the unit of time: one lower
     bound on the median of a ``GeneralizedGamma`` with late entry was 3.38 with the ages in
     thousandths, and is 2.56 in every unit.
+  - A model whose likelihood is level about the fit, as where a parameter has run off: the
+    search's first step, at the fit itself, could end before it settled, and ``nan`` was given.
   - ``GeneralizedF``, where a parameter's end is a limit that no member reaches: one upper bound
     on ``mu`` was infinite in 0.37, for 1.90, and takes a minute, where it took four.
 
