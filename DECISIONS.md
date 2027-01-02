@@ -7068,6 +7068,7 @@ The rows of 2026-10-29 and 2026-10-30 that were still proposed were reviewed by 
 | The number is said as "found, and there can be more", never as proven. | proposed | It is a search. The method of `docs/proofs/mixture_highest_peak.rst` could show that none is higher, and is not built. | open |
 | Families of one place and one spread climb at once, by their own formulas. Another family climbs one start at a time, from the groups at the peaks of a like family (Weibull and LogNormal, or Normal). | proposed | For a Gamma it found 7 peaks where blocks of the failures as starts had found 3. | done |
 | A bootstrap of such a fit climbs from the fit's own peak. | proposed | EM on a resample can end at another peak, and the interval would then be of another split. | done |
+
 ### A likelihood-ratio bound past a crossing that does not stand (2 Jan 2027)
 
 | Decision | By | Reason | Status |
