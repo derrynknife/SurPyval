@@ -17,11 +17,12 @@ from surpyval.utils.maximum_check import MaximumCheck
 from surpyval.utils.no_maximum import (
     NoFiniteMaximumError,
     estimates_only_active,
+    maximum_warnings_quiet,
     quiet_maximum_warnings,
     warn_no_maximum,
 )
 from surpyval.utils.silent_rows import says_nothing
-from surpyval.utils.warnings import ignoring_warnings
+from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
 from . import (
     OPTIMUM_GTOL,
@@ -34,6 +35,7 @@ from . import (
 )
 from ._far_offset import FALLS, far_offset
 from ._least_squares_starts import laws_over
+from .concave import family_of
 from .direct_moments_and_spacings import same_chances, solve_spacings
 from .direct_shape import DIRECT
 from .offset_spacings import FEW_AGES, Verdict, best_offset, too_few_ages
@@ -41,6 +43,7 @@ from .offset_spacings_windows import is_taken, nearest_best
 from .spacings_in_a_window import (
     Measured,
     Windowed,
+    best_uniform,
     is_its_own,
     level_law,
     log_product,
@@ -117,6 +120,30 @@ def _finite_start(
     if not np.any(np.isfinite(values)):
         return init
     return starts[int(np.argmin(values))]
+
+
+def _inside_the_windows(
+    model: "Parametric", args: tuple[Any, ...], init: npt.NDArray
+) -> npt.NDArray:
+    """``init``, or for a Uniform in windows, with one end held, the start
+    with each end nearer the ages than the nearest end of a window, where that
+    spaces them better: beyond every window the product is level."""
+    info = model.fitting_info
+    spaced = info["spaced"]
+    if family_of(model.dist) != "Uniform_" or spaced.seen_whole:
+        return init
+    ages = np.ravel(spaced.x)
+    first, last = np.min(ages), np.max(ages)
+    low, high = spaced.t[spaced.t < first], spaced.t[spaced.t > last]
+    ends = np.array(info["inv_trans"](info["const"](init)), dtype=float)
+    if np.any(np.isfinite(low)):
+        ends[0] = max(ends[0], 0.5 * (first + np.max(low)))
+    if np.any(np.isfinite(high)):
+        ends[1] = min(ends[1], 0.5 * (last + np.min(high)))
+    nearer = np.delete(info["transform"](ends), info["fixed_idx"])
+    with np.errstate(all="ignore"), ignoring_warnings():
+        better = mps_fun(nearer, *args) < mps_fun(init, *args)
+    return nearer if better else init
 
 
 def _steps(model: "Parametric") -> "tuple[npt.NDArray, npt.NDArray]":
@@ -683,6 +710,65 @@ def _without_a_search(model: "Parametric") -> "dict | None":
     return results
 
 
+def _best_uniform(model: "Parametric") -> "dict | _Highest | None":
+    """What a plain fit of a Uniform returns on censored data and in windows,
+    by the search over every Uniform (``best_uniform``): the product is level
+    wherever both ends are beyond a window, and a search from there stays
+    there. Where the product keeps rising towards a limit, that limit, for the
+    search to be told of; ``None`` for any other fit, for failures alone in no
+    window, which have a formula (``spacings_proof``), and where the family's
+    own product is not that of the answer."""
+    info, dist = model.fitting_info, model.dist
+    spaced = info["spaced"]
+    if family_of(dist) != "Uniform_" or len(info["fixed_idx"]):
+        return None
+    if spaced.seen_whole and np.all(spaced.c == 0):
+        return None
+    rows = spaced.rows
+    with np.errstate(all="ignore"):
+        found = best_uniform(rows)
+    if found is None or not found.ended:
+        return None
+    if found.towards is not None:
+        far = Windowed(found.params, found.log_product, towards=found.towards)
+        return _Highest(far, None, lambda p: log_product(dist, rows, p))
+    with np.errstate(all="ignore"):
+        at = np.asarray(info["transform"](found.params), dtype=float)
+        own = -spaced.total * float(spaced.objective(dist, found.params))
+    size = max(abs(found.log_product), spaced.total)
+    if not (
+        np.all(np.isfinite(at)) and abs(own - found.log_product) <= 1e-6 * size
+    ):
+        return None
+    if found.many and not (
+        maximum_warnings_quiet() or estimates_only_active()
+    ):
+        a, b = found.params
+        warnings.warn(
+            "Many Uniforms have the same product of spacings on these data, "
+            f"and it is the highest: the one from {a:.6g} to {b:.6g}, which "
+            "is returned, is one of them. "
+            + (
+                "Give units that failed at more ages."
+                if spaced.seen_whole
+                else "The data do not tell where an end is that lies beyond "
+                "the windows (tl, tr): use the fit inside them alone, or "
+                "give units that were seen for longer."
+            ),
+            UserWarning,
+            stacklevel=caller_stacklevel(),
+        )
+    res = OptimizeResult(
+        x=at,
+        success=True,
+        status=0,
+        fun=-found.log_product / spaced.total,
+        message="The highest product of spacings was found.",
+        optimizer="every peak",
+    )
+    return results_of(res, found.params, False)
+
+
 class _Highest(NamedTuple):
     """What was ``found`` of the highest peak in a window, that peak as a
     search's result (``None`` where there is none), and the log of the product
@@ -916,6 +1002,18 @@ def _warn_of_what_is_wrong(
         )
 
 
+def _before_a_search(model: "Parametric", args: tuple) -> Any:
+    """The fit's results where every parameter is held, or a Uniform's ends
+    are known by their formula; else the highest that the looks over the whole
+    of the shapes found (``None`` where there is no such look)."""
+    init = model.fitting_info["init"]
+    if len(init) == 0:
+        res = nothing_to_search(mps_fun, init, args)
+        params = args[2](args[3](res.x))
+        return results_of(res, params, model.offset)
+    return _best_uniform(model) or _highest_in_a_window(model)
+
+
 def mps(model: "Parametric") -> Any:
     """
     MPS: Maximum Product Spacing
@@ -949,11 +1047,9 @@ def mps(model: "Parametric") -> Any:
     hess = hessian(mps_fun)
 
     args = (dist, model.fitting_info["spaced"], inv_trans, const, offset)
-    if len(init) == 0:
-        # Every parameter is fixed
-        res = nothing_to_search(mps_fun, init, args)
-        return results_of(res, inv_trans(const(res.x)), offset)
-    highest = _highest_in_a_window(model)
+    highest = _before_a_search(model, args)
+    if isinstance(highest, dict):
+        return highest
     if highest is not None and highest.found.gap is not None:
         return _proven_in_a_window(
             model,
@@ -964,6 +1060,7 @@ def mps(model: "Parametric") -> Any:
             ),
         )
 
+    init = _inside_the_windows(model, args, init)
     init = _finite_start(model, args, init)
     floor = search_floor(model)
     toward_limit = _TowardLimit(model, init) if offset else None

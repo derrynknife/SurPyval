@@ -1079,3 +1079,35 @@ def test_a_level_whose_own_law_runs_past_the_largest_number():
     np.testing.assert_allclose(
         model.params, [1, 0.59798, 27.1847, -1.15426], rtol=1e-4
     )
+
+
+@pytest.mark.parametrize("name", ["Weibull", "Gamma"])
+def test_a_level_whose_own_shape_is_huge(name):
+    # One failure just before the end of the coolest level, with 19 units
+    # still running, is best described by a shape of 1819. The start had the
+    # mean of the levels' shapes, and the fit was refused ("not finite at the
+    # initial parameter values"); 0.35 had fitted such data.
+    cool = [1784.7] + [1785.7] * 19
+    warm = [259, 509, 833, 908, 1059, 1114, 1311, 1554, 2012, 2012]
+    hot = [179, 228, 240, 340, 415, 443, 480, 510, 648, 648]
+    hottest = [71, 87, 103, 171, 190, 194, 216, 257, 303, 303]
+    x = np.array([*cool, *warm, *hot, *hottest])
+    c = np.array([0] + [1] * 19 + 3 * ([0] * 9 + [1]))
+    celsius = np.repeat([105.0, 125.0, 145.0, 165.0], [20, 10, 10, 10])
+    kelvin = (celsius + 273.15)[:, None]
+    dist = getattr(surpyval, name)
+    assert surpyval.Weibull.fit(cool, c=c[:20]).beta > 1800
+    # Each is an accelerated failure time model under another name
+    for life, z in (
+        (surpyval.life_models.Arrhenius, 1 / kelvin),
+        (surpyval.life_models.Power, np.log(kelvin)),
+    ):
+        fitter = surpyval.AcceleratedLife(dist, life)
+        model = no_warnings(fitter.fit, x, kelvin, c=c)
+        same = surpyval.AFT(dist).fit(x, z, c=c)
+        assert model.maximum == "verified"
+        np.testing.assert_allclose(model.neg_ll(), same.neg_ll(), rtol=1e-10)
+        # and from a start of one's own that is none
+        with pytest.warns(UserWarning, match="default initial values"):
+            far = fitter.fit(x, kelvin, c=c, init=model.params * 400)
+        np.testing.assert_allclose(far.neg_ll(), same.neg_ll(), rtol=1e-10)

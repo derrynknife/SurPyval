@@ -114,6 +114,7 @@ from surpyval.utils.units import takes_unit
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 from surpyval.utils.weights import as_weighted
 
+from .._along_the_shape import shape_to_follow
 from .._covariate_link import CovariateLink
 from .._fit_skeleton import (
     HazardIdentitiesMixin,
@@ -455,12 +456,14 @@ class AdditiveHazardsFitter(
 
     def _observed_points(self, data: SurpyvalData) -> list[tuple]:
         """The points of ``data`` that must be inside the support, as
-        ``(x, Z, observed)``: the times and interval bounds (where the
-        hazard must also be non-negative), and the finite truncation
-        times (where only the cumulative hazard is checked: a window may
-        open where the hazard of a protective row is still negative, as
+        ``(x, Z, observed)``: the times and interval bounds, and the ends
+        of the windows (where the hazard must also be non-negative), and
+        their starts (where only the cumulative hazard is checked: a window
+        may open where the hazard of a protective row is still negative, as
         at 0), an interval's bound that is one of them included
-        (:mod:`._window_ends`). A row that says nothing of the life
+        (:mod:`._window_ends`). A hazard below 0 before a window ends would
+        lower the chance to fail in it, to 0 at last, and the likelihood has
+        no upper limit there (#2409). A row that says nothing of the life
         still has a hazard, and is among them (``utils.silent_rows``)."""
         data = getattr(data, "given", data)
         points = [
@@ -470,10 +473,10 @@ class AdditiveHazardsFitter(
             *interval_ends(data, float(self.dist.support[0])),
         ]
         if data.x_tl.size:
-            for bound in (data.x_tl, data.x_tr):
+            for bound, closes in ((data.x_tl, False), (data.x_tr, True)):
                 finite = np.isfinite(bound)
                 if finite.any():
-                    points.append((bound[finite], data.Z_t[finite], False))
+                    points.append((bound[finite], data.Z_t[finite], closes))
         return [p for p in points if np.size(p[0])]
 
     def _outside_support(self, data: SurpyvalData, params: Any) -> bool:
@@ -1129,7 +1132,22 @@ class AdditiveHazardsFitter(
         to_search, params_of, free, bounds = params
         looked = _other_shapes.rows_from(self, data, fixed, pmap)
         if looked is None:
-            return None, None
+            return self._from_the_edges(
+                data,
+                true_neg_ll,
+                found,
+                lambda start: self._search(
+                    data,
+                    fun,
+                    true_neg_ll,
+                    start,
+                    n_obs,
+                    floor,
+                    (params_of, free, bounds),
+                ),
+                params,
+                fixed,
+            )
         rows, moving = looked
         doubt = not found[1] and found[2] is None
         if rows.x.size > _other_shapes.MOST_UNITS and not doubt:
@@ -1165,6 +1183,73 @@ class AdditiveHazardsFitter(
         if height > level and _other_shapes.is_peak(rows, end, height):
             return (res, converged, held), None
         return None, rise
+
+    def _from_the_edges(
+        self,
+        data: SurpyvalData,
+        true_neg_ll: Any,
+        found: tuple[Any, bool, float | None],
+        search: Callable[[npt.NDArray], tuple[Any, bool, float | None]],
+        params: tuple[Any, Any, list[int], Any],
+        fixed: dict,
+    ) -> tuple[tuple[Any, bool, float | None] | None, float | None]:
+        """:meth:`_at_another_shape` with a Gompertz baseline on right-
+        truncated data, whose likelihood need not be concave at a shape. The
+        highest peak is often on the edge of the support, where the hazard is
+        0 as a window ends, and one inside hides it: so the ``search`` is made
+        again from next to the two edges that the covariates can lead to
+        (:meth:`_edges`). The highest of their answers, where it is a maximum
+        and above the one ``found``."""
+        to_search, params_of, free, _ = params
+        reach = shape_to_follow(self.dist, data, fixed)
+        level = float(true_neg_ll(found[0].x))
+        if reach is None or not np.isfinite(level):
+            return None, None
+        best, rise, highest = None, None, level - _other_shapes.HIGHER
+        own = np.asarray(params_of(found[0].x), dtype=float)
+        for edge in self._edges(data, reach[0], own[self.k_dist :]):
+            start = np.asarray(to_search(edge), dtype=float)[free]
+            if not np.isfinite(true_neg_ll(start)):
+                continue
+            answer = search(start)
+            height = float(true_neg_ll(answer[0].x))
+            if not height < highest:
+                continue
+            highest = height
+            if answer[1] or answer[2] is not None:
+                best, rise = answer, None
+            else:
+                rise = level - height
+        return best, rise
+
+    def _edges(
+        self, data: SurpyvalData, unit: float, coefs: npt.NDArray
+    ) -> "list[npt.NDArray]":
+        """The parameters of a Gompertz baseline whose hazard falls by e^2
+        over the windows, in all about as many failures as were seen, with
+        the coefficients along ``coefs``, and the other way, as far as the
+        hazard is above 0 at every observed point, but for one part in
+        2,000."""
+        shape = -2.0 * unit
+        ages = np.concatenate([np.ravel(data.x_o), np.ravel(data.x_r)])
+        counts = np.concatenate([np.ravel(data.n_o), np.ravel(data.n_r)])
+        if not (np.any(data.n_o) and np.any(coefs)):
+            return []
+        exposed = float(counts @ self.Hf_dist(ages, shape, 1.0))
+        rate = 0.5 * float(np.sum(data.n_o)) / exposed
+        out = []
+        for way in (coefs, -coefs):
+            share = np.concatenate(
+                [
+                    -(np.asarray(Z) @ way) / self.hf_dist(x, shape, rate)
+                    for x, Z, observed in self._observed_points(data)
+                    if observed
+                ]
+            )
+            if np.max(share) > 0:
+                far = 0.9995 / float(np.max(share))
+                out.append(np.r_[shape, rate, far * way])
+        return out
 
     def _proven(
         self,

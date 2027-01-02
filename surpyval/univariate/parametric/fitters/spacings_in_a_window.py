@@ -395,6 +395,65 @@ def is_its_own(dist: Any, data: Measured, found: Windowed) -> bool:
     return abs(own - found.log_product) <= 1e-6 * size + rounding
 
 
+class UniformEnds(NamedTuple):
+    """The ends of the Uniform with the highest product of spacings, its log,
+    and whether others are as good (``many``): of a stretch of them, as where
+    an end is beyond the windows and the data do not say how far, the
+    narrowest. Or ``towards``, the law that the product keeps rising towards,
+    with the log of its own. ``ended`` is whether the search came to its
+    end."""
+
+    params: npt.NDArray
+    log_product: float
+    many: bool = False
+    towards: "str | None" = None
+    ended: bool = True
+
+
+def best_uniform(rows: SurpyvalData) -> "UniformEnds | None":
+    """The Uniform with the highest product of spacings with the made up
+    ``rows``, by the search over every one that finds its highest likelihood
+    (``fitters.uniform_search``); ``None`` where that finds no law.
+
+    Examples
+    --------
+    >>> from surpyval.univariate.parametric.fitters import (
+    ...     spacings_in_a_window as windowed,
+    ... )
+    >>> rows = windowed.made_up_rows(
+    ...     [1.5, 3.3, 5.3, 6.5], [0] * 4, [4, 1, 4, 4], (0.5, 8)
+    ... )
+    >>> found = windowed.best_uniform(rows)
+    >>> found.params.round(4).tolist(), found.many
+    ([1.0833, 6.9167], False)
+    """
+    from .direct_uniform import found_for
+
+    found = found_for(rows)
+    if found.toward:
+        nowhere = np.full(2, np.nan)
+        return UniformEnds(nowhere, found.limit, towards=found.toward)
+    if not found.peaks:
+        return None
+    a, b, top = found.peaks[0]
+    ends = np.array([a, b])
+    if found.level:
+        t = np.asarray(rows.t, dtype=float)
+        first, last = float(np.min(t[:, 0])), float(np.max(t[:, 1]))
+        # (an end beyond every window: at the windows' own)
+        inner = np.array([max(a, first), min(b, last)])
+        value = log_product(_uniform(), rows, inner)
+        if value >= top - 1e-9 * max(1.0, abs(top)):
+            ends = inner
+    return UniformEnds(ends, top, bool(found.level), ended=bool(found.ended))
+
+
+def _uniform() -> Any:
+    from surpyval.univariate.parametric import Uniform
+
+    return Uniform
+
+
 def solve_in_a_window(
     dist: Any,
     rows: SurpyvalData,
