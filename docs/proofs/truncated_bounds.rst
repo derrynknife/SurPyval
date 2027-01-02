@@ -137,7 +137,9 @@ What the code does
 
 *Ranges.* Each of these numbers is the end of a range that holds the exact one, whatever the rounding (``surpyval.utils.enclosures``), from the ages as they are stored. The level is one too: the same (1) at the estimate as it is stored. The ages are divided by a power of 2 near their middle, which is exact, so the unit they are in does not matter.
 
-*The end* is looked for from the estimate outwards. At each value of :math:`\psi` Newton's steps go to the best place on its line, and the next value is the one at which the root of twice the loss would be that of c if it were linear. Where the log-likelihood comes to the level there, other places on the line are looked at, and the way goes on from one that is a member. The end is then shown by one path, or by one in each of the pieces.
+*The end* is looked for from the estimate outwards. At each value of :math:`\psi` Newton's steps go to the best place on its line, and the next value is the one at which the root of twice the loss would be that of c if it were linear. Where the log-likelihood comes to the level there, other places on the line are looked at, and the way goes on from one that is a member. The end is then shown by one path, or by one in each of the pieces. Where it is not shown, values between the estimate and it are looked at, as a long step can go over some that no member has: the end is then looked for short of them.
+
+*A life that comes to one age.* Where one age explains every failure, the range of a life can end at that age without having it. That is Theorem 5 of :doc:`/proofs/every_range`.
 
 *What is not in a range.* The values of :math:`\psi` themselves: what they are off by is a few parts in :math:`10^{16}` of their size. Where an end is nearer to the estimate than :math:`10^{-6}` of the value there, it is left. That the likelihood here is the model's is checked at the fit and at one place beside it.
 

@@ -114,10 +114,12 @@ class Arc(NamedTuple):
     #: The highest place
     top: float
     #: Of a limit that shares units out between two sides, how many are on
-    #: each; and the age of the one that is at one age
+    #: each; and the age of the one that is at one age, with its place in the
+    #: list
     before: float = 0.0
     after: float = 0.0
     age: float = np.nan
+    place: int = -1
 
 
 def _top(slope: Callable[[float], float]) -> float:
@@ -286,6 +288,7 @@ def _one_age(d: shown.Data) -> Arc | None:
         ends,
         starts,
         float(d.age[k]),
+        k,
     )
 
 

@@ -293,6 +293,11 @@ def _counted(model: Any, found: int) -> OptimaCount:
         model._fit_at_none = True
         where = where[1:]
     missed = missing(curve, counted, where)
+    if missed and None in where:
+        # (a place that is listed and was not found on the curve: one of them,
+        # where it is as high)
+        unplaced = [params for params, k in zip(peaks, where) if k is None]
+        missed = [v for v in missed if not _is_one_of(model, v, unplaced)]
     if missed:
         _add_those_missed(model, missed)
     found = len(where) + len(missed)
@@ -318,6 +323,18 @@ def _counted(model: Any, found: int) -> OptimaCount:
     # (remembered, and saved)
     model._optima_proven, model._not_counted = done, False
     return done
+
+
+def _is_one_of(model: Any, params: Any, others: "list[Any]") -> bool:
+    """Whether the likelihood at ``params`` is that at one of the ``others``,
+    to what a search leaves."""
+    data, dist = model.surv_data, model.dist
+    with np.errstate(all="ignore"):
+        here, *there = (
+            float(dist._neg_ll_func(data, *at, 0.0, 0.0, 1.0))
+            for at in (params, *others)
+        )
+    return any(abs(v - here) <= 1e-6 * max(1.0, abs(here)) for v in there)
 
 
 def _is_below(model: Any, curve: Any, b: float) -> bool:
@@ -597,6 +614,8 @@ class HasOptimaMixin(HasOptima):
 
     #: Whether a count was tried and did not end
     _not_counted: bool = False
+    #: What a count gave that was not ended: it is not made again
+    _tried: "OptimaCount | None" = None
 
     if TYPE_CHECKING:
         offset: bool
@@ -610,7 +629,9 @@ class HasOptimaMixin(HasOptima):
         unseen = known.how == "not known" and self.offset and _at_a_peak(self)
         if known.how != "at least" and not unseen:
             return known
-        return _counted(self, int(known.number or 1))
+        if self._tried is None:
+            self._tried = _counted(self, int(known.number or 1))
+        return self._tried
 
     def _optima_in_words(self) -> str:
         said = super()._optima_in_words()

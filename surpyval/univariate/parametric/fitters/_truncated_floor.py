@@ -219,14 +219,24 @@ def j_bend(v: Iv) -> Iv:
 
 class Line:
     """The members ``b = b0 + x db``, ``phi = phi0 + x dphi``, where ``phi``
-    is ``z`` at the age whose log is ``origin``."""
+    is ``z`` at the age whose log is ``origin``, or at the age ``held`` of the
+    list, whose log a number is not."""
 
     def __init__(
-        self, data: Data, origin: Any, b0: Any, db: Any, phi0: Any, dphi: Any
+        self,
+        data: Data,
+        origin: Any,
+        b0: Any,
+        db: Any,
+        phi0: Any,
+        dphi: Any,
+        held: int | None = None,
     ) -> None:
-        self.data = data
+        self.data, self.held = data, held
         self.b0, self.db = _one(b0), _one(db)
-        self.u = data.y - _one(origin)
+        self.u = data.y - _one(origin if held is None else data.y[held])
+        if held is not None:
+            self.u.lo[held] = self.u.hi[held] = 0.0
         self.start = _one(phi0) + self.b0 * self.u
         self.way = _one(dphi) + self.db * self.u
         self.flat = (data.of_z * self.start).sum() + data.rest
@@ -360,6 +370,13 @@ def below(line: Line, best: float, spread: float, level: float) -> bool:
     place on it, and ``spread`` its standard error there."""
     if not (np.isfinite(best) and 0 < spread < np.inf):
         return False
+    if line.turns:
+        # (next to b = 0 the place is that of a limit, and cells of its size
+        # would not come to an end: what counts there is the b at which the
+        # H begin to differ)
+        least = 1e-3 / (1.0 + float(np.max(np.abs(line.u.mid))))
+        if best < least:
+            best = spread = least
     ends = (_by_b if line.turns else _by_phi)(line, best, spread, level)
     if ends is None:
         return False
@@ -453,7 +470,8 @@ def _by_b(
     b = best + 2.0 * spread
     for _ in range(60):
         at = _column(np.array([b]))
-        if line.value(at).hi[0] < level and _falls_on(line, b):
+        falls = line.value(at).hi[0] < level and _falls_on(line, b)
+        if falls or ceiling_to_one_age(line, b) < level:
             return first, b
         b = best + 1.5 * (b - best)
     return None
@@ -665,6 +683,32 @@ def floor_to_pareto(data: Data, nu: float, b: float) -> float:
     return float(out.lo[0])
 
 
+def ceiling_to_one_age(line: Line, b: float) -> float:
+    """A number above the log-likelihood at every member of the line with this
+    ``b`` or a higher one, infinite but for a line of one ``H`` at an age of
+    the list and data that allow this one age of failure (Theorem 5 of
+    ``docs/proofs/every_range.rst``)."""
+    a, c, l, r, exact, n = line.data.rows  # noqa: E741
+    k = line.held
+    if k is None or exact.any() or not line.turns:
+        return np.inf
+    ends, starts = (c == k) & (c != r), (a == k) & (a != l)
+    if not (ends.any() and starts.any()):
+        return np.inf
+    H = iv_exp(line.start + Iv(np.array([b])) * line.way)
+    some = ends | starts
+    early, late = l[some], r[some]
+    with np.errstate(all="ignore"):
+        # (the share of the window, which grows with b)
+        in_by = choose(early < 0, Iv(1.0), iv_exp(-H[np.maximum(early, 0)]))
+        out_by = choose(late < 0, Iv(0.0), iv_exp(-H[np.maximum(late, 0)]))
+        window = (in_by - out_by).clip(0.0, 1.0)
+        share = choose(ends[some], -iv_expm1(-H[k]), iv_exp(-H[k]))
+        each = iv_log((share / window).clip(0.0, 1.0))
+        total = (n[some] * each).sum()
+    return float(np.where(np.isnan(total.hi), np.inf, total.hi))
+
+
 def floor_to_one_age(data: Data, k: int, b: float, phi: float) -> float:
     """A number below the log-likelihood at every member with ``b`` or a
     higher one and the same ``H`` at the age ``k``, for data that allow this
@@ -680,9 +724,9 @@ def floor_to_one_age(data: Data, k: int, b: float, phi: float) -> float:
 
     with np.errstate(all="ignore"):
         H_a, H_c = at(a, 0.0), at(c, np.inf)
-        # Gone by an age before k, as all in its window are: what is lost is
-        # the share that failed before a
-        early = (c == r) & (c >= 0) & (c < k)
+        # Gone by k or an age before it, as all in its window are: what is
+        # lost is the share that failed before a
+        early = (c == r) & (c >= 0) & (c <= k)
         back = (H_c - H_a).clip(0.0)
         lost = iv_exp(H_c) * H_a / back
         some = iv_log((1.0 - lost).clip(0.0))

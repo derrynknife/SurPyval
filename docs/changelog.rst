@@ -23,8 +23,9 @@ v0.38 (unreleased)
   be in several ranges, with rejected ones between them. ``cb``, ``quantile_cb`` and
   ``param_cb`` give the range round the fit and warn that there is another; the warning
   now names this table. It has a row for each range, with the peaks whose value is in
-  it and whether both ends were checked: ``model.solution.bounds("sf", at=100)``. The
-  peaks are counted (``solve=True`` does that at the fit), and a range that holds no
+  it and whether its ends, and all between them, were checked:
+  ``model.solution.bounds("sf", at=100)``. The peaks are counted
+  (``solve=True`` does that at the fit), and a range that holds no
   peak is found too. :doc:`/proofs/every_range` has the theorems, worked out and not
   checked by Lean.
 - **A bound that holds at least its level, for a Weibull**: ``method="guaranteed"`` on ``cb``
@@ -69,6 +70,15 @@ v0.38 (unreleased)
   ``df`` and the means, an offset, a limited share, zeros, a parameter held, weights, and
   whatever was not shown. The theorems are in :doc:`/proofs/truncated_bounds`, worked out
   and not checked by Lean.
+
+**Fixed.**
+
+- The likelihood-ratio bound on ``alpha`` was 0 or infinity for a ``Weibull`` on truncated
+  data that one age of failure explains, where the data do say more. With shapes as high as
+  one likes every failure is at that age, and ``alpha`` comes to it and no further: the bound
+  is now that age (Theorem 5 of :doc:`/proofs/every_range`).
+- ``model.solution.count_optima()`` listed the same optimum once more each time it was asked,
+  for the few data on which the count cannot be settled.
 
 v0.37 (2 January 2027)
 ----------------------
@@ -1681,6 +1691,11 @@ something of your code; each is described below.
   right there too. Where any age is 1 or more nothing changes. Regressions on the whole line
   (``NormalAFT``, ``LogisticAFT``, ``LogisticPO``), and a distribution of your own, still
   have the fault: give their ages in a unit that makes them larger than 1.
+- **A likelihood-ratio bound goes on past a crossing that does not stand.** Where the search
+  found a better fit a hair past the place at which it was about to end, it gave no limit, with
+  a warning. It goes on from there now. With four failures that have no best ``LogLogistic``,
+  the upper bound on ``beta`` was infinite on some processors and 2.3597, the right one, on
+  others.
 - A likelihood-ratio bound of a truncated fit with three or more free parameters, or of a
   ``PromotionTime`` model, could be given as having no end (0 or infinity) where the
   profile crosses the limit further out. It is now found.

@@ -17,7 +17,10 @@ the bound method does before its engine and with the answer runs:
   side has another answer. The region is not traced (``_lr_region``), nor is
   the answer checked (``check.side_confirmed`` and
   ``check.parameter_side_reason``; a panel model's own checks are in
-  ``_panel_bounds``): it is no extreme of the region;
+  ``_panel_bounds``): it is no extreme of the region. The joint models' own
+  way to an end (``joint._bounds._by_newton``, half a minute a call on a
+  model of two markers and two causes) finds none, and leaves it to these
+  searches;
 - a bootstrap (``bootstrap_draws``) draws its resamples as it does, and is
   given two or three refits by turns, made for real (:class:`Refits`),
   beginning with one that the units drawn choose, so another function, level
@@ -227,6 +230,7 @@ def given_answers(refits=None):
     from surpyval._likelihood_ratio import check
     from surpyval._likelihood_ratio.engine import LikelihoodRatioSearches
     from surpyval.multistate import _panel_bounds
+    from surpyval.univariate.joint import _bounds as _joint_bounds
 
     refits = Refits() if refits is None else refits
     draws = _bootstrap.bootstrap_draws
@@ -282,6 +286,7 @@ def given_answers(refits=None):
         swap(_panel_bounds._Side, "beyond", lambda _, self, t: t),
         swap(_panel_bounds, "_further", lambda _, m, fit, est, out, *a: out),
         swap(_panel_bounds, "_further_stay", lambda _, m, found, *a: found),
+        swap(_joint_bounds, "_by_newton", lambda *a, **k: None),
     ]
     for cls in _classes(LikelihoodRatioSearches):
         for name, answer in (

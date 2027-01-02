@@ -6983,6 +6983,8 @@ The rows of 2026-10-29 and 2026-10-30 that were still proposed were reviewed by 
 | The starts are the counted peaks and one member next to each of the four limits of the family that is above the level; nothing else is searched. | proposed | Every piece holds one of these (`docs/proofs/every_range.rst`, Theorem 3). A range can hold no peak: the page has an example. | done |
 | It works without `solve=True` and counts the peaks then. | proposed | The list is not known to be whole without the count. | done |
 | What was not shown is said: `checked` is False for a range, and a warning says where a range may be missing. | principle 22 | | done |
+| An end that was shown is one for every range, and a search that went past it is made again short of it. Ranges that meet are put together, and the result is `checked` only if its ends were shown and all between them was. | delegated | An independent reading found a case where a step of the search went over rejected values to another piece, and the two were put together and called checked. | done |
+| Where one age explains every failure, the range of a life (`alpha`, a quantile) ends at that age, which is not in it. | delegated | It is what the members with a high shape come to (`docs/proofs/every_range.rst`, Theorem 5); the search gave 0. | done |
 | Other families on truncated data, an offset, a limited share, zeros and held parameters are refused, with what to use instead. Laws of one location and one scale without truncation have one range, which is given. | proposed | There is no count, or no list of limits, for the first. | open |
 | The page is not in `READ`, and nothing that rests on it is called proven. | principle (31 Dec 2026) | Lean has not checked it. | done |
 
@@ -7064,3 +7066,8 @@ The rows of 2026-10-29 and 2026-10-30 that were still proposed were reviewed by 
 | The number is said as "found, and there can be more", never as proven. | proposed | It is a search. The method of `docs/proofs/mixture_highest_peak.rst` could show that none is higher, and is not built. | open |
 | Families of one place and one spread climb at once, by their own formulas. Another family climbs one start at a time, from the groups at the peaks of a like family (Weibull and LogNormal, or Normal). | proposed | For a Gamma it found 7 peaks where blocks of the failures as starts had found 3. | done |
 | A bootstrap of such a fit climbs from the fit's own peak. | proposed | EM on a resample can end at another peak, and the interval would then be of another split. | done |
+### A likelihood-ratio bound past a crossing that does not stand (2 Jan 2027)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| Where the profile a hair past a crossing is solved below the critical value, the walk goes on from there. Where it finds no crossing that the check after the search confirms, the side is as it was: open, with its warning. | delegated | A search can only overstate the profile, so the side does not end before the lower point. The release run found it on a processor without AVX-512, where the search of the other parameter stayed on a level part of the likelihood. | done |
