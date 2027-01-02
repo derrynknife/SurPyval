@@ -45,6 +45,7 @@ _READ = {
     "proofs/general_prover": "1-8; Lemma 1-5",
     "proofs/growth": "1-23, 4a, 9a, 15a, 15b, 19a; Lemma 1-6",
     "proofs/growth_covariates": "1-3",
+    "proofs/guaranteed_bounds": "1-2, 1a",
     "proofs/larger_families": "1-14; Lemma 1-7",
     "proofs/limited_share": "1-9; Lemma 1-2",
     "proofs/logistic_peaks": "1-8; Lemma 1",
@@ -796,6 +797,25 @@ _FROM_NOTES: "dict[str, dict[str, tuple[InLean, ...]]]" = {
                     "the package first joins the stays of a life is not in "
                     "it"
                 ),
+            ),
+        ),
+    },
+    "proofs/guaranteed_bounds": {
+        "Theorem 1": (
+            _in_lean(
+                "guaranteed_region split_mean_le_one outside_of_cut "
+                "sum_judges",
+            ),
+        ),
+        "Theorem 1a": (
+            _in_lean(
+                "guaranteed_any_order mean_over_deals",
+            ),
+        ),
+        "Theorem 2": (
+            _in_lean(
+                "weibullRow_total weibullRow_pos guaranteed_weibull "
+                "guaranteed_weibull_any_order weibull_between",
             ),
         ),
     },

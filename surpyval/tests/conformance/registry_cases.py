@@ -6609,6 +6609,34 @@ def _pivotal_bounds(case):
     )
 
 
+#: The cases with the bound that holds at least its level
+#: (``method="guaranteed"``): a plain Weibull without truncation
+_GUARANTEED_CASES = {"Weibull", "Weibull[complete]"}
+
+
+def _guaranteed_bounds(case):
+    """The bounds that hold at least their level. Their region is one for
+    all parameters at once, so a one-sided bound is an end of the two-sided
+    one at the same level, as a simultaneous band's may be."""
+    kw = dict(
+        kwargs={"method": "guaranteed", "random_state": 1},
+        wald=False,
+        simultaneous=True,
+        rtol=1e-6,
+    )
+    return [
+        Bound("cb", on=("sf", "ff", "Hf"), label="cb[guaranteed]", **kw),
+        Bound("param_cb", kind="param", label="param_cb[guaranteed]", **kw),
+        Bound(
+            "quantile_cb",
+            point="qf",
+            query=(0.1, 0.5),
+            label="quantile_cb[guaranteed]",
+            **kw,
+        ),
+    ]
+
+
 def _parametric_bounds(case):
     if case.name.endswith("[MPP]"):
         return _pivotal_bounds(case)
@@ -6684,6 +6712,8 @@ def _parametric_bounds(case):
     # offset, limited-failure and zero-inflated fits sweep theirs too.
     if case.name in _EXACT_CASES:
         out += _exact_bounds(case)
+    if case.name in _GUARANTEED_CASES:
+        out += _guaranteed_bounds(case)
     if case.name in _BOOT_X:
         out += _bootstrap_bounds(case, on)
     if case.name in _BOOT_BCA_X:

@@ -2757,6 +2757,56 @@ so the two are not expected to coincide.
     _b = mpp.param_cb('beta', method='pivotal', random_state=2)
     assert np.allclose(_a, _b, rtol=0.015), (_a, _b)
 
+.. _guaranteed-bounds:
+
+Bounds that hold at least their level
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+A 95% likelihood-ratio bound holds the true value in *about* 95% of the tests that
+could have been run, and with few units in fewer: with five failures in about 89%.
+For a Weibull ``method="guaranteed"`` gives a bound that holds it in **at
+least** 95% of them, with any number of units. It is on ``cb`` (``sf``, ``ff`` and
+``Hf``), ``quantile_cb`` and ``param_cb``:
+
+.. jupyter-execute::
+
+    x = [43, 61, 79, 92, 107, 120, 120, 120]
+    c = [0, 0, 0, 0, 0, 1, 1, 1]                 # three still running at 120
+    model = Weibull.fit(x, c=c)
+
+    for how in (dict(method='lr'), dict(method='guaranteed', random_state=1)):
+        beta = model.param_cb('beta', **how)
+        sf = model.cb(60, on='sf', **how)
+        print(f"{how['method']:11s} beta {beta.round(2)}   sf(60) {sf.round(2)}")
+
+In plain words: the units are dealt at random into five parts. Each part guesses the
+Weibull from its own units, and the other four judge the guess. The judges
+were not seen by the guess, so it can't be made to fit them. A Weibull that is beaten
+by enough by guesses of that kind is left out, and the chance that the true one is
+beaten by so much is 5% at most. The proof is on :doc:`/proofs/guaranteed_bounds`.
+
+What to know before using them:
+
+- **They are wide**: from 20 units on about twice as wide as the likelihood-ratio bounds, and
+  with five units more than four times for the log of a quantile. In simulated tests they held the truth more than
+  99% of the time where 95% was asked for. That is the price of a promise that needs no
+  large sample.
+- **The bounds hold all together**: the bounds at all ages are a band for the
+  whole curve, and the parameters and the quantiles are within theirs in the same tests (if you
+  ask for them of the same model with the same whole number as ``random_state``, or for all without one). A
+  one-sided bound is the one end of the two-sided bound.
+- **What they ask of the data**: the life is that of a Weibull, the units are independent,
+  and until when a unit is watched has nothing to do with when it, or any other, fails.
+  A test stopped at an age that was set beforehand, units that leave for other reasons, and
+  inspections by the calendar are all of that kind. **A test that is stopped at a failure
+  is not**: use ``method="exact"`` there. SurPyval warns where the data look like one.
+- **The deals are random**, so another ``random_state`` moves the bound a little. Choose it
+  before you see the bound. The same number for every data set is fine: SurPyval mixes it with the
+  data, so that each is dealt in its own way. (Where only few data sets are possible, such as
+  a few units looked at twice, the promise is one on average over the numbers.)
+- **What is refused**, each with what to use instead: other distributions, truncated data,
+  an offset, a fixed parameter, weights, and the hazard rate, the density and the mean.
+
 Reduced bias adjustment
 ^^^^^^^^^^^^^^^^^^^^^^^
 

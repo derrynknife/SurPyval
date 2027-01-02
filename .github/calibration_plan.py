@@ -589,6 +589,7 @@ _NAMED: tuple[Group, ...] = (
         "pool-cure-zi",
         (
             _c("test_coverage_pivotal.py"),
+            _c("test_coverage_guaranteed.py"),
             _c("test_coverage_zero_inflated.py"),
             _c("test_coverage_mixture_cure.py"),
             _c("test_coverage_equivalence.py"),

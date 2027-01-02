@@ -2739,6 +2739,14 @@
   }
  },
  "same bound": {
+  "Weibull": {
+   "cb:ff": {
+    "guaranteed": "cb:sf"
+   },
+   "cb:Hf": {
+    "guaranteed": "cb:sf"
+   }
+  },
   "Uniform": {
    "cb:ff": {
     "exact": "cb:sf"
@@ -2765,10 +2773,12 @@
   },
   "Weibull[complete]": {
    "cb:ff": {
-    "exact": "cb:sf"
+    "exact": "cb:sf",
+    "guaranteed": "cb:sf"
    },
    "cb:Hf": {
-    "exact": "cb:sf"
+    "exact": "cb:sf",
+    "guaranteed": "cb:sf"
    }
   },
   "LogNormal[complete]": {

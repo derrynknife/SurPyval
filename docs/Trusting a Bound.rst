@@ -65,6 +65,14 @@ The kinds of bound
    * - ``"exact"``
      - From a distribution that is known exactly.
      - Wherever it is offered. Few models have one.
+   * - ``"guaranteed"``
+     - The likelihood-ratio bound with a wider cut-off, worked out from the
+       data so that the bound holds the true value with a chance of **at
+       least** its level, with any number of units.
+     - For a Weibull, when a bound that is right less often than it says
+       would do harm. With 20 units or more it is about twice as wide as
+       ``"lr"``, and with fewer wider still for the quantiles. See
+       :ref:`guaranteed-bounds`.
    * - a Bayesian fit's credible interval
      - The middle of the posterior.
      - When there is something to say before the data. It is only as good as

@@ -34,6 +34,11 @@ Totals
      - 24
      - 12
      - 24
+   * - Guaranteed
+     - 10
+     - 6
+     - 4
+     - none
    * - Bootstrap
      - 2278
      - 151
@@ -60,9 +65,9 @@ Totals
      - 0
      - 4
    * - **All**
-     - 8201
-     - 1204
-     - 120
+     - 8211
+     - 1210
+     - 124
      - 6877
 
 .. list-table::
@@ -74,9 +79,9 @@ Totals
      - The same as one
      - No study yet
    * - parametric univariate
-     - 2497
-     - 673
-     - 21
+     - 2507
+     - 679
+     - 25
      - 1803
    * - regression
      - 3015
@@ -124,9 +129,9 @@ Totals
      - 0
      - 202
    * - **All**
-     - 8201
-     - 1204
-     - 120
+     - 8211
+     - 1210
+     - 124
      - 6877
 
 *Exact* gathers ``exact``, ``pivotal`` and ``jeffreys``; *bootstrap* the case and the parametric bootstrap; *band* the simultaneous bands; *only one* the bound methods that take no ``method=``.
@@ -147,12 +152,14 @@ Parametric univariate
      - Wald
      - Likelihood ratio
      - Exact
+     - Guaranteed
      - Bootstrap
      - BCa
    * - ``EquivalenceModel`` (6)
      - ``cb``: Hf, ff, sf
      - 0 of 6
      - 0 of 6
+     -
      -
      - 0 of 6
      - 0 of 6
@@ -161,6 +168,7 @@ Parametric univariate
      - 1 of 6
      - 0 of 6
      -
+     -
      - 0 of 6
      - 0 of 6
    * -
@@ -168,12 +176,14 @@ Parametric univariate
      - 1 of 6
      - 1 of 6
      -
+     -
      - 1 of 6
      - 0 of 6
    * -
      - ``param_cb``
      - 1 of 6
      - 1 of 6
+     -
      -
      - 0 of 6
      - 0 of 6
@@ -182,12 +192,14 @@ Parametric univariate
      - 1 of 6
      - 0 of 6
      -
+     -
      - 0 of 6
      - 0 of 6
    * - ``MixtureModel`` (1)
      - ``cb``: Hf, df, ff, hf, sf
      - 0 of 1
      - 0 of 1
+     -
      -
      - 0 of 1
      - 0 of 1
@@ -196,12 +208,14 @@ Parametric univariate
      - 1 of 1
      - 1 of 1
      -
+     -
      - 0 of 1
      - 0 of 1
    * -
      - ``mean_cb``
      - 1 of 1
      - 1 of 1
+     -
      -
      - 0 of 1
      - 0 of 1
@@ -210,12 +224,14 @@ Parametric univariate
      - 0 of 1
      - 0 of 1
      -
+     -
      - 0 of 1
      - 0 of 1
    * -
      - ``param_cb``
      - 0 of 1
      - 0 of 1
+     -
      -
      - 0 of 1
      - 0 of 1
@@ -224,12 +240,14 @@ Parametric univariate
      - 0 of 1
      - 0 of 1
      -
+     -
      - 0 of 1
      - 0 of 1
    * -
      - ``rmst_cb``
      - 0 of 1
      - 0 of 1
+     -
      -
      - 0 of 1
      - 0 of 1
@@ -238,12 +256,14 @@ Parametric univariate
      - 25 of 45
      - 25 of 46
      - 6 of 7
+     - 2 of 2
      - 10 of 48
      - 2 of 48
    * -
      - ``cb``: df
      - 25 of 45
      - 22 of 46
+     -
      -
      - 10 of 46
      - 2 of 46
@@ -252,6 +272,7 @@ Parametric univariate
      - 25 of 45
      - 25 of 46
      - 6 of 7
+     - 2 of 2
      - 13 of 48
      - 2 of 48
    * -
@@ -259,6 +280,7 @@ Parametric univariate
      - 25 of 45
      - 22 of 46
      - 0 of 1
+     -
      - 10 of 46
      - 2 of 46
    * -
@@ -266,6 +288,7 @@ Parametric univariate
      - 25 of 45
      - 25 of 46
      - 6 of 7
+     - 2 of 2
      - 13 of 48
      - 5 of 48
    * -
@@ -273,6 +296,7 @@ Parametric univariate
      - 25 of 46
      - 22 of 46
      - 0 of 1
+     -
      - 0 of 46
      - 0 of 46
    * -
@@ -280,6 +304,7 @@ Parametric univariate
      - 25 of 45
      - 22 of 46
      - 0 of 2
+     -
      - 0 of 46
      - 0 of 46
    * -
@@ -287,6 +312,7 @@ Parametric univariate
      - 25 of 45
      - 11 of 46
      - 0 of 1
+     -
      - 10 of 46
      - 2 of 46
    * -
@@ -294,6 +320,7 @@ Parametric univariate
      - 29 of 48
      - 30 of 49
      - 10 of 13
+     - 2 of 2
      - 13 of 51
      - 5 of 51
    * -
@@ -301,6 +328,7 @@ Parametric univariate
      - 25 of 45
      - 22 of 46
      - 6 of 7
+     - 2 of 2
      - 13 of 48
      - 5 of 48
    * -
@@ -308,12 +336,14 @@ Parametric univariate
      - 20 of 39
      - 8 of 40
      - 0 of 1
+     -
      - 10 of 40
      - 2 of 40
    * - ``ServiceAgeingModel`` (6)
      - ``ageing_rate_cb``
      - 1 of 6
      - 1 of 6
+     -
      -
      - 0 of 6
      - 0 of 6
@@ -322,12 +352,14 @@ Parametric univariate
      - 0 of 6
      - 0 of 6
      -
+     -
      - 0 of 6
      - 0 of 6
    * -
      - ``cb_at_interval``
      - 1 of 6
      - 1 of 6
+     -
      -
      - 0 of 6
      - 0 of 6
@@ -336,12 +368,14 @@ Parametric univariate
      - 1 of 6
      - 1 of 6
      -
+     -
      - 0 of 6
      - 0 of 6
    * -
      - ``mean_cb_at_interval``
      - 1 of 6
      - 1 of 6
+     -
      -
      - 0 of 6
      - 0 of 6
@@ -350,12 +384,14 @@ Parametric univariate
      - 1 of 6
      - 1 of 6
      -
+     -
      - 0 of 6
      - 0 of 6
    * -
      - ``quantile_cb_at_interval``
      - 1 of 6
      - 1 of 6
+     -
      -
      - 0 of 6
      - 0 of 6
@@ -2625,6 +2661,10 @@ What each study declares, by its file in ``surpyval/tests/calibration``: the mod
 
 ``test_coverage_growth_answers``
    - GoelOkumoto: ``remaining_faults_cb:remaining_faults``, ``next_failure_sf_cb``, ``time_to_intensity_cb``, ``time_to_reliability_cb``, ``release_time_cb`` (wald)
+
+``test_coverage_guaranteed``
+   - Weibull: ``param_cb``, ``quantile_cb:qf``, ``cb:sf`` (guaranteed)
+   - Weibull[complete]: ``param_cb``, ``quantile_cb:qf``, ``cb:sf`` (guaranteed)
 
 ``test_coverage_interval_cox``
    - IntervalCoxPH: ``param_cb`` (wald)
