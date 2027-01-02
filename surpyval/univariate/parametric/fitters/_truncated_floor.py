@@ -219,21 +219,14 @@ def j_bend(v: Iv) -> Iv:
 
 class Line:
     """The members ``b = b0 + x db``, ``phi = phi0 + x dphi``, where ``phi``
-    is ``z`` at the age whose log is ``origin``, or at the age of that place
-    in the data where it is a whole number of Python's."""
+    is ``z`` at the age whose log is ``origin``."""
 
     def __init__(
         self, data: Data, origin: Any, b0: Any, db: Any, phi0: Any, dphi: Any
     ) -> None:
         self.data = data
         self.b0, self.db = _one(b0), _one(db)
-        if isinstance(origin, int):
-            # (exactly 0 at the age itself)
-            u = data.y - data.y[[origin]]
-            here = np.arange(len(data.age)) == origin
-            self.u = Iv(np.where(here, 0.0, u.lo), np.where(here, 0.0, u.hi))
-        else:
-            self.u = data.y - _one(origin)
+        self.u = data.y - _one(origin)
         self.start = _one(phi0) + self.b0 * self.u
         self.way = _one(dphi) + self.db * self.u
         self.flat = (data.of_z * self.start).sum() + data.rest
@@ -285,27 +278,6 @@ class Line:
                 more = (d.of_pair[self.after] * j_slope(v)).sum()
                 out = out + more * over[:, 0]
         return out
-
-    def lift(self, x: Iv) -> Iv:
-        """The slope of the log-likelihood in ``phi``, ``b`` held."""
-        d, (_, H, D) = self.data, self._parts(x)
-        out = (d.of_H * H).sum() + float(np.sum(d.of_z))
-        if len(d.p):
-            out = out + (d.of_pair * j_slope(D)).sum()
-        return out
-
-    def lift_over(self, x: Iv) -> Iv:
-        """The same over ranges ``x`` with ``b > 0``, from its value in the
-        middle of each and its own slope."""
-        d, (b, H, D) = self.data, self._parts(x)
-        slope = (d.of_H * (self.way * H)).sum()
-        if len(d.p):
-            one, _ = self._moves(b)
-            each = (j_slope(D) + j_bend(D)) * one
-            slope = slope + (d.of_pair * each).sum()
-        middle = 0.5 * (x.lo + x.hi)
-        off = np.maximum(x.hi - middle, middle - x.lo)[:, 0] * (1 + 1e-15)
-        return self.lift(Iv(middle)) + Iv(-off, off) * slope
 
     def _moves(self, b: Iv) -> tuple[Iv, Iv]:
         """The first and the second slope of ``D``, over ``D``."""
@@ -637,44 +609,25 @@ def floor_at_0(line: Line, b: float) -> float:
     return float(out.lo[0])
 
 
-def to_pareto(
-    data: Data, nu: float, b: float, least: float = 0.0
-) -> tuple[Iv, Iv]:
-    """The log-likelihood, and its slope in ``phi``, over the members with this
-    ``b`` or a lower one, down to ``least``, and ``phi = nu - log b``, for data
-    in which every unit has an entry (the third part)."""
+def floor_to_pareto(data: Data, nu: float, b: float) -> float:
+    """A number below the log-likelihood at every member with this ``b`` or a
+    lower one and ``phi = nu - log b``, for data in which every unit has an
+    entry (the third part)."""
     # (the last digits of nu hang on those of phi: all near it are taken)
     off = 1e-14 * (1.0 + abs(nu))
     near = Iv(np.array([nu - off]), np.array([nu + off]))
-    x = _column(np.array([least]), np.array([b]))
-    rate = iv_exp(near)
+    x, rate = _column(np.zeros(1), np.array([b])), iv_exp(near)
 
     def over(v: Iv) -> Iv:
         """``(e^v - 1) / v``"""
         return monotone(exp_ratio_at(0), -v, False)
 
     of_y = (data.of_z * data.y).sum()
-    each = rate * (data.of_H * (data.y * over(x * data.y))).sum()
-    out = near * data.of_log + x[:, 0] * of_y + data.rest + each
-    lift = each + float(np.sum(data.of_z))
+    out = near * data.of_log + x[:, 0] * of_y + data.rest
+    each = data.of_H * (data.y * over(x * data.y))
+    out = out + rate * each.sum()
     if len(data.p):
         v = (x * data.apart).clip(0.0)
         D = rate * data.apart * iv_exp(x * data.y[data.p]) * over(v)
         out = out + (data.of_pair * (j(v) + j(D))).sum()
-        lift = lift + (data.of_pair * j_slope(D)).sum()
-    return out, lift
-
-
-def floor_to_pareto(data: Data, nu: float, b: float) -> float:
-    """A number below the log-likelihood at all of those."""
-    return float(to_pareto(data, nu, b)[0].lo[0])
-
-
-def entered_late(data: Data) -> Data | None:
-    """The data without the units found failed that were seen from the start,
-    each of which only lowers the log-likelihood; ``None`` where another unit
-    was seen from the start, or none is left."""
-    late = data.rows.l >= 0
-    if np.any(~late & (data.rows.a >= 0)) or not late.any():
-        return None
-    return _counted(data.unit, data.age, Rows(*(v[late] for v in data.rows)))
+    return float(out.lo[0])

@@ -13,9 +13,6 @@ from surpyval._likelihood_ratio.engine import LikelihoodRatioSearches
 from surpyval._likelihood_ratio.search import critical_value
 from surpyval.univariate.parametric.fitters import _truncated_bounds as own
 from surpyval.univariate.parametric.fitters import _truncated_floor as shown
-from surpyval.univariate.parametric.fitters._truncated_whole import (
-    whole_region,
-)
 from surpyval.utils.enclosures import Iv
 from surpyval.utils.theorems import READ
 
@@ -547,114 +544,6 @@ def test_the_density_and_the_hazard_are_searched_for(monkeypatch):
     for on in ("hf", "df"):
         low, high = np.ravel(model.cb([8.0], on=on, method="lr"))
         assert low < high
-
-
-# -- the whole region ---------------------------------------------------------
-
-
-def members(rows, params, cut, widest=1e3):
-    """The members on a grid of the plane, by the likelihood written anew:
-    their shapes and ``phi``."""
-    beta, phi = params[1], -params[1] * np.log(params[0])
-    top = log_likelihood(rows, np.array([beta]), np.array([phi]))[0]
-    b = beta * np.geomspace(1e-2, widest**0.5, 400)
-    ages = np.asarray(rows["x"], dtype=float)
-    middle = np.log(np.median(ages))
-    z = np.linspace(-12.0, 8.0, 300)
-    b, z = (v.ravel() for v in np.meshgrid(b, z))
-    at = z - b * middle
-    value = np.concatenate(
-        [
-            log_likelihood(rows, *part)
-            for part in zip(np.array_split(b, 20), np.array_split(at, 20))
-        ]
-    )
-    inside = 2.0 * (top - value) <= cut
-    return b[inside], at[inside]
-
-
-@pytest.mark.parametrize("cut", [CRIT, 15.0])
-@pytest.mark.parametrize("kind", KINDS)
-def test_no_member_is_past_the_whole_regions_ends(kind, cut):
-    rows, model = data(kind, seed=5), fit(kind, seed=5)
-    whole = whole_region(model, cut)
-    with np.errstate(all="ignore"):
-        b, phi = members(rows, model.params, cut)
-        q = np.log(-np.log1p(-0.1))
-        values = {
-            ("beta", None): b,
-            ("alpha", None): np.exp(-phi / b),
-            ("sf", 5.0): np.exp(-np.exp(phi + b * np.log(5.0))),
-            ("Hf", 12.0): np.exp(phi + b * np.log(12.0)),
-            ("qf", 0.1): np.exp((q - phi) / b),
-        }
-    assert len(b) > 50
-    for (on, at), found in values.items():
-        low, high = whole.ends(on, at)
-        assert low.outer <= found.min() and found.max() <= high.outer, on
-        assert low.outer <= low.inner and not high.inner > high.outer
-        # (the distance that is not known, on the scale it is found on)
-        for end in (low, high):
-            if 0 < end.outer < (1.0 if on == "sf" else inf):
-                assert end.inner == pytest.approx(end.outer, rel=1e-3), on
-
-
-def test_it_holds_every_piece():
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore", UserWarning)
-        model = sp.Weibull.fit(**SEVERAL)
-        low, high = model.param_cb("beta", method="lr")
-    other = model.other_peaks[0].params[1]
-    whole = whole_region(model, CRIT)
-    assert [piece.member for piece in whole.pieces] == [True, True]
-    near, far = whole.pieces
-    assert near.low < other < near.high < low and high <= far.high
-    ends = whole.ends("beta")
-    assert ends.low.outer == near.low < other
-    assert far.low == pytest.approx(low, rel=1e-6)
-    assert ends.high.outer == pytest.approx(high, rel=1e-6)
-
-
-def test_with_one_piece_it_is_the_bound():
-    model = fit("entries")
-    whole = whole_region(model, CRIT)
-    assert len(whole.pieces) == 1
-    for on, at in (("beta", None), ("alpha", None), ("sf", 5.0), ("qf", 0.1)):
-        ask = {"sf": lambda: model.cb([at], method="lr")}.get(
-            on,
-            (
-                (lambda: model.quantile_cb([at], method="lr"))
-                if on == "qf"
-                else (lambda: model.param_cb(on, method="lr"))
-            ),
-        )
-        low, high = whole.ends(on, at)
-        np.testing.assert_allclose(
-            [low.outer, high.outer], np.ravel(ask()), rtol=1e-5
-        )
-
-
-def test_what_is_not_shown_is_taken_to_have_members(monkeypatch):
-    model = fit("one entry")
-    from surpyval.univariate.parametric.fitters import _truncated_whole as of
-
-    monkeypatch.setattr(of.Whole, "_none", lambda *args: False)
-    monkeypatch.setattr(of.Whole, "_none_above", lambda *args: False)
-    whole = whole_region(model, CRIT)
-    ends = whole.ends("beta")
-    assert ends.high.outer == inf and np.isfinite(ends.high.inner)
-    low, high = whole.ends("sf", 5.0)
-    assert (low.outer, high.outer) == (0.0, 1.0)
-    assert 0 < low.inner < high.inner < 1
-
-
-def test_the_whole_region_is_not_asked_of_other_models():
-    rows = data("one entry")
-    assert whole_region(sp.LogNormal.fit(**rows), 15.0) is None
-    held = sp.Weibull.fit(**rows, fixed={"beta": 2.0})
-    assert whole_region(held, 15.0) is None
-    with pytest.raises(ValueError, match="cut"):
-        whole_region(sp.Weibull.fit(**rows), 0.0)
 
 
 def test_the_page_is_not_called_read():
