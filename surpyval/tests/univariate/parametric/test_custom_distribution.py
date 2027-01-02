@@ -486,3 +486,21 @@ def test_issue_2043_a_jump_below_0():
         left = np.exp(-(at + 3))
         mean = -3 + (1 - left) + left / after
         assert C.moment(1, after, at) == pytest.approx(mean, rel=2e-8)
+
+
+def test_derived_distribution_named_as_a_builtin_refuses_to_save():
+    # A subclass of a built-in that keeps its name would be read back as
+    # SurPyval's own law (#2375): saving it refuses, and says what to do.
+    class Derived(type(W)):
+        pass
+
+    model = Derived("Weibull").from_params([10.0, 2.0])
+    with pytest.raises(ValueError, match="Give it a name of its own"):
+        model.to_dict()
+    # SurPyval's own distribution, and a CustomDistribution of the same
+    # name, still save and read back.
+    assert surv.Weibull.from_params([10.0, 2.0]).to_dict()["distribution"] == (
+        "Weibull"
+    )
+    C = _custom_weibull("RoundTripW2375")
+    assert C.from_params([10.0, 2.0]).to_dict()["custom"] is True
