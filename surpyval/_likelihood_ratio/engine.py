@@ -1995,9 +1995,17 @@ class LikelihoodRatioSearches:
                 theta[free] = [
                     coords[j].from_u(v) for j, v in zip(free, path.u[k])
                 ]
-            return precision.is_far(
+            if not precision.is_far(
                 theta, hat, lambda j: self._lr_at_rest(theta, j)
-            )
+            ):
+                return False
+            # (one with as good as the same likelihood nearer, where the
+            # doubles resolve it, is no reason to stop: a promotion-time
+            # cure's theta runs off on a level, and its time scale with it)
+            if self._lr_problem().nearer() is None:
+                return True
+            d = 2.0 * (self._lr_neg_ll(theta) - self._lr_reference_nll())
+            return not self._lr_same_nearer(theta, idx, d)
 
         return far
 
