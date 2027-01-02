@@ -808,10 +808,12 @@ def _restore(search: Any, y: npt.NDArray) -> npt.NDArray | None:
     """``y`` taken back into the region by Gauss-Newton steps on the
     constraints it breaks (the deviance above the critical value, each
     support constraint below 0) together, the support alone where the
-    deviance is not defined off it; ``None`` where eight steps do not."""
+    deviance is not defined off it; ``None`` where twelve steps do not. (From
+    the edge of a support, where the deviance has no end, the eighth is the
+    first to come within rounding of the critical value.)"""
     model, box, support = search.model, search.box, search.support
     y = model._lr_start(onp.asarray(y, dtype=float), box)
-    for _ in range(8):
+    for _ in range(12):
         if _in_region(search, y):
             return y
         rows, values = [], []
