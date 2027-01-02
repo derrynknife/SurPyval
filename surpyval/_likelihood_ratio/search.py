@@ -1067,11 +1067,14 @@ class _PsiBoundSearch:
         # The search is checked where its answer is known, at the
         # estimate: if it fails there, it cannot be trusted anywhere.
         _, u_start = self.solve(psi_hat, [self.u_hat])
-        if u_start is None and 0.0 < self.dev_u(self.u_hat) <= self.crit:
-            # The fit is not the maximum (``_lr_reference_nll``): the
-            # search at psi_hat runs off from it along the valley to the
-            # family's limit, which it only approaches. The fit is itself
-            # a point of the region with psi at psi_hat.
+        if u_start is None and self.dev_u(self.u_hat) <= self.crit:
+            # The search runs off from the fit along a valley to the
+            # family's limit, which it only approaches: a fit that is not
+            # the maximum (``_lr_reference_nll``), or one on a level stretch,
+            # where it stops at SLSQP's limit of steps with psi a little off
+            # (a PromotionTime whose theta has run off: nan, where data a
+            # rounding away had the bound). The fit is itself a point of the
+            # region with psi at psi_hat.
             u_start = np.array(self.u_hat, dtype=float)
         if u_start is None:
             return np.nan, np.nan
@@ -2331,19 +2334,12 @@ class _PsiBoundSearch:
                 and direction * best >= far_ladder - 1e-6 * max(1.0, abs(best))
             )
 
-        if on_face is not None and far_enough(on_face):
-            # The probes' answer checked out, as far out as every point
-            # known: the direct searches from the tips found the same
-            # extreme (to 1e-11, before it is settled). The one from the
-            # estimate can find another further out, where the region has
-            # two: a GeneralizedGamma's lower bound on the median was 3.379,
-            # at a sigma next to 0, for 2.560 (#2547).
-            assert self.u_start is not None
-            other = self.direct(direction, self.u_start, persist=False)
-            if (
-                other is None or direction * (other - on_face) <= 0
-            ) and far_enough(on_face):
-                return on_face
+        # These are searched from where the probes' answer checks out too, as
+        # far out as every point known: the region can have another extreme,
+        # further out. (From the estimate a GeneralizedGamma's lower bound on
+        # the median was 2.560, for 3.379 at a sigma next to 0, #2547; from a
+        # walk's tip, with a theta of 2.5, a PromotionTime's upper bound on
+        # the survival was 0.9541, for 0.9521.)
         best = self._best_direct(direction, tips)
         if on_face is not None and (
             best is None or direction * on_face > direction * best
