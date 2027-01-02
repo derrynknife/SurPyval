@@ -28,6 +28,7 @@ from surpyval.utils.maximum_check import (
 )
 from surpyval.utils.no_maximum import PASSED_CHECKS
 from surpyval.utils.theorems import is_read
+from surpyval.utils.validation import check_alpha_ci
 
 if TYPE_CHECKING:
     import pandas as pd
@@ -602,23 +603,8 @@ side.
         mean      9.43
         sf(5)     0.88
         """
-        measure = self.measure
-        if measure is None:
-            why = _NOT_A_FIT
-        elif self._changed:
-            why = _CHANGED
-        elif self.status == _AT_NONE:
-            why = (
-                f"this fit ended at none: its {_WHAT.get(measure, measure)} "
-                "has no finite maximum that the search found"
-            )
-        elif self.optima == []:
-            why = "a count shows that these data give none"
-        elif measure != "likelihood" and not (
-            measure == "MPS" and self._model_knows()
-        ):
-            why = f"this fit was made by another measure ({measure})"
-        else:
+        why = self._why_no_optima()
+        if why is None:
             table = getattr(self._model, "_compare_optima", None)
             if table is not None:
                 return self._table(table, at, Z)
@@ -636,6 +622,200 @@ side.
             "qf(0.1), mean(), sf(100), of a regression with its Z."
         )
 
+    def _why_no_optima(self) -> "str | None":
+        """Why the fit has no optima to ask about, if so."""
+        measure = self.measure
+        if measure is None:
+            return _NOT_A_FIT
+        if self._changed:
+            return _CHANGED
+        if self.status == _AT_NONE:
+            return (
+                f"this fit ended at none: its {_WHAT.get(measure, measure)} "
+                "has no finite maximum that the search found"
+            )
+        if self.optima == []:
+            return "a count shows that these data give none"
+        if measure != "likelihood" and not (
+            measure == "MPS" and self._model_knows()
+        ):
+            return f"this fit was made by another measure ({measure})"
+        return None
+
+    def bounds(
+        self,
+        on: str = "sf",
+        at: "npt.ArrayLike | None" = None,
+        alpha_ci: float = 0.05,
+    ) -> "pd.DataFrame":
+        """Every range of values that the data do not rule out, by the
+        likelihood-ratio test.
+
+        A likelihood-ratio bound keeps each value that some parameters give
+        which are nearly as likely as the fit's. Where a likelihood has more
+        than one peak those values can be in several ranges, with values
+        between them that the data do rule out. ``cb``, ``quantile_cb`` and
+        ``param_cb`` give the range round the fit. This lists all of them, for
+        a Weibull on truncated data. Its peaks are counted first, as
+        :meth:`count_optima` does, unless it was fitted with ``solve=True``.
+
+        Parameters
+        ----------
+        on : str
+            What to bound: ``"sf"`` (or ``"R"``), ``"ff"`` (``"F"``) or
+            ``"Hf"`` at an age; ``"qf"``, the age by which a share has failed;
+            or a parameter, ``"alpha"`` or ``"beta"``.
+        at : float or array_like
+            The ages, or for ``"qf"`` the shares. Left out for a parameter.
+        alpha_ci : float
+            0.05 for 95 % ranges. For a one-sided bound, with ``alpha_ci`` on
+            its one side, ask for twice that and take the furthest end.
+
+        Returns
+        -------
+        pandas.DataFrame
+            A row for each range, that of the fit first: ``at``, its ends
+            ``lower`` and ``upper``, and
+
+            - ``optima``: which optima have their value in it, by the names of
+              :meth:`compare` (``"fit"``, 2, 3 and so on). Values in a range
+              with ``"none"`` are given by parameters that get more likely all
+              the way to a limit of the family, where there is no peak;
+            - ``checked``: whether both ends were shown to be ends, and every
+              value between them to be kept, with the rounding allowed for.
+
+            A law that is a location and a scale has one range on data without
+            truncation. The theorems are in ``docs/proofs/every_range.rst``.
+
+        Raises
+        ------
+        NotAvailable
+            Where the fit is at no optimum of a likelihood, and for a model
+            whose ranges are not listed yet.
+
+        Notes
+        -----
+        The chance that the ranges hold the true value is about
+        ``1 - alpha_ci``, as for any likelihood-ratio bound; it gets nearer
+        with more data, and is not exact. Two ranges do not say that one of
+        them is right and the other wrong: the data cannot tell them apart.
+
+        Warns
+        -----
+        UserWarning
+            Where it is not shown that every range is listed, or an end was
+            not checked.
+
+        Examples
+        --------
+        Three groups of units, each seen from another age on:
+
+        >>> import warnings
+        >>> import surpyval as surv
+        >>> inf = float("inf")
+        >>> with warnings.catch_warnings():
+        ...     warnings.simplefilter("ignore")
+        ...     model = surv.Weibull.fit(
+        ...         x=[[5, 5], [10, 10], [10, 10], [150, 150], [5, 250],
+        ...            [5, 250], [5, 5], [10, 10]],
+        ...         c=[-1, -1, -1, -1, 2, 2, 1, 1],
+        ...         n=[2, 20, 4, 60, 12, 7, 65, 30],
+        ...         tl=[0, 0, 0, 0, 0, 2, 2, 2],
+        ...         tr=[600, 30, 600, 600, 600, inf, inf, inf],
+        ...         solve=True,
+        ...     )
+        >>> model.solution.bounds("sf", at=100).round(3)
+              at  lower  upper optima  checked
+        0  100.0  0.014  0.178    fit     True
+        1  100.0  0.292  0.648      2     True
+        """
+        check_alpha_ci(alpha_ci)
+        why = self._why_no_optima()
+        if why is not None:
+            raise NotAvailable(
+                "solution.bounds() lists the ranges of a likelihood-ratio "
+                f"bound, and {why}."
+            )
+        ranges = getattr(self._model, "_bound_ranges", None)
+        if ranges is None:
+            raise NotAvailable(
+                f"{type(self._model).__name__} has no list of its ranges yet: "
+                "solution.bounds() is for the fits of one distribution, such "
+                "as Weibull.fit(x). Ask the model itself for its bounds."
+            )
+        return ranges(on, at, alpha_ci)
+
+    def range(self, at: "npt.ArrayLike | None" = None) -> "pd.DataFrame":
+        """How far the best answers lie apart, where the data have many that
+        are equally good: for a fit made with ``solve=True``.
+
+        Truncated data can leave many Turnbull curves that are all the most
+        likely. ``Turnbull.fit(..., solve=True)`` works out the lowest and the
+        highest survival among them, at each age. And each of these curves
+        has a line of its own on a probability plot:
+        ``Weibull.fit(..., how="MPP", heuristic="Turnbull", solve=True)`` works
+        out the lowest and the highest of each parameter of the line.
+
+        Parameters
+        ----------
+        at : float or array_like, optional
+            The ages wanted, for a ``Turnbull`` curve. Without them the table
+            has the ages at which the curves can change. (Not for a line.)
+
+        Returns
+        -------
+        pandas.DataFrame
+            A row for each age, or for each parameter of a line, with the
+            columns
+
+            - ``lower`` and ``upper``: the two ends of the range. An end of a
+              line's parameter can be infinite;
+            - of a curve ``within``: how far beyond an end the true end can
+              be. It is next to 0, and nan where it was not worked out. (The
+              argument is written down in Theorems 44 to 46 of
+              :doc:`/proofs/nonparametric`, and not checked by Lean.);
+            - of a line ``at_least`` and ``at_most``: what no line's parameter
+              is below, and above. They are next to the two ends, but where
+              the search ran out of its allowance of work: then the true end
+              is between the two. (Theorems 47 to 49 there, not checked by
+              Lean either.);
+            - ``lower_reached`` and ``upper_reached``: whether one of the best
+              answers is at that end, or they only come as near to it as you
+              like.
+
+        Raises
+        ------
+        NotAvailable
+            If the model was not fitted with ``solve=True``, or has no such
+            range.
+
+        Examples
+        --------
+        >>> import warnings
+        >>> import surpyval as surv
+        >>> with warnings.catch_warnings():
+        ...     warnings.simplefilter("ignore")
+        ...     model = surv.Turnbull.fit(
+        ...         [2, 3, 5, 6, 7], c=[0, 1, 0, 0, 1], tl=[0, 0, 4, 4, 4],
+        ...         solve=True,
+        ...     )
+        >>> model.solution.range(at=[2, 6]).round(3)
+             lower  upper  within  lower_reached  upper_reached
+        age
+        2.0    0.5  0.500     0.0           True           True
+        6.0    0.0  0.167     0.0          False           True
+        """
+        table = getattr(self._model, "_range_table", None)
+        found = None if table is None else table(at)
+        if found is None:
+            raise NotAvailable(
+                "solution.range() is of a fit made with solve=True that looks "
+                "at every best answer: Turnbull.fit(..., solve=True), or a "
+                "probability plot with how='MPP', heuristic='Turnbull', "
+                "solve=True."
+            )
+        return found
+
     def _table(self, table: Any, at: Any, Z: Any) -> "pd.DataFrame":
         """``table`` of the model, with the covariates where it takes them."""
         if "Z" in signature(table).parameters:
@@ -649,6 +829,9 @@ side.
 
     def __repr__(self) -> str:
         measure = self.measure
+        ranged = getattr(self._model, "_range_in_words", str)()
+        if measure is None and ranged:
+            return f"Range of the best answers: {ranged}"
         if measure is None:
             return f"No solution: {_NOT_A_FIT}"
         lines = [
@@ -689,6 +872,8 @@ side.
             lines.append(
                 f"The next has {next_one}: compare() sets them side by side."
             )
+        if ranged:
+            lines.append(f"  Range              : {ranged}")
         return "\n".join(lines)
 
     def _status_in_words(self) -> str:

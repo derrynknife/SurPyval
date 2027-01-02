@@ -1,6 +1,78 @@
 Changelog
 =========
 
+v0.38 (unreleased)
+------------------
+
+**New.**
+
+- ``model.solution.bounds(on, at=, alpha_ci=)`` lists **every range of values that a
+  likelihood-ratio test keeps** for a ``Weibull`` on truncated data. The likelihood can
+  have more than one peak there, and the values that the data do not rule out can then
+  be in several ranges, with rejected ones between them. ``cb``, ``quantile_cb`` and
+  ``param_cb`` give the range round the fit and warn that there is another; the warning
+  now names this table. It has a row for each range, with the peaks whose value is in
+  it and whether its ends, and all between them, were checked:
+  ``model.solution.bounds("sf", at=100)``. The peaks are counted
+  (``solve=True`` does that at the fit), and a range that holds no
+  peak is found too. :doc:`/proofs/every_range` has the theorems, worked out and not
+  checked by Lean.
+- **A bound that holds at least its level, for a Weibull**: ``method="guaranteed"`` on ``cb``
+  (``sf``, ``ff`` and ``Hf``), ``quantile_cb`` and ``param_cb``. A 95% bound of this kind holds the
+  true value with a chance of 95% or more with any number of units, where a likelihood-ratio bound
+  holds it with about that chance, and with five failures with about 89%. It is about twice as
+  wide from 20 units on, and wider than that for the quantiles of fewer. It takes failures at
+  known ages, units still running, found failed or failed between two ages; not
+  with truncated data, an offset or a fixed parameter yet. Not for a test that is stopped at a
+  failure, for which there is ``method="exact"``. The proof is in :doc:`/proofs/guaranteed_bounds`,
+  and how to use it in :doc:`Parametric SurPyval Modelling`.
+- **How far the best Turnbull curves lie apart: Turnbull.fit(..., solve=True).** Truncated
+  data can have many curves that are all the most likely; the fit then warns, and gives one.
+  With ``solve=True`` the model also holds the lowest and the highest survival at each age
+  among all of them: ``model.sf_range(x)``, and ``model.solution.range()`` as a table with what
+  is known of each end. It is saved with the model. Where there is one best curve the range has
+  no width, and the model says so. It is refused, with the reason, where the range is not known:
+  for units with late entry and right truncation together of which some are censored, mostly. The
+  argument is in Theorems 44 to 46 of :doc:`proofs/nonparametric`, which Lean has not checked.
+  Without the option nothing changes.
+- **How far the lines of a probability plot reach: how="MPP", heuristic="Turnbull", solve=True.**
+  Where many curves are the most likely the plot refuses, as before, and the refusal now names
+  this option. With it ``model.solution.range()`` gives the lowest and the highest of each
+  parameter over the lines through all of these curves, for a Weibull, Normal, LogNormal,
+  Logistic, LogLogistic, Gumbel and GumbelLEV. An end can be infinite, and a warning says which
+  age is behind that. The model's own parameters are of one of these lines, chosen by a rule that
+  depends on the data alone. Such a model has no confidence bounds. The argument is in Theorems
+  47 to 49 of :doc:`proofs/nonparametric`, which Lean has not checked. On other data
+  ``solve=True`` gives the same line as before, and a range without width.
+
+**Faster.**
+
+- **Likelihood-ratio bounds of a** ``Weibull`` **on truncated data** (``tl=``, ``tr=``),
+  on ``alpha``, ``beta``, ``sf``, ``ff``, ``Hf`` and quantiles, are given without a search
+  where they can be shown to be the bound, with any censoring and any windows. In a trial
+  on 408 random samples 5,660 of 5,712 such ends were given directly, and a separate
+  calculation found none of them wrong. Beside the search, on 340 of the samples, they
+  were the same to 1e-7 of their distance from the estimate wherever there is an end. One
+  bound on ``sf`` with 50 units and one late entry takes about 0.05 s, where the search
+  took 1.2 s or more. A side that the data leave open is now 0 or infinity, where the
+  search could give a tiny or a huge number. Left to the searches as before: ``hf``,
+  ``df`` and the means, an offset, a limited share, zeros, a parameter held, weights, and
+  whatever was not shown. The theorems are in :doc:`/proofs/truncated_bounds`, worked out
+  and not checked by Lean.
+
+**Fixed.**
+
+- The likelihood-ratio bound on ``alpha`` was 0 or infinity for a ``Weibull`` on truncated
+  data that one age of failure explains, where the data do say more. With shapes as high as
+  one likes every failure is at that age, and ``alpha`` comes to it and no further: the bound
+  is now that age (Theorem 5 of :doc:`/proofs/every_range`).
+- A likelihood-ratio bound on ``alpha``, a survival or a quantile of a ``Weibull`` on
+  truncated data could be too narrow, without a warning, where shapes next to 0 fit nearly as
+  well as the best: such members can have any ``alpha``. An example had 399 to 418 where no
+  ``alpha`` is ruled out. The bound now has their values too.
+- ``model.solution.count_optima()`` listed the same optimum once more each time it was asked,
+  for the few data on which the count cannot be settled.
+
 v0.37 (2 January 2027)
 ----------------------
 

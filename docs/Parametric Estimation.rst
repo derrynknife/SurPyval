@@ -132,6 +132,55 @@ end points) or when an MLE fit struggles. Use **MPP** when you want a quick,
 visual, assumption-light fit, or a starting point. **MSE** and **MOM** are
 useful cross-checks and fall-backs.
 
+**Data that do not settle the line.** With ``heuristic="Turnbull"`` the plot goes through Turnbull's
+estimate, and truncated data can have many such curves that are all the most likely (:doc:`Non-Parametric
+Estimation`). Each has a line of its own, so the fit is refused. With ``solve=True`` SurPyval works out how
+far these lines reach. Here 50 of 55 units watched from 0 had failed by 12.5, 12 of 82 watched from 4 had
+failed by 6.5, and 12 of 68 watched from 7.5 had failed by 8.5:
+
+.. code-block:: python
+
+    model = surv.Weibull.fit(
+        x=[12.5, 12.5, [4, 6.5], 6.5, [7.5, 8.5], 8.5],
+        c=[-1, 1, 2, 1, 2, 1],
+        n=[50, 5, 12, 70, 12, 56],
+        tl=[0, 0, 4, 4, 7.5, 7.5],
+        how="MPP", heuristic="Turnbull", solve=True,
+    )
+    print(model.solution.range()[["lower", "upper"]])
+
+.. code-block:: text
+
+                 lower      upper
+    parameter
+    alpha      0.03286  10.608201
+    beta       0.14973        inf
+
+These data say next to nothing about the line, and a single fit would have hidden it. The shape has no
+upper limit: some of the best curves have next to no failures by 4, the log of their cumulative hazard there
+falls without end, and the line gets steeper and steeper. The fit's warning says so, with the age. On other
+data the range can be narrow, and the line is then as good as settled. How to read it:
+
+- ``lower`` and ``upper`` are the ends that were found, and ``at_least`` and ``at_most`` what no line is beyond.
+  They agree to about six digits unless the search ran out of its allowance of work; the true end is then
+  between the two. ``lower_reached`` and ``upper_reached`` say whether some curve's line is at the end, or they
+  only come near to it.
+- The points are at the ages at which some best curve has failures. A curve without any at one of them counts
+  as the limit of curves with fewer and fewer there.
+- The line is drawn through the most likely curve itself, as with ``turnbull_estimator="Kaplan-Meier"``. The
+  default, Fleming-Harrington, works another curve out from one of them. Where the data settle the curve the
+  fit is the same as without ``solve=True``, and the range has no width.
+- ``model.params`` are of one of the lines. It goes through the curve that would also be the most likely one if,
+  at each of these ages, two more units had been watched, one that failed then and one that outlived it. (With
+  right truncation: one that failed then and one that had failed before.) That rule names exactly one curve for
+  any data, and the curve does not depend on where a search stopped. But it is a convention, and not something
+  that the data say.
+- It is for late entry or for right truncation, with ``rr="y"``, and for the families with a place and a spread, or a
+  scale and a shape, on this paper. Anything else is refused with the reason. So are confidence bounds.
+
+:doc:`Theorems 47 to 49 <proofs/nonparametric>` have the argument, which Lean has not checked. ``how="MLE"`` needs no
+such curve, and is the better choice for data like these.
+
 Method of Moments (MOM)
 -----------------------
 
@@ -1239,6 +1288,29 @@ worth knowing what they are, because they explain the warnings you may see.
    parameters ends at 0.05. So the data do not rule out the second, by which
    46% live to 100 and not 8%. It is not the probability that an optimum is
    the right one.
+
+   *Confidence bounds with several peaks.* A likelihood-ratio bound keeps
+   the values that some parameters give which are nearly as likely as the
+   fit's. Here those are in two ranges, one round each of two peaks.
+   ``model.cb(100, method="lr")`` gives the one round the fit and warns that
+   there is another. ``solution.bounds`` lists all of them, for a Weibull on
+   truncated data:
+
+   .. jupyter-execute::
+
+    model.solution.bounds("sf", at=100)
+
+   So with 95% confidence the share that lives to 100 is between 1% and 18%,
+   or between 29% and 65%. The values between the two are ruled out, and the
+   data cannot say which of the two ranges is right. ``optima`` names the
+   peaks whose value is in a range, and ``checked`` says that both ends were
+   shown to be ends, and every value between them to be kept. Take ``"qf"``
+   for the age by which a share has failed,
+   ``"ff"`` or ``"Hf"``, or ``"alpha"`` or ``"beta"``. A range can hold no peak
+   at all: its parameters get more likely all the way to a simpler law that no
+   Weibull is. The peaks and those laws are all that there is to start from, so
+   no range is missed (:doc:`/proofs/every_range`), and where that could not be
+   shown a warning says so.
 
    *The best of several peaks, without a search.* For a Weibull, a Gumbel, a
    GumbelLEV and a Gompertz, ``fit(..., solve=True)`` works the answer out,

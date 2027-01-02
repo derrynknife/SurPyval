@@ -327,8 +327,36 @@ def _refuse_an_unsettled_curve(model: "Parametric") -> None:
         "Probability plotting with heuristic='Turnbull' draws its line "
         f"through Turnbull's estimate, and there "
         f"{'are' if exists else 'is'} {what} for these data: {why}. Use "
-        "how='MLE', which needs no such curve."
+        "how='MLE', which needs no such curve"
+        + (
+            ", or solve=True, which gives the range of the line's parameters "
+            "over all of them."
+            if exists
+            else "."
+        )
     )
+
+
+def _over_all_curves(model: "Parametric") -> "dict[str, Any] | None":
+    """What ``solve=True`` ends with where the data settle no curve for
+    ``heuristic="Turnbull"``, many being the best; ``None`` where the plot is
+    to be drawn as without it."""
+    info = model.fitting_info
+    asked = info.get("heuristic_asked", info["heuristic"])
+    if not getattr(model, "_solve", False) or asked != "Turnbull":
+        return None
+    if model.offset or _STARTING_POINT.get():
+        return None
+    from surpyval.univariate.parametric.fitters.line_range import best_lines
+
+    try:
+        found = best_lines(model, _ranked(model))
+    except NoFiniteMaximumError:
+        # (there is no best curve, which the plot says)
+        return None
+    if found is not None and "_few" in found:
+        _refuse_too_few_points(model.dist, found["_few"])
+    return found
 
 
 def mpp(model: "Parametric") -> dict[str, Any]:
@@ -348,6 +376,9 @@ def mpp(model: "Parametric") -> dict[str, Any]:
     rr = model.fitting_info["rr"]
 
     check_option("rr", rr, ("x", "y"))
+    over_all = _over_all_curves(model)
+    if over_all is not None:
+        return over_all
     _refuse_an_unsettled_curve(model)
     _refuse_a_level_plot(model)
 

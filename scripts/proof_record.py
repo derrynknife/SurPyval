@@ -720,9 +720,14 @@ def _with_lean_line(path: Path) -> str:
 
 
 def theorem_pages() -> list[Path]:
-    """The pages of the documentation with theorems."""
+    """The pages of the documentation with theorems: those that are read, and
+    those with the paragraph that are not (nothing there is called proven)."""
     docs = ROOT / "docs"
-    found = {name.partition(": ")[0] for name in READ}
+    found = {name.partition(": ")[0] for name in READ} | {
+        f"proofs/{path.stem}"
+        for path in (docs / "proofs").glob("*.rst")
+        if BEGIN in path.read_text(encoding="utf-8")
+    }
     return [
         path
         for page in sorted(found)

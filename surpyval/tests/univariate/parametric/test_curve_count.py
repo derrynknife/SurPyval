@@ -223,7 +223,8 @@ def test_a_count_is_exact_only_once_its_theorems_are_read(monkeypatch):
     assert (count.number, count.how) == (3, "at least")
     assert "nobody else has read" in count.why
     monkeypatch.setattr(table, "is_read", lambda text: True)
-    count = model.solution.count_optima()
+    # (a model keeps what its count gave)
+    count = _quietly(sp.Weibull.fit, **THREE).solution.count_optima()
     assert (count.number, count.how) == (3, "exactly")
     assert str(count).startswith("exactly 3, proven (proofs/counting_peaks")
 

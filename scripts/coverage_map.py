@@ -51,6 +51,7 @@ COLUMNS = OrderedDict(
         ("Wald", ("wald",)),
         ("Likelihood ratio", ("lr",)),
         ("Exact", ("exact", "pivotal", "jeffreys")),
+        ("Guaranteed", ("guaranteed",)),
         ("Bootstrap", ("bootstrap", "parametric_bootstrap")),
         ("BCa", ("bca",)),
         ("Credible", ("credible",)),
@@ -169,7 +170,13 @@ def checked_same(key, other):
     asked = {key[2], other[2]}
     if not asked <= {"sf", "ff", "Hf"} or len(asked) < 2:
         return False
-    if "Hf" in asked and key[3] not in ("wald", "lr", "exact", "pivotal"):
+    if "Hf" in asked and key[3] not in (
+        "wald",
+        "lr",
+        "exact",
+        "pivotal",
+        "guaranteed",
+    ):
         return False
     return any(
         T._transforms(case, spec) and asked <= set(spec.on)

@@ -19,6 +19,7 @@ from surpyval._bootstrap import (
 from surpyval.distribution import NonParametricDistribution
 from surpyval.serialisation import SerialisableMixin, stamp_schema
 from surpyval.utils.data_summary import data_summary
+from surpyval.utils.errors import NotAvailable
 from surpyval.utils.no_maximum import (
     maximum_entry,
     restored_gap,
@@ -47,6 +48,7 @@ from surpyval.utils.warnings import caller_stacklevel
 from surpyval.utils.ways_out import names_its_missing_bounds
 
 from ._bands import BandsMixin
+from ._curve_range import CurveRange
 from ._scales import SCALES, survival_bound
 from ._support import (
     check_support,
@@ -332,6 +334,9 @@ class NonParametric(
     #: The most that any distribution's log-likelihood can be above the
     #: estimate's, where ``maximum`` is ``"verified"``.
     maximum_gap: float | None = None
+    # The range of the survival among the most likely curves, of a
+    # ``Turnbull`` fit with ``solve=True``
+    _curve_range: CurveRange | None = None
 
     def __repr__(self) -> str:
         out = (
@@ -354,6 +359,8 @@ class NonParametric(
         data_line = self._data_repr()
         if data_line:
             out += "\nData             : " + data_line
+        if self._curve_range is not None:
+            out += "\nRange            : " + self._range_in_words()
         if self.weighted:
             bounds = (
                 "bounds by cb(method='bootstrap')"
@@ -735,6 +742,77 @@ class NonParametric(
         return data_summary(
             data["c"], data.get("n"), t[:, 0], t[:, 1], lower=lower, x=x
         )
+
+    def sf_range(self, x: npt.ArrayLike) -> npt.NDArray:
+        r"""
+        The lowest and the highest survival at each age ``x`` among all the
+        curves that are the most likely, for a ``Turnbull`` fit made with
+        ``solve=True``.
+
+        Truncated data can have many such curves. Each of them makes the data
+        exactly as likely as the others, so nothing in the data chooses
+        between them, and the model's own curve is one of many. The range says
+        how much that matters at the ages that you need.
+
+        It is not a confidence interval. Those say how far the estimate could
+        be from the truth by the luck of the sample, and this what the sample
+        leaves open.
+
+        Parameters
+        ----------
+        x : array_like
+            The ages.
+
+        Returns
+        -------
+        numpy.ndarray
+            The shape of ``x`` with a last axis of two: the lowest and the
+            highest. They are the same where the data settle the survival.
+            ``model.solution.range()`` says more of each end.
+
+        Raises
+        ------
+        NotAvailable
+            If the model was not fitted with ``Turnbull.fit(..., solve=True)``.
+
+        Examples
+        --------
+        Of 55 units watched from 0 on 50 had failed by 12.5. Of 82 watched
+        from 4 on 12 had failed by 6.5, and of 68 from 7.5 on 12 by 8.5:
+
+        >>> import warnings
+        >>> from surpyval import Turnbull
+        >>> with warnings.catch_warnings():
+        ...     warnings.simplefilter("ignore")
+        ...     model = Turnbull.fit(
+        ...         x=[12.5, 12.5, [4, 6.5], 6.5, [7.5, 8.5], 8.5],
+        ...         c=[-1, 1, 2, 1, 2, 1],
+        ...         n=[50, 5, 12, 70, 12, 56],
+        ...         tl=[0, 0, 4, 4, 7.5, 7.5],
+        ...         solve=True,
+        ...     )
+        >>> model.sf_range([4, 6.5, 8.5, 12.5]).round(4)
+        array([[0.1293, 1.    ],
+               [0.1104, 0.8537],
+               [0.0909, 0.703 ],
+               [0.0909, 0.0909]])
+        """
+        if self._curve_range is None:
+            raise NotAvailable(
+                "sf_range is of a Turnbull fit made with solve=True: fit with "
+                "surpyval.Turnbull.fit(..., solve=True), which takes the same "
+                "data."
+            )
+        return self._curve_range.at(x)
+
+    def _range_table(self, at: npt.ArrayLike | None = None) -> Any:
+        """The table of ``solution.range()``; ``None`` without one."""
+        found = self._curve_range
+        return None if found is None else found.table(at)
+
+    def _range_in_words(self) -> str:
+        found = self._curve_range
+        return "" if found is None else found.in_words()
 
     def set_support(self, lower: float, upper: float) -> NonParametric:
         r"""
@@ -3773,6 +3851,9 @@ class NonParametric(
         # its data prints the same.
         if self._data_repr():
             out["data_summary"] = self._data_repr()
+        # Informational: a reader that predates it restores the same curve.
+        if self._curve_range is not None:
+            out["curve_range"] = self._curve_range.to_dict()
 
         return stamp_schema(out)
 
@@ -3866,6 +3947,8 @@ class NonParametric(
         if model_dict.get("weighted") is True:
             out.weighted = True
             out.effective_n = model_dict.get("effective_n")
+        if model_dict.get("curve_range") is not None:
+            out._curve_range = CurveRange.from_dict(model_dict["curve_range"])
 
         support = support_from_dict(model_dict)
         if support is not None:
