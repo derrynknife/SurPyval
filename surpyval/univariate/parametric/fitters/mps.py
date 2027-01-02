@@ -1002,6 +1002,18 @@ def _warn_of_what_is_wrong(
         )
 
 
+def _before_a_search(model: "Parametric", args: tuple) -> Any:
+    """The fit's results where every parameter is held, or a Uniform's ends
+    are known by their formula; else the highest that the looks over the whole
+    of the shapes found (``None`` where there is no such look)."""
+    init = model.fitting_info["init"]
+    if len(init) == 0:
+        res = nothing_to_search(mps_fun, init, args)
+        params = args[2](args[3](res.x))
+        return results_of(res, params, model.offset)
+    return _best_uniform(model) or _highest_in_a_window(model)
+
+
 def mps(model: "Parametric") -> Any:
     """
     MPS: Maximum Product Spacing
@@ -1035,14 +1047,9 @@ def mps(model: "Parametric") -> Any:
     hess = hessian(mps_fun)
 
     args = (dist, model.fitting_info["spaced"], inv_trans, const, offset)
-    if len(init) == 0:
-        # Every parameter is fixed
-        res = nothing_to_search(mps_fun, init, args)
-        return results_of(res, inv_trans(const(res.x)), offset)
-    uniform = _best_uniform(model)
-    if isinstance(uniform, dict):
-        return uniform
-    highest = uniform or _highest_in_a_window(model)
+    highest = _before_a_search(model, args)
+    if isinstance(highest, dict):
+        return highest
     if highest is not None and highest.found.gap is not None:
         return _proven_in_a_window(
             model,
