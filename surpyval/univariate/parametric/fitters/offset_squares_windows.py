@@ -85,13 +85,18 @@ WIDE, FLAT, LEVEL = "wide", "flat", "level"
 # -- the cover ----------------------------------------------------------------
 
 
+def _above(squares: float) -> float:
+    """A law with fewer squares than this is as near the points."""
+    return squares + _ABOVE * squares + _APART
+
+
 class _Cover:
     """The box of the laws in cells, and what is left of them."""
 
     def __init__(self, points: Places, squares: float, side: bool) -> None:
         self.points, self.squares, self.side = points, squares, side
         self.goal = squares - _SHORT * squares - _NOTHING
-        self.above = squares + _ABOVE * squares + _APART
+        self.above = _above(squares)
         self.pieces = _pieces(points)
         self.work = 0.0
         self.lower: "tuple[_Piece, _Array] | None" = None
@@ -883,8 +888,10 @@ def look(
         if own_ is not None and not (
             np.all(np.isfinite(own_)) and np.all(own_[1:] > 0)
         ):
-            # (a member that no numbers are near enough to)
-            return open_._replace(params=None)
+            # (a member that no numbers are near enough to: next to a law that
+            # a shape of 0 leads to it can have the very chances of that law)
+            level = most > 0 and _if_level(pieces) < _above(value)
+            return open_._replace(params=None, tied=level)
         if most <= 0:
             return open_
         cover = _Cover(points, value, bool(side))
