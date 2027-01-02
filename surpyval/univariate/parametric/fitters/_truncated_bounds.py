@@ -315,9 +315,9 @@ class _Region:
             b, phi = (float(v.mid[0]) for v in start)
             ways.append((_shape(self.data), b, phi, last[0], 1))
         for many in _PATHS:
-            for by, *way, order in ways[: 1 if many == 1 else None]:
+            for by, one, at, two, order in ways[: 1 if many == 1 else None]:
                 try:
-                    members = self._path(by, *way, many)
+                    members = self._path(by, one, at, two, many)
                 except _Left:
                     continue
                 if self._members(start, members[::order] + [last]):
@@ -394,9 +394,9 @@ class _Region:
             else:
                 outside = psi
             if doubt and over > 0:
-                there = self.best(held, outside, seen.x)
-                if there.value > self.level:
-                    inside, kept = outside, (outside, there)
+                beyond = self.best(held, outside, seen.x)
+                if beyond.value > self.level:
+                    inside, kept = outside, (outside, beyond)
                     psi, seen = last = kept
                     outside, doubt = np.inf, False
             loss = np.sqrt(2.0 * (top - seen.value))

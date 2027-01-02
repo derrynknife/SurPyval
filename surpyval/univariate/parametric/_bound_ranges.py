@@ -176,7 +176,8 @@ def _found(
         direct,
         [(float(places[k][0]), float(places[k][1])) for k in numbers[1:]],
     )
-    out, told = [], True
+    out: list[list[Range]] = []
+    told = True
     for one in asked:
         if one.held is None:
             out.append([])
