@@ -75,8 +75,8 @@ _LR_CONFIRM_GAP = 1e-3
 _LR_CONFIRM_SPREAD = 1e-3
 _LR_BRANCH_RESTARTS = 4
 # How near an end of its range a parameter that has two is taken to start a
-# crossing's check from there, on the logit (``_lr_share_starts``): 0.018 of
-# its range from the end, where the likelihood still has a slope.
+# crossing's check from there, on the logit (``_lr_other_end_starts``): 0.018
+# of its range from the end, where the likelihood still has a slope.
 _LR_SHARE_END = 4.0
 # The scale of the deviance constraint in the scaled search for a
 # function's extreme (``_PsiBoundSearch.extreme``): SLSQP holds it to its

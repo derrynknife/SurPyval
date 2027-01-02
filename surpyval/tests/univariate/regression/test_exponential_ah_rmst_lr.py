@@ -11,6 +11,7 @@ import numpy as np
 import pytest
 
 import surpyval as sp
+from surpyval._likelihood_ratio.search import _PsiBoundSearch
 from surpyval.tests._helpers import (
     no_warnings,
     quietly,
@@ -137,8 +138,12 @@ def test_an_end_of_the_hazard_not_confirmed_is_not_used(
     np.testing.assert_allclose(np.ravel(got)[0], want, rtol=1e-5)
     read = restricted_mean(np.ravel(hazard)[1:], np.array([20.0]))
     np.testing.assert_allclose(read[0], want, rtol=1e-5)
-    # By the search from the estimate, as where the likelihood is not concave
+    # By the search from the estimate, as where the likelihood is not concave,
+    # which stays here where it stopped. (Gone on from the point that the
+    # check finds it comes to the second's end,
+    # ``test_an_end_of_the_hazard_that_the_search_goes_on_to``, #2470.)
     search_from_the_estimate(monkeypatch)
+    monkeypatch.setattr(_PsiBoundSearch, "_gone_on", lambda *a: None)
     monkeypatch.setattr(model, "_lr_searches", None)  # (what it has kept)
     with pytest.warns(RuntimeWarning, match="not confirmed"):
         hazard = model.cb(1.0, row, on="hf", **asked)
@@ -146,6 +151,19 @@ def test_an_end_of_the_hazard_not_confirmed_is_not_used(
     np.testing.assert_allclose(np.ravel(got)[0], want, rtol=1e-5)
     read = restricted_mean(np.ravel(hazard)[1:], np.array([20.0]))
     assert read[0] > 1.003 * want
+
+
+def test_an_end_of_the_hazard_that_the_search_goes_on_to(
+    stopping_short, monkeypatch
+):
+    model, Z = stopping_short
+    row = Z.mean(axis=0)
+    asked = {"on": "hf", "method": "lr", "alpha_ci": 0.05}
+    convex = no_warnings(model.cb, 1.0, row, **asked)
+    search_from_the_estimate(monkeypatch)
+    monkeypatch.setattr(model, "_lr_searches", None)  # (what it has kept)
+    searched = no_warnings(model.cb, 1.0, row, **asked)
+    np.testing.assert_allclose(searched, convex, rtol=1e-6)
 
 
 def test_a_hazard_of_0_in_the_region_is_seen():

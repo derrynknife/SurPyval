@@ -1336,3 +1336,20 @@ def test_the_quick_likelihood_counts_the_weights(name):
             assert found == own
             asked += 1
     assert asked > 40
+
+
+def test_a_crossing_is_checked_with_the_share_at_either_end():
+    # Where a parameter's profile crosses the critical value, the others are
+    # solved again with a share near each end of its range (#2498). The
+    # class of these models had a method of the same name, which was asked
+    # instead and gave no point.
+    x, c = _lfp_data()
+    model = sp.Weibull.fit(x, c=c, lfp=True)
+    searches = model._lr_searches()._lr_extended()
+    coords, _ = searches._lr_coords()
+    free = [1, 2]
+    at = np.array([coords[j].to_u(searches.params[j]) for j in free])
+    near = searches._lr_other_end_starts(free, [at])
+    shares = sorted(float(coords[2].from_u(u[1])) for u in near)
+    assert shares == pytest.approx([0.018, 0.982], abs=1e-3)
+    assert all(u[0] == at[0] for u in near)

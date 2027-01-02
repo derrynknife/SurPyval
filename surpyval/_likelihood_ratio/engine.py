@@ -2031,7 +2031,7 @@ class LikelihoodRatioSearches:
         ``_LR_CONFIRM_STARTS`` of them, chosen for their spread over the
         other parameters: the root's own first, then each the farthest
         from those chosen; and from both ends of the range of each other
-        parameter that has two (``_lr_share_starts``).
+        parameter that has two (``_lr_other_end_starts``).
 
         ``("guard", nan, None)`` where the root's own search met the
         likelihood's own guard (``LikelihoodProblem.guard_count``): ended
@@ -2093,7 +2093,7 @@ class LikelihoodRatioSearches:
                 )
             )
             chosen.append(len(carried) - 1)
-        for u in self._lr_share_starts(free, [carried[k] for k in chosen]):
+        for u in self._lr_other_end_starts(free, [carried[k] for k in chosen]):
             carried.append(u)
             chosen.append(len(carried) - 1)
 
@@ -2151,7 +2151,7 @@ class LikelihoodRatioSearches:
             return "branch", float(d), (scratch.u[-1], scratch.f[-1])
         return "kept", float("nan"), None
 
-    def _lr_share_starts(
+    def _lr_other_end_starts(
         self, free: list[int], chosen: list[npt.NDArray]
     ) -> list[npt.NDArray]:
         """The first of the points ``chosen`` with one of the parameters
