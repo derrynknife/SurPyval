@@ -936,18 +936,20 @@ class EllipticalCopulaND(Copula):
         R, nu = self._split(params)
         none, every = onp.arange(0), onp.arange(self.n_axes)
 
-        def ends(z: Any) -> tuple:
+        def ends(z: Any) -> tuple[Any, Any]:
             out = onp.full(z.shape, -onp.inf if below else onp.inf)
             return (out, z) if below else (z, out)
 
+        def near(z: Any) -> Any:
+            low, high = ends(z)
+            return rectangle(low, high, R, nu)
+
         def far(z: Any) -> Any:
-            mass, lost = self._far_log_mass(z, *ends(z), R, nu, none, every)
+            low, high = ends(z)
+            mass, lost = self._far_log_mass(z, low, high, R, nu, none, every)
             return onp.where(lost, 0.0, onp.exp(mass))
 
-        z = self._quantiles(U, nu)
-        return self._by_scores(
-            U, z, nu, lambda z: rectangle(*ends(z), R, nu), far
-        )
+        return self._by_scores(U, self._quantiles(U, nu), nu, near, far)
 
     def cdf(self, U: Any, *params: Any) -> Any:
         """The copula at the points ``U`` (one row per point, a column
