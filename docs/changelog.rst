@@ -83,6 +83,9 @@ v0.38 (unreleased)
   ``alpha`` is ruled out. The bound now has their values too.
 - ``model.solution.count_optima()`` listed the same optimum once more each time it was asked,
   for the few data on which the count cannot be settled.
+- Likelihood-ratio bounds at levels very near 1 lost digits, as the level was rounded, and were
+  infinite where it rounded to 1. The lower bound on ``a`` of a ``Uniform`` fitted to 12
+  failures was -77.34 at ``alpha_ci=1e-15`` and ``-inf`` at 1e-17; they are -78.08 and -117.75.
 
 v0.37 (2 January 2027)
 ----------------------

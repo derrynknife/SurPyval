@@ -176,11 +176,25 @@ def test_the_search_answers_where_the_formula_does_not_hold(monkeypatch, how):
             np.testing.assert_allclose(got, want, rtol=1e-6)
 
 
+def test_a_level_that_rounds_to_1_has_its_bound():
+    # 1 - 1e-17 is 1 in double precision, and the critical value was
+    # infinite. (The numbers are from 340 digits.)
+    model = sp.Uniform.fit(DATA["12 times"][0])
+    for alpha_ci, want in (
+        (1e-16, -96.03570147614913),
+        (1e-17, -117.7514069761356),
+        (1e-30, -1480.9678177884882),
+    ):
+        got = model.param_cb("a", alpha_ci, method="lr")[0]
+        np.testing.assert_allclose(got, want, rtol=1e-13)
+
+
 def test_a_level_too_near_1_to_be_told_from_it_is_searched():
-    # the critical value is infinite in double precision
+    # half of the smallest number there is is 0, and the critical value
+    # infinite
     model = sp.Uniform.fit(DATA["12 times"][0])
     assert model.dist._lr_triangle(model, np.inf) is None
-    assert model.param_cb("a", 1e-17, method="lr")[0] == -np.inf
+    assert model.param_cb("a", 5e-324, method="lr")[0] == -np.inf
 
 
 def test_at_one_half_a_one_sided_bound_is_the_estimate(no_search):
