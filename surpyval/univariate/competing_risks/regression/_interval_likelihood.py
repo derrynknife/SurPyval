@@ -129,8 +129,8 @@ _MAX_ROUNDS = 6
 # halved.
 _MAX_BACK = 12
 # A rise of the cause's cumulative hazard over the window, as a share of what
-# it comes to, too small to tell from rounding: the window is then integrated in
-# time. (Only such a window is short. One whose whole hazard is next to
+# it comes to, too small to tell from rounding: the window is then integrated
+# in time. (Only such a window is short. One whose whole hazard is next to
 # nothing, as before a cause begins, can be wide, with all of it at its end.)
 _NO_RISE = 1e-14
 # The panels towards a window's start where another cause strikes there: all

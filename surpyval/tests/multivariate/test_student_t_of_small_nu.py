@@ -7,7 +7,7 @@ import pytest
 from scipy.special import gammainc, gammaln, ndtr, ndtri
 
 import surpyval as sp
-from surpyval.multivariate import MultivariateSurpyvalData, StudentT
+from surpyval.multivariate import MultivariateSurpyvalData
 from surpyval.multivariate.parametric.copula import elliptical_nd
 from surpyval.multivariate.parametric.copula._scores import _t_scores
 from surpyval.multivariate.parametric.copula.elliptical_nd import for_axes
