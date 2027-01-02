@@ -28,6 +28,14 @@ def _algorithm_of_refits(asked: str, ran: str, t: npt.NDArray) -> str:
     return ran
 
 
+def _with_range(model: NonParametric) -> NonParametric:
+    """A ``Turnbull`` fit with the range of the most likely curves."""
+    from surpyval.univariate.nonparametric._curve_range import curve_range
+
+    model._curve_range = curve_range(model.data)
+    return model
+
+
 @refuses_fit_bayes(
     "A non-parametric estimate",
     STEP_FUNCTION,
@@ -112,6 +120,7 @@ class NonParametricFitter(FitterRepr, UnivariateDataFrameMixin):
         w: npt.ArrayLike | Number | None = None,
         *,
         hr: float | None = None,
+        solve: bool = False,
     ) -> NonParametric:
         r"""
 
@@ -286,6 +295,31 @@ class NonParametricFitter(FitterRepr, UnivariateDataFrameMixin):
             known hazard ratio, fit a parametric model,
             ``Dist.fit(..., hr=hr)``.
 
+        solve : bool, optional
+            ``Turnbull`` only (keyword only). Truncated data can have many
+            curves that are all the most likely (``model.npmle`` is then
+            ``"not unique"``). With ``solve=True`` the model also holds, for
+            each age, the lowest and the highest survival among all of them:
+            ``model.sf_range(x)`` gives the two at the ages ``x``, and
+            ``model.solution.range()`` a table. Where there is one such curve
+            the two are the same. The model's own curve is as without the
+            option.
+
+            The range is that of the curves that maximise the likelihood, as
+            with ``turnbull_estimator='Kaplan-Meier'``. The curve of the
+            default, ``'Fleming-Harrington'``, is worked out from one of
+            them, lies a little above it, and so can be a little outside the
+            range. Where in an interval a failure lies is free in every
+            Turnbull estimate. It is not in the range: here the survival
+            falls at the end of the interval. The survival is that of a unit
+            that has reached the first age at which a failure could have been
+            seen. It is not a confidence interval: it says what the data
+            leave open, and not how the next sample would differ.
+
+            Refused, with the reason, where the range is not known: where it
+            is not settled that a fit is a best one, and for units with late
+            entry and right truncation together of which some are censored.
+
         Returns
         -------
 
@@ -310,6 +344,7 @@ class NonParametricFitter(FitterRepr, UnivariateDataFrameMixin):
             a ``ValueError``, if the data of a ``Turnbull`` fit are truncated
             and have no best curve: some unit failed, or may have failed, when
             no other was being watched that is known to have lived on, say.
+            With ``solve=True``, if the range is not known.
 
         Examples
         --------
@@ -363,8 +398,14 @@ class NonParametricFitter(FitterRepr, UnivariateDataFrameMixin):
 
         check_turnbull_estimator(turnbull_estimator)
         check_turnbull_algorithm(turnbull_algorithm)
+        if solve and self.how != "Turnbull":
+            raise ValueError(
+                f"solve=True is an option of Turnbull.fit: a {self.how} "
+                "estimate is worked out by a formula, and is the only one. "
+                "Leave `solve` out, or use Turnbull.fit with the same data."
+            )
         if w is not None and self.how == "Turnbull":
-            return self._fit_weighted_turnbull(
+            weighted = self._fit_weighted_turnbull(
                 x,
                 c,
                 n,
@@ -379,6 +420,7 @@ class NonParametricFitter(FitterRepr, UnivariateDataFrameMixin):
                 max_iter,
                 turnbull_algorithm,
             )
+            return _with_range(weighted) if solve else weighted
         if w is not None:
             return self._fit_weighted(
                 x, c, n, t, xl, xr, tl, tr, w, set_lower_limit
@@ -442,7 +484,7 @@ class NonParametricFitter(FitterRepr, UnivariateDataFrameMixin):
                 out.H = 0.0 - np.log(out.R)
 
             out.data = data
-            return out
+            return _with_range(out) if solve else out
 
         else:
             # Name the estimator and the one that handles the data: the

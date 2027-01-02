@@ -1,11 +1,13 @@
 """The check of a likelihood-ratio bound on a function after its search
 (``surpyval._likelihood_ratio.check``).
 
-The check does not change a bound. Where its probes find a point of the
-likelihood-ratio region beyond the bound by more than the searches' own
-tolerance, the bound warns, naming the level, the side and what to use
-instead. Each short bound here is shown short by an independent
-calculation; the bounds the check confirms stay silent.
+Where its probes find a point of the likelihood-ratio region beyond the
+bound by more than the searches' own tolerance, the search goes on from that
+point (#2470), and the check is run again on what it comes to. A bound that
+is still not confirmed warns, naming the level, the side and what to use
+instead. Each short bound here is shown short by an independent calculation;
+the bounds the check confirms stay silent. The warning is tested on bounds
+whose search does not go on (``stays_where_it_stopped``).
 """
 
 import functools
@@ -25,7 +27,7 @@ from surpyval._likelihood_ratio.check import (
     parameter_side_confirmed,
     side_confirmed,
 )
-from surpyval._likelihood_ratio.search import critical_value
+from surpyval._likelihood_ratio.search import _PsiBoundSearch, critical_value
 from surpyval.tests._helpers import (
     PAST_TESTED,
     fresh_conformance_fit,
@@ -35,7 +37,11 @@ from surpyval.tests._helpers import (
 from surpyval.univariate.parametric._likelihood_ratio_extended import (
     FarFitSearch,
 )
-from surpyval.univariate.parametric.fitters import _offset_bounds, mle
+from surpyval.univariate.parametric.fitters import (
+    _offset_bounds,
+    _truncated_bounds,
+    mle,
+)
 from surpyval.univariate.parametric.parametric import Parametric
 
 _UNCONFIRMED = "is not confirmed as the region's extreme"
@@ -172,7 +178,14 @@ def _offset_exponential_extreme(model, crit, objective):
 
 
 @pytest.fixture
-def first_search_alone(monkeypatch):
+def stays_where_it_stopped(monkeypatch):
+    """A side's answer is the one its search stopped at, also where the
+    check finds a point of the region beyond it."""
+    monkeypatch.setattr(_PsiBoundSearch, "_gone_on", lambda *a: None)
+
+
+@pytest.fixture
+def first_search_alone(monkeypatch, stays_where_it_stopped):
     """An offset model's bounds as the shared search gives them, without
     the second search of a side that the check did not confirm; and of a
     fit whose offset is where its search stops, 1e-6 below the first
@@ -214,12 +227,16 @@ def test_from_the_first_failure_itself_the_first_search_gets_there(
     assert not messages
 
 
-def test_offset_exponential_sf_lower_at_95_percent_warns(first_search_alone):
-    # #1926
+def test_offset_exponential_sf_lower_at_95_percent(first_search_alone):
+    # #1926: the search stopped at 0.68205467, on the face of the box where
+    # the offset is at the first failure, and warned. It is now compared
+    # with the search from the estimate (#2547), which comes to the end.
     model = fresh_conformance_fit("Exponential[offset]")
-    out, messages = _call(
-        lambda: model.cb([9.0], on="sf", alpha_ci=0.05, method="lr")
-    )
+
+    def bound():
+        return model.cb([9.0], on="sf", alpha_ci=0.05, method="lr")
+
+    out, messages = _call(bound)
     reference = np.exp(
         -_offset_exponential_extreme(
             model, chi2.ppf(0.95, 1), lambda lam, g: lam * (9.0 - g)
@@ -227,11 +244,13 @@ def test_offset_exponential_sf_lower_at_95_percent_warns(first_search_alone):
     )
     # (an mpmath profile, the review of #1879: 0.681673945539)
     assert reference == pytest.approx(0.681673945539, rel=1e-9)
-    lower = float(np.ravel(out)[0])
-    # (as on dev: 0.6820546724 with one BLAS thread, 0.6820546628 with
-    # more; the tests run with one, OMP_NUM_THREADS=1)
-    assert lower == pytest.approx(0.68205467, rel=1e-7)
-    assert lower - reference > 3e-4
+    assert float(np.ravel(out)[0]) == pytest.approx(reference, rel=1e-8)
+    assert not messages
+    # not confirmed (planted), it says at what level and what to do
+    with pytest.MonkeyPatch.context() as mp:
+        _plant_unconfirmed(mp)
+        model = fresh_conformance_fit("Exponential[offset]")
+        _, messages = _call(bound)
     found = _unconfirmed(messages)
     assert len(found) == 1, messages
     assert (
@@ -241,7 +260,7 @@ def test_offset_exponential_sf_lower_at_95_percent_warns(first_search_alone):
     assert "bound_check(9.0, on='sf', alpha_ci=0.05)" in found[0]
 
 
-def test_offset_exponential_median_lower_at_99_percent_warns(
+def test_offset_exponential_median_lower_at_99_percent_is_not_short_unsaid(
     first_search_alone,
 ):
     model = fresh_conformance_fit("Exponential[offset]")
@@ -252,13 +271,16 @@ def test_offset_exponential_median_lower_at_99_percent_warns(
         model, chi2.ppf(0.99, 1), lambda lam, g: -(g + np.log(2) / lam)
     )
     assert reference == pytest.approx(10.0274091005, rel=1e-9)
-    # (the search stops at 10.0420 to 10.0422, depending on the processor and
-    # the versions of numpy and scipy)
     lower = float(np.ravel(out)[0])
-    assert lower - reference > 1e-2
     found = _unconfirmed(messages)
-    assert len(found) == 1, messages
-    assert "alpha_ci=0.01" in found[0]
+    # (the search stops at 10.0420 to 10.0422 on a processor with AVX-512,
+    # and comes to the end on one without)
+    if lower - reference > 1e-2:
+        assert len(found) == 1, messages
+        assert "alpha_ci=0.01" in found[0]
+    else:
+        assert lower == pytest.approx(reference, rel=1e-8)
+        assert not messages
 
 
 def _median(lam, g):
@@ -419,27 +441,37 @@ def test_a_release_time_at_its_floor_is_confirmed():
     assert float(out) == pytest.approx(40.0, rel=1e-12)
 
 
-def test_wiener_process_failure_probability_lower_at_95_percent_warns():
-    # The WienerProcess fixture's ff(120) lower bound at 95%, 4.0397e-12,
-    # is short of the region's extreme, shown by tracing the boundary of
+@pytest.mark.parametrize("goes_on", [False, True])
+def test_wiener_process_failure_probability_lower_at_95_percent(
+    goes_on, request
+):
+    # The WienerProcess fixture's ff(120) lower bound at 95%, 4.0397e-12
+    # where its search stops, is short of the region's extreme, shown by
+    # tracing the boundary of
     # the two-parameter region independently: along rays from the
     # estimate in the Wald metric, each ray's crossing of the critical
     # value solved by brentq, and log Hf(120) minimised over the rays'
     # angle (a grid of 2001, then a bounded search). The search's own
     # scale is log Hf; the shortfall there is 6.4e-5 against a hair of
     # 2.6e-5. Finding it takes steps chained along the boundary from the
-    # bound's point, in more than one direction.
+    # bound's point, in more than one direction. Gone on from the point
+    # found, the search comes to the extreme, and nothing warns.
     from surpyval.degradation._process_bounds import region
 
+    if not goes_on:
+        request.getfixturevalue("stays_where_it_stopped")
     model = fresh_conformance_fit("WienerProcess")
     out, messages = _call(
         lambda: model.cb([120.0], on="ff", alpha_ci=0.05, method="lr")
     )
     lower = float(np.ravel(out)[0])
-    assert lower == pytest.approx(4.03971156e-12, rel=1e-6)  # as on dev
     found = _unconfirmed(messages)
-    assert len(found) == 1, messages
-    assert "alpha_ci=0.05" in found[0]
+    if goes_on:
+        assert not messages
+    else:
+        assert lower == pytest.approx(4.03971156e-12, rel=1e-6)
+        assert len(found) == 1, messages
+        assert "alpha_ci=0.05" in found[0]
 
     r = region(model)
     p = np.asarray(r.params, dtype=float)
@@ -475,7 +507,10 @@ def test_wiener_process_failure_probability_lower_at_95_percent_warns():
     reference = min(float(res.fun), values[k])
     searched = float(np.log(-np.log1p(-lower)))
     hair = 1e-6 * abs(reference)
-    assert searched - reference > 2 * hair
+    if goes_on:
+        assert abs(searched - reference) < hair
+    else:
+        assert searched - reference > 2 * hair
 
 
 # -- the side and the alternatives a warning names -----------------------
@@ -536,15 +571,17 @@ def test_a_warning_names_the_bootstrap_with_several_systems():
         assert "method='bootstrap'" in m, m
 
 
-def test_a_one_sided_bound_on_sf_warns_of_its_own_side(first_search_alone):
+def test_a_one_sided_bound_on_sf_warns_of_its_own_side():
     # sf's lower bound is searched as the survival's lower end; the
     # warning names the lower bound (#1926)
     model = fresh_conformance_fit("Exponential[offset]")
-    _, messages = _call(
-        lambda: model.cb(
-            [9.0], on="sf", alpha_ci=0.025, bound="lower", method="lr"
+    with pytest.MonkeyPatch.context() as mp:
+        _plant_unconfirmed(mp)
+        _, messages = _call(
+            lambda: model.cb(
+                [9.0], on="sf", alpha_ci=0.025, bound="lower", method="lr"
+            )
         )
-    )
     found = _unconfirmed(messages)
     assert len(found) == 1, messages
     assert "alpha_ci=0.025 (the lower bound)" in found[0]
@@ -1001,7 +1038,8 @@ def test_a_cause_fitted_alone_is_told_what_its_model_offers():
 
 def test_coverage_check_is_named_only_where_it_can_simulate_the_fit():
     # coverage_check refuses truncated data, so a truncated fit's warning
-    # names the bootstrap alone.
+    # names the bootstrap alone. (Most of its bounds are not searched for:
+    # the direct way is switched off.)
     from surpyval.univariate.parametric._coverage_check import refusal
 
     x = np.array([3.0, 5, 6, 7, 8, 9, 10, 11, 12, 14, 15, 18])
@@ -1009,6 +1047,7 @@ def test_coverage_check_is_named_only_where_it_can_simulate_the_fit():
     assert refusal(model) is not None
     assert model._lr_instead() == "Use method='bootstrap'"
     with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(_truncated_bounds, "truncated_bounds", lambda *_: None)
         mp.setattr(check, "side_reason", lambda *a: "witness")
         _, messages = _call(
             lambda: model.cb([10.0], on="sf", alpha_ci=0.05, method="lr")
@@ -1017,6 +1056,7 @@ def test_coverage_check_is_named_only_where_it_can_simulate_the_fit():
     assert found and all("coverage_check" not in m for m in found)
 
 
+@pytest.mark.usefixtures("stays_where_it_stopped")
 def test_a_model_that_does_not_say_is_told_no_method_by_name():
     # A WienerProcess does not say what it offers: its warning names no
     # method, and says how to find those its bound method offers.
@@ -1030,6 +1070,7 @@ def test_a_model_that_does_not_say_is_told_no_method_by_name():
     assert check._INSTEAD in found[0]
 
 
+@pytest.mark.usefixtures("stays_where_it_stopped")
 def test_a_warning_says_what_was_found():
     # The check found a point further out where the likelihood is within
     # the region: said as found, with no claim that the bound is short;
@@ -1278,12 +1319,13 @@ def _search_once(mp, model, searched):
         ),
     ],
 )
+@pytest.mark.usefixtures("stays_where_it_stopped")
 def test_bounds_shown_short_by_the_review_warn(
     name, method, fname, kwargs, side, alpha_ci, pick, value, monkeypatch
 ):
-    # Each bound is as on dev, shown short of its region independently
-    # in the review, and warns. (Occupancy is per state: 'healthy' is the
-    # registry's first.)
+    # Each bound is as its search leaves it, shown short of its region
+    # independently in the review, and warns. (Occupancy is per state:
+    # 'healthy' is the registry's first.)
     if name == "GumbelAH":
         # (it refuses method='lr', a documented gap; the check itself is
         # what is tested here)
@@ -1330,6 +1372,69 @@ def test_bounds_shown_short_by_the_review_warn(
         assert found == pytest.approx(value, rel=1e-6)
     messages = _unconfirmed(messages)
     assert len(messages) == 1, messages
+
+
+@pytest.mark.parametrize("t", [0.5, 6.0])
+def test_an_occupancys_lower_end_is_the_regions(t):
+    # The fits above, whose search stopped short at some of the times: gone
+    # on from the point the check finds, it comes to the least occupancy of
+    # 'healthy' in the region, by the likelihood written out here from the
+    # transition matrices' exponentials and minimised under the critical
+    # value from several starts.
+    from scipy.linalg import expm
+
+    model = fresh_conformance_fit("PanelMultiState")
+    out, messages = _call(
+        lambda: model.cb([t], "healthy", alpha_ci=0.05, method="lr")
+    )
+    assert not _unconfirmed(messages), messages
+
+    data = model._data
+    of = {"healthy": 0, "ill": 1}
+
+    def rates(p):
+        a, b, c, d = np.exp(p)
+        return np.array([[-a - b, a, b], [c, -c - d, d], [0.0, 0.0, 0.0]])
+
+    def nll(p):
+        q, total = rates(p), 0.0
+        for k in range(1, len(data.x)):
+            if data.unit[k] != data.unit[k - 1]:
+                continue
+            row = expm(q * (data.x[k] - data.x[k - 1]))[of[data.labels[k - 1]]]
+            if data.labels[k] == "dead":
+                chance = row[0] * q[0, 2] + row[1] * q[1, 2]
+            elif data.labels[k] == "alive":
+                chance = row[0] + row[1]
+            else:
+                chance = row[of[data.labels[k]]]
+            total -= np.log(chance)
+        return total
+
+    fitted = np.log(model.params)
+    best, crit = nll(fitted), chi2.ppf(0.95, 1)
+    begin = np.array([10.0, 4.0, 0.0]) / 14
+
+    def log_odds(p):
+        healthy = float((begin @ expm(rates(p) * t))[0])
+        return np.log(healthy / (1 - healthy))
+
+    rng = np.random.default_rng(20270102)
+    ends = []
+    for _ in range(4):
+        res = minimize(
+            log_odds,
+            fitted + rng.normal(0.0, 0.3, 4),
+            method="SLSQP",
+            constraints=[
+                {"type": "ineq", "fun": lambda p: crit - 2 * (nll(p) - best)}
+            ],
+            options={"ftol": 1e-14, "maxiter": 500},
+        )
+        if 2 * (nll(res.x) - best) < crit + 1e-8:
+            ends.append(float(res.fun))
+    lower = float(np.ravel(out)[0])
+    assert np.log(lower / (1 - lower)) == pytest.approx(min(ends), abs=1e-6)
 
 
 # PanelMultiState's fast exchange between 'healthy' and 'ill': the profile
@@ -1455,26 +1560,55 @@ def test_a_parameter_at_covariates_warns_where_not_confirmed(name, parameter):
     assert check.FOUND["search"] not in warned[0]
 
 
+def test_a_band_far_out_ends_at_the_geometric_limit():
+    # The lower end of BetaGeometric's 95% band on sf at the count 96, on
+    # the registry's fit, is the Geometric's that the family tends to as a
+    # and b grow: the largest p whose likelihood is within the critical
+    # value of the fit's. The bound was -32.988037, and -32.988281 where the
+    # search went on, past the limit of -32.987837: log sf lost its digits
+    # above 64 cycles at a and b of 1e10 and more.
+    model = fresh_conformance_fit("BetaGeometric")
+    x, c, n = (np.asarray(model.data[k], dtype=float) for k in "xcn")
+    failed = float(np.sum(n[c == 0]))
+    passed = float(np.sum(n * np.where(c == 0, x - 1, x)))
+    best = float(model.neg_ll())
+
+    def excess(p):
+        nll = -failed * np.log(p) - passed * np.log1p(-p)
+        return 2 * (nll - best) - chi2.ppf(0.95, 1)
+
+    p_hat = failed / (failed + passed)
+    assert excess(p_hat) < 0
+    limit = 96 * np.log1p(-brentq(excess, p_hat, 0.9, xtol=1e-15))
+    out, messages = _call(
+        lambda: model.cb([96.0], on="sf", alpha_ci=0.05, method="lr")
+    )
+    assert not messages
+    assert np.log(out[0, 0]) == pytest.approx(limit, abs=1e-6)
+
+
 def test_a_discrete_quantiles_band_warns_once():
     # BetaGeometric's 95% quantile_cb by likelihood ratio on the registry's
     # fit: its upper bound at p = 0.95 is read from the lower end of the
-    # band on ff, and the check finds a point further out than that end
-    # at the count 96 (-32.988281 against -32.988037 on the search's
-    # scale). The band's warnings were dropped; now that side warns, once,
-    # on the quantile, naming the count. (Where the searches stop depends
-    # on the processor, and so does which of the counts asked are named:
-    # 96 with AVX-512, 88 and 96 without.)
+    # band on sf, far out. With those ends planted unconfirmed that side
+    # warns, once, on the quantile, naming the counts.
     model = fresh_conformance_fit("BetaGeometric")
     p = [0.05, 0.2, 0.5, 0.8, 0.95]
     asked = set()
-    band_end = Parametric._ff_band_end
+    band_end, real = Parametric._ff_band_end, check.side_reason
 
     def recorded(self, k, *args, **kwargs):
         asked.add(int(k))
         return band_end(self, k, *args, **kwargs)
 
+    def far_ones(search, direction, bound):
+        if direction < 0 and bound < -28.0:
+            return "witness"
+        return real(search, direction, bound)
+
     with pytest.MonkeyPatch.context() as mp:
         mp.setattr(Parametric, "_ff_band_end", recorded)
+        mp.setattr(check, "side_reason", far_ones)
         out, messages = _call(
             lambda: model.quantile_cb(p, alpha_ci=0.05, method="lr")
         )

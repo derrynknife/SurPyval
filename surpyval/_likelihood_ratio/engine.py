@@ -52,6 +52,7 @@ from surpyval._likelihood_ratio.search import (
     _LR_NOISE,
     _LR_RESOLVED,
     _LR_SAME,
+    _LR_SHARE_END,
     _LR_UNREACHABLE,
     LikelihoodProblem,
     LimitFit,
@@ -2029,7 +2030,8 @@ class LikelihoodRatioSearches:
         again there from points the walk carried (``path``), at most
         ``_LR_CONFIRM_STARTS`` of them, chosen for their spread over the
         other parameters: the root's own first, then each the farthest
-        from those chosen.
+        from those chosen; and from both ends of the range of each other
+        parameter that has two (``_lr_other_end_starts``).
 
         ``("guard", nan, None)`` where the root's own search met the
         likelihood's own guard (``LikelihoodProblem.guard_count``): ended
@@ -2091,6 +2093,9 @@ class LikelihoodRatioSearches:
                 )
             )
             chosen.append(len(carried) - 1)
+        for u in self._lr_other_end_starts(free, [carried[k] for k in chosen]):
+            carried.append(u)
+            chosen.append(len(carried) - 1)
 
         def at(u: npt.NDArray) -> npt.NDArray:
             theta = np.array(self.params, dtype=float)
@@ -2145,6 +2150,33 @@ class LikelihoodRatioSearches:
                 continue
             return "branch", float(d), (scratch.u[-1], scratch.f[-1])
         return "kept", float("nan"), None
+
+    def _lr_other_end_starts(
+        self, free: list[int], chosen: list[npt.NDArray]
+    ) -> list[npt.NDArray]:
+        """The first of the points ``chosen`` with one of the parameters
+        ``free`` near an end of its range, for each that has two ends and
+        where no other of ``chosen`` has it near there.
+
+        The best value of a share or a repair effect can jump from one end to
+        the other along a profile, and a walk from the estimate stays at its
+        own: a repair regression's 95% lower bound on ``alpha`` was 8.43 with
+        the effect at 1, where it is 6.26 with the effect at 0 (#2498)."""
+        coords, _ = self._lr_coords()
+        out = []
+        for k, j in enumerate(free):
+            coord = coords[j]
+            if coord.kind != "logit":
+                continue
+            for end in (-_LR_SHARE_END, _LR_SHARE_END):
+                end = float(np.clip(end, *coord.ends))
+                way = np.sign(end)
+                if any(way * (u[k] - end) > -1.0 for u in chosen):
+                    continue
+                u = np.array(chosen[0], dtype=float)
+                u[k] = end
+                out.append(u)
+        return out
 
     def _lr_mp_neg_ll(self) -> tuple[Any, bool]:
         """The model's likelihood at 50 digits for the check of a far root

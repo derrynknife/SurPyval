@@ -71,6 +71,8 @@ from surpyval.univariate._refit_bounds import RefitBounds
 from surpyval.utils.no_maximum import estimates_only, quiet_maximum_warnings
 from surpyval.utils.surpyval_data import SurpyvalData
 
+from . import _mixture_optima
+
 if TYPE_CHECKING:
     from .mixture_model import MixtureModel
 
@@ -428,6 +430,11 @@ def _resampling(model: MixtureModel) -> Resampling:
             t=data.t[keep],
         )
         with quiet_maximum_warnings(), estimates_only():
+            if model._solved:
+                # (the peak of the fit's own, and not that of EM)
+                near = _mixture_optima.refitted(model, sample)
+                if near is not None:
+                    return near
             fit = type(model)(dist=model.dist, m=model.m)
             fit.fit(x=sample.x, c=sample.c, n=sample.n, t=sample.t, em=em)
         return fit

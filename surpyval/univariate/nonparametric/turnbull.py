@@ -476,18 +476,7 @@ def fitted_masses(
     their counts, and the masses of its curve ``R`` at the ladder ``x``:
     ``(lo, hi, w_lo, w_hi, n, p)``, as :func:`turnbull` has them. ``None``
     where the curve gives the window of a row left out no chance."""
-    x_, c = np.asarray(data["x"], dtype=float), np.asarray(data["c"])
-    n, t = np.asarray(data["n"], dtype=float), np.asarray(data["t"])
-    if data.get("w") is not None:
-        w = np.broadcast_to(np.asarray(data["w"], dtype=float), n.shape)
-        n = n * (w * (n.sum() / np.sum(n * w)))
-    read = _read(x_, c, t)
-    bounds = read.bounds
-    p = np.zeros(bounds.size)
-    after = np.concatenate([[1.0], R])
-    p[: len(R)] = np.maximum(-np.diff(after), 0.0)
-    # (what is left lies after the last time of the ladder)
-    p[len(x)] = max(float(after[-1]), 0.0)
+    read, n, p = _as_pieces(data, x, R)
     kept = _telling(read, _windows_differ(read))
     if np.any(_window_chances(read, R)[~kept] <= _LEFT_BEFORE):
         return None
@@ -495,6 +484,25 @@ def fitted_masses(
         kept[:] = True
     rows = (read.lo, read.hi, read.w_lo, read.w_hi, n)
     return (*(row[kept] for row in rows), p)
+
+
+def _as_pieces(
+    data: "dict[str, Any]", x: npt.NDArray, R: npt.NDArray
+) -> "tuple[_Read, npt.NDArray, npt.NDArray]":
+    """The rows of ``data`` as pieces, their counts (with weights, the weighted
+    ones), and the masses of the curve ``R`` at the ladder ``x``."""
+    x_, c = np.asarray(data["x"], dtype=float), np.asarray(data["c"])
+    n, t = np.asarray(data["n"], dtype=float), np.asarray(data["t"])
+    if data.get("w") is not None:
+        w = np.broadcast_to(np.asarray(data["w"], dtype=float), n.shape)
+        n = n * (w * (n.sum() / np.sum(n * w)))
+    read = _read(x_, c, t)
+    p = np.zeros(read.bounds.size)
+    after = np.concatenate([[1.0], R])
+    p[: len(R)] = np.maximum(-np.diff(after), 0.0)
+    # (what is left lies after the last time of the ladder)
+    p[len(x)] = max(float(after[-1]), 0.0)
+    return read, n, p
 
 
 def piece_coverage(lo: npt.NDArray, hi: npt.NDArray, M: int) -> npt.NDArray:

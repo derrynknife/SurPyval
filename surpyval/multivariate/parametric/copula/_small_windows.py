@@ -27,7 +27,7 @@ from typing import Any
 
 import numpy as onp
 import numpy.typing as npt
-from scipy.special import log_ndtr, ndtr
+from scipy.special import log_ndtr, ndtr, ndtri
 
 from surpyval.univariate.parametric._rate_across import pieces_across
 from surpyval.univariate.parametric.parametric_fitter import log1mexp
@@ -350,12 +350,6 @@ def at_the_ends(dim: dict, score: float) -> dict:
     }
 
 
-def without_windows(dim: dict) -> dict:
-    """``dim`` as if it had no truncation windows."""
-    out = {k: v for k, v in dim.items() if k not in ("place", "share")}
-    return {**out, "has_trunc": False}
-
-
 def of_theta(dim: dict) -> dict:
     """``dim`` for a search over the copula's own parameters, its margin
     held: without the ``share`` of each row past the scores, which does not
@@ -364,31 +358,7 @@ def of_theta(dim: dict) -> dict:
     stayed where it began."""
     if "place" not in dim:
         return dim
-    apart = (onp.abs(dim["place"]) == 1) & (dim["share"] < 0.0)
-    return {**dim, "share": onp.zeros(apart.shape), "apart": apart}
-
-
-def with_shares(ll: npt.NDArray, dims: list, known: Any) -> npt.NDArray:
-    """The log-likelihoods ``ll`` of rows of three series or more, those with
-    a series whose window is past the scores by that series' share of it
-    alone, and the densities of the others: not known, and no peak."""
-    for d in dims:
-        if "place" not in d:
-            continue
-        gone = (onp.abs(d["place"]) == 1) & (d["share"] < 0.0)
-        gone = d.get("apart", gone)
-        if gone.any():
-            own = onp.zeros(ll.shape)
-            for e in dims:
-                past = "place" in e and onp.abs(e["place"]) == 1
-                failed = (e["c"] == 0) & ~onp.asarray(past)
-                own = own + onp.where(failed, e["logf"], 0.0)
-                if "place" in e:
-                    own = own + onp.where(past, e["share"], 0.0)
-            ll = onp.where(gone, own, ll)
-            if known is not None:
-                known[gone] = False
-    return ll
+    return {**dim, "share": onp.zeros(onp.shape(dim["share"]))}
 
 
 def _chance_between(
@@ -533,6 +503,16 @@ def rows_of_windows(dim: dict, rows: Any) -> dict:
             for k, v in out.items()
         }
     out["c"] = codes
+    return out
+
+
+def scores_of(dim: dict) -> npt.NDArray:
+    """The normal score of each row's value ``u``, from the margin's logs
+    where it is next to 0 or 1."""
+    out = onp.asarray(ndtri(onp.asarray(dim["u"], dtype=float)))
+    if "windows" in dim:
+        own = dim["small"] & (dim["c"] != 2)
+        out = onp.where(own, dim["windows"]["z"], out)
     return out
 
 

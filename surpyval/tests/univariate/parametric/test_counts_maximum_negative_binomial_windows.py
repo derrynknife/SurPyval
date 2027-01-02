@@ -817,3 +817,37 @@ def test_the_likelier_of_two_searches_is_kept_with_what_it_found(
     assert kept.maximum == expected
     assert kept.res.fun == min(first[1], own[1])
     assert kept.runaway == ([0] if expected == "no finite maximum" else [])
+
+
+@pytest.mark.parametrize(
+    "x, kw, r, p, level",
+    [
+        (
+            [1, 2, 1, 1, 1, 1],
+            dict(
+                c=[0, -1, 0, 1, 0, 0],
+                n=[4, 4, 2, 1, 4, 1],
+                tr=[7, 5, 12, 6, 2, 11],
+            ),
+            *(0.174670, 0.606728, -3.441571),
+        ),
+        (
+            [2, 3, 2, 1, 2, 6, 3, 6, 1, 6, 2, 1, 3, 1, 4],
+            dict(
+                c=[0, 0, 0, 1, 0, 0, -1, 0, 0, 0, 0, 1, 1, 1, 0],
+                n=[3, 5, 5, 1, 2, 5, 3, 2, 4, 2, 2, 2, 4, 4, 5],
+                tl=[0, 0, 0, 0, 0, 0, 2, 5, 0, 5, 0, 0, 2, 0, 0],
+            ),
+            *(379.323, 0.994698, -62.701680),
+        ),
+    ],
+    ids=["a small r", "a large r"],
+)
+def test_the_fits_that_stopped_short_reach_the_top(x, kw, r, p, level):
+    # (#2354: each stopped at a lower likelihood once)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        model = sp.NegativeBinomial.fit(x, **kw)
+    assert -model.neg_ll() == pytest.approx(level, abs=1e-5)
+    assert model.params == pytest.approx([r, p], rel=1e-3)
+    assert model.maximum == "verified"

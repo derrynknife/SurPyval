@@ -6974,6 +6974,34 @@ The rows of 2026-10-29 and 2026-10-30 that were still proposed were reviewed by 
 | Data whose every failure is at the end of its window are refused. | delegated | All units of a window have failed by its end whatever the law, so every law is as near, and the start of the search was returned. | done |
 | Least squares without truncation is as it was. | proposed | | done |
 
+### Every range of a likelihood-ratio bound (2 Jan 2027)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| For a Weibull on truncated data every range of values that the likelihood-ratio test keeps is shown, not only the one round the fit. | maintainer (2 Jan 2027) | With more than one peak the values can be in several ranges, and the bound names one. | done |
+| It is a table, `model.solution.bounds(on, at=, alpha_ci=)`, a row for each range. `cb`, `quantile_cb` and `param_cb` stay as they are, one range and a warning, which now names the table. | proposed | An interval has two ends, and code that reads it would break on more. The peaks are in `model.solution` already. | done |
+| The starts are the counted peaks and one member next to each of the four limits of the family that is above the level; nothing else is searched. | proposed | Every piece holds one of these (`docs/proofs/every_range.rst`, Theorem 3). A range can hold no peak: the page has an example. | done |
+| It works without `solve=True` and counts the peaks then. | proposed | The list is not known to be whole without the count. | done |
+| What was not shown is said: `checked` is False for a range, and a warning says where a range may be missing. | principle 22 | | done |
+| An end that was shown is one for every range, and a search that went past it is made again short of it. Ranges that meet are put together, and the result is `checked` only if its ends were shown and all between them was. | delegated | An independent reading found a case where a step of the search went over rejected values to another piece, and the two were put together and called checked. | done |
+| Where one age explains every failure, the range of a life (`alpha`, a quantile) ends at that age, which is not in it. | delegated | It is what the members with a high shape come to (`docs/proofs/every_range.rst`, Theorem 5); the search gave 0. | done |
+| Where the direct way leaves an end of `param_cb`, `cb` or `quantile_cb`, and a limit of the family is above the level, the end is that of the range about the fit in the table, if it was shown. | delegated | The bound is the range of values round the fit (`docs/proofs/truncated_bounds.rst`), and members next to a limit can have values that overlap it. The search starts from the fit and does not come to them: it gave 399 to 418 for an `alpha` of which no value is ruled out, without a warning. | done |
+| A listed peak whose height is not known makes the list one that may not be whole, and the warning says so. | principle 22 | An independent reading found a peak left out without a word where the hazard at the end of a window was past the largest number; that height is now worked out from its log. | done |
+| Other families on truncated data, an offset, a limited share, zeros and held parameters are refused, with what to use instead. Laws of one location and one scale without truncation have one range, which is given. | proposed | There is no count, or no list of limits, for the first. | open |
+| The page is not in `READ`, and nothing that rests on it is called proven. | principle (31 Dec 2026) | Lean has not checked it. | done |
+
+### Likelihood-ratio bounds of a Weibull on truncated data (1 Jan 2027)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| Bounds on `alpha`, `beta`, `sf`, `ff`, `Hf` and quantiles of a Weibull without an offset are worked out directly on truncated data, with any censoring, and each is shown to be the bound before it is given. | wanted by the maintainer (1 Jan 2027) | One took over a second by the searches. With the quantity held one number is left, and the line it lives on can be covered (`docs/proofs/truncated_bounds.rst`). | done |
+| The bound is the first value, on the way out from the estimate, that no allowed Weibull has. Two pieces of the region whose values overlap are one range; a piece past rejected values is left out. | principle (`docs/Trusting a Bound.rst`) | It is what the searches mean. The warning that names the likelihood's other peak comes with both. | done |
+| A side is open (0 or infinity) only where members were followed to a power law, to ages spread evenly in their log, or to a Pareto law. | proposed | Only then is there an argument for it (Theorem 5). The searches gave a tiny number in place of 0 on 105 of 4,744 ends in a trial, mostly with no warning. | done |
+| What is not shown within 4,000 cells, and data with more than 50,000 different ages, are left to the searches. | proposed | With 20,000 different ages a bound takes about a second. | done |
+| A side that was shown is given, also where the other is searched for (`cb`, `quantile_cb`); for a parameter both are searched for then. | proposed | It is how the other direct bounds are filled in. | done |
+| The page is not in `READ`, and nothing that rests on it is called proven. Its paragraph on Lean is written by `scripts/proof_record.py`, which now takes every page that has one. | principle (31 Dec 2026) | Lean has not checked it. | done |
+| A parameter that is held, an offset, a limited share, zeros, weights, `hf`, `df` and the means stay with the searches. | the maintainer's session (1 Jan 2027) | Out of scope. | open |
+| Tests of the searches that used a truncated Weibull switch the direct way off. | proposed | They are of the searches, as for the offset's (`_offset_bounds`). | done |
 
 ### Turnbull with no best curve, or many (1 Jan 2027)
 
@@ -6995,9 +7023,63 @@ The rows of 2026-10-29 and 2026-10-30 that were still proposed were reviewed by 
 | The look is made in a bootstrap's refits too. | proposed | They are to do what the fit does. | done |
 | Nothing is claimed of it: the fit is a "local maximum" as before. | proposed | Two peaks between the same two offsets are not seen. | done |
 
+### Bounds that hold at least their level (2 Jan 2027)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| `method="guaranteed"` gives a Weibull a bound that holds the truth with at least its level, with any number of units. For the release after 0.37. | maintainer (1 Jan 2027) | No bound can hold exactly 95% for arbitrary data; one that holds at least 95% is possible, and a promise of some kind is wanted. | done |
+| It is the split likelihood ratio of Wasserman, Ramdas and Balakrishnan (2020), with five parts that take turns at judging and up to 20 deals, and the guesses of a part weighted over 49 points. | delegated | It asks nothing of the model or the number of units. With turns and a geometric mean the region is a likelihood-ratio region with a cut-off of its own, so its ends are found directly. Of 3, 5, 8 and 10 parts 5 gave the narrowest bounds, by a few per cent. | done |
+| It is never the default. | delegated | It is about twice as wide, and with few units more. | done |
+| What `random_state` gives is mixed with the data before the deals are drawn. What the deals gave is kept on the model, also without a seed. | delegated | The rows are kept by age, so one seed for every data set would deal by age, which the proof does not cover (found by the independent reader). Kept, so that all bounds of a model are ends of one region and hold together. | done |
+| The critical value of a likelihood-ratio bound is `z(tail) ** 2`, not `z(1 - tail) ** 2`, where the tail is below 1e-4. | delegated | The second loses the digits of a small tail: the cut-off of a guaranteed bound can be 50 and more. At ordinary levels the two differ in the last digit, and the old form is kept there, so that no bound of another kind moves. | done |
+| A test that looks as if it was stopped at its last failure gets the bound with a warning. | delegated | The promise is not worked out there, and the data can't tell it from one stopped at that age. `"exact"` holds its level on such a test. | done |
+| Refused for now: truncation, an offset, a fixed parameter, weights, and the hazard rate, the density and the mean. | delegated | With truncation the region can be in several pieces, and the bound has to hold them all. Theorem 2 of `docs/proofs/guaranteed_bounds.rst` has truncated rows already. | open |
+
+### The range of the best Turnbull curves (1 Jan 2027)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| `Turnbull.fit(..., solve=True)` gives the lowest and the highest survival at each age among all the most likely curves: `model.sf_range(x)` and `model.solution.range()`. Without it nothing changes, the warning included. | maintainer (1 Jan 2027) | "Can we not prove when there's more than one thing and just provide both?" | done |
+| The range is that of the curves that maximise the likelihood, whatever `turnbull_estimator` is, and the model's own curve stays the one asked for. | proposed | The Fleming-Harrington curve is worked out from the expected counts of one best curve. It depends on how many are at risk as well as on the steps, so "all the best Fleming-Harrington curves" is no set that the likelihood defines. To change the default curve because of an option would hide a second change in it. | done |
+| An end is given with how far beyond it the true one can be (`within`), from the multipliers of a linear program and a bound on what the fit in hand is off by; and with whether a best curve is there. | proposed | The end found is a curve's, so it is attained; the other number is what nothing is beyond. Theorems 44 to 46 of `docs/proofs/nonparametric.rst`, worked out and not checked by Lean. | done |
+| Groups that no window joins have a free share each: the range is then 0 to 1, but for the ends of the first and the last group. | proposed | Theorem 46 (c). | done |
+| Units truncated on both sides, some of them censored, are refused unless what says nothing can be left out. | proposed | Only some of the best curves are known there (Theorem 43 (d)), and an inner range beside the others would be taken for the range. | done |
+| Where the fit is "undetermined" the option is refused, also where the range could be worked out. | wanted by the maintainer's brief | The model would say two things at once. | done |
+| With one best curve `within` is nan. | proposed | No program is solved then. | done |
+| `how="MPP", heuristic="Turnbull", solve=True` gives the range of the line's parameters where many curves are the best; without it the plot refuses, and names the option. | maintainer (1 Jan 2027) | "Or have the solve provide both, but the regular path refuses?" | done |
+| Where many curves are the best the line goes through the best curve itself, also when `turnbull_estimator` is the default, Fleming-Harrington; the fit records `"Kaplan-Meier"`, and `"Nelson-Aalen"` is refused. Where one is the best the line is as without the option. | proposed | The range is only known for the curves themselves, and a line beside its own range would mislead. The default cannot be told from the same name given on purpose, so the docs say it. | done |
+| The range is over the curves with failures at every age at which some best curve has any, and their limits. | maintainer's brief | The plot leaves out an age without failures, so the line jumps where a step becomes 0. | done |
+| `params` are of the best curve that would also be the most likely one if, at each of these ages, two more units had been watched, one failing there and one outliving it. | proposed | It exists for all such data, is one curve, has failures at every age, does not depend on the scale of time or on a search, and can be said in words. The middle of the range would be no curve's line, and is infinite on many data. | done |
+| No fixed limit on a parameter and no grid: boxes of the cumulative hazards, each bounded by a linear program, until no line is beyond an end by more than a millionth. After 3,000 programs the two sides are given as they are. | maintainer's brief; the numbers proposed | An end that is not there is seen from the data (Theorem 48) and given as infinite, with the age in the warning. | done |
+| Weibull, Normal, LogNormal, Logistic, LogLogistic, Gumbel and GumbelLEV have it. Exponential and Rayleigh do not. | proposed | One argument covers every family whose standard law has a hazard that does not fall. The other two draw a line through the origin, by another formula. | done |
+| `rr="x"`, `on_d_is_0`, an offset and zero inflation are refused. | proposed | With `rr="x"` the slope is a ratio with squares in it, which the boxes do not bound. | open |
+| Groups of units that no window joins are refused for the line (not for the curve). | proposed | The share of a group is free, and the cumulative hazards are then no sums of steps of one convex set. | open |
+| Such a model has no confidence bounds: the bootstrap's are refused. | proposed | Each resample is refused as the data are, and a bound beside an open range would say that the line is settled. | done |
+| The warning of `Turnbull.fit` does not name `solve=True`. | delegated | The brief: without the option nothing changes. The guide names it. | open to the maintainer |
+
+### Every peak of a mixture (2 Jan 2027)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| `MixtureModel.fit(..., solve=True)` looks for every peak of the likelihood and lists them (`model.solution.compare()`). The default stays EM, with its answers unchanged. | maintainer (1 Jan 2027: #2565) | "I think the default should remain the em approach. Then yes, 'solve' should find all the peaks and present them" | done |
+| No limit on the shapes. | maintainer (1 Jan 2027) | "I don't like the idea that there were limits on the shapes." A climb is given up only where a component closes on one age, which is no peak. | done |
+| The fit is the highest *ordinary* peak: each component rests on `k + 1` failures or more, to the nearest whole number, failures at one known age counted once. The others are listed, also those that are higher. | proposed | A component on two failures close together makes the likelihood as high as one likes. `k + 1` is how many numbers a component has, and the count that the refusal of too little data uses already. It is no number chosen for this. | done |
+| `model.solution.pick(k)` gives the model at another of them. | proposed | Which split is right can depend on what the user knows of the failures. | done |
+| The number is said as "found, and there can be more", never as proven. | proposed | It is a search. The method of `docs/proofs/mixture_highest_peak.rst` could show that none is higher, and is not built. | open |
+| Families of one place and one spread climb at once, by their own formulas. Another family climbs one start at a time, from the groups at the peaks of a like family (Weibull and LogNormal, or Normal). | proposed | For a Gamma it found 7 peaks where blocks of the failures as starts had found 3. | done |
+| A bootstrap of such a fit climbs from the fit's own peak. | proposed | EM on a resample can end at another peak, and the interval would then be of another split. | done |
 
 ### A likelihood-ratio bound past a crossing that does not stand (2 Jan 2027)
 
 | Decision | By | Reason | Status |
 |---|---|---|---|
 | Where the profile a hair past a crossing is solved below the critical value, the walk goes on from there. Where it finds no crossing that the check after the search confirms, the side is as it was: open, with its warning. | delegated | A search can only overstate the profile, so the side does not end before the lower point. The release run found it on a processor without AVX-512, where the search of the other parameter stayed on a level part of the likelihood. | done |
+
+### A likelihood-ratio bound goes on from the point that the check finds (2 Jan 2027)
+
+| Decision | By | Reason | Status |
+|---|---|---|---|
+| Where the check after a function's search finds a point of the region past the bound, the search goes on from there, and the check is run again on what it comes to. It warns only where the last answer is not confirmed. This replaces "no change to what the search returns" (19 Dec 2026), which was for 0.34. | delegated (the maintainer asked for #2470 to be mended) | A `MusaOkumoto`'s upper bound was 5.54 for 6.89 with the point in hand that showed it short. A bound that is confirmed is the same to the last bit and costs nothing more. | done |
+| An end found on a face of the box is taken only after the searches from the estimate and from the tips of the two farthest walks (#2547). | delegated | A `GeneralizedGamma`'s lower bound on the median was 3.38 at a sigma next to 0, for 2.56, and the unit of time decided which; a `PromotionTime`'s upper bound on the survival was 0.9521 for 0.9541, which a walk's tip leads to. It costs up to three more searches where a face ends the region. | done |
+| Where the search at the estimate does not settle, the fit itself is the start. | delegated | The answer there is known. On a level likelihood the search used up its steps, and `nan` was given for the bounds of ages a rounding away from those that have them. What the search then comes to is checked as any other. | done |
+| Going on can also follow rounding past the end, and the check then confirms it. That is mended where the digits are lost, not by a rule in the search. | proposed | `BetaGeometric.log_sf` lost its digits along the Geometric limit, and the band's end on the survival was 0.04% past that limit. | done |

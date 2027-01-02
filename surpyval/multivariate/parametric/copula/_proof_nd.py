@@ -67,6 +67,7 @@ from ._proof import (
     Problem,
     Proof,
     Rows,
+    _by_its_numbers,
     _far_end,
     _Higher,
     _Stopped,
@@ -616,6 +617,14 @@ def covers(family: Any) -> bool:
     return type(family) is nd.ArchimedeanCopulaND
 
 
+def _by_numbers(dims: list, weights: Any) -> bool:
+    """Whether the likelihood of every counted row is that of its
+    probabilities, which is what is proven here, and not taken from its
+    margins' logs (``_rows_in_logs``)."""
+    counted = np.asarray(weights, dtype=float) > 0
+    return all(bool(_by_its_numbers(d)[counted].all()) for d in dims)
+
+
 def prove(
     family: Any,
     dims: list,
@@ -626,7 +635,7 @@ def prove(
 ) -> Proof:
     """As :func:`._proof.prove`, for the copula of three or more series, with
     ``times`` the work that a proof at a fit may take."""
-    if not np.isfinite(theta):
+    if not (np.isfinite(theta) and _by_numbers(dims, weights)):
         return Proof(theta, None)
     problem = ProblemND(family, dims, weights, times)
     if times <= 1:
@@ -720,6 +729,8 @@ def exists(family: Any, dims: list, weights: Any, theta: float) -> bool | None:
         return True  # (the likelihood is level)
     if power < 0 and not _powers.windowed(dims):
         return True
+    if not _by_numbers(dims, weights):
+        return None
     with np.errstate(all="ignore"):
         here, error = problem.value(theta)
         try:

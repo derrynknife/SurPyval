@@ -29,7 +29,8 @@ makes a peak with a steep part on the pair, and that can be the highest of all. 
 This page says which peak is the highest, not whether it is the one to use.
 
 SurPyval does not make this search yet. It climbs from a few starts, keeps the best peak that it
-finds, and calls the fit a "local maximum".
+finds, and calls the fit a "local maximum". With ``solve=True`` it climbs from some hundreds of starts
+and lists every peak that it reaches, as peaks that were found: it does not say that there are no more.
 
 The likelihood
 --------------

@@ -10,12 +10,13 @@ import warnings
 
 import numpy as np
 import pytest
-from scipy.optimize import brentq, minimize_scalar
+from scipy.optimize import brentq, minimize, minimize_scalar
 from scipy.stats import chi2
 
 import surpyval as sp
 from surpyval._likelihood_ratio import precision
 from surpyval._likelihood_ratio.engine import LikelihoodRatioSearches
+from surpyval.tests._helpers import no_warnings, quietly
 from surpyval.univariate.parametric.fitters.promotion_time_profile import (
     shape_profile,
 )
@@ -307,3 +308,58 @@ def test_an_end_does_not_depend_on_the_level_asked_first(monkeypatch):
     alone = {**ask([0.025]), **ask([0.005])}
     assert ask([0.025, 0.005]) == alone
     assert ask([0.005, 0.025]) == alone
+
+
+def test_a_survival_goes_on_to_the_members_with_a_ceiling():
+    """The fit of ``seven`` is all but a Weibull, and the members that reach
+    the upper end of the survival at 1 have a theta of about 7. The search
+    for it was held to the shapes up to 1.616, where a walk from the fit had
+    ended, and gave 0.9535 (#2507). No member whose survival is the end is
+    likelier than the level allows, and one is as likely."""
+    x, tl = (np.array(v) for v in SAMPLES["seven"])
+    model = sp.PromotionTime(sp.Weibull).fit(x, tl=tl)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        lower, upper = model.cb(1.0, on="sf", alpha_ci=0.1, method="lr")
+
+    def least(sf):
+        """The least deviance of the members with a survival of ``sf`` at 1:
+        their theta is that over the share that fails by then."""
+
+        def deviance(u):
+            z, beta = np.exp(u)
+            theta = np.log(sf) / np.expm1(-z)
+            since = -np.expm1(-z * (x**beta - tl**beta))
+            H = theta * np.exp(-z * tl**beta) * since
+            log_h = np.log(theta * z * beta) + (beta - 1) * np.log(x)
+            return 2 * (np.sum(H + z * x**beta - log_h) - model.neg_ll())
+
+        with np.errstate(all="ignore"):
+            return min(
+                minimize(deviance, [log_z, log_beta], method="Nelder-Mead").fun
+                for log_z in (-15.0, -6.0, -4.0, -2.0)
+                for log_beta in (-0.2, 0.5)
+            )
+
+    crit = chi2.ppf(0.9, 1)
+    assert least(upper) == pytest.approx(crit, abs=1e-3)
+    assert least(lower) == pytest.approx(crit, abs=1e-3)
+    assert least(upper + 2e-3) > crit
+    assert upper == pytest.approx(0.9541, abs=2e-4)
+
+
+@pytest.mark.parametrize("seed", [1, 2])
+def test_a_survivals_bounds_do_not_turn_on_the_last_digits(seed):
+    """Where the fit's theta has run off the likelihood is level about it, and
+    the bounds of ages a few roundings away were nan (the search at the
+    estimate, whose answer is known, ended at its limit of steps) or short,
+    0.9521 (the probes of the edges found the extreme next to a Weibull, and
+    the walks' own points, at a theta of 2.5, were not searched from)."""
+    x, tl = (np.array(v, dtype=float) for v in SAMPLES["seven"])
+    rng = np.random.default_rng(seed)
+    size = 10.0 ** rng.integers(-16, -11)
+    x = x * (1 + size * rng.normal(size=x.size))
+    tl = tl * (1 + size * rng.normal(size=x.size))
+    model = quietly(sp.PromotionTime(sp.Weibull).fit, x, tl=tl)
+    got = no_warnings(model.cb, 1.0, on="sf", alpha_ci=0.1, method="lr")
+    np.testing.assert_allclose(got, [0.50629257, 0.95411080], rtol=1e-7)

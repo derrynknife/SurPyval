@@ -313,7 +313,7 @@ class SharedFrailtyLifeBoundsMixin:
         if deviance == self._limit_deviance():
             some = False
         which = " in those groups" if some else ""
-        if lik.scaled:
+        if lik.scaled or (not some and self._limit_is_its_own()):
             how = (
                 "has no end",
                 f"the data do not rule out hazards of any size{which} (their "

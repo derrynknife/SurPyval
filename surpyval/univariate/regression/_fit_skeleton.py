@@ -103,6 +103,7 @@ from ._aliasing import (
     fit_columns,
     warn_aliased,
 )
+from ._along_the_shape import shape_to_follow, turns_of
 from ._baseline_profile import (
     filled_derivatives,
     profile_point,
@@ -1565,7 +1566,7 @@ def check_fixed_and_init(
 #: A negative log-likelihood above this has too few digits left for a search
 #: to see which way it falls (a unit's share of it changes in the sixth
 #: decimal place and later ones)
-_NO_WAY_DOWN = 1e10
+NO_WAY_DOWN = 1e10
 
 
 def finite_start(
@@ -1584,14 +1585,14 @@ def finite_start(
     coefficients of the opposite sign) falls back to the default start,
     with a warning; if that is non-finite too the fit cannot begin, and
     says so instead of returning a model that was never fitted. A start where
-    it is finite but past ``_NO_WAY_DOWN`` falls back the same way, if the
+    it is finite but past ``NO_WAY_DOWN`` falls back the same way, if the
     likelihood of the default start is higher.
     """
     start: npt.NDArray = np.asarray(init_t)
     with np.errstate(all="ignore"):
         here = float(fun(start))
         finite = np.isfinite(here)
-        if finite and (default_init_t is None or here < _NO_WAY_DOWN):
+        if finite and (default_init_t is None or here < NO_WAY_DOWN):
             return start
         if default_init_t is not None:
             alt = default_init_t()
@@ -4975,6 +4976,8 @@ class _Seen(NamedTuple):
     fun: Callable[[npt.NDArray], Any]
     #: One more start (all the parameters), or ``None``
     beside: "Callable[[], npt.NDArray | None]"
+    #: What :meth:`look` found from a place, by that place
+    looked: "dict[bytes, tuple[npt.NDArray, float] | None]"
 
     def highest(
         self,
@@ -5037,53 +5040,82 @@ class _Seen(NamedTuple):
             return None
         return higher
 
-    def elsewhere(self) -> "SearchVerdict | None":
-        """The answer of a search from ``beside``."""
+    def elsewhere(self, verdict: SearchVerdict) -> "SearchVerdict | None":
+        """The highest answer of the searches from ``beside`` and from the
+        :meth:`turns` that passes the checks."""
         start = self.beside()
-        if start is None:
-            return None
+        best = None
         with np.errstate(all="ignore"):
-            return self.searched(
-                np.asarray(self.transform(start), dtype=float)
-            )
+            starts = self.turns(verdict)
+            if start is not None:
+                there = np.asarray(self.transform(start), dtype=float)
+                starts = [there, *starts]
+            for one in starts:
+                found = self.searched(one)
+                if found.maximum in PASSED_CHECKS and (
+                    best is None or found.res.fun < best.res.fun
+                ):
+                    best = found
+        return best
+
+    def may_turn(self) -> bool:
+        """Whether the fit is one with a Gompertz on right-truncated data,
+        which can have a peak with a hazard that falls with age and another
+        with one that rises."""
+        reach = shape_to_follow(self.fitter.dist, self.data, self.fixed)
+        return reach is not None
+
+    def turns(self, verdict: SearchVerdict) -> "list[npt.NDArray]":
+        """Where the best likelihood at each shape of a Gompertz rises again
+        away from the peak of ``verdict`` (:mod:`._along_the_shape`)."""
+        reach = shape_to_follow(self.fitter.dist, self.data, self.fixed)
+        if reach is None:
+            return []
+        free = free_parameters(self.fitter, self.fixed, self.pmap)
+        at = free.index(self.fitter.dist.param_map["shape"])
+        peak = np.asarray(verdict.res.x, dtype=float)
+        return turns_of(self.fun, peak, at, *reach)
 
     def look(
         self, verdict: SearchVerdict
     ) -> "tuple[npt.NDArray, float] | None":
         """A point higher than the peak of ``verdict``
-        (:func:`_look_for_higher`)."""
-        return _look_for_higher(
-            self.fitter,
-            self.data,
-            verdict,
-            self.coefs,
-            self.logs,
-            self.natural,
-            self.elsewhere,
-        )
+        (:func:`_look_for_higher`), looked for once."""
+        at = np.asarray(verdict.res.x, dtype=float).tobytes()
+        if at not in self.looked:
+            self.looked[at] = _look_for_higher(
+                self.fitter,
+                self.data,
+                verdict,
+                self.coefs,
+                self.logs,
+                self.natural,
+                lambda: self.elsewhere(verdict),
+            )
+        return self.looked[at]
 
     def again(
         self, verdict: SearchVerdict
     ) -> "tuple[SearchVerdict, Peaks | None]":
         """The higher peak that a second look finds on truncated data shown
-        to have a best answer, with the two peaks; ``verdict`` itself and
-        ``None`` where the data are not such, or it finds none."""
+        to have a best answer, or that :meth:`may_turn`, with the two peaks;
+        ``verdict`` itself and ``None`` where the data are not such, or it
+        finds none."""
         given = self.data if self.centring is None else self.centring.raw
         if (
             verdict.gap is not None
             or verdict.maximum not in PASSED_CHECKS
             or not is_truncated(self.data, self.fitter.dist.support)
-            or not (
-                verdict.exists
-                or shown_to_exist(
-                    self.kind,
-                    self.fitter,
-                    given,
-                    self.natural(verdict.res.x),
-                    self.fixed,
-                )
-            )
         ):
+            return verdict, None
+        exists = verdict.exists or shown_to_exist(
+            self.kind,
+            self.fitter,
+            given,
+            self.natural(verdict.res.x),
+            self.fixed,
+        )
+        if not (exists or self.may_turn()):
             return verdict, None
         # The data have a best answer: a higher peak is nearer to it
         other = self.look(verdict)
@@ -5092,7 +5124,9 @@ class _Seen(NamedTuple):
             None, higher.res.fun, verdict.res.fun
         ):
             return verdict, None
-        return higher._replace(exists=True), self.peaks_of(higher, verdict)
+        if exists:
+            higher = higher._replace(exists=True)
+        return higher, self.peaks_of(higher, verdict)
 
     def peaks_of(self, *verdicts: SearchVerdict) -> Peaks:
         """The places of these ``verdicts``, the highest first. (They are of
@@ -5581,6 +5615,7 @@ def fit_log_linear(
             # (only of proportional odds has such a fit been seen to end at a
             # peak below its data)
             among_the_data if odds else lambda: None,
+            {},
         )
         peaks = left = None
         if log_linear and direct is None and (unlimited or inside_them):

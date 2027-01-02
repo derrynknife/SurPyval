@@ -303,3 +303,27 @@ def _up(size: float) -> str:
         return "0"
     power = np.floor(np.log10(size)) - 1
     return f"{np.ceil(size / 10**power) * 10**power:.2g}"
+
+
+def tell_the_range(model: Any, heuristic: str) -> None:
+    """Warn, of a probability plot through Turnbull's estimate asked for with
+    ``solve=True``, that the data do not settle its line; or keep that they
+    do. Nothing for any other fit."""
+    plotted = model.method == "MPP" and heuristic == "Turnbull"
+    if not (model._solve and plotted) or model.offset:
+        return
+    from .fitters.line_range import UNSETTLED, LineRange
+
+    found = model._line_range
+    if found is None:
+        names = model.dist.parameter_names
+        model._line_range = LineRange.one_line(names, model.params)
+        return
+    # (a resample leaves as much open, and each would be refused)
+    model._bootstrap_refusal = UNSETTLED
+    if not maximum_warnings_quiet():
+        warnings.warn(
+            found.warning(model.params),
+            UserWarning,
+            stacklevel=caller_stacklevel(),
+        )

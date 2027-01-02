@@ -111,9 +111,8 @@ def test_exact_is_listed_only_where_the_data_allow_it(dist, c):
         model = dist.fit(X, c=codes)
         with pytest.raises(ValueError) as e:
             model.param_cb(name, method="nonsense")
-        assert ("offers" in str(e.value)) and (
-            "'exact'; got" in str(e.value)
-        ) == listed
+        offered = str(e.value).partition("; got")[0]
+        assert ("offers" in str(e.value)) and ("'exact'" in offered) == listed
         assert _exact.data_allow(model) == listed
         if listed:
             assert np.isfinite(model.param_cb(name, method="exact")).all()

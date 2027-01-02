@@ -419,9 +419,16 @@ class BetaGeometric_(OptimisedFitMixin, DiscreteParametricFitter):
         # ln R(k) = ln B(a, b + k) - ln B(a, b)
         #         = [ln G(b + a) - ln G(b)] - [ln G(b + k + a) - ln G(b + k)],
         # each bracket taken by ``log_gamma_ratio``, which keeps its digits
-        # at a large k where the four gammaln did not (#449).
+        # at a large k where the four gammaln did not (#449). Both are of
+        # the size of a log(b + k), and their rounding is of that size too:
+        # at a = 2.9e16, b = 7.1e16 and k = 96 they left 0 for -32.9. Where
+        # k is below a the same four are paired the other way,
+        #   [ln G(b + k) - ln G(b)] - [ln G(a + b + k) - ln G(a + b)],
+        # which are of the size of k log(a + b).
         safe_x = np.where(x < 0.0, 0.0, x)
-        out = log_gamma_ratio(b, a) - log_gamma_ratio(b + safe_x, a)
+        few = safe_x < a
+        small, large = np.where(few, safe_x, a), np.where(few, a, safe_x)
+        out = log_gamma_ratio(b, small) - log_gamma_ratio(b + large, small)
         if isinstance(a, ArrayBox) or isinstance(b, ArrayBox):
             return out
         # At a small whole k the two ratios cancel to the size of log R

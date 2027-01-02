@@ -442,7 +442,8 @@ def missing(
                 break
             at = np.array([middle])
             slope = slopes_over(side, at, at).slope
-            if slope.lo[0] + slope.hi[0] > 0:
+            # (the middle of its range, which can be all numbers)
+            if slope.hi[0] > -slope.lo[0]:
                 low = middle
             else:
                 high = middle

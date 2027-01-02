@@ -737,9 +737,9 @@ class Uniform_(OptimisedFitMixin, ParametricFitter):
 
         This is the one place that says when that holds: every time exact,
         no truncation, both ends estimated, no extra parameter or hazard
-        ratio, and a finite ``reach`` (a level within rounding of 1 has an
-        infinite ``crit``). Counts only add to ``n``; a fit with sampling
-        weights has no likelihood-ratio bound to ask for."""
+        ratio, and a finite ``reach`` (a level that leaves a chance of 0 in
+        numbers has an infinite ``crit``). Counts only add to ``n``; a fit
+        with sampling weights has no likelihood-ratio bound to ask for."""
         data = model.surv_data
         x = np.asarray(data.x, dtype=float)
         if (

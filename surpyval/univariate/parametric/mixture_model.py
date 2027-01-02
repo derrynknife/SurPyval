@@ -61,6 +61,7 @@ from surpyval.utils.rng import as_generator
 from surpyval.utils.rows_as_read import rows_as_read
 from surpyval.utils.shapes import keeps_query_shape
 from surpyval.utils.silent_rows import silent_rows
+from surpyval.utils.solution import HasOptima, OptimaCount, Optimum
 from surpyval.utils.surpyval_data import SurpyvalData, accepts_surpyval_data
 from surpyval.utils.units import axis_label, normalise_unit, takes_unit
 from surpyval.utils.validation import (
@@ -77,7 +78,7 @@ from surpyval.utils.validation import (
 from surpyval.utils.wald_maximum import wald_needs_a_maximum
 from surpyval.utils.warnings import caller_stacklevel, ignoring_warnings
 
-from . import _mixture_bounds, _mixture_starts
+from . import _mixture_bounds, _mixture_optima, _mixture_starts
 from ._mixture_proof import prove_mixture
 from ._residual_means import ResidualMeansMixin
 from ._since_entry import (
@@ -168,11 +169,14 @@ class _FitMethod:
             m: int = 2,
             em: str = "plain",
             hr: float | None = None,
+            solve: bool = False,
         ) -> Any:
             if isinstance(x, objtype):
                 # ``MixtureModel.fit(model, x, ...)``: the unbound call of
                 # the instance method, which worked before #482.
-                return func(x, c, n, t, tl, tr, xl, xr, em=em, hr=hr)
+                return func(
+                    x, c, n, t, tl, tr, xl, xr, em=em, hr=hr, solve=solve
+                )
             if dist is None:
                 raise ValueError(
                     "MixtureModel.fit needs `dist`, the distribution of "
@@ -192,6 +196,7 @@ class _FitMethod:
                 xr,
                 em=em,
                 hr=hr,
+                solve=solve,
             )
 
         # Keep the docstring but show this signature (with ``dist`` and
@@ -236,6 +241,7 @@ class MixtureModel(
     ParameterBoundsMixin,
     InformationCriteriaMixin,
     UnivariateDataFrameMixin,
+    HasOptima,
     SerialisableMixin,
     Distribution,
 ):
@@ -436,6 +442,8 @@ class MixtureModel(
         ic_n = self._ic_sample_size_or_none()
         if ic_n is not None:
             out["ic_n"] = ic_n
+        if self._n_optima is not None:
+            out.update(self._optima_to_save())
         # The covariance of the search coordinates, so the restored
         # model's standard errors and Wald bounds are the fitted model's
         try:
@@ -475,6 +483,17 @@ class MixtureModel(
         if "_neg_ll" in model_dict:
             out._neg_ll = float(model_dict["_neg_ll"])
         out._ic_n = cls._restored_ic_n(model_dict)
+        out._restore_optima(model_dict)
+        out._fewest = float(model_dict.get("fewest_failures", onp.inf))
+        out._other_peaks = tuple(
+            _mixture_optima.MixturePeak(
+                onp.array(peak["w"], dtype=float),
+                onp.array(peak["params"], dtype=float),
+                float(peak["below"]),
+                float(peak["fewest_failures"]),
+            )
+            for peak in model_dict.get("other_peaks", ())
+        )
         if "theta_covariance" in model_dict:
             out._theta_cov = np.array(
                 model_dict["theta_covariance"], dtype=float
@@ -711,6 +730,16 @@ class MixtureModel(
             out._theta_cov = theta_cov * onp.outer(jac, jac)
         out._em_method = self._em_method
         out._exact_m_step = self._exact_m_step
+        out._solved = self._solved
+        out._optima_of = onp.array(out.params)
+        out._other_peaks = tuple(
+            peak._replace(
+                params=onp.array(
+                    [moved(row, roles, d)[0] for row in peak.params]
+                )
+            )
+            for peak in self._other_peaks
+        )
         out.unit = new_unit
         data = self.data
         if data is not None:
@@ -806,8 +835,11 @@ class MixtureModel(
             # Truncated data is fitted by direct maximisation, not EM; a
             # model restored by ``from_dict`` does not know how it was fit.
             fitted_by = {True: "MLE", False: "EM", None: "-"}[
-                getattr(self, "_truncated", None)
+                self._solved or getattr(self, "_truncated", None)
             ]
+            peaks = ""
+            if self._n_optima is not None:
+                peaks = f"\nPeaks               : {self._peaks_in_print()}"
             out = (
                 "Parametric Mixture SurPyval Model"
                 "\n================================="
@@ -816,6 +848,7 @@ class MixtureModel(
                 f"\nFitted by           : {fitted_by}"
                 f"{_NO_HIGHEST_POINT if self._no_highest_point else ''}"
                 f"{maximum_line(self)}"
+                f"{peaks}"
                 f"{self._data_repr()}"
                 f"\nWeights             : \n\t{weight_string}"
                 f"\nParameters          :\n{param_string}"
@@ -1669,6 +1702,7 @@ class MixtureModel(
         *,
         em: str = "plain",
         hr: float | None = None,
+        solve: bool = False,
     ) -> Any:
         """
         Fit the mixture to data.
@@ -1745,6 +1779,28 @@ class MixtureModel(
             Refused unless 1 (keyword only): a mixture does not carry a
             hazard ratio. To fit data with a known one, fit a single
             distribution, ``Dist.fit(..., hr=hr)``.
+        solve : bool, optional
+            Whether to look for every peak of the likelihood (keyword only).
+            A mixture's likelihood has several, as a rule, and the usual fit
+            ends at one of them. With ``solve=True`` the search climbs from
+            many starts, and ``model.solution.compare()`` lists every peak
+            that it found, with how likely the data are at each. They are
+            those that were found: nothing shows that there are no more.
+
+            The fit is then the highest *ordinary* peak: one each of whose
+            components rests on as many failures, or more, as it has numbers
+            of its own, its parameters and its weight (three for a Weibull).
+            A component that closes on two failures which happen to be close
+            together makes a narrow peak, often the highest of all, that says
+            nothing of the units still to come. Such peaks are listed with the
+            others, and ``model.solution.pick(k)`` gives the model at any of
+            them. Failures at the same known age count as one here.
+
+            For a Weibull, Gumbel, GumbelLEV, Normal, LogNormal, Logistic or
+            LogLogistic all starts climb at once, and two components take
+            about a second or less. For another distribution each start is
+            fitted by itself, and there are fewer of them. A bootstrap refits
+            from the fit's own peak.
 
         Returns
         -------
@@ -1757,7 +1813,8 @@ class MixtureModel(
         UserWarning
             "No finite maximum" when a component has collapsed onto a
             point mass (every row it explains is consistent with one time),
-            where a mixture's likelihood grows without bound.
+            where a mixture's likelihood grows without bound. With
+            ``solve=True``, where no peak that was found is an ordinary one.
 
         Examples
         --------
@@ -1782,6 +1839,18 @@ class MixtureModel(
         Parameters          :
              alpha: [ 6.32508961 17.37701969]
               beta: [ 1.83105154 12.01392721]
+
+        Every peak that a search finds, side by side. Three of them have a
+        component on two failures that are close together:
+
+        >>> x = [11, 12, 14, 15, 19, 70, 73, 96, 136, 166, 182, 187, 195]
+        >>> wmm = surv.MixtureModel.fit(x, dist=surv.Weibull, m=2, solve=True)
+        >>> table = wmm.solution.compare(at=100).astype(float).round(2)
+        >>> table.loc[["below_best", "fewest_failures", "sf(100)"]]
+        optimum           fit     2     3     4     5     6
+        below_best       0.00  1.82  3.33  5.01  5.02  6.50
+        fewest_failures  4.99  3.94  3.76  1.86  1.88  1.61
+        sf(100)          0.49  0.43  0.39  0.37  0.37  0.30
         """
 
         _refuse_hr(hr)
@@ -1797,16 +1866,11 @@ class MixtureModel(
         self._em_method = em
         # A refit in place: the criteria are recomputed from the new fit
         self._ic_n = None
+        self._solved = bool(solve)
+        self._other_peaks, self._n_optima = (), None
         self._no_highest_point = False
         self.maximum, self.maximum_gap = "unknown", None
-        for name in (
-            "_aic",
-            "_aic_c",
-            "_bic",
-            "_theta_cov",
-            "_lr_search",
-            "_refit_bounds",
-        ):
+        for name in _mixture_optima.FOUND_SINCE:
             self.__dict__.pop(name, None)
         self._truncated = bool(np.isfinite(data.t).any())
         self._resp = np.ones(shape=(self.m, len(self.data.x))) / self.m
@@ -1831,6 +1895,8 @@ class MixtureModel(
                 # would stop the model being pickled)
                 for name in _FIT_CACHES:
                     self.__dict__.pop(name, None)
+        if solve:
+            unverified = _mixture_optima.solve(self, unverified)
         # One warning: a component collapsed onto a point mass has no
         # finite maximum, which is also why its search was not verified.
         # Nor is a fit verified where a component's parameter is not
@@ -1856,7 +1922,74 @@ class MixtureModel(
             )
             self._warn_if_barely_determined()
         self._warn_if_unexplained_rows()
+        if solve:
+            _mixture_optima.settle(self)
         return self
+
+    # -- the peaks of the likelihood (``model.solution``) --------------------
+
+    #: Whether the fit looked for every peak, those that it is not at, and the
+    #: failures in its own component with the fewest
+    _solved: bool = False
+    _other_peaks: tuple = ()
+    _fewest: float = onp.inf
+
+    def _known_optima(self) -> OptimaCount:
+        if self._n_optima is None:
+            return OptimaCount(
+                None,
+                "not known",
+                "the fit looks for others with solve=True",
+            )
+        why = "a search found them, and it can miss one"
+        return OptimaCount(self._n_optima, "at least", why)
+
+    def _optima_in_words(self) -> str:
+        return _mixture_optima.in_words(self)
+
+    def _peaks_in_print(self) -> str:
+        gap = "\n" + " " * 22
+        return (
+            self._optima_in_words().replace(", ", "," + gap)
+            + f",{gap}listed by solution.compare()"
+        )
+
+    def _weights_of_parts(self) -> npt.NDArray:
+        return onp.array(self.w, dtype=float)
+
+    def _other_optima(self) -> list[Optimum]:
+        return [
+            Optimum(peak.params, peak.below, 0.0, peak.w)
+            for peak in self._other_peaks
+        ]
+
+    def _others_to_save(self) -> dict:
+        if self._n_optima is None:
+            return {}
+        return {
+            "fewest_failures": float(self._fewest),
+            "other_peaks": [
+                {
+                    "w": onp.asarray(peak.w).tolist(),
+                    "params": onp.asarray(peak.params).tolist(),
+                    "below": float(peak.below),
+                    "fewest_failures": float(peak.fewest),
+                }
+                for peak in self._other_peaks
+            ],
+        }
+
+    def _compare_optima(self, at: npt.ArrayLike | None) -> Any:
+        if self._n_optima is None:
+            self._fewest = (
+                onp.nan
+                if self.data is None
+                else _mixture_optima._fewest(self, self.w, self.params)
+            )
+        return _mixture_optima.compared(self, at)
+
+    def _pick_optimum(self, k: int) -> MixtureModel:
+        return _mixture_optima.picked(self, k)
 
     def _is_proven(self) -> bool:
         """Whether the fit is proven to be the most likely of all mixtures of

@@ -1,6 +1,163 @@
 Changelog
 =========
 
+v0.38 (unreleased)
+------------------
+
+**New.**
+
+- **Every peak of a mixture: MixtureModel.fit(..., solve=True).** A mixture's likelihood has
+  several peaks, and the usual fit, which stays as it was, ends at one of them. With
+  ``solve=True`` the search climbs from many starts and ``model.solution.compare()`` lists every
+  peak that it found, with its parameters, its likelihood beside the fit's, and the number of
+  failures that its smallest component rests on. The fit is the highest peak each of whose
+  components rests on as many failures as it has numbers of its own, three for a Weibull: a
+  higher one that closes on two failures close together is listed, and not taken.
+  ``model.solution.pick(k)`` gives the model at any of them. There is no limit on the shapes, and
+  nothing is said of peaks that were not found. Two components of a Weibull, Gumbel, GumbelLEV,
+  Normal, LogNormal, Logistic or LogLogistic take about a second or less, with any censoring and
+  truncation; another distribution takes some seconds. See :doc:`univariate/mixture`.
+- ``model.solution.bounds(on, at=, alpha_ci=)`` lists **every range of values that a
+  likelihood-ratio test keeps** for a ``Weibull`` on truncated data. The likelihood can
+  have more than one peak there, and the values that the data do not rule out can then
+  be in several ranges, with rejected ones between them. ``cb``, ``quantile_cb`` and
+  ``param_cb`` give the range round the fit and warn that there is another; the warning
+  now names this table. It has a row for each range, with the peaks whose value is in
+  it and whether its ends, and all between them, were checked:
+  ``model.solution.bounds("sf", at=100)``. The peaks are counted
+  (``solve=True`` does that at the fit), and a range that holds no
+  peak is found too. :doc:`/proofs/every_range` has the theorems, worked out and not
+  checked by Lean.
+- **A bound that holds at least its level, for a Weibull**: ``method="guaranteed"`` on ``cb``
+  (``sf``, ``ff`` and ``Hf``), ``quantile_cb`` and ``param_cb``. A 95% bound of this kind holds the
+  true value with a chance of 95% or more with any number of units, where a likelihood-ratio bound
+  holds it with about that chance, and with five failures with about 89%. It is about twice as
+  wide from 20 units on, and wider than that for the quantiles of fewer. It takes failures at
+  known ages, units still running, found failed or failed between two ages; not
+  with truncated data, an offset or a fixed parameter yet. Not for a test that is stopped at a
+  failure, for which there is ``method="exact"``. The proof is in :doc:`/proofs/guaranteed_bounds`,
+  and how to use it in :doc:`Parametric SurPyval Modelling`.
+- **How far the best Turnbull curves lie apart: Turnbull.fit(..., solve=True).** Truncated
+  data can have many curves that are all the most likely; the fit then warns, and gives one.
+  With ``solve=True`` the model also holds the lowest and the highest survival at each age
+  among all of them: ``model.sf_range(x)``, and ``model.solution.range()`` as a table with what
+  is known of each end. It is saved with the model. Where there is one best curve the range has
+  no width, and the model says so. It is refused, with the reason, where the range is not known:
+  for units with late entry and right truncation together of which some are censored, mostly. The
+  argument is in Theorems 44 to 46 of :doc:`proofs/nonparametric`, which Lean has not checked.
+  Without the option nothing changes.
+- **How far the lines of a probability plot reach: how="MPP", heuristic="Turnbull", solve=True.**
+  Where many curves are the most likely the plot refuses, as before, and the refusal now names
+  this option. With it ``model.solution.range()`` gives the lowest and the highest of each
+  parameter over the lines through all of these curves, for a Weibull, Normal, LogNormal,
+  Logistic, LogLogistic, Gumbel and GumbelLEV. An end can be infinite, and a warning says which
+  age is behind that. The model's own parameters are of one of these lines, chosen by a rule that
+  depends on the data alone. Such a model has no confidence bounds. The argument is in Theorems
+  47 to 49 of :doc:`proofs/nonparametric`, which Lean has not checked. On other data
+  ``solve=True`` gives the same line as before, and a range without width.
+
+**Faster.**
+
+- **Likelihood-ratio bounds of a** ``Weibull`` **on truncated data** (``tl=``, ``tr=``),
+  on ``alpha``, ``beta``, ``sf``, ``ff``, ``Hf`` and quantiles, are given without a search
+  where they can be shown to be the bound, with any censoring and any windows. In a trial
+  on 408 random samples 5,660 of 5,712 such ends were given directly, and a separate
+  calculation found none of them wrong. Beside the search, on 340 of the samples, they
+  were the same to 1e-7 of their distance from the estimate wherever there is an end. One
+  bound on ``sf`` with 50 units and one late entry takes about 0.05 s, where the search
+  took 1.2 s or more. A side that the data leave open is now 0 or infinity, where the
+  search could give a tiny or a huge number. Left to the searches as before: ``hf``,
+  ``df`` and the means, an offset, a limited share, zeros, a parameter held, weights, and
+  whatever was not shown. The theorems are in :doc:`/proofs/truncated_bounds`, worked out
+  and not checked by Lean.
+
+**Fixed.**
+
+- The likelihood-ratio bound on ``alpha`` was 0 or infinity for a ``Weibull`` on truncated
+  data that one age of failure explains, where the data do say more. With shapes as high as
+  one likes every failure is at that age, and ``alpha`` comes to it and no further: the bound
+  is now that age (Theorem 5 of :doc:`/proofs/every_range`).
+- A likelihood-ratio bound on ``alpha``, a survival or a quantile of a ``Weibull`` on
+  truncated data could be too narrow, without a warning, where shapes next to 0 fit nearly as
+  well as the best: such members can have any ``alpha``. An example had 399 to 418 where no
+  ``alpha`` is ruled out. The bound now has their values too.
+- ``model.solution.count_optima()`` listed the same optimum once more each time it was asked,
+  for the few data on which the count cannot be settled.
+- ``AcceleratedLife`` with a ``Weibull`` or a ``Gamma`` refused some tests that 0.35 fitted, with
+  "The log-likelihood is not finite at the initial parameter values": those with a stress level
+  whose own shape is huge, such as one failure at 1784.7 and 19 units still running at 1785.7.
+  The fit starts from the mean of the levels' shapes, and one of 1819 carried it off. It now
+  starts from the shape of another level, or of all the data, where that mean is no start.
+- ``Uniform.fit(..., how="MPS")`` on truncated data could stop at ends that are not the best:
+  for one sample at (1, 7) with a log product of spacings of -26.34, where (1.083, 6.917)
+  has -24.98. The ends are now found directly, from every peak of the product. Where many
+  Uniforms have the same highest product the fit gives the narrowest and a warning says so,
+  and where the product keeps rising towards a limit the warning names the limit.
+- ``PH``, ``AFT``, ``PO`` and ``AH`` with a ``Gompertz`` baseline on right-truncated data
+  could stop at the lower of two peaks, one with a hazard that falls with age and one with a
+  hazard that rises. The fit now follows the likelihood along the shape, or for ``AH`` starts
+  again from the edges of the model, and gives the higher of the peaks it finds. An example
+  had a log-likelihood of -23.84 and now has -23.13. These fits take about twice as long.
+- ``AH`` on right-truncated data could give a hazard below 0 before a window ended, so that a
+  chance to fail came to almost 0 and the likelihood had no upper limit: the log-likelihood of
+  one fit to eight ages was 114. The hazard is now kept at 0 or more as each window ends, and
+  the fit says where that decided the answer.
+- Likelihood-ratio bounds that stopped short of their end, or gave none:
+
+  - A count of a ``MusaOkumoto`` or another growth model, where two searches that agreed had
+    both stopped early: one upper bound was 9.02 and is 9.63.
+  - A parameter of a repair or renewal model where the best repair effect jumps from one end
+    of its range to the other on the way: one lower bound on ``alpha`` was 8.43 and is 6.26.
+  - A ``PromotionTime`` whose fit has no ceiling, where members with one reach further: one
+    upper bound on the survival was 0.9535 and is 0.9541. These bounds take longer.
+    Ages a rounding away from those could give 0.9521, or ``nan`` with a warning that no bound
+    was found.
+  - ``CompetingRisksFrailty`` with late entry and a ``LogNormal``, ``LogLogistic`` or ``Gamma``
+    baseline: an end was given as infinite, with a warning that it was not shown, as multiples
+    of the hazards fit nearly as well. Those multiples are not of the family. The family's own
+    hazards without bound are now worked out: the bound is given where they are ruled out, and
+    where they are not the warning says that it has no end. Where covariates can multiply the
+    hazards of a group by themselves it is as before.
+  - A model of three or more parameters whose region has two ends on one side, one of them at
+    the edge of a parameter's range. Which was found could depend on the unit of time: one lower
+    bound on the median of a ``GeneralizedGamma`` with late entry was 3.38 with the ages in
+    thousandths, and is 2.56 in every unit.
+  - A model whose likelihood is level about the fit, as where a parameter has run off: the
+    search's first step, at the fit itself, could end before it settled, and ``nan`` was given.
+  - ``GeneralizedF``, where a parameter's end is a limit that no member reaches: one upper bound
+    on ``mu`` was infinite in 0.37, for 1.90, and takes a minute, where it took four.
+
+  A bound whose check after the search found a point further out came back as it was, with a
+  warning that it is not confirmed. The search now goes on from that point, and warns only where
+  the check does not confirm what it comes to.
+- ``BetaGeometric`` above 64 cycles lost the digits of its survival where ``a`` and ``b`` are very
+  large, as they are along its Geometric limit: ``sf(96, 2.9e16, 7.1e16)`` was 1, and is 5.3e-15.
+  The far end of a likelihood-ratio band could be off in its fourth digit.
+- ``ParametricCompetingRisks`` and ``ParametricCompetingRisksRegression`` with a failure found
+  in a window could give it no chance, or a far too small one, where another cause strikes most
+  units soon after the window starts, or where the failure's own cause is one that seldom comes
+  so early. Such a row without covariates had a log-likelihood of ``-inf`` where -13.79 is right,
+  and with covariates -4,382.9. Only parameters at which one cause comes long before another are
+  affected: in a trial one window in 1,900 without covariates, and with them one in 86 by more
+  than 0.001. Of 3,600 of the hardest windows none is now off by more than 1e-10.
+- ``ParametricCompetingRisks.fit_bayes`` gave such a row too high a chance where the shapes of
+  several causes are below about 0.005, by up to a half in its log.
+- Copulas of three or more series: a row with a truncation window, or an interval, that holds
+  next to none of a margin had a wrong likelihood. Four units on trial from 40 to 50, with
+  exponential lives of mean 1, could be refused as "perfectly concordant". Such rows are now
+  worked out in logs, as those of two series are, by sums that agree with arithmetic of 1,500
+  digits to 2e-10 for ``Clayton``, ``Frank``, ``Gumbel`` and ``Joe``, and with a separate
+  integral to 2e-8 for ``Gaussian`` and ``StudentT``. A row that is still not known is named in
+  a warning.
+- ``StudentT`` copula of three or more series with a ``nu`` of about 0.05 or less: its chances,
+  and the likelihood of data that entered late, were wrong, as the quantiles of a t leave the
+  range of a float there. At ``nu = 0.005`` the chance that three series all fail by their
+  quantiles 0.001, 0.4 and 0.45 was 0.041, which cannot be above 0.001. Before SciPy 1.17 a value
+  far in a tail was wrong at ``nu`` near 0.1 too.
+- Likelihood-ratio bounds at levels very near 1 lost digits, as the level was rounded, and were
+  infinite where it rounded to 1. The lower bound on ``a`` of a ``Uniform`` fitted to 12
+  failures was -77.34 at ``alpha_ci=1e-15`` and ``-inf`` at 1e-17; they are -78.08 and -117.75.
+
 v0.37 (2 January 2027)
 ----------------------
 

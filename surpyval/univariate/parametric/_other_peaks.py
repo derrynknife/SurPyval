@@ -241,6 +241,14 @@ def warn_of_a_near_one(
     )
 
 
+def _where_the_others_are(model: Any) -> str:
+    from ._bound_ranges import can_be_listed
+
+    if getattr(model, "_bound_ranges", None) and can_be_listed(model):
+        return "model.solution.bounds() lists every piece."
+    return "Take the values about the other peak as possible too."
+
+
 def warn_if_left_out(
     model: Any,
     bounds: npt.ArrayLike,
@@ -299,8 +307,8 @@ def warn_if_left_out(
             f"{in_words(names, at(peak))}, with a "
             f"log-likelihood {peak.below:.3g} below the fit's, where {what} "
             f"is {there[i]:.4g}. The values that the test keeps are in more "
-            "than one piece, and the bound is the piece around the fit. Take "
-            "the values about the other peak as possible too.",
+            "than one piece, and the bound is the piece around the fit. "
+            f"{_where_the_others_are(model)}",
             UserWarning,
             stacklevel=caller_stacklevel(),
         )
