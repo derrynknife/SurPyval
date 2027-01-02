@@ -580,6 +580,118 @@ def test_a_count_that_is_not_ended_is_made_once():
     assert len(model.solution.optima) == listed
 
 
+def far_window(end):
+    """Two peaks, the other (``beta`` 89) where ``H`` at the end of a window,
+    ``(end / 113) ** 89``, can be past the largest number."""
+    return dict(
+        x=[
+            [112.81, 112.81],
+            [110.94, 112.81],
+            [92.78, 92.78],
+            [112.81, 112.81],
+            [112.81, 112.81],
+            [110.94, 110.94],
+            [110.94, 110.94],
+        ],
+        c=[1, 2, 1, 1, -1, 1, -1],
+        n=[60, 25, 25, 10, 25, 1, 1],
+        tl=[110.94, 92.78, 0, 0, 0, 92.78, 0],
+        tr=[116.74, 116.74, end, end, 116.74, end, end],
+    )
+
+
+@pytest.mark.parametrize("on, at", [("beta", None), ("alpha", None)])
+def test_a_peak_whose_hazard_is_past_the_largest_number(on, at):
+    # (4e5 is an age that no unit could have come to: the window is as good
+    # as open)
+    each = []
+    for end in (4e5, inf):
+        model = fit(**far_window(end))
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            each.append(model.solution.bounds(on, at, alpha_ci=0.2))
+    far, none = each
+    assert list(far["optima"]) == ["fit", "2"]
+    assert far["checked"].all()
+    ends = ["lower", "upper"]
+    assert np.allclose(far[ends], none[ends], rtol=1e-6)
+
+
+def test_a_log_likelihood_past_the_largest_number():
+    b, alpha, seen = 89.3, 113.42, []
+    at = _truncated_floor._column(np.zeros(1))
+    for end in (4e5, inf):
+        data = _truncated_floor.data_of(fit(**far_window(end)).surv_data)
+        phi = -b * np.log(alpha / data.unit)
+        look = _truncated_edge.Likelihood(data).at(b, phi)
+        line = _truncated_floor.Line(data, 0.0, b, 0.0, phi, 1.0)
+        assert np.any(line._parts(at)[1].hi == inf) == (end < inf)
+        held = line.value(at)
+        assert held.lo[0] - 1e-9 <= look.value <= held.hi[0] + 1e-9
+        assert held.hi[0] - held.lo[0] < 1e-8
+        assert np.all(np.isfinite(look.slope))
+        seen.append(look)
+    assert seen[0].value == pytest.approx(seen[1].value, abs=1e-9)
+    assert np.allclose(seen[0].second, seen[1].second, rtol=1e-9)
+
+
+def test_a_peak_whose_height_is_not_known_is_said(monkeypatch):
+    model = fit(**far_window(inf))
+    at = _truncated_edge.Likelihood.at
+
+    def lost(self, b, phi):
+        seen = at(self, b, phi)
+        # (at the other peak itself)
+        here = b == float(model._other_peaks[0].params[1])
+        return seen._replace(value=-inf) if here else seen
+
+    monkeypatch.setattr(_truncated_edge.Likelihood, "at", lost)
+    with pytest.warns(UserWarning, match="not shown that every range"):
+        model.solution.bounds("beta", alpha_ci=0.2)
+
+
+#: The best is at beta = 7.07, and the members next to beta = 0, whose alpha
+#: is anything, fit nearly as well
+ANY_ALPHA = dict(
+    x=[405.3, 205.3, 201, 435.6],
+    c=[1, -1, -1, -1],
+    n=[132, 26, 3, 130],
+    tl=[201, 201.3, 0, 0],
+    tr=[435.3, 635.6, 635.6, 635.6],
+)
+
+
+def test_a_bound_has_the_values_of_members_next_to_a_limit():
+    model = fit(**ANY_ALPHA)
+
+    def loss(alpha, beta):
+        def H(t):
+            return (np.asarray(t, dtype=float) / alpha) ** beta
+
+        def between(a, z):
+            return -H(a) + np.log(-np.expm1(-(H(z) - H(a))))
+
+        low, high = [405.3, 201.3, 0, 0], [435.3, 205.3, 201, 435.6]
+        x = ANY_ALPHA
+        each = between(low, high) - between(x["tl"], x["tr"])
+        return -2 * np.sum(np.array(x["n"]) * each)
+
+    # (by hand: these fit too well to be ruled out)
+    best = loss(*model.params)
+    for alpha in (1.0, 300.0, 1e4):
+        assert loss(alpha, 1e-6) - best < 2 < chi2.ppf(0.95, 1)
+    for ends in (
+        model.param_cb("alpha", method="lr"),
+        model.solution.bounds("alpha")[["lower", "upper"]].to_numpy()[0],
+    ):
+        assert list(ends) == [0, inf]
+    # beta itself is in two pieces, and the bound is the one round the fit
+    table = model.solution.bounds("beta")
+    assert list(table["optima"]) == ["fit", "none"]
+    own = model.param_cb("beta", method="lr")
+    assert np.allclose(own, table[["lower", "upper"]].to_numpy()[0])
+
+
 def test_a_saved_model_lists_them_too(several):
     back = sp.from_dict(several.to_dict(with_data=True))
     with warnings.catch_warnings():

@@ -74,8 +74,9 @@ class EveryRange:
         for k, (place, height) in enumerate(zip(self.places, self.heights)):
             if height > level + near:
                 starts.append(place)
-            elif height > level - near:
-                # (a range of next to no width, or none)
+            elif height > level - near or not np.isfinite(height):
+                # (a range of next to no width, or none; or a peak whose
+                # height is not known here)
                 told = False
         starts += [n for n in map(edge.near, edge.arcs) if n is not None]
         found: list[tuple[Any, float, Range]] = []

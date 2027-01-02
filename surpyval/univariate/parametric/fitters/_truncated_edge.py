@@ -35,16 +35,21 @@ class Look(NamedTuple):
     second: Array
 
 
-def parts_of_j(v: Array) -> tuple[Array, Array, Array]:
+def parts_of_j(
+    v: Array, log_v: Array | None = None
+) -> tuple[Array, Array, Array]:
     """``log((1 - e^-v) / v)``, ``v`` times its slope, and ``v^2`` times its
-    second slope."""
-    near = v < 1e-2
-    small, large = np.where(near, v, 0.0), np.where(near, 1.0, v)
+    second slope. Where ``v`` is past the largest number, from its log."""
+    near, past = v < 1e-2, v == np.inf
+    small, large = np.where(near, v, 0.0), np.where(near | past, 1.0, v)
     gone = -np.expm1(-large)
-    share = large * np.exp(-large) / gone
+    share = np.where(past, 0.0, large * np.exp(-large) / gone)
+    log = np.log(gone / large)
+    if log_v is not None:
+        log = np.where(past, -log_v, log)
     s = small
     return (
-        np.where(near, -s / 2 + s**2 / 24 - s**4 / 2880, np.log(gone / large)),
+        np.where(near, -s / 2 + s**2 / 24 - s**4 / 2880, log),
         np.where(near, -s / 2 + s**2 / 12 - s**4 / 720, share - 1.0),
         np.where(near, s**2 / 12 - s**4 / 240, 1.0 - share * large / gone),
     )
@@ -70,7 +75,14 @@ class Likelihood:
         d, y = self.data, self.y
         if not (b > 0 and np.isfinite(b) and np.isfinite(phi)):
             return Look(-np.inf, np.zeros(2), np.zeros((2, 2)))
-        h = d.of_H * np.exp(phi + b * y)
+        with np.errstate(over="ignore", invalid="ignore"):
+            # (no unit needs H at an age with no share of it, so it may be
+            # past the largest number)
+            h = np.where(d.of_H != 0, d.of_H * np.exp(phi + b * y), 0.0)
+            return self._seen(b, phi, h)
+
+    def _seen(self, b: float, phi: float, h: Array) -> Look:
+        d, y = self.data, self.y
         value = d.of_log * np.log(b) + self.n_z * phi + self.z_y * b
         value = value + self.rest + np.sum(h)
         # (each sum by numpy: a product of matrices is slow where other work
@@ -83,8 +95,10 @@ class Likelihood:
             far = np.where(self.after, v, 1.0)
             gone = np.where(self.after, -np.expm1(-far), 1.0)
             over = np.where(self.after, self.w * np.exp(-far) / gone, 0.0)
-            H_q = np.exp(phi + b * self.y_q)
-            value_D, one, two = parts_of_j(H_q * gone)
+            log_q = phi + b * self.y_q
+            value_D, one, two = parts_of_j(
+                np.exp(log_q) * gone, log_q + np.log(gone)
+            )
             value_v, one_v, two_v = parts_of_j(v)
             value += np.sum(K * value_D + self.of_w * value_v)
             by = self.y_q + over
