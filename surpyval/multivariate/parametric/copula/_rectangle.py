@@ -547,9 +547,16 @@ def _rect_lattice(
             f = onp.ones((rows.size, nodes.shape[0]))
             for i in range(k):
                 shift = y[:, :, :i] @ chol[i, :i] if i else 0.0
+                # (the scale is 0 as a float for a part of it at a small nu,
+                # and no limit is none at any)
+                with onp.errstate(invalid="ignore"):
+                    lower, upper = (
+                        onp.where(onp.isinf(end), end, end * scale)
+                        for end in (a[:, i, None], b[:, i, None])
+                    )
                 s, v1, v2 = _lower_tail(
-                    (a[:, i, None] * scale - shift) / chol[i, i],
-                    (b[:, i, None] * scale - shift) / chol[i, i],
+                    (lower - shift) / chol[i, i],
+                    (upper - shift) / chol[i, i],
                 )
                 d, e = ndtr(v2), ndtr(v1)
                 f = f * (e - d)

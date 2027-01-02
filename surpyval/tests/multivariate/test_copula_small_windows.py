@@ -1300,3 +1300,17 @@ def test_a_window_past_a_given_margins_scores_leaves_the_search(
     np.testing.assert_allclose(model.params, near.params, rtol=1e-6)
     np.testing.assert_allclose(bounds, known, rtol=1e-5)
     assert model.neg_ll() > 1e12
+
+
+@pytest.mark.parametrize("family", (Clayton, Frank, Gumbel, Gaussian))
+def test_a_margin_given_far_from_late_entries_is_not_likely(family):
+    """The example of #2518: the first margin has a hazard that no float holds
+    at the age of entry. The log-likelihood was +1321.7."""
+    x = np.array([[15, 8], [11, 14.6], [3.5, 5], [6.5, 9.4], [9, 3]])
+    c = np.array([[0, 0], [1, 0], [0, 0], [1, 0], [0, 0]])
+    t = np.array([[[2.2, np.inf], [1.1, np.inf]]] * 5)
+    far = sp.Weibull.from_params([1.0, 1e4])
+    near = sp.Weibull.from_params([9.0, 1.8])
+    with pytest.warns(UserWarning, match="check that the row is right"):
+        model = family.fit(x, c=c, t=t, margins=[far, near])
+    assert -model.neg_ll() < -1e13

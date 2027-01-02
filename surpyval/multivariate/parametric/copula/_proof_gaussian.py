@@ -68,6 +68,7 @@ from scipy.special import ndtr, ndtri
 
 from surpyval.utils import maximum_proof
 
+from ._small_windows import dim_rows, scores_of
 from .copula import _U_CLIP
 
 #: The least eigenvalue of ``W``, as a share of its largest, that is not taken
@@ -93,8 +94,7 @@ class Rows:
         self.rest = ~self.whole & (n > 0)
         self.N = float(n[self.whole].sum())
         self.C = float(n[self.rest].sum())
-        u = np.column_stack([np.asarray(d["u"], float) for d in dims])
-        z = ndtri(u)
+        z = np.column_stack([scores_of(d) for d in dims])
         zw = z[self.whole]
         D = c.shape[1]
         self.W = (
@@ -112,15 +112,12 @@ class Rows:
         self.chance = np.ones(self.n.size)
         self.rows: list[dict] = []
         for d in dims:
-            d = {
-                name: v[self.rest] if isinstance(v, np.ndarray) else v
-                for name, v in d.items()
-            }
+            d = dim_rows(d, np.flatnonzero(self.rest))
             d["logf"] = np.zeros(self.n.size)
             self.rows.append(d)
             for code, p in (
-                (1, 1.0 - d["u"]),
-                (-1, d["u"]),
+                (1, ndtr(-scores_of(d))),
+                (-1, ndtr(scores_of(d))),
                 (2, d["uhi"] - d["ulo"]),
             ):
                 own = np.where(d["c"] == code, p, 1.0)
@@ -176,11 +173,14 @@ class Rows:
         corr = W / np.sqrt(np.outer(np.diag(W), np.diag(W)))
         entries = [corr[i, j] for i, j in family.pairs]
         known = np.ones(self.n.size, dtype=bool)
-        other = _unstructured(family)._rows_loglik(entries, scaled, known)
+        whole = _unstructured(family)
+        other = whole._by_probabilities(entries, scaled, known)
         other = other + jacobian + 0.5 * (product - D * np.log(a)) + 1e-9
-        # (not where a probability is at the clip, or its value a floor)
+        # (not where a probability is at the clip, or its value a floor, or
+        # where the row's likelihood is taken from its margins' logs)
         inside = np.ones(self.n.size, dtype=bool)
         for old, new in zip(self.rows, scaled):
+            inside &= ~old.get("small", np.zeros(self.n.size, dtype=bool))
             for name in ("u", "ulo", "uhi"):
                 for p in (old[name], new[name]):
                     inside &= (p > _U_CLIP) & (p < 1.0 - _U_CLIP)

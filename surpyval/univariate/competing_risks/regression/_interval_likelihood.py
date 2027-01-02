@@ -128,9 +128,17 @@ _MAX_ROUNDS = 6
 # The most times the way back to the start of a search that ended below it is
 # halved.
 _MAX_BACK = 12
-# A share of the window's own probability too small to tell from rounding:
-# the window is then integrated in time.
-_NO_SHARE = 1e-14
+# A rise of the cause's cumulative hazard over the window, as a share of what
+# it comes to, too small to tell from rounding: the window is then integrated
+# in time. (Only such a window is short. One whose whole hazard is next to
+# nothing, as before a cause begins, can be wide, with all of it at its end.)
+_NO_RISE = 1e-14
+# The panels towards a window's start where another cause strikes there: all
+# that counts can be at a share of 1e-25 of the cause's own, of a law in its
+# early tail
+_PANEL_STRUCK = np.concatenate(
+    [10.0 ** np.arange(-60.0, -16.0), PANEL_TO_ZERO]
+)
 
 
 # -- sums over the nodes of each window, which autograd can differentiate --
@@ -562,7 +570,8 @@ class JointRegression:
         )
         H_b = _numeric_H(own, w.b, Z_own, mine)
         share = -np.expm1(H_a - H_b)  # D of the module docstring
-        timed = ~(share > _NO_SHARE)
+        # (that at the end can be infinite, of a very steep law)
+        timed = ~((share > 0) & (H_a < H_b * (1.0 - _NO_RISE)))
 
         def nodes(k: npt.NDArray, v: npt.NDArray) -> npt.NDArray:
             """The time of share ``v`` of window ``k``."""
@@ -828,16 +837,29 @@ def _rule(
     panel and its halves differ by more than ``PANEL_RTOL`` of the window's
     integral, or the sixteen points of one panel where they give the same
     to that. The panels of a window from the start of the support
-    (``start``) are graded towards it, and of one that takes nearly all of
+    (``start``) are graded towards it, as are those of one that starts where
+    another cause is striking: its integrand is highest there, and where it
+    has fallen to less than half by the first of the points, all of the
+    integral can be before them. The panels of one that takes nearly all of
     what is left of the cause (``share`` near 1) towards its end, where
     the integrand's derivatives in the parameters are integrably
     singular."""
     size = int(windows.max()) + 1
+    begins = np.repeat(windows, 2)
+    at = np.tile([0.0, PANEL_BASE[1] * GL_X[0]], windows.size)
+    level, by_then = log_phi(begins, at).reshape(-1, 2).T
+    struck = np.zeros(start.shape, dtype=bool)
+    struck[windows] = by_then < level - np.log(2.0)
+    start = start | struck
     k_all, lo_all, hi_all = [], [], []
-    for graded in (False, True):
+    for graded, towards in (
+        (~start, PANEL_BASE),
+        (start & ~struck, PANEL_TO_ZERO),
+        (struck, _PANEL_STRUCK),
+    ):
         for late in (False, True):
             these = windows[
-                (start[windows] == graded) & ((share[windows] > 0.99) == late)
+                graded[windows] & ((share[windows] > 0.99) == late)
             ]
             if not these.size:
                 continue
@@ -845,7 +867,7 @@ def _rule(
                 np.concatenate(
                     [
                         PANEL_BASE,
-                        PANEL_TO_ZERO if graded else PANEL_BASE,
+                        towards,
                         PANEL_TO_ONE if late else PANEL_BASE,
                     ]
                 )

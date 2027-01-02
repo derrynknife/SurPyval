@@ -215,15 +215,27 @@ def at_every_window(values: Any, place: npt.NDArray) -> Any:
 
 
 def _panels(
-    phi: Any, lo: float, hi: float, from_start: bool = False
+    phi: Any, lo: float, hi: float, from_start: bool = False, later: int = 1
 ) -> npt.NDArray:
     """Breakpoints on ``(lo, hi)``, graded, then halved where the
     eight-point rule on a panel and on its two halves differ by more than
     ``PANEL_RTOL`` of the whole integral of ``phi`` (a vectorised function).
-    Those of a window from the start of the support are graded towards it."""
+
+    Those of a window from the start of the support are graded towards it. So
+    are those of one that starts where another cause is striking: ``phi``,
+    the chance that no other has struck by then, is highest at the window's
+    start (``lo``, or ``hi`` where the ages are ``later`` the lower the
+    probability, -1), and where it has fallen to less than half of that by
+    the first of the nodes, all of the integral can be before them."""
     edges = lo + (hi - lo) * PANEL_BASE
-    if lo == 0 or from_start:
-        edges = np.concatenate([edges, lo + (hi - lo) * PANEL_TO_ZERO])
+    start, width = (lo, hi - lo) if later > 0 else (hi, lo - hi)
+    graded = lo == 0 or from_start
+    if not graded:
+        first = start + width * PANEL_BASE[1] * GL_X[0]
+        at_start, by_then = phi(np.array([start, first]))
+        graded = by_then < 0.5 * at_start
+    if graded:
+        edges = np.concatenate([edges, start + width * PANEL_TO_ZERO])
     edges = np.concatenate(
         [edges, PANEL_TO_ONE[(PANEL_TO_ONE > lo) & (PANEL_TO_ONE < hi)]]
     )
@@ -454,7 +466,13 @@ def _window_nodes(
                 U[low] = np.exp(above)
             return U
 
-        edges = _panels(lambda p: others(age_at(p)), lo, Pb, early > 0)
+        edges = _panels(
+            lambda p: others(age_at(p)),
+            lo,
+            Pb,
+            early > 0,
+            1 if at is time_at else -1,
+        )
         P, Wp = _gl(edges[:-1], edges[1:])
         U = age_at(P).ravel()
         with np.errstate(all="ignore"):
