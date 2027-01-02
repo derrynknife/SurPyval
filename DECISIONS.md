@@ -7030,6 +7030,7 @@ The rows of 2026-10-29 and 2026-10-30 that were still proposed were reviewed by 
 | The critical value of a likelihood-ratio bound is `z(tail) ** 2`, not `z(1 - tail) ** 2`. | delegated | The second loses the digits of a small tail: the cut-off of a guaranteed bound can be 50 and more. At ordinary levels the two agree to rounding. | done |
 | A test that looks as if it was stopped at its last failure gets the bound with a warning. | delegated | The promise is not worked out there, and the data can't tell it from one stopped at that age. `"exact"` holds its level on such a test. | done |
 | Refused for now: truncation, an offset, a fixed parameter, weights, and the hazard rate, the density and the mean. | delegated | With truncation the region can be in several pieces, and the bound has to hold them all. Theorem 2 of `docs/proofs/guaranteed_bounds.rst` has truncated rows already. | open |
+
 ### The range of the best Turnbull curves (1 Jan 2027)
 
 | Decision | By | Reason | Status |

@@ -16,26 +16,12 @@ v0.38 (unreleased)
   peaks are counted (``solve=True`` does that at the fit), and a range that holds no
   peak is found too. :doc:`/proofs/every_range` has the theorems, worked out and not
   checked by Lean.
-
-**Faster.**
-
-- **Likelihood-ratio bounds of a** ``Weibull`` **on truncated data** (``tl=``, ``tr=``),
-  on ``alpha``, ``beta``, ``sf``, ``ff``, ``Hf`` and quantiles, are given without a search
-  where they can be shown to be the bound, with any censoring and any windows. In a trial
-  on 408 random samples 5,660 of 5,712 such ends were given directly, and a separate
-  calculation found none of them wrong. Beside the search, on 340 of the samples, they
-  were the same to 1e-7 of their distance from the estimate wherever there is an end. One
-  bound on ``sf`` with 50 units and one late entry takes about 0.05 s, where the search
-  took 1.2 s or more. A side that the data leave open is now 0 or infinity, where the
-  search could give a tiny or a huge number. Left to the searches as before: ``hf``,
-  ``df`` and the means, an offset, a limited share, zeros, a parameter held, weights, and
-  whatever was not shown. The theorems are in :doc:`/proofs/truncated_bounds`, worked out
-  and not checked by Lean.
 - **A bound that holds at least its level, for a Weibull**: ``method="guaranteed"`` on ``cb``
   (``sf``, ``ff`` and ``Hf``), ``quantile_cb`` and ``param_cb``. A 95% bound of this kind holds the
   true value with a chance of 95% or more with any number of units, where a likelihood-ratio bound
   holds it with about that chance, and with five failures with about 89%. It is about twice as
-  wide from 20 units on, and wider than that for the quantiles of fewer. Failures at known ages, units still running, found failed or failed between two ages; not
+  wide from 20 units on, and wider than that for the quantiles of fewer. It takes failures at
+  known ages, units still running, found failed or failed between two ages; not
   with truncated data, an offset or a fixed parameter yet. Not for a test that is stopped at a
   failure, for which there is ``method="exact"``. The proof is in :doc:`/proofs/guaranteed_bounds`,
   and how to use it in :doc:`Parametric SurPyval Modelling`.
@@ -57,6 +43,21 @@ v0.38 (unreleased)
   depends on the data alone. Such a model has no confidence bounds. The argument is in Theorems
   47 to 49 of :doc:`proofs/nonparametric`, which Lean has not checked. On other data
   ``solve=True`` gives the same line as before, and a range without width.
+
+**Faster.**
+
+- **Likelihood-ratio bounds of a** ``Weibull`` **on truncated data** (``tl=``, ``tr=``),
+  on ``alpha``, ``beta``, ``sf``, ``ff``, ``Hf`` and quantiles, are given without a search
+  where they can be shown to be the bound, with any censoring and any windows. In a trial
+  on 408 random samples 5,660 of 5,712 such ends were given directly, and a separate
+  calculation found none of them wrong. Beside the search, on 340 of the samples, they
+  were the same to 1e-7 of their distance from the estimate wherever there is an end. One
+  bound on ``sf`` with 50 units and one late entry takes about 0.05 s, where the search
+  took 1.2 s or more. A side that the data leave open is now 0 or infinity, where the
+  search could give a tiny or a huge number. Left to the searches as before: ``hf``,
+  ``df`` and the means, an offset, a limited share, zeros, a parameter held, weights, and
+  whatever was not shown. The theorems are in :doc:`/proofs/truncated_bounds`, worked out
+  and not checked by Lean.
 
 v0.37 (2 January 2027)
 ----------------------
