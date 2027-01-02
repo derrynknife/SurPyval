@@ -260,7 +260,7 @@ def test_offset_exponential_sf_lower_at_95_percent(first_search_alone):
     assert "bound_check(9.0, on='sf', alpha_ci=0.05)" in found[0]
 
 
-def test_offset_exponential_median_lower_at_99_percent_warns(
+def test_offset_exponential_median_lower_at_99_percent_is_not_short_unsaid(
     first_search_alone,
 ):
     model = fresh_conformance_fit("Exponential[offset]")
@@ -271,13 +271,16 @@ def test_offset_exponential_median_lower_at_99_percent_warns(
         model, chi2.ppf(0.99, 1), lambda lam, g: -(g + np.log(2) / lam)
     )
     assert reference == pytest.approx(10.0274091005, rel=1e-9)
-    # (the search stops at 10.0420 to 10.0422, depending on the processor and
-    # the versions of numpy and scipy)
     lower = float(np.ravel(out)[0])
-    assert lower - reference > 1e-2
     found = _unconfirmed(messages)
-    assert len(found) == 1, messages
-    assert "alpha_ci=0.01" in found[0]
+    # (the search stops at 10.0420 to 10.0422 on a processor with AVX-512,
+    # and comes to the end on one without)
+    if lower - reference > 1e-2:
+        assert len(found) == 1, messages
+        assert "alpha_ci=0.01" in found[0]
+    else:
+        assert lower == pytest.approx(reference, rel=1e-8)
+        assert not messages
 
 
 def _median(lam, g):
