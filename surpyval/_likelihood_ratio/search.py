@@ -867,6 +867,8 @@ class _PsiBoundSearch:
         self.fd_step = _LR_FD_STEP
         self.unsettled: set[float] = set()
         self.unsettled_sides: set[float] = set()
+        # the point past a side's answer that the check after it found
+        self.witness: npt.NDArray | None = None
         # The point ``settle`` last ended at (``None`` where it kept the
         # answer as it was)
         self.settled_at: npt.NDArray | None = None
@@ -1104,23 +1106,29 @@ class _PsiBoundSearch:
     def _checked(self, direction: float, bound: float) -> float:
         """``bound``, a side's answer, or the further one that the search
         comes to from a point of the region that the check after it finds
-        beyond (``_gone_on``); where the check (``check.side_found``) does
-        not confirm the last, the side is unsettled (``warn_unsettled``)."""
-        from surpyval._likelihood_ratio.check import note, side_found
+        beyond (``_gone_on``); where the check (``check.side_confirmed``)
+        does not confirm the last, the side is unsettled
+        (``warn_unsettled``)."""
+        from surpyval._likelihood_ratio.check import (
+            found_so_far,
+            note_only,
+            side_confirmed,
+        )
 
-        found, beyond = side_found(self, direction, bound)
+        said = found_so_far()
+        self.witness = None
+        confirmed = side_confirmed(self, direction, bound)
         for _ in range(_LR_CONTINUE):
-            if beyond is None:
+            if confirmed or self.witness is None:
                 break
-            further = self._gone_on(direction, bound, beyond)
+            further = self._gone_on(direction, bound, self.witness)
             if further is None:
                 break
             bound = further
-            found, beyond = side_found(self, direction, bound)
-        if direction in self.unsettled_sides:
-            note("search")
-        if found is not None:
-            note(found)
+            note_only(said)
+            self.witness = None
+            confirmed = side_confirmed(self, direction, bound)
+        if not confirmed:
             self.unsettled_sides.add(direction)
         return bound
 
@@ -1136,7 +1144,7 @@ class _PsiBoundSearch:
         MusaOkumoto's ``theta`` of 8e-4 with one of 0.06, in which a step of
         1 is 75 times ``theta``. Every search stopped at the same point of
         the boundary, 20% short of the extreme (#2470)."""
-        scale, best = self.scale, None
+        scale, best, before = self.scale, None, self._side_state()
         try:
             for own in (None, scale) if scale is not None else (None,):
                 self.scale = own
@@ -1154,6 +1162,7 @@ class _PsiBoundSearch:
         assert best is not None
         psi, at, converged = best
         if not direction * (psi - bound) > _lr_hair(bound):
+            self._restore_side_state(before)
             return None
         self.known.append((psi, at))
         self.settled_at = at

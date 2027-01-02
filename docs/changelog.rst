@@ -122,6 +122,13 @@ v0.38 (unreleased)
     thousandths, and is 2.56 in every unit.
   - ``GeneralizedF``, where a parameter's end is a limit that no member reaches: one upper bound
     on ``mu`` was infinite in 0.37, for 1.90, and takes a minute, where it took four.
+
+  A bound whose check after the search found a point further out came back as it was, with a
+  warning that it is not confirmed. The search now goes on from that point, and warns only where
+  the check does not confirm what it comes to.
+- ``BetaGeometric`` above 64 cycles lost the digits of its survival where ``a`` and ``b`` are very
+  large, as they are along its Geometric limit: ``sf(96, 2.9e16, 7.1e16)`` was 1, and is 5.3e-15.
+  The far end of a likelihood-ratio band could be off in its fourth digit.
 - ``ParametricCompetingRisks`` and ``ParametricCompetingRisksRegression`` with a failure found
   in a window could give it no chance, or a far too small one, where another cause strikes most
   units soon after the window starts, or where the failure's own cause is one that seldom comes

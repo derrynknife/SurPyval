@@ -274,6 +274,15 @@ def note(reason: str) -> None:
         found.append(reason)
 
 
+def note_only(reasons: list[str]) -> None:
+    """Keep ``reasons`` alone for the current call's warning: what was
+    found of an answer that a further one has taken the place of is not
+    said of that one."""
+    found = _FOUND.get()
+    if found is not None:
+        found[:] = reasons
+
+
 def warn_unsettled(
     where: str,
     alpha_ci: float | None = None,
@@ -334,20 +343,14 @@ def side_confirmed(search: Any, direction: float, bound: float) -> bool:
 def side_reason(search: Any, direction: float, bound: float) -> str | None:
     """``None`` where the check confirms ``bound`` (``check_side`` found
     no witness), else what it found: ``"witness"`` or ``"unchecked"``
-    (``FOUND``). Never raises."""
-    return side_found(search, direction, bound)[0]
-
-
-def side_found(
-    search: Any, direction: float, bound: float
-) -> tuple[str | None, npt.NDArray | None]:
-    """``side_reason``, with the witness: a point of the region past
-    ``bound``, or ``None``."""
+    (``FOUND``). The witness, a point of the region past ``bound``, is
+    kept as the search's ``witness``. Never raises."""
     try:
         witness = check_side(search, direction, bound)
+        search.witness = witness
     except Exception:
-        return "unchecked", None
-    return (None if witness is None else "witness"), witness
+        return "unchecked"
+    return None if witness is None else "witness"
 
 
 def check_side(
