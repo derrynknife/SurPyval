@@ -1304,7 +1304,8 @@ worth knowing what they are, because they explain the warnings you may see.
    or between 29% and 65%. The values between the two are ruled out, and the
    data cannot say which of the two ranges is right. ``optima`` names the
    peaks whose value is in a range, and ``checked`` says that both ends were
-   shown to be ends. Take ``"qf"`` for the age by which a share has failed,
+   shown to be ends, and every value between them to be kept. Take ``"qf"``
+   for the age by which a share has failed,
    ``"ff"`` or ``"Hf"``, or ``"alpha"`` or ``"beta"``. A range can hold no peak
    at all: its parameters get more likely all the way to a simpler law that no
    Weibull is. The peaks and those laws are all that there is to start from, so

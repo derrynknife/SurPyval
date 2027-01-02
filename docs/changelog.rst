@@ -12,8 +12,9 @@ v0.38 (unreleased)
   be in several ranges, with rejected ones between them. ``cb``, ``quantile_cb`` and
   ``param_cb`` give the range round the fit and warn that there is another; the warning
   now names this table. It has a row for each range, with the peaks whose value is in
-  it and whether both ends were checked: ``model.solution.bounds("sf", at=100)``. The
-  peaks are counted (``solve=True`` does that at the fit), and a range that holds no
+  it and whether its ends, and all between them, were checked:
+  ``model.solution.bounds("sf", at=100)``. The peaks are counted
+  (``solve=True`` does that at the fit), and a range that holds no
   peak is found too. :doc:`/proofs/every_range` has the theorems, worked out and not
   checked by Lean.
 - **A bound that holds at least its level, for a Weibull**: ``method="guaranteed"`` on ``cb``
