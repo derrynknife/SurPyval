@@ -9,6 +9,7 @@ import pytest
 from scipy.stats import chi2
 
 import surpyval as sp
+from surpyval._likelihood_ratio import engine
 from surpyval.univariate.parametric import _far_windows as far
 from surpyval.utils.normal import log_ndtr_apart, log_ratio, ratio_raw
 
@@ -126,8 +127,8 @@ def test_a_bound_from_a_level_start():
     assert end == pytest.approx(2.359689, rel=1e-5)
 
 
-@pytest.mark.parametrize("stays_high", [False, True])
-def test_a_walk_goes_on_past_a_crossing_that_is_none(monkeypatch, stays_high):
+@pytest.mark.parametrize("then", ["ends", "stays high", "is short"])
+def test_a_walk_goes_on_past_a_crossing_that_is_none(monkeypatch, then):
     """A profile that the searches overstate up to a crossing, and solve a
     hair past it, as they did on some processors (``past_a_false_crossing``):
     the side was left open there, for its end further out."""
@@ -156,18 +157,23 @@ def test_a_walk_goes_on_past_a_crossing_that_is_none(monkeypatch, stays_high):
         if 3e-7 < past < 3e-6:
             lower.append(value)
             return nll
-        if lower and not stays_high:
+        if lower and then != "stays high":
             return nll
         share = np.log(value / hat) / np.log(false / hat)
         return nll + 0.5 * short * share
 
     monkeypatch.setattr(searches, "_profile_neg_ll", overstated)
+    if then == "is short":
+        # (the check after the search finds values beyond the next crossing)
+        monkeypatch.setattr(
+            engine, "parameter_side_reason", lambda *args: "witness"
+        )
     again = sp.LogLogistic.fit(x, tl=0.5)
     with warnings.catch_warnings(record=True) as said:
         warnings.simplefilter("always")
         found = again.param_cb("beta", method="lr")[1]
     assert lower
-    if stays_high:
+    if then != "ends":
         # No crossing that stands: open, as it was, and said
         assert found == np.inf
         assert any("upper" in str(w.message) for w in said)

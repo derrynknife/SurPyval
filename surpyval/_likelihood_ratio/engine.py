@@ -1601,7 +1601,9 @@ class LikelihoodRatioSearches:
             # (still a lower branch after the restarts: not a crossing)
             self.__dict__["_lr_branch"].pop(key, None)
             status, w = "steps", float(reached[0])
-        if given_up is not None and status != "root":
+        if given_up is not None and not (
+            status == "root" and state.stands(float(w))
+        ):
             status, w = state.as_given_up(given_up)
         side = (idx, float(np.sign(direction)))
         # A walk's root not kept at 50 digits (``_lr_check_root``): the
@@ -3472,7 +3474,7 @@ class _LRSideSearch:
         search can only overstate the profile, so the side does not end
         there: the lower point is given to the walk to go on from, as a
         lower branch is (``_lr_confirm_root``). Returns what the side goes
-        back to where the walk finds no crossing from there
+        back to where the walk finds no crossing from there that ``stands``
         (``as_given_up``), or ``None`` for any other walk. (A LogLogistic's
         ``beta`` on data that run off to a limit: on a processor without
         AVX-512 the other parameter stayed where the estimate had it, 5e7,
@@ -3488,6 +3490,26 @@ class _LRSideSearch:
         low = (path.u[k], path.f[k])
         self.s.__dict__.setdefault("_lr_branch", {})[self.key] = low
         return w, list(reached), list(path.w), list(path.u), list(path.f)
+
+    def stands(self, w: float) -> bool:
+        """Whether the check after the search (``parameter_side_reason``)
+        confirms the crossing ``w`` of a walk gone on past a false one. The
+        walk left the level part of the likelihood once, and can be on
+        another: a LogNormal's ``sigma`` ended at 1.368, where it goes on to
+        1.0. An open side, which says so, is better than one that is short."""
+        s, key = self.s, self.key
+        s._lr_keep_points(
+            self.idx, key, self.coord, self.path, self.crit, self.nll_hat
+        )
+        why = parameter_side_reason(
+            s,
+            self.idx,
+            self.crit,
+            float(np.sign(self.direction)),
+            float(self.coord.from_u(w)),
+        )
+        s.__dict__["_lr_points"].pop(key)
+        return why is None
 
     def as_given_up(self, given_up: tuple) -> tuple[str, float]:
         """The side as it was before ``past_a_false_crossing``."""

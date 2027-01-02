@@ -7000,4 +7000,4 @@ The rows of 2026-10-29 and 2026-10-30 that were still proposed were reviewed by 
 
 | Decision | By | Reason | Status |
 |---|---|---|---|
-| Where the profile a hair past a crossing is solved below the critical value, the walk goes on from there. Where it finds no crossing that stands, the side is as it was: open, with its warning. | delegated | A search can only overstate the profile, so the side does not end before the lower point. The release run found it on a processor without AVX-512, where the search of the other parameter stayed on a level part of the likelihood. | done |
+| Where the profile a hair past a crossing is solved below the critical value, the walk goes on from there. Where it finds no crossing that the check after the search confirms, the side is as it was: open, with its warning. | delegated | A search can only overstate the profile, so the side does not end before the lower point. The release run found it on a processor without AVX-512, where the search of the other parameter stayed on a level part of the likelihood. | done |
