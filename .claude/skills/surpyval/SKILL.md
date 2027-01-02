@@ -36,6 +36,8 @@ model.mean(); model.var(); model.moment(1)
 model.cb(10, alpha_ci=0.05)               # Wald bounds on sf at x=10
 model.cb(10, alpha_ci=0.05, method="lr")  # likelihood-ratio: better for small n
 model.cb(10, method="guaranteed", random_state=1)  # Weibull only: holds AT LEAST its level, at any n; twice as wide or more
+late = sp.Weibull.fit([5, 8, 12, 15, 21], tl=[2, 3, 4, 6, 9])
+late.solution.bounds("sf", at=10)  # truncated Weibull data: EVERY range that a likelihood-ratio test keeps (can be several)
 model.bound_check(10, on="sf", alpha_ci=0.05)  # confirms that bound by a refit
 model.aic(); model.bic(); model.neg_ll()  # fit diagnostics
 model.plot()        # probability plot with the empirical overlay
