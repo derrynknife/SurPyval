@@ -176,8 +176,10 @@ def refitted(model: MixtureModel, data: SurpyvalData) -> MixtureModel | None:
     """The mixture at the peak that a climb from ``model``'s own place reaches
     on other ``data`` (a resample's); ``None`` where it reaches none."""
     terms = searching.terms_of(model.dist, data)
+    if terms is None:
+        return None
     own = searching.place_of(model.dist, model.w, model.params)
-    if terms is None or own is None:
+    if own is None:
         return None
     end = searching.climb(terms, *own)
     if not end.peak[0]:

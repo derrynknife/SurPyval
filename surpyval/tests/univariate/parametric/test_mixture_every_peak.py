@@ -131,9 +131,9 @@ def test_every_peak_that_random_climbs_find_is_in_the_list(solved):
     x = np.array(AGES, dtype=float)
 
     def height(theta):
-        p = 1 / (1 + np.exp(-theta[0]))
-        a, b = np.exp(theta[1:3]), np.exp(theta[3:])
         with np.errstate(all="ignore"):
+            p = 1 / (1 + np.exp(-theta[0]))
+            a, b = np.exp(theta[1:3]), np.exp(theta[3:])
             z = (x / a[:, None]) ** b[:, None]
             f = b[:, None] / x * z * np.exp(-z)
             return -np.sum(np.log(p * f[0] + (1 - p) * f[1]))
@@ -200,6 +200,10 @@ def test_another_family():
     model = surv.MixtureModel.fit(AGES, dist=surv.Gamma, m=2, solve=True)
     assert model.neg_ll() <= plain.neg_ll() + 1e-6
     assert model._n_optima > 3
+    low, high = model.cb(
+        100, on="sf", method="bootstrap", n_boot=5, random_state=1
+    )
+    assert low < high
 
 
 def test_three_components():
