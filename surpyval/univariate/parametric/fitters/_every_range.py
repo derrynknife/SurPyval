@@ -20,7 +20,6 @@ import numpy as np
 from surpyval.univariate.parametric.fitters._truncated_bounds import (
     TruncatedBounds,
     _Held,
-    _Left,
     _life,
     _Region,
     _shape,
@@ -36,10 +35,18 @@ class Range(NamedTuple):
 
     lower: float
     upper: float
-    #: Whether each end was shown to be one
+    #: Whether each end was shown to be one: no member has the values next to
+    #: it on the other side
     told: tuple[bool, bool]
     #: The numbers of the peaks whose value is in it, 0 for the fit
     peaks: tuple[int, ...]
+    #: Two values between which all were shown to be kept
+    sure: tuple[float, float]
+
+    @property
+    def checked(self) -> bool:
+        """Whether all of it was shown."""
+        return all(self.told) and self.sure == (self.lower, self.upper)
 
 
 class EveryRange:
@@ -71,19 +78,39 @@ class EveryRange:
                 # (a range of next to no width, or none)
                 told = False
         starts += [n for n in map(edge.near, edge.arcs) if n is not None]
-        out: list[Range] = []
+        found: list[tuple[Any, float, Range]] = []
+
+        def about(start: Any, value: float, rest: list) -> None:
+            one = self._about(crit, held, start, value, [r for *_, r in rest])
+            found.append((start, value, one))
+
         for start in starts:
-            value = held.read(*start[-2:])[0]
-            if any(r.lower <= value <= r.upper for r in out):
-                continue
-            one = self._about(crit, held, start, value)
-            out = _joined(out, one)
+            value = float(held.read(*start[-2:])[0])
+            if not any(
+                r.checked and r.lower <= value <= r.upper for *_, r in found
+            ):
+                about(start, value, found)
+        # (an end that was shown since can be on the way to one that was not)
+        for _ in range(len(found)):
+            start, value, one = found.pop(0)
+            over = _ends([r for *_, r in found])
+            if one.checked or not any(one.lower < v < one.upper for v in over):
+                found.append((start, value, one))
+            else:
+                about(start, value, list(found))
+        out = _joined([r for *_, r in found])
         return [self._named(r, held, level) for r in out], told
 
     def _about(
-        self, crit: float, held: _Held, start: Any, value: float
+        self,
+        crit: float,
+        held: _Held,
+        start: Any,
+        value: float,
+        others: Sequence[Range],
     ) -> Range:
-        """The range about a member, whose value is given."""
+        """The range about a member, whose value is given. No value next to an
+        end of one of the ``others`` that was shown is kept."""
         name = crit, start[-2:]
         with np.errstate(all="ignore"):
             if name not in self.regions:
@@ -91,15 +118,15 @@ class EveryRange:
             region = self.regions[name]
             ends, told = [], []
             for way in (-1.0, 1.0):
-                try:
-                    end, shown = region.end(held, way)[0], True
-                except (_Left, ValueError):
-                    # (at least as far as the member that is known)
-                    end, shown = region.found(held, way), False
-                    end = value if np.isnan(end) else end
-                ends.append(end)
+                past = [way * (end - value) for end in _ends(others)]
+                stop = min((v for v in past if v > 0), default=np.inf)
+                end, shown = region.reach(held, way, value + way * stop)
+                # (at least as far as the member that is known)
+                ends.append(value if np.isnan(end) else end)
                 told.append(shown)
-        return Range(ends[0], ends[1], (told[0], told[1]), ())
+        low, high = ends
+        sure = low if told[0] else value, high if told[1] else value
+        return Range(low, high, (told[0], told[1]), (), sure)
 
     def _named(self, one: Range, held: _Held, level: float) -> Range:
         inside = [
@@ -111,21 +138,52 @@ class EveryRange:
         return one._replace(peaks=tuple(inside))
 
 
-def _joined(ranges: list[Range], one: Range) -> list[Range]:
-    """``ranges`` and another, which is put together with those that it
-    overlaps."""
-    out = []
-    place = len(ranges)
-    for k, other in enumerate(ranges):
-        if other.upper < one.lower or one.upper < other.lower:
-            out.append(other)
-            continue
-        place = min(place, k)
-        low = min((one, other), key=lambda r: r.lower)
-        high = max((one, other), key=lambda r: r.upper)
-        one = Range(low.lower, high.upper, (low.told[0], high.told[1]), ())
-    out.insert(place, one)
+def _ends(ranges: Sequence[Range]) -> list[float]:
+    """The ends that were shown."""
+    each = [(r.lower, r.told[0]) for r in ranges]
+    each += [(r.upper, r.told[1]) for r in ranges]
+    return [end for end, told in each if told and np.isfinite(end)]
+
+
+def _joined(ranges: Sequence[Range]) -> list[Range]:
+    """The ranges, those that overlap put together."""
+    out: list[Range] = []
+    for one in ranges:
+        apart, place = [], len(out)
+        for k, other in enumerate(out):
+            if _are_apart(one, other):
+                apart.append(other)
+            else:
+                place = min(place, k)
+                one = _together(other, one)
+        out = [*apart[:place], one, *apart[place:]]
     return out
+
+
+def _are_apart(one: Range, two: Range) -> bool:
+    """Whether the values that are known to be in the one are not in the
+    other: past its end, or past one that was shown of the other."""
+    if one.upper < two.lower or two.upper < one.lower:
+        return True
+    return any(
+        (a.told[0] and b.sure[1] < a.lower)
+        or (a.told[1] and b.sure[0] > a.upper)
+        for a, b in ((one, two), (two, one))
+    )
+
+
+def _together(one: Range, two: Range) -> Range:
+    """Two ranges that overlap as one."""
+    both = one, two
+    lower = [r.lower for r in both if r.told[0]]
+    upper = [r.upper for r in both if r.told[1]]
+    low = max(lower, default=min(r.lower for r in both))
+    high = min(upper, default=max(r.upper for r in both))
+    sure = one.sure
+    if max(r.sure[0] for r in both) <= min(r.sure[1] for r in both):
+        sure = (min(r.sure[0] for r in both), max(r.sure[1] for r in both))
+        sure = max(sure[0], low), min(sure[1], high)
+    return Range(low, high, (bool(lower), bool(upper)), (), sure)
 
 
 def of_function(on: str, age: float) -> Callable[[Any], _Held]:

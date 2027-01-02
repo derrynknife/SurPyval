@@ -59,6 +59,15 @@ v0.38 (unreleased)
   whatever was not shown. The theorems are in :doc:`/proofs/truncated_bounds`, worked out
   and not checked by Lean.
 
+**Fixed.**
+
+- The likelihood-ratio bound on ``alpha`` was 0 or infinity for a ``Weibull`` on truncated
+  data that one age of failure explains, where the data do say more. With shapes as high as
+  one likes every failure is at that age, and ``alpha`` comes to it and no further: the bound
+  is now that age (Theorem 5 of :doc:`/proofs/every_range`).
+- ``model.solution.count_optima()`` listed the same optimum once more each time it was asked,
+  for the few data on which the count cannot be settled.
+
 v0.37 (2 January 2027)
 ----------------------
 

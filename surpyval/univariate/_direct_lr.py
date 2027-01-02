@@ -1308,6 +1308,23 @@ def _direct(
     return Direct(region, logged, rows_at, parameters, max(below_top, 0.0))
 
 
+def is_in_one_piece(model: Any) -> bool:
+    """Whether the members of a fitted ``Parametric`` model's family that a
+    likelihood-ratio test keeps are all in one piece at every level (Theorem 1
+    of the page), however their ends are found."""
+    data = model.surv_data
+    changed = model.offset or model.lfp or model.zi
+    changed = changed or getattr(model, "hr", 1.0) != 1
+    return not (
+        family_of(model.dist) not in _LAWS
+        or model.method != "MLE"
+        or changed
+        or model._user_fixed_idx()
+        or data.x_tl.size
+        or data.x_tr.size
+    )
+
+
 def for_model(model: Any, neg_ll: Callable[[Array], float]) -> Any:
     """The bounds of a fitted ``Parametric`` model (a :class:`Direct`, or for
     one with an offset ``_offset_bounds.OffsetBounds`` and for a Weibull on

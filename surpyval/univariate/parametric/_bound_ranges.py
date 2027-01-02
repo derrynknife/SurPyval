@@ -11,7 +11,11 @@ import numpy as np
 import numpy.typing as npt
 
 from surpyval._likelihood_ratio.search import critical_value
-from surpyval.univariate._direct_lr import Direct, family_of, for_model
+from surpyval.univariate._direct_lr import (
+    family_of,
+    for_model,
+    is_in_one_piece,
+)
 from surpyval.utils.errors import NotAvailable
 from surpyval.utils.no_maximum import quiet_maximum_warnings
 from surpyval.utils.validation import check_alpha_ci, check_option
@@ -72,10 +76,14 @@ def bound_ranges(
     # (the piece round the fit, and the refusals that are those of any bound)
     with ignoring_warnings():
         own = _about_the_fit(model, on, places, alpha_ci)
-        direct = for_model(model, model._lr_searches()._lr_full_neg_ll)
-    if isinstance(direct, Direct):
-        # (the members that fit as well are all in one piece)
-        rows = [(k, Range(*ends, (True, True), (0,))) for k, ends in own]
+        direct = told = None
+        if is_in_one_piece(model):
+            told = _are_told(model, on, places, alpha_ci)
+        else:
+            direct = for_model(model, model._lr_searches()._lr_full_neg_ll)
+    if told is not None:
+        rows = [(k, _only(*ends, told[k])) for k, ends in own]
+        _warn(rows, True, on)
         return _table(pd, on, places, rows)
     if not isinstance(direct, TruncatedBounds):
         raise NotAvailable(_why_not(model, on))
@@ -93,13 +101,30 @@ def bound_ranges(
         if not ranges:
             # (every member has that one value)
             every = tuple(range(1 + len(model._other_peaks)))
-            ranges = [Range(*own[k][1], (True, True), every)]
-        rows += [(k, _as_known(r, own[k][1])) for r in ranges]
+            ranges = [_only(*own[k][1], True)._replace(peaks=every)]
+        rows += [(k, r) for r in _as_known(ranges, own[k][1])]
     _warn(rows, told and counted.how == "exactly", on)
     return _table(pd, on, places, rows)
 
 
 _TWO = "two-sided"
+
+
+def _only(lower: float, upper: float, told: bool) -> Range:
+    """The one range of a fit, and whether its two ends were shown."""
+    sure = (lower, upper) if told else (np.nan, np.nan)
+    return Range(lower, upper, (told, told), (0,), sure)
+
+
+def _are_told(
+    model: Any, on: str, places: list[float | None], alpha_ci: float
+) -> npt.NDArray:
+    """Which of the model's own bounds were shown, and not searched for."""
+    kind, at = on, places
+    if on not in _FUNCTIONS and on != "qf":
+        kind, at = "param", [on]  # type: ignore[list-item]
+    _, left = model._lr_solved(kind, at, alpha_ci, _TWO)
+    return ~np.asarray(left, dtype=bool)
 
 
 def _places(
@@ -186,11 +211,12 @@ def _found(
         here = []
         for r in ranges:
             ends = one.read(r.lower), one.read(r.upper)
+            sure = one.read(r.sure[0]), one.read(r.sure[1])
             shown = r.told
-            if ends[0] > ends[1]:
-                ends, shown = ends[::-1], shown[::-1]
+            if one.read(-1.0) > one.read(1.0):
+                ends, shown, sure = ends[::-1], shown[::-1], sure[::-1]
             peaks = tuple(sorted(numbers[k] for k in r.peaks))
-            here.append(Range(*ends, shown, peaks))
+            here.append(Range(*ends, shown, peaks, sure))
         out.append(sorted(here, key=_by_peak))
     return out, told
 
@@ -201,14 +227,22 @@ def _by_peak(one: Range) -> tuple[float, float]:
     return (one.peaks[0] if one.peaks else np.inf), one.lower
 
 
-def _as_known(one: Range, own: tuple[float, float]) -> Range:
-    """The range round the fit reaches at least as far as the model's own
-    bound, which is searched for where an end was not shown."""
-    if 0 not in one.peaks or all(one.told):
-        return one
-    lower = one.lower if one.told[0] else min(one.lower, own[0])
-    upper = one.upper if one.told[1] else max(one.upper, own[1])
-    return one._replace(lower=lower, upper=upper)
+def _as_known(ranges: list[Range], own: tuple[float, float]) -> list[Range]:
+    """The ranges, where the one round the fit has the model's own bound for
+    an end that was not found at all: unless that is in another of them."""
+    out = []
+    for one in ranges:
+        low, high = one.lower, one.upper
+        if 0 in one.peaks:
+            if not one.told[0] and low == one.sure[0]:
+                low = min(low, own[0])
+            if not one.told[1] and high == one.sure[1]:
+                high = max(high, own[1])
+            others = [r for r in ranges if r is not one]
+            if any(r.lower <= high and low <= r.upper for r in others):
+                low, high = one.lower, one.upper
+        out.append(one._replace(lower=low, upper=high))
+    return out
 
 
 def _why_not(model: Any, on: str) -> str:
@@ -227,7 +261,7 @@ def _why_not(model: Any, on: str) -> str:
 
 
 def _warn(rows: list[tuple[int, Range]], all_known: bool, on: str) -> None:
-    loose = sum(not all(r.told) for _, r in rows)
+    loose = sum(not r.checked for _, r in rows)
     said = []
     if not all_known:
         said.append(
@@ -236,10 +270,14 @@ def _warn(rows: list[tuple[int, Range]], all_known: bool, on: str) -> None:
             "says what is known of the peaks."
         )
     if loose:
+        was = "was" if loose == 1 else "were"
+        which = f"{loose} of the {len(rows)} ranges on {on} {was}"
+        if len(rows) == 1:
+            which = f"The range on {on} was"
         said.append(
-            f"An end of {loose} of the {len(rows)} ranges on {on} was found "
-            "by a search and not checked (checked is False there): values "
-            "beyond it can be possible too."
+            f"{which} found by a search and not checked (checked is False "
+            "there): the data may allow values past the ends, or rule out "
+            "some between them."
         )
     if said:
         warnings.warn(
@@ -259,5 +297,5 @@ def _table(
         ", ".join("fit" if k == 0 else str(k + 1) for k in r.peaks) or "none"
         for _, r in rows
     ]
-    table["checked"] = [all(r.told) for _, r in rows]
+    table["checked"] = [r.checked for _, r in rows]
     return pd.DataFrame(table)
